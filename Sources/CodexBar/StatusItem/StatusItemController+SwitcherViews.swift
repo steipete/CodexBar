@@ -27,7 +27,7 @@ final class ProviderSwitcherView: NSView {
     private var buttons: [NSButton] = []
     private var quotaIndicators: [ObjectIdentifier: QuotaIndicator] = [:]
     private var hoverTrackingArea: NSTrackingArea?
-    private var segmentWidths: [CGFloat] = []
+    private var desiredWidths: [CGFloat] = []
     private let selectedBackground = NSColor.controlAccentColor.cgColor
     private let unselectedBackground = NSColor.clear.cgColor
     private let selectedTextColor = NSColor.white
@@ -40,6 +40,7 @@ final class ProviderSwitcherView: NSView {
     private var hoveredButtonTag: Int?
     private var pressedButtonTag: Int?
     private var selectedSegmentIndex: Int?
+    private static let minimumGap: CGFloat = 1
     private static let quotaIndicatorHeight: CGFloat = 2
     private static let quotaIndicatorBottomInset: CGFloat = 2
     private static let quotaIndicatorHorizontalInset: CGFloat = 8
@@ -61,9 +62,8 @@ final class ProviderSwitcherView: NSView {
         weeklyRemainingProvider: @escaping (ProviderInstanceID) -> Double?,
         onSelect: @escaping (ProviderSwitcherSelection) -> Void)
     {
-        let minimumGap: CGFloat = 1
         var segments = providers.map { provider in
-            let fullTitle = Self.switcherTitle(for: provider)
+            let fullTitle = ProviderDescriptorRegistry.descriptor(for: provider).metadata.displayName
             let icon = showsIcons ? iconProvider(provider) : nil
             icon?.isTemplate = true
             // Avoid any resampling: we ship exact 16pt/32px assets for crisp rendering.
@@ -98,24 +98,17 @@ final class ProviderSwitcherView: NSView {
         self.onSelect = onSelect
         self.weeklyRemainingProvider = weeklyRemainingProvider
         self.stackedIcons = showsIcons && self.segments.count > 3
-        let initialMetrics = Self.switcherLayoutMetrics(
-            for: width, count: self.segments.count, minimumGap: minimumGap, requiredSegmentWidth: nil)
-        self.rowCount = Self.switcherRowCount(
-            width: width,
-            count: self.segments.count,
-            maxAllowedSegmentWidth: initialMetrics.maxAllowedSegmentWidth,
-            stackedIcons: self.stackedIcons)
+        self.rowCount = Self.switcherRowCount(width: width, count: segments.count, stackedIcons: self.stackedIcons)
         self.rowSpacing = self.stackedIcons ? 4 : 2
         self.rowHeight = Self.switcherButtonHeight(stackedIcons: self.stackedIcons, rowCount: self.rowCount)
         let height: CGFloat = self.rowHeight * CGFloat(self.rowCount)
             + self.rowSpacing * CGFloat(max(0, self.rowCount - 1))
         self.preferredWidth = width
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
-        Self.clearButtonWidthCache()
         self.wantsLayer = true
         self.layer?.masksToBounds = false
 
-        func makeButton(index: Int, segment: Segment) -> NSButton {
+        for (index, segment) in self.segments.enumerated() {
             let button: NSButton
             if self.stackedIcons, let image = segment.image {
                 let stacked = StackedToggleButton(
@@ -128,12 +121,11 @@ final class ProviderSwitcherView: NSView {
                 }
                 button = stacked
             } else if let image = segment.image {
-                let inline = InlineIconToggleButton(
+                button = InlineIconToggleButton(
                     title: segment.title,
                     image: image,
                     target: self,
                     action: #selector(self.handleSelection(_:)))
-                button = inline
             } else {
                 button = PaddedToggleButton(
                     title: segment.title,
@@ -160,11 +152,6 @@ final class ProviderSwitcherView: NSView {
             button.translatesAutoresizingMaskIntoConstraints = false
             button.heightAnchor.constraint(equalToConstant: self.rowHeight).isActive = true
             self.buttons.append(button)
-            return button
-        }
-
-        for (index, segment) in self.segments.enumerated() {
-            let button = makeButton(index: index, segment: segment)
             self.addSubview(button)
             self.addQuotaIndicator(
                 to: button,
@@ -175,38 +162,10 @@ final class ProviderSwitcherView: NSView {
             self.segments.firstIndex { $0.selection == selected }
         }
 
-        let layoutCount = Self.layoutCount(for: self.segments.count, rows: self.rowCount)
-        let requiredUniformWidth = self.stackedIcons
-            ? nil
-            : self.buttons.map(Self.maxToggleWidth(for:)).max()
-        let layoutMetrics = Self.switcherLayoutMetrics(
-            for: width,
-            count: layoutCount,
-            minimumGap: minimumGap,
-            requiredSegmentWidth: requiredUniformWidth)
-
-        let uniformWidth: CGFloat
-        if self.rowCount > 1 || !self.stackedIcons {
-            uniformWidth = self.applyUniformSegmentWidth(maxAllowedWidth: layoutMetrics.maxAllowedSegmentWidth)
-            if uniformWidth > 0 {
-                self.segmentWidths = Array(repeating: uniformWidth, count: self.buttons.count)
-            }
-        } else {
-            self.segmentWidths = self.applyNonUniformSegmentWidths(
-                totalWidth: width,
-                outerPadding: layoutMetrics.outerPadding,
-                minimumGap: minimumGap)
-            uniformWidth = 0
-        }
-
-        self.applyLayout(
-            outerPadding: layoutMetrics.outerPadding,
-            minimumGap: minimumGap,
-            uniformWidth: uniformWidth)
+        self.applyLayout()
         if width > 0 {
             self.frame.size.width = width
         }
-
         self.updateButtonStyles()
     }
 
@@ -338,68 +297,64 @@ final class ProviderSwitcherView: NSView {
         if changed { self.onSelect(selection) }
     }
 
-    private func applyLayout(
-        outerPadding: CGFloat,
-        minimumGap: CGFloat,
-        uniformWidth: CGFloat)
-    {
-        if self.rowCount > 1 {
-            self.applyMultiRowLayout(
-                rowCount: self.rowCount,
-                outerPadding: outerPadding,
-                minimumGap: minimumGap,
-                uniformWidth: uniformWidth)
-            return
+    private func applyLayout() {
+        guard !self.buttons.isEmpty else { return }
+        let columns = Self.layoutCount(for: self.buttons.count, rows: self.rowCount)
+        if !self.stackedIcons || self.rowCount == 1 {
+            self.desiredWidths = self.buttons.map(Self.maxToggleWidth(for:))
+        }
+        let requiredWidth = self.stackedIcons ? nil : self.desiredWidths.max()
+        let (outerPadding, maxAllowedWidth) = Self.switcherLayoutMetrics(
+            for: self.preferredWidth,
+            count: columns,
+            requiredSegmentWidth: requiredWidth)
+        let widths: [CGFloat]
+        if self.stackedIcons, self.rowCount == 1 {
+            widths = self.applyNonUniformSegmentWidths(outerPadding: outerPadding)
+        } else {
+            let uniformWidth = self.applyUniformSegmentWidth(
+                requiredWidth: requiredWidth,
+                maxAllowedWidth: maxAllowedWidth)
+            if self.rowCount > 1 {
+                self.applyMultiRowLayout(columns: columns, outerPadding: outerPadding, uniformWidth: uniformWidth)
+                return
+            }
+            widths = uniformWidth > 0 ? Array(repeating: uniformWidth, count: self.buttons.count) : []
         }
 
-        if self.buttons.count == 2 {
-            let left = self.buttons[0]
-            let right = self.buttons[1]
-            let gap = right.leadingAnchor.constraint(greaterThanOrEqualTo: left.trailingAnchor, constant: minimumGap)
-            gap.priority = .defaultHigh
-            NSLayoutConstraint.activate([
-                left.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: outerPadding),
-                left.centerYAnchor.constraint(equalTo: self.centerYAnchor),
-                right.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -outerPadding),
-                right.centerYAnchor.constraint(equalTo: self.centerYAnchor),
-                gap,
-            ])
-            return
-        }
-
-        if self.buttons.count == 3 {
-            let left = self.buttons[0]
-            let mid = self.buttons[1]
-            let right = self.buttons[2]
-
-            let leftGap = mid.leadingAnchor.constraint(greaterThanOrEqualTo: left.trailingAnchor, constant: minimumGap)
-            leftGap.priority = .defaultHigh
-            let rightGap = right.leadingAnchor.constraint(
-                greaterThanOrEqualTo: mid.trailingAnchor,
-                constant: minimumGap)
-            rightGap.priority = .defaultHigh
-
-            NSLayoutConstraint.activate([
-                left.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: outerPadding),
-                left.centerYAnchor.constraint(equalTo: self.centerYAnchor),
-                mid.centerXAnchor.constraint(equalTo: self.centerXAnchor),
-                mid.centerYAnchor.constraint(equalTo: self.centerYAnchor),
-                right.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -outerPadding),
-                right.centerYAnchor.constraint(equalTo: self.centerYAnchor),
-                leftGap,
-                rightGap,
-            ])
+        if self.buttons.count == 2 || self.buttons.count == 3 {
+            var constraints: [NSLayoutConstraint] = []
+            for (index, button) in self.buttons.enumerated() {
+                if index == 0 {
+                    constraints.append(button.leadingAnchor.constraint(
+                        equalTo: self.leadingAnchor,
+                        constant: outerPadding))
+                } else if index == self.buttons.count - 1 {
+                    constraints.append(button.trailingAnchor.constraint(
+                        equalTo: self.trailingAnchor,
+                        constant: -outerPadding))
+                } else {
+                    constraints.append(button.centerXAnchor.constraint(equalTo: self.centerXAnchor))
+                }
+                constraints.append(button.centerYAnchor.constraint(equalTo: self.centerYAnchor))
+            }
+            for (left, right) in zip(self.buttons, self.buttons.dropFirst()) {
+                let gap = right.leadingAnchor.constraint(
+                    greaterThanOrEqualTo: left.trailingAnchor,
+                    constant: Self.minimumGap)
+                gap.priority = .defaultHigh
+                constraints.append(gap)
+            }
+            NSLayoutConstraint.activate(constraints)
             return
         }
 
         if self.buttons.count >= 4 {
-            let widths = self.segmentWidths.isEmpty
-                ? self.buttons.map { ceil($0.fittingSize.width) }
-                : self.segmentWidths
+            let widths = widths.isEmpty ? self.buttons.map { ceil($0.fittingSize.width) } : widths
             let layoutWidth = self.preferredWidth > 0 ? self.preferredWidth : self.bounds.width
             let availableWidth = max(0, layoutWidth - outerPadding * 2)
-            let gaps = max(1, widths.count - 1)
-            let computedGap = max(minimumGap, (availableWidth - widths.reduce(0, +)) / CGFloat(gaps))
+            let gaps = widths.count - 1
+            let computedGap = max(Self.minimumGap, (availableWidth - widths.reduce(0, +)) / CGFloat(gaps))
             let rowContainer = self.makeRowContainer(outerPadding: outerPadding)
 
             var xOffset: CGFloat = 0
@@ -438,63 +393,56 @@ final class ProviderSwitcherView: NSView {
         return container
     }
 
-    private func applyMultiRowLayout(
-        rowCount: Int,
-        outerPadding: CGFloat,
-        minimumGap: CGFloat,
-        uniformWidth: CGFloat)
-    {
-        let rows = Self.splitRows(for: self.buttons, rowCount: rowCount)
-        let columns = rows.map(\.count).max() ?? 0
+    private func applyMultiRowLayout(columns: Int, outerPadding: CGFloat, uniformWidth: CGFloat) {
         let layoutWidth = self.preferredWidth > 0 ? self.preferredWidth : self.bounds.width
         let availableWidth = max(0, layoutWidth - outerPadding * 2)
         let gaps = max(1, columns - 1)
         let totalWidth = uniformWidth * CGFloat(columns)
-        let computedGap = max(minimumGap, (availableWidth - totalWidth) / CGFloat(gaps))
+        let computedGap = max(Self.minimumGap, (availableWidth - totalWidth) / CGFloat(gaps))
         let gridContainer = self.makeRowContainer(outerPadding: outerPadding)
 
         var rowViews: [NSView] = []
-        for _ in 0..<rowCount {
+        var rowConstraints: [NSLayoutConstraint] = []
+        for index in 0..<self.rowCount {
             let row = NSView()
             row.translatesAutoresizingMaskIntoConstraints = false
             gridContainer.addSubview(row)
-            rowViews.append(row)
-        }
-
-        var rowConstraints: [NSLayoutConstraint] = []
-        for (index, row) in rowViews.enumerated() {
             rowConstraints.append(row.leadingAnchor.constraint(equalTo: gridContainer.leadingAnchor))
             rowConstraints.append(row.trailingAnchor.constraint(equalTo: gridContainer.trailingAnchor))
             rowConstraints.append(row.heightAnchor.constraint(equalToConstant: self.rowHeight))
-            if index == 0 {
-                rowConstraints.append(row.topAnchor.constraint(equalTo: gridContainer.topAnchor))
-            } else {
+            if let previous = rowViews.last {
                 rowConstraints.append(row.topAnchor.constraint(
-                    equalTo: rowViews[index - 1].bottomAnchor,
+                    equalTo: previous.bottomAnchor,
                     constant: self.rowSpacing))
+            } else {
+                rowConstraints.append(row.topAnchor.constraint(equalTo: gridContainer.topAnchor))
             }
-            if index == rowViews.count - 1 {
+            if index == self.rowCount - 1 {
                 rowConstraints.append(row.bottomAnchor.constraint(equalTo: gridContainer.bottomAnchor))
             }
+            rowViews.append(row)
         }
         NSLayoutConstraint.activate(rowConstraints)
 
-        for (rowIndex, rowButtons) in rows.enumerated() {
-            let rowView = rowViews[rowIndex]
-            for (columnIndex, button) in rowButtons.enumerated() {
+        let base = self.buttons.count / self.rowCount
+        let extra = self.buttons.count % self.rowCount
+        var start = 0
+        for (index, rowView) in rowViews.enumerated() {
+            let end = start + base + (index < extra ? 1 : 0)
+            for (columnIndex, button) in self.buttons[start..<end].enumerated() {
                 let xOffset = CGFloat(columnIndex) * (uniformWidth + computedGap)
                 NSLayoutConstraint.activate([
                     button.leadingAnchor.constraint(equalTo: gridContainer.leadingAnchor, constant: xOffset),
                     button.centerYAnchor.constraint(equalTo: rowView.centerYAnchor),
                 ])
             }
+            start = end
         }
     }
 
     private static func switcherRowCount(
         width: CGFloat,
         count: Int,
-        maxAllowedSegmentWidth: CGFloat,
         stackedIcons: Bool) -> Int
     {
         guard count > 1 else { return 1 }
@@ -502,12 +450,10 @@ final class ProviderSwitcherView: NSView {
         let fourRowThreshold = 15
         let minimumComfortableAverage: CGFloat = stackedIcons ? 50 : 54
         if count >= fourRowThreshold { return maxRows }
-        if maxAllowedSegmentWidth >= minimumComfortableAverage { return 1 }
-
-        for rows in 2...maxRows {
+        for rows in 1...maxRows {
             let perRow = self.layoutCount(for: count, rows: rows)
             let metrics = self.switcherLayoutMetrics(
-                for: width, count: perRow, minimumGap: 1, requiredSegmentWidth: nil)
+                for: width, count: perRow)
             if metrics.maxAllowedSegmentWidth >= minimumComfortableAverage { return rows }
         }
 
@@ -518,67 +464,27 @@ final class ProviderSwitcherView: NSView {
         (count + rows - 1) / rows
     }
 
-    private static func splitRows(for buttons: [NSButton], rowCount: Int) -> [[NSButton]] {
-        let base = buttons.count / rowCount
-        let extra = buttons.count % rowCount
-        var rows: [[NSButton]] = []
-        var start = 0
-        for index in 0..<rowCount {
-            let size = base + (index < extra ? 1 : 0)
-            let end = start + size
-            rows.append(Array(buttons[start..<end]))
-            start = end
-        }
-        return rows
-    }
-
     private static func switcherButtonHeight(stackedIcons: Bool, rowCount: Int) -> CGFloat {
         guard stackedIcons else { return 30 }
         return rowCount >= 3 ? 39 : 36
     }
 
-    private static func switcherOuterPadding(
+    private static func switcherLayoutMetrics(
         for width: CGFloat,
         count: Int,
-        minimumGap: CGFloat,
-        requiredSegmentWidth: CGFloat? = nil) -> CGFloat
+        requiredSegmentWidth: CGFloat? = nil) -> (outerPadding: CGFloat, maxAllowedSegmentWidth: CGFloat)
     {
-        // Align with the card's left/right content grid when possible.
-        let preferred: CGFloat = 16
-        let reduced: CGFloat = 10
-        let minimal: CGFloat = 6
-
-        func averageButtonWidth(outerPadding: CGFloat) -> CGFloat {
-            let available = width - outerPadding * 2 - minimumGap * CGFloat(max(0, count - 1))
-            guard count > 0 else { return 0 }
-            return available / CGFloat(count)
+        // Preserve the card inset unless the buttons need more room. Uniform widths use even points.
+        let minimum = requiredSegmentWidth.map { ceil($0 / 2) * 2 } ?? (count >= 5 ? 50 : 54)
+        func allowedWidth(padding: CGFloat) -> CGFloat {
+            let available = width - padding * 2 - Self.minimumGap * CGFloat(count - 1)
+            return floor(max(0, available) / CGFloat(count))
         }
-
-        // Only sacrifice padding when we'd otherwise squeeze buttons into unreadable widths.
-        let minimumComfortableAverage: CGFloat = count >= 5 ? 50 : 54
-
-        func fits(outerPadding: CGFloat) -> Bool {
-            if let requiredSegmentWidth {
-                let allowedWidth = self.maxAllowedUniformSegmentWidth(
-                    for: width,
-                    count: count,
-                    outerPadding: outerPadding,
-                    minimumGap: minimumGap)
-                let evenAllowedWidth = allowedWidth.truncatingRemainder(dividingBy: 2) == 0
-                    ? allowedWidth
-                    : allowedWidth - 1
-                let desiredWidth = ceil(requiredSegmentWidth)
-                let evenDesiredWidth = desiredWidth.truncatingRemainder(dividingBy: 2) == 0
-                    ? desiredWidth
-                    : desiredWidth + 1
-                return evenAllowedWidth >= evenDesiredWidth
-            }
-            return averageButtonWidth(outerPadding: outerPadding) >= minimumComfortableAverage
+        for padding: CGFloat in [16, 10] {
+            let allowed = allowedWidth(padding: padding)
+            if allowed >= minimum { return (padding, allowed) }
         }
-
-        if fits(outerPadding: preferred) { return preferred }
-        if fits(outerPadding: reduced) { return reduced }
-        return minimal
+        return (6, allowedWidth(padding: 6))
     }
 
     @available(*, unavailable)
@@ -638,18 +544,12 @@ final class ProviderSwitcherView: NSView {
     }
 
     private func remainingPercent(for selection: ProviderSwitcherSelection) -> Double? {
-        switch selection {
-        case let .provider(instanceID):
-            self.weeklyRemainingProvider(instanceID)
-        case .overview:
-            nil
-        }
+        selection.instanceID.flatMap(self.weeklyRemainingProvider)
     }
 
     @objc private func handleSelection(_ sender: NSButton) {
-        let index = sender.tag
-        guard self.segments.indices.contains(index) else { return }
-        self.applySelection(at: index)
+        guard self.segments.indices.contains(sender.tag) else { return }
+        self.applySelection(at: sender.tag)
     }
 
     private func updateButtonStyles() {
@@ -674,28 +574,14 @@ final class ProviderSwitcherView: NSView {
         }
     }
 
-    private func isLightMode() -> Bool {
-        self.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua
-    }
-
     private func hoverPlateColor() -> CGColor {
-        if self.isLightMode() {
+        if self.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua {
             return NSColor.black.withAlphaComponent(0.095).cgColor
         }
         return NSColor.labelColor.withAlphaComponent(0.06).cgColor
     }
 
-    /// Cache for button width measurements to avoid repeated layout passes.
-    private static var buttonWidthCache: [ObjectIdentifier: CGFloat] = [:]
-
     private static func maxToggleWidth(for button: NSButton) -> CGFloat {
-        let buttonId = ObjectIdentifier(button)
-
-        // Return cached value if available.
-        if let cached = buttonWidthCache[buttonId] {
-            return cached
-        }
-
         let originalState = button.state
         defer { button.state = originalState }
 
@@ -707,46 +593,22 @@ final class ProviderSwitcherView: NSView {
         button.layoutSubtreeIfNeeded()
         let onWidth = button.fittingSize.width
 
-        let maxWidth = max(offWidth, onWidth)
-        self.buttonWidthCache[buttonId] = maxWidth
-        return maxWidth
+        return max(offWidth, onWidth)
     }
 
-    private static func clearButtonWidthCache() {
-        self.buttonWidthCache.removeAll()
-    }
-
-    private func applyUniformSegmentWidth(maxAllowedWidth: CGFloat) -> CGFloat {
-        guard !self.buttons.isEmpty else { return 0 }
-
-        var desiredWidths: [CGFloat] = []
-        desiredWidths.reserveCapacity(self.buttons.count)
-
-        for (index, button) in self.buttons.enumerated() {
-            if self.stackedIcons {
-                let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-                let titleWidth = ceil(
-                    (self.segments[index].title as NSString).size(withAttributes: [.font: font])
-                        .width)
-                let contentPadding: CGFloat = 4 + 4
-                let extraSlack: CGFloat = 1
-                desiredWidths.append(ceil(titleWidth + contentPadding + extraSlack))
-            } else {
-                desiredWidths.append(ceil(Self.maxToggleWidth(for: button)))
-            }
-        }
-
-        let maxDesired = desiredWidths.max() ?? 0
-        let evenMaxDesired = maxDesired.truncatingRemainder(dividingBy: 2) == 0 ? maxDesired : maxDesired + 1
-        let evenMaxAllowed = maxAllowedWidth > 0
-            ? (maxAllowedWidth.truncatingRemainder(dividingBy: 2) == 0 ? maxAllowedWidth : maxAllowedWidth - 1)
-            : 0
-        let finalWidth: CGFloat = if evenMaxAllowed > 0 {
-            min(evenMaxDesired, evenMaxAllowed)
+    private func applyUniformSegmentWidth(requiredWidth: CGFloat?, maxAllowedWidth: CGFloat) -> CGFloat {
+        let desired: CGFloat
+        if let requiredWidth {
+            desired = requiredWidth
         } else {
-            evenMaxDesired
+            let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+            let titleWidth = self.segments.map { ($0.title as NSString).size(withAttributes: [.font: font]).width }
+                .max() ?? 0
+            desired = ceil(titleWidth) + 8 + 1 // Horizontal padding plus one point of slack.
         }
-
+        let evenDesired = ceil(desired / 2) * 2
+        let evenAllowed = floor(maxAllowedWidth / 2) * 2
+        let finalWidth = evenAllowed > 0 ? min(evenDesired, evenAllowed) : evenDesired
         if finalWidth > 0 {
             for button in self.buttons {
                 button.widthAnchor.constraint(equalToConstant: finalWidth).isActive = true
@@ -756,26 +618,11 @@ final class ProviderSwitcherView: NSView {
         return finalWidth
     }
 
-    private func applyNonUniformSegmentWidths(
-        totalWidth: CGFloat,
-        outerPadding: CGFloat,
-        minimumGap: CGFloat) -> [CGFloat]
-    {
-        guard !self.buttons.isEmpty else { return [] }
-
+    private func applyNonUniformSegmentWidths(outerPadding: CGFloat) -> [CGFloat] {
         let count = self.buttons.count
-        let available = totalWidth -
-            outerPadding * 2 -
-            minimumGap * CGFloat(max(0, count - 1))
+        let available = self.preferredWidth - outerPadding * 2 - Self.minimumGap * CGFloat(count - 1)
         guard available > 0 else { return [] }
-
-        func evenFloor(_ value: CGFloat) -> CGFloat {
-            var v = floor(value)
-            if Int(v) % 2 != 0 { v -= 1 }
-            return v
-        }
-
-        let desired = self.buttons.map { ceil(Self.maxToggleWidth(for: $0)) }
+        let desired = self.desiredWidths.map { ceil($0) }
         let desiredSum = desired.reduce(0, +)
         let avg = floor(available / CGFloat(count))
         let minWidth = max(24, min(40, avg))
@@ -797,7 +644,7 @@ final class ProviderSwitcherView: NSView {
             }
         }
 
-        widths = widths.map { max(minWidth, evenFloor($0)) }
+        widths = widths.map { max(minWidth, floor($0 / 2) * 2) }
         var used = widths.reduce(0, +)
 
         while available - used >= 2 {
@@ -824,20 +671,6 @@ final class ProviderSwitcherView: NSView {
         return widths
     }
 
-    private static func maxAllowedUniformSegmentWidth(
-        for totalWidth: CGFloat,
-        count: Int,
-        outerPadding: CGFloat,
-        minimumGap: CGFloat) -> CGFloat
-    {
-        guard count > 0 else { return 0 }
-        let available = totalWidth -
-            outerPadding * 2 -
-            minimumGap * CGFloat(max(0, count - 1))
-        guard available > 0 else { return 0 }
-        return floor(available / CGFloat(count))
-    }
-
     private static func overviewIcon() -> NSImage {
         if let symbol = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: nil) {
             return symbol
@@ -845,33 +678,6 @@ final class ProviderSwitcherView: NSView {
         return NSImage(size: NSSize(width: 16, height: 16))
     }
 
-    private static func switcherTitle(for provider: UsageProvider) -> String {
-        ProviderDescriptorRegistry.descriptor(for: provider).metadata.displayName
-    }
-}
-
-extension ProviderSwitcherView {
-    private static func switcherLayoutMetrics(
-        for width: CGFloat,
-        count: Int,
-        minimumGap: CGFloat,
-        requiredSegmentWidth: CGFloat?) -> (outerPadding: CGFloat, maxAllowedSegmentWidth: CGFloat)
-    {
-        let outerPadding = self.switcherOuterPadding(
-            for: width,
-            count: count,
-            minimumGap: minimumGap,
-            requiredSegmentWidth: requiredSegmentWidth)
-        let maxAllowedSegmentWidth = self.maxAllowedUniformSegmentWidth(
-            for: width,
-            count: count,
-            outerPadding: outerPadding,
-            minimumGap: minimumGap)
-        return (outerPadding, maxAllowedSegmentWidth)
-    }
-}
-
-extension ProviderSwitcherView {
     fileprivate func button(at location: NSPoint) -> NSButton? {
         self.buttons.first { $0.frame.contains(location) }
     }
@@ -893,22 +699,19 @@ extension ProviderSwitcherView {
         else {
             return nil
         }
-        self.updateConstraintsForSubtreeIfNeeded()
-        self.layoutSubtreeIfNeeded()
-        let point = self.convert(NSPoint(x: track.bounds.midX, y: track.bounds.midY), from: track)
-        return self._test_mouseEvent(at: point, type: type)
+        return self._test_mouseEvent(in: track, type: type)
     }
 
     private func _test_mouseEvent(buttonTag: Int, type: NSEvent.EventType) -> NSEvent? {
         guard let button = self.buttons.first(where: { $0.tag == buttonTag }) else { return nil }
-        self.updateConstraintsForSubtreeIfNeeded()
-        self.layoutSubtreeIfNeeded()
-        let point = self.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), from: button)
-        return self._test_mouseEvent(at: point, type: type)
+        return self._test_mouseEvent(in: button, type: type)
     }
 
-    private func _test_mouseEvent(at point: NSPoint, type: NSEvent.EventType) -> NSEvent? {
-        NSEvent.mouseEvent(
+    private func _test_mouseEvent(in view: NSView, type: NSEvent.EventType) -> NSEvent? {
+        self.updateConstraintsForSubtreeIfNeeded()
+        self.layoutSubtreeIfNeeded()
+        let point = self.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), from: view)
+        return NSEvent.mouseEvent(
             with: type,
             location: point,
             modifierFlags: [],
@@ -968,7 +771,7 @@ extension ProviderSwitcherView {
     }
 
     func _test_buttonDesiredWidths() -> [CGFloat] {
-        self.buttons.map(Self.maxToggleWidth(for:))
+        self.desiredWidths
     }
 
     func _test_buttonContentFrames() -> [NSRect?] {
@@ -1221,12 +1024,7 @@ final class TokenAccountSwitcherView: NSView {
 
     #if DEBUG
     func _test_select(index: Int) -> Task<Void, Never>? {
-        guard let button = self.buttons.first(where: { $0.tag == index }) else { return nil }
-        return self.select(index: button.tag)
-    }
-
-    func _test_buttonTitles() -> [String] {
-        self.buttons.map(\.title)
+        self.select(index: index)
     }
     #endif
 }
