@@ -33,13 +33,25 @@ extension StatusItemController {
             return true
         }
 
+        // Overview and the provider menu can retain separate charts. Refresh the other copy on its next open.
+        let signatures = self.hostedSubviewRenderSignatures
+        let tabs = self.settings.planUsageChartTabs(for: provider) { [weak submenu] in
+            for case let other as NSMenu in signatures.keyEnumerator().allObjects where other !== submenu {
+                guard let signature = signatures.object(forKey: other)?.signature,
+                      signature.chartID == Self.usageHistoryChartID,
+                      signature.providerRawValue == provider.rawValue else { continue }
+                signatures.removeObject(forKey: other)
+            }
+        }
+
         // Provider-specific by design: menu burndown targets Codex, Claude, Kiro, and Antigravity quota histories.
         if provider == .codex || provider == .claude || provider == .kiro || provider == .antigravity {
             let burndownView = QuotaBurndownChartMenuView(
                 provider: provider,
                 histories: selection.histories,
                 snapshot: snapshot,
-                width: width)
+                width: width,
+                tab: tabs.burndown)
             if burndownView.hasSeries {
                 self.appendHistoryChart(burndownView, to: submenu, provider: provider, width: width)
                 submenu.addItem(.separator())
@@ -50,7 +62,8 @@ extension StatusItemController {
             provider: provider,
             histories: selection.histories,
             snapshot: snapshot,
-            width: width)
+            width: width,
+            tab: tabs.utilization)
         self.appendHistoryChart(chartView, to: submenu, provider: provider, width: width)
         return true
     }

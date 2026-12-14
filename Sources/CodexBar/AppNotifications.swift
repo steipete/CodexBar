@@ -6,6 +6,7 @@ import Foundation
 final class AppNotifications: NSObject, UNUserNotificationCenterDelegate {
     static let shared = AppNotifications()
     nonisolated static let updateCategoryIdentifier = "codexbar-update-available"
+    nonisolated static let quotaWarningCategoryIdentifier = "codexbar-quota-warning"
 
     private let centerProvider: @Sendable () -> UNUserNotificationCenter
     private let logger = CodexBarLog.logger(LogCategories.notifications)
@@ -29,15 +30,39 @@ final class AppNotifications: NSObject, UNUserNotificationCenterDelegate {
         self.openUpdateSettings?()
     }
 
-    nonisolated static func presentationOptions(categoryIdentifier: String) -> UNNotificationPresentationOptions {
-        categoryIdentifier == self.updateCategoryIdentifier ? [.banner, .list] : []
+    nonisolated static func presentationOptions(
+        categoryIdentifier: String,
+        hasSound: Bool) -> UNNotificationPresentationOptions
+    {
+        switch categoryIdentifier {
+        case self.updateCategoryIdentifier: [.banner, .list]
+        case self.quotaWarningCategoryIdentifier where hasSound: [.sound]
+        default: []
+        }
+    }
+
+    nonisolated static func makeNotificationContent(
+        title: String,
+        body: String,
+        badge: NSNumber? = nil,
+        soundEnabled: Bool,
+        categoryIdentifier: String) -> UNMutableNotificationContent
+    {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = soundEnabled ? .default : nil
+        content.badge = badge
+        content.categoryIdentifier = categoryIdentifier
+        return content
     }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification) async -> UNNotificationPresentationOptions
     {
-        Self.presentationOptions(categoryIdentifier: notification.request.content.categoryIdentifier)
+        let content = notification.request.content
+        return Self.presentationOptions(categoryIdentifier: content.categoryIdentifier, hasSound: content.sound != nil)
     }
 
     nonisolated func userNotificationCenter(
@@ -70,12 +95,12 @@ final class AppNotifications: NSObject, UNUserNotificationCenterDelegate {
         let logger = self.logger
 
         Task { @MainActor in
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
-            content.sound = soundEnabled ? .default : nil
-            content.badge = badge
-            content.categoryIdentifier = categoryIdentifier
+            let content = Self.makeNotificationContent(
+                title: title,
+                body: body,
+                badge: badge,
+                soundEnabled: soundEnabled,
+                categoryIdentifier: categoryIdentifier)
 
             let request = UNNotificationRequest(
                 identifier: identifier ?? "codexbar-\(idPrefix)-\(UUID().uuidString)",

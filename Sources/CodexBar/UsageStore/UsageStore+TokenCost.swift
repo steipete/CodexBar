@@ -79,7 +79,12 @@ extension UsageStore {
     }
 
     func refreshPiHistoryScope(for provider: UsageProvider) async -> Bool {
-        guard self.usesPiHistoryScope(provider) else { return true }
+        await self.piContextsForTokenRefresh(for: provider) != nil
+    }
+
+    /// A failed scope lookup blocks publication. An empty list is a successful lookup with no live roots.
+    func piContextsForTokenRefresh(for provider: UsageProvider) async -> [PiSessionProcessContext]? {
+        guard self.usesPiHistoryScope(provider) else { return [] }
         // Synthetic snapshot/cache overrides own their source and must not resolve real processes.
         if self._test_piHistoryScopeResolver == nil,
            self._test_tokenUsageResultLoaderOverride != nil ||
@@ -87,25 +92,30 @@ extension UsageStore {
            self._test_tokenUsageRefreshOverride != nil ||
            self._test_cachedCodexTokenSnapshotLoaderOverride != nil
         {
-            return true
+            return []
         }
         if let pending = self.piHistoryScopeRefreshTask { return await pending.value }
         // One resolver publishes the shared scope; older concurrent completions cannot overwrite it.
-        let task = Task { @MainActor [weak self] in
-            guard let self else { return false }
+        let task = Task<[PiSessionProcessContext]?, Never> { @MainActor [weak self] in
+            guard let self else { return nil }
             defer { self.piHistoryScopeRefreshTask = nil }
+            let contexts: [PiSessionProcessContext]
             let fingerprint: String
             do {
                 if let resolver = self._test_piHistoryScopeResolver {
+                    contexts = []
                     fingerprint = try await resolver(self.environmentBase)
                 } else {
-                    fingerprint = try await CostUsageFetcher.piRootScope(environment: self.environmentBase)
+                    contexts = await self.piProcessContexts(self.environmentBase)
+                    fingerprint = try await self.costUsageFetcher.piRootScope(
+                        environment: self.environmentBase,
+                        contexts: contexts)
                 }
             } catch {
                 self.tokenErrors[provider.instanceID] = "Pi history configuration is unavailable."
-                return false
+                return nil
             }
-            guard self.piHistoryScopeFingerprint != fingerprint else { return true }
+            guard self.piHistoryScopeFingerprint != fingerprint else { return contexts }
             self.piHistoryScopeFingerprint = fingerprint
             self.piHistoryScopeGeneration &+= 1
             // Provider-specific by design: invalidate only consumers that include Pi history.
@@ -116,7 +126,7 @@ extension UsageStore {
                 self.lastTokenFetchScope.removeValue(forKey: scopedProvider.instanceID)
             }
             self.synchronizeSharedSpendDashboardAfterTokenPublication(for: .pi)
-            return true
+            return contexts
         }
         self.piHistoryScopeRefreshTask = task
         return await task.value
@@ -151,6 +161,7 @@ extension UsageStore {
         historyDays: Int,
         cursorCookieHeaderOverride: String? = nil,
         includePiSessions: Bool = true,
+        piSessionProcessContexts: [PiSessionProcessContext] = [],
         reportContext: CostUsageReportContext = .regular) async throws -> CostUsageTokenResult
     {
         if let override = self._test_tokenUsageResultLoaderOverride {
@@ -180,20 +191,11 @@ extension UsageStore {
         let antigravityProfileHomes = self.settings.providerConfig(for: provider)?
             .antigravityAdditionalProfileHomes ?? []
         let scopedCodexHomePath = codexHomePath?.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Provider-specific by design: only Pi-owned, Claude-inclusive, or unscoped Codex scans consume Pi roots.
-        let shouldDiscoverPiSessionProcessContexts = provider == .pi ||
-            (effectiveIncludePiSessions &&
-                (provider == .claude || (provider == .codex && scopedCodexHomePath?.isEmpty != false)))
         // Provider-specific by design: only the ambient Codex ledger opts into local OpenCode history.
         let includeOpenCodeLocalHistory = provider == .codex
             && self.shouldIncludeOpenCodeLocalHistory
             && scopedCodexHomePath?.isEmpty != false
             && reportContext != .spendDashboard
-        let piSessionProcessContexts: [PiSessionProcessContext] = if shouldDiscoverPiSessionProcessContexts {
-            await LocalAgentSessionScanner().piSessionProcessContexts(environment: environment)
-        } else {
-            []
-        }
         return try await withThrowingTaskGroup(of: CostUsageTokenResult.self) { group in
             group.addTask(priority: .utility) {
                 try await fetcher.loadTokenResult(

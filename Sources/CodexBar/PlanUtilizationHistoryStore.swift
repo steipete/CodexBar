@@ -234,7 +234,10 @@ struct PlanUtilizationHistoryStore: Sendable {
         await Task.detached(priority: .utility) { self.load() }.value
     }
 
-    func save(_ providers: [ProviderInstanceID: PlanUtilizationHistoryBuckets]) {
+    func save(
+        _ providers: [ProviderInstanceID: PlanUtilizationHistoryBuckets],
+        removeItem: (URL) throws -> Void = FileManager.default.removeItem(at:))
+    {
         guard let directoryURL = self.directoryURL else { return }
         do {
             try FileManager.default.createDirectory(
@@ -244,15 +247,21 @@ struct PlanUtilizationHistoryStore: Sendable {
             encoder.dateEncodingStrategy = .iso8601
             encoder.outputFormatting = [.sortedKeys]
 
+            // If listing fails, retain best-effort cleanup for every known provider.
+            let files = try? Set(FileManager.default.contentsOfDirectory(atPath: directoryURL.path)
+                .map { $0.lowercased() })
             let knownInstanceIDs = Set(UsageProvider.allCases.map(\.instanceID)).union(providers.keys)
             for instanceID in knownInstanceIDs.sorted(by: { $0.rawValue < $1.rawValue }) {
-                let fileURL = self.providerFileURL(for: instanceID)
+                let name = "\(instanceID.rawValue).json"
+                let mayExist = files?.contains(name) ?? true
+                guard mayExist || providers[instanceID] != nil else { continue }
+                let fileURL = directoryURL.appendingPathComponent(name, isDirectory: false)
                 let buckets = providers[instanceID] ?? PlanUtilizationHistoryBuckets()
                 let unscoped = Self.sortedHistories(buckets.unscoped)
                 let accounts = Self.sortedAccounts(buckets.accounts)
                 guard !unscoped.isEmpty || !accounts.isEmpty || !buckets.sessionEquivalentWindowPairIdentities.isEmpty
                 else {
-                    try? FileManager.default.removeItem(at: fileURL)
+                    if mayExist { try? removeItem(fileURL) }
                     continue
                 }
 
@@ -332,11 +341,6 @@ struct PlanUtilizationHistoryStore: Sendable {
         }
         let dir = root.appendingPathComponent("com.steipete.codexbar", isDirectory: true)
         return dir.appendingPathComponent("history", isDirectory: true)
-    }
-
-    private func providerFileURL(for instanceID: ProviderInstanceID) -> URL {
-        let directoryURL = self.directoryURL ?? URL(fileURLWithPath: "/dev/null", isDirectory: true)
-        return directoryURL.appendingPathComponent("\(instanceID.rawValue).json", isDirectory: false)
     }
 }
 

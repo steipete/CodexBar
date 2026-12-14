@@ -6,7 +6,7 @@ import Testing
 struct ShellCommandOutputLimitTests {
     @Test(arguments: [4096, 1048576, 1048577, 8388608])
     func `shell discovery rejects oversized output without returning a truncated path`(byteCount: Int) throws {
-        let output = ShellCommandLocator.test_runShellCommand(
+        let output = ShellCommandLocator.runShellCommand(
             shell: "/bin/sh",
             arguments: ["-c", "head -c \(byteCount) /dev/zero"],
             timeout: 10)
@@ -21,7 +21,7 @@ struct ShellCommandOutputLimitTests {
 
     @Test
     func `shell discovery drains verbose stderr while preserving stdout`() throws {
-        let output = ShellCommandLocator.test_runShellCommand(
+        let output = ShellCommandLocator.runShellCommand(
             shell: "/bin/sh",
             arguments: ["-c", "head -c 8388608 /dev/zero >&2; printf '/synthetic/bin'"],
             timeout: 10)
