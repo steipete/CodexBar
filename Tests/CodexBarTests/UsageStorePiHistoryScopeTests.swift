@@ -7,6 +7,49 @@ import Testing
 @Suite(.serialized)
 struct UsageStorePiHistoryScopeTests {
     @Test
+    func `Pi refresh discovers live session roots once and reads them again next refresh`() async throws {
+        let fixture = try PiSessionCostBreakdownFixture()
+        defer { fixture.env.cleanup() }
+        let env = fixture.env
+        try fixture.write("live.jsonl", [
+            fixture.assistant(
+                id: "usage", provider: "anthropic", model: "claude-sonnet-4-6", input: 4, output: 3, at: Date()),
+        ])
+        #expect(try ModelsDevCache.save(
+            catalog: CostUsageClaudeResolverTests.simpleCatalog(["claude-sonnet-4-6": 3]),
+            fetchedAt: Date(),
+            cacheRoot: env.cacheRoot))
+        let settings = testSettingsStore(
+            suiteName: "PiProcessDiscovery",
+            userDefaults: InMemoryUserDefaults(),
+            config: testConfigWithAllProvidersDisabled())
+        enableTestProviders([.pi], settings: settings)
+        settings.costUsageEnabled = true
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            costUsageFetcher: CostUsageFetcher(cacheRoot: env.cacheRoot),
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: ["HOME": env.root.path],
+            widgetSnapshotURL: env.root.appendingPathComponent("widget.json"),
+            widgetTimelineReloader: {})
+        var scans = 0
+        store.piProcessContexts = { _ in
+            scans += 1
+            return [PiSessionProcessContext(
+                command: "pi --session-dir \(env.piSessionsRoot.path)",
+                arguments: ["pi", "--session-dir", env.piSessionsRoot.path],
+                workingDirectory: env.root)]
+        }
+        for refresh in 1...2 {
+            await store.refreshTokenUsage(.pi, force: true)
+            #expect(scans == refresh)
+            #expect(store.tokenSnapshot(for: .pi)?.last30DaysTokens == 7)
+        }
+    }
+
+    @Test
     func `concurrent Pi history consumers share one pending scope resolution`() async {
         let store = Self.makeStore()
         let resolver = PiHistoryScopeResolutionGate()

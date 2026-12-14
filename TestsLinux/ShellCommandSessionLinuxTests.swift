@@ -7,7 +7,7 @@ import Testing
 struct ShellCommandSessionLinuxTests {
     @Test
     func `shell probe launches as a detached session leader`() throws {
-        let output = ShellCommandLocator.test_runShellCommand(
+        let output = ShellCommandLocator.runShellCommand(
             shell: "/bin/sh",
             arguments: ["-c", "printf '%s ' \"$$\"; ps -o sid= -p \"$$\""],
             timeout: 5)
