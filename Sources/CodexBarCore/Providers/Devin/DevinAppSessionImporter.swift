@@ -2,9 +2,7 @@ import Foundation
 #if os(macOS)
 import SQLite3
 import SweetCookieKit
-#endif
 
-#if os(macOS)
 /// Imports the Devin session kept by the Devin desktop app (Devin.app).
 ///
 /// Devin.app embeds app.devin.ai inside an Electron partition and never writes an
@@ -27,10 +25,10 @@ struct DevinAppSessionImporter {
     private let dbPath: String
     private let localStorageURL: URL
 
-    init(dbPath: String? = nil, localStorageURL: URL? = nil, home: String = NSHomeDirectory()) {
+    init(dbPath: String? = nil, home: String = NSHomeDirectory()) {
         let root = URL(fileURLWithPath: home).appendingPathComponent(Self.appSupportDirectory)
         self.dbPath = dbPath ?? root.appendingPathComponent(Self.stateDatabasePath).path
-        self.localStorageURL = localStorageURL ?? root.appendingPathComponent(Self.localStoragePath)
+        self.localStorageURL = root.appendingPathComponent(Self.localStoragePath)
     }
 
     func importSessions(
@@ -43,9 +41,7 @@ struct DevinAppSessionImporter {
         do {
             let rows = try self.itemTableRows()
             itemTableKeys = rows.map(\.key)
-            secretBlobs = rows
-                .filter { Self.isSessionKey($0.key) }
-                .compactMap { Self.bufferData(fromSecretValue: $0.value) }
+            secretBlobs = rows.compactMap { $0.value.flatMap(Self.bufferData) }
         } catch {
             log("Devin app database unreadable: \(error.localizedDescription)")
         }
@@ -78,7 +74,7 @@ struct DevinAppSessionImporter {
 
     private func decryptedSessionsPayloads(
         secretBlobs: [Data],
-        logger: @escaping (String) -> Void) -> [String]
+        logger: (String) -> Void) -> [String]
     {
         guard !secretBlobs.isEmpty else { return [] }
         // Keep legacy ACL preflight while refusing escalation even during explicit refreshes.
@@ -144,7 +140,7 @@ struct DevinAppSessionImporter {
     private func organizationInfo(
         organizationOverride: String?,
         itemTableKeys: [String],
-        logger: @escaping (String) -> Void) -> (organization: String?, internalOrganizationID: String?)
+        logger: (String) -> Void) -> (organization: String?, internalOrganizationID: String?)
     {
         // Devin.app keeps the same organization metadata keys as browser sessions.
         if let storage = try? DevinSessionImporter.readLocalStorage(from: self.localStorageURL),
@@ -161,13 +157,12 @@ struct DevinAppSessionImporter {
         // An explicit selection decides the organization; a database key scoped to another
         // organization's internal id must not ride along under the selected name.
         if let override = DevinUsageFetcher.normalizedOrganization(organizationOverride) {
-            guard override.hasPrefix("organizations/") else { return (override, nil) }
-            return (override, String(override.dropFirst("organizations/".count)))
+            return (override, DevinUsageFetcher.internalOrganizationID(fromNormalizedOrganization: override))
         }
 
         // The app database scopes several rows by internal org id (devin.desktopShell.….org-…).
         // A single distinct id is unambiguous; several mean the caller must pick one explicitly.
-        let ids = Set(itemTableKeys.compactMap(Self.internalOrganizationID))
+        let ids = Set(itemTableKeys.compactMap(DevinSessionImporter.internalOrgIDFromStorageKey))
         if ids.count == 1, let id = ids.first {
             return ("organizations/\(id)", id)
         }
@@ -177,19 +172,11 @@ struct DevinAppSessionImporter {
         return (nil, nil)
     }
 
-    static func internalOrganizationID(in text: String) -> String? {
-        guard let range = text.range(of: #"org[-_][A-Za-z0-9]{8,}"#, options: .regularExpression) else {
-            return nil
-        }
-        let value = String(text[range])
-        return DevinUsageFetcher.isInternalOrganizationID(value) ? value : nil
-    }
-
     // MARK: - state.vscdb access
 
     private struct ItemRow {
         let key: String
-        let value: String
+        let value: String?
     }
 
     private func itemTableRows() throws -> [ItemRow] {
@@ -213,12 +200,8 @@ struct DevinAppSessionImporter {
         var db: OpaquePointer?
         // Read-only SQLite connections can still create sidecars. Only open the disposable copy.
         let openResult = sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE, nil)
-        guard openResult == SQLITE_OK else {
-            let failure = Self.sqliteFailure(db: db, resultCode: openResult)
-            sqlite3_close(db)
-            throw failure
-        }
         defer { sqlite3_close(db) }
+        guard openResult == SQLITE_OK else { throw Self.sqliteFailure(db: db, resultCode: openResult) }
         sqlite3_busy_timeout(db, 250)
 
         var stmt: OpaquePointer?
@@ -229,11 +212,8 @@ struct DevinAppSessionImporter {
             -1,
             &stmt,
             nil)
-        guard prepareResult == SQLITE_OK else {
-            defer { sqlite3_finalize(stmt) }
-            throw Self.sqliteFailure(db: db, resultCode: prepareResult)
-        }
         defer { sqlite3_finalize(stmt) }
+        guard prepareResult == SQLITE_OK else { throw Self.sqliteFailure(db: db, resultCode: prepareResult) }
 
         var rows: [ItemRow] = []
         while true {
@@ -246,7 +226,7 @@ struct DevinAppSessionImporter {
             if Self.isSessionKey(key), let value = Self.decodeSQLiteValue(stmt: stmt, index: 1) {
                 rows.append(ItemRow(key: key, value: value))
             } else if key.hasPrefix("devin.desktopShell.") {
-                rows.append(ItemRow(key: key, value: ""))
+                rows.append(ItemRow(key: key, value: nil))
             }
         }
         return rows

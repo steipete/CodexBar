@@ -73,19 +73,14 @@ public struct DevinUsageSnapshot: Sendable, Equatable {
     }
 
     public func toUsageSnapshot() -> UsageSnapshot {
-        let primary = self.daily.map {
-            RateWindow(
-                usedPercent: $0.usedPercent,
-                windowMinutes: 24 * 60,
-                resetsAt: $0.resetsAt,
-                resetDescription: "Daily")
-        }
-        let secondary = self.weekly.map {
-            RateWindow(
-                usedPercent: $0.usedPercent,
-                windowMinutes: 7 * 24 * 60,
-                resetsAt: $0.resetsAt,
-                resetDescription: "Weekly")
+        func window(_ quota: DevinQuotaWindow?, days: Int, label: String) -> RateWindow? {
+            quota.map {
+                RateWindow(
+                    usedPercent: $0.usedPercent,
+                    windowMinutes: days * 24 * 60,
+                    resetsAt: $0.resetsAt,
+                    resetDescription: label)
+            }
         }
         let identity = ProviderIdentitySnapshot(
             providerID: .devin,
@@ -101,8 +96,8 @@ public struct DevinUsageSnapshot: Sendable, Equatable {
                 updatedAt: self.updatedAt)
         }
         return UsageSnapshot(
-            primary: primary,
-            secondary: secondary,
+            primary: window(self.daily, days: 1, label: "Daily"),
+            secondary: window(self.weekly, days: 7, label: "Weekly"),
             providerCost: providerCost,
             updatedAt: self.updatedAt,
             identity: identity)
@@ -135,14 +130,8 @@ public enum DevinUsageParser {
             planName: self.findPlanName(in: object),
             organization: self.displayOrganization(from: organization),
             updatedAt: now,
-            overageBalance: self.findOverageBalance(in: object))
-    }
-
-    private static func findOverageBalance(in object: Any) -> Double? {
-        guard let dictionary = object as? [String: Any] else { return nil }
-        if let value = self.nonnegativeFiniteDouble(dictionary["overage_balance"]) { return value }
-        if let cents = self.nonnegativeFiniteDouble(dictionary["overage_balance_cents"]) { return cents / 100.0 }
-        return nil
+            overageBalance: self.nonnegativeFiniteDouble(dictionary?["overage_balance"])
+                ?? self.nonnegativeFiniteDouble(dictionary?["overage_balance_cents"]).map { $0 / 100 })
     }
 
     private static func nonnegativeFiniteDouble(_ value: Any?) -> Double? {
@@ -158,46 +147,37 @@ public enum DevinUsageParser {
     }
 
     private static func findWindow(in object: Any, matching keyMatches: (String) -> Bool) -> DevinQuotaWindow? {
-        if let dictionary = object as? [String: Any] {
+        self.firstMatch(in: object) { dictionary in
             for (key, value) in dictionary where keyMatches(key) {
-                if let window = self.window(from: value) {
-                    return window
-                }
+                if let window = self.window(from: value) { return window }
             }
+            return nil
+        }
+    }
+
+    private static func firstMatch<T>(in object: Any, match: ([String: Any]) -> T?) -> T? {
+        if let dictionary = object as? [String: Any] {
+            if let result = match(dictionary) { return result }
             for value in dictionary.values {
-                if let found = self.findWindow(in: value, matching: keyMatches) {
-                    return found
-                }
+                if let found = self.firstMatch(in: value, match: match) { return found }
             }
-        }
-
-        if let array = object as? [Any] {
+        } else if let array = object as? [Any] {
             for value in array {
-                if let found = self.findWindow(in: value, matching: keyMatches) {
-                    return found
-                }
+                if let found = self.firstMatch(in: value, match: match) { return found }
             }
         }
-
         return nil
     }
 
     private static func window(from object: Any) -> DevinQuotaWindow? {
-        guard let dictionary = object as? [String: Any] else {
-            guard let percent = self.percent(from: object) else { return nil }
-            return DevinQuotaWindow(usedPercent: percent, resetsAt: nil)
+        let dictionary = object as? [String: Any]
+        if let percent = self.percent(from: object) {
+            return DevinQuotaWindow(usedPercent: percent, resetsAt: dictionary.flatMap(self.findResetDate))
         }
-
-        if let percent = self.percent(from: dictionary) {
-            return DevinQuotaWindow(
-                usedPercent: percent,
-                resetsAt: self.findResetDate(in: dictionary))
+        guard let dictionary else { return nil }
+        for value in dictionary.values {
+            if let window = self.window(from: value) { return window }
         }
-
-        if let nested = dictionary.values.lazy.compactMap({ self.window(from: $0) }).first {
-            return nested
-        }
-
         return nil
     }
 
@@ -216,59 +196,30 @@ public enum DevinUsageParser {
             "percentUsed",
             "percent",
         ]
-        for key in directKeys {
-            if let value = self.double(dictionary[key]) {
-                return value <= 1 ? value * 100 : value
-            }
+        if let value = self.firstDouble(in: dictionary, keys: directKeys) {
+            return value <= 1 ? value * 100 : value
         }
-
         let remainingKeys = ["remaining_percent", "remainingPercent", "percent_remaining", "percentRemaining"]
-        for key in remainingKeys {
-            if let value = self.double(dictionary[key]) {
-                let percent = value <= 1 ? value * 100 : value
-                return 100 - percent
-            }
+        if let value = self.firstDouble(in: dictionary, keys: remainingKeys) {
+            return 100 - (value <= 1 ? value * 100 : value)
         }
 
-        let used = self.firstDouble(in: dictionary, keys: ["used", "usage", "used_count", "usedCount", "consumed"])
-        let limit = self.firstDouble(in: dictionary, keys: ["limit", "quota", "total", "max", "available"])
-        if let used, let limit, limit > 0 {
+        guard let limit = self.firstDouble(in: dictionary, keys: ["limit", "quota", "total", "max", "available"]),
+              limit > 0 else { return nil }
+        if let used = self.firstDouble(in: dictionary, keys: ["used", "usage", "used_count", "usedCount", "consumed"]) {
             return used / limit * 100
         }
-
-        let remaining = self.firstDouble(in: dictionary, keys: ["remaining", "left", "available"])
-        if let remaining, let limit, limit > 0 {
-            return (limit - remaining) / limit * 100
-        }
-
-        return nil
+        return self.firstDouble(in: dictionary, keys: ["remaining", "left", "available"])
+            .map { (limit - $0) / limit * 100 }
     }
 
     private static func findPlanName(in object: Any) -> String? {
-        if let dictionary = object as? [String: Any] {
+        self.firstMatch(in: object) { dictionary in
             for key in ["plan_name", "planName", "plan", "tier", "subscription_tier", "subscriptionTier"] {
-                if let value = dictionary[key] as? String,
-                   let cleaned = self.cleanDisplay(value)
-                {
-                    return cleaned
-                }
+                if let value = dictionary[key] as? String, let cleaned = self.cleanDisplay(value) { return cleaned }
             }
-            for value in dictionary.values {
-                if let found = self.findPlanName(in: value) {
-                    return found
-                }
-            }
+            return nil
         }
-
-        if let array = object as? [Any] {
-            for value in array {
-                if let found = self.findPlanName(in: value) {
-                    return found
-                }
-            }
-        }
-
-        return nil
     }
 
     private static func findResetDate(in dictionary: [String: Any]) -> Date? {
@@ -281,22 +232,10 @@ public enum DevinUsageParser {
     }
 
     private static func date(from value: Any?) -> Date? {
-        if let raw = value as? String {
-            if let date = ISO8601DateFormatter().date(from: raw) {
-                return date
-            }
-            if let number = Double(raw) {
-                return self.date(from: number)
-            }
+        if let raw = value as? String, let date = ISO8601DateFormatter().date(from: raw) {
+            return date
         }
-        if let number = self.double(value) {
-            return self.date(from: number)
-        }
-        return nil
-    }
-
-    private static func date(from number: Double) -> Date? {
-        guard number > 0 else { return nil }
+        guard let number = self.double(value), number > 0 else { return nil }
         let seconds = number > 10_000_000_000 ? number / 1000 : number
         return Date(timeIntervalSince1970: seconds)
     }
@@ -328,7 +267,7 @@ public enum DevinUsageParser {
 
     private static func isWeeklyKey(_ raw: String) -> Bool {
         let key = raw.lowercased()
-        return !key.contains("hide") && (key.contains("weekly") || key.contains("week"))
+        return !key.contains("hide") && key.contains("week")
     }
 
     private static func displayOrganization(from raw: String?) -> String? {

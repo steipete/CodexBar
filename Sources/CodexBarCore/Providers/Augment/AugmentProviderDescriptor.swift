@@ -28,8 +28,6 @@ public enum AugmentProviderDescriptor {
                 cliName: "augment",
                 defaultEnabled: false,
                 widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 sharePlanLabels: [
                     "free": "Free", "community": "Community", "indie": "Indie", "pro": "Pro",
                     "team": "Team", "enterprise": "Enterprise",
@@ -53,12 +51,7 @@ public enum AugmentProviderDescriptor {
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .cli],
                 pipeline: ProviderFetchPipeline(resolveStrategies: { _ in
-                    var strategies: [any ProviderFetchStrategy] = []
-                    // Try CLI first (no browser prompts!)
-                    strategies.append(AugmentCLIFetchStrategy())
-                    // Fallback to web (browser cookies)
-                    strategies.append(AugmentStatusFetchStrategy())
-                    return strategies
+                    [AugmentCLIFetchStrategy(), AugmentStatusFetchStrategy()]
                 })),
             cli: ProviderCLIConfig(
                 name: "augment",
@@ -85,15 +78,8 @@ struct AugmentCLIFetchStrategy: ProviderFetchStrategy {
             sourceLabel: "cli")
     }
 
-    func shouldFallback(on error: Error, context _: ProviderFetchContext) -> Bool {
-        // Fallback to web if CLI fails (not authenticated, etc.)
-        if let cliError = error as? AuggieCLIError {
-            switch cliError {
-            case .notAuthenticated, .noOutput, .parseError:
-                return true
-            }
-        }
-        return true
+    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
+        true
     }
 }
 
@@ -102,13 +88,14 @@ struct AugmentStatusFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .web
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        guard context.settings?.augment?.cookieSource != .off else { return false }
-        return true
+        context.settings?.augment?.cookieSource != .off
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let probe = AugmentStatusProbe()
-        let manual = Self.manualCookieHeader(from: context)
+        let settings = context.settings?.augment
+        let manual = settings?.cookieSource == .manual ? CookieHeaderNormalizer
+            .normalize(settings?.manualCookieHeader) : nil
         let logger: ((String) -> Void)? = context.verbose
             ? { msg in CodexBarLog.logger(LogCategories.provider(.augment)).verbose(msg) }
             : nil
@@ -116,10 +103,5 @@ struct AugmentStatusFetchStrategy: ProviderFetchStrategy {
         return self.makeResult(
             usage: snap.toUsageSnapshot(),
             sourceLabel: "web")
-    }
-
-    private static func manualCookieHeader(from context: ProviderFetchContext) -> String? {
-        guard context.settings?.augment?.cookieSource == .manual else { return nil }
-        return CookieHeaderNormalizer.normalize(context.settings?.augment?.manualCookieHeader)
     }
 }
