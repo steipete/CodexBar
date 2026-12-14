@@ -91,9 +91,13 @@ struct QoderPluginFetchStrategy: ProviderFetchStrategy {
             transport: transport,
             resolveValues: { context in
                 guard context.settings?.qoder?.cookieSource != .off else { return nil }
+                let deadline = Date()
+                    .addingTimeInterval(ProviderPluginRuntime.defaultTimeout - 1)
+                    .timeIntervalSince1970 * 1000
                 return .init(settings: [
                     "REQUEST_TIMEOUT": String(min(30, max(1, context.webTimeout))),
                     "CREDITS_UNIT": UsageFormatter.localized("credits"),
+                    "REQUEST_DEADLINE_MILLIS": String(deadline),
                 ])
             }, isEnabled: { _ in true })
     }
