@@ -87,17 +87,9 @@ extension SettingsStore {
             var ordered: [ProviderConfig] = []
             ordered.reserveCapacity(max(order.count, config.providers.count))
 
-            for provider in order {
-                guard !seen.contains(provider) else { continue }
-                seen.insert(provider)
-                ordered.append(configsByID[provider] ?? ProviderConfig(id: provider))
+            for id in order + UsageProvider.allCases.map(\.instanceID) where seen.insert(id).inserted {
+                ordered.append(configsByID[id] ?? ProviderConfig(id: id))
             }
-
-            for provider in UsageProvider.allCases where !seen.contains(provider.instanceID) {
-                seen.insert(provider.instanceID)
-                ordered.append(configsByID[provider.instanceID] ?? ProviderConfig(id: provider.instanceID))
-            }
-
             // A loaded plugin can become unavailable without losing its retained configuration.
             ordered.append(contentsOf: config.providers.filter { !seen.contains($0.id) })
 

@@ -62,7 +62,7 @@ struct MenuBarPaceColorSettingsTests {
             upgraded.menuBarColorPace = enabled
             let restored = testSettingsStore(suiteName: "pace-color-reloaded", userDefaults: defaults)
             #expect(restored.menuBarColorPace == enabled)
-            #expect(restored.hasStoredMenuBarLayout == storedLayout)
+            #expect((restored.defaultsState.storedMenuBarLayout != nil) == storedLayout)
             #expect(restored.menuBarLayout == originalLayout)
             #expect(restored.menuBarLayoutOverrides == originalOverrides)
             #expect(restored.menuBarDisplayMode == .both)

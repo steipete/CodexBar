@@ -64,9 +64,7 @@ struct PluginsPane: View {
                 }
             }
         }
-        .formStyle(.grouped)
-        .toggleStyle(.switch)
-        .scrollContentBackground(.hidden)
+        .settingsFormStyle()
         .background(FocusResigningBackground())
         .onAppear { self.refresh() }
         .sheet(item: self.$pendingApproval) { pending in

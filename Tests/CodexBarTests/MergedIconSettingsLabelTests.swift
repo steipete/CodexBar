@@ -40,24 +40,16 @@ struct MergedIconSettingsLabelTests {
                 for dark in [false, true] {
                     let view = VStack(alignment: .leading, spacing: 18) {
                         Text(L("section_combined_icon")).font(.headline)
-                        Toggle(isOn: .constant(merged)) {
-                            SettingsRowLabel(L("merge_icons_title"), subtitle: L("merge_icons_subtitle"))
+                        Toggle(L("merge_icons_title"), subtitle: L("merge_icons_subtitle"), isOn: .constant(merged))
+                        SettingsMenuPicker(selection: .constant(presentation.effectiveStyle), optionTitle: \.label) {
+                            SettingsRowLabel(
+                                L("merged_icon_style_title"), subtitle: L("merged_icon_style_subtitle"))
                         }
-                        SettingsMenuPicker(
-                            selection: .constant(presentation.effectiveStyle),
-                            options: MenuBarSettingsMenuOptions.mergedIconStyles,
-                            label: {
-                                SettingsRowLabel(
-                                    L("merged_icon_style_title"), subtitle: L("merged_icon_style_subtitle"))
-                            },
-                            optionLabel: { Text($0.label) })
-                            .disabled(!presentation.canStack)
-                        SettingsMenuPicker(
-                            selection: .constant(MenuBarSettingsMenuOptions.switcherRows[0]),
-                            options: MenuBarSettingsMenuOptions.switcherRows,
-                            label: { SettingsRowLabel(L("switcher_rows_title")) },
-                            optionLabel: { Text($0.label) })
-                            .disabled(!merged)
+                        .disabled(!presentation.canStack)
+                        SettingsMenuPicker(selection: .constant(SwitcherRowsOption.icons), optionTitle: \.label) {
+                            SettingsRowLabel(L("switcher_rows_title"))
+                        }
+                        .disabled(!merged)
                         UnifiedIconSourcePicker(selection: .constant(.frontmostApp))
                             .disabled(!merged || presentation.effectiveStyle == .stacked)
                         SettingsRowLabel(

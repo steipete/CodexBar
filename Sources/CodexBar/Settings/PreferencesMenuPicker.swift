@@ -20,15 +20,25 @@ struct SettingsMenuPicker<Value: Hashable, Label: View, OptionLabel: View>: View
         self.optionLabel = optionLabel
     }
 
-    private var displayedOptions: [Value] {
-        SettingsMenuPickerOptions.displayed(self.options, selection: self.selection)
+    init(
+        selection: Binding<Value>,
+        optionTitle: KeyPath<Value, String>,
+        @ViewBuilder label: @escaping () -> Label)
+        where Value: CaseIterable, Value.AllCases == [Value], OptionLabel == Text
+    {
+        self.init(selection: selection, options: Value.allCases, label: label) {
+            Text($0[keyPath: optionTitle])
+        }
     }
 
     var body: some View {
         // Official Xcode 27 builds pair Swift 6.4 with SDK 27; older Xcode builds retain the workaround.
         #if compiler(>=6.4)
         Picker(selection: self.$selection) {
-            ForEach(self.displayedOptions, id: \.self) { option in
+            ForEach(
+                SettingsMenuPickerOptions.displayed(self.options, selection: self.selection),
+                id: \.self)
+            { option in
                 self.optionLabel(option)
                     .tag(option)
             }
@@ -72,40 +82,12 @@ enum SettingsMenuPickerOptions {
     }
 }
 
-enum GeneralSettingsMenuOptions {
-    static let languages = AppLanguage.allCases.map(\.rawValue)
-    static let refreshFrequencies = RefreshFrequency.allCases
-    static let lowPowerModePreferences = LowPowerModePreference.allCases
-
-    static func terminalApps(selected: TerminalApp) -> [TerminalApp] {
-        TerminalApp.pickerOptions(selected: selected)
-    }
-
-    static func terminalApps(
-        selected: TerminalApp,
-        applicationURL: (String) -> URL?) -> [TerminalApp]
-    {
-        TerminalApp.pickerOptions(selected: selected, applicationURL: applicationURL)
-    }
-}
-
 enum MenuBarSettingsMenuOptions {
-    static let displayModes = MenuBarDisplayMode.allCases
-    static let iconStyles = MenuBarIconStyle.allCases
-    static let switcherRows = SwitcherRowsOption.allCases
-    static let mergedIconStyles = MergedIconDisplayStyle.allCases
     static let unifiedIconSources = UnifiedIconSource.allCases
 }
 
 enum MenuSettingsMenuOptions {
-    static let mergedOverviewLayouts = MergedOverviewLayout.allCases
     static let weeklyProgressWorkDays: [Int?] = [nil, 4, 5, 6, 7]
-    static let workdayTickAppearances = WorkdayTickAppearance.allCases
-    static let multiAccountLayouts = MultiAccountMenuLayout.allCases
-    static let usageBarsFill = UsageBarsFillOption.allCases
-    static let resetTimes = ResetTimesOption.allCases
-    static let costSummaries = CostSummaryOption.allCases
-    static let agentSessionLabelStyles = AgentSessionLabelStyle.allCases
 
     static func weeklyProgressWorkDaysLabel(_ workDays: Int?) -> String {
         switch workDays {
@@ -116,8 +98,4 @@ enum MenuSettingsMenuOptions {
         case let workDays?: L("%d days", workDays)
         }
     }
-}
-
-enum NotificationsSettingsMenuOptions {
-    static let confettiCelebrations = ConfettiCelebrationOption.allCases
 }
