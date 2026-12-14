@@ -41,7 +41,7 @@ extension SessionEquivalentForecastTests {
             sessionWindow: session,
             weeklyWindow: weekly,
             now: beforeReset) == nil)
-        #expect(store._sessionEquivalentHistoryScanCountForTesting == 1)
+        #expect(store.sessionEquivalentHistoryScanCount == 1)
 
         let forecast = try #require(store.sessionEquivalentForecast(
             provider: .claude,
@@ -49,6 +49,6 @@ extension SessionEquivalentForecastTests {
             weeklyWindow: weekly,
             now: afterReset))
         #expect(forecast.sampleCount == 3)
-        #expect(store._sessionEquivalentHistoryScanCountForTesting == 2)
+        #expect(store.sessionEquivalentHistoryScanCount == 2)
     }
 }

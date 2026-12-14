@@ -1979,7 +1979,7 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/ShareStatsPayload.swift",
-            anchor: "let snapshots: [UsageSnapshot?] = if row.provider == .codex,",
+            anchor: "let snapshot: UsageSnapshot? = if row.provider == .codex, row.id.hasPrefix(\"codex:\") {",
             expectedProviderIDs: ["codex"],
             expectedReferenceCount: 1,
             expectedReferenceFingerprint: ["codex@0"],
