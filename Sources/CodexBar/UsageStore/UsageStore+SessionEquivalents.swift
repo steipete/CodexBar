@@ -21,35 +21,19 @@ extension UsageStore {
         "SessionEquivalentHistoryWindowPairsV2"
     private nonisolated static let unresolvedSessionEquivalentComponentIdentity = "__unresolved__"
 
-    func planUtilizationWeeklyWindow(provider: UsageProvider, snapshot: UsageSnapshot) -> RateWindow? {
+    nonisolated static func antigravityWeeklyWindow(snapshot: UsageSnapshot) -> RateWindow? {
         // Provider-specific by design: Antigravity session equivalents aggregate named model-family quota windows.
-        if provider == .antigravity {
-            let namedWeeklyWindows = snapshot.extraRateWindows?
-                .filter {
-                    $0.usageKnown
-                        && $0.id.hasPrefix("antigravity-quota-summary-")
-                        && $0.window.windowMinutes == Self.weeklyWindowMinutes
-                }
-                .map(\.window) ?? []
-            if let mostUsedWeeklyWindow = namedWeeklyWindows.max(by: { $0.usedPercent < $1.usedPercent }) {
-                return mostUsedWeeklyWindow
-            }
-
-            let legacyWeeklyWindows = [snapshot.primary, snapshot.secondary, snapshot.tertiary]
-                .compactMap(\.self)
-                .filter { $0.windowMinutes == Self.weeklyWindowMinutes }
-                + (snapshot.extraRateWindows?
-                    .filter { $0.usageKnown && $0.window.windowMinutes == Self.weeklyWindowMinutes }
-                    .map(\.window) ?? [])
-            return legacyWeeklyWindows.max(by: { $0.usedPercent < $1.usedPercent })
+        let weekly = (snapshot.extraRateWindows ?? []).filter {
+            $0.usageKnown && $0.window.windowMinutes == self.weeklyWindowMinutes
         }
-
-        let standardWeeklyWindow = [snapshot.primary, snapshot.secondary, snapshot.tertiary]
-            .compactMap(\.self)
-            .first { $0.windowMinutes == Self.weeklyWindowMinutes }
-        return standardWeeklyWindow ?? snapshot.extraRateWindows?
-            .first { $0.usageKnown && $0.window.windowMinutes == Self.weeklyWindowMinutes }?
-            .window
+        if let summary = weekly.lazy.filter({ $0.id.hasPrefix("antigravity-quota-summary-") })
+            .max(by: { $0.window.usedPercent < $1.window.usedPercent })
+        {
+            return summary.window
+        }
+        let standard = [snapshot.primary, snapshot.secondary, snapshot.tertiary]
+            .compactMap(\.self).filter { $0.windowMinutes == self.weeklyWindowMinutes }
+        return (standard + weekly.map(\.window)).max { $0.usedPercent < $1.usedPercent }
     }
 
     func sessionEquivalentWindows(provider: UsageProvider, snapshot: UsageSnapshot)
@@ -127,36 +111,18 @@ extension UsageStore {
     nonisolated static func sessionEquivalentPairComponents(from identity: String)
         -> (session: String, weekly: String)?
     {
-        let bytes = Array(identity.utf8)
-        var offset = 0
-
+        var bytes = identity.utf8[...]
         func parseComponent() -> String? {
-            let lengthStart = offset
-            while offset < bytes.count, bytes[offset] >= 48, bytes[offset] <= 57 {
-                offset += 1
-            }
-            guard offset > lengthStart,
-                  offset < bytes.count,
-                  bytes[offset] == 35,
-                  let lengthText = String(bytes: bytes[lengthStart..<offset], encoding: .utf8),
-                  let length = Int(lengthText)
-            else {
-                return nil
-            }
-            offset += 1
-            guard length >= 0, length <= bytes.count - offset else { return nil }
-            let endOffset = offset + length
-            let componentBytes = bytes[offset..<endOffset]
-            offset = endOffset
-            return String(bytes: componentBytes, encoding: .utf8)
+            let digits = bytes.prefix { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }
+            guard let text = String(bytes: digits, encoding: .utf8), let length = Int(text) else { return nil }
+            bytes = bytes.dropFirst(digits.count)
+            guard bytes.popFirst() == UInt8(ascii: "#"), length <= bytes.count else { return nil }
+            let component = bytes.prefix(length)
+            bytes = bytes.dropFirst(length)
+            return String(bytes: component, encoding: .utf8)
         }
 
-        guard let session = parseComponent(),
-              let weekly = parseComponent(),
-              offset == bytes.count
-        else {
-            return nil
-        }
+        guard let session = parseComponent(), let weekly = parseComponent(), bytes.isEmpty else { return nil }
         return (session, weekly)
     }
 
@@ -183,15 +149,12 @@ extension UsageStore {
 
     func materializeLegacySessionEquivalentHistoryIdentityDuringAccountAdoption(
         provider: UsageProvider,
-        from sourceAccountKey: String?,
-        to targetAccountKey: String?,
+        to targetAccountKey: String,
         targetHasHistory: Bool,
         providerBuckets: inout PlanUtilizationHistoryBuckets)
     {
-        guard sourceAccountKey != targetAccountKey else { return }
-
         // Persisted identities take precedence. A target legacy identity matters only when it contributed history.
-        let accountKeys = [sourceAccountKey] + (targetHasHistory ? [targetAccountKey] : [])
+        let accountKeys: [String?] = targetHasHistory ? [nil, targetAccountKey] : [nil]
         for accountKey in accountKeys {
             guard providerBuckets.sessionEquivalentWindowPairIdentity(for: accountKey) == nil,
                   let legacyIdentity = self.legacySessionEquivalentHistoryIdentity(
@@ -203,7 +166,7 @@ extension UsageStore {
             providerBuckets.setSessionEquivalentWindowPairIdentity(legacyIdentity, for: accountKey)
         }
         providerBuckets.moveSessionEquivalentWindowPairIdentity(
-            from: sourceAccountKey,
+            from: nil,
             to: targetAccountKey)
     }
 
@@ -214,10 +177,15 @@ extension UsageStore {
         histories: inout [PlanUtilizationSeriesHistory],
         samples: inout [PlanUtilizationSeriesSample])
     {
-        var previousIdentity = self.genericSessionEquivalentPreviousIdentity(
-            provider: scope.provider,
-            accountKey: scope.accountKey,
-            providerBuckets: &providerBuckets)
+        var previousIdentity = providerBuckets.sessionEquivalentWindowPairIdentity(for: scope.accountKey)
+        if previousIdentity == nil,
+           let legacy = self.legacySessionEquivalentHistoryIdentity(
+               provider: scope.provider,
+               accountKey: scope.accountKey)
+        {
+            previousIdentity = legacy
+            providerBuckets.setSessionEquivalentWindowPairIdentity(legacy, for: scope.accountKey)
+        }
         let resolution = Self.genericSessionEquivalentWindowPairResolution(snapshot: snapshot)
         switch resolution {
         case let .resolved(_, _, _, resolvedIdentity):
@@ -249,21 +217,6 @@ extension UsageStore {
         }
     }
 
-    private func genericSessionEquivalentPreviousIdentity(
-        provider: UsageProvider,
-        accountKey: String?,
-        providerBuckets: inout PlanUtilizationHistoryBuckets) -> String?
-    {
-        let persistedIdentity = providerBuckets.sessionEquivalentWindowPairIdentity(for: accountKey)
-        let previousIdentity = persistedIdentity ?? self.legacySessionEquivalentHistoryIdentity(
-            provider: provider,
-            accountKey: accountKey)
-        if persistedIdentity == nil, let previousIdentity {
-            providerBuckets.setSessionEquivalentWindowPairIdentity(previousIdentity, for: accountKey)
-        }
-        return previousIdentity
-    }
-
     private nonisolated static func reconcileResolvedGenericSessionEquivalentIdentity(
         previousIdentity: String?,
         resolvedIdentity: String,
@@ -291,10 +244,11 @@ extension UsageStore {
     private nonisolated static func antigravitySessionEquivalentWindows(snapshot: UsageSnapshot)
         -> (session: RateWindow, weekly: RateWindow, weeklyWindowID: String?, historyIdentity: String?)?
     {
-        let namedWindows = snapshot.extraRateWindows?
-            .filter { $0.usageKnown && $0.id.hasPrefix("antigravity-quota-summary-") } ?? []
         // Provider-specific by design: Antigravity's Gemini family is the only complete session/weekly pair.
-        let geminiWindows = namedWindows.filter { Self.antigravityQuotaFamilyKey($0.id) == "gemini" }
+        let geminiWindows = (snapshot.extraRateWindows ?? []).filter {
+            $0.usageKnown && $0.id.hasPrefix("antigravity-quota-summary-")
+                && Self.antigravityQuotaFamilyKey($0.id) == "gemini"
+        }
         let sessions = geminiWindows.filter { $0.window.windowMinutes == Self.sessionWindowMinutes }
         let weeklies = geminiWindows.filter { $0.window.windowMinutes == Self.weeklyWindowMinutes }
         guard sessions.count == 1, weeklies.count == 1 else { return nil }
@@ -375,16 +329,12 @@ extension UsageStore {
     }
 
     private nonisolated static func antigravityQuotaFamilyKey(_ id: String) -> String {
-        var key = String(id.dropFirst("antigravity-quota-summary-".count)).lowercased()
+        let key = String(id.dropFirst("antigravity-quota-summary-".count)).lowercased()
         let suffixes = [
             "-5h limit", "_5h_limit", "-weekly", "_weekly", " weekly",
             "-session", "_session", " session", "-5h", "_5h", " 5h",
         ]
-        if let suffix = suffixes.first(where: { key.hasSuffix($0) }) {
-            key.removeLast(suffix.count)
-        } else if ["weekly", "session", "5h"].contains(key) {
-            key = ""
-        }
-        return key
+        guard let suffix = suffixes.first(where: { key.hasSuffix($0) }) else { return key }
+        return String(key.dropLast(suffix.count))
     }
 }
