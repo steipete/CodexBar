@@ -6,10 +6,16 @@ import Testing
 @Suite(.serialized, CostUsageClaudeCacheFixtures())
 struct CostUsageClaudeReconciliationMemoryTests {
     @Test
-    func `winner payload contains only two indexes`() {
+    func `winner payload contains only two indexes without a second row buffer`() {
+        let cache = CostUsageClaudeRebuildTests.cache(fileCount: 8, rowsPerFile: 50)
+        let rows = CostUsageScanner.reconciledClaudeRows(cache: cache)
+        #expect(!rows.isEmpty)
+        let contiguousRows = rows.withContiguousStorageIfAvailable { $0.count }
+        #expect(contiguousRows == nil)
+        let stride = MemoryLayout<CostUsageScanner.ClaudeRowReference>.stride
         let priorStride = MemoryLayout<(path: String, row: CostUsageScanner.ClaudeUsageRow)>.stride
-        #expect(CostUsageScanner.claudeWinnerPayloadStride == 2 * MemoryLayout<Int>.stride)
-        #expect(CostUsageScanner.claudeWinnerPayloadStride * 10 < priorStride)
+        #expect(stride == 2 * MemoryLayout<Int>.stride)
+        #expect(stride * 10 < priorStride)
     }
 
     /// Golden bytes captured from the row-copy implementation, including both temporal projections.
@@ -37,7 +43,7 @@ struct CostUsageClaudeReconciliationMemoryTests {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let bytes = try [
-            encoder.encode(rows), encoder.encode(cache.days),
+            encoder.encode(Array(rows)), encoder.encode(cache.days),
             encoder.encode(CostUsageClaudeRebuildTests.withoutCacheSavings(report)),
             encoder.encode(report.hourly.map(CostUsageCodexPreviousReport.HourlyEntry.init)),
             encoder.encode(report.quotaSlices.map(CostUsageCodexPreviousReport.QuotaSlice.init)),

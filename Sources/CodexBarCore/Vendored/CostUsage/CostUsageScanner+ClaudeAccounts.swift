@@ -1,61 +1,47 @@
 import Foundation
 
 extension CostUsageScanner {
-    // Attribute across every retained copy, including losing responses, then price only the existing winners.
-    // swiftlint:disable:next function_parameter_count
-    static func claudeAccountReport(
-        cache: CostUsageCache,
-        rows: [ClaudeUsageRow],
-        daily: CostUsageDailyReport,
-        declarations: [ClaudeCostDeclaration],
-        scannedRoots: [URL],
-        range: CostUsageDayRange,
-        pricingResolver: CostUsagePricing.ClaudeResolver) -> CostUsageDailyReport
-    {
-        guard !declarations.isEmpty, !cache.files.isEmpty,
-              cache.files.values.allSatisfy({ $0.claudeRows != nil })
-        else { return daily }
-        let available = declarations.map { declaration in
-            (key: declaration.accountKey, roots: declaration.scannedProjectsRoots(in: scannedRoots))
+    struct ClaudeAccountRoots {
+        let available: [(key: String, roots: [URL])]
+
+        init?(cache: CostUsageCache, declarations: [ClaudeCostDeclaration], scannedRoots: [URL]) {
+            guard !declarations.isEmpty, !cache.files.isEmpty,
+                  cache.files.values.allSatisfy({ $0.claudeRows != nil })
+            else { return nil }
+            self.available = declarations.map { ($0.accountKey, $0.scannedProjectsRoots(in: scannedRoots)) }
         }
-        let filesByOwner = Dictionary(grouping: cache.files.keys) { path in
+
+        func owner(of path: String) -> String {
             let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
-            let owners = Set(available.filter { declaration in
+            let owners = Set(self.available.filter { declaration in
                 declaration.roots.contains { ClaudeCostDeclaration.contains($0, url) }
             }.map(\.key))
             return owners.count > 1 ? ClaudeCostDeclaration.shared
                 : owners.first ?? ClaudeCostDeclaration.unassigned
         }
-        // Copies can disagree only when their files have different owners.
-        let commonOwner = filesByOwner.count == 1 ? filesByOwner.keys.first : nil
-        var ownership: [ClaudeRowKey: String] = [:]
-        for (owner, paths) in filesByOwner where commonOwner == nil {
-            for path in paths {
-                for row in cache.files[path]?.claudeRows ?? [] {
-                    guard let key = Self.claudeCanonicalRowKey(row) else { continue }
-                    if let previous = ownership.updateValue(owner, forKey: key), previous != owner {
-                        ownership[key] = ClaudeCostDeclaration.shared
-                    }
-                }
-            }
+
+        var emptyGroups: [String: [Int]] {
+            let keys = Set(self.available.filter { !$0.roots.isEmpty }.map(\.key))
+                .union([ClaudeCostDeclaration.shared, ClaudeCostDeclaration.unassigned])
+            return Dictionary(uniqueKeysWithValues: keys.map { ($0, []) })
         }
-        #if DEBUG
-        Self.recordClaudeScanWork(.accountOwnershipKeys(ownership.count))
-        #endif
-        let grouped = Dictionary(grouping: rows.indices) { index in
-            let row = rows[index]
-            guard Self.claudeTrimmedNonEmpty(row.messageId) != nil,
-                  let key = Self.claudeCanonicalRowKey(row)
-            else { return ClaudeCostDeclaration.unassigned }
-            return commonOwner ?? ownership[key] ?? ClaudeCostDeclaration.unassigned
-        }
+    }
+
+    static func claudeAccountReport(
+        cache: CostUsageCache,
+        rows: ReconciledClaudeRows,
+        daily: CostUsageDailyReport,
+        range: CostUsageDayRange,
+        pricingResolver: CostUsagePricing.ClaudeResolver) -> CostUsageDailyReport
+    {
+        guard !rows.indexesByAccount.isEmpty else { return daily }
         let unresolved = Set(daily.data.flatMap { entry in
             (entry.modelBreakdowns ?? []).filter { $0.costUSD == nil }.map {
                 ClaudeDayModelKey(day: entry.date, model: $0.modelName)
             }
         })
         var buckets: [String: [String: CostUsageDailyReport.Entry]] = [:]
-        for (key, indexes) in grouped {
+        for (key, indexes) in rows.indexesByAccount where !indexes.isEmpty {
             let report = Self.buildClaudeReportFromCache(
                 cache: cache,
                 rows: indexes.lazy.map { rows[$0] },
@@ -69,12 +55,10 @@ extension CostUsageScanner {
                 buckets[entry.date, default: [:]][key] = entry
             }
         }
-        let keys = Set(available.filter { !$0.roots.isEmpty }.map(\.key))
-            .union([ClaudeCostDeclaration.shared, ClaudeCostDeclaration.unassigned])
         let entries = daily.data.map { original in
             var entry = original
             var dayBuckets = buckets[entry.date] ?? [:]
-            for key in keys where dayBuckets[key] == nil {
+            for key in rows.indexesByAccount.keys where dayBuckets[key] == nil {
                 dayBuckets[key] = Self.emptyClaudeAccountEntry(day: entry.date)
             }
             entry.claudeAccountCosts = dayBuckets

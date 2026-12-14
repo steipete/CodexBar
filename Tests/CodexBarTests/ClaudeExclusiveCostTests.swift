@@ -13,7 +13,8 @@ struct ClaudeExclusiveCostTests {
         let profiles = ["first", "second", "ambient"].map { env.root.appendingPathComponent($0) }
         let roots = profiles.map { $0.appendingPathComponent("projects") }
         let unique = self.row(env, day, id: "unique", tokens: 100)
-        let copied = self.row(env, day, id: "copied", tokens: 200)
+        // A leading space makes each canonical key check observable through the trim counter.
+        let copied = self.row(env, day, id: " copied", tokens: 200)
         let mixed = self.row(env, day, id: "mixed", tokens: 300)
         let anonymous = self.row(env, day, id: nil, tokens: 400)
         try self.write(env, root: roots[0], rows: [unique, copied, mixed, anonymous])
@@ -38,6 +39,7 @@ struct ClaudeExclusiveCostTests {
         }
         #expect(work.snapshot().transcriptParses == 0)
         #expect(work.snapshot().groupedRowCopies == 0)
+        #expect(work.snapshot().identifierTrims == 2) // Once per copy, including the loser.
         #expect(split.daily.summary == baseline.summary)
         #expect(split.daily.hourly == baseline.hourly)
         #expect(split.daily.quotaSlices == baseline.quotaSlices)
@@ -118,10 +120,9 @@ struct ClaudeExclusiveCostTests {
         let now = Date()
         let result = CostUsageScanner.claudeAccountReport(
             cache: cache,
-            rows: [],
+            rows: CostUsageScanner.reconciledClaudeRows(
+                cache: cache, declarations: declarations, scannedRoots: [parent]),
             daily: .init(data: [entry], summary: nil),
-            declarations: declarations,
-            scannedRoots: [parent],
             range: .init(since: now, until: now),
             pricingResolver: .init(catalog: .init(providers: [:])))
         #expect(result.data == [entry])
@@ -140,7 +141,7 @@ struct ClaudeExclusiveCostTests {
         message["model"] = "example-unpriced"
         unknown["message"] = message
         try self.write(env, root: root, rows: [
-            self.row(env, day, id: "known", tokens: 100), unknown, self.row(env, day, id: nil, tokens: 40),
+            self.row(env, day, id: " known", tokens: 100), unknown, self.row(env, day, id: nil, tokens: 40),
         ])
         var options = CostUsageScanner.Options(claudeProjectsRoots: [root], cacheRoot: env.cacheRoot)
         options.claudeCostDeclarations = [.init(accountKey: "first", configDirectories: [profile.path])]
@@ -149,7 +150,7 @@ struct ClaudeExclusiveCostTests {
             try CostUsageScanner.loadDailyReportCancellable(
                 provider: .claude, since: day, until: day, now: day, options: options, checkCancellation: nil)
         }
-        #expect(work.snapshot().accountOwnershipKeys == 0)
+        #expect(work.snapshot().identifierTrims == 2) // Parse and reconcile once each.
         #expect(report.data.first?.claudeAccountCosts?[ClaudeCostDeclaration.unassigned]?.totalTokens == 50)
         let pi = try CostUsageDailyReport.Entry(
             date: #require(report.data.first?.date),
