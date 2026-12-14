@@ -102,7 +102,7 @@ struct ClaudeWeeklyOnlyPlanTests {
             }
         }
         let usage = try ClaudeUsageFetcher._mapOAuthUsageForTesting(JSONSerialization.data(withJSONObject: response))
-        let snapshot = ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage)
+        let snapshot = ClaudeOAuthFetchStrategy.snapshot(from: usage)
         #expect(snapshot.primary == nil)
         #expect(snapshot.secondary == nil)
         #expect(snapshot.providerCost?.period == "Monthly cap")

@@ -77,3 +77,10 @@ enum ClaudeWebTestFixture {
         return (response, Data(body.utf8))
     }
 }
+
+extension ClaudeWebAPIFetcher {
+    static func _parsePrepaidCreditsForTesting(_ data: Data) -> ProviderCostSnapshot? {
+        guard let balance = ClaudeWebExtraUsageCost.parsePrepaidBalance(data) else { return nil }
+        return ClaudeWebExtraUsageCost.applyingPrepaidBalance(balance, to: nil)
+    }
+}

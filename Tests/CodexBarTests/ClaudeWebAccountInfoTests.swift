@@ -31,8 +31,8 @@ struct ClaudeWebAccountInfoTests {
         }
         """
         let data = Data(json.utf8)
-        let premium = ClaudeWebAPIFetcher._parseAccountInfoForTesting(data, orgId: "org-premium")
-        let standard = ClaudeWebAPIFetcher._parseAccountInfoForTesting(data, orgId: "org-standard")
+        let premium = ClaudeWebAPIFetcher.parseAccountInfo(data, orgId: "org-premium")
+        let standard = ClaudeWebAPIFetcher.parseAccountInfo(data, orgId: "org-standard")
         #expect(premium?.loginMethod == "Claude Team Premium")
         #expect(standard?.loginMethod == "Claude Team Standard")
     }
@@ -55,7 +55,7 @@ struct ClaudeWebAccountInfoTests {
           ]
         }
         """
-        let account = ClaudeWebAPIFetcher._parseAccountInfoForTesting(Data(json.utf8), orgId: "org-enterprise")
+        let account = ClaudeWebAPIFetcher.parseAccountInfo(Data(json.utf8), orgId: "org-enterprise")
         #expect(account?.loginMethod == "Claude Enterprise")
     }
 }

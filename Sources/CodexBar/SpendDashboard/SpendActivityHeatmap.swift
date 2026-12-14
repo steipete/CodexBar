@@ -31,7 +31,7 @@ enum SpendActivityDaySelection {
 struct SpendActivitySeries {
     static let weekCount = 53
     static let dayCount = 7
-    static let rangeDayCount = 365
+    static let rangeDayCount = SpendDashboardModel.tokenActivityDayCount
 
     let daily: [Int]
     let isCovered: [Bool]
@@ -195,9 +195,7 @@ struct SpendActivityAggregateSeries: Equatable {
         var cumulativeCoverage: [Bool] = []
         for index in self.values.indices {
             total = SpendActivitySeries.saturatingAdd(total, self.values[index])
-            if self.isScanned[index] {
-                hasStarted = true
-            }
+            hasStarted = hasStarted || self.isScanned[index]
             if hasStarted {
                 coverageIsComplete = coverageIsComplete && self.isCovered[index]
             }
@@ -212,7 +210,7 @@ enum SpendActivityLevels {
     static func dailyLevels(_ values: [Int]) -> [Int] {
         let maxValue = values.max() ?? 0
         return values.map { value in
-            guard value > 0, maxValue > 0 else { return 0 }
+            guard value > 0 else { return 0 }
             let ratio = Double(value) / Double(maxValue)
             if ratio > 0.75 {
                 return 4
@@ -361,10 +359,7 @@ struct SpendActivityHeatmapView: View {
         let hasUnknownCoverage = self.series.hasUnknownCoverage
         let totalTokens = self.series.daily.reduce(0, SpendActivitySeries.saturatingAdd)
         let hasActivity = totalTokens > 0
-        let heading = self.heading(
-            hasActivity: hasActivity,
-            totalTokens: totalTokens,
-            coverageText: self.series.coverageText)
+        let heading = self.heading(totalTokens: totalTokens)
         VStack(alignment: .leading, spacing: 8) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
@@ -383,6 +378,7 @@ struct SpendActivityHeatmapView: View {
                 case .daily:
                     SpendActivityDailyGrid(
                         series: self.series,
+                        totalTokens: totalTokens,
                         selectedDay: self.selectedDay,
                         onSelectDay: self.onSelectDay)
                     self.dailyLegend
@@ -414,16 +410,16 @@ struct SpendActivityHeatmapView: View {
         }
     }
 
-    private func heading(hasActivity: Bool, totalTokens: Int, coverageText: String) -> some View {
+    private func heading(totalTokens: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(L("Token activity"))
                 .font(.headline)
-            if hasActivity {
-                Text(self.activitySummary(totalTokens: totalTokens, coverageText: coverageText))
+            if totalTokens > 0 {
+                Text(self.activitySummary(totalTokens: totalTokens))
                     .font(.callout)
                     .foregroundStyle(.primary.opacity(0.75))
             } else if self.series.hasUnknownCoverage {
-                Text("\(L("Unavailable")) · \(coverageText)")
+                Text("\(L("Unavailable")) · \(self.series.coverageText)")
                     .font(.callout)
                     .foregroundStyle(.primary.opacity(0.75))
             }
@@ -474,16 +470,17 @@ struct SpendActivityHeatmapView: View {
         .foregroundStyle(.primary.opacity(0.75))
     }
 
-    private func activitySummary(totalTokens: Int, coverageText: String) -> String {
+    private func activitySummary(totalTokens: Int) -> String {
         let total = UsageFormatter.tokenCountString(totalTokens)
         return self.series.hasUnknownCoverage
-            ? "\(total) · \(coverageText)"
+            ? "\(total) · \(self.series.coverageText)"
             : "\(total) \(L("in the last year"))"
     }
 }
 
 private struct SpendActivityDailyGrid: View {
     let series: SpendActivitySeries
+    let totalTokens: Int
     var selectedDay: Date?
     var onSelectDay: ((Date?) -> Void)?
 
@@ -629,14 +626,14 @@ private struct SpendActivityDailyGrid: View {
         guard pitch > 0, location.x >= 0, location.y >= 0 else { return nil }
         let col = Int(location.x / pitch)
         let row = Int(location.y / pitch)
-        guard col >= 0, col < self.columns, row >= 0, row < self.rows else { return nil }
+        guard col < self.columns, row < self.rows else { return nil }
         let index = col * self.rows + row
         return self.series.isVisible(index) ? index : nil
     }
 
     private func handleTap(at location: CGPoint, pitch: CGFloat) {
         guard let onSelectDay, let index = self.cellIndex(at: location, pitch: pitch),
-              self.series.isCovered.indices.contains(index), self.series.isCovered[index] else { return }
+              self.series.isCovered[index] else { return }
         onSelectDay(SpendActivityDaySelection.day(from: self.series, at: index, selectedDay: self.selectedDay))
     }
 
@@ -694,7 +691,7 @@ private struct SpendActivityDailyGrid: View {
         if let index = self.activeIndex, let date = self.series.date(at: index) {
             return self.accessibilityDescription(at: index, date: date)
         }
-        let total = UsageFormatter.tokenCountString(self.series.daily.reduce(0, SpendActivitySeries.saturatingAdd))
+        let total = UsageFormatter.tokenCountString(self.totalTokens)
         guard self.series.hasUnknownCoverage else { return total }
         return "\(total) · \(self.series.coverageText)"
     }
@@ -725,6 +722,7 @@ private struct SpendActivityWeekGrid: View {
 
     var body: some View {
         let palette = SpendActivityPalette(colorScheme: self.colorScheme, contrast: self.contrast)
+        let visible = self.activity.values.indices.filter(self.isVisible)
         let maxValue = self.activity.values.enumerated().lazy
             .filter { self.activity.isCovered[$0.offset] }
             .map(\.element)
@@ -735,7 +733,7 @@ private struct SpendActivityWeekGrid: View {
             ZStack(alignment: .topLeading) {
                 Canvas { context, _ in
                     let corner = min(cell * 0.22, 2.5)
-                    for col in 0..<self.columns where col < self.activity.values.count && self.isVisible(col) {
+                    for col in visible {
                         let value = self.activity.values[col]
                         let isCovered = self.activity.isCovered[col]
                         let rawFill = maxValue > 0
@@ -774,9 +772,9 @@ private struct SpendActivityWeekGrid: View {
             .onChange(of: visibleRect.minX) { _, _ in self.hoverLocation = nil }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(L("Token activity"))
-            .accessibilityValue(self.accessibilityValue)
+            .accessibilityValue(self.accessibilityValue(visible))
             .accessibilityChildren {
-                ForEach(self.activity.values.indices.filter(self.isVisible), id: \.self) { index in
+                ForEach(visible, id: \.self) { index in
                     if let weekStart = self.series.weekStartDate(at: index) {
                         Text(self.accessibilityDescription(at: index, weekStart: weekStart))
                     }
@@ -805,7 +803,7 @@ private struct SpendActivityWeekGrid: View {
     private func column(at location: CGPoint, pitch: CGFloat) -> Int? {
         guard pitch > 0, location.x >= 0, location.y >= 0 else { return nil }
         let col = Int(location.x / pitch)
-        guard col >= 0, col < self.columns, self.isVisible(col) else { return nil }
+        guard col < self.columns, self.isVisible(col) else { return nil }
         return col
     }
 
@@ -825,11 +823,9 @@ private struct SpendActivityWeekGrid: View {
         return self.activity.values.reduce(0, SpendActivitySeries.saturatingAdd)
     }
 
-    private var accessibilityValue: String {
+    private func accessibilityValue(_ visible: [Int]) -> String {
         let total = UsageFormatter.tokenCountString(self.accessibilityTokenTotal)
-        let hasUnavailable = self.activity.isCovered.enumerated().contains { index, covered in
-            self.isVisible(index) && !covered
-        }
+        let hasUnavailable = visible.contains { !self.activity.isCovered[$0] }
         guard hasUnavailable else { return total }
         return "\(total) · \(self.series.coverageText)"
     }

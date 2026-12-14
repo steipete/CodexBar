@@ -9,7 +9,7 @@ struct ClaudeOAuthProfileIdentityTests {
             #expect(token == "fixture-oauth-token")
             return OAuthProfileResponse(emailAddress: "oauth@example.com", organizationUuid: "fixture-org")
         }
-        let published = ClaudeOAuthFetchStrategy._snapshotForTesting(from: snapshot)
+        let published = ClaudeOAuthFetchStrategy.snapshot(from: snapshot)
         #expect(snapshot.accountEmail == "oauth@example.com")
         #expect(published.identity?.accountEmail == "oauth@example.com")
         #expect(published.identity?.providerID == .claude)

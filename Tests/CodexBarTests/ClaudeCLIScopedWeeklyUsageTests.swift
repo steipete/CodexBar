@@ -24,7 +24,7 @@ struct ClaudeCLIScopedWeeklyUsageTests {
                 try await fetcher.loadLatestUsage(model: "sonnet")
             }
         }
-        let snapshot = ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage)
+        let snapshot = ClaudeOAuthFetchStrategy.snapshot(from: usage)
         #expect(snapshot.primary?.usedPercent == 9)
         #expect(snapshot.secondary?.usedPercent == 67)
         #expect(snapshot.extraRateWindows == nil)
@@ -56,7 +56,7 @@ struct ClaudeCLIScopedWeeklyUsageTests {
             Current week (Fable)
             42% used
             """)
-        #expect(ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage).details.isEmpty)
+        #expect(ClaudeOAuthFetchStrategy.snapshot(from: usage).details.isEmpty)
     }
 
     @Test

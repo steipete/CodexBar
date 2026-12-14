@@ -33,8 +33,7 @@ struct ClaudeLoginFlowTests {
                     await Task.yield()
                     return ClaudeLoginRunner.Result(
                         outcome: .success,
-                        output: "Successfully logged in",
-                        authLink: nil)
+                        output: "Successfully logged in")
                 }
 
                 #expect(didLogin)

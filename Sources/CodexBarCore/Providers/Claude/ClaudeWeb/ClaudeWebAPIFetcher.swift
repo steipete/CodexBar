@@ -826,7 +826,7 @@ extension ClaudeWebAPIFetcher {
         return bodyPrefix.localizedCaseInsensitiveContains("Just a moment")
     }
 
-    private static func parseUsageResponse(_ data: Data, logger: ((String) -> Void)? = nil) throws -> WebUsageData {
+    static func parseUsageResponse(_ data: Data, logger: ((String) -> Void)? = nil) throws -> WebUsageData {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw FetchError.invalidResponse
         }
@@ -843,11 +843,11 @@ extension ClaudeWebAPIFetcher {
         let resetCredits = Self.parseResetCredits(from: json["cedar_ember"])
 
         return WebUsageData(
-            sessionPercentUsed: Self.percentValue(from: session?["utilization"]),
+            sessionPercentUsed: Self.numericValue(from: session?["utilization"]),
             sessionResetsAt: ISO8601DateParser.parse(session?["resets_at"] as? String),
-            weeklyPercentUsed: Self.percentValue(from: weekly?["utilization"]),
+            weeklyPercentUsed: Self.numericValue(from: weekly?["utilization"]),
             weeklyResetsAt: ISO8601DateParser.parse(weekly?["resets_at"] as? String),
-            opusPercentUsed: Self.percentValue(from: model?["utilization"]),
+            opusPercentUsed: Self.numericValue(from: model?["utilization"]),
             extraRateWindows: extraRateParse.windows,
             extraUsageCost: extraUsageCost,
             accountOrganization: nil,
@@ -859,54 +859,27 @@ extension ClaudeWebAPIFetcher {
             weeklyProductBreakdown: ClaudeWeeklyProductBreakdown.parse(json["seven_day_breakdown"]))
     }
 
+    /// Reuse the typed decoders for optional blocks without failing the surrounding usage response.
+    static func usageBlockData(_ value: Any?) -> Data? {
+        guard let object = value as? [String: Any], JSONSerialization.isValidJSONObject(object) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: object)
+    }
+
     /// Anything unreadable in the `cedar_ember` block yields no inventory and leaves the usage windows intact.
     private static func parseResetCredits(from value: Any?) -> ClaudeRateLimitResetCreditsSnapshot? {
         guard let block = value as? [String: Any],
               (block["grants"] as? [Any])?.count ?? 0 <= ClaudeLimitResetStatusResponse.maximumGrantRecords,
-              JSONSerialization.isValidJSONObject(block),
-              let data = try? JSONSerialization.data(withJSONObject: block),
+              let data = self.usageBlockData(block),
               let status = try? JSONDecoder().decode(ClaudeLimitResetStatusResponse.self, from: data)
         else { return nil }
         return status.snapshot(updatedAt: Date())
     }
 
-    private static func percentValue(from value: Any?) -> Double? {
-        if let intValue = value as? Int {
-            return Double(intValue)
-        }
-        return value as? Double
+    fileprivate static func numericValue(from value: Any?) -> Double? {
+        (value as? Int).map(Double.init) ?? value as? Double
     }
 
-    #if DEBUG
-
-    // MARK: - Test hooks (DEBUG-only)
-
-    public static func _parseUsageResponseForTesting(_ data: Data) throws -> WebUsageData {
-        try self.parseUsageResponse(data)
-    }
-
-    public static func _parseOrganizationsResponseForTesting(
-        _ data: Data,
-        targetOrganizationID: String? = nil) throws -> OrganizationInfo
-    {
-        try self.parseOrganizationCandidates(data, targetOrganizationID: targetOrganizationID)[0]
-    }
-
-    public static func _parseOverageSpendLimitForTesting(_ data: Data) -> ProviderCostSnapshot? {
-        ClaudeWebExtraUsageCost.parseOverageSpendLimit(data)
-    }
-
-    public static func _parsePrepaidCreditsForTesting(_ data: Data) -> ProviderCostSnapshot? {
-        guard let balance = ClaudeWebExtraUsageCost.parsePrepaidBalance(data) else { return nil }
-        return ClaudeWebExtraUsageCost.applyingPrepaidBalance(balance, to: nil)
-    }
-
-    public static func _parseAccountInfoForTesting(_ data: Data, orgId: String?) -> WebAccountInfo? {
-        self.parseAccountInfo(data, orgId: orgId)
-    }
-    #endif
-
-    private static func parseOrganizationCandidates(
+    static func parseOrganizationCandidates(
         _ data: Data,
         targetOrganizationID: String? = nil) throws -> [OrganizationInfo]
     {
@@ -938,8 +911,7 @@ extension ClaudeWebAPIFetcher {
 
     private static func organizationInfo(from selected: ClaudeWebOrganizationResponse) -> OrganizationInfo {
         let name = selected.name?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sanitized = (name?.isEmpty ?? true) ? nil : name
-        return OrganizationInfo(id: selected.uuid, name: sanitized)
+        return OrganizationInfo(id: selected.uuid, name: name?.isEmpty == false ? name : nil)
     }
 
     public struct WebAccountInfo: Sendable {
@@ -1011,26 +983,17 @@ extension ClaudeWebAPIFetcher {
         }
     }
 
-    private static func parseAccountInfo(_ data: Data, orgId: String?) -> WebAccountInfo? {
+    static func parseAccountInfo(_ data: Data, orgId: String?) -> WebAccountInfo? {
         guard let response = try? JSONDecoder().decode(AccountResponse.self, from: data) else { return nil }
         let email = response.emailAddress?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let membership = Self.selectMembership(response.memberships, orgId: orgId)
+        let membership = response.memberships?.first { membership in
+            orgId == nil || membership.organization.uuid == orgId
+        }
         let plan = ClaudePlan.webLoginMethod(
             rateLimitTier: membership?.organization.rateLimitTier,
             billingType: membership?.organization.billingType,
             seatTier: membership?.seatTier)
         return WebAccountInfo(email: email, loginMethod: plan)
-    }
-
-    private static func selectMembership(
-        _ memberships: [AccountResponse.Membership]?,
-        orgId: String?) -> AccountResponse.Membership?
-    {
-        guard let memberships, !memberships.isEmpty else { return nil }
-        if let orgId {
-            return memberships.first(where: { $0.organization.uuid == orgId })
-        }
-        return memberships.first
     }
 
     private struct ProbeParseResult {
@@ -1274,7 +1237,7 @@ private final class ClaudeWebSessionKeyRenewalTracker: @unchecked Sendable {
     }
 }
 
-private enum ClaudeWebExtraUsageCost {
+enum ClaudeWebExtraUsageCost {
     // MARK: - Extra usage cost (Claude "Extra")
 
     struct PrepaidBalance: Equatable, Sendable {
@@ -1375,16 +1338,7 @@ private enum ClaudeWebExtraUsageCost {
     }
 
     static func doubleValue(_ value: Any?) -> Double? {
-        switch value {
-        case let int as Int:
-            Double(int)
-        case let double as Double:
-            double
-        case let string as String:
-            Double(string)
-        default:
-            nil
-        }
+        ClaudeWebAPIFetcher.numericValue(from: value) ?? (value as? String).flatMap(Double.init)
     }
 }
 

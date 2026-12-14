@@ -110,7 +110,7 @@ struct SpendDashboardLowerBoundPropagationTests {
             #expect(provider.hasPartialModelHistory)
             #expect(group.modelHistoryCompleteness == .incomplete)
         }
-        let text = spendDashboardBreakdownMetricText(
+        let text = spendDashboardMetricText(
             cost: provider.totalCost,
             tokens: provider.totalTokens,
             currencyCode: group.currencyCode,

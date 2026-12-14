@@ -16,7 +16,7 @@ struct ClaudeWeeklyProductBreakdownTests {
     @Test
     func `web and OAuth decode the same weekly product shares`() throws {
         let data = Self.usageData(Self.fixture)
-        let web = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let web = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         let oauth = try ClaudeUsageFetcher._mapOAuthUsageForTesting(data)
         let breakdown = try #require(web.weeklyProductBreakdown)
         #expect(oauth.weeklyProductBreakdown == breakdown)
@@ -36,7 +36,7 @@ struct ClaudeWeeklyProductBreakdownTests {
     @Test
     func `a missing display name falls back to the product key`() throws {
         let block = #"{"rows":[{"key":"claude_code","percent":100},{"key":"chat","display_name":" ","percent":0}]}"#
-        let breakdown = try #require(ClaudeWebAPIFetcher._parseUsageResponseForTesting(Self.usageData(block))
+        let breakdown = try #require(ClaudeWebAPIFetcher.parseUsageResponse(Self.usageData(block))
             .weeklyProductBreakdown)
         #expect(breakdown.products.map(\.name) == ["claude_code", "chat"])
     }
@@ -56,7 +56,7 @@ struct ClaudeWeeklyProductBreakdownTests {
     ] as [String?])
     func `absent or malformed breakdowns leave the weekly window alone`(block: String?) throws {
         let data = Self.usageData(block)
-        let web = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let web = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         let oauth = try ClaudeUsageFetcher._mapOAuthUsageForTesting(data)
         #expect(web.weeklyProductBreakdown == nil)
         #expect(oauth.weeklyProductBreakdown == nil)
@@ -68,7 +68,7 @@ struct ClaudeWeeklyProductBreakdownTests {
     @Test
     func `shares are not shown without the weekly window they split`() throws {
         let usage = try ClaudeUsageFetcher._mapOAuthUsageForTesting(Self.usageData(Self.fixture))
-        let snapshot = ClaudeOAuthFetchStrategy._snapshotForTesting(from: ClaudeUsageSnapshot(
+        let snapshot = ClaudeOAuthFetchStrategy.snapshot(from: ClaudeUsageSnapshot(
             primary: usage.primary,
             secondary: nil,
             opus: nil,
@@ -90,7 +90,7 @@ struct ClaudeWeeklyProductBreakdownTests {
         let usage = try ClaudeUsageFetcher._mapOAuthUsageForTesting(data)
         #expect(usage.secondary?.usedPercent == 71)
         #expect(usage.weeklyProductBreakdown == nil)
-        #expect(ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage).details.isEmpty)
+        #expect(ClaudeOAuthFetchStrategy.snapshot(from: usage).details.isEmpty)
     }
 
     @MainActor
@@ -114,9 +114,9 @@ struct ClaudeWeeklyProductBreakdownTests {
     }
 
     static func snapshot(_ block: String?) throws -> UsageSnapshot {
-        let usage = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(Self.usageData(block))
+        let usage = try ClaudeWebAPIFetcher.parseUsageResponse(Self.usageData(block))
         let updatedAt = Date(timeIntervalSince1970: 1_795_468_709)
-        return ClaudeOAuthFetchStrategy._snapshotForTesting(from: ClaudeUsageSnapshot(
+        return ClaudeOAuthFetchStrategy.snapshot(from: ClaudeUsageSnapshot(
             primary: usage.sessionPercentUsed.map {
                 RateWindow(usedPercent: $0, windowMinutes: 300, resetsAt: usage.sessionResetsAt, resetDescription: nil)
             },

@@ -434,7 +434,7 @@ struct ClaudeUsageTests {
         }
         """
         let data = Data(json.utf8)
-        let parsed = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let parsed = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         #expect(parsed.sessionPercentUsed == 9)
         #expect(parsed.weeklyPercentUsed == 4)
         #expect(parsed.opusPercentUsed == 1)
@@ -450,7 +450,7 @@ struct ClaudeUsageTests {
         }
         """
         let data = Data(json.utf8)
-        let parsed = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let parsed = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         #expect(parsed.sessionPercentUsed == 9)
         #expect(parsed.weeklyPercentUsed == nil)
     }
@@ -466,7 +466,7 @@ struct ClaudeUsageTests {
         }
         """
         let data = Data(json.utf8)
-        let cost = ClaudeWebAPIFetcher._parseOverageSpendLimitForTesting(data)
+        let cost = ClaudeWebExtraUsageCost.parseOverageSpendLimit(data)
         #expect(cost != nil)
         #expect(cost?.currencyCode == "EUR")
         #expect(cost?.limit == 20)
@@ -485,7 +485,7 @@ struct ClaudeUsageTests {
         }
         """
         let data = Data(json.utf8)
-        let cost = ClaudeWebAPIFetcher._parseOverageSpendLimitForTesting(data)
+        let cost = ClaudeWebExtraUsageCost.parseOverageSpendLimit(data)
         #expect(cost?.currencyCode == "USD")
         #expect(cost?.limit == 123.45)
         #expect(cost?.used == 67.89)
@@ -499,7 +499,7 @@ struct ClaudeUsageTests {
         ]
         """
         let data = Data(json.utf8)
-        let org = try ClaudeWebAPIFetcher._parseOrganizationsResponseForTesting(data)
+        let org = try ClaudeWebAPIFetcher.parseOrganizationCandidates(data)[0]
         #expect(org.id == "org-123")
         #expect(org.name == "Example Org")
     }
@@ -513,7 +513,7 @@ struct ClaudeUsageTests {
         ]
         """
         let data = Data(json.utf8)
-        let org = try ClaudeWebAPIFetcher._parseOrganizationsResponseForTesting(data)
+        let org = try ClaudeWebAPIFetcher.parseOrganizationCandidates(data)[0]
         #expect(org.id == "org-chat")
         #expect(org.name == "Chat Org")
     }
@@ -527,7 +527,7 @@ struct ClaudeUsageTests {
         ]
         """
         let data = Data(json.utf8)
-        let org = try ClaudeWebAPIFetcher._parseOrganizationsResponseForTesting(data)
+        let org = try ClaudeWebAPIFetcher.parseOrganizationCandidates(data)[0]
         #expect(org.id == "org-hybrid")
         #expect(org.name == "Hybrid Org")
     }
@@ -550,7 +550,7 @@ struct ClaudeUsageTests {
         }
         """
         let data = Data(json.utf8)
-        let info = ClaudeWebAPIFetcher._parseAccountInfoForTesting(data, orgId: "org-123")
+        let info = ClaudeWebAPIFetcher.parseAccountInfo(data, orgId: "org-123")
         #expect(info?.email == "steipete@gmail.com")
         #expect(info?.loginMethod == "Claude Max 20x")
     }
@@ -581,7 +581,7 @@ struct ClaudeUsageTests {
         }
         """
         let data = Data(json.utf8)
-        let info = ClaudeWebAPIFetcher._parseAccountInfoForTesting(data, orgId: "org-123")
+        let info = ClaudeWebAPIFetcher.parseAccountInfo(data, orgId: "org-123")
         #expect(info?.loginMethod == "Claude Team")
     }
 
@@ -611,7 +611,7 @@ struct ClaudeUsageTests {
         }
         """
         let data = Data(json.utf8)
-        let info = ClaudeWebAPIFetcher._parseAccountInfoForTesting(data, orgId: nil)
+        let info = ClaudeWebAPIFetcher.parseAccountInfo(data, orgId: nil)
         #expect(info?.loginMethod == "Claude Enterprise")
     }
 
@@ -712,7 +712,7 @@ struct ClaudeOAuthUsageMappingTests {
             Data(json.utf8),
             rateLimitTier: "default_claude_max_20x",
             subscriptionType: "max")
-        let usage = ClaudeOAuthFetchStrategy._snapshotForTesting(from: snapshot)
+        let usage = ClaudeOAuthFetchStrategy.snapshot(from: snapshot)
 
         #expect(snapshot.primary == nil)
         #expect(usage.primary == nil)
@@ -1143,9 +1143,7 @@ extension ClaudeUsageTests {
         ]
         """
         let data = Data(json.utf8)
-        let org = try ClaudeWebAPIFetcher._parseOrganizationsResponseForTesting(
-            data,
-            targetOrganizationID: "org-team")
+        let org = try ClaudeWebAPIFetcher.parseOrganizationCandidates(data, targetOrganizationID: "org-team")[0]
         #expect(org.id == "org-team")
         #expect(org.name == "Team")
     }
