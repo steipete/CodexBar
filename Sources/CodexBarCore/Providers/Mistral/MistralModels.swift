@@ -263,7 +263,6 @@ public struct MistralUsageSnapshot: Codable, Sendable {
 
     public func toCostUsageTokenSnapshot(historyDays: Int = 30) -> CostUsageTokenSnapshot {
         let window = self.dailyWindow(requestedHistoryDays: historyDays)
-        let buckets = window.rows.map(\.bucket)
         let hasUnplacedCost = window.rows.contains { row in
             row.date == nil && (row.bucket.cost != 0 || row.bucket.models.contains { $0.cost != 0 })
         }
@@ -282,18 +281,14 @@ public struct MistralUsageSnapshot: Codable, Sendable {
         let tokenDataIsComplete = window.coverageIsEstablished
             && self.dailyTokensMatchSnapshot()
             && !hasUnplacedTokens
-        let windowCosts = costDataIsComplete ? Self.nonnegativeWindowCosts(buckets.map(\.cost)) : nil
-        let windowCostIsComplete = windowCosts != nil
-        let displayedCosts = windowCosts?.map(Optional.some) ?? Array(repeating: nil, count: buckets.count)
-        let rowTokens: [Int?] = buckets.map { bucket in
-            tokenDataIsComplete ? Self.tokenTotal(for: bucket) : nil
-        }
-        let windowTokensAreComplete = tokenDataIsComplete && rowTokens.allSatisfy { $0 != nil }
-        let entries = buckets.enumerated().map { index, bucket in
-            let modelBreakdowns = Self.modelBreakdowns(
-                for: bucket,
-                costsAreComplete: windowCostIsComplete,
-                tokensAreComplete: tokenDataIsComplete)
+        let entries = window.rows.map { row in
+            let bucket = row.bucket
+            let modelBreakdowns = bucket.models.map { model in
+                CostUsageDailyReport.ModelBreakdown(
+                    modelName: model.name,
+                    costUSD: costDataIsComplete ? model.cost : nil,
+                    totalTokens: tokenDataIsComplete ? model.checkedTotalTokens : nil)
+            }
             let modelsUsed = bucket.models.map(\.name)
             return CostUsageDailyReport.Entry(
                 date: bucket.day,
@@ -301,26 +296,22 @@ public struct MistralUsageSnapshot: Codable, Sendable {
                 outputTokens: tokenDataIsComplete ? bucket.outputTokens : nil,
                 cacheReadTokens: tokenDataIsComplete ? bucket.cachedTokens : nil,
                 cacheCreationTokens: nil,
-                totalTokens: rowTokens[index],
-                costUSD: displayedCosts[index],
+                totalTokens: tokenDataIsComplete ? bucket.checkedTotalTokens : nil,
+                costUSD: costDataIsComplete ? bucket.cost : nil,
                 modelsUsed: modelsUsed.isEmpty ? nil : modelsUsed,
                 modelBreakdowns: modelBreakdowns.isEmpty ? nil : modelBreakdowns)
         }
-        let latestIndex = window.rows.enumerated()
+        let latestIndex = window.rows.enumerated().lazy
             .compactMap { index, row in row.date.map { (index: index, date: $0) } }
             .max { $0.date < $1.date }?
             .index
-        let totalCost = windowCostIsComplete
-            ? Self.safeCostSum(displayedCosts.compactMap(\.self))
-            : nil
-        let totalTokens = windowTokensAreComplete
-            ? CheckedSum.integers(rowTokens.compactMap(\.self))
-            : nil
+        let latest = latestIndex.map { entries[$0] }
+        // Completeness already proves that all bucket counters are nonnegative and their full sum fits.
         return CostUsageTokenSnapshot(
-            sessionTokens: latestIndex.flatMap { rowTokens[$0] },
-            sessionCostUSD: latestIndex.flatMap { displayedCosts[$0] },
-            last30DaysTokens: totalTokens,
-            last30DaysCostUSD: totalCost,
+            sessionTokens: latest?.totalTokens,
+            sessionCostUSD: latest?.costUSD,
+            last30DaysTokens: tokenDataIsComplete ? CheckedSum.integers(entries.compactMap(\.totalTokens)) : nil,
+            last30DaysCostUSD: costDataIsComplete ? entries.reduce(0) { $0 + ($1.costUSD ?? 0) } : nil,
             currencyCode: self.currency,
             historyDays: window.coveredDays,
             historyCoverageIsEstablished: window.coverageIsEstablished,
@@ -378,7 +369,6 @@ public struct MistralUsageSnapshot: Codable, Sendable {
             coverageIsEstablished: coverage.isEstablished,
             isMonthToDate: self.isMonthToDateWindow(
                 windowStart: windowStart,
-                windowEnd: selectionEnd,
                 calendar: calendar),
             observationEnd: coverage.end)
     }
@@ -389,14 +379,13 @@ public struct MistralUsageSnapshot: Codable, Sendable {
         selectedDates: [Date],
         calendar: Calendar) -> DailyCoverage
     {
-        if let startDate = self.startDate, let endDate = self.endDate,
+        if let startDate = self.startDate, self.endDate != nil,
            let coveredDays = Self.inclusiveDayCount(
                from: max(calendar.startOfDay(for: startDate), windowStart),
-               through: min(calendar.startOfDay(for: min(endDate, self.updatedAt)), windowEnd),
+               through: windowEnd,
                calendar: calendar)
         {
-            let coveredEnd = min(calendar.startOfDay(for: min(endDate, self.updatedAt)), windowEnd)
-            return DailyCoverage(days: coveredDays, end: coveredEnd, isEstablished: true)
+            return DailyCoverage(days: coveredDays, end: windowEnd, isEstablished: true)
         }
 
         if let firstDay = selectedDates.min(), let lastDay = selectedDates.max(),
@@ -408,31 +397,27 @@ public struct MistralUsageSnapshot: Codable, Sendable {
         return DailyCoverage(days: 1, end: windowEnd, isEstablished: false)
     }
 
-    private func isMonthToDateWindow(windowStart: Date, windowEnd: Date, calendar: Calendar) -> Bool {
+    private func isMonthToDateWindow(windowStart: Date, calendar: Calendar) -> Bool {
         guard let startDate = self.startDate, let endDate = self.endDate else { return false }
         let monthStart = calendar.startOfDay(for: startDate)
-        let observationEnd = calendar.startOfDay(for: min(endDate, self.updatedAt))
         return calendar.component(.day, from: monthStart) == 1
             && calendar.isDate(monthStart, equalTo: self.updatedAt, toGranularity: .month)
             && calendar.startOfDay(for: endDate) >= calendar.startOfDay(for: self.updatedAt)
             && windowStart <= monthStart
-            && windowEnd >= observationEnd
     }
 
     private func dailyCostMatchesSnapshot() -> Bool {
-        guard self.hasNonnegativeCosts(),
-              let dailyCost = Self.safeCostSum(self.daily.map(\.cost))
-        else { return false }
-        return Self.costsMatch(self.totalCost, dailyCost)
-    }
-
-    private func hasNonnegativeCosts() -> Bool {
         guard self.totalCost.isFinite, self.totalCost >= 0 else { return false }
-        return self.daily.allSatisfy { bucket in
-            bucket.cost.isFinite
-                && bucket.cost >= 0
-                && bucket.models.allSatisfy { $0.cost.isFinite && $0.cost >= 0 }
+        var dailyCost = 0.0
+        for bucket in self.daily {
+            guard bucket.cost >= 0, bucket.models.allSatisfy({ $0.cost.isFinite && $0.cost >= 0 }) else {
+                return false
+            }
+            dailyCost += bucket.cost
         }
+        guard dailyCost.isFinite else { return false }
+        let tolerance = min(1e-6, max(1e-9, max(self.totalCost, dailyCost) * 1e-12))
+        return abs(self.totalCost - dailyCost) <= tolerance
     }
 
     private func dailyTokensMatchSnapshot() -> Bool {
@@ -455,46 +440,6 @@ public struct MistralUsageSnapshot: Codable, Sendable {
                     [model.inputTokens, model.cachedTokens, model.outputTokens].allSatisfy { $0 >= 0 }
                 }
         }
-    }
-
-    private static func nonnegativeWindowCosts(_ rawCosts: [Double]) -> [Double]? {
-        guard rawCosts.allSatisfy({ $0.isFinite && $0 >= 0 }) else { return nil }
-        return rawCosts
-    }
-
-    private static func modelBreakdowns(
-        for bucket: MistralDailyUsageBucket,
-        costsAreComplete: Bool,
-        tokensAreComplete: Bool) -> [CostUsageDailyReport.ModelBreakdown]
-    {
-        bucket.models.map { model in
-            let modelCost = costsAreComplete && model.cost.isFinite && model.cost >= 0 ? model.cost : nil
-            let modelTokens = tokensAreComplete ? model.checkedTotalTokens : nil
-            return CostUsageDailyReport.ModelBreakdown(
-                modelName: model.name,
-                costUSD: modelCost,
-                totalTokens: modelTokens)
-        }
-    }
-
-    private static func tokenTotal(for bucket: MistralDailyUsageBucket) -> Int? {
-        bucket.checkedTotalTokens
-    }
-
-    private static func safeCostSum(_ values: [Double]) -> Double? {
-        var total = 0.0
-        for value in values {
-            guard value.isFinite else { return nil }
-            total += value
-            guard total.isFinite else { return nil }
-        }
-        return total
-    }
-
-    private static func costsMatch(_ lhs: Double, _ rhs: Double) -> Bool {
-        guard lhs.isFinite, rhs.isFinite else { return false }
-        let tolerance = min(1e-6, max(1e-9, max(abs(lhs), abs(rhs)) * 1e-12))
-        return abs(lhs - rhs) <= tolerance
     }
 
     private static var apiCalendar: Calendar {

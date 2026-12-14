@@ -42,7 +42,7 @@ private struct DeepSeekPlatformUserSummaryResponse: Decodable {
         self.code = try container.decodeIfPresent(Int.self, forKey: .code)
         if let code, code != 0 {
             // Error envelopes are not schema-stable. Preserve their code before inspecting `data`.
-            self.data = try? container.decodeIfPresent(DeepSeekPlatformUserSummaryData.self, forKey: .data)
+            self.data = nil
         } else {
             self.data = try container.decodeIfPresent(DeepSeekPlatformUserSummaryData.self, forKey: .data)
         }
@@ -62,7 +62,7 @@ private struct DeepSeekPlatformUserSummaryData: Decodable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.bizCode = try container.decodeIfPresent(Int.self, forKey: .bizCode)
         if let bizCode, bizCode != 0 {
-            self.bizData = try? container.decodeIfPresent(DeepSeekPlatformUserSummary.self, forKey: .bizData)
+            self.bizData = nil
         } else {
             self.bizData = try container.decodeIfPresent(DeepSeekPlatformUserSummary.self, forKey: .bizData)
         }
@@ -135,7 +135,7 @@ public struct DeepSeekUsageSnapshot: Sendable {
     public let usageSummary: DeepSeekUsageSummary?
     public let detailedUsageState: DeepSeekDetailedUsageState
     public let platformProfiles: [DeepSeekPlatformProfile]
-    public let platformBalanceOwner: DeepSeekPlatformBalanceOwner?
+    public private(set) var platformBalanceOwner: DeepSeekPlatformBalanceOwner?
     public let updatedAt: Date
 
     public init(
@@ -214,18 +214,9 @@ public struct DeepSeekUsageSnapshot: Sendable {
     }
 
     func withPlatformBalanceOwner(_ owner: DeepSeekPlatformBalanceOwner?) -> DeepSeekUsageSnapshot {
-        DeepSeekUsageSnapshot(
-            hasBalance: self.hasBalance,
-            isAvailable: self.isAvailable,
-            currency: self.currency,
-            totalBalance: self.totalBalance,
-            grantedBalance: self.grantedBalance,
-            toppedUpBalance: self.toppedUpBalance,
-            usageSummary: self.usageSummary,
-            detailedUsageState: self.detailedUsageState,
-            platformProfiles: self.platformProfiles,
-            platformBalanceOwner: self.hasBalance ? owner : nil,
-            updatedAt: self.updatedAt)
+        var snapshot = self
+        snapshot.platformBalanceOwner = self.hasBalance ? owner : nil
+        return snapshot
     }
 
     private static func detailSections(_ usage: DeepSeekUsageSummary) -> [ProviderDetailSection] {
@@ -253,7 +244,7 @@ public struct DeepSeekUsageSnapshot: Sendable {
             unit: "tokens",
             points: usage.daily.map { ($0.date, Double($0.totalTokens)) })
         var sections = [ProviderDetailSection.makeSection(title: "Usage", rows: rows, chart: tokenChart)]
-        let costPoints = usage.daily.compactMap { day -> (label: String, value: Double)? in
+        let costPoints = usage.daily.map { day -> (label: String, value: Double) in
             guard let value = day.cost, value > 0 else { return (day.date, 0) }
             return (day.date, value)
         }
@@ -338,115 +329,34 @@ public struct DeepSeekUsageFetcher: Sendable {
             platformToken: platformToken,
             includeOptionalUsage: includeOptionalUsage,
             optionalSummaryJoinGrace: self.optionalSummaryJoinGrace,
-            operations: FetchOperations(
-                fetchBalanceData: { key in
-                    try await self.fetchBalanceData(apiKey: key)
-                },
-                fetchSummary: { token in
-                    try await self.fetchUsageSummary(platformToken: token)
-                }))
+            fetchBalanceData: self.fetchBalanceData,
+            fetchSummary: { try await self.fetchUsageSummary(platformToken: $0) })
     }
 
-    static func _fetchUsageForTesting(
+    static func fetchUsage(
         apiKey: String,
         platformToken: String? = nil,
         includeOptionalUsage: Bool,
         optionalSummaryJoinGrace: Duration = .zero,
-        fetchBalanceData: @escaping @Sendable (String) async throws -> Data,
+        fetchBalanceData: @Sendable (String) async throws -> Data,
         fetchSummary: @escaping @Sendable (String) async throws -> DeepSeekUsageSummary)
-        async throws -> DeepSeekUsageSnapshot
-    {
-        try await self.fetchUsage(
-            apiKey: apiKey,
-            platformToken: platformToken,
-            includeOptionalUsage: includeOptionalUsage,
-            optionalSummaryJoinGrace: optionalSummaryJoinGrace,
-            operations: FetchOperations(
-                fetchBalanceData: fetchBalanceData,
-                fetchSummary: fetchSummary))
-    }
-
-    private struct FetchOperations: Sendable {
-        let fetchBalanceData: @Sendable (String) async throws -> Data
-        let fetchSummary: @Sendable (String) async throws -> DeepSeekUsageSummary
-    }
-
-    private static func fetchUsage(
-        apiKey: String,
-        platformToken: String?,
-        includeOptionalUsage: Bool,
-        optionalSummaryJoinGrace: Duration,
-        operations: FetchOperations)
         async throws -> DeepSeekUsageSnapshot
     {
         guard !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw DeepSeekUsageError.missingCredentials
         }
 
-        let normalizedPlatformToken = platformToken?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let usablePlatformToken = normalizedPlatformToken?.isEmpty == false ? normalizedPlatformToken : nil
-        let summaryTask: Task<DeepSeekUsageSummary, Error>? = if includeOptionalUsage, let usablePlatformToken {
-            Task {
-                try await operations.fetchSummary(usablePlatformToken)
-            }
+        let token = platformToken?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let summary: (@Sendable () async throws -> DeepSeekUsageSummary)? = if let token, !token.isEmpty {
+            { try await fetchSummary(token) }
         } else {
             nil
         }
-
-        let balanceData: Data
-        do {
-            balanceData = try await withTaskCancellationHandler {
-                try await operations.fetchBalanceData(apiKey)
-            } onCancel: {
-                summaryTask?.cancel()
-            }
-        } catch {
-            summaryTask?.cancel()
-            throw error
-        }
-        var snapshot: DeepSeekUsageSnapshot
-        do {
-            snapshot = try Self.parseSnapshot(data: balanceData)
-        } catch {
-            summaryTask?.cancel()
-            throw error
-        }
-
-        let initialDetailedUsageState: DeepSeekDetailedUsageState = if !includeOptionalUsage {
-            .notRequested
-        } else if usablePlatformToken == nil {
-            .webSessionRequired
-        } else {
-            .unavailable
-        }
-        snapshot = DeepSeekUsageSnapshot(
-            isAvailable: snapshot.isAvailable,
-            currency: snapshot.currency,
-            totalBalance: snapshot.totalBalance,
-            grantedBalance: snapshot.grantedBalance,
-            toppedUpBalance: snapshot.toppedUpBalance,
-            usageSummary: nil,
-            detailedUsageState: initialDetailedUsageState,
-            platformProfiles: snapshot.platformProfiles,
-            updatedAt: snapshot.updatedAt)
-
-        if let summaryTask {
-            let completion = try await self.completedOptionalUsageSummary(
-                from: summaryTask,
-                joinGrace: optionalSummaryJoinGrace)
-            snapshot = DeepSeekUsageSnapshot(
-                isAvailable: snapshot.isAvailable,
-                currency: snapshot.currency,
-                totalBalance: snapshot.totalBalance,
-                grantedBalance: snapshot.grantedBalance,
-                toppedUpBalance: snapshot.toppedUpBalance,
-                usageSummary: completion.summary,
-                detailedUsageState: completion.state,
-                platformProfiles: snapshot.platformProfiles,
-                updatedAt: snapshot.updatedAt)
-        }
-
-        return snapshot
+        return try await self.fetchWithSummary(
+            includeOptionalUsage: includeOptionalUsage,
+            optionalSummaryJoinGrace: optionalSummaryJoinGrace,
+            fetchBalance: { try await self.parseSnapshot(data: fetchBalanceData(apiKey)) },
+            fetchSummary: summary)
     }
 
     private static func fetchBalanceData(apiKey: String) async throws -> Data {
@@ -488,13 +398,8 @@ public struct DeepSeekUsageFetcher: Sendable {
             Self.log.warning(
                 "DeepSeek detailed usage unavailable",
                 metadata: ["reason": self.optionalSummaryFailureReason(error)])
-            return (nil, error is DeepSeekUsageError ? self.optionalSummaryFailureState(error) : .unavailable)
+            return (nil, (error as? DeepSeekUsageError) == .invalidPlatformToken ? .webSessionRequired : .unavailable)
         }
-    }
-
-    private static func optionalSummaryFailureState(_ error: any Error) -> DeepSeekDetailedUsageState {
-        guard let error = error as? DeepSeekUsageError else { return .unavailable }
-        return error == .invalidPlatformToken ? .webSessionRequired : .unavailable
     }
 
     private static func optionalSummaryFailureReason(_ error: any Error) -> String {
@@ -509,10 +414,6 @@ public struct DeepSeekUsageFetcher: Sendable {
         case .apiError: return "api"
         case .parseFailed: return "parse"
         }
-    }
-
-    static func _parseSnapshotForTesting(_ data: Data) throws -> DeepSeekUsageSnapshot {
-        try self.parseSnapshot(data: data)
     }
 
     public static func fetchUsageSummary(
@@ -541,20 +442,15 @@ public struct DeepSeekUsageFetcher: Sendable {
         let window = self.usageWindow(now: now, calendar: dailyCalendar)
         do {
             let payloads = try await self.fetchUsagePayloads(
-                fetchAmount: {
-                    try await self.fetchByAPIKey(
-                        url: self.usageAmountByAPIKeyURL,
-                        platformToken: platformToken,
-                        window: window,
-                        transport: transport)
-                },
-                fetchCost: {
-                    try await self.fetchByAPIKey(
-                        url: self.usageCostByAPIKeyURL,
-                        platformToken: platformToken,
-                        window: window,
-                        transport: transport)
-                })
+                amountURL: self.usageAmountByAPIKeyURL,
+                costURL: self.usageCostByAPIKeyURL,
+                query: [
+                    URLQueryItem(name: "start", value: String(Int(window.start.timeIntervalSince1970))),
+                    URLQueryItem(name: "end", value: String(Int(window.end.timeIntervalSince1970))),
+                    URLQueryItem(name: "tz", value: String(window.timeZoneSeconds)),
+                ],
+                platformToken: platformToken,
+                transport: transport)
             return try DeepSeekUsageCostParser.parseByAPIKey(
                 amountData: payloads.amount,
                 costData: payloads.cost,
@@ -572,22 +468,14 @@ public struct DeepSeekUsageFetcher: Sendable {
                 metadata: ["reason": self.optionalSummaryFailureReason(error)])
             let period = try self.usagePeriod(now: now, calendar: monthlyCalendar)
             let payloads = try await self.fetchUsagePayloads(
-                fetchAmount: {
-                    try await self.fetchMonthlyUsage(
-                        url: self.usageAmountURL,
-                        platformToken: platformToken,
-                        month: period.month,
-                        year: period.year,
-                        transport: transport)
-                },
-                fetchCost: {
-                    try await self.fetchMonthlyUsage(
-                        url: self.usageCostURL,
-                        platformToken: platformToken,
-                        month: period.month,
-                        year: period.year,
-                        transport: transport)
-                })
+                amountURL: self.usageAmountURL,
+                costURL: self.usageCostURL,
+                query: [
+                    URLQueryItem(name: "month", value: String(period.month)),
+                    URLQueryItem(name: "year", value: String(period.year)),
+                ],
+                platformToken: platformToken,
+                transport: transport)
             return try DeepSeekUsageCostParser.parse(
                 amountData: payloads.amount,
                 costData: payloads.cost,
@@ -600,61 +488,27 @@ public struct DeepSeekUsageFetcher: Sendable {
         platformToken: String,
         includeOptionalUsage: Bool = true) async throws -> DeepSeekUsageSnapshot
     {
-        try await self.fetchPlatformUsage(
-            platformToken: platformToken,
-            includeOptionalUsage: includeOptionalUsage,
-            optionalSummaryJoinGrace: self.optionalSummaryJoinGrace,
-            operations: PlatformFetchOperations(
-                fetchBalance: { token in
-                    try await self.fetchPlatformBalance(platformToken: token)
-                },
-                fetchSummary: { token in
-                    try await self.fetchUsageSummary(platformToken: token)
-                }))
-    }
-
-    static func _fetchPlatformUsageForTesting(
-        includeOptionalUsage: Bool,
-        optionalSummaryJoinGrace: Duration = .zero,
-        fetchBalance: @escaping @Sendable () async throws -> DeepSeekUsageSnapshot,
-        fetchSummary: @escaping @Sendable () async throws -> DeepSeekUsageSummary) async throws
-        -> DeepSeekUsageSnapshot
-    {
-        try await self.fetchPlatformUsage(
-            platformToken: "test-platform-token",
-            includeOptionalUsage: includeOptionalUsage,
-            optionalSummaryJoinGrace: optionalSummaryJoinGrace,
-            operations: PlatformFetchOperations(
-                fetchBalance: { _ in try await fetchBalance() },
-                fetchSummary: { _ in try await fetchSummary() }))
-    }
-
-    private struct PlatformFetchOperations: Sendable {
-        let fetchBalance: @Sendable (String) async throws -> DeepSeekUsageSnapshot
-        let fetchSummary: @Sendable (String) async throws -> DeepSeekUsageSummary
-    }
-
-    private static func fetchPlatformUsage(
-        platformToken: String,
-        includeOptionalUsage: Bool,
-        optionalSummaryJoinGrace: Duration,
-        operations: PlatformFetchOperations) async throws -> DeepSeekUsageSnapshot
-    {
         let token = platformToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else { throw DeepSeekUsageError.invalidPlatformToken }
 
-        let summaryTask: Task<DeepSeekUsageSummary, Error>? = if includeOptionalUsage {
-            Task {
-                try await operations.fetchSummary(token)
-            }
-        } else {
-            nil
-        }
+        return try await self.fetchWithSummary(
+            includeOptionalUsage: includeOptionalUsage,
+            optionalSummaryJoinGrace: self.optionalSummaryJoinGrace,
+            fetchBalance: { try await self.fetchPlatformBalance(platformToken: token) },
+            fetchSummary: { try await self.fetchUsageSummary(platformToken: token) })
+    }
 
+    static func fetchWithSummary(
+        includeOptionalUsage: Bool,
+        optionalSummaryJoinGrace: Duration = .zero,
+        fetchBalance: @Sendable () async throws -> DeepSeekUsageSnapshot,
+        fetchSummary: (@Sendable () async throws -> DeepSeekUsageSummary)?) async throws -> DeepSeekUsageSnapshot
+    {
+        let summaryTask = includeOptionalUsage ? fetchSummary.map { Task(operation: $0) } : nil
         let balance: DeepSeekUsageSnapshot
         do {
             balance = try await withTaskCancellationHandler {
-                try await operations.fetchBalance(token)
+                try await fetchBalance()
             } onCancel: {
                 summaryTask?.cancel()
             }
@@ -663,39 +517,28 @@ public struct DeepSeekUsageFetcher: Sendable {
             throw error
         }
 
-        var snapshot = DeepSeekUsageSnapshot(
+        let summary: DeepSeekUsageSummary?
+        let state: DeepSeekDetailedUsageState
+        if let summaryTask {
+            (summary, state) = try await self.completedOptionalUsageSummary(
+                from: summaryTask,
+                joinGrace: optionalSummaryJoinGrace)
+        } else {
+            summary = nil
+            state = includeOptionalUsage ? .webSessionRequired : .notRequested
+        }
+        return DeepSeekUsageSnapshot(
             isAvailable: balance.isAvailable,
             currency: balance.currency,
             totalBalance: balance.totalBalance,
             grantedBalance: balance.grantedBalance,
             toppedUpBalance: balance.toppedUpBalance,
-            detailedUsageState: includeOptionalUsage ? .unavailable : .notRequested,
+            usageSummary: summary,
+            detailedUsageState: state,
             updatedAt: balance.updatedAt)
-        if let summaryTask {
-            let completion = try await self.completedOptionalUsageSummary(
-                from: summaryTask,
-                joinGrace: optionalSummaryJoinGrace)
-            snapshot = DeepSeekUsageSnapshot(
-                isAvailable: balance.isAvailable,
-                currency: balance.currency,
-                totalBalance: balance.totalBalance,
-                grantedBalance: balance.grantedBalance,
-                toppedUpBalance: balance.toppedUpBalance,
-                usageSummary: completion.summary,
-                detailedUsageState: completion.state,
-                updatedAt: balance.updatedAt)
-        }
-        return snapshot
     }
 
-    static func _fetchUsagePayloadsForTesting(
-        fetchAmount: @escaping @Sendable () async throws -> Data,
-        fetchCost: @escaping @Sendable () async throws -> Data) async throws -> (amount: Data, cost: Data)
-    {
-        try await self.fetchUsagePayloads(fetchAmount: fetchAmount, fetchCost: fetchCost)
-    }
-
-    private static func fetchUsagePayloads(
+    static func fetchUsagePayloads(
         fetchAmount: @escaping @Sendable () async throws -> Data,
         fetchCost: @escaping @Sendable () async throws -> Data) async throws -> (amount: Data, cost: Data)
     {
@@ -723,10 +566,6 @@ public struct DeepSeekUsageFetcher: Sendable {
         }
     }
 
-    static func _apiUsagePeriodForTesting(now: Date, calendar: Calendar? = nil) throws -> (month: Int, year: Int) {
-        try self.usagePeriod(now: now, calendar: calendar ?? self.apiCalendar)
-    }
-
     private static func usageWindow(now: Date, calendar: Calendar) -> (start: Date, end: Date, timeZoneSeconds: Int) {
         let today = calendar.startOfDay(for: now)
         let start = calendar.date(byAdding: .day, value: -29, to: today) ?? today
@@ -734,60 +573,37 @@ public struct DeepSeekUsageFetcher: Sendable {
         return (start: start, end: end, timeZoneSeconds: calendar.timeZone.secondsFromGMT(for: now))
     }
 
-    private static func applyPlatformHeaders(_ request: inout URLRequest, platformToken: String) {
-        request.setValue("Bearer \(platformToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("web", forHTTPHeaderField: "x-client-platform")
-        request.timeoutInterval = self.timeoutSeconds
-    }
-
-    private static func fetchByAPIKey(
-        url: URL,
+    private static func fetchUsagePayloads(
+        amountURL: URL,
+        costURL: URL,
+        query: [URLQueryItem],
         platformToken: String,
-        window: (start: Date, end: Date, timeZoneSeconds: Int),
-        transport: any ProviderHTTPTransport) async throws -> Data
+        transport: any ProviderHTTPTransport) async throws -> (amount: Data, cost: Data)
     {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            throw DeepSeekUsageError.networkError("Invalid URL")
+        @Sendable func fetch(_ url: URL) async throws -> Data {
+            guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+                throw DeepSeekUsageError.networkError("Invalid URL")
+            }
+            components.queryItems = query
+            guard let requestURL = components.url else {
+                throw DeepSeekUsageError.networkError("Could not construct URL")
+            }
+            return try await self.fetchPlatformData(url: requestURL, platformToken: platformToken, transport: transport)
         }
-        components.queryItems = [
-            URLQueryItem(name: "start", value: String(Int(window.start.timeIntervalSince1970))),
-            URLQueryItem(name: "end", value: String(Int(window.end.timeIntervalSince1970))),
-            URLQueryItem(name: "tz", value: String(window.timeZoneSeconds)),
-        ]
-        guard let requestURL = components.url else {
-            throw DeepSeekUsageError.networkError("Could not construct URL")
-        }
-        return try await self.fetchPlatformData(url: requestURL, platformToken: platformToken, transport: transport)
+        return try await self.fetchUsagePayloads(
+            fetchAmount: { try await fetch(amountURL) },
+            fetchCost: { try await fetch(costURL) })
     }
 
-    private static func usagePeriod(now: Date, calendar: Calendar) throws -> (month: Int, year: Int) {
+    static func usagePeriod(
+        now: Date,
+        calendar: Calendar = DeepSeekUsageFetcher.apiCalendar) throws -> (month: Int, year: Int)
+    {
         let monthComponents = calendar.dateComponents([.month, .year], from: now)
         guard let month = monthComponents.month, let year = monthComponents.year else {
             throw DeepSeekUsageError.parseFailed("Could not determine current month/year")
         }
         return (month: month, year: year)
-    }
-
-    private static func fetchMonthlyUsage(
-        url: URL,
-        platformToken: String,
-        month: Int,
-        year: Int,
-        transport: any ProviderHTTPTransport) async throws -> Data
-    {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            throw DeepSeekUsageError.networkError("Invalid URL")
-        }
-        components.queryItems = [
-            URLQueryItem(name: "month", value: String(month)),
-            URLQueryItem(name: "year", value: String(year)),
-        ]
-        guard let url = components.url else {
-            throw DeepSeekUsageError.networkError("Could not construct URL")
-        }
-
-        return try await self.fetchPlatformData(url: url, platformToken: platformToken, transport: transport)
     }
 
     private static func fetchPlatformBalance(platformToken: String) async throws -> DeepSeekUsageSnapshot {
@@ -805,7 +621,10 @@ public struct DeepSeekUsageFetcher: Sendable {
     {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
-        self.applyPlatformHeaders(&request, platformToken: platformToken)
+        request.setValue("Bearer \(platformToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("web", forHTTPHeaderField: "x-client-platform")
+        request.timeoutInterval = self.timeoutSeconds
         let response = try await transport.response(for: request)
         guard response.statusCode == 200 else {
             if response.statusCode == 401 || response.statusCode == 403 {
@@ -816,42 +635,15 @@ public struct DeepSeekUsageFetcher: Sendable {
         return response.data
     }
 
-    static func _parseUsageSummaryForTesting(
-        amountData: Data,
-        costData: Data,
-        now: Date = Date(),
-        calendar: Calendar = .current) throws -> DeepSeekUsageSummary
-    {
-        try DeepSeekUsageCostParser.parse(
-            amountData: amountData,
-            costData: costData,
-            now: now,
-            calendar: calendar)
-    }
-
-    static func _parsePlatformBalanceForTesting(_ data: Data) throws -> DeepSeekUsageSnapshot {
-        try self.parsePlatformBalance(data: data)
-    }
-
-    private static func parsePlatformBalance(data: Data) throws -> DeepSeekUsageSnapshot {
+    static func parsePlatformBalance(data: Data) throws -> DeepSeekUsageSnapshot {
         let payload: DeepSeekPlatformUserSummaryResponse
         do {
             payload = try JSONDecoder().decode(DeepSeekPlatformUserSummaryResponse.self, from: data)
         } catch {
             throw DeepSeekUsageError.parseFailed(error.localizedDescription)
         }
-        if let code = payload.code, code != 0 {
-            if self.isPlatformAuthenticationError(code) {
-                throw DeepSeekUsageError.invalidPlatformToken
-            }
-            throw DeepSeekUsageError.apiError("user summary code \(code)")
-        }
-        if let bizCode = payload.data?.bizCode, bizCode != 0 {
-            if self.isPlatformAuthenticationError(bizCode) {
-                throw DeepSeekUsageError.invalidPlatformToken
-            }
-            throw DeepSeekUsageError.apiError("user summary biz_code \(bizCode)")
-        }
+        try DeepSeekUsageCostParser.validateResponseCode(payload.code, field: "user summary code")
+        try DeepSeekUsageCostParser.validateResponseCode(payload.data?.bizCode, field: "user summary biz_code")
         guard let summary = payload.data?.bizData else {
             throw DeepSeekUsageError.parseFailed("Missing user summary biz_data")
         }
@@ -861,38 +653,19 @@ public struct DeepSeekUsageFetcher: Sendable {
         let granted = Dictionary(grouping: summary.bonusWallets, by: \.currency)
             .mapValues { $0.reduce(0) { $0 + $1.balance } }
         let currencies = Set(toppedUp.keys).union(granted.keys).sorted()
-        guard !currencies.isEmpty else {
-            return DeepSeekUsageSnapshot(
-                isAvailable: false,
-                currency: "USD",
-                totalBalance: 0,
-                grantedBalance: 0,
-                toppedUpBalance: 0,
-                updatedAt: Date())
+        let balances = currencies.map { currency in
+            let paid = toppedUp[currency, default: 0]
+            let bonus = granted[currency, default: 0]
+            return ParsedBalanceInfo(
+                currency: currency,
+                totalBalance: paid + bonus,
+                grantedBalance: bonus,
+                toppedUpBalance: paid)
         }
-
-        let selectedCurrency = currencies.first { currency in
-            currency == "USD" && (toppedUp[currency, default: 0] + granted[currency, default: 0]) > 0
-        } ?? currencies.first { currency in
-            toppedUp[currency, default: 0] + granted[currency, default: 0] > 0
-        } ?? currencies.first(where: { $0 == "USD" }) ?? currencies[0]
-        let paidBalance = toppedUp[selectedCurrency, default: 0]
-        let grantedBalance = granted[selectedCurrency, default: 0]
-        let totalBalance = paidBalance + grantedBalance
-        return DeepSeekUsageSnapshot(
-            isAvailable: totalBalance > 0,
-            currency: selectedCurrency,
-            totalBalance: totalBalance,
-            grantedBalance: grantedBalance,
-            toppedUpBalance: paidBalance,
-            updatedAt: Date())
+        return self.balanceSnapshot(balances, isAvailable: nil)
     }
 
-    private static func isPlatformAuthenticationError(_ code: Int) -> Bool {
-        code == 40002 || code == 40003
-    }
-
-    private static func parseSnapshot(data: Data) throws -> DeepSeekUsageSnapshot {
+    static func parseSnapshot(data: Data) throws -> DeepSeekUsageSnapshot {
         let decoded: DeepSeekBalanceResponse
         do {
             decoded = try JSONDecoder().decode(DeepSeekBalanceResponse.self, from: data)
@@ -900,7 +673,12 @@ public struct DeepSeekUsageFetcher: Sendable {
             throw DeepSeekUsageError.parseFailed(error.localizedDescription)
         }
 
-        let balances = try decoded.balanceInfos.map(Self.parseBalanceInfo)
+        return try self.balanceSnapshot(
+            decoded.balanceInfos.map(Self.parseBalanceInfo),
+            isAvailable: decoded.isAvailable)
+    }
+
+    private static func balanceSnapshot(_ balances: [ParsedBalanceInfo], isAvailable: Bool?) -> DeepSeekUsageSnapshot {
         guard !balances.isEmpty else {
             return DeepSeekUsageSnapshot(
                 isAvailable: false,
@@ -919,7 +697,7 @@ public struct DeepSeekUsageFetcher: Sendable {
             ?? balances[0]
 
         return DeepSeekUsageSnapshot(
-            isAvailable: decoded.isAvailable,
+            isAvailable: isAvailable ?? (selected.totalBalance > 0),
             currency: selected.currency,
             totalBalance: selected.totalBalance,
             grantedBalance: selected.grantedBalance,

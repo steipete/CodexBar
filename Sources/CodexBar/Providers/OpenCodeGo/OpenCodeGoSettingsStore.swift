@@ -7,11 +7,6 @@ extension SettingsStore {
         set { self[providerConfig: .opencodego, field: .workspace] = newValue }
     }
 
-    var opencodegoCookieHeader: String {
-        get { self[providerConfig: .opencodego, field: .cookieHeader] }
-        set { self[providerConfig: .opencodego, field: .cookieHeader] = newValue }
-    }
-
     var opencodegoCookieSource: ProviderCookieSource {
         get { self.resolvedCookieSource(provider: .opencodego, fallback: .auto) }
         set { self.setCookieSource(newValue, provider: .opencodego) }

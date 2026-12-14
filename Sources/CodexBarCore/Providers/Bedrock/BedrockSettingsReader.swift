@@ -34,12 +34,7 @@ public enum BedrockSettingsReader {
     }
 
     public static func region(environment: [String: String] = ProcessInfo.processInfo.environment) -> String {
-        for key in self.regionKeys {
-            if let value = SettingsValue.cleaned(environment[key]) {
-                return value
-            }
-        }
-        return self.defaultRegion
+        SettingsValue.first(in: environment, keys: self.regionKeys) ?? self.defaultRegion
     }
 
     public static func budget(environment: [String: String] = ProcessInfo.processInfo.environment) -> Double? {

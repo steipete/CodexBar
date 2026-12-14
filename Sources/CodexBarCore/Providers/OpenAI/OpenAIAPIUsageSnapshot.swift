@@ -156,18 +156,15 @@ public struct OpenAIAPIUsageSnapshot: Codable, Equatable, Sendable {
                 startTime: bucket.startTime,
                 endTime: bucket.endTime)
         }
-        return Summary(
-            costUSD: selected.reduce(0) { $0 + $1.costUSD },
-            requests: selected.reduce(0) { $0 + $1.requests },
-            inputTokens: selected.reduce(0) { $0 + $1.inputTokens },
-            cachedInputTokens: selected.reduce(0) { $0 + $1.cachedInputTokens },
-            outputTokens: selected.reduce(0) { $0 + $1.outputTokens },
-            totalTokens: selected.reduce(0) { $0 + $1.totalTokens })
+        return Self.summary(of: selected)
     }
 
     public func summary(days: Int) -> Summary {
-        let selected = self.daily.suffix(max(1, days))
-        return Summary(
+        Self.summary(of: self.daily.suffix(max(1, days)))
+    }
+
+    private static func summary(of selected: some Collection<DailyBucket>) -> Summary {
+        Summary(
             costUSD: selected.reduce(0) { $0 + $1.costUSD },
             requests: selected.reduce(0) { $0 + $1.requests },
             inputTokens: selected.reduce(0) { $0 + $1.inputTokens },
@@ -177,20 +174,22 @@ public struct OpenAIAPIUsageSnapshot: Codable, Equatable, Sendable {
     }
 
     public var topModels: [ModelBreakdown] {
-        var totals: [String: ModelAccumulator] = [:]
+        var totals: [String: ModelBreakdown] = [:]
         for day in self.daily {
             for model in day.models {
-                totals[model.name, default: ModelAccumulator()].add(model)
+                let previous = totals[model.name]
+                totals[model.name] = ModelBreakdown(
+                    name: previous?.name ?? model.name,
+                    requests: (previous?.requests ?? 0) + model.requests,
+                    inputTokens: (previous?.inputTokens ?? 0) + model.inputTokens,
+                    cachedInputTokens: (previous?.cachedInputTokens ?? 0) + model.cachedInputTokens,
+                    outputTokens: (previous?.outputTokens ?? 0) + model.outputTokens,
+                    totalTokens: (previous?.totalTokens ?? 0) + model.totalTokens)
             }
         }
-        return totals
-            .map { name, total in total.makeModel(name: name) }
-            .sorted {
-                if $0.totalTokens == $1.totalTokens {
-                    return $0.name < $1.name
-                }
-                return $0.totalTokens > $1.totalTokens
-            }
+        return totals.values.sorted {
+            $0.totalTokens == $1.totalTokens ? $0.name < $1.name : $0.totalTokens > $1.totalTokens
+        }
     }
 
     public var topLineItems: [LineItemBreakdown] {
@@ -203,10 +202,7 @@ public struct OpenAIAPIUsageSnapshot: Codable, Equatable, Sendable {
         return totals
             .map { LineItemBreakdown(name: $0.key, costUSD: $0.value) }
             .sorted {
-                if $0.costUSD == $1.costUSD {
-                    return $0.name < $1.name
-                }
-                return $0.costUSD > $1.costUSD
+                $0.costUSD == $1.costUSD ? $0.name < $1.name : $0.costUSD > $1.costUSD
             }
     }
 
@@ -226,18 +222,8 @@ public struct OpenAIAPIUsageSnapshot: Codable, Equatable, Sendable {
             identity: ProviderIdentitySnapshot(
                 providerID: .openai,
                 accountEmail: nil,
-                accountOrganization: self.identityAccountOrganization,
-                loginMethod: self.identityLoginMethod))
-    }
-
-    private var identityLoginMethod: String {
-        guard let projectID else { return "Admin API" }
-        return "Admin API: \(projectID)"
-    }
-
-    private var identityAccountOrganization: String? {
-        guard let projectID else { return nil }
-        return "Project: \(projectID)"
+                accountOrganization: self.projectID.map { "Project: \($0)" },
+                loginMethod: self.projectID.map { "Admin API: \($0)" } ?? "Admin API"))
     }
 
     public func toCostUsageTokenSnapshot() -> CostUsageTokenSnapshot {
@@ -275,31 +261,5 @@ public struct OpenAIAPIUsageSnapshot: Codable, Equatable, Sendable {
             costProvenance: .vendorMetered,
             daily: daily,
             updatedAt: self.updatedAt)
-    }
-
-    private struct ModelAccumulator {
-        var requests = 0
-        var inputTokens = 0
-        var cachedInputTokens = 0
-        var outputTokens = 0
-        var totalTokens = 0
-
-        mutating func add(_ model: ModelBreakdown) {
-            self.requests += model.requests
-            self.inputTokens += model.inputTokens
-            self.cachedInputTokens += model.cachedInputTokens
-            self.outputTokens += model.outputTokens
-            self.totalTokens += model.totalTokens
-        }
-
-        func makeModel(name: String) -> ModelBreakdown {
-            ModelBreakdown(
-                name: name,
-                requests: self.requests,
-                inputTokens: self.inputTokens,
-                cachedInputTokens: self.cachedInputTokens,
-                outputTokens: self.outputTokens,
-                totalTokens: self.totalTokens)
-        }
     }
 }

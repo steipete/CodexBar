@@ -54,7 +54,7 @@ public enum CopilotAccountIdentity {
         issuer == "api.github.com" ? "github:user:\(identity.id)" : "github:\(issuer):user:\(identity.id)"
     }
 
-    private static func normalizedExternalIdentifier(_ identifier: String?) -> String? {
+    static func normalizedExternalIdentifier(_ identifier: String?) -> String? {
         let trimmed = identifier?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? nil : trimmed.lowercased()
     }

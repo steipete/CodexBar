@@ -56,7 +56,7 @@ extension MenuBarLayoutRendererTests {
             data: data,
             icon: nil,
             options: self.options(showUsed: false))
-        #expect(output.attributedTitle.string == "5h 99%")
+        #expect(output.attributedTitle.string == "G 5h 99%")
         #expect(MenuBarLayoutRenderer.resolvedDisplayToken(token, data: data, conditionals: [:], outcomes: [:]) == nil)
         let signature = MenuBarLayoutRenderExtra.signature(tokens: [token], provider: .antigravity, snapshot: snapshot)
         #expect(try signature != MenuBarLayoutRenderExtra.signature(

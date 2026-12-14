@@ -44,9 +44,8 @@ struct CursorSessionIdentity: Equatable, Sendable {
                 return identity
             }
 
-            let userID = parts.first
-            if let userID, !userID.isEmpty {
-                return Self(subject: userID, email: nil)
+            if !parts[0].isEmpty {
+                return Self(subject: parts[0], email: nil)
             }
         }
         return nil
@@ -104,9 +103,7 @@ struct CursorSessionIdentity: Equatable, Sendable {
         return value.lowercased()
     }
 }
-#endif
 
-#if os(macOS) || os(Linux)
 struct CursorAppAuthSession: Equatable, Sendable {
     static let persistedCookieMarker = "CodexBar Cursor.app local auth"
 
@@ -128,8 +125,7 @@ struct CursorAppAuthSession: Equatable, Sendable {
     }
 
     var isUsable: Bool {
-        guard !self.accessToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              (try? self.userID()) != nil,
+        guard (try? self.userID()) != nil,
               let expiresAt = try? self.expiresAt()
         else {
             return false
@@ -144,8 +140,7 @@ struct CursorAppAuthSession: Equatable, Sendable {
     func userID() throws -> String {
         let json = try CursorSessionIdentity.payload(jwt: self.accessToken)
         guard let subject = json["sub"] as? String,
-              let userID = subject.split(separator: "|", omittingEmptySubsequences: true).last.map(String.init),
-              !userID.isEmpty
+              let userID = subject.split(separator: "|").last.map(String.init)
         else {
             throw CursorStatusProbeError.parseFailed("Cursor.app access token is missing a user ID")
         }
@@ -325,17 +320,13 @@ struct CursorAppAuthStore: CursorAppAuthSessionProviding {
             }
             throw Self.sqliteFailure(db: db, resultCode: stepResult)
         }
-        return Self.decodeSQLiteValue(stmt: stmt, index: 0)
-    }
-
-    private static func decodeSQLiteValue(stmt: OpaquePointer?, index: Int32) -> String? {
-        switch sqlite3_column_type(stmt, index) {
+        switch sqlite3_column_type(stmt, 0) {
         case SQLITE_TEXT:
-            guard let c = sqlite3_column_text(stmt, index) else { return nil }
+            guard let c = sqlite3_column_text(stmt, 0) else { return nil }
             return String(cString: c)
         case SQLITE_BLOB:
-            guard let bytes = sqlite3_column_blob(stmt, index) else { return nil }
-            let data = Data(bytes: bytes, count: Int(sqlite3_column_bytes(stmt, index)))
+            guard let bytes = sqlite3_column_blob(stmt, 0) else { return nil }
+            let data = Data(bytes: bytes, count: Int(sqlite3_column_bytes(stmt, 0)))
             // ASCII UTF16LE is also valid UTF8 with NULs, so the fallback below cannot recognize it.
             if data.count.isMultiple(of: 2),
                stride(from: 0, to: data.count, by: 2).allSatisfy({
