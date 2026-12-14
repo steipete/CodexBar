@@ -19,10 +19,8 @@ extension FactoryStatusProbe {
         _ bearerToken: String,
         logger: (String) -> Void) async throws -> FactoryStatusSnapshot
     {
-        let candidates = [Self.apiBaseURL, self.baseURL]
-        var lastError: Error?
-        var preferredAuthError: FactoryStatusProbeError?
-        for baseURL in candidates {
+        var failure: Error?
+        for baseURL in [Self.apiBaseURL, self.baseURL] {
             if baseURL != Self.apiBaseURL {
                 logger("Trying Factory bearer base URL: \(baseURL.host ?? baseURL.absoluteString)")
             }
@@ -32,31 +30,12 @@ extension FactoryStatusProbe {
                     bearerToken: bearerToken,
                     baseURL: baseURL)
             } catch {
-                if preferredAuthError == nil,
-                   let authError = Self.preferredBearerAuthError(from: error)
-                {
-                    preferredAuthError = authError
+                // Keep the first auth failure even if the next host returns an unrelated error.
+                if (failure as? FactoryStatusProbeError)?.isAuthorizationFailure != true {
+                    failure = error
                 }
-                lastError = error
             }
         }
-        // Prefer 401/403 auth failures over later host noise (e.g. 404) so API-key Auto mode
-        // can map to unauthorizedAPIKey and fall back to cookies/WorkOS.
-        if let preferredAuthError { throw preferredAuthError }
-        if let lastError { throw lastError }
-        throw FactoryStatusProbeError.notLoggedIn
-    }
-
-    private static func preferredBearerAuthError(from error: Error) -> FactoryStatusProbeError? {
-        guard let factoryError = error as? FactoryStatusProbeError else { return nil }
-        switch factoryError {
-        case .notLoggedIn:
-            return factoryError
-        case let .networkError(message)
-            where message.contains("HTTP 401") || message.contains("HTTP 403"):
-            return factoryError
-        default:
-            return nil
-        }
+        throw failure ?? FactoryStatusProbeError.notLoggedIn
     }
 }
