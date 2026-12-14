@@ -11,9 +11,7 @@ struct DeepInfraProviderImplementation: ProviderImplementation {
 
     @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
-        if DeepInfraSettingsReader.apiKey(environment: context.environment) != nil {
-            return true
-        }
-        return !context.settings.tokenAccounts(for: .deepinfra).isEmpty
+        DeepInfraSettingsReader.apiKey(environment: context.environment) != nil ||
+            !context.settings.tokenAccounts(for: self.id).isEmpty
     }
 }

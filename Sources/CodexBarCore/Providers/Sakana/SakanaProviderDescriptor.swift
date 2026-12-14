@@ -21,7 +21,6 @@ public enum SakanaProviderDescriptor {
         dashboardURL: "https://console.sakana.ai/billing",
         color: ProviderColor(hex: 0x2975DB),
         confetti: [0xE10600, 0x0D0D0D, 0xFFFFFF],
-        widgetColor: ProviderColor(hex: 0x2975DB),
         noDataMessage: "Sakana AI cost summary is not supported.",
         presentation: ProviderUsagePresentation(
             optionalDetails: ProviderOptionalDetailsPresentation(hidesAllWithoutOptionalUsage: true)),
@@ -32,7 +31,7 @@ public enum SakanaProviderDescriptor {
             transport: Self.transport,
             browserSupportExemption: { sourceMode, environment, _ in
                 guard sourceMode == .auto || sourceMode == .web else { return false }
-                return environment.map { SakanaSettingsReader.cookieHeader(environment: $0) != nil } == true
+                return environment.flatMap(SakanaSettingsReader.cookieHeader) != nil
             },
             resolveValues: Self.scriptValues,
             field: .init(
@@ -57,17 +56,11 @@ public enum SakanaProviderDescriptor {
         return ProviderHTTPClient(session: ProviderHTTPClient.redirectGuardedSession(configuration: configuration))
     }()
 
-    static func scriptValues(_ context: ProviderFetchContext) -> ScriptFetchStrategy.Values? {
+    private static func scriptValues(_ context: ProviderFetchContext) -> ScriptFetchStrategy.Values? {
         guard let cookie = SakanaSettingsReader.cookieHeader(environment: context.env) else { return nil }
+        let timeout = context.webTimeout.isFinite ? min(90, max(1, context.webTimeout)) : 15
         return .init(
-            settings: [
-                "OPTIONAL_USAGE": String(context.includeOptionalUsage),
-                "TIMEOUT": String(Self.requestTimeout(context)),
-            ],
+            settings: ["OPTIONAL_USAGE": String(context.includeOptionalUsage), "TIMEOUT": String(timeout)],
             secrets: [SakanaSettingsReader.cookieHeaderKey: cookie])
-    }
-
-    private static func requestTimeout(_ context: ProviderFetchContext) -> TimeInterval {
-        context.webTimeout.isFinite ? min(90, max(1, context.webTimeout)) : 15
     }
 }
