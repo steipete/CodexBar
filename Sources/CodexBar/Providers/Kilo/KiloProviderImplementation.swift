@@ -17,15 +17,10 @@ struct KiloProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func isAvailable(context _: ProviderAvailabilityContext) -> Bool {
-        // Keep availability permissive to avoid main-thread auth-file I/O while still showing Kilo for auth.json-only
-        // setups. Fetch-time auth resolution remains authoritative (env first, then auth file fallback).
-        true
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
-        .kilo(context.settings.kiloSettingsSnapshot(tokenOverride: context.tokenOverride))
+        .kilo(.init(
+            usageDataSource: context.settings.kiloUsageDataSource,
+            extrasEnabled: context.settings.kiloExtrasEnabled))
     }
 
     @MainActor
@@ -35,11 +30,7 @@ struct KiloProviderImplementation: ProviderImplementation {
 
     @MainActor
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
-        switch context.settings.kiloUsageDataSource {
-        case .auto: .auto
-        case .api: .api
-        case .cli: .cli
-        }
+        context.settings.kiloUsageDataSource.sourceMode
     }
 
     @MainActor
@@ -100,6 +91,7 @@ struct KiloProviderImplementation: ProviderImplementation {
                         isEnabled: true,
                         isLocked: true),
                 ]
+                let enabled = Set(settings.kiloEnabledOrganizationIDs)
                 for org in settings.kiloKnownOrganizations {
                     entries.append(
                         .init(
@@ -108,7 +100,7 @@ struct KiloProviderImplementation: ProviderImplementation {
                             subtitle: org.role,
                             localizesTitle: false,
                             localizesSubtitle: false,
-                            isEnabled: settings.kiloIsOrganizationEnabled(org.id),
+                            isEnabled: enabled.contains(org.id),
                             isLocked: false))
                 }
                 return entries
@@ -134,9 +126,7 @@ struct KiloProviderImplementation: ProviderImplementation {
                 guard settingsAreCurrent() else { return .init(success: false, errorMessage: nil) }
                 let resolved: KiloResolvedBearerToken
                 do {
-                    resolved = try KiloBearerTokenResolver.resolve(
-                        source: settings.kiloUsageDataSource,
-                        apiKey: settings.configSnapshot.providerConfig(for: .kilo)?.sanitizedAPIKey,
+                    resolved = try settings.resolveKiloToken(
                         environment: self.environment ?? ProcessInfo.processInfo.environment)
                 } catch let error as LocalizedError {
                     return .init(
@@ -148,9 +138,7 @@ struct KiloProviderImplementation: ProviderImplementation {
                 @MainActor
                 func canPublish() -> Bool {
                     guard settingsAreCurrent(),
-                          let current = try? KiloBearerTokenResolver.resolve(
-                              source: settings.kiloUsageDataSource,
-                              apiKey: settings.configSnapshot.providerConfig(for: .kilo)?.sanitizedAPIKey,
+                          let current = try? settings.resolveKiloToken(
                               environment: self.environment ?? ProcessInfo.processInfo.environment)
                     else { return false }
                     return settingsAreCurrent() && current == resolved

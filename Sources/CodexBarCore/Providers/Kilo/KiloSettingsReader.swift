@@ -7,9 +7,8 @@ public enum KiloSettingsReader {
         SettingsValue.cleaned(environment[self.apiTokenKey])
     }
 
-    public static func apiURL(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
-        _ = environment
-        return URL(string: "https://app.kilo.ai/api/trpc")!
+    public static func apiURL(environment _: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        URL(string: "https://app.kilo.ai/api/trpc")!
     }
 
     public static func authToken(
@@ -22,11 +21,7 @@ public enum KiloSettingsReader {
     }
 
     static func defaultAuthFileURL(homeDirectory: URL) -> URL {
-        homeDirectory
-            .appendingPathComponent(".local", isDirectory: true)
-            .appendingPathComponent("share", isDirectory: true)
-            .appendingPathComponent("kilo", isDirectory: true)
-            .appendingPathComponent("auth.json", isDirectory: false)
+        homeDirectory.appendingPathComponent(".local/share/kilo/auth.json", isDirectory: false)
     }
 
     static func parseAuthToken(data: Data) -> String? {

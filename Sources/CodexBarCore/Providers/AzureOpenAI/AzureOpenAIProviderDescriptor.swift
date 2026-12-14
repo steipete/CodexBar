@@ -3,9 +3,27 @@ import Foundation
 public enum AzureOpenAIProviderDescriptor {
     public static let descriptor = Self.spec.makeDescriptor(
         credentials: Self.credentials,
-        fetchPlan: ProviderFetchPlan(
-            sourceModes: [.auto, .api],
-            pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [AzureOpenAIAPIFetchStrategy()] })))
+        fetchPlan: .apiToken(
+            strategyID: "azureopenai.api",
+            sourceLabel: "deployment",
+            reportsMissingCredentials: true,
+            resolveToken: { ProviderTokenResolver.token(for: .azureopenai, environment: $0) },
+            missingCredentialsError: { AzureOpenAIUsageError.missingAPIKey },
+            loadUsage: { apiKey, context in
+                try AzureOpenAISettingsReader.validateEndpointOverrides(environment: context.env)
+                guard let endpoint = AzureOpenAISettingsReader.endpoint(environment: context.env) else {
+                    throw AzureOpenAIUsageError.missingEndpoint
+                }
+                guard let deploymentName = AzureOpenAISettingsReader.deploymentName(environment: context.env) else {
+                    throw AzureOpenAIUsageError.missingDeploymentName
+                }
+
+                return try await AzureOpenAIUsageFetcher.fetchUsage(
+                    apiKey: apiKey,
+                    endpoint: endpoint,
+                    deploymentName: deploymentName,
+                    apiVersion: AzureOpenAISettingsReader.apiVersion(environment: context.env)).toUsageSnapshot()
+            }))
 
     private static let credentials = ProviderCredentialAdapter.apiKey(
         environmentKey: AzureOpenAISettingsReader.apiKeyEnvironmentKey,
@@ -59,33 +77,6 @@ public enum AzureOpenAIProviderDescriptor {
             ],
             hint: "Supply a key, HTTPS resource endpoint, and deployment name. API version is optional. " +
                 "A usage refresh sends a potentially billable validation request, not a usage-history query.")]))
-}
-
-struct AzureOpenAIAPIFetchStrategy: ProviderFetchStrategy {
-    let id: String = "azureopenai.api"
-    let kind: ProviderFetchKind = .apiToken
-
-    func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        guard let apiKey = ProviderTokenResolver.token(for: .azureopenai, environment: context.env) else {
-            throw AzureOpenAIUsageError.missingAPIKey
-        }
-        try AzureOpenAISettingsReader.validateEndpointOverrides(environment: context.env)
-        guard let endpoint = AzureOpenAISettingsReader.endpoint(environment: context.env) else {
-            throw AzureOpenAIUsageError.missingEndpoint
-        }
-        guard let deploymentName = AzureOpenAISettingsReader.deploymentName(environment: context.env) else {
-            throw AzureOpenAIUsageError.missingDeploymentName
-        }
-
-        let usage = try await AzureOpenAIUsageFetcher.fetchUsage(
-            apiKey: apiKey,
-            endpoint: endpoint,
-            deploymentName: deploymentName,
-            apiVersion: AzureOpenAISettingsReader.apiVersion(environment: context.env))
-        return self.makeResult(
-            usage: usage.toUsageSnapshot(),
-            sourceLabel: "deployment")
-    }
 }
 
 extension ProviderConfig {

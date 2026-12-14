@@ -58,22 +58,17 @@ public struct IBMBobUsageSnapshot: Sendable, Equatable {
     public func toUsageSnapshot() -> UsageSnapshot {
         let used = self.usedBobcoins
         let limit = self.limitBobcoins
-        let reset = self.teams.compactMap(\.resetsAt).min()
+        let reset = self.teams.lazy.compactMap(\.resetsAt).min()
         let usedPercent = limit.flatMap { $0 > 0 ? min(100, max(0, used / $0 * 100)) : nil }
-        let summary = limit.map { "\(Self.bobcoins(used)) / \(Self.bobcoins($0)) Bobcoins" }
-            ?? "\(Self.bobcoins(used)) Bobcoins used"
-        let planNames = Array(Set(self.teams.compactMap(\.planName))).sorted()
+        let planNames = Set(self.teams.compactMap(\.planName)).sorted()
 
         let rows = self.teams.map { team in
-            let value = team.limitBobcoins.map {
-                "\(Self.bobcoins(team.usedBobcoins)) / \(Self.bobcoins($0)) Bobcoins"
-            } ?? "\(Self.bobcoins(team.usedBobcoins)) Bobcoins used"
             let label = team.teamName == team.instanceName
                 ? team.teamName
                 : "\(team.instanceName) · \(team.teamName)"
             return ProviderDetailSection.Row.makeRow(
                 label: label,
-                value: value,
+                value: Self.summary(used: team.usedBobcoins, limit: team.limitBobcoins),
                 secondaryValue: team.planName)
         }
 
@@ -82,7 +77,7 @@ public struct IBMBobUsageSnapshot: Sendable, Equatable {
                 usedPercent: usedPercent ?? 0,
                 windowMinutes: ProviderPaceCapability.monthlyWindowSentinelMinutes,
                 resetsAt: reset,
-                resetDescription: summary),
+                resetDescription: Self.summary(used: used, limit: limit)),
             secondary: nil,
             details: [.makeSection(title: "Bobcoin usage", rows: rows)],
             updatedAt: self.updatedAt,
@@ -92,6 +87,10 @@ public struct IBMBobUsageSnapshot: Sendable, Equatable {
                 accountOrganization: planNames.isEmpty ? nil : planNames.joined(separator: ", "),
                 loginMethod: "API key"),
             dataConfidence: .exact)
+    }
+
+    private static func summary(used: Double, limit: Double?) -> String {
+        limit.map { "\(self.bobcoins(used)) / \(self.bobcoins($0)) Bobcoins" } ?? "\(self.bobcoins(used)) Bobcoins used"
     }
 
     private static func bobcoins(_ value: Double) -> String {
@@ -124,10 +123,6 @@ private struct IBMBobProfileResponse: Decodable {
         let regionDomain: String?
         let teams: [Team]
 
-        var name: String? {
-            self.instanceName ?? self.legacyName
-        }
-
         enum CodingKeys: String, CodingKey {
             case instanceID = "instance_id"
             case instanceName = "instance_name"
@@ -143,16 +138,15 @@ private struct IBMBobProfileResponse: Decodable {
     let instances: [Instance]
 }
 
-private enum IBMBobRefreshAt: Decodable {
-    case seconds(Double)
-    case text(String)
+private struct IBMBobRefreshAt: Decodable {
+    let date: Date?
 
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         if let seconds = try? container.decode(Double.self) {
-            self = .seconds(seconds)
+            self.date = seconds.isFinite && seconds > 0 ? Date(timeIntervalSince1970: seconds) : nil
         } else if let text = try? container.decode(String.self) {
-            self = .text(text)
+            self.date = ISO8601DateParser.parse(text.trimmingCharacters(in: .whitespacesAndNewlines))
         } else {
             throw DecodingError.dataCorruptedError(
                 in: container,
@@ -176,45 +170,34 @@ public enum IBMBobUsageFetcher {
     private static let timeoutSeconds: TimeInterval = 20
 
     public static func fetchUsage(apiKey: String) async throws -> IBMBobUsageSnapshot {
-        try await self.fetchUsage(
-            apiKey: apiKey,
-            transport: ProviderHTTPClient.shared,
-            now: Date())
+        try await self.fetchUsage(apiKey: apiKey, transport: ProviderHTTPClient.shared)
     }
 
-    static func _fetchUsageForTesting(
+    static func fetchUsage(
         apiKey: String,
         transport: any ProviderHTTPTransport,
         now: Date = Date()) async throws -> IBMBobUsageSnapshot
     {
-        try await self.fetchUsage(apiKey: apiKey, transport: transport, now: now)
-    }
-
-    private static func fetchUsage(
-        apiKey: String,
-        transport: any ProviderHTTPTransport,
-        now: Date) async throws -> IBMBobUsageSnapshot
-    {
         let token = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else { throw IBMBobUsageError.missingCredentials }
 
+        let authorization = self.isJWT(token) ? "Bearer \(token)" : "Apikey \(token)"
         do {
             let profileResponse = try await transport.response(
                 for: self.request(
                     url: self.baseURL.appending(path: "admin/v1/profile"),
-                    token: token,
-                    instanceID: nil,
-                    teamID: nil),
+                    authorization: authorization),
                 retryPolicy: .transientIdempotent)
             try self.validate(profileResponse)
-            let profile = try self.decodeProfile(profileResponse.data)
+            let profile = try JSONDecoder().decode(IBMBobProfileResponse.self, from: profileResponse.data)
 
             var teamUsage: [IBMBobUsageSnapshot.TeamUsage] = []
             for instance in profile.instances {
                 guard let userID = instance.userID, !userID.isEmpty else { continue }
                 let regionalBaseURL = try self.regionalBaseURL(instance.regionDomain)
-                for team in instance.teams {
-                    guard !team.id.isEmpty else { continue }
+                let instanceName = Self.nonEmpty(instance.instanceName ?? instance.legacyName) ?? instance.instanceID
+                let planName = Self.nonEmpty(instance.planName)
+                for team in instance.teams where !team.id.isEmpty {
                     let url = regionalBaseURL
                         .appending(path: "admin/v1/teams")
                         .appending(path: team.id)
@@ -223,22 +206,20 @@ public enum IBMBobUsageFetcher {
                     let response = try await transport.response(
                         for: self.request(
                             url: url,
-                            token: token,
+                            authorization: authorization,
                             instanceID: instance.instanceID,
                             teamID: team.id),
                         retryPolicy: .transientIdempotent)
                     try self.validate(response)
                     let budget = try JSONDecoder().decode(IBMBobTeamBudgetResponse.self, from: response.data)
                     let limit = (budget.budgetLimit ?? team.budgetLimit).flatMap { $0 >= 0 ? $0 : nil }
-                    let instanceName = Self.nonEmpty(instance.name) ?? instance.instanceID
-                    let teamName = Self.nonEmpty(team.name) ?? team.id
                     teamUsage.append(IBMBobUsageSnapshot.TeamUsage(
                         instanceName: instanceName,
-                        teamName: teamName,
-                        planName: Self.nonEmpty(instance.planName),
+                        teamName: Self.nonEmpty(team.name) ?? team.id,
+                        planName: planName,
                         usedBobcoins: max(0, budget.usage),
                         limitBobcoins: limit,
-                        resetsAt: self.parseDate(instance.refreshAt)))
+                        resetsAt: instance.refreshAt?.date))
                 }
             }
             guard !teamUsage.isEmpty else { throw IBMBobUsageError.noSubscription }
@@ -256,16 +237,16 @@ public enum IBMBobUsageFetcher {
 
     private static func request(
         url: URL,
-        token: String,
-        instanceID: String?,
-        teamID: String?) -> URLRequest
+        authorization: String,
+        instanceID: String? = nil,
+        teamID: String? = nil) -> URLRequest
     {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = self.timeoutSeconds
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(self.authorizationValue(token), forHTTPHeaderField: "Authorization")
+        request.setValue(authorization, forHTTPHeaderField: "Authorization")
         request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
         if let instanceID {
             request.setValue(instanceID, forHTTPHeaderField: "x-instance-id")
@@ -274,10 +255,6 @@ public enum IBMBobUsageFetcher {
             request.setValue(teamID, forHTTPHeaderField: "x-team-id")
         }
         return request
-    }
-
-    private static func authorizationValue(_ token: String) -> String {
-        self.isJWT(token) ? "Bearer \(token)" : "Apikey \(token)"
     }
 
     private static func isJWT(_ token: String) -> Bool {
@@ -323,25 +300,6 @@ public enum IBMBobUsageFetcher {
             throw IBMBobUsageError.invalidCredentials
         default:
             throw IBMBobUsageError.apiError(response.statusCode)
-        }
-    }
-
-    private static func decodeProfile(_ data: Data) throws -> IBMBobProfileResponse {
-        do {
-            return try JSONDecoder().decode(IBMBobProfileResponse.self, from: data)
-        } catch {
-            throw IBMBobUsageError.parseFailed(error.localizedDescription)
-        }
-    }
-
-    private static func parseDate(_ value: IBMBobRefreshAt?) -> Date? {
-        guard let value else { return nil }
-        switch value {
-        case let .seconds(seconds):
-            guard seconds.isFinite, seconds > 0 else { return nil }
-            return Date(timeIntervalSince1970: seconds)
-        case let .text(text):
-            return ISO8601DateParser.parse(self.nonEmpty(text))
         }
     }
 

@@ -133,6 +133,7 @@ Provider subprocesses retain the caller's environment on both platforms.
   - Multi-provider usage fetches run up to three providers concurrently. Text, JSON, and diagnostics retain selection order; a failed provider does not prevent the others from finishing. Refreshed credentials share a command-scoped writer, while externally changed credentials remain protected.
   - `--format text|json|toon` (default: text).
   - Text output and full terminal cards include history already supplied by the selected provider, such as OpenRouter Activity spend or Grok local token totals. They preserve the source period, currency, known zero values, and reported/estimated cost labels. This live history remains separate from the ordinary usage JSON schema and the `cost` command.
+  - For uncapped Codex accounts, `credits.codexMonthlyCreditsUsed` and, when present, `openaiDashboard.codexMonthlyCreditsUsed` report this month's usage in credits. The optional number can be zero. It is independent of remaining balances, monthly limits and local USD cost estimates.
   - Codex usage JSON can supplement a fresh measurement with an ownership-compatible cached `openaiDashboard`.
     Cached dashboards are attached only when their `updatedAt` is no more than one hour old at attachment time,
     with a 60-second allowance for future timestamps due to clock skew. Older caches and caches more than 60 seconds

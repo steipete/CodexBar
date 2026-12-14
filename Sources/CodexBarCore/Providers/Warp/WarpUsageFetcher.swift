@@ -39,71 +39,39 @@ public struct WarpUsageSnapshot: Sendable {
     }
 
     public func toUsageSnapshot() -> UsageSnapshot {
-        let usedPercent: Double = if self.isUnlimited {
-            0
-        } else if self.requestLimit > 0 {
-            min(100, max(0, Double(self.requestsUsed) / Double(self.requestLimit) * 100))
-        } else {
-            0
-        }
-
-        let resetDescription: String? = if self.isUnlimited {
-            "Unlimited"
-        } else {
-            "\(self.requestsUsed)/\(self.requestLimit) credits"
-        }
-
         let primary = RateWindow(
-            usedPercent: usedPercent,
+            usedPercent: self.isUnlimited ? 0 : Self.usedPercent(self.requestsUsed, limit: self.requestLimit),
             windowMinutes: nil,
             resetsAt: self.isUnlimited ? nil : self.nextRefreshTime,
-            resetDescription: resetDescription)
+            resetDescription: self.isUnlimited ? "Unlimited" : "\(self.requestsUsed)/\(self.requestLimit) credits")
+        return UsageSnapshot(
+            primary: primary,
+            secondary: self.bonusWindow,
+            updatedAt: self.updatedAt,
+            identity: ProviderIdentitySnapshot(
+                providerID: .warp, accountEmail: nil, accountOrganization: nil, loginMethod: nil))
+    }
 
-        // Secondary: combined bonus/add-on credits (user + workspace)
-        var bonusDetail: String?
-        if self.bonusCreditsRemaining > 0,
-           let expiry = self.bonusNextExpiration,
+    private static func usedPercent(_ used: Int, limit: Int) -> Double {
+        guard limit > 0 else { return 0 }
+        return min(100, max(0, Double(used) / Double(limit) * 100))
+    }
+
+    private var bonusWindow: RateWindow? {
+        guard self.bonusCreditsTotal > 0 || self.bonusCreditsRemaining > 0 else { return nil }
+        var detail: String?
+        if self.bonusCreditsRemaining > 0, let expiry = self.bonusNextExpiration,
            self.bonusNextExpirationRemaining > 0
         {
             let dateText = expiry.formatted(date: .abbreviated, time: .shortened)
-            bonusDetail = "\(self.bonusNextExpirationRemaining) credits expires on \(dateText)"
+            detail = "\(self.bonusNextExpirationRemaining) credits expires on \(dateText)"
         }
-
-        let hasBonusWindow = self.bonusCreditsTotal > 0
-            || self.bonusCreditsRemaining > 0
-            || (bonusDetail?.isEmpty == false)
-
-        let secondary: RateWindow?
-        if hasBonusWindow {
-            let bonusUsedPercent: Double = {
-                guard self.bonusCreditsTotal > 0 else {
-                    return self.bonusCreditsRemaining > 0 ? 0 : 100
-                }
-                let used = self.bonusCreditsTotal - self.bonusCreditsRemaining
-                return min(100, max(0, Double(used) / Double(self.bonusCreditsTotal) * 100))
-            }()
-            secondary = RateWindow(
-                usedPercent: bonusUsedPercent,
-                windowMinutes: nil,
-                resetsAt: nil,
-                resetDescription: bonusDetail)
-        } else {
-            secondary = nil
-        }
-
-        let identity = ProviderIdentitySnapshot(
-            providerID: .warp,
-            accountEmail: nil,
-            accountOrganization: nil,
-            loginMethod: nil)
-
-        return UsageSnapshot(
-            primary: primary,
-            secondary: secondary,
-            tertiary: nil,
-            providerCost: nil,
-            updatedAt: self.updatedAt,
-            identity: identity)
+        let used = self.bonusCreditsTotal > 0 ? self.bonusCreditsTotal - self.bonusCreditsRemaining : 0
+        return RateWindow(
+            usedPercent: Self.usedPercent(used, limit: self.bonusCreditsTotal),
+            windowMinutes: nil,
+            resetsAt: nil,
+            resetDescription: detail)
     }
 }
 
@@ -227,15 +195,7 @@ public struct WarpUsageFetcher: Sendable {
         }
     }
 
-    static func _parseResponseForTesting(_ data: Data) throws -> WarpUsageSnapshot {
-        try self.parseResponse(data: data)
-    }
-
-    static func _apiErrorSummaryForTesting(statusCode: Int, data: Data) -> String {
-        self.apiErrorSummary(statusCode: statusCode, data: data)
-    }
-
-    private static func parseResponse(data: Data) throws -> WarpUsageSnapshot {
+    static func parseResponse(data: Data) throws -> WarpUsageSnapshot {
         guard let root = try? JSONSerialization.jsonObject(with: data),
               let json = root as? [String: Any]
         else {
@@ -243,8 +203,7 @@ public struct WarpUsageFetcher: Sendable {
         }
 
         if let rawErrors = json["errors"] as? [Any], !rawErrors.isEmpty {
-            let messages = rawErrors.compactMap(Self.graphQLErrorMessage(from:))
-            let summary = messages.isEmpty ? "GraphQL request failed." : messages.prefix(3).joined(separator: " | ")
+            let summary = self.graphQLErrorSummary(rawErrors) ?? "GraphQL request failed."
             throw WarpUsageError.apiError(200, summary)
         }
 
@@ -265,23 +224,12 @@ public struct WarpUsageFetcher: Sendable {
             throw WarpUsageError.parseFailed("Unable to extract requestLimitInfo from response.")
         }
 
-        let isUnlimited = Self.boolValue(limitInfo["isUnlimited"])
-        let requestLimit = self.intValue(limitInfo["requestLimit"])
-        let requestsUsed = self.intValue(limitInfo["requestsUsedSinceLastRefresh"])
-
-        var nextRefreshTime: Date?
-        if let nextRefreshTimeString = limitInfo["nextRefreshTime"] as? String {
-            nextRefreshTime = ISO8601DateParser.parse(nextRefreshTimeString)
-        }
-
-        // Parse and combine bonus credits from user-level and workspace-level
         let bonus = Self.parseBonusCredits(from: innerUserObj)
-
         return WarpUsageSnapshot(
-            requestLimit: requestLimit,
-            requestsUsed: requestsUsed,
-            nextRefreshTime: nextRefreshTime,
-            isUnlimited: isUnlimited,
+            requestLimit: self.intValue(limitInfo["requestLimit"]),
+            requestsUsed: self.intValue(limitInfo["requestsUsedSinceLastRefresh"]),
+            nextRefreshTime: ISO8601DateParser.parse(limitInfo["nextRefreshTime"] as? String),
+            isUnlimited: Self.boolValue(limitInfo["isUnlimited"]),
             updatedAt: Date(),
             bonusCreditsRemaining: bonus.remaining,
             bonusCreditsTotal: bonus.total,
@@ -289,17 +237,11 @@ public struct WarpUsageFetcher: Sendable {
             bonusNextExpirationRemaining: bonus.nextExpirationRemaining)
     }
 
-    private struct BonusGrant {
-        let granted: Int
-        let remaining: Int
-        let expiration: Date?
-    }
-
     private struct BonusSummary {
-        let remaining: Int
-        let total: Int
-        let nextExpiration: Date?
-        let nextExpirationRemaining: Int
+        var remaining = 0
+        var total = 0
+        var nextExpiration: Date?
+        var nextExpirationRemaining = 0
     }
 
     private static func parseBonusCredits(from userObj: [String: Any]) -> BonusSummary {
@@ -308,43 +250,25 @@ public struct WarpUsageFetcher: Sendable {
             let info = workspace["bonusGrantsInfo"] as? [String: Any]
             return info?["grants"] as? [[String: Any]] ?? []
         }
-        let grants = (userGrants + workspaceGrants).map(Self.parseBonusGrant)
-
-        let totalRemaining = grants.reduce(0) { $0 + $1.remaining }
-        let totalGranted = grants.reduce(0) { $0 + $1.granted }
-
-        let expiring = grants.compactMap { grant -> (date: Date, remaining: Int)? in
-            guard grant.remaining > 0, let expiration = grant.expiration else { return nil }
-            return (expiration, grant.remaining)
-        }
-
-        let nextExpiration: Date?
-        let nextExpirationRemaining: Int
-        if let earliest = expiring.min(by: { $0.date < $1.date }) {
-            let earliestKey = Int(earliest.date.timeIntervalSince1970)
-            let remaining = expiring.reduce(0) { result, item in
-                let key = Int(item.date.timeIntervalSince1970)
-                return result + (key == earliestKey ? item.remaining : 0)
+        var bonus = BonusSummary()
+        var expiring: [(date: Date, remaining: Int)] = []
+        for grant in userGrants + workspaceGrants {
+            let remaining = self.intValue(grant["requestCreditsRemaining"])
+            bonus.remaining += remaining
+            bonus.total += self.intValue(grant["requestCreditsGranted"])
+            if remaining > 0, let date = ISO8601DateParser.parse(grant["expiration"] as? String) {
+                expiring.append((date, remaining))
             }
-            nextExpiration = earliest.date
-            nextExpirationRemaining = remaining
-        } else {
-            nextExpiration = nil
-            nextExpirationRemaining = 0
         }
 
-        return BonusSummary(
-            remaining: totalRemaining,
-            total: totalGranted,
-            nextExpiration: nextExpiration,
-            nextExpirationRemaining: nextExpirationRemaining)
-    }
-
-    private static func parseBonusGrant(from grant: [String: Any]) -> BonusGrant {
-        let granted = self.intValue(grant["requestCreditsGranted"])
-        let remaining = self.intValue(grant["requestCreditsRemaining"])
-        let expiration = ISO8601DateParser.parse(grant["expiration"] as? String)
-        return BonusGrant(granted: granted, remaining: remaining, expiration: expiration)
+        guard let earliest = expiring.min(by: { $0.date < $1.date }) else { return bonus }
+        // Warp groups grants expiring in the same second, but displays the exact earliest time.
+        bonus.nextExpiration = earliest.date
+        let second = Int(earliest.date.timeIntervalSince1970)
+        for item in expiring where Int(item.date.timeIntervalSince1970) == second {
+            bonus.nextExpirationRemaining += item.remaining
+        }
+        return bonus
     }
 
     private static func intValue(_ value: Any?) -> Int {
@@ -355,85 +279,47 @@ public struct WarpUsageFetcher: Sendable {
     }
 
     private static func boolValue(_ value: Any?) -> Bool {
-        if let bool = value as? Bool {
-            return bool
-        }
-        if let number = value as? NSNumber {
-            return number.boolValue
-        }
-        if let text = value as? String {
-            let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if ["true", "1", "yes"].contains(normalized) {
-                return true
-            }
-            if ["false", "0", "no"].contains(normalized) {
-                return false
-            }
-        }
-        return false
+        if let number = value as? NSNumber { return number.boolValue }
+        guard let text = value as? String else { return false }
+        return ["true", "1", "yes"].contains(text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
     }
 
-    private static func graphQLErrorMessage(from value: Any) -> String? {
-        if let message = value as? String {
-            let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
-        if let dict = value as? [String: Any],
-           let message = dict["message"] as? String
-        {
-            let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
-        return nil
+    private static func message(_ value: Any?) -> String? {
+        guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty else { return nil }
+        return text
     }
 
-    private static func apiErrorSummary(statusCode: Int, data: Data) -> String {
+    private static func graphQLErrorSummary(_ errors: [Any]) -> String? {
+        let messages = errors.lazy.compactMap { error in
+            self.message((error as? [String: Any])?["message"] ?? error)
+        }.prefix(3).joined(separator: " | ")
+        return messages.isEmpty ? nil : messages
+    }
+
+    static func apiErrorSummary(statusCode: Int, data: Data) -> String {
         guard let root = try? JSONSerialization.jsonObject(with: data),
               let json = root as? [String: Any]
         else {
-            if let text = String(data: data, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-                !text.isEmpty
-            {
-                return self.compactSummaryText(text)
+            guard let text = self.message(String(data: data, encoding: .utf8)) else {
+                return "Unexpected response body (\(data.count) bytes)."
             }
-            return "Unexpected response body (\(data.count) bytes)."
+            return self.compactSummaryText(text)
         }
-
-        if let rawErrors = json["errors"] as? [Any], !rawErrors.isEmpty {
-            let messages = rawErrors.compactMap(Self.graphQLErrorMessage(from:))
-            let joined = messages.prefix(3).joined(separator: " | ")
-            if !joined.isEmpty {
-                return self.compactSummaryText(joined)
-            }
+        if let summary = (json["errors"] as? [Any]).flatMap(self.graphQLErrorSummary)
+            ?? self.message(json["error"]) ?? self.message(json["message"])
+        {
+            return self.compactSummaryText(summary)
         }
-
-        if let error = json["error"] as? String {
-            let trimmed = error.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                return self.compactSummaryText(trimmed)
-            }
-        }
-
-        if let message = json["message"] as? String {
-            let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                return self.compactSummaryText(trimmed)
-            }
-        }
-
         return "HTTP \(statusCode) (\(data.count) bytes)."
     }
 
-    private static func compactSummaryText(_ text: String, maxLength: Int = 200) -> String {
+    private static func compactSummaryText(_ text: String) -> String {
+        let maxLength = 200
         let collapsed = text
             .components(separatedBy: .newlines)
             .joined(separator: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if collapsed.count <= maxLength {
-            return collapsed
-        }
-        let limitIndex = collapsed.index(collapsed.startIndex, offsetBy: maxLength)
-        return "\(collapsed[..<limitIndex])..."
+        return collapsed.count <= maxLength ? collapsed : String(collapsed.prefix(maxLength)) + "..."
     }
 }

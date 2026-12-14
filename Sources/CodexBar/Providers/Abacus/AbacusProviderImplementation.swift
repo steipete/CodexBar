@@ -47,7 +47,7 @@ struct AbacusProviderImplementation: ProviderImplementation {
                 subtitle: "",
                 kind: .secure,
                 placeholder: "Cookie: \u{2026}\n\nor paste a cURL capture from the Abacus AI dashboard",
-                binding: context.binding(\.abacusCookieHeader),
+                binding: context.settings.providerConfigBinding(provider: .abacus, field: .cookieHeader),
                 actions: [
                     ProviderSettingsActionDescriptor.openURL(
                         id: "abacus-open-dashboard",

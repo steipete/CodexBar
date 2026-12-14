@@ -3,6 +3,10 @@ import Foundation
 public enum ZaiUsageScope: String, CaseIterable, Codable, Sendable {
     case personal
     case team
+
+    package init(account: ProviderTokenAccount?) {
+        self = account?.sanitizedUsageScope?.lowercased() == Self.team.rawValue ? .team : .personal
+    }
 }
 
 public struct ZaiBigModelTeamContext: Equatable, Sendable {
@@ -28,6 +32,14 @@ public struct ZaiProviderSettings: Sendable {
     public let apiRegion: ZaiAPIRegion
     public let usageScope: ZaiUsageScope
     public let teamContext: ZaiBigModelTeamContext?
+
+    package init(apiRegion: ZaiAPIRegion, account: ProviderTokenAccount?) {
+        self.apiRegion = apiRegion
+        self.usageScope = ZaiUsageScope(account: account)
+        self.teamContext = self.usageScope == .team ? ZaiBigModelTeamContext(
+            organizationID: account?.sanitizedOrganizationID,
+            projectID: account?.sanitizedWorkspaceID) : nil
+    }
 
     public init(
         apiRegion: ZaiAPIRegion = .global,

@@ -32,40 +32,32 @@ public enum GroqConsoleSession {
         environment: [String: String],
         transport: any ProviderHTTPTransport) async throws -> String
     {
-        if let token = session.sessionToken?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !token.isEmpty
-        {
+        let jwt = self.trimmed(session.directJWT)
+        if let token = self.trimmed(session.sessionToken) {
             do {
                 return try await GroqConsoleStytch.refreshSessionJWT(
                     sessionToken: token,
                     environment: environment,
                     transport: transport)
             } catch {
-                // Fall through to a direct JWT if the refresh failed but we have one.
-                if let jwt = session.directJWT?.trimmingCharacters(in: .whitespacesAndNewlines),
-                   !jwt.isEmpty
-                {
-                    return jwt
-                }
-                throw error
+                guard let jwt else { throw error }
+                return jwt
             }
         }
-        if let jwt = session.directJWT?.trimmingCharacters(in: .whitespacesAndNewlines), !jwt.isEmpty {
-            return jwt
-        }
-        throw GroqConsoleError.missingSession
+        guard let jwt else { throw GroqConsoleError.missingSession }
+        return jwt
+    }
+
+    static func trimmed(_ raw: String?) -> String? {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        return value
     }
 
     static func environmentSession(_ environment: [String: String]) -> SessionInfo? {
-        let jwt = environment[self.sessionEnvironmentKey]?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let token = environment[self.sessionTokenEnvironmentKey]?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let token, !token.isEmpty {
-            return SessionInfo(sessionToken: token, directJWT: jwt?.nonEmpty, sourceLabel: "env")
-        }
-        if let jwt, !jwt.isEmpty {
-            return SessionInfo(sessionToken: nil, directJWT: jwt, sourceLabel: "env")
-        }
-        return nil
+        let jwt = self.trimmed(environment[self.sessionEnvironmentKey])
+        let token = self.trimmed(environment[self.sessionTokenEnvironmentKey])
+        guard token != nil || jwt != nil else { return nil }
+        return SessionInfo(sessionToken: token, directJWT: jwt, sourceLabel: "env")
     }
 
     /// Pulls the session JWT out of a raw `Cookie:` header string (manual entry).
@@ -73,12 +65,9 @@ public enum GroqConsoleSession {
         guard let normalized = CookieHeaderNormalizer.normalize(header) else { return nil }
         var token: String?
         var jwt: String?
-        for pair in CookieHeaderNormalizer.pairs(from: normalized) {
-            let name = pair.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            let value = pair.value.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !value.isEmpty else { continue }
-            if name == self.sessionCookieName { token = value }
-            if name == self.jwtCookieName { jwt = value }
+        for pair in CookieHeaderNormalizer.pairs(from: normalized) where !pair.value.isEmpty {
+            if pair.name == self.sessionCookieName { token = pair.value }
+            if pair.name == self.jwtCookieName { jwt = pair.value }
         }
         guard token != nil || jwt != nil else { return nil }
         return SessionInfo(sessionToken: token, directJWT: jwt, sourceLabel: "manual")
@@ -88,6 +77,36 @@ public enum GroqConsoleSession {
 extension String {
     fileprivate var nonEmpty: String? {
         self.isEmpty ? nil : self
+    }
+}
+
+extension GroqConsoleSession {
+    /// Resolves candidate sessions from (1) the environment override, then
+    /// (2) browser cookie stores in the configured import order.
+    public static func resolveSessions(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        browserDetection: BrowserDetection = BrowserDetection(),
+        logger: ((String) -> Void)? = nil) -> [SessionInfo]
+    {
+        if let override = self.environmentSession(environment) {
+            return [override]
+        }
+        #if os(macOS)
+        return self.importSessions(browserDetection: browserDetection, logger: logger)
+        #else
+        return []
+        #endif
+    }
+
+    public static func hasSession(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        browserDetection: BrowserDetection = BrowserDetection(),
+        logger: ((String) -> Void)? = nil) -> Bool
+    {
+        !self.resolveSessions(
+            environment: environment,
+            browserDetection: browserDetection,
+            logger: logger).isEmpty
     }
 }
 
@@ -101,30 +120,6 @@ extension GroqConsoleSession {
     private static let cookieImportOrder: BrowserCookieImportOrder =
         ProviderDefaults.metadata[.groq]?.browserCookieOrder ?? Browser.defaultImportOrder
 
-    /// Resolves candidate sessions from (1) the environment override, then
-    /// (2) browser cookie stores in the configured import order.
-    public static func resolveSessions(
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        browserDetection: BrowserDetection = BrowserDetection(),
-        logger: ((String) -> Void)? = nil) -> [SessionInfo]
-    {
-        if let override = self.environmentSession(environment) {
-            return [override]
-        }
-        return self.importSessions(browserDetection: browserDetection, logger: logger)
-    }
-
-    public static func hasSession(
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        browserDetection: BrowserDetection = BrowserDetection(),
-        logger: ((String) -> Void)? = nil) -> Bool
-    {
-        !self.resolveSessions(
-            environment: environment,
-            browserDetection: browserDetection,
-            logger: logger).isEmpty
-    }
-
     static func importSessions(
         browserDetection: BrowserDetection,
         logger: ((String) -> Void)?) -> [SessionInfo]
@@ -133,12 +128,17 @@ extension GroqConsoleSession {
         let candidates = self.cookieImportOrder.cookieImportCandidates(using: browserDetection)
         for browserSource in candidates {
             do {
-                let query = BrowserCookieQuery(domains: self.cookieDomains)
-                let sources = try self.cookieClient.codexBarRecords(
-                    matching: query,
-                    in: browserSource,
+                let profiles = try BrowserCookieImportSupport.loadProfiles(
+                    from: browserSource,
+                    domains: self.cookieDomains,
+                    client: self.cookieClient,
                     logger: { self.emit($0, logger: logger) })
-                sessions.append(contentsOf: self.sessionInfos(from: sources, origin: query.origin))
+                sessions.append(contentsOf: profiles.compactMap { profile in
+                    let token = profile.cookies.first { $0.name == self.sessionCookieName }?.value.nonEmpty
+                    let jwt = profile.cookies.first { $0.name == self.jwtCookieName }?.value.nonEmpty
+                    guard token != nil || jwt != nil else { return nil }
+                    return SessionInfo(sessionToken: token, directJWT: jwt, sourceLabel: profile.label)
+                })
             } catch {
                 BrowserCookieAccessGate.recordIfNeeded(error)
                 self.emit(
@@ -149,45 +149,9 @@ extension GroqConsoleSession {
         return sessions
     }
 
-    static func sessionInfos(
-        from sources: [BrowserCookieStoreRecords],
-        origin: BrowserCookieOriginStrategy) -> [SessionInfo]
-    {
-        var sessions: [SessionInfo] = []
-        for profile in BrowserCookieProfiles.merge(sources) {
-            let label = profile.label
-            let merged = profile.records
-            let cookies = BrowserCookieClient.makeHTTPCookies(merged, origin: origin)
-            let token = cookies.first { $0.name == self.sessionCookieName }?.value.nonEmpty
-            let jwt = cookies.first { $0.name == self.jwtCookieName }?.value.nonEmpty
-            guard token != nil || jwt != nil else { continue }
-            sessions.append(SessionInfo(sessionToken: token, directJWT: jwt, sourceLabel: label))
-        }
-        return sessions
-    }
-
     private static func emit(_ message: String, logger: ((String) -> Void)?) {
         logger?("[groq-cookie] \(message)")
         self.log.debug("\(message)")
-    }
-}
-#else
-extension GroqConsoleSession {
-    public static func resolveSessions(
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        browserDetection _: BrowserDetection = BrowserDetection(),
-        logger _: ((String) -> Void)? = nil) -> [SessionInfo]
-    {
-        guard let override = self.environmentSession(environment) else { return [] }
-        return [override]
-    }
-
-    public static func hasSession(
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        browserDetection _: BrowserDetection = BrowserDetection(),
-        logger _: ((String) -> Void)? = nil) -> Bool
-    {
-        self.environmentSession(environment) != nil
     }
 }
 #endif

@@ -193,6 +193,7 @@ struct CodexConsumerProjection {
     let hasUsageBreakdown: Bool
     let hasCreditsHistory: Bool
     let extraUsageCost: ProviderCostSnapshot?
+    let monthlyCreditsUsed: Double?
 
     private let rateCandidatesByLane: [RateLane: AutomaticQuotaSelection.Candidate]
     private let codeReviewRemainingPercent: Double?
@@ -244,6 +245,7 @@ struct CodexConsumerProjection {
             hasUsageBreakdown: hasUsageBreakdown,
             hasCreditsHistory: cardDashboard?.dailyBreakdown.isEmpty == false,
             extraUsageCost: extraUsageCost,
+            monthlyCreditsUsed: context.liveCredits?.codexMonthlyCreditsUsed ?? cardDashboard?.codexMonthlyCreditsUsed,
             rateCandidatesByLane: rateCandidatesByLane,
             codeReviewRemainingPercent: dashboard?.codeReviewRemainingPercent,
             codeReviewLimit: dashboard?.codeReviewLimit,
@@ -514,6 +516,16 @@ struct CodexConsumerProjection {
         self.rateCandidatesByLane.values.contains {
             $0.window.remainingPercent <= 0 && ($0.window.resetsAt.map { $0 > self.evaluationTime } ?? true)
         }
+    }
+}
+
+extension UsageMenuCardView.Model.Input {
+    var uncappedMonthlyCreditsUsed: Double? {
+        guard self.provider == .codex, self.showOptionalCreditsAndExtraUsage,
+              let used = self.codexProjection?.monthlyCreditsUsed ?? self.credits?.codexMonthlyCreditsUsed,
+              (UsageMenuCardView.Model.resolvedProviderCost(input: self)?.limit ?? 0) <= 0
+        else { return nil }
+        return used
     }
 }
 

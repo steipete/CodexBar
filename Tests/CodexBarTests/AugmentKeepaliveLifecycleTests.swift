@@ -20,10 +20,10 @@ struct AugmentKeepaliveLifecycleTests {
         let request = Task { await keepalive.forceRefresh() }
         guard await fixture.waitFor(fixture.gate, keepalive: keepalive, requests: [request]) else { return }
         let prior = fixture.effects
-        let failures = keepalive._test_consecutiveFailures
+        let failures = keepalive.consecutiveFailures
         await fixture.stopAndDrain(keepalive, requests: [request])
         #expect(fixture.effects == prior)
-        #expect(keepalive._test_consecutiveFailures == failures)
+        #expect(keepalive.consecutiveFailures == failures)
     }
 
     @Test
@@ -44,7 +44,7 @@ struct AugmentKeepaliveLifecycleTests {
         for _ in 0..<3 {
             await keepalive.performRefresh(forced: false)
         }
-        #expect(keepalive._test_consecutiveFailures == 3)
+        #expect(keepalive.consecutiveFailures == 3)
         #expect(fixture.effects.loginRequired == 0)
         keepalive.stop()
     }
@@ -54,7 +54,7 @@ struct AugmentKeepaliveLifecycleTests {
         let fixture = try Fixture(stage: .timer)
         let keepalive = fixture.makeKeepalive()
         keepalive.start()
-        #expect(keepalive._test_timerTask != nil)
+        #expect(keepalive.timerTask != nil)
         guard await fixture.waitFor(fixture.gate, keepalive: keepalive) else { return }
         await fixture.stopAndDrain(keepalive)
         #expect(fixture.effects == Effects())
@@ -89,10 +89,10 @@ struct AugmentKeepaliveLifecycleTests {
         await fixture.gate.open()
         await old.value
         #expect(fixture.effects == prior)
-        #expect(keepalive._test_isRefreshing)
+        #expect(keepalive.isRefreshing)
         await fixture.replacementGate.open()
         await replacement.value
-        #expect(!keepalive._test_isRefreshing)
+        #expect(!keepalive.isRefreshing)
         #expect(fixture.effects.pings == 2)
         #expect(fixture.effects.writes == 1)
         #expect(fixture.effects.cached == 1)
@@ -116,7 +116,7 @@ struct AugmentKeepaliveLifecycleTests {
         await fixture.gate.open()
         await first.value
         #expect(fixture.effects == prior)
-        #expect(keepalive._test_isRefreshing)
+        #expect(keepalive.isRefreshing)
         await fixture.replacementGate.open()
         await second.value
         #expect(fixture.effects.writes == 1)
@@ -242,7 +242,7 @@ struct AugmentKeepaliveLifecycleTests {
         }
 
         func stopAndDrain(_ keepalive: AugmentSessionKeepalive, requests: [Task<Void, Never>] = []) async {
-            let timer = keepalive._test_timerTask
+            let timer = keepalive.timerTask
             keepalive.stop()
             await self.gate.open()
             await self.replacementGate.open()

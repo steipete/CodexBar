@@ -1,4 +1,3 @@
-import Charts
 import CodexBarCore
 import SwiftUI
 
@@ -26,23 +25,24 @@ struct OpenAILiveUsageView: View {
                 .textSelection(.enabled)
             }
             if let snapshot = self.model.snapshot {
-                self.metrics(snapshot)
+                let limits = self.model.limits
+                let summary = snapshot.summary(for: self.model.filter)
+                let utilization = snapshot.utilization(for: self.model.filter, limits: limits)
+                self.metrics(snapshot, summary: summary, utilization: utilization, limits: limits)
                 OpenAILiveUsageChart(
                     snapshot: snapshot,
                     filter: self.model.filter,
-                    tpmLimit: snapshot.utilization(for: self.model.filter, limits: self.model.limits)?
-                        .limit.tokensPerMinute)
+                    tpmLimit: utilization?.limit.tokensPerMinute)
                     .frame(minHeight: 140, idealHeight: 220, maxHeight: 260)
-                if snapshot.summary(for: self.model.filter).totalTokens == 0 {
+                if summary.totalTokens == 0 {
                     Text(L("No API traffic in this window"))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 OpenAILiveUsageTable(
                     snapshot: snapshot,
-                    limits: self.model.limits,
+                    limits: limits,
                     filter: self.$model.filter)
-                self.footer(projectID: snapshot.projectID)
             } else {
                 Spacer()
                 if self.model.isLoading {
@@ -53,8 +53,8 @@ struct OpenAILiveUsageView: View {
                         .frame(maxWidth: .infinity)
                 }
                 Spacer()
-                self.footer(projectID: nil)
             }
+            self.footer(projectID: self.model.snapshot?.projectID)
         }
         .padding(20)
         .frame(minWidth: 640, minHeight: 460)
@@ -104,10 +104,13 @@ struct OpenAILiveUsageView: View {
         return names
     }
 
-    private func metrics(_ snapshot: OpenAILiveUsageSnapshot) -> some View {
-        let summary = snapshot.summary(for: self.model.filter)
-        let utilization = snapshot.utilization(for: self.model.filter, limits: self.model.limits)
-        return HStack(alignment: .top, spacing: 12) {
+    private func metrics(
+        _ snapshot: OpenAILiveUsageSnapshot,
+        summary: OpenAILiveUsageSnapshot.Summary,
+        utilization: OpenAIOrgLimitUtilization?,
+        limits: OpenAIOrgLimitResolver) -> some View
+    {
+        HStack(alignment: .top, spacing: 12) {
             self.metric(
                 summary.latestMinuteStart.map { L("Latest · %@", $0.formatted(date: .omitted, time: .shortened)) }
                     ?? L("Latest"),
@@ -134,8 +137,8 @@ struct OpenAILiveUsageView: View {
             self.metric(L("Requests in window"), value: summary.requests, detail: "")
             // Org limits don't apply to a project's slice of traffic; the footer names the project.
             if snapshot.projectID == nil, case let .model(name) = self.model.filter {
-                self.limitTile(utilization, projectCap: self.model.limits.projectCap(for: name))
-            } else if let highest = snapshot.highestUtilization(limits: self.model.limits),
+                self.limitTile(utilization, projectCap: limits.projectCap(for: name))
+            } else if let highest = snapshot.highestUtilization(limits: limits),
                       let percent = highest.peakTPMPercent
             {
                 VStack(alignment: .leading, spacing: 4) {
@@ -332,7 +335,7 @@ private struct OpenAILiveUsageUpdatedText: View {
 
     var body: some View {
         TimelineView(OpenAILiveUsageTimelineSchedule(model: self.model)) { context in
-            if let updated = self.model.lastUpdated {
+            if let updated = self.model.snapshot?.fetchedAt {
                 Text(OpenAILiveUsageView.updatedText(from: updated, now: context.date))
                     .font(.caption)
                     .foregroundStyle(.secondary)

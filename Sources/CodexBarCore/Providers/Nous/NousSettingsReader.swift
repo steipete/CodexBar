@@ -70,7 +70,7 @@ public enum NousSettingsReader: Sendable {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         now: Date = Date()) throws -> Credential
     {
-        if let token = self.cleaned(environment[self.accessTokenEnvironmentKey]) {
+        if let token = SettingsValue.cleaned(environment[self.accessTokenEnvironmentKey]) {
             let credential = Credential(
                 token: token,
                 portalBaseURL: self.portalBaseURL(environment: environment, stored: nil).url,
@@ -82,9 +82,10 @@ public enum NousSettingsReader: Sendable {
             return credential
         }
 
-        var expired: Credential?
+        let candidates = self.authFileCandidates(environment: environment)
+        var expiredPath: String?
         var sawFile = false
-        for url in self.authFileCandidates(environment: environment) {
+        for url in candidates {
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
             sawFile = true
             guard let data = try? Data(contentsOf: url),
@@ -98,17 +99,17 @@ public enum NousSettingsReader: Sendable {
                 source: .authFile(url.path),
                 rejectedPortalHost: resolvedPortal.rejectedStoredHost)
             if credential.isExpired(now: now) {
-                expired = expired ?? credential
+                expiredPath = expiredPath ?? url.path
                 continue
             }
             return credential
         }
 
-        if let expired, case let .authFile(path) = expired.source {
-            throw NousUsageError.sessionExpired(path)
+        if let expiredPath {
+            throw NousUsageError.sessionExpired(expiredPath)
         }
         throw sawFile
-            ? NousUsageError.authFileInvalid(self.authFileCandidates(environment: environment).first?.path ?? "")
+            ? NousUsageError.authFileInvalid(candidates.first?.path ?? "")
             : NousUsageError.missingCredentials
     }
 
@@ -140,7 +141,7 @@ public enum NousSettingsReader: Sendable {
     /// is `nousresearch.com` or a subdomain → the default portal. A stored host outside that policy is never used.
     public static func portalBaseURL(environment: [String: String], stored: String?) -> PortalResolution {
         for key in self.portalBaseURLEnvironmentKeys {
-            if let raw = self.cleaned(environment[key]), let url = self.normalizedHTTPSURL(raw) {
+            if let raw = SettingsValue.cleaned(environment[key]), let url = self.normalizedHTTPSURL(raw) {
                 return PortalResolution(url: url, origin: .environmentOverride, rejectedStoredHost: nil)
             }
         }
@@ -172,7 +173,7 @@ public enum NousSettingsReader: Sendable {
     /// never consulted, so a missing, invalid, or expired custom profile can never fall through to another
     /// profile's token.
     static func authFileCandidates(environment: [String: String]) -> [URL] {
-        let root: URL = if let override = self.cleaned(environment[self.hermesHomeEnvironmentKey]) {
+        let root: URL = if let override = SettingsValue.cleaned(environment[self.hermesHomeEnvironmentKey]) {
             URL(fileURLWithPath: NSString(string: override).expandingTildeInPath, isDirectory: true)
         } else {
             self.defaultHermesHome(environment: environment)
@@ -181,7 +182,7 @@ public enum NousSettingsReader: Sendable {
     }
 
     static func defaultHermesHome(environment: [String: String]) -> URL {
-        let home: URL = if let raw = self.cleaned(environment["HOME"]) {
+        let home: URL = if let raw = SettingsValue.cleaned(environment["HOME"]) {
             URL(fileURLWithPath: NSString(string: raw).expandingTildeInPath, isDirectory: true)
         } else {
             FileManager.default.homeDirectoryForCurrentUser
@@ -205,12 +206,11 @@ public enum NousSettingsReader: Sendable {
             // Match Hermes' account reader: newest agent-key expiry, then access expiry, then lowest priority.
             let candidates = entries.compactMap { entry -> (StoredCredential, Double, Double, Int)? in
                 guard let stored = self.storedCredential(from: entry) else { return nil }
-                let agentExpiry = (entry["agent_key_expires_at"] as? String).flatMap(Self.parseISODate)
-                let accessExpiry = stored.expiresAt ?? self.jwtExpiry(stored.token)
+                let agentExpiry = ISO8601DateParser.parse(entry["agent_key_expires_at"] as? String)
                 return (
                     stored,
                     agentExpiry?.timeIntervalSince1970 ?? 0,
-                    accessExpiry?.timeIntervalSince1970 ?? 0,
+                    (stored.expiresAt ?? self.jwtExpiry(stored.token))?.timeIntervalSince1970 ?? 0,
                     entry["priority"] as? Int ?? 0)
             }
             let selected = candidates.max { left, right in
@@ -224,35 +224,19 @@ public enum NousSettingsReader: Sendable {
     }
 
     private static func storedCredential(from state: [String: Any]) -> StoredCredential? {
-        guard let token = self.cleaned(state["access_token"] as? String) else { return nil }
+        guard let token = SettingsValue.cleaned(state["access_token"] as? String) else { return nil }
         return StoredCredential(
             token: token,
-            portalBaseURL: self.cleaned(state["portal_base_url"] as? String),
-            expiresAt: (state["expires_at"] as? String).flatMap(Self.parseISODate))
+            portalBaseURL: SettingsValue.cleaned(state["portal_base_url"] as? String),
+            expiresAt: ISO8601DateParser.parse(state["expires_at"] as? String))
     }
 
     // MARK: - Helpers
 
-    static func parseISODate(_ raw: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = fractional.date(from: raw) { return date }
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        return plain.date(from: raw)
-    }
-
     /// Best-effort `exp` claim from a JWT so environment overrides also get expiry checks.
     static func jwtExpiry(_ token: String) -> Date? {
-        let parts = token.split(separator: ".")
-        guard parts.count == 3 else { return nil }
-        var payload = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        while payload.count % 4 != 0 {
-            payload.append("=")
-        }
-        guard let data = Data(base64Encoded: payload),
-              let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let exp = claims["exp"] as? Double
+        guard token.split(separator: ".").count == 3,
+              let exp = UsageFetcher.parseJWT(token)?["exp"] as? Double
         else { return nil }
         return Date(timeIntervalSince1970: exp)
     }
@@ -273,13 +257,5 @@ public enum NousSettingsReader: Sendable {
               let url = components.url
         else { return nil }
         return url
-    }
-
-    static func cleaned(_ raw: String?) -> String? {
-        guard var value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
-        if (value.hasPrefix("\"") && value.hasSuffix("\"")) || (value.hasPrefix("'") && value.hasSuffix("'")) {
-            value = String(value.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return value.isEmpty ? nil : value
     }
 }

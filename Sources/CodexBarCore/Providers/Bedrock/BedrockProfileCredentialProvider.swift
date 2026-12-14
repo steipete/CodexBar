@@ -10,12 +10,11 @@ struct BedrockProfileCredentialProvider {
         _ arguments: [String],
         _ environment: [String: String]) async throws -> SubprocessResult
 
-    let awsBinaryPath: String
     let run: Runner
 
     /// Production provider that drives the real `aws` binary via `SubprocessRunner`.
     static func live(awsBinaryPath: String) -> BedrockProfileCredentialProvider {
-        BedrockProfileCredentialProvider(awsBinaryPath: awsBinaryPath) { arguments, environment in
+        BedrockProfileCredentialProvider { arguments, environment in
             try await SubprocessRunner.run(
                 binary: awsBinaryPath,
                 arguments: arguments,
@@ -38,8 +37,7 @@ struct BedrockProfileCredentialProvider {
             throw Self.mapExportError(stderr: stderr, profile: profile)
         }
 
-        guard let data = result.stdout.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard let json = try? JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any],
               let accessKeyID = Self.nonEmpty(json["AccessKeyId"] as? String),
               let secretAccessKey = Self.nonEmpty(json["SecretAccessKey"] as? String)
         else {
@@ -71,7 +69,7 @@ struct BedrockProfileCredentialProvider {
 
     static func mapExportError(stderr: String, profile: String) -> BedrockUsageError {
         let lower = stderr.lowercased()
-        if lower.contains("sso login") || lower.contains("expired") || lower.contains("token has expired") {
+        if lower.contains("sso login") || lower.contains("expired") {
             return .profileSessionExpired(profile)
         }
         let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)

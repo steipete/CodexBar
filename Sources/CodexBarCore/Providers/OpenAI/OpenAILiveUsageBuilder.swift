@@ -58,14 +58,14 @@ enum OpenAILiveUsageBuilder {
                 let start = first + index * 60
                 return .init(
                     start: Date(timeIntervalSince1970: Double(start)),
-                    models: (grid[start]?.values.map(\.self) ?? []).sorted { $0.name < $1.name })
+                    models: grid[start]?.values.sorted { $0.name < $1.name } ?? [])
             },
             windowMinutes: windowMinutes,
             fetchedAt: fetchedAt,
             projectID: projectID)
     }
 
-    private static func add(_ lhs: Int, _ rhs: Int) throws -> Int {
+    static func add(_ lhs: Int, _ rhs: Int) throws -> Int {
         let (sum, overflow) = lhs.addingReportingOverflow(rhs)
         guard !overflow, sum <= 9_007_199_254_740_991 else { throw OpenAILiveUsageError.parseFailure }
         return sum

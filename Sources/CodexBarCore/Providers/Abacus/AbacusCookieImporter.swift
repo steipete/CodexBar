@@ -12,17 +12,7 @@ public enum AbacusCookieImporter {
     private static let cookieImportOrder: BrowserCookieImportOrder =
         ProviderDefaults.metadata[.abacus]?.browserCookieOrder ?? Browser.defaultImportOrder
 
-    /// Exact cookie names known to carry Abacus session state.
-    /// CSRF tokens are deliberately excluded — they are present in anonymous
-    /// jars and do not indicate an authenticated session.
-    private static let knownSessionCookieNames: Set<String> = [
-        "sessionid", "session_id", "session_token",
-        "auth_token", "access_token",
-    ]
-
-    /// Substrings that indicate a session or auth cookie (applied only when
-    /// no exact-name match is found). Deliberately excludes overly broad
-    /// patterns like "id" and "token" that match analytics/CSRF cookies.
+    /// Keep "token" alone out of the match because it also catches CSRF cookies.
     private static let sessionCookieSubstrings = ["session", "auth", "sid", "jwt"]
 
     /// Cookie name prefixes that indicate a non-session cookie even when a
@@ -35,9 +25,7 @@ public enum AbacusCookieImporter {
     /// import priority.  Callers should try each in turn so that a stale
     /// session in the first source doesn't block a valid one further down.
     ///
-    /// Defaults to Chrome-only per AGENTS.md guideline. Pass an empty
-    /// `preferredBrowsers` list to fall back to the full descriptor-defined
-    /// import order (Safari, Firefox, etc.) when Chrome has no cookies.
+    /// Pass an empty list to use the full descriptor-defined import order.
     public static func importSessions(
         browserDetection: BrowserDetection = BrowserDetection(),
         preferredBrowsers: [Browser] = [.chrome],
@@ -82,13 +70,10 @@ public enum AbacusCookieImporter {
         return candidates
     }
 
-    /// Returns `true` if the cookie set contains at least one cookie whose name
-    /// indicates session or authentication state.  Checks exact known names
-    /// first, then falls back to conservative substring matching.
     private static func containsSessionCookie(_ cookies: [HTTPCookie]) -> Bool {
         cookies.contains { cookie in
             let lower = cookie.name.lowercased()
-            if self.knownSessionCookieNames.contains(lower) { return true }
+            if lower == "access_token" { return true }
             if self.excludedCookiePrefixes.contains(where: { lower.hasPrefix($0) }) { return false }
             return self.sessionCookieSubstrings.contains { lower.contains($0) }
         }

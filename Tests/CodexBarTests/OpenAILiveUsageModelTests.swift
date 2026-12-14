@@ -31,9 +31,10 @@ struct OpenAILiveUsageModelTests {
     func `switching credentials drops the previous organization's usage and filter`() async {
         let source = Source()
         var environment = ["OPENAI_ADMIN_KEY": "first-org-key"]
-        let model = OpenAILiveUsageModel(environment: { environment }, fetch: { _, minutes in
-            try await source.fetch(minutes: minutes)
-        })
+        let model = OpenAILiveUsageModel(
+            environment: { environment },
+            fetchLimits: { _ in .init(byModel: [:], projectsSampled: 0, truncated: false, fetchedAt: Date()) },
+            fetch: { _, minutes in try await source.fetch(minutes: minutes) })
         model.start()
         await model.waitForRefresh()
         #expect(model.snapshot != nil)

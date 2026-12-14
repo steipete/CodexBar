@@ -45,13 +45,14 @@ struct TypeSafeProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
-        [ProviderSettingsFieldDescriptor(
-            id: "typesafe-cookie-header",
-            title: "Cookie header",
-            subtitle: "Paste the Cookie header from a billing-page request.",
+        let field = TypeSafeProviderDescriptor.cookieField
+        return [ProviderSettingsFieldDescriptor(
+            id: field.id,
+            title: field.title,
+            subtitle: field.subtitle,
             kind: .secure,
-            placeholder: "Cookie: …",
-            binding: context.binding(\.typesafeCookieHeader),
+            placeholder: field.placeholder,
+            binding: context.settings.providerConfigBinding(provider: .typesafe, field: .cookieHeader),
             actions: [.openURL(
                 id: "typesafe-open-billing",
                 title: "Open TypeSafe Billing",

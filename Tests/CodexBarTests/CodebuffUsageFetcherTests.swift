@@ -5,6 +5,16 @@ import Testing
 @Suite(.serialized)
 struct CodebuffUsageFetcherTests {
     @Test
+    func `quota reset accepts seconds and trimmed millisecond strings`() throws {
+        let seconds = Data(#"{"next_quota_reset":10000000000}"#.utf8)
+        let millis = Data(#"{"next_quota_reset":" 1700000000000 "}"#.utf8)
+        let first = try CodebuffUsageFetcher.parseUsagePayload(seconds)
+        let second = try CodebuffUsageFetcher.parseUsagePayload(millis)
+        #expect(first.nextQuotaReset == Date(timeIntervalSince1970: 10_000_000_000))
+        #expect(second.nextQuotaReset == Date(timeIntervalSince1970: 1_700_000_000))
+    }
+
+    @Test
     func `usage URL composes the correct endpoint`() throws {
         let base = try #require(URL(string: "https://www.codebuff.com"))
         let url = CodebuffUsageFetcher.usageURL(baseURL: base)
@@ -105,8 +115,10 @@ struct CodebuffUsageFetcherTests {
             return (response.1, response.0)
         }
 
-        let snapshot = try await CodebuffUsageFetcher._fetchUsageForTesting(
+        let snapshot = try await CodebuffUsageFetcher.fetchUsage(
             apiKey: "cb-test",
+            environment: [:],
+            includeSubscription: true,
             transport: transport,
             subscriptionGrace: .milliseconds(20))
 
@@ -176,18 +188,18 @@ struct CodebuffUsageFetcherTests {
 
     @Test
     func `status 401 maps to unauthorized`() {
-        #expect(CodebuffUsageFetcher._statusErrorForTesting(401) == .unauthorized)
-        #expect(CodebuffUsageFetcher._statusErrorForTesting(403) == .unauthorized)
+        #expect(CodebuffUsageFetcher.statusError(for: 401) == .unauthorized)
+        #expect(CodebuffUsageFetcher.statusError(for: 403) == .unauthorized)
     }
 
     @Test
     func `status 404 maps to endpoint not found`() {
-        #expect(CodebuffUsageFetcher._statusErrorForTesting(404) == .endpointNotFound)
+        #expect(CodebuffUsageFetcher.statusError(for: 404) == .endpointNotFound)
     }
 
     @Test
     func `status 500 maps to service unavailable`() {
-        guard case .serviceUnavailable(503) = CodebuffUsageFetcher._statusErrorForTesting(503)
+        guard case .serviceUnavailable(503) = CodebuffUsageFetcher.statusError(for: 503)
         else {
             Issue.record("Expected .serviceUnavailable(503)")
             return
@@ -196,7 +208,7 @@ struct CodebuffUsageFetcherTests {
 
     @Test
     func `status 200 returns nil`() {
-        #expect(CodebuffUsageFetcher._statusErrorForTesting(200) == nil)
+        #expect(CodebuffUsageFetcher.statusError(for: 200) == nil)
     }
 
     @Test
@@ -211,7 +223,7 @@ struct CodebuffUsageFetcherTests {
         }
         """
 
-        let payload = try CodebuffUsageFetcher._parseUsagePayloadForTesting(Data(json.utf8))
+        let payload = try CodebuffUsageFetcher.parseUsagePayload(Data(json.utf8))
         #expect(payload.used == 1250)
         #expect(payload.total == 5000)
         #expect(payload.remaining == 3750)
@@ -224,7 +236,7 @@ struct CodebuffUsageFetcherTests {
         let json = """
         { "usage": "12", "quota": "100", "remainingBalance": "88" }
         """
-        let payload = try CodebuffUsageFetcher._parseUsagePayloadForTesting(Data(json.utf8))
+        let payload = try CodebuffUsageFetcher.parseUsagePayload(Data(json.utf8))
         #expect(payload.used == 12)
         #expect(payload.total == 100)
         #expect(payload.remaining == 88)
@@ -232,7 +244,7 @@ struct CodebuffUsageFetcherTests {
 
     @Test
     func `usage payload returns nil fields when absent`() throws {
-        let payload = try CodebuffUsageFetcher._parseUsagePayloadForTesting(Data("{}".utf8))
+        let payload = try CodebuffUsageFetcher.parseUsagePayload(Data("{}".utf8))
         #expect(payload.used == nil)
         #expect(payload.total == nil)
         #expect(payload.remaining == nil)
@@ -242,7 +254,7 @@ struct CodebuffUsageFetcherTests {
     @Test
     func `usage payload throws on malformed JSON`() {
         #expect {
-            _ = try CodebuffUsageFetcher._parseUsagePayloadForTesting(Data("not-json".utf8))
+            _ = try CodebuffUsageFetcher.parseUsagePayload(Data("not-json".utf8))
         } throws: { error in
             guard case CodebuffUsageError.parseFailed = error else { return false }
             return true
@@ -268,7 +280,7 @@ struct CodebuffUsageFetcherTests {
         }
         """
 
-        let payload = try CodebuffUsageFetcher._parseSubscriptionPayloadForTesting(Data(json.utf8))
+        let payload = try CodebuffUsageFetcher.parseSubscriptionPayload(Data(json.utf8))
         #expect(payload.tier == "pro")
         #expect(payload.status == "active")
         #expect(payload.weeklyUsed == 2100)
@@ -283,7 +295,7 @@ struct CodebuffUsageFetcherTests {
         let json = """
         { "subscription": { "tier": 2, "displayName": "Pro" } }
         """
-        let payload = try CodebuffUsageFetcher._parseSubscriptionPayloadForTesting(Data(json.utf8))
+        let payload = try CodebuffUsageFetcher.parseSubscriptionPayload(Data(json.utf8))
         #expect(payload.tier == "Pro")
     }
 
@@ -292,7 +304,7 @@ struct CodebuffUsageFetcherTests {
         let json = """
         { "subscription": { "scheduledTier": 3 } }
         """
-        let payload = try CodebuffUsageFetcher._parseSubscriptionPayloadForTesting(Data(json.utf8))
+        let payload = try CodebuffUsageFetcher.parseSubscriptionPayload(Data(json.utf8))
         #expect(payload.tier == "3")
     }
 
@@ -301,7 +313,7 @@ struct CodebuffUsageFetcherTests {
         let json = """
         { "subscription": { "scheduledTier": 9223372036854775808 } }
         """
-        let payload = try CodebuffUsageFetcher._parseSubscriptionPayloadForTesting(Data(json.utf8))
+        let payload = try CodebuffUsageFetcher.parseSubscriptionPayload(Data(json.utf8))
         #expect(payload.tier == "9223372036854775808")
     }
 
@@ -310,7 +322,7 @@ struct CodebuffUsageFetcherTests {
         let json = """
         { "subscription": { "status": "trialing", "tier": "free" } }
         """
-        let payload = try CodebuffUsageFetcher._parseSubscriptionPayloadForTesting(Data(json.utf8))
+        let payload = try CodebuffUsageFetcher.parseSubscriptionPayload(Data(json.utf8))
         #expect(payload.weeklyUsed == nil)
         #expect(payload.weeklyLimit == nil)
         #expect(payload.status == "trialing")

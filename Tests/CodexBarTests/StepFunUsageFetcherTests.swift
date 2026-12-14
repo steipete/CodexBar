@@ -94,7 +94,7 @@ struct StepFunUsageFetcherParsingTests {
         }
         """
         let data = Data(json.utf8)
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(data)
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(data)
 
         #expect(snapshot.fiveHourUsageLeftRate == 1.0)
         #expect(snapshot.weeklyUsageLeftRate > 0.997 && snapshot.weeklyUsageLeftRate < 0.998)
@@ -112,7 +112,7 @@ struct StepFunUsageFetcherParsingTests {
         }
         """
         let data = Data(json.utf8)
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(data)
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(data)
 
         #expect(snapshot.fiveHourUsageLeftRate == 0.75)
         #expect(snapshot.weeklyUsageLeftRate == 0.5)
@@ -132,7 +132,7 @@ struct StepFunUsageFetcherParsingTests {
         """
         let data = Data(json.utf8)
         #expect(throws: StepFunUsageError.self) {
-            try StepFunUsageFetcher._parseSnapshotForTesting(data)
+            try StepFunUsageFetcher.parseSnapshot(data)
         }
     }
 
@@ -145,7 +145,7 @@ struct StepFunUsageFetcherParsingTests {
         """
         let data = Data(json.utf8)
         #expect(throws: StepFunUsageError.self) {
-            try StepFunUsageFetcher._parseSnapshotForTesting(data)
+            try StepFunUsageFetcher.parseSnapshot(data)
         }
     }
 
@@ -153,7 +153,7 @@ struct StepFunUsageFetcherParsingTests {
     func `throws on invalid JSON`() {
         let data = Data("not json".utf8)
         #expect(throws: StepFunUsageError.self) {
-            try StepFunUsageFetcher._parseSnapshotForTesting(data)
+            try StepFunUsageFetcher.parseSnapshot(data)
         }
     }
 
@@ -169,7 +169,7 @@ struct StepFunUsageFetcherParsingTests {
         }
         """
         let data = Data(json.utf8)
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(data)
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(data)
         #expect(snapshot.isCreditPlan == false)
         let usage = snapshot.toUsageSnapshot()
 
@@ -199,7 +199,7 @@ struct StepFunUsageFetcherParsingTests {
         }
         """
         let data = Data(json.utf8)
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(data)
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(data)
         let usage = snapshot.toUsageSnapshot()
 
         // 0% remaining → 100% used
@@ -239,7 +239,7 @@ struct StepFunUsageFetcherParsingTests {
         }
         """
         let data = Data(json.utf8)
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(data)
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(data)
 
         #expect(snapshot.isCreditPlan == true)
         #expect(snapshot.creditLeftRate ?? 0 > 0.96)
@@ -269,7 +269,7 @@ struct StepFunUsageFetcherParsingTests {
             }
         }
         """
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(Data(json.utf8))
         let usage = snapshot.toUsageSnapshot()
 
         #expect(snapshot.creditResetTime == nil)
@@ -304,7 +304,7 @@ struct StepFunUsageFetcherParsingTests {
         }
         """
         let data = Data(json.utf8)
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(data)
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(data)
 
         #expect(snapshot.isCreditPlan == true)
         // 750/1000 = 0.75 remaining
@@ -333,7 +333,7 @@ struct StepFunUsageFetcherParsingTests {
             "plan_credit_rate_limit": { "subscription_credit_left_rate": 1, "credit_buckets": [] }
         }
         """
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(Data(json.utf8))
 
         #expect(snapshot.isCreditPlan == false)
         let usage = snapshot.toUsageSnapshot()
@@ -353,7 +353,7 @@ struct StepFunUsageFetcherParsingTests {
         {"status":1,"five_hour_usage_left_rate":0,"five_hour_usage_reset_time":"0",\
         "weekly_usage_left_rate":0,"weekly_usage_reset_time":"0","plan_family":1}
         """
-        let creditSnapshot = try StepFunUsageFetcher._parseSnapshotForTesting(Data(creditFamily.utf8))
+        let creditSnapshot = try StepFunUsageFetcher.parseSnapshot(Data(creditFamily.utf8))
         #expect(creditSnapshot.isCreditPlan == true)
         let usage = creditSnapshot.toUsageSnapshot()
         #expect(usage.primary == nil)
@@ -361,7 +361,7 @@ struct StepFunUsageFetcherParsingTests {
         #expect(usage.identity?.providerID == .stepfun)
         #expect(usage.updatedAt == creditSnapshot.updatedAt)
         #expect(Self.primaryLabel(for: usage) == "5h Window")
-        #expect(try StepFunUsageFetcher._parseSnapshotForTesting(Data(windowFamily.utf8)).isCreditPlan == false)
+        #expect(try StepFunUsageFetcher.parseSnapshot(Data(windowFamily.utf8)).isCreditPlan == false)
     }
 
     @Test
@@ -379,7 +379,7 @@ struct StepFunUsageFetcherParsingTests {
             }
         }
         """
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(Data(json.utf8))
 
         #expect(snapshot.isCreditPlan == true)
         #expect(snapshot.creditLeftRate == 0)
@@ -403,7 +403,7 @@ struct StepFunUsageFetcherParsingTests {
             }
         }
         """
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(Data(json.utf8))
 
         #expect(snapshot.isCreditPlan == true)
         #expect(snapshot.creditLeftRate == 0)
@@ -432,7 +432,7 @@ struct StepFunUsageFetcherParsingTests {
             }
         }
         """
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(Data(json.utf8))
 
         // The independent rates sum to 1.3, but the weighted balance is
         // (80 + 150) / (100 + 300) = 0.575 remaining, or 42.5% used.
@@ -457,7 +457,7 @@ struct StepFunUsageFetcherParsingTests {
             }
         }
         """
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(Data(json.utf8))
 
         #expect(snapshot.creditLeftRate == 0.6)
         #expect(snapshot.toUsageSnapshot().primary?.usedPercent == 40)
@@ -477,7 +477,7 @@ struct StepFunUsageFetcherParsingTests {
         }
         """
         let data = Data(json.utf8)
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(data)
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(data)
 
         #expect(snapshot.isCreditPlan == true)
         let usage = snapshot.toUsageSnapshot()
@@ -513,7 +513,7 @@ struct StepFunUsageFetcherParsingTests {
         }
         """
         let data = Data(json.utf8)
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(data)
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(data)
         #expect(snapshot.isCreditPlan == true)
 
         let usage = snapshot.toUsageSnapshot()
@@ -534,7 +534,7 @@ struct StepFunUsageFetcherParsingTests {
         }
         """
         let data = Data(json.utf8)
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(data)
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(data)
         #expect(snapshot.isCreditPlan == false)
 
         let usage = snapshot.toUsageSnapshot()
@@ -561,7 +561,7 @@ struct StepFunUsageFetcherParsingTests {
         }
         """
         let data = Data(json.utf8)
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(data)
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(data)
         #expect(snapshot.isCreditPlan == true)
 
         let usage = snapshot.toUsageSnapshot()
@@ -592,7 +592,7 @@ struct StepFunUsageFetcherParsingTests {
         }
         """
         let data = Data(json.utf8)
-        let snapshot = try StepFunUsageFetcher._parseSnapshotForTesting(data)
+        let snapshot = try StepFunUsageFetcher.parseSnapshot(data)
         #expect(snapshot.isCreditPlan == true)
 
         let usage = snapshot.toUsageSnapshot()
@@ -932,6 +932,9 @@ struct StepFunTokenRefreshTests {
                 }
 
                 if path.contains("RegisterDevice") {
+                    #expect(request.httpMethod == "POST")
+                    #expect(request.value(forHTTPHeaderField: "Cookie") == "INGRESSCOOKIE=ingress-cookie")
+                    #expect(request.value(forHTTPHeaderField: "Oasis-Token") == nil)
                     return Self.jsonResponse(
                         for: request,
                         body: """
@@ -943,6 +946,7 @@ struct StepFunTokenRefreshTests {
                 }
 
                 if path.contains("SignInByPassword") {
+                    #expect(request.value(forHTTPHeaderField: "Oasis-Token") == nil)
                     #expect(request.value(forHTTPHeaderField: "oasis-webid") == registeredDeviceID)
                     #expect(request.value(forHTTPHeaderField: "Cookie") ==
                         "Oasis-Token=\(anonymousPair); " +

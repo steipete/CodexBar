@@ -21,7 +21,7 @@ struct AugmentProviderRuntimeTests {
         let context = ProviderRuntimeContext(provider: .augment, settings: settings, store: store)
         await runtime.perform(action: .forceSessionRefresh, context: context)
         #expect(clearCount == 0)
-        #expect(!runtime._test_isKeepaliveRunning)
+        #expect(runtime.keepalive == nil)
     }
 
     @Test
@@ -48,13 +48,13 @@ struct AugmentProviderRuntimeTests {
         defer { runtime.stop(context: context) }
 
         runtime.start(context: context)
-        #expect(runtime._test_isKeepaliveRunning)
+        #expect(runtime.keepalive != nil)
         runtime.stop(context: context)
         settings.setProviderEnabled(provider: .augment, metadata: metadata, enabled: false)
         runtime.stop(context: context)
         runtime.settingsDidChange(context: context)
 
-        #expect(!runtime._test_isKeepaliveRunning)
+        #expect(runtime.keepalive == nil)
         #expect(runtime._test_keepaliveStopCount == 1)
     }
 }

@@ -5,6 +5,14 @@ import Testing
 import FoundationNetworking
 #endif
 
+extension CommandCodeUsageFetcher {
+    static func withIsolatedPlanCacheForTesting<T>(operation: () async throws -> T) async rethrows -> T {
+        try await self.$planCache.withValue(CommandCodePlanCache()) {
+            try await operation()
+        }
+    }
+}
+
 /// Command Code sizes its monthly grant from the optional `/internal/billing/subscriptions`
 /// lookup, which loses its bounded join grace several times a day. These tests pin how a
 /// remembered plan sizes the monthly lane from the fresh credits response, and every case where
@@ -259,8 +267,8 @@ struct CommandCodePlanCacheTests {
             }
             return try Self.response(request: request, statusCode: 200, body: subscription)
         }
-        return try await CommandCodeUsageFetcher._fetchUsageForTesting(
-            cookieHeader: cookieHeader,
+        return try await CommandCodeUsageFetcher.fetchUsage(
+            credential: .cookieHeader(cookieHeader),
             transport: transport,
             now: now,
             subscriptionGrace: .seconds(5))

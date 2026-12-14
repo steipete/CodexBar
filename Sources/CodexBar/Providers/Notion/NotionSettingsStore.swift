@@ -13,12 +13,8 @@ extension SettingsStore {
     }
 
     var notionWorkspaceID: String {
-        get { self.configSnapshot.providerConfig(for: .notion)?.sanitizedWorkspaceID ?? "" }
-        set {
-            self.updateProviderConfig(provider: .notion) { entry in
-                entry.workspaceID = self.normalizedConfigValue(newValue)
-            }
-        }
+        get { self[providerConfig: .notion, field: .workspace] }
+        set { self[providerConfig: .notion, field: .workspace] = newValue }
     }
 }
 
@@ -26,20 +22,12 @@ extension SettingsStore {
     func notionSettingsSnapshot(
         tokenOverride: TokenAccountOverride?) -> ProviderSettingsSnapshot.NotionProviderSettings
     {
-        // Resolved directly rather than through `resolvedCookieSettings`, whose generic construction
-        // can only carry the two cookie fields and would drop the workspace override.
-        let resolved = ProviderCookieSettingsResolver.resolve(
+        let resolved: CookieProviderSettings = self.resolvedCookieSettings(
             provider: .notion,
-            configuredSource: self.notionCookieSource,
-            configuredHeader: self.notionCookieHeader,
-            selectedAccount: ProviderTokenAccountSelection.selectedAccount(
-                provider: .notion,
-                settings: self,
-                override: tokenOverride))
-        let workspaceID = self.notionWorkspaceID
+            tokenOverride: tokenOverride)
         return ProviderSettingsSnapshot.NotionProviderSettings(
             cookieSource: resolved.cookieSource,
             manualCookieHeader: resolved.manualCookieHeader,
-            workspaceID: workspaceID.isEmpty ? nil : workspaceID)
+            workspaceID: self.configSnapshot.providerConfig(for: .notion)?.sanitizedWorkspaceID)
     }
 }

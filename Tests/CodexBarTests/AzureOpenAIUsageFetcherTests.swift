@@ -1,7 +1,7 @@
-import CodexBarCore
 import Foundation
 import Testing
 @testable import CodexBar
+@testable import CodexBarCore
 
 struct AzureOpenAIUsageFetcherTests {
     private func makeContext(environment: [String: String]) -> ProviderFetchContext {
@@ -130,7 +130,7 @@ struct AzureOpenAIUsageFetcherTests {
     @Test
     func `chat completions URL preserves endpoint path and deployment escaping`() throws {
         let endpoint = try #require(URL(string: "https://proxy.example.com/base"))
-        let url = try AzureOpenAIUsageFetcher._chatCompletionsURLForTesting(
+        let url = try AzureOpenAIUsageFetcher.chatCompletionsURL(
             endpoint: endpoint,
             deploymentName: "chat prod",
             apiVersion: "2024-10-21")
@@ -143,7 +143,7 @@ struct AzureOpenAIUsageFetcherTests {
     @Test
     func `chat completions URL does not duplicate openai endpoint suffix`() throws {
         let endpoint = try #require(URL(string: "https://proxy.example.com/base/openai"))
-        let url = try AzureOpenAIUsageFetcher._chatCompletionsURLForTesting(
+        let url = try AzureOpenAIUsageFetcher.chatCompletionsURL(
             endpoint: endpoint,
             deploymentName: "chat-prod",
             apiVersion: "2024-10-21")
@@ -196,7 +196,7 @@ struct AzureOpenAIUsageFetcherTests {
     @Test
     func `v1 API accepts documented openai v1 base URL`() throws {
         let endpoint = try #require(URL(string: "https://example-resource.openai.azure.com/openai/v1"))
-        let url = try AzureOpenAIUsageFetcher._chatCompletionsURLForTesting(
+        let url = try AzureOpenAIUsageFetcher.chatCompletionsURL(
             endpoint: endpoint,
             deploymentName: "chat-prod",
             apiVersion: "v1")

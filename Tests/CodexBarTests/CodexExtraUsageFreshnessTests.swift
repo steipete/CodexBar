@@ -79,6 +79,26 @@ struct CodexExtraUsageFreshnessTests {
     }
 
     @Test
+    func `uncapped reading replaces an older cap while preserving its independent balance`() throws {
+        let old = self.dashboard(balance: 50, date: self.now.addingTimeInterval(-60))
+        let attached = CodexExtraUsageCost.attaching(to: self.usage(), credits: old.toCreditsSnapshot())
+        let live = CreditsSnapshot(
+            remaining: 0, events: [], updatedAt: self.now, codexMonthlyCreditsUsed: 1234, balanceReadSucceeded: false)
+        let model = try self.card(snapshot: attached, live: live)
+        let amount = UsageFormatter.creditsNumberString(from: 1234)
+        #expect(model.metrics.map(\.id) == ["codex-monthly-credits"])
+        #expect(model.metrics.first?.statusText == "\(amount) used · No cap")
+        #expect(model.providerCost?.spendLine == "Balance: 50")
+        #expect(model.providerCost?.percentUsed == nil)
+
+        let capOnly = self.dashboard(balance: nil, date: old.updatedAt)
+        let prior = CodexExtraUsageCost.attaching(to: self.usage(), credits: capOnly.toCreditsSnapshot())
+        let uncapped = try self.card(snapshot: prior, live: live)
+        #expect(uncapped.providerCost == nil)
+        #expect(uncapped.metrics.first?.statusText == "\(amount) used · No cap")
+    }
+
+    @Test
     func `real monthly quota never borrows extra credit detail`() throws {
         let snapshot = self.usage(primary: RateWindow(
             usedPercent: 80, windowMinutes: 43200, resetsAt: nil, resetDescription: nil))

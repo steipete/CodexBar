@@ -13,17 +13,16 @@ public enum CodebuffSettingsReader {
 
     /// Returns the API base URL, defaulting to the production endpoint.
     public static func apiURL(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
-        if let override = self.validAPIURL(environment: environment) {
-            return override
-        }
-        return URL(string: "https://www.codebuff.com")!
+        SettingsValue.cleaned(environment["CODEBUFF_API_URL"])
+            .flatMap { ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: $0) }
+            ?? URL(string: "https://www.codebuff.com")!
     }
 
     public static func validateEndpointOverrides(
         environment: [String: String] = ProcessInfo.processInfo.environment) throws
     {
-        guard let raw = SettingsValue.cleaned(environment["CODEBUFF_API_URL"]) else { return }
-        guard ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: raw) == nil else { return }
+        guard let raw = SettingsValue.cleaned(environment["CODEBUFF_API_URL"]),
+              ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: raw) == nil else { return }
         throw CodebuffSettingsError.invalidEndpointOverride("CODEBUFF_API_URL")
     }
 
@@ -33,8 +32,9 @@ public enum CodebuffSettingsReader {
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> String?
     {
         let fileURL = authFileURL ?? self.defaultAuthFileURL(homeDirectory: homeDirectory)
-        guard let data = try? Data(contentsOf: fileURL) else { return nil }
-        return self.parseAuthToken(data: data)
+        guard let data = try? Data(contentsOf: fileURL),
+              let payload = try? JSONDecoder().decode(CredentialsFile.self, from: data) else { return nil }
+        return SettingsValue.cleaned(payload.default?.authToken) ?? SettingsValue.cleaned(payload.authToken)
     }
 
     /// Default on-disk credentials path: `~/.config/manicode/credentials.json`.
@@ -43,18 +43,6 @@ public enum CodebuffSettingsReader {
             .appendingPathComponent(".config", isDirectory: true)
             .appendingPathComponent("manicode", isDirectory: true)
             .appendingPathComponent("credentials.json", isDirectory: false)
-    }
-
-    static func parseAuthToken(data: Data) -> String? {
-        guard let payload = try? JSONDecoder().decode(CredentialsFile.self, from: data) else {
-            return nil
-        }
-        return SettingsValue.cleaned(payload.default?.authToken) ?? SettingsValue.cleaned(payload.authToken)
-    }
-
-    private static func validAPIURL(environment: [String: String]) -> URL? {
-        guard let raw = SettingsValue.cleaned(environment["CODEBUFF_API_URL"]) else { return nil }
-        return ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: raw)
     }
 }
 

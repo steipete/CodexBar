@@ -15,13 +15,7 @@ extension OneConsoleCookieHeaders {
     static let qwenCloudCacheNamespace = "qwen_cloud"
 
     public init?(qwenCloudCachedHeader raw: String?) {
-        if let headers = OneConsoleCookieHeaders(cachedHeader: raw, cacheNamespace: Self.qwenCloudCacheNamespace) {
-            self = headers
-        } else if let headers = OneConsoleCookieHeaders(singleHeader: raw) {
-            self = headers
-        } else {
-            return nil
-        }
+        self.init(cachedHeader: raw, cacheNamespace: Self.qwenCloudCacheNamespace)
     }
 
     public func cacheQwenCloudCookieHeader() -> String {
@@ -30,8 +24,6 @@ extension OneConsoleCookieHeaders {
 }
 
 enum QwenCloudCookieHeader {
-    static let cacheNamespace = OneConsoleCookieHeaders.qwenCloudCacheNamespace
-
     static func headers(
         from cookies: [HTTPCookie],
         environment: [String: String] = ProcessInfo.processInfo.environment) -> QwenCloudCookieHeaders?
@@ -46,9 +38,5 @@ enum QwenCloudCookieHeader {
             return nil
         }
         return QwenCloudCookieHeaders(apiCookieHeader: apiHeader, dashboardCookieHeader: dashboardHeader)
-    }
-
-    static func header(from cookies: [HTTPCookie], targetURL: URL) -> String? {
-        OneConsoleCookieHeaderBuilder.header(from: cookies, targetURL: targetURL)
     }
 }

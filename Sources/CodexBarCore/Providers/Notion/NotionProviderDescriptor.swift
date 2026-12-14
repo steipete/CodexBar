@@ -10,6 +10,10 @@ public enum NotionProviderDescriptor {
         window?.title == "Standard" || window?.title == "Select"
     }
 
+    private static func hasPersonalAllowance(_ snapshot: UsageSnapshot) -> Bool {
+        self.isPersonalAllowance(snapshot.primary) || self.isPersonalAllowance(snapshot.secondary)
+    }
+
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
 
     static func makeDescriptor() -> ProviderDescriptor {
@@ -87,8 +91,7 @@ public enum NotionProviderDescriptor {
                 }),
             presentation: ProviderUsagePresentation(
                 rateWindowLabeler: { metadata, snapshot, _ in
-                    let personal = Self.isPersonalAllowance(snapshot.primary) || Self
-                        .isPersonalAllowance(snapshot.secondary)
+                    let personal = Self.hasPersonalAllowance(snapshot)
                     return ProviderRateWindowLabels(
                         primary: personal ? "Standard" : metadata.sessionLabel,
                         secondary: personal ? "Select" : metadata.weeklyLabel,
@@ -97,16 +100,13 @@ public enum NotionProviderDescriptor {
                 },
                 iconWindowResolver: { context in
                     let snapshot = context.snapshot
-                    guard Self.isPersonalAllowance(snapshot.primary) || Self.isPersonalAllowance(snapshot.secondary)
-                    else {
-                        return ProviderUsageWindowPair(primary: snapshot.primary, secondary: snapshot.secondary)
+                    if snapshot.primary == nil, Self.isPersonalAllowance(snapshot.secondary) {
+                        return ProviderUsageWindowPair(primary: snapshot.secondary, secondary: nil)
                     }
-                    return ProviderUsageWindowPair(
-                        primary: snapshot.primary ?? snapshot.secondary,
-                        secondary: snapshot.primary == nil ? nil : snapshot.secondary)
+                    return ProviderUsageWindowPair(primary: snapshot.primary, secondary: snapshot.secondary)
                 },
                 semanticWindowResolver: { snapshot in
-                    if Self.isPersonalAllowance(snapshot.primary) || Self.isPersonalAllowance(snapshot.secondary) {
+                    if Self.hasPersonalAllowance(snapshot) {
                         // The card supplies its semantic weekly pace to the secondary (Select) metric.
                         return ProviderSemanticWindows(session: nil, weekly: snapshot.secondary ?? snapshot.primary)
                     }
