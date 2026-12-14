@@ -81,7 +81,7 @@ extension UsageStore {
             return
         }
 
-        guard await self.refreshPiHistoryScope(for: provider),
+        guard let piContexts = await self.piContextsForTokenRefresh(for: provider),
               !self.spendDashboardTokenRefreshInFlight.contains(provider.instanceID) else { return }
 
         let now = Date()
@@ -123,6 +123,7 @@ extension UsageStore {
                 historyDays: historyDays,
                 cursorCookieHeaderOverride: cursorCookieHeaderOverride,
                 includePiSessions: self.shouldIncludePiSessionsInTokenSnapshot(for: provider),
+                piSessionProcessContexts: piContexts,
                 reportContext: .spendDashboard)
             let snapshot = result.snapshot
             try Task.checkCancellation()
