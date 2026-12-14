@@ -22,11 +22,12 @@
 - Performance: resolve each running process's executable name once when scanning for agent sessions and Pi history (#5519).
 - Performance: cut background cost-refresh work by skipping timestamp parsing for daily cost keys, reusing one Pi/OMP process scan per refresh, and only removing plan-history files that exist (#5559, #5562, #5563).
 - Performance: background cost refreshes skip writing unchanged token state, so the menu bar is no longer re-evaluated when a refresh has nothing new to report (#5572).
+- Performance: large Claude cost-history refreshes peak about a third lower in memory by encoding quota events in batches and grouping rows by index (#5575).
 
 ### Fixed
 
 - Codex: stop repeatedly decoding large cost histories during catch-up scans, which kept a CPU core busy, while preserving recovery behavior; the Linux server also releases idle scan memory (#5476). Thanks @oldcai!
-- Antigravity: add family-pinned menu bar countdowns for Gemini and Claude/GPT five-hour and weekly quotas, hiding a timer when no reset is reported (#5485, #5196).
+- Antigravity: add family-pinned menu bar "Resets in" countdowns and matching "Reset at" clocks for Gemini and Claude/GPT five-hour and weekly quotas, hiding a timer when no reset is reported (#5485, #5196, #5568, #5565). Thanks @gudecraft!
 - Antigravity: price Claude Sonnet 5.5 medium/high and Opus 5.5 high usage at base rates when no exact price exists (#5491, #5490). Thanks @metaxylen!
 - Gemini: choose the Google account slot for Gemini app usage, and stop showing a failed refresh after a successful update (#5488). Thanks @ker2xu!
 - Grok Build: identify local Tokscale history instead of dashboard data in `codexbar cost` and `/cost` (#5486). Thanks @vincent-peng!

@@ -9,23 +9,15 @@ extension StatusItemController {
         selectedProvider: UsageProvider?,
         descriptor: MenuDescriptor) -> CGFloat
     {
-        let usesMergedSwitcherWidth = self.shouldMergeIcons &&
-            self.switcherProviderIDs(enabledFirstPartyProviders: providers).count > 1
-        let sectionSets: [(provider: UsageProvider?, sections: [MenuDescriptor.Section])] = if usesMergedSwitcherWidth,
-                                                                                               !providers.isEmpty
-        {
-            providers.map { provider in
-                if provider == selectedProvider {
-                    return (provider, descriptor.sections)
-                }
-                return (provider, self.makeMenuDescriptor(
-                    provider: provider,
-                    includeContextualActions: true).sections)
-            }
-        } else {
-            [(selectedProvider, descriptor.sections)]
-        }
-        return self.measuredMenuCardWidth(for: sectionSets)
+        guard self.shouldMergeIcons, !providers.isEmpty,
+              self.switcherProviderIDs(enabledFirstPartyProviders: providers).count > 1
+        else { return self.measuredMenuCardWidth(for: [(selectedProvider, descriptor.sections)]) }
+
+        return self.measuredMenuCardWidth(for: providers.map { provider in
+            let menu = provider == selectedProvider ? descriptor
+                : self.makeMenuDescriptor(provider: provider, includeContextualActions: true)
+            return (provider, menu.sections)
+        })
     }
 
     func measuredMenuCardWidth(
@@ -118,12 +110,13 @@ extension StatusItemController {
         switch entry {
         case let .text(text, style):
             "text:\(style):\(text)"
-        case let .action(_, .focusAgentSession(session, remoteHost)):
-            // Session rows are fixed-width hosted views. Their title can change every scan without
-            // affecting popup width, so avoid both measurement work and cache churn from its text.
-            "focusAgentSession:\(remoteHost ?? "local"):\(session.id)"
         case let .action(title, action):
-            "action:\(title):\(self.measuredStandardMenuWidthCacheToken(for: action))"
+            // Fixed-width session rows change title on every scan without affecting popup width.
+            if case .focusAgentSession = action {
+                self.measuredStandardMenuWidthCacheToken(for: action)
+            } else {
+                "action:\(title):\(self.measuredStandardMenuWidthCacheToken(for: action))"
+            }
         case let .unavailable(title, tooltip):
             "unavailable:\(title):\(tooltip ?? "")"
         case let .submenu(title, systemImageName, submenuItems):

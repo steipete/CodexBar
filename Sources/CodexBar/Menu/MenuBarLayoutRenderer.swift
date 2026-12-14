@@ -697,7 +697,8 @@ final class MenuBarLayoutRenderer {
         }
         switch token {
         case .hidden: return nil
-        case .extraResetCountdown: return self.resetWindow(for: token, data: data) == nil ? nil : token
+        case .extraResetCountdown, .extraResetAbsolute:
+            return self.resetWindow(for: token, data: data) == nil ? nil : token
         case let .extraPercent(id), let .extraPace(id): return data.extraTitle(id) == nil ? nil : token
         case let .conditional(id):
             guard depth < MenuBarLayoutToken.maxConditionalDepth,
@@ -825,12 +826,12 @@ final class MenuBarLayoutRenderer {
                 accessibilityPrefix: item.editorLabel(provider: data.provider.firstPartyProvider),
                 style: style,
                 options: options)
-        case let .extraResetCountdown(id):
+        case let .extraResetCountdown(id), let .extraResetAbsolute(id):
             let value = MenuBarLayoutResetText(
                 window: Self.resetWindow(for: item, data: data),
                 provider: data.provider,
                 now: options.now,
-                absolute: false).value
+                absolute: item.resetIsAbsolute).value
             return self.textToken(
                 value ?? "",
                 accessibilityText: value.map { L("%@: %@", data.extraTitle(id) ?? L("Usage"), $0) },

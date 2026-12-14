@@ -71,30 +71,18 @@ final class ManualRefreshViewportMovementTracker: NSObject {
         self.originalPostsBoundsChangedNotifications = clipView.postsBoundsChangedNotifications
         self.originalClipPostsFrameChangedNotifications = clipView.postsFrameChangedNotifications
         self.originalDocumentPostsFrameChangedNotifications = documentView?.postsFrameChangedNotifications ?? false
-        self.baselineGeometry = nil
-        self.pendingOriginRange = nil
         super.init()
         clipView.postsBoundsChangedNotifications = true
         clipView.postsFrameChangedNotifications = true
         documentView?.postsFrameChangedNotifications = true
         self.baselineGeometry = StatusItemController.menuViewportGeometry(in: scrollView)
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(self.viewportGeometryDidChange(_:)),
-            name: NSView.boundsDidChangeNotification,
-            object: clipView)
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(self.viewportGeometryDidChange(_:)),
-            name: NSView.frameDidChangeNotification,
-            object: clipView)
-        if let documentView {
+        func observe(_ view: NSView, _ name: Notification.Name) {
             NotificationCenter.default.addObserver(
-                self,
-                selector: #selector(self.viewportGeometryDidChange(_:)),
-                name: NSView.frameDidChangeNotification,
-                object: documentView)
+                self, selector: #selector(self.viewportGeometryDidChange(_:)), name: name, object: view)
         }
+        observe(clipView, NSView.boundsDidChangeNotification)
+        observe(clipView, NSView.frameDidChangeNotification)
+        if let documentView { observe(documentView, NSView.frameDidChangeNotification) }
     }
 
     deinit {
@@ -223,34 +211,6 @@ final class ManualRefreshViewportRestoreState {
             tracker: ManualRefreshViewportMovementTracker(scrollView: scrollView))
     }
 
-    func prepareForCompletedRefreshLayout(
-        for key: ObjectIdentifier,
-        generation: Int,
-        scrollView: NSScrollView,
-        completion: @escaping @MainActor () -> Void)
-    {
-        self.prepareMovementTracking(
-            for: key,
-            generation: generation,
-            scrollView: scrollView,
-            rebaseAfterLayout: true,
-            completion: completion)
-    }
-
-    func prepareForDelivery(
-        for key: ObjectIdentifier,
-        generation: Int,
-        scrollView: NSScrollView,
-        completion: @escaping @MainActor () -> Void)
-    {
-        self.prepareMovementTracking(
-            for: key,
-            generation: generation,
-            scrollView: scrollView,
-            rebaseAfterLayout: false,
-            completion: completion)
-    }
-
     func afterMovementSettles(
         for key: ObjectIdentifier,
         generation: Int,
@@ -292,39 +252,31 @@ final class ManualRefreshViewportRestoreState {
         self.movementTrackers.removeAll(keepingCapacity: false)
     }
 
-    private func prepareMovementTracking(
+    func prepareForCompletedRefreshLayout(
         for key: ObjectIdentifier,
         generation: Int,
-        scrollView: NSScrollView,
-        rebaseAfterLayout: Bool,
+        scrollView: NSScrollView?,
+        rebaseAfterLayout: Bool = true,
         completion: @escaping @MainActor () -> Void)
     {
-        guard let tracking = self.movementTrackers[key] else {
+        guard let scrollView else {
+            completion()
+            return
+        }
+        if self.movementTrackers[key] == nil {
             self.startMovementTracking(for: key, generation: generation, scrollView: scrollView)
             completion()
             return
         }
-        guard tracking.generation == generation else {
-            // A newer overlapping provider refresh owns this menu's tracker. Let the caller's
-            // context check discard the stale completion without erasing newer movement.
-            completion()
-            return
-        }
-        let tracker = tracking.tracker
-        tracker.afterPendingGeometrySettles { [weak self, weak tracker] in
-            guard let self,
-                  let tracker,
-                  let current = self.movementTrackers[key],
-                  current.generation == generation,
-                  current.tracker === tracker
-            else { return }
-            if !tracker.observedMovement {
-                if tracker.isTracking(scrollView) {
-                    if rebaseAfterLayout {
-                        tracker.rebaseAfterRefreshLayout()
-                    }
-                } else {
+        self.afterMovementSettles(for: key, generation: generation) { [weak self] in
+            // Stale completions still run their context check without disturbing a newer tracker.
+            if let self, let tracking = self.movementTrackers[key], tracking.generation == generation,
+               !tracking.tracker.observedMovement
+            {
+                if !tracking.tracker.isTracking(scrollView) {
                     self.startMovementTracking(for: key, generation: generation, scrollView: scrollView)
+                } else if rebaseAfterLayout {
+                    tracking.tracker.rebaseAfterRefreshLayout()
                 }
             }
             completion()
@@ -395,110 +347,55 @@ extension StatusItemController {
                 self.cancelManualRefreshViewportRestoreRequest(request, for: key)
                 continue
             }
-            let completion: @MainActor () -> Void = { [weak self, weak menu] in
-                guard let self else { return }
-                guard let menu else {
-                    self.cancelManualRefreshViewportRestoreRequest(request, for: key)
-                    return
-                }
-                self.continueSchedulingCompletedManualRefreshViewportRestore(
-                    request,
-                    for: key,
-                    menu: menu)
-            }
-            if let scrollView = Self.attachedMenuScrollView(in: menu) {
-                self.manualRefreshViewportRestoreState.prepareForCompletedRefreshLayout(
-                    for: key,
-                    generation: request.generation,
-                    scrollView: scrollView,
-                    completion: completion)
-            } else {
-                completion()
-            }
+            self.prepareViewportRestore(request, for: key, menu: menu, afterRebuild: false)
         }
-    }
-
-    private func continueSchedulingCompletedManualRefreshViewportRestore(
-        _ request: ManualRefreshViewportRestoreRequest,
-        for key: ObjectIdentifier,
-        menu: NSMenu)
-    {
-        guard self.isCurrentManualRefreshViewportRestoreContext(request, for: key),
-              !self.hasPreparedForAppShutdown,
-              self.openMenus[key] === menu,
-              ObjectIdentifier(menu) == key,
-              menu.supermenu == nil,
-              !self.isHostedSubviewMenu(menu),
-              request.switcherSelection == self.viewportRestoreSwitcherSelection(for: menu),
-              self.menuNeedsRefresh(menu),
-              !self.manualRefreshViewportRestoreState.observedMovement(
-                  for: key,
-                  generation: request.generation),
-              !self.hasOpenNonHostedChildMenu()
-        else {
-            self.cancelManualRefreshViewportRestoreRequest(request, for: key)
-            return
-        }
-        if self.hasOpenHostedSubviewMenu() ||
-            self.parentMenuRebuildPendingAfterHostedSubviewClose ||
-            self.openMenuRebuildRequests.tokens[key] != nil
-        {
-            self.manualRefreshViewportRestoreState.deferredUntilRebuild[key] = request
-            return
-        }
-        guard !self.hasMenuItemHighlightedForViewportRestore(in: menu) else {
-            self.cancelManualRefreshViewportRestoreRequest(request, for: key)
-            return
-        }
-        self.scheduleManualRefreshViewportRestore(request, for: menu)
     }
 
     func scheduleDeferredManualRefreshViewportRestoreAfterRebuild(for menu: NSMenu) {
         let key = ObjectIdentifier(menu)
         guard let request = self.manualRefreshViewportRestoreState.deferredUntilRebuild.removeValue(forKey: key)
         else { return }
-        let completion: @MainActor () -> Void = { [weak self, weak menu] in
+        self.prepareViewportRestore(request, for: key, menu: menu, afterRebuild: true)
+    }
+
+    private func prepareViewportRestore(
+        _ request: ManualRefreshViewportRestoreRequest,
+        for key: ObjectIdentifier,
+        menu: NSMenu,
+        afterRebuild: Bool)
+    {
+        self.manualRefreshViewportRestoreState.prepareForCompletedRefreshLayout(
+            for: key,
+            generation: request.generation,
+            scrollView: Self.attachedMenuScrollView(in: menu),
+            rebaseAfterLayout: !afterRebuild)
+        { [weak self, weak menu] in
             guard let self else { return }
-            guard let menu else {
+            guard self.isCurrentManualRefreshViewportRestoreContext(request, for: key),
+                  !self.hasPreparedForAppShutdown,
+                  let menu, self.openMenus[key] === menu,
+                  afterRebuild || (ObjectIdentifier(menu) == key && menu.supermenu == nil
+                      && !self.isHostedSubviewMenu(menu) && self.menuNeedsRefresh(menu)),
+                  request.switcherSelection == self.viewportRestoreSwitcherSelection(for: menu),
+                  !self.manualRefreshViewportRestoreState.observedMovement(for: key, generation: request.generation),
+                  !self.hasOpenNonHostedChildMenu()
+            else {
                 self.cancelManualRefreshViewportRestoreRequest(request, for: key)
                 return
             }
-            self.continueSchedulingDeferredManualRefreshViewportRestore(
-                request,
-                for: key,
-                menu: menu)
+            let hostedOpen = self.hasOpenHostedSubviewMenu()
+            if !afterRebuild, hostedOpen || self.parentMenuRebuildPendingAfterHostedSubviewClose ||
+                self.openMenuRebuildRequests.tokens[key] != nil
+            {
+                self.manualRefreshViewportRestoreState.deferredUntilRebuild[key] = request
+                return
+            }
+            guard !hostedOpen, !self.hasMenuItemHighlightedForViewportRestore(in: menu) else {
+                self.cancelManualRefreshViewportRestoreRequest(request, for: key)
+                return
+            }
+            self.scheduleManualRefreshViewportRestore(request, for: menu)
         }
-        if let scrollView = Self.attachedMenuScrollView(in: menu) {
-            self.manualRefreshViewportRestoreState.prepareForDelivery(
-                for: key,
-                generation: request.generation,
-                scrollView: scrollView,
-                completion: completion)
-        } else {
-            completion()
-        }
-    }
-
-    private func continueSchedulingDeferredManualRefreshViewportRestore(
-        _ request: ManualRefreshViewportRestoreRequest,
-        for key: ObjectIdentifier,
-        menu: NSMenu)
-    {
-        guard self.isCurrentManualRefreshViewportRestoreContext(request, for: key),
-              !self.hasPreparedForAppShutdown,
-              self.openMenus[key] === menu,
-              !self.hasOpenNonHostedChildMenu(),
-              !self.hasOpenHostedSubviewMenu(),
-              !self.hasMenuItemHighlightedForViewportRestore(in: menu),
-              !self.manualRefreshViewportRestoreState.observedMovement(
-                  for: key,
-                  generation: request.generation),
-              request.switcherSelection == self.viewportRestoreSwitcherSelection(for: menu)
-        else {
-            self.cancelManualRefreshViewportRestoreRequest(request, for: key)
-            return
-        }
-        self.scheduleManualRefreshViewportRestore(request, for: menu)
     }
 
     private func scheduleManualRefreshViewportRestore(
@@ -508,34 +405,24 @@ extension StatusItemController {
         let key = ObjectIdentifier(menu)
         let delivery: @MainActor () -> Void = { [weak self, weak menu] in
             guard let self else { return }
-            guard self.isCurrentManualRefreshViewportRestoreContext(request, for: key) else {
-                self.cancelManualRefreshViewportRestoreRequest(request, for: key)
-                return
-            }
-            guard !self.hasPreparedForAppShutdown,
-                  let menu,
-                  self.openMenus[key] === menu,
-                  request.switcherSelection == self.viewportRestoreSwitcherSelection(for: menu)
+            guard self.isCurrentManualRefreshViewportRestoreContext(request, for: key),
+                  !self.hasPreparedForAppShutdown,
+                  let menu, self.openMenus[key] === menu,
+                  request.switcherSelection == self.viewportRestoreSwitcherSelection(for: menu),
+                  !self.hasOpenNonHostedChildMenu()
             else {
-                self.cancelManualRefreshViewportRestoreRequest(request, for: key)
-                return
-            }
-            guard !self.hasOpenNonHostedChildMenu() else {
                 self.cancelManualRefreshViewportRestoreRequest(request, for: key)
                 return
             }
             let menuIsDirty = self.menuNeedsRefresh(menu)
             let parentRebuildPending = self.openMenuRebuildRequests.tokens[key] != nil ||
                 (self.parentMenuRebuildPendingAfterHostedSubviewClose && menuIsDirty)
-            if self.hasOpenHostedSubviewMenu() {
-                guard menuIsDirty || parentRebuildPending else {
-                    self.cancelManualRefreshViewportRestoreRequest(request, for: key)
-                    return
-                }
-                self.manualRefreshViewportRestoreState.deferredUntilRebuild[key] = request
+            let hostedOpen = self.hasOpenHostedSubviewMenu()
+            if hostedOpen, !menuIsDirty, !parentRebuildPending {
+                self.cancelManualRefreshViewportRestoreRequest(request, for: key)
                 return
             }
-            if parentRebuildPending {
+            if hostedOpen || parentRebuildPending {
                 self.manualRefreshViewportRestoreState.deferredUntilRebuild[key] = request
                 return
             }
@@ -562,12 +449,10 @@ extension StatusItemController {
         #if DEBUG
         if let scheduler = self._test_menuViewportRestoreScheduler {
             scheduler(operation)
-        } else {
-            ProviderSwitcherTrackingRunLoopScheduler.schedule(operation)
+            return
         }
-        #else
-        ProviderSwitcherTrackingRunLoopScheduler.schedule(operation)
         #endif
+        ProviderSwitcherTrackingRunLoopScheduler.schedule(operation)
     }
 
     func cancelManualRefreshViewportRestore(for key: ObjectIdentifier) {
@@ -680,8 +565,7 @@ extension StatusItemController {
     /// coalesced, settled samples: any geometry change is layout; stable geometry exposes scrolling.
     static func menuViewportGeometryTransition(
         from previous: MenuViewportGeometry,
-        to current: MenuViewportGeometry,
-        movementTolerance: CGFloat = 1)
+        to current: MenuViewportGeometry)
         -> MenuViewportGeometryTransition
     {
         // AppKit can publish an origin reset before exposing a row-size change. A mixed batch is
@@ -693,19 +577,15 @@ extension StatusItemController {
               previous.documentIsFlipped == current.documentIsFlipped,
               previous.clipSize == current.clipSize
         else { return .layout }
-        let moved = abs(current.clipOrigin.x - previous.clipOrigin.x) > movementTolerance ||
-            abs(current.clipOrigin.y - previous.clipOrigin.y) > movementTolerance
+        let moved = abs(current.clipOrigin.x - previous.clipOrigin.x) > 1 ||
+            abs(current.clipOrigin.y - previous.clipOrigin.y) > 1
         return moved ? .movement : .unchanged
     }
 
-    static func menuViewportGeometryIsAtTop(
-        _ geometry: MenuViewportGeometry,
-        tolerance: CGFloat = 1)
-        -> Bool
-    {
+    static func menuViewportGeometryIsAtTop(_ geometry: MenuViewportGeometry) -> Bool {
         let maximumOffset = max(0, geometry.documentSize.height - geometry.clipSize.height)
         let topOffset = geometry.documentIsFlipped ? 0 : maximumOffset
-        return abs(geometry.clipOrigin.y - topOffset) <= tolerance
+        return abs(geometry.clipOrigin.y - topOffset) <= 1
     }
 
     /// Returns the offset that shows the top of the menu content, or nil when the menu is
