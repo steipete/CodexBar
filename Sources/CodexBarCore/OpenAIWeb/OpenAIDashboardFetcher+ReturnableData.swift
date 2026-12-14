@@ -10,6 +10,7 @@ extension OpenAIDashboardFetcher {
         let creditsRemaining: Double?
         var creditsAvailable: Bool?
         let codexCreditLimit: CodexCreditLimitSnapshot?
+        var codexMonthlyCreditsUsed: Double?
     }
 
     nonisolated static func hasReturnableDashboardData(_ input: ReturnableDashboardDataInput) -> Bool {
@@ -20,6 +21,7 @@ extension OpenAIDashboardFetcher {
             || input.creditsRemaining != nil
             || input.creditsAvailable == true
             || input.codexCreditLimit != nil
+            || input.codexMonthlyCreditsUsed != nil
     }
 
     nonisolated static func hasAnyDashboardSignal(
@@ -93,7 +95,10 @@ extension OpenAIDashboardFetcher {
             creditsRemaining: usesAPIBalance ? apiData.creditsRemaining : previous?.creditsRemaining,
             creditsAvailable: apiData.creditsAvailable ?? previous?.creditsAvailable,
             balanceIsWorkspace: usesAPIBalance ? apiData.balanceIsWorkspace : previous?.balanceIsWorkspace,
-            codexCreditLimit: apiData.codexCreditLimit ?? previous?.codexCreditLimit,
+            codexCreditLimit: apiData.codexMonthlyCreditsUsed == nil
+                ? apiData.codexCreditLimit ?? previous?.codexCreditLimit : nil,
+            codexMonthlyCreditsUsed: apiData.codexCreditLimit == nil
+                ? apiData.codexMonthlyCreditsUsed ?? previous?.uncappedCredits(inMonthOf: updatedAt) : nil,
             // Prefer the page-derived plan (more specific, e.g. Pro Lite) over the generic API plan_type.
             accountPlan: previous?.accountPlan ?? apiData.accountPlan,
             subscriptionExpiresAt: subscriptionResult.succeeded
@@ -138,7 +143,10 @@ extension OpenAIDashboardFetcher {
             creditsRemaining: usesCurrentBalance ? snapshot.creditsRemaining : previous.creditsRemaining,
             creditsAvailable: snapshot.creditsAvailable ?? previous.creditsAvailable,
             balanceIsWorkspace: usesCurrentBalance ? snapshot.balanceIsWorkspace : previous.balanceIsWorkspace,
-            codexCreditLimit: snapshot.codexCreditLimit ?? previous.codexCreditLimit,
+            codexCreditLimit: snapshot.codexMonthlyCreditsUsed == nil
+                ? snapshot.codexCreditLimit ?? previous.codexCreditLimit : nil,
+            codexMonthlyCreditsUsed: snapshot.codexCreditLimit == nil
+                ? snapshot.codexMonthlyCreditsUsed ?? previous.uncappedCredits(inMonthOf: snapshot.updatedAt) : nil,
             accountPlan: snapshot.accountPlan ?? previous.accountPlan,
             subscriptionExpiresAt: subscriptionExpiresAt,
             subscriptionRenewsAt: subscriptionRenewsAt,
@@ -162,6 +170,15 @@ extension OpenAIDashboardFetcher {
     private nonisolated static func dashboardEmailsMatch(_ first: String?, _ second: String?) -> Bool {
         guard let first = CodexIdentityResolver.normalizeEmail(first) else { return false }
         return first == CodexIdentityResolver.normalizeEmail(second)
+    }
+}
+
+extension OpenAIDashboardSnapshot {
+    fileprivate func uncappedCredits(inMonthOf date: Date) -> Double? {
+        guard let used = self.codexMonthlyCreditsUsed,
+              Calendar(identifier: .gregorian).isDate(self.updatedAt, equalTo: date, toGranularity: .month)
+        else { return nil }
+        return used
     }
 }
 #endif

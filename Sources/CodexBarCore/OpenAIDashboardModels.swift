@@ -7,7 +7,7 @@ public struct OpenAIDashboardSnapshot: Codable, Equatable, Sendable {
     public let codeReviewRemainingPercent: Double?
     public let codeReviewLimit: RateWindow?
     public let creditEvents: [CreditEvent]
-    public let dailyBreakdown: [OpenAIDashboardDailyBreakdown]
+    public private(set) var dailyBreakdown: [OpenAIDashboardDailyBreakdown]
     /// Usage breakdown time series from the Codex dashboard chart ("Usage breakdown", 30 days).
     ///
     /// This is distinct from `dailyBreakdown`, which is derived from `creditEvents` (credits usage history table).
@@ -23,13 +23,16 @@ public struct OpenAIDashboardSnapshot: Codable, Equatable, Sendable {
     /// True only when the balance came from the owner-visible workspace endpoint.
     public let balanceIsWorkspace: Bool?
     public let codexCreditLimit: CodexCreditLimitSnapshot?
+    /// Credits spent this month when the account has no active cap.
+    public let codexMonthlyCreditsUsed: Double?
     public let accountPlan: String?
     public private(set) var subscriptionExpiresAt: Date?
     public private(set) var subscriptionRenewsAt: Date?
     public private(set) var updatedAt: Date
 
     public var requiresWorkspaceBalanceScope: Bool {
-        self.balanceIsWorkspace == true || (self.creditsAvailable == true && self.creditsRemaining == nil)
+        self.codexMonthlyCreditsUsed != nil || self.balanceIsWorkspace == true
+            || (self.creditsAvailable == true && self.creditsRemaining == nil)
     }
 
     public init(
@@ -48,6 +51,7 @@ public struct OpenAIDashboardSnapshot: Codable, Equatable, Sendable {
         creditsAvailable: Bool? = nil,
         balanceIsWorkspace: Bool? = nil,
         codexCreditLimit: CodexCreditLimitSnapshot? = nil,
+        codexMonthlyCreditsUsed: Double? = nil,
         accountPlan: String? = nil,
         subscriptionExpiresAt: Date? = nil,
         subscriptionRenewsAt: Date? = nil,
@@ -68,6 +72,7 @@ public struct OpenAIDashboardSnapshot: Codable, Equatable, Sendable {
         self.creditsAvailable = creditsAvailable
         self.balanceIsWorkspace = balanceIsWorkspace
         self.codexCreditLimit = codexCreditLimit
+        self.codexMonthlyCreditsUsed = codexMonthlyCreditsUsed
         self.accountPlan = accountPlan
         self.subscriptionExpiresAt = subscriptionExpiresAt
         self.subscriptionRenewsAt = subscriptionRenewsAt
@@ -90,6 +95,7 @@ public struct OpenAIDashboardSnapshot: Codable, Equatable, Sendable {
         case creditsAvailable
         case balanceIsWorkspace
         case codexCreditLimit
+        case codexMonthlyCreditsUsed
         case accountPlan
         case subscriptionExpiresAt
         case subscriptionRenewsAt
@@ -124,6 +130,7 @@ public struct OpenAIDashboardSnapshot: Codable, Equatable, Sendable {
         self.creditsRemaining = try container.decodeIfPresent(Double.self, forKey: .creditsRemaining)
         self.creditsAvailable = try container.decodeIfPresent(Bool.self, forKey: .creditsAvailable)
         self.balanceIsWorkspace = try container.decodeIfPresent(Bool.self, forKey: .balanceIsWorkspace)
+        self.codexMonthlyCreditsUsed = try container.decodeIfPresent(Double.self, forKey: .codexMonthlyCreditsUsed)
         self.codexCreditLimit = try container.decodeIfPresent(CodexCreditLimitSnapshot.self, forKey: .codexCreditLimit)
         self.accountPlan = try container.decodeIfPresent(String.self, forKey: .accountPlan)
         self.subscriptionExpiresAt = try container.decodeIfPresent(Date.self, forKey: .subscriptionExpiresAt)
@@ -163,6 +170,13 @@ public struct OpenAIDashboardSnapshot: Codable, Equatable, Sendable {
         }
     }
 
+    package func fillingMissingDailyBreakdown() -> Self {
+        guard self.dailyBreakdown.isEmpty, !self.creditEvents.isEmpty else { return self }
+        var snapshot = self
+        snapshot.dailyBreakdown = Self.makeDailyBreakdown(from: self.creditEvents, maxDays: 30)
+        return snapshot
+    }
+
     public func withSubscriptionMetadata(
         _ metadata: OpenAISubscriptionMetadata?, updatedAt: Date? = nil) -> Self
     {
@@ -191,7 +205,9 @@ extension OpenAIDashboardSnapshot {
     }
 
     public func toCreditsSnapshot() -> CreditsSnapshot? {
-        guard self.creditsRemaining != nil || self.codexCreditLimit != nil || self.creditsAvailable == true else {
+        guard self.creditsRemaining != nil || self.codexCreditLimit != nil
+            || self.codexMonthlyCreditsUsed != nil || self.creditsAvailable == true
+        else {
             return nil
         }
         return CreditsSnapshot(
@@ -199,6 +215,7 @@ extension OpenAIDashboardSnapshot {
             events: self.creditEvents,
             updatedAt: self.updatedAt,
             codexCreditLimit: self.codexCreditLimit,
+            codexMonthlyCreditsUsed: self.codexMonthlyCreditsUsed,
             // A cap-only dashboard read omits the balance entirely; that placeholder zero is unread, not spent.
             balanceReadSucceeded: self.creditsRemaining != nil,
             creditsAvailable: self.creditsAvailable,

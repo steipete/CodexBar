@@ -141,6 +141,7 @@ struct CodexAccountMenuDisplay: Equatable {
             lhs.snapshots.elementsEqual(rhs.snapshots) {
                 $0.id == $1.id && ($0.snapshot != nil) == ($1.snapshot != nil) &&
                     $0.error == $1.error && $0.sourceLabel == $1.sourceLabel &&
+                    $0.credits?.codexMonthlyCreditsUsed == $1.credits?.codexMonthlyCreditsUsed &&
                     $0.credits?.codexCreditLimit?.used == $1.credits?.codexCreditLimit?.used &&
                     $0.credits?.codexCreditLimit?.limit == $1.credits?.codexCreditLimit?.limit
             }

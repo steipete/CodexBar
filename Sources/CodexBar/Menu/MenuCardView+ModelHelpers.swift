@@ -669,7 +669,7 @@ extension UsageMenuCardView.Model {
             return L("Limits not available")
         }
 
-        if input.snapshot == nil, !input.isRefreshing, input.lastError == nil {
+        if input.snapshot == nil, input.uncappedMonthlyCreditsUsed == nil, !input.isRefreshing, input.lastError == nil {
             return self.hasLocalCodexTokenUsage(input) ? nil : L("No usage yet")
         }
 
@@ -802,7 +802,7 @@ extension UsageMenuCardView.Model {
             return true
         }
         guard input.showOptionalCreditsAndExtraUsage else { return false }
-        return input.credits?.codexCreditLimit != nil
+        return input.credits?.codexCreditLimit != nil || input.uncappedMonthlyCreditsUsed != nil
     }
 
     private static func rateLimitsUnavailable(input: Input, lastError: String? = nil) -> Bool {
