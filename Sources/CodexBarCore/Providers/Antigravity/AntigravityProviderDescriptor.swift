@@ -19,6 +19,12 @@ public enum AntigravityProviderDescriptor {
                     "antigravity-quota-summary-gemini-weekly": "G W",
                     "antigravity-quota-summary-3p-weekly": "C/G W",
                 ],
+                namedExtraFamilyTags: [
+                    "antigravity-quota-summary-gemini-5h": "G",
+                    "antigravity-quota-summary-gemini-weekly": "G",
+                    "antigravity-quota-summary-3p-5h": "C/G",
+                    "antigravity-quota-summary-3p-weekly": "C/G",
+                ],
                 pickerLabels: [.primary: "Session", .secondary: "Weekly"]),
             metadata: ProviderMetadata(
                 id: .antigravity,

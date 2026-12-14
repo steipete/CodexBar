@@ -773,6 +773,15 @@ extension SessionEquivalentForecastTests {
         #expect(UsageStore.sessionEquivalentPairComponents(from: "\(Int.max)#x1#y") == nil)
     }
 
+    @Test
+    func `pair lengths count UTF8 bytes and require exactly two complete components`() {
+        let pair = UsageStore.sessionEquivalentPairComponents(from: "2#é3#x#y")
+        #expect(pair?.session == "é")
+        #expect(pair?.weekly == "x#y")
+        #expect(UsageStore.sessionEquivalentPairComponents(from: "1#é3#x#y") == nil)
+        #expect(UsageStore.sessionEquivalentPairComponents(from: "2#é3#x#y!") == nil)
+    }
+
     @MainActor
     @Test
     func `generic identity migration preserves existing weekly history`() async {

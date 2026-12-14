@@ -131,7 +131,7 @@ extension CodexAccountScopedRefreshTests {
             legacyEmailHistoryKey: [weekly],
         ])
 
-        let histories = store.codexPlanUtilizationHistories(forVisibleAccount: visibleAccount)
+        let histories = store.codexPlanUtilizationHistorySelection(forVisibleAccount: visibleAccount).histories
 
         #expect(histories == [session, weekly])
         #expect(store.planUtilizationHistory[.codex]?.accounts[providerHistoryKey] == [session, weekly])
@@ -203,7 +203,7 @@ extension CodexAccountScopedRefreshTests {
             legacyEmailHistoryKey: [weekly],
         ])
 
-        let histories = store.codexPlanUtilizationHistories(forVisibleAccount: visibleAccount)
+        let histories = store.codexPlanUtilizationHistorySelection(forVisibleAccount: visibleAccount).histories
 
         #expect(histories == [session, weekly])
         #expect(store.planUtilizationHistory[.codex]?.accounts[providerHistoryKey] == [session, weekly])

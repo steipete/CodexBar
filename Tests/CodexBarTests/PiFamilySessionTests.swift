@@ -4,6 +4,45 @@ import Testing
 
 struct PiFamilySessionTests {
     @Test
+    func `process selectors preserve dialect order fallback and retention across shared roots`() throws {
+        let root = try Self.temporaryDirectory(named: "PiRootOrder").resolvingSymlinksInPath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let ambient = root.appendingPathComponent("ambient", isDirectory: true)
+        let selected = root.appendingPathComponent("selected store", isDirectory: true)
+        let environment = ["PI_CODING_AGENT_SESSION_DIR": ambient.path]
+        typealias Root = PiFamilySessionScanner.CostSessionRoot
+        let shared = Root(url: ambient, missingIsKnownEmpty: false)
+        func retained(_ dialect: String) -> Root {
+            Root(
+                url: selected,
+                missingIsKnownEmpty: false,
+                preserveAfterProcessExit: true,
+                retentionKey: "process:\(dialect):session-dir:\(selected.path)")
+        }
+        let cases: [(String, String, [Root])] = [
+            ("pi", "selected store", [retained("pi"), shared]),
+            ("omp", "selected store", [shared, retained("omp")]),
+            ("pi", "~/missing-home", [shared, Root(
+                url: URL(fileURLWithPath: "/.codexbar-unresolved-pi", isDirectory: true),
+                missingIsKnownEmpty: false,
+                resolutionIsComplete: false)]),
+            ("omp", "~/missing-home", [Root(url: ambient, missingIsKnownEmpty: false, preserveAfterProcessExit: true)]),
+        ]
+        for (command, selector, expected) in cases {
+            let context = PiSessionProcessContext(
+                command: command,
+                arguments: [command, "--session-dir", selector],
+                workingDirectory: root,
+                selectorEnvironment: environment)
+            let roots = PiFamilySessionScanner.costSessionRoots(
+                environment: environment,
+                baseDirectories: [root, root],
+                processContexts: [context])
+            #expect(roots == expected)
+        }
+    }
+
+    @Test
     func `fixture parsers cover plain pi omp title and legacy header dialects`() throws {
         let now = Date(timeIntervalSince1970: 1_900_000_000)
         let piURL = try Self.fixtureFile(
@@ -41,6 +80,21 @@ struct PiFamilySessionTests {
         #expect(legacy.id == "omp-legacy")
         #expect(legacy.sessionName == "OMP legacy fixture")
         #expect(legacyURL.deletingLastPathComponent().lastPathComponent == "--tmp-pi-family-project--")
+    }
+
+    @Test
+    func `pi ignores an unterminated record only when it reaches the prefix limit`() throws {
+        let root = try Self.temporaryDirectory(named: "PiPrefix")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("session.jsonl")
+        let header = #"{"type":"session","version":3,"id":"bounded"}"#
+        let padded = header.padding(toLength: 16 * 1024, withPad: " ", startingAt: 0)
+        let now = Date()
+        for (line, expected) in [(padded, nil), (header, "bounded")] {
+            try Data(line.utf8).write(to: file)
+            let record = PiFamilySessionFileParser.parse(url: file, dialect: .pi, modifiedAt: now, now: now)
+            #expect(record?.id == expected)
+        }
     }
 
     @Test

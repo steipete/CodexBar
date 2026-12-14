@@ -27,8 +27,7 @@ public enum CodexModelsComparison: Codable, Equatable, Sendable {
 
     public static func make(current: Double, previous: Double, previousIsComplete: Bool = true) -> Self {
         guard previousIsComplete else { return .unavailable }
-        if current == 0, previous == 0 { return .unchanged }
-        if previous == 0 { return .new }
+        if previous == 0 { return current == 0 ? .unchanged : .new }
         if current == 0 { return .ended }
         let value = (current - previous) / previous
         return value == 0 ? .unchanged : .percent(value)
@@ -68,6 +67,17 @@ public struct CodexModelsCost: Codable, Equatable, Sendable {
     public var coverage: Double {
         let total = self.pricedTokens + self.unpricedTokens
         return total == 0 ? 1 : Double(self.pricedTokens) / Double(total)
+    }
+
+    fileprivate var knownAmountDouble: Double {
+        NSDecimalNumber(decimal: self.knownAmount).doubleValue
+    }
+
+    fileprivate func comparison(to previous: Self, complete: Bool) -> CodexModelsComparison {
+        .make(
+            current: self.knownAmountDouble,
+            previous: previous.knownAmountDouble,
+            previousIsComplete: complete && self.unpricedTokens == 0 && previous.unpricedTokens == 0)
     }
 
     public func adding(_ other: Self) -> Self {
@@ -111,7 +121,7 @@ public struct CodexModelsUsageFragment: Equatable, Sendable {
         self.timestamp = timestamp ?? day
         self.rawModelID = rawModelID
         self.inputTokens = max(0, inputTokens)
-        self.cachedInputTokens = min(max(0, cachedInputTokens), max(0, inputTokens))
+        self.cachedInputTokens = min(max(0, cachedInputTokens), self.inputTokens)
         self.outputTokens = max(0, outputTokens)
         self.reasoningTokens = reasoningTokens.map { min(max(0, $0), max(0, outputTokens)) }
         self.costNanos = costNanos
@@ -157,34 +167,15 @@ public struct CodexModelsDailyBucket: Codable, Equatable, Identifiable, Sendable
         self.cost = cost
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case day
-        case interval
-        case tokens
-        case sessionIDs
-        case sessionReferenceIDs
-        case cost
-    }
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.day = try container.decode(Date.self, forKey: .day)
-        self.interval = try container.decodeIfPresent(DateInterval.self, forKey: .interval)
-        self.tokens = try container.decode(Int64.self, forKey: .tokens)
-        self.sessionIDs = try container.decode([String].self, forKey: .sessionIDs)
-        self.sessionReferenceIDs = try container.decodeIfPresent([String].self, forKey: .sessionReferenceIDs)
-            ?? self.sessionIDs
-        self.cost = try container.decode(CodexModelsCost.self, forKey: .cost)
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.day, forKey: .day)
-        try container.encodeIfPresent(self.interval, forKey: .interval)
-        try container.encode(self.tokens, forKey: .tokens)
-        try container.encode(self.sessionIDs, forKey: .sessionIDs)
-        try container.encode(self.sessionReferenceIDs, forKey: .sessionReferenceIDs)
-        try container.encode(self.cost, forKey: .cost)
+        try self.init(
+            day: container.decode(Date.self, forKey: .day),
+            interval: container.decodeIfPresent(DateInterval.self, forKey: .interval),
+            tokens: container.decode(Int64.self, forKey: .tokens),
+            sessionIDs: container.decode([String].self, forKey: .sessionIDs),
+            sessionReferenceIDs: container.decodeIfPresent([String].self, forKey: .sessionReferenceIDs),
+            cost: container.decode(CodexModelsCost.self, forKey: .cost))
     }
 
     public var effectiveInterval: DateInterval {
@@ -255,7 +246,7 @@ public struct CodexModelsRow: Codable, Equatable, Identifiable, Sendable {
     public func metricValue(_ metric: CodexModelsMetric) -> Double {
         switch metric {
         case .tokens: Double(self.totalTokens)
-        case .knownCost: NSDecimalNumber(decimal: self.cost.knownAmount).doubleValue
+        case .knownCost: self.cost.knownAmountDouble
         case .sessionReferences: Double(self.sessionReferences)
         }
     }
@@ -342,7 +333,7 @@ public struct CodexModelsAnalyticsSnapshot: Codable, Equatable, Sendable {
     public func totalValue(_ metric: CodexModelsMetric) -> Double {
         switch metric {
         case .tokens: Double(self.totalTokens)
-        case .knownCost: NSDecimalNumber(decimal: self.cost.knownAmount).doubleValue
+        case .knownCost: self.cost.knownAmountDouble
         case .sessionReferences: Double(self.sessionReferenceTotal)
         }
     }
@@ -538,7 +529,7 @@ public struct CodexModelsAnalyticsBuilder: Sendable {
         let totalTokens = current.reduce(Int64.zero) { $0 + $1.totalTokens }
         let previousTokens = previous.reduce(Int64.zero) { $0 + $1.totalTokens }
         let previousSessionReferenceTotal = previousGroups.values.reduce(0) { partial, events in
-            partial + Set(events.map(\.sessionID)).count
+            partial + Set(events.lazy.map(\.sessionID)).count
         }
         let rows = self.makeRows(
             currentGroups: currentGroups,
@@ -554,12 +545,7 @@ public struct CodexModelsAnalyticsBuilder: Sendable {
             current: Double(totalTokens),
             previous: Double(previousTokens),
             previousIsComplete: comparisonIsComplete)
-        let costComparison = CodexModelsComparison.make(
-            current: NSDecimalNumber(decimal: totalCost.knownAmount).doubleValue,
-            previous: NSDecimalNumber(decimal: previousCost.knownAmount).doubleValue,
-            previousIsComplete: comparisonIsComplete
-                && totalCost.unpricedTokens == 0
-                && previousCost.unpricedTokens == 0)
+        let costComparison = totalCost.comparison(to: previousCost, complete: comparisonIsComplete)
         let sessionReferenceComparison = CodexModelsComparison.make(
             current: Double(sessionReferenceTotal),
             previous: Double(previousSessionReferenceTotal),
@@ -567,19 +553,27 @@ public struct CodexModelsAnalyticsBuilder: Sendable {
         let newlyActiveModelCount: Int? = comparisonIsComplete
             ? currentGroups.keys.count(where: { previousGroups[$0] == nil })
             : nil
-        let revisedIDs = rows.map(\.id).sorted()
-        let mismatchDimensions = self.parityMismatches(ParityInputs(
-            request: request,
-            currentGroups: currentGroups,
-            previousGroups: previousGroups,
+        var mismatchDimensions = self.summaryMismatches(
+            request.legacy,
             rows: rows,
             totalTokens: totalTokens,
             totalCost: totalCost,
-            sessionReferenceTotal: sessionReferenceTotal,
-            comparisonIsComplete: comparisonIsComplete,
+            sessionReferenceTotal: sessionReferenceTotal)
+        if comparisonIsComplete, self.legacyComparisonsMismatch(
+            request.legacy,
             tokenComparison: tokenComparison,
             costComparison: costComparison,
-            sessionReferenceComparison: sessionReferenceComparison))
+            sessionReferenceComparison: sessionReferenceComparison)
+        {
+            mismatchDimensions.append(.comparisons)
+        }
+        let modelDimensions = self.modelParityMismatches(
+            legacy: request.currentIsComplete ? request.legacy.currentModels : nil,
+            revised: currentGroups)
+            .union(self.modelParityMismatches(
+                legacy: request.previousIsComplete ? request.legacy.previousModels : nil,
+                revised: previousGroups))
+        mismatchDimensions.append(contentsOf: CodexModelsParityDimension.allCases.filter(modelDimensions.contains))
 
         let daily = self.dailyBuckets(current)
         let dailyByModel = currentGroups.mapValues { self.dailyBuckets($0) }
@@ -596,7 +590,7 @@ public struct CodexModelsAnalyticsBuilder: Sendable {
             activeModelCount: rows.count,
             previousActiveModelCount: request.previousIsComplete ? previousGroups.count : nil,
             newlyActiveModelCount: newlyActiveModelCount,
-            uniqueSessionCount: Set(current.map(\.sessionID)).count,
+            uniqueSessionCount: Set(current.lazy.map(\.sessionID)).count,
             sessionReferenceTotal: sessionReferenceTotal,
             previousSessionReferenceTotal: request.previousIsComplete ? previousSessionReferenceTotal : nil,
             tokenComparison: tokenComparison,
@@ -609,7 +603,7 @@ public struct CodexModelsAnalyticsBuilder: Sendable {
                 legacyTotalTokens: request.legacy.totalTokens,
                 revisedTotalTokens: totalTokens,
                 legacyModelIDs: request.legacy.modelIDs.sorted(),
-                revisedModelIDs: revisedIDs,
+                revisedModelIDs: rows.map(\.id).sorted(),
                 mismatches: mismatchDimensions.map(\.rawValue),
                 mismatchDimensions: mismatchDimensions))
     }
@@ -627,37 +621,32 @@ public struct CodexModelsAnalyticsBuilder: Sendable {
             let previousModelTokens = earlier.reduce(Int64.zero) { $0 + $1.totalTokens }
             let cost = self.cost(events)
             let previousCost = self.cost(earlier)
-            let sessionReferences = Set(events.map(\.sessionID)).count
-            let previousSessionReferences = Set(earlier.map(\.sessionID)).count
+            let sessions = Set(events.lazy.map(\.sessionID))
+            let previousSessionReferences = Set(earlier.lazy.map(\.sessionID)).count
             let reasoningValues = events.compactMap(\.reasoningTokens)
             return CodexModelsRow(
                 id: modelID,
                 displayName: CostUsagePricing.codexDisplayLabel(model: modelID) ?? modelID,
-                rawAliases: Array(Set(events.map(\.rawModelID))).sorted(),
+                rawAliases: Set(events.lazy.map(\.rawModelID)).sorted(),
                 inputTokens: events.reduce(0) { $0 + $1.inputTokens },
                 cachedInputTokens: events.reduce(0) { $0 + $1.cachedInputTokens },
                 outputTokens: events.reduce(0) { $0 + $1.outputTokens },
                 reasoningTokens: reasoningValues.isEmpty ? nil : reasoningValues.reduce(0, +),
                 totalTokens: tokens,
                 share: totalTokens == 0 ? 0 : Double(tokens) / Double(totalTokens),
-                sessionReferences: sessionReferences,
+                sessionReferences: sessions.count,
                 cost: cost,
                 previousTotalTokens: previousIsComplete ? previousModelTokens : nil,
                 previousCost: previousIsComplete ? previousCost : nil,
                 previousSessionReferences: previousIsComplete ? previousSessionReferences : nil,
-                associatedSessionIDs: Array(Set(events.map(\.sessionID))).sorted(),
+                associatedSessionIDs: sessions.sorted(),
                 tokenComparison: .make(
                     current: Double(tokens),
                     previous: Double(previousModelTokens),
                     previousIsComplete: comparisonIsComplete),
-                costComparison: .make(
-                    current: NSDecimalNumber(decimal: cost.knownAmount).doubleValue,
-                    previous: NSDecimalNumber(decimal: previousCost.knownAmount).doubleValue,
-                    previousIsComplete: comparisonIsComplete
-                        && cost.unpricedTokens == 0
-                        && previousCost.unpricedTokens == 0),
+                costComparison: cost.comparison(to: previousCost, complete: comparisonIsComplete),
                 sessionReferenceComparison: .make(
-                    current: Double(sessionReferences),
+                    current: Double(sessions.count),
                     previous: Double(previousSessionReferences),
                     previousIsComplete: comparisonIsComplete))
         }
@@ -668,68 +657,36 @@ public struct CodexModelsAnalyticsBuilder: Sendable {
         }
     }
 
-    private struct ParityInputs {
-        let request: CodexModelsAnalyticsRequest
-        let currentGroups: [String: [CodexModelsUsageFragment]]
-        let previousGroups: [String: [CodexModelsUsageFragment]]
-        let rows: [CodexModelsRow]
-        let totalTokens: Int64
-        let totalCost: CodexModelsCost
-        let sessionReferenceTotal: Int
-        let comparisonIsComplete: Bool
-        let tokenComparison: CodexModelsComparison
-        let costComparison: CodexModelsComparison
-        let sessionReferenceComparison: CodexModelsComparison
-    }
-
-    private func parityMismatches(_ inputs: ParityInputs) -> [CodexModelsParityDimension] {
+    private func summaryMismatches(
+        _ legacy: CodexModelsLegacyBaseline,
+        rows: [CodexModelsRow],
+        totalTokens: Int64,
+        totalCost: CodexModelsCost,
+        sessionReferenceTotal: Int) -> [CodexModelsParityDimension]
+    {
         var dimensions: [CodexModelsParityDimension] = []
-        let request = inputs.request
-        if request.legacy.totalTokens != inputs.totalTokens { dimensions.append(.totalTokens) }
-        let legacyIDs = Array(Set(request.legacy.modelIDs.map { self.canonicalID($0) })).sorted()
-        if legacyIDs != inputs.rows.map(\.id).sorted() { dimensions.append(.modelIdentities) }
-        if let knownCost = request.legacy.knownCost, knownCost != inputs.totalCost.knownAmount {
+        if legacy.totalTokens != totalTokens { dimensions.append(.totalTokens) }
+        let legacyIDs = Set(legacy.modelIDs.map(self.canonicalID))
+        if legacyIDs != Set(rows.map(\.id)) { dimensions.append(.modelIdentities) }
+        if let knownCost = legacy.knownCost, knownCost != totalCost.knownAmount {
             dimensions.append(.knownCost)
         }
-        if let priced = request.legacy.pricedTokens,
-           let unpriced = request.legacy.unpricedTokens,
-           priced != inputs.totalCost.pricedTokens || unpriced != inputs.totalCost.unpricedTokens
+        if let priced = legacy.pricedTokens,
+           let unpriced = legacy.unpricedTokens,
+           priced != totalCost.pricedTokens || unpriced != totalCost.unpricedTokens
         {
             dimensions.append(.pricingCoverage)
         }
-        if let count = request.legacy.activeModelCount, count != inputs.rows.count {
+        if let count = legacy.activeModelCount, count != rows.count {
             dimensions.append(.activeModelCount)
         }
-        if let topModelID = request.legacy.topModelID,
-           self.canonicalID(topModelID) != inputs.rows.first?.id
+        if let topModelID = legacy.topModelID,
+           self.canonicalID(topModelID) != rows.first?.id
         {
             dimensions.append(.topModel)
         }
-        if let references = request.legacy.sessionReferenceTotal, references != inputs.sessionReferenceTotal {
+        if let references = legacy.sessionReferenceTotal, references != sessionReferenceTotal {
             dimensions.append(.sessionReferences)
-        }
-        if inputs.comparisonIsComplete,
-           self.legacyComparisonsMismatch(
-               request.legacy,
-               tokenComparison: inputs.tokenComparison,
-               costComparison: inputs.costComparison,
-               sessionReferenceComparison: inputs.sessionReferenceComparison)
-        {
-            dimensions.append(.comparisons)
-        }
-        let modelDimensions = self.modelParityMismatches(
-            legacy: request.currentIsComplete ? request.legacy.currentModels : nil,
-            revised: inputs.currentGroups)
-            .union(self.modelParityMismatches(
-                legacy: request.previousIsComplete ? request.legacy.previousModels : nil,
-                revised: inputs.previousGroups))
-        for dimension in [
-            CodexModelsParityDimension.modelTokens,
-            .modelKnownCost,
-            .modelPricingCoverage,
-            .modelSessionReferences,
-        ] where modelDimensions.contains(dimension) {
-            dimensions.append(dimension)
         }
         return dimensions
     }
@@ -741,25 +698,22 @@ public struct CodexModelsAnalyticsBuilder: Sendable {
         sessionReferenceComparison: CodexModelsComparison) -> Bool
     {
         guard let previousTokens = legacy.previousTotalTokens else { return false }
-        let legacyToken = CodexModelsComparison.make(
+        let legacyTokens = CodexModelsComparison.make(
             current: Double(legacy.totalTokens),
             previous: Double(previousTokens))
-        let legacyCost = legacy.knownCost.flatMap { currentCost in
-            legacy.previousKnownCost.map { previousCost in
-                CodexModelsComparison.make(
-                    current: NSDecimalNumber(decimal: currentCost).doubleValue,
-                    previous: NSDecimalNumber(decimal: previousCost).doubleValue,
-                    previousIsComplete: legacy.previousUnpricedTokens == 0)
-            }
+        if legacyTokens != tokenComparison { return true }
+        if let current = legacy.knownCost, let previous = legacy.previousKnownCost,
+           CodexModelsComparison.make(
+               current: NSDecimalNumber(decimal: current).doubleValue,
+               previous: NSDecimalNumber(decimal: previous).doubleValue,
+               previousIsComplete: legacy.previousUnpricedTokens == 0) != costComparison
+        {
+            return true
         }
-        let legacySessions = legacy.sessionReferenceTotal.flatMap { currentReferences in
-            legacy.previousSessionReferenceTotal.map { previousReferences in
-                CodexModelsComparison.make(current: Double(currentReferences), previous: Double(previousReferences))
-            }
-        }
-        return legacyToken != tokenComparison
-            || legacyCost.map { $0 != costComparison } == true
-            || legacySessions.map { $0 != sessionReferenceComparison } == true
+        guard let current = legacy.sessionReferenceTotal, let previous = legacy.previousSessionReferenceTotal
+        else { return false }
+        return CodexModelsComparison.make(current: Double(current), previous: Double(previous))
+            != sessionReferenceComparison
     }
 
     public func canonicalID(_ rawID: String) -> String {
@@ -778,7 +732,7 @@ public struct CodexModelsAnalyticsBuilder: Sendable {
             guard let revisedFragments = revised[modelID] else { continue }
             let revisedTokens = revisedFragments.reduce(Int64.zero) { $0 + $1.totalTokens }
             let revisedCost = self.cost(revisedFragments)
-            let revisedSessionReferences = Set(revisedFragments.map(\.sessionID)).count
+            let revisedSessionReferences = Set(revisedFragments.lazy.map(\.sessionID)).count
             let legacyTokens = self.sumIfComplete(legacyRows.map(\.totalTokens))
             let legacyKnownCost = self.sumIfComplete(legacyRows.map(\.knownCost))
             let legacyPricedTokens = self.sumIfComplete(legacyRows.map(\.pricedTokens))
@@ -806,14 +760,9 @@ public struct CodexModelsAnalyticsBuilder: Sendable {
         return mismatches
     }
 
-    private func sumIfComplete(_ values: [Int64?]) -> Int64? {
+    private func sumIfComplete<T: AdditiveArithmetic>(_ values: [T?]) -> T? {
         let available = values.compactMap(\.self)
-        return available.count == values.count ? available.reduce(0, +) : nil
-    }
-
-    private func sumIfComplete(_ values: [Decimal?]) -> Decimal? {
-        let available = values.compactMap(\.self)
-        return available.count == values.count ? available.reduce(0, +) : nil
+        return available.count == values.count ? available.reduce(.zero, +) : nil
     }
 
     private func filtered(
@@ -849,10 +798,10 @@ public struct CodexModelsAnalyticsBuilder: Sendable {
                 day: start,
                 interval: DateInterval(start: start, end: end),
                 tokens: values.reduce(0) { $0 + $1.totalTokens },
-                sessionIDs: Array(Set(values.map(\.sessionID))).sorted(),
-                sessionReferenceIDs: Array(Set(values.map {
+                sessionIDs: Set(values.lazy.map(\.sessionID)).sorted(),
+                sessionReferenceIDs: Set(values.lazy.map {
                     "\($0.sessionID)\u{1F}\(self.canonicalID($0.rawModelID))"
-                })).sorted(),
+                }).sorted(),
                 cost: self.cost(values))
         }
         .sorted { $0.day < $1.day }

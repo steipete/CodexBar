@@ -5,6 +5,21 @@ import Testing
 
 struct UsageStorePlanUtilizationResetCoalescingTests {
     @Test
+    func `overlapping session aliases keep distinct observations in capture order`() throws {
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        let first = planEntry(at: base, usedPercent: 20)
+        let second = planEntry(at: base.addingTimeInterval(3600), usedPercent: 35)
+        let sameTime = planEntry(at: second.capturedAt, usedPercent: 40)
+        let series = try #require(UsageStore._updatedPlanUtilizationHistoriesForTesting(
+            existingHistories: [
+                planSeries(name: .session, windowMinutes: 299, entries: [second, sameTime]),
+                planSeries(name: .session, windowMinutes: 300, entries: [first, second]),
+            ],
+            samples: [planSeries(name: .weekly, windowMinutes: 10080, entries: [first])]))
+        #expect(series.first == planSeries(name: .session, windowMinutes: 300, entries: [first, second, sameTime]))
+    }
+
+    @Test
     func `near canonical codex windows merge into canonical history series`() throws {
         let base = Date(timeIntervalSince1970: 1_700_000_000)
         let existing = [

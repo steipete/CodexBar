@@ -13,15 +13,13 @@ struct FireworksProviderImplementation: ProviderImplementation {
     func settingsSnapshot(context: ProviderSettingsSnapshotContext)
         -> ProviderSettingsSnapshotContribution?
     {
-        .fireworks(context.settings.fireworksSettingsSnapshot())
+        .fireworks(.init(accountSlug: context.settings.fireworksAccountSlug))
     }
 
     @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
-        if FireworksSettingsReader.apiKey(environment: context.environment) != nil {
-            return true
-        }
-        return context.settings.hasFireworksCredentials
+        FireworksSettingsReader.apiKey(environment: context.environment) != nil ||
+            context.settings.providerConfig(for: self.id)?.sanitizedAPIKey != nil
     }
 
     @MainActor
@@ -49,13 +47,9 @@ struct FireworksProviderImplementation: ProviderImplementation {
                     ProviderSettingsActionDescriptor.openURL(
                         id: "fireworks-open-billing",
                         title: "Open Fireworks",
-                        url: FireworksURLs.home),
+                        url: FireworksProviderDescriptor.spec.dashboardURL.flatMap(URL.init(string:))),
                 ],
                 isVisible: nil),
         ]
     }
-}
-
-enum FireworksURLs {
-    static let home = URL(string: "https://app.fireworks.ai")!
 }

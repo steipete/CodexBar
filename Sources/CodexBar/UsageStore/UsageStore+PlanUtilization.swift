@@ -143,12 +143,6 @@ extension UsageStore {
         return providerBuckets.selection(for: accountKey)
     }
 
-    func codexPlanUtilizationHistories(forVisibleAccount account: CodexVisibleAccount)
-        -> [PlanUtilizationSeriesHistory]
-    {
-        self.codexPlanUtilizationHistorySelection(forVisibleAccount: account).histories
-    }
-
     func codexPlanUtilizationHistorySelection(forVisibleAccount account: CodexVisibleAccount)
         -> PlanUtilizationHistorySelection
     {
@@ -363,45 +357,32 @@ extension UsageStore {
         for history in existingHistories {
             let canonicalWindowMinutes = history.name.canonicalWindowMinutes(history.windowMinutes)
             let key = PlanUtilizationSeriesKey(name: history.name, windowMinutes: canonicalWindowMinutes)
-            let canonicalHistory = PlanUtilizationSeriesHistory(
-                name: history.name,
-                windowMinutes: canonicalWindowMinutes,
-                entries: history.entries)
-            if let existingHistory = historiesByKey[key] {
+            if let existing = historiesByKey[key] {
+                var seen: Set<PlanUtilizationHistoryEntry> = []
+                let entries = (existing.entries + history.entries).filter { seen.insert($0).inserted }
                 historiesByKey[key] = PlanUtilizationSeriesHistory(
-                    name: history.name,
-                    windowMinutes: canonicalWindowMinutes,
-                    entries: self.mergedPlanUtilizationEntries(existingHistory.entries + canonicalHistory.entries))
+                    name: key.name, windowMinutes: key.windowMinutes, entries: entries)
+                didChange = true
+            } else if canonicalWindowMinutes != history.windowMinutes {
+                historiesByKey[key] = PlanUtilizationSeriesHistory(
+                    name: key.name, windowMinutes: key.windowMinutes, entries: history.entries)
                 didChange = true
             } else {
-                historiesByKey[key] = canonicalHistory
-                didChange = didChange || canonicalWindowMinutes != history.windowMinutes
+                historiesByKey[key] = history
             }
         }
 
         for sample in samples {
             let canonicalWindowMinutes = sample.name.canonicalWindowMinutes(sample.windowMinutes)
             let key = PlanUtilizationSeriesKey(name: sample.name, windowMinutes: canonicalWindowMinutes)
-            if let existingHistory = historiesByKey[key] {
-                var updatedEntries = existingHistory.entries
-                self.assertPlanUtilizationEntriesSorted(updatedEntries)
-                guard self.updatedPlanUtilizationEntries(
-                    existingEntries: &updatedEntries,
-                    entry: sample.entry,
-                    isQuotaObservation: sample.name.isQuotaObservation)
-                else {
-                    continue
-                }
-                historiesByKey[key] = PlanUtilizationSeriesHistory(
-                    name: sample.name,
-                    windowMinutes: canonicalWindowMinutes,
-                    entries: updatedEntries)
-            } else {
-                historiesByKey[key] = PlanUtilizationSeriesHistory(
-                    name: sample.name,
-                    windowMinutes: canonicalWindowMinutes,
-                    entries: [sample.entry])
-            }
+            var entries = historiesByKey[key]?.entries ?? []
+            guard self.updatedPlanUtilizationEntries(
+                existingEntries: &entries,
+                entry: sample.entry,
+                isQuotaObservation: sample.name.isQuotaObservation)
+            else { continue }
+            historiesByKey[key] = PlanUtilizationSeriesHistory(
+                name: key.name, windowMinutes: key.windowMinutes, entries: entries)
             didChange = true
         }
 
@@ -409,20 +390,15 @@ extension UsageStore {
         return historiesByKey.values.sorted(by: PlanUtilizationSeriesHistory.precedes)
     }
 
-    private nonisolated static func mergedPlanUtilizationEntries(
-        _ entries: [PlanUtilizationHistoryEntry]) -> [PlanUtilizationHistoryEntry]
-    {
-        entries.reduce(into: []) { result, entry in
-            guard !result.contains(entry) else { return }
-            result.append(entry)
-        }
-    }
-
     nonisolated static func updatedPlanUtilizationEntries(
         existingEntries: inout [PlanUtilizationHistoryEntry],
         entry: PlanUtilizationHistoryEntry,
         isQuotaObservation: Bool = false) -> Bool
     {
+        if existingEntries.isEmpty {
+            existingEntries.append(entry)
+            return true
+        }
         let insertionIndex = self.planUtilizationEntryUpperBound(
             entries: existingEntries,
             capturedAt: entry.capturedAt)
@@ -442,18 +418,6 @@ extension UsageStore {
             existingEntries.removeFirst(existingEntries.count - self.planUtilizationMaxSamples)
         }
         return true
-    }
-
-    /// The insertion search assumes `capturedAt` order. Checked once per merged series rather than per entry —
-    /// a per-entry check would reintroduce the O(n) scan this insertion path exists to remove.
-    private nonisolated static func assertPlanUtilizationEntriesSorted(
-        _ entries: [PlanUtilizationHistoryEntry])
-    {
-        #if DEBUG
-        assert(
-            zip(entries, entries.dropFirst()).allSatisfy { $0.capturedAt <= $1.capturedAt },
-            "plan-utilization entries must be sorted by capturedAt before insertion")
-        #endif
     }
 
     /// First index i such that entries[i].capturedAt > capturedAt (endIndex if none).
@@ -508,18 +472,12 @@ extension UsageStore {
         self.postLimitResetCelebrationIfNeeded(
             states: &self.sessionLimitResetDetectorStates,
             context: context,
-            descriptor: LimitResetDetectionDescriptor(
-                seriesName: .session,
-                defaultsKey: Self.sessionLimitResetDetectorDefaultsKey,
-                resetKind: "session"),
+            window: .session,
             observation: sessionObservation)
         self.postLimitResetCelebrationIfNeeded(
             states: &self.weeklyLimitResetDetectorStates,
             context: context,
-            descriptor: LimitResetDetectionDescriptor(
-                seriesName: .weekly,
-                defaultsKey: Self.weeklyLimitResetDetectorDefaultsKey,
-                resetKind: "weekly"),
+            window: .weekly,
             observation: observation(for: .weekly))
     }
 
@@ -543,27 +501,17 @@ extension UsageStore {
         forSessionEquivalents: Bool = false) -> [PlanUtilizationSeriesSample]
     {
         guard ProviderDescriptorRegistry.descriptor(for: provider).history.supportsPlanUtilization else { return [] }
-        var samplesByKey: [PlanUtilizationSeriesKey: PlanUtilizationSeriesSample] = [:]
+        var samples: [PlanUtilizationSeriesSample] = []
 
-        func appendWindow(_ window: RateWindow?, name: PlanUtilizationSeriesName?) {
-            guard let name,
-                  let window,
-                  !window.isSyntheticPlaceholder,
-                  let windowMinutes = window.windowMinutes,
-                  windowMinutes > 0
-            else {
-                return
-            }
-
-            let canonicalWindowMinutes = name.canonicalWindowMinutes(windowMinutes)
-            let key = PlanUtilizationSeriesKey(name: name, windowMinutes: canonicalWindowMinutes)
-            samplesByKey[key] = PlanUtilizationSeriesSample(
+        func appendWindow(_ window: RateWindow?, name: PlanUtilizationSeriesName) {
+            guard let window = window?.measured, let minutes = window.windowMinutes, minutes > 0 else { return }
+            samples.append(PlanUtilizationSeriesSample(
                 name: name,
-                windowMinutes: canonicalWindowMinutes,
+                windowMinutes: name.canonicalWindowMinutes(minutes),
                 entry: PlanUtilizationHistoryEntry(
                     capturedAt: capturedAt,
                     usedPercent: Self.clampedPercent(window.usedPercent),
-                    resetsAt: window.resetsAt))
+                    resetsAt: window.resetsAt)))
         }
 
         func appendGenericSessionEquivalentWindows() {
@@ -607,20 +555,13 @@ extension UsageStore {
                 appendWindow(windows.session, name: .session)
                 appendWindow(windows.weekly, name: .weekly)
             } else {
-                appendWindow(
-                    self.planUtilizationWeeklyWindow(provider: provider, snapshot: snapshot),
-                    name: .weekly)
+                appendWindow(Self.antigravityWeeklyWindow(snapshot: snapshot), name: .weekly)
             }
         default:
             appendGenericSessionEquivalentWindows()
         }
 
-        return samplesByKey.values.sorted { lhs, rhs in
-            if lhs.windowMinutes != rhs.windowMinutes {
-                return lhs.windowMinutes < rhs.windowMinutes
-            }
-            return lhs.name.rawValue < rhs.name.rawValue
-        }
+        return samples.sorted { ($0.windowMinutes, $0.name.rawValue) < ($1.windowMinutes, $1.name.rawValue) }
     }
 
     private nonisolated static func planUtilizationHourBucket(for date: Date) -> Int64 {
@@ -633,20 +574,17 @@ extension UsageStore {
         hourBucket: Int64) -> Range<Int>
     {
         var lowerBound = insertionIndex
-        while lowerBound > entries.startIndex {
-            let previousIndex = lowerBound - 1
-            let previousHourBucket = self.planUtilizationHourBucket(for: entries[previousIndex].capturedAt)
-            guard previousHourBucket == hourBucket else { break }
-            lowerBound = previousIndex
+        while lowerBound > entries.startIndex,
+              self.planUtilizationHourBucket(for: entries[lowerBound - 1].capturedAt) == hourBucket
+        {
+            lowerBound -= 1
         }
-
         var upperBound = insertionIndex
-        while upperBound < entries.endIndex {
-            let currentHourBucket = self.planUtilizationHourBucket(for: entries[upperBound].capturedAt)
-            guard currentHourBucket == hourBucket else { break }
+        while upperBound < entries.endIndex,
+              self.planUtilizationHourBucket(for: entries[upperBound].capturedAt) == hourBucket
+        {
             upperBound += 1
         }
-
         return lowerBound..<upperBound
     }
 
@@ -656,68 +594,26 @@ extension UsageStore {
     {
         let hourlyObservations = (existingHourEntries + [incomingEntry])
             .sorted(by: PlanUtilizationHistoryEntry.precedes)
-        guard var activeSegmentPeak = hourlyObservations.first else { return [] }
-
-        var peakBeforeLatestReset: PlanUtilizationHistoryEntry?
-
+        var peak = hourlyObservations[0]
+        var firstPeak: PlanUtilizationHistoryEntry?
         for observation in hourlyObservations.dropFirst() {
-            if self.haveMeaningfullyDifferentResetBoundaries(activeSegmentPeak.resetsAt, observation.resetsAt) {
-                if peakBeforeLatestReset == nil {
-                    peakBeforeLatestReset = activeSegmentPeak
-                }
-                activeSegmentPeak = observation
-                continue
+            if let previous = peak.resetsAt, let current = observation.resetsAt,
+               abs(previous.timeIntervalSince(current)) >= self.planUtilizationResetEquivalenceToleranceSeconds
+            {
+                firstPeak = firstPeak ?? peak
+                peak = observation
+            } else if peak.resetsAt == nil, observation.resetsAt != nil {
+                peak = observation
+            } else {
+                // In capture order the later sample wins ties and supplies the freshest known boundary.
+                let higher = observation.usedPercent >= peak.usedPercent ? observation : peak
+                peak = PlanUtilizationHistoryEntry(
+                    capturedAt: higher.capturedAt,
+                    usedPercent: higher.usedPercent,
+                    resetsAt: observation.resetsAt ?? peak.resetsAt)
             }
-
-            activeSegmentPeak = self.segmentPeakEntry(
-                existingPeak: activeSegmentPeak,
-                observation: observation)
         }
-
-        if let peakBeforeLatestReset {
-            return [peakBeforeLatestReset, activeSegmentPeak]
-        }
-        return [activeSegmentPeak]
-    }
-
-    private nonisolated static func segmentPeakEntry(
-        existingPeak: PlanUtilizationHistoryEntry,
-        observation: PlanUtilizationHistoryEntry) -> PlanUtilizationHistoryEntry
-    {
-        if existingPeak.resetsAt == nil, observation.resetsAt != nil {
-            return observation
-        }
-
-        let hasHigherUsage = observation.usedPercent > existingPeak.usedPercent
-        let tiesUsageAndIsMoreRecent = observation.usedPercent == existingPeak.usedPercent
-            && observation.capturedAt >= existingPeak.capturedAt
-        let observationShouldReplacePeak = hasHigherUsage || tiesUsageAndIsMoreRecent
-        let peakSource = observationShouldReplacePeak ? observation : existingPeak
-        let preferObservationMetadata = observation.capturedAt >= existingPeak.capturedAt
-
-        return PlanUtilizationHistoryEntry(
-            capturedAt: peakSource.capturedAt,
-            usedPercent: peakSource.usedPercent,
-            resetsAt: self.preferredResetBoundary(
-                existing: existingPeak.resetsAt,
-                incoming: observation.resetsAt,
-                preferIncoming: preferObservationMetadata))
-    }
-
-    private nonisolated static func haveMeaningfullyDifferentResetBoundaries(_ lhs: Date?, _ rhs: Date?) -> Bool {
-        guard let lhs, let rhs else { return false }
-        return abs(lhs.timeIntervalSince(rhs)) >= self.planUtilizationResetEquivalenceToleranceSeconds
-    }
-
-    private nonisolated static func preferredResetBoundary(
-        existing: Date?,
-        incoming: Date?,
-        preferIncoming: Bool) -> Date?
-    {
-        if preferIncoming {
-            return incoming ?? existing
-        }
-        return existing ?? incoming
+        return firstPeak.map { [$0, peak] } ?? [peak]
     }
 
     private func planUtilizationAccountKey(
@@ -1265,7 +1161,6 @@ extension UsageStore {
         if ![UsageProvider.codex, .claude, .antigravity].contains(provider) {
             self.materializeLegacySessionEquivalentHistoryIdentityDuringAccountAdoption(
                 provider: provider,
-                from: nil,
                 to: accountKey,
                 targetHasHistory: targetHasHistory,
                 providerBuckets: &providerBuckets)
@@ -1308,27 +1203,18 @@ extension UsageStore {
             return nil
         }
 
-        let candidates = providerBuckets.accounts.compactMap { rawKey, histories -> String? in
+        var candidate: String?
+        for (rawKey, histories) in providerBuckets.accounts {
             let owner = CodexHistoryOwnership.classifyPersistedKey(
                 rawKey,
                 legacyEmailHash: ownership.planUtilizationLegacyEmailHash)
-            guard case .legacyOpaqueScoped = owner else { return nil }
-            guard Self.isRecoverableCodexOpaquePlanHistory(
-                histories,
-                targetWeeklyResetAt: targetWeeklyResetAt)
-            else {
-                return nil
-            }
-            return rawKey
+            guard case .legacyOpaqueScoped = owner,
+                  Self.isRecoverableCodexOpaquePlanHistory(histories, targetWeeklyResetAt: targetWeeklyResetAt)
+            else { continue }
+            guard candidate == nil else { return nil }
+            candidate = rawKey
         }
-
-        guard candidates.count == 1,
-              let recoverableRawKey = candidates.first
-        else {
-            return nil
-        }
-
-        guard !Self.hasConflictingScopedCodexPlanHistory(
+        guard let recoverableRawKey = candidate, !Self.hasConflictingScopedCodexPlanHistory(
             recoverableRawKey: recoverableRawKey,
             targetWeeklyResetAt: targetWeeklyResetAt,
             targetCanonicalKey: targetCanonicalKey,
@@ -1371,39 +1257,17 @@ extension UsageStore {
     private nonisolated static func scopedRawKeysRelevantToCodexUnscopedPlanHistory(
         _ providerBuckets: PlanUtilizationHistoryBuckets) -> [String]
     {
-        guard let continuityWindow = self.planUtilizationContinuityWindow(for: providerBuckets) else {
-            return []
-        }
-
+        let unscoped = providerBuckets.unscoped
+        guard let first = unscoped.compactMap({ $0.entries.first?.capturedAt }).min(),
+              let last = unscoped.compactMap(\.latestCapturedAt).max()
+        else { return [] }
+        let allHistories = unscoped + providerBuckets.accounts.values.joined()
+        let expansion = TimeInterval(allHistories.lazy.map(\.windowMinutes).max() ?? 0) * 60
+        let window = first.addingTimeInterval(-expansion)...last.addingTimeInterval(expansion)
         return providerBuckets.accounts.compactMap { rawKey, histories in
-            guard self.planUtilizationHistories(histories, overlap: continuityWindow) else {
-                return nil
-            }
-            return rawKey
-        }
-    }
-
-    private nonisolated static func planUtilizationContinuityWindow(
-        for providerBuckets: PlanUtilizationHistoryBuckets) -> ClosedRange<Date>?
-    {
-        let capturedDates = providerBuckets.unscoped.flatMap(\.entries).map(\.capturedAt)
-        guard let lowerBound = capturedDates.min(),
-              let upperBound = capturedDates.max()
-        else {
-            return nil
-        }
-        let allHistories = providerBuckets.unscoped + providerBuckets.accounts.values.flatMap(\.self)
-        let expansionMinutes = allHistories.map(\.windowMinutes).max() ?? 0
-        let expansion = TimeInterval(expansionMinutes) * 60
-        return lowerBound.addingTimeInterval(-expansion)...upperBound.addingTimeInterval(expansion)
-    }
-
-    private nonisolated static func planUtilizationHistories(
-        _ histories: [PlanUtilizationSeriesHistory],
-        overlap continuityWindow: ClosedRange<Date>) -> Bool
-    {
-        histories.contains { history in
-            history.entries.contains { continuityWindow.contains($0.capturedAt) }
+            histories.contains { history in
+                history.entries.contains { window.contains($0.capturedAt) }
+            } ? rawKey : nil
         }
     }
 
@@ -1415,14 +1279,11 @@ extension UsageStore {
         providerBuckets: PlanUtilizationHistoryBuckets) -> Bool
     {
         providerBuckets.accounts.contains { rawKey, histories in
-            guard rawKey != recoverableRawKey else { return false }
-            guard self.historiesContainEquivalentWeeklyResetBoundary(
-                histories,
-                targetWeeklyResetAt: targetWeeklyResetAt)
-            else {
-                return false
-            }
-
+            guard rawKey != recoverableRawKey, histories.contains(where: { history in
+                history.entries.contains {
+                    self.areEquivalentPlanUtilizationResetBoundaries($0.resetsAt, targetWeeklyResetAt)
+                }
+            }) else { return false }
             let owner = CodexHistoryOwnership.classifyPersistedKey(
                 rawKey,
                 legacyEmailHash: ownership.planUtilizationLegacyEmailHash)
@@ -1438,35 +1299,22 @@ extension UsageStore {
         }
     }
 
-    private nonisolated static func historiesContainEquivalentWeeklyResetBoundary(
-        _ histories: [PlanUtilizationSeriesHistory],
-        targetWeeklyResetAt: Date) -> Bool
-    {
-        histories.contains { history in
-            history.entries.contains { entry in
-                self.areEquivalentPlanUtilizationResetBoundaries(entry.resetsAt, targetWeeklyResetAt)
-            }
-        }
-    }
-
     private nonisolated static func mergedPlanUtilizationHistories(
         histories: [[PlanUtilizationSeriesHistory]]) -> [PlanUtilizationSeriesHistory]
     {
         var mergedEntriesByKey: [PlanUtilizationSeriesKey: [PlanUtilizationHistoryEntry]] = [:]
 
-        for historyGroup in histories {
-            for history in historyGroup {
-                let key = PlanUtilizationSeriesKey(name: history.name, windowMinutes: history.windowMinutes)
-                var mergedEntries = mergedEntriesByKey[key] ?? []
-                self.assertPlanUtilizationEntriesSorted(mergedEntries)
-                for entry in history.entries.sorted(by: { $0.capturedAt < $1.capturedAt }) {
-                    _ = self.updatedPlanUtilizationEntries(
-                        existingEntries: &mergedEntries,
-                        entry: entry,
-                        isQuotaObservation: history.name.isQuotaObservation)
-                }
-                mergedEntriesByKey[key] = mergedEntries
+        for history in histories.joined() {
+            let key = PlanUtilizationSeriesKey(name: history.name, windowMinutes: history.windowMinutes)
+            var mergedEntries = mergedEntriesByKey[key] ?? []
+            // Series construction and decoding already sort by capture time.
+            for entry in history.entries {
+                _ = self.updatedPlanUtilizationEntries(
+                    existingEntries: &mergedEntries,
+                    entry: entry,
+                    isQuotaObservation: history.name.isQuotaObservation)
             }
+            mergedEntriesByKey[key] = mergedEntries
         }
 
         return mergedEntriesByKey.map { key, entries in

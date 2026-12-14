@@ -71,6 +71,14 @@ extension UsageStore {
         inspectedAccountID: ProviderAccountIdentity?,
         now: Date) -> [MergedOverviewRow]
     {
+        func row(id: String?, model: UsageMenuCardView.Model?, snapshot: UsageSnapshot?) -> MergedOverviewRow {
+            MergedOverviewRow(
+                provider: provider.instanceID,
+                accountID: id,
+                model: model,
+                weeklyResetAt: WeeklyResetOrder.nextReset(in: snapshot, now: now))
+        }
+
         let allAccounts = self.settings.mergedOverviewAllAccounts
         if let display = self.claudeSwapMenuDisplay(for: provider, inspectedAccountID: inspectedAccountID) {
             let accounts = allAccounts ? display.accounts : display.displayedAccount.map { [$0] } ?? []
@@ -84,11 +92,8 @@ extension UsageStore {
                         ? self.claudeSwapTransientState.lastError : nil,
                     historySelection: self.claudeSwapPlanUtilizationHistorySelection(for: account),
                     includesStoredTokenCosts: !allAccounts && self.settings.claudeSwapCostDeclarations.isEmpty))
-                return MergedOverviewRow(
-                    provider: provider.instanceID,
-                    accountID: allAccounts ? account.id.source + ":" + account.id.opaqueID : nil,
-                    model: model,
-                    weeklyResetAt: WeeklyResetOrder.nextReset(in: account.snapshot, now: now))
+                let id = allAccounts ? account.id.source + ":" + account.id.opaqueID : nil
+                return row(id: id, model: model, snapshot: account.snapshot)
             }
         }
         guard allAccounts else { return [] }
@@ -105,11 +110,7 @@ extension UsageStore {
                 }
                 var model = self.codexAccountMenuCardModel(for: account, accountSnapshot: record)
                 if let label = labels[account.id] { model?.email = label }
-                return MergedOverviewRow(
-                    provider: provider.instanceID,
-                    accountID: account.id,
-                    model: model,
-                    weeklyResetAt: WeeklyResetOrder.nextReset(in: record?.snapshot, now: now))
+                return row(id: account.id, model: model, snapshot: record?.snapshot)
             }
         }
         let accounts = self.settings.tokenAccounts(for: provider)
@@ -118,11 +119,8 @@ extension UsageStore {
         return accounts.map { account in
             let record = cached.first { $0.id == account.id } ?? TokenAccountUsageSnapshot(
                 account: account, snapshot: nil, error: nil, sourceLabel: nil, cacheKey: "")
-            return MergedOverviewRow(
-                provider: provider.instanceID,
-                accountID: account.id.uuidString,
-                model: self.tokenAccountMenuCardModel(for: provider, accountSnapshot: record),
-                weeklyResetAt: WeeklyResetOrder.nextReset(in: record.snapshot, now: now))
+            let model = self.tokenAccountMenuCardModel(for: provider, accountSnapshot: record)
+            return row(id: account.id.uuidString, model: model, snapshot: record.snapshot)
         }
     }
 }

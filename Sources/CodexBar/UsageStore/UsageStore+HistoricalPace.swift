@@ -7,13 +7,13 @@ extension UsageStore {
 
     func weeklyPace(
         provider: UsageProvider,
-        window: RateWindow,
+        window: RateWindow?,
         dataConfidence: UsageDataConfidence,
         now: Date = .init(),
-        minimumExpectedPercent: Double = 3,
         minimumElapsedPercent: Double? = nil) -> UsagePace?
     {
-        guard ProviderDescriptorRegistry.descriptor(for: provider).pace.allowsPace(dataConfidence: dataConfidence),
+        guard let window,
+              ProviderDescriptorRegistry.descriptor(for: provider).pace.allowsPace(dataConfidence: dataConfidence),
               window.remainingPercent > 0 else { return nil }
         let resolved: UsagePace?
         let paceWindow = self.paceWindowForElapsedEligibility(provider: provider, window: window)
@@ -50,12 +50,11 @@ extension UsageStore {
         }
 
         guard let resolved else { return nil }
-        let expectedFloorMet = resolved.expectedUsedPercent >= minimumExpectedPercent
+        if resolved.expectedUsedPercent >= 3 { return resolved }
         let elapsedFloorMet = minimumElapsedPercent.map { minimum in
             (Self.windowElapsedPercent(window: paceWindow, now: now) ?? 0) >= minimum
         } ?? false
-        guard expectedFloorMet || elapsedFloorMet else { return nil }
-        return resolved
+        return elapsedFloorMet ? resolved : nil
     }
 
     /// Signed pace delta (`+11%`, `-8%`, `0%`) for a menu-bar layout pace token, or nil when the window
@@ -66,21 +65,17 @@ extension UsageStore {
         window: RateWindow?,
         dataConfidence: UsageDataConfidence,
         now: Date = .init(),
-        minimumExpectedPercent: Double = 3,
         minimumElapsedPercent: Double? = nil)
         -> String?
     {
-        window
+        self.weeklyPace(
+            provider: provider,
+            window: window,
+            dataConfidence: dataConfidence,
+            now: now,
+            minimumElapsedPercent: minimumElapsedPercent)
             .flatMap {
-                self.weeklyPace(
-                    provider: provider,
-                    window: $0,
-                    dataConfidence: dataConfidence,
-                    now: now,
-                    minimumExpectedPercent: minimumExpectedPercent,
-                    minimumElapsedPercent: minimumElapsedPercent)
-            }
-            .flatMap { MenuBarDisplayText.paceText(pace: $0, reservePositive: self.settings.menuBarPaceReservePositive)
+                MenuBarDisplayText.paceText(pace: $0, reservePositive: self.settings.menuBarPaceReservePositive)
             }
     }
 
@@ -90,20 +85,15 @@ extension UsageStore {
         window: RateWindow?,
         dataConfidence: UsageDataConfidence,
         now: Date = .init(),
-        minimumExpectedPercent: Double = 3,
         minimumElapsedPercent: Double? = nil)
         -> Double?
     {
-        window
-            .flatMap {
-                self.weeklyPace(
-                    provider: provider,
-                    window: $0,
-                    dataConfidence: dataConfidence,
-                    now: now,
-                    minimumExpectedPercent: minimumExpectedPercent,
-                    minimumElapsedPercent: minimumElapsedPercent)
-            }
+        self.weeklyPace(
+            provider: provider,
+            window: window,
+            dataConfidence: dataConfidence,
+            now: now,
+            minimumElapsedPercent: minimumElapsedPercent)
             .map { $0.deltaPercent.rounded() }
     }
 
@@ -122,25 +112,19 @@ extension UsageStore {
         window: RateWindow,
         minimumElapsedPercent: Double) -> Date?
     {
-        guard minimumElapsedPercent > 0,
-              let resetsAt = window.resetsAt,
-              let windowMinutes = window.windowMinutes,
-              windowMinutes > 0
-        else { return nil }
-        let duration = TimeInterval(windowMinutes) * 60
-        let start = resetsAt.addingTimeInterval(-duration)
-        return start.addingTimeInterval(duration * minimumElapsedPercent / 100)
+        guard minimumElapsedPercent > 0, let interval = self.paceInterval(window) else { return nil }
+        return interval.start.addingTimeInterval(interval.duration * minimumElapsedPercent / 100)
+    }
+
+    private nonisolated static func paceInterval(_ window: RateWindow) -> (start: Date, duration: TimeInterval)? {
+        guard let resetsAt = window.resetsAt, let minutes = window.windowMinutes, minutes > 0 else { return nil }
+        let duration = TimeInterval(minutes) * 60
+        return (resetsAt.addingTimeInterval(-duration), duration)
     }
 
     private static func windowElapsedPercent(window: RateWindow, now: Date) -> Double? {
-        guard let resetsAt = window.resetsAt,
-              let windowMinutes = window.windowMinutes,
-              windowMinutes > 0
-        else { return nil }
-        let duration = TimeInterval(windowMinutes) * 60
-        let start = resetsAt.addingTimeInterval(-duration)
-        let elapsed = now.timeIntervalSince(start)
-        return min(100, max(0, elapsed / duration * 100))
+        guard let interval = self.paceInterval(window) else { return nil }
+        return min(100, max(0, now.timeIntervalSince(interval.start) / interval.duration * 100))
     }
 
     func recordCodexHistoricalSampleIfNeeded(snapshot: UsageSnapshot) {

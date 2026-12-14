@@ -75,7 +75,9 @@ extension UsageStore {
            effectivePreference == .automatic,
            !self.settings.antigravityPrioritizeExhaustedQuotas
         {
-            return Self.mostConstrainedAntigravityQuotaSummaryWindow(snapshot: snapshot)
+            let windows = Self.antigravityRenderedQuotaSummaryWindows(snapshot: snapshot)
+            let usable = windows.filter { $0.usedPercent < 100 }
+            return (usable.isEmpty ? windows : usable).max { $0.usedPercent < $1.usedPercent }
         }
         if includeLocalDerivedData, provider == .codex {
             return self.codexMenuBarMetricWindow(snapshot: snapshot, now: now)
@@ -150,19 +152,6 @@ extension UsageStore {
             return allWindowsExhausted()
         }
         return true
-    }
-
-    private nonisolated static func mostConstrainedAntigravityQuotaSummaryWindow(
-        snapshot: UsageSnapshot)
-        -> RateWindow?
-    {
-        let windows = self.antigravityRenderedQuotaSummaryWindows(snapshot: snapshot)
-
-        let usableWindows = windows.filter { $0.usedPercent < 100 }
-        if let maxUsable = usableWindows.max(by: { $0.usedPercent < $1.usedPercent }) {
-            return maxUsable
-        }
-        return windows.max(by: { $0.usedPercent < $1.usedPercent })
     }
 
     private nonisolated static func antigravityRenderedQuotaSummaryWindows(

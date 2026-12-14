@@ -117,7 +117,9 @@ Offline and have unknown quota. The provider has no OAuth account picker or infe
   or change reset tokens. Use Layout for a mixed pair.
 - To pin one family's quotas, open **Settings → Display → Menu Bar → Layout**, select **Antigravity**, and add
   **Gemini 5-hour %** plus **Gemini weekly %**, or the corresponding **Claude/GPT** choices from Usage. Add a
-  **Line break** for a stacked display. In English, Gemini five-hour uses `5h`; the weekly chips use `G W` and `C/G W`.
+  **Line break** for a stacked display. When the visible percentages all refer to one family, pinned chips
+  use short labels such as `5h` and `W`. When both families appear, even across rows or through a generic
+  percentage, pinned chips keep their `G` and `C/G` tags. Pace and hidden chips do not count.
   Labels are localized and VoiceOver keeps the full titles. These choices appear when the corresponding known
   quota-summary windows are available. A saved token shows a dash for a missing or unknown family allowance,
   without borrowing another cadence or family. The generic **Weekly %** still shows the most constrained family.

@@ -2,7 +2,10 @@
 
 Codex, Claude, and Kiro's **Plan Usage** submenu shows recorded remaining quota above the
 existing utilization history when a saved quota window has not expired. Each chart
-keeps its own selector. Labels and saved-window normalization come from the shared
+remembers its last selected tab separately for each provider, across Overview and
+provider menus, refreshes, and app restarts. If a tab is unavailable, the chart
+shows the first available tab until the saved one returns or you pick another.
+Labels and saved-window normalization come from the shared
 utilization-chart preparation, including Claude's Sonnet lane and legacy Codex
 30-day windows displayed as Monthly.
 
@@ -16,7 +19,9 @@ while the utilization history remains accessible below it.
 
 ## Retention and privacy
 
-This view adds no persistent store, setting, provider request, or background task.
+Local preferences store only the selected series IDs in
+`planUsageChartTabs.<provider>`, with separate `burndown` and `utilization` entries.
+Remembering tabs adds no provider request, background task, or Settings control.
 Codex and Claude already record Plan Usage history during normal refreshes. The
 menu reads the history selected by the existing provider/account ownership rules.
 

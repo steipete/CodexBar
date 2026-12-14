@@ -44,13 +44,9 @@ extension UsageStore {
         if provider == .claude, self.settings.claudeSwapEnabled,
            !self.claudeSwapAccountSnapshots.isEmpty
         {
-            var accounts = Array(self.claudeSwapAccountSnapshots.prefix(Self.tokenAccountMenuSnapshotLimit))
-            if let active = self.claudeSwapAccountSnapshots.first(where: \.isActive),
-               !accounts.contains(where: { $0.id == active.id })
-            {
-                accounts.removeLast()
-                accounts.append(active)
-            }
+            let accounts = self.limitedTokenAccounts(
+                self.claudeSwapAccountSnapshots,
+                selected: self.claudeSwapAccountSnapshots.first(where: \.isActive))
             return accounts.compactMap { account in
                 // Slots can be reused. Bind the pin to the same opaque ownership guard as retained usage,
                 // without persisting the adapter's email, organization, or display label.
@@ -186,10 +182,6 @@ extension UsageStore {
         return "claude/\(namespace):\(account.id.opaqueID):\(owner)"
     }
 
-    static func widgetOpaqueAccountID(_ identity: String) -> String {
-        sha256Hex(identity)
-    }
-
     static func widgetCodexAccountID(_ account: CodexVisibleAccount) -> String? {
         guard let owner = widgetCodexOwnerIdentity(account) else { return nil }
         let identity: String
@@ -206,7 +198,7 @@ extension UsageStore {
         }
         // The menu's account.id changes when same-email siblings appear. Neither it nor rotating
         // credential fingerprints are identities for a persisted widget configuration.
-        return "codex/visible:\(Self.widgetOpaqueAccountID(identity))"
+        return "codex/visible:\(Self.sha256Hex(identity))"
     }
 
     private static func widgetCodexOwnerIdentity(_ account: CodexVisibleAccount) -> String? {

@@ -17,15 +17,11 @@ struct MenuBarSpendLimit {
         return formatter.currencySymbol.flatMap { $0.isEmpty ? nil : $0 } ?? "$"
     }
 
-    func amountText(preferredCurrency: String) -> String? {
-        guard self.cost.isMonetary else { return nil }
-        return self.displayText(self.cost.used, preferredCurrency: preferredCurrency)
-    }
-
-    func budgetText(preferredCurrency: String) -> String? {
+    func displayAmounts(preferredCurrency: String) -> (amount: String, budget: String)? {
         guard self.cost.isMonetary else { return nil }
         let used = self.displayText(self.cost.used, preferredCurrency: preferredCurrency)
-        return "\(used) / \(self.displayText(self.cost.limit, preferredCurrency: preferredCurrency))"
+        let limit = self.displayText(self.cost.limit, preferredCurrency: preferredCurrency)
+        return (used, "\(used) / \(limit)")
     }
 
     /// Thresholds are USD. `convertedCost` hands back the source amount unchanged when no rate exists, so
@@ -67,15 +63,7 @@ struct MenuBarLayoutSpend: Equatable {
     var usedUSD: Double?
     var remainingUSD: Double?
 
-    static let unavailable = MenuBarLayoutSpend(
-        window: nil,
-        pace: nil,
-        paceDelta: nil,
-        amount: nil,
-        budget: nil,
-        currencySymbol: "$",
-        usedUSD: nil,
-        remainingUSD: nil)
+    static let unavailable = MenuBarLayoutSpend(currencySymbol: "$")
 }
 
 extension UsageStore {
@@ -121,7 +109,7 @@ extension UsageStore {
         -> MenuBarLayoutSpend
     {
         guard let limit = self.spendLimit(for: provider, snapshot: snapshot, now: now) else { return .unavailable }
-        let preferredCurrency = self.settings.preferredCurrencyCode
+        let amounts = limit.displayAmounts(preferredCurrency: self.settings.preferredCurrencyCode)
         // `weeklyPace` would score a window with no duration against a fabricated week (Codex branch).
         let paceWindow = limit.window.windowMinutes == nil ? nil : limit.window
         let dataConfidence = snapshot?.dataConfidence ?? .unknown
@@ -139,8 +127,8 @@ extension UsageStore {
                 dataConfidence: dataConfidence,
                 now: now,
                 minimumElapsedPercent: 1),
-            amount: limit.amountText(preferredCurrency: preferredCurrency),
-            budget: limit.budgetText(preferredCurrency: preferredCurrency),
+            amount: amounts?.amount,
+            budget: amounts?.budget,
             currencySymbol: limit.currencySymbol,
             usedUSD: limit.usedUSD,
             remainingUSD: limit.remainingUSD)
