@@ -34,25 +34,15 @@ CodexBar requests:
 - `GET https://qoder.com/api/v2/me/usages/big_model_credits`
 - `GET https://qoder.com.cn/api/v2/me/usages/big_model_credits`
 
-When the merged member quota is empty, CodexBar also requests the usage presentation:
+When the merged member quota is empty (the captured Teams shape), CodexBar also requests:
 
 - `GET https://qoder.com/sash/api/v2/me/usage`
 - `GET https://qoder.com.cn/sash/api/v2/me/usage`
 
-For a `displayMode: "qoder"` response with `userType: "teams"`, it supplies `orgResourcePackage` as the secondary
-`Balance` window. For a `displayMode: "enterprise"` response, CodexBar also requests on the selected origin:
-
-- `GET https://qoder.com/api/v1/me/organization-shared-usages/big_model_credits`
-- `GET https://qoder.com.cn/api/v1/me/organization-shared-usages/big_model_credits`
-- `GET https://qoder.com/api/v1/me/userplan`
-- `GET https://qoder.com.cn/api/v1/me/userplan`
-
-The enterprise shared-usage response supplies the member-visible `shared_quota.quota_summary` as the secondary `Balance`
-window; `organization_pool` is organization-wide and is not shown. The plan response supplies `next_refresh_date`
-(falling back to `end_date`) for the plan reset. Non-empty member summaries do not request these supplemental endpoints
-and keep the existing summary without organization-package enrichment. A failed, malformed, or timed-out presentation
-or shared-usage response keeps the member snapshot without requesting the plan response; a failed or malformed plan
-response keeps the shared balance and falls back to the member reset date.
+Standard Teams accounts supply `orgResourcePackage` directly. For `displayMode: "enterprise"`, CodexBar reads only
+`shared_quota.quota_summary` from `/api/v1/me/organization-shared-usages/big_model_credits` on the same site. It never
+shows `organization_pool`. If a balance is available, `/api/v1/me/userplan` supplies `next_refresh_date` or `end_date`.
+Optional failures keep the member summary and any balance already found.
 
 The selected site controls the `Origin` and `Referer` headers. Automatic mode imports Qoder cookies in the shared browser order
 and caches valid cookie headers. Invalid cached sessions are skipped so a fresh browser cookie can be retried.
@@ -64,13 +54,10 @@ for the source label and usage-dashboard action.
 
 - Shows used credits, total credits, and usage percentage.
 - Shows an empty-member Teams organization resource package as the secondary `Balance` window.
-- Shows enterprise Teams member-visible `shared_quota` as the secondary `Balance` window and ignores `organization_pool`.
 - When a Teams organization balance is available, marks the empty plan as exhausted; a positive organization balance wins over stale used/capacity counters.
 - `isQuotaExceeded` marks the organization balance exhausted only when no remaining counter is available or it is zero.
 - Merges `totalQuota` with `sharedQuota` when Qoder returns both.
-- Uses `refreshAt` / `expiresAt` for the `qoder` display mode and `next_refresh_date` / `end_date` for the `enterprise`
-  display mode; each falls back to `nextResetAt`.
-- Keeps optional supplemental requests within the runtime deadline and falls back to the member snapshot on failure.
+- Uses `refreshAt` / `expiresAt` for standard Teams or the enterprise plan date, falling back to `nextResetAt`.
 - Token-cost history is not supported.
 
 ## CLI Usage
@@ -95,13 +82,6 @@ Log in to Qoder again. CodexBar clears invalid cached cookies and retries fresh 
 
 Open the matching Qoder usage page and confirm whether the account is on `qoder.com` or `qoder.com.cn`; manual cURL
 captures should come from the same site.
-
-### Enterprise Teams resource package is missing
-
-Confirm the signed-in Team account shows a resource package on **Settings -> Usage**. CodexBar reads the member-visible
-`shared_quota` from the enterprise shared-usage endpoint when the member quota is empty; if the optional lookup fails,
-it keeps the member summary and its reset date. If only the plan refresh lookup fails, the shared balance remains
-visible with the member reset date.
 
 ## Related Files
 

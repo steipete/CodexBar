@@ -4,7 +4,6 @@ defineProvider({
   endpoints: ["https://qoder.com", "https://qoder.com.cn"],
   settings: [
     { key: "REQUEST_TIMEOUT", title: "Request timeout", type: "plain" },
-    { key: "REQUEST_DEADLINE_MILLIS", title: "Request deadline", type: "plain" },
     { key: "CREDITS_UNIT", title: "Credits", type: "plain" },
   ],
   capabilities: ["browser-cookies", "http-status"],
@@ -34,10 +33,6 @@ defineProvider({
         void error;
       }
       return undefined;
-    };
-    const parsePlanDate = (value) => {
-      if (typeof value === "number" && (!Number.isFinite(value) || value <= 0)) return undefined;
-      return parseDate(value);
     };
     const quota = (summary) => {
       object(summary);
@@ -104,16 +99,8 @@ defineProvider({
         planTotal: total,
       };
     };
-    const parseOrganization = (body, member) => {
-      let root;
-      try {
-        root = JSON.parse(body);
-      } catch (error) {
-        void error;
-        return null;
-      }
-      if (!root || typeof root !== "object" || Array.isArray(root)) return null;
-      if (root.displayMode !== "qoder") return null;
+    const parseOrganization = (root, member) => {
+      if (root?.displayMode !== "qoder") return null;
       const usage = root.qoderUsage;
       if (!usage || typeof usage !== "object" || Array.isArray(usage)) return null;
       if (usage.usageType != null && usage.usageType !== "credits") return null;
@@ -124,19 +111,22 @@ defineProvider({
       const org = presentationQuota(orgValue);
       if (org == null || org.total <= 0) return null;
 
+      const refresh = parseDate(usage.refreshAt) ?? parseDate(usage.expiresAt);
+      return organizationSnapshot(member, org, refresh, usage.isQuotaExceeded === true);
+    };
+    const organizationSnapshot = (member, org, refresh, exceeded = false) => {
       let usedPercent;
       if (org.remaining != null && org.remaining > 0) {
         usedPercent = (1 - org.remaining / org.total) * 100;
-      } else if (org.remaining === 0 || usage.isQuotaExceeded === true) {
+      } else if (org.remaining === 0 || exceeded) {
         usedPercent = 100;
       } else {
         usedPercent = (org.used / org.total) * 100;
       }
-      const refresh = parseDate(usage.refreshAt) ?? parseDate(usage.expiresAt) ?? member.snapshot.primary.resetsAt;
       let displayUsed;
       if (org.remaining != null) {
         displayUsed = Math.max(0, org.total - org.remaining);
-      } else if (usage.isQuotaExceeded !== true) {
+      } else if (!exceeded) {
         displayUsed = org.used;
       }
       const secondary = { usedPercent: clamp(usedPercent) };
@@ -144,66 +134,12 @@ defineProvider({
         secondary.resetDescription = `${format(displayUsed)} / ${format(org.total)} ${creditUnit}`;
       }
       return {
-        primary: { ...member.snapshot.primary, usedPercent: 100, resetsAt: refresh },
-        secondary,
-        identity: member.snapshot.identity,
-      };
-    };
-    const parseJSONObject = (body) => {
-      try {
-        const root = JSON.parse(body);
-        if (!root || typeof root !== "object" || Array.isArray(root)) return null;
-        return root;
-      } catch (error) {
-        void error;
-        return null;
-      }
-    };
-    const isEnterprisePresentation = (body) => {
-      const root = parseJSONObject(body);
-      return root != null && root.displayMode === "enterprise";
-    };
-    const parseSharedOrganization = (body) => {
-      const root = parseJSONObject(body);
-      if (root == null) return null;
-      // `shared_quota` is the member-visible pool; `organization_pool` is organization-wide.
-      const shared = field(root, "sharedQuota", "shared_quota");
-      if (!shared || typeof shared !== "object" || Array.isArray(shared)) return null;
-      const summary = field(shared, "quotaSummary", "quota_summary");
-      let org;
-      try {
-        org = quota(summary);
-      } catch (error) {
-        void error;
-        return null;
-      }
-      if (org.total <= 0) return null;
-      if (org.remaining > org.total) return null;
-      return org;
-    };
-    const parsePlanRefresh = (body) => {
-      const root = parseJSONObject(body);
-      if (root == null) return undefined;
-      return (
-        parsePlanDate(field(root, "nextRefreshDate", "next_refresh_date")) ??
-        parsePlanDate(field(root, "endDate", "end_date"))
-      );
-    };
-    const organizationSnapshot = (org, member, refresh) => {
-      let usedPercent;
-      if (org.remaining > 0) usedPercent = (1 - org.remaining / org.total) * 100;
-      else usedPercent = 100;
-      const displayUsed = Math.max(0, org.total - org.remaining);
-      return {
         primary: {
           ...member.snapshot.primary,
           usedPercent: 100,
           resetsAt: refresh ?? member.snapshot.primary.resetsAt,
         },
-        secondary: {
-          usedPercent: clamp(usedPercent),
-          resetDescription: `${format(displayUsed)} / ${format(org.total)} ${creditUnit}`,
-        },
+        secondary,
         identity: member.snapshot.identity,
       };
     };
@@ -226,14 +162,6 @@ defineProvider({
       }
     }
     const timeoutSeconds = Number(ctx.settings.get("REQUEST_TIMEOUT") || 15);
-    const deadlineSetting = Number(ctx.settings.get("REQUEST_DEADLINE_MILLIS"));
-    const deadlineAt = Number.isFinite(deadlineSetting) && deadlineSetting > 0 ? deadlineSetting : startedAt + 16000;
-    const optionalTimeoutSeconds = () => {
-      const remainingMs = deadlineAt - Date.now();
-      const budgetSeconds = Math.floor((remainingMs - 500) / 1000);
-      if (budgetSeconds < 1) return null;
-      return Math.max(1, Math.min(3, timeoutSeconds, budgetSeconds));
-    };
     for await (const { domain, session } of candidates()) {
       try {
         const headers = {
@@ -246,20 +174,6 @@ defineProvider({
           Referer: `${session.origin}/account/usage`,
           "X-Requested-With": "XMLHttpRequest",
           "Bx-V": "2.5.35",
-        };
-        const getOptional = async (path) => {
-          const optionalTimeout = optionalTimeoutSeconds();
-          if (optionalTimeout == null) return null;
-          try {
-            const response = await ctx.http.get(`${session.origin}${path}`, {
-              timeoutSeconds: optionalTimeout,
-              headers,
-            });
-            return response.status >= 200 && response.status < 300 ? response : null;
-          } catch (error) {
-            if (error.transportClass === "cancelled") throw error;
-            return null;
-          }
         };
         const response = await ctx.http.get(`${session.origin}/api/v2/me/usages/big_model_credits`, {
           timeoutSeconds,
@@ -278,25 +192,36 @@ defineProvider({
         const member = parseMember(response.bodyText, source);
         if (member.planTotal > 0) return member.snapshot;
 
-        // The supplemental requests are only for empty-member Teams shapes.
-        // Keep headroom under the runtime deadline so optional requests cannot discard the member snapshot.
-        // Presentation/shared-usage failures return the member snapshot below; a plan failure keeps the parsed balance.
-        const presentationResponse = await getOptional("/sash/api/v2/me/usage");
-        if (presentationResponse != null) {
-          const presentation = parseOrganization(presentationResponse.bodyText, member);
-          if (presentation != null) return presentation;
-          if (isEnterprisePresentation(presentationResponse.bodyText)) {
-            const organizationResponse = await getOptional("/api/v1/me/organization-shared-usages/big_model_credits");
-            const organization =
-              organizationResponse == null ? null : parseSharedOrganization(organizationResponse.bodyText);
-            if (organization != null) {
-              const planResponse = await getOptional("/api/v1/me/userplan");
-              const refresh = planResponse == null ? undefined : parsePlanRefresh(planResponse.bodyText);
-              return organizationSnapshot(organization, member, refresh);
-            }
-          }
+        // Reserve four seconds before each optional lookup: three for HTTP and one to return the snapshot.
+        const optionalJSON = async (path) => {
+          if (Date.now() - startedAt > 16000) return null;
+          const result = await ctx.http.get(session.origin + path, {
+            timeoutSeconds: Math.min(timeoutSeconds, 3),
+            headers,
+          });
+          return result.status >= 200 && result.status < 300 ? JSON.parse(result.bodyText) : null;
+        };
+        let snapshot = member.snapshot;
+        try {
+          const presentation = await optionalJSON("/sash/api/v2/me/usage");
+          if (presentation?.displayMode !== "enterprise") return parseOrganization(presentation, member) ?? snapshot;
+
+          const shared = await optionalJSON("/api/v1/me/organization-shared-usages/big_model_credits");
+          // Only shared_quota belongs to this member. organization_pool covers the entire team.
+          const summary = shared?.shared_quota?.quota_summary;
+          if (!summary) return snapshot;
+          const org = quota(summary);
+          if (org.total <= 0 || org.remaining > org.total) return snapshot;
+          snapshot = organizationSnapshot(member, org);
+
+          const plan = await optionalJSON("/api/v1/me/userplan");
+          const planDate = (value) => (typeof value === "number" && value <= 0 ? undefined : parseDate(value));
+          const refresh = planDate(plan?.next_refresh_date) ?? planDate(plan?.end_date);
+          if (refresh != null) snapshot.primary.resetsAt = refresh;
+        } catch (error) {
+          if (error.transportClass === "cancelled") throw error;
         }
-        return member.snapshot;
+        return snapshot;
       } catch (error) {
         if (error.transportClass === "cancelled" || manual) throw error;
         terminalError = error;
