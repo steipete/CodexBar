@@ -550,6 +550,14 @@ build_widget_extension() {
 
   local appex="$derived_dir/Build/Products/${xcode_conf}/CodexBarWidget.appex"
   if [[ ! -f "$appex/Contents/MacOS/CodexBarWidget" ]]; then
+    # Xcode may honor a project-relative build location (workspace "Build Location" setting) instead of
+    # -derivedDataPath. Accept that layout when it is the only place the extension was produced.
+    local project_appex="$ROOT/WidgetExtension/Build/Products/${xcode_conf}/CodexBarWidget.appex"
+    if [[ -f "$project_appex/Contents/MacOS/CodexBarWidget" ]]; then
+      appex="$project_appex"
+    fi
+  fi
+  if [[ ! -f "$appex/Contents/MacOS/CodexBarWidget" ]]; then
     echo "ERROR: Missing Xcode-built CodexBarWidget.appex at ${appex}" >&2
     exit 1
   fi
