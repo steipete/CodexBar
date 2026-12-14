@@ -12,97 +12,53 @@ enum MiniMaxLocalStorageImporter {
         let sourceLabel: String
     }
 
-    static func importAccessTokens(
+    static func importCredentials(
         browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) -> [TokenInfo]
+        logger: @escaping (String) -> Void) -> (tokens: [TokenInfo], groupIDs: [String: String])
     {
-        let log: (String) -> Void = { msg in logger?("[minimax-storage] \(msg)") }
+        let log: (String) -> Void = { logger("[minimax-storage] \($0)") }
         var tokens: [TokenInfo] = []
-
-        let chromeCandidates = self.storageCandidates(browserDetection: browserDetection, storage: .localStorage)
-        if !chromeCandidates.isEmpty {
-            log("Chrome local storage candidates: \(chromeCandidates.count)")
+        var groupIDs: [String: String] = [:]
+        func append(_ token: String, groupID: String?, label: String) {
+            let hint = token.contains(".") ? "jwt" : "opaque"
+            log("Found MiniMax access token in \(label): \(token.count) chars (\(hint))")
+            tokens.append(TokenInfo(accessToken: token, groupID: groupID, sourceLabel: label))
         }
 
-        for candidate in chromeCandidates {
+        let local = self.storageCandidates(browserDetection: browserDetection, storage: .localStorage)
+        if !local.isEmpty { log("Chrome local storage candidates: \(local.count)") }
+        for candidate in local {
             let snapshot = self.readLocalStorage(from: candidate.url, logger: log)
-            if !snapshot.tokens.isEmpty {
-                let groupID = snapshot.groupID ?? self.groupID(fromJWT: snapshot.tokens.first ?? "")
-                if groupID != nil {
-                    log("Found MiniMax group id in \(candidate.label)")
-                }
-                for token in snapshot.tokens {
-                    let hint = token.contains(".") ? "jwt" : "opaque"
-                    log("Found MiniMax access token in \(candidate.label): \(token.count) chars (\(hint))")
-                    tokens.append(TokenInfo(accessToken: token, groupID: groupID, sourceLabel: candidate.label))
-                }
+            // A profile without local tokens can still supply a group for a later storage fallback.
+            if let id = snapshot.groupID, groupIDs[candidate.label] == nil {
+                groupIDs[candidate.label] = id
+            }
+            let groupID = snapshot.groupID ?? snapshot.tokens.first.flatMap(self.groupID(fromJWT:))
+            if groupID != nil { log("Found MiniMax group id in \(candidate.label)") }
+            for token in snapshot.tokens {
+                append(token, groupID: groupID, label: candidate.label)
             }
         }
 
-        if tokens.isEmpty {
-            let sessionCandidates = self.storageCandidates(browserDetection: browserDetection, storage: .sessionStorage)
-            if !sessionCandidates.isEmpty {
-                log("Chrome session storage candidates: \(sessionCandidates.count)")
-            }
-            for candidate in sessionCandidates {
-                let sessionTokens = self.readSessionStorageTokens(from: candidate.url, logger: log)
-                guard !sessionTokens.isEmpty else { continue }
-                for token in sessionTokens {
-                    let hint = token.contains(".") ? "jwt" : "opaque"
-                    log("Found MiniMax access token in \(candidate.label): \(token.count) chars (\(hint))")
-                    let groupID = self.groupID(fromJWT: token)
-                    tokens.append(TokenInfo(accessToken: token, groupID: groupID, sourceLabel: candidate.label))
+        func fallback(
+            _ storage: ChromiumLocalStorageDiscovery.Storage,
+            name: String,
+            read: (URL, ((String) -> Void)?) -> [String])
+        {
+            guard tokens.isEmpty else { return }
+            let candidates = self.storageCandidates(browserDetection: browserDetection, storage: storage)
+            if !candidates.isEmpty { log("Chrome \(name) candidates: \(candidates.count)") }
+            for candidate in candidates {
+                let values = read(candidate.url, log)
+                for token in values {
+                    append(token, groupID: self.groupID(fromJWT: token), label: candidate.label)
                 }
             }
         }
-
-        if tokens.isEmpty {
-            let indexedCandidates = self.storageCandidates(
-                browserDetection: browserDetection,
-                storage: self.indexedDBStorage)
-            if !indexedCandidates.isEmpty {
-                log("Chrome IndexedDB candidates: \(indexedCandidates.count)")
-            }
-            for candidate in indexedCandidates {
-                let indexedTokens = self.readIndexedDBTokens(from: candidate.url, logger: log)
-                guard !indexedTokens.isEmpty else { continue }
-                for token in indexedTokens {
-                    let hint = token.contains(".") ? "jwt" : "opaque"
-                    log("Found MiniMax access token in \(candidate.label): \(token.count) chars (\(hint))")
-                    let groupID = self.groupID(fromJWT: token)
-                    tokens.append(TokenInfo(accessToken: token, groupID: groupID, sourceLabel: candidate.label))
-                }
-            }
-        }
-
-        if tokens.isEmpty {
-            log("No MiniMax access token found in browser storage")
-        }
-
-        return tokens
-    }
-
-    static func importGroupIDs(
-        browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) -> [String: String]
-    {
-        let log: (String) -> Void = { msg in logger?("[minimax-storage] \(msg)") }
-        var results: [String: String] = [:]
-
-        let chromeCandidates = self.storageCandidates(browserDetection: browserDetection, storage: .localStorage)
-        if !chromeCandidates.isEmpty {
-            log("Chrome local storage candidates: \(chromeCandidates.count)")
-        }
-
-        for candidate in chromeCandidates {
-            let snapshot = self.readLocalStorage(from: candidate.url, logger: log)
-            if let groupID = snapshot.groupID, results[candidate.label] == nil {
-                log("Found MiniMax group id in \(candidate.label)")
-                results[candidate.label] = groupID
-            }
-        }
-
-        return results
+        fallback(.sessionStorage, name: "session storage", read: self.readSessionStorageTokens)
+        fallback(self.indexedDBStorage, name: "IndexedDB", read: self.readIndexedDBTokens)
+        if tokens.isEmpty { log("No MiniMax access token found in browser storage") }
+        return (tokens, groupIDs)
     }
 
     // MARK: - Chromium storage discovery
@@ -244,16 +200,17 @@ enum MiniMaxLocalStorageImporter {
             return []
         }
 
-        var tokens: [String] = []
+        return self.uniqueTokens(in: mapEntries)
+    }
+
+    private static func uniqueTokens(in entries: [SweetCookieKit.ChromiumLevelDBTextEntry]) -> [String] {
         var seen = Set<String>()
-        for entry in mapEntries {
-            let extracted = self.extractAccessTokens(from: entry.value)
-            for token in extracted where !seen.contains(token) {
-                seen.insert(token)
+        var tokens: [String] = []
+        for entry in entries {
+            for token in self.extractAccessTokens(from: entry.value) where seen.insert(token).inserted {
                 tokens.append(token)
             }
         }
-
         return tokens
     }
 
@@ -264,33 +221,17 @@ enum MiniMaxLocalStorageImporter {
         let entries = SweetCookieKit.ChromiumLocalStorageReader.readTextEntries(
             in: levelDBURL,
             logger: logger)
-        var tokens: [String] = []
+        let tokens = self.uniqueTokens(in: entries)
+        guard tokens.isEmpty else { return tokens }
+        let rawCandidates = SweetCookieKit.ChromiumLocalStorageReader.readTokenCandidates(
+            in: levelDBURL,
+            minimumLength: 60,
+            logger: logger)
+        if !rawCandidates.isEmpty {
+            logger?("[minimax-storage] IndexedDB raw token candidates: \(rawCandidates.count)")
+        }
         var seen = Set<String>()
-        if !entries.isEmpty {
-            for entry in entries {
-                let extracted = self.extractAccessTokens(from: entry.value)
-                for token in extracted where !seen.contains(token) {
-                    seen.insert(token)
-                    tokens.append(token)
-                }
-            }
-        }
-
-        if tokens.isEmpty {
-            let rawCandidates = SweetCookieKit.ChromiumLocalStorageReader.readTokenCandidates(
-                in: levelDBURL,
-                minimumLength: 60,
-                logger: logger)
-            if !rawCandidates.isEmpty {
-                logger?("[minimax-storage] IndexedDB raw token candidates: \(rawCandidates.count)")
-            }
-            for candidate in rawCandidates where self.looksLikeToken(candidate) && !seen.contains(candidate) {
-                seen.insert(candidate)
-                tokens.append(candidate)
-            }
-        }
-
-        return tokens
+        return rawCandidates.filter { self.looksLikeToken($0) && seen.insert($0).inserted }
     }
 
     private static func sessionStorageMapIDs(
@@ -299,10 +240,10 @@ enum MiniMaxLocalStorageImporter {
     {
         var mapIDs = Set<Int>()
         for entry in entries where entry.key.hasPrefix("namespace-") {
-            for origin in self.origins where entry.key.localizedCaseInsensitiveContains(origin) {
-                if let mapID = Int(entry.value.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                    mapIDs.insert(mapID)
-                }
+            if self.origins.contains(where: entry.key.localizedCaseInsensitiveContains),
+               let mapID = Int(entry.value.trimmingCharacters(in: .whitespacesAndNewlines))
+            {
+                mapIDs.insert(mapID)
             }
         }
         if !mapIDs.isEmpty {
@@ -319,25 +260,21 @@ enum MiniMaxLocalStorageImporter {
         return Int(parts[1])
     }
 
+    private static let tokenPatterns = ["access_token", "accessToken", "id_token", "idToken"].compactMap {
+        try? NSRegularExpression(pattern: $0 + #"[^A-Za-z0-9._\-+=/]+([A-Za-z0-9._\-+=/]{20,})"#)
+    }
+
+    private static let jwtPattern = try? NSRegularExpression(
+        pattern: #"[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"#)
+
     static func extractAccessTokens(from value: String) -> [String] {
         var tokens = Set<String>()
-
-        let patterns = [
-            #"access_token[^A-Za-z0-9._\-+=/]+([A-Za-z0-9._\-+=/]{20,})"#,
-            #"accessToken[^A-Za-z0-9._\-+=/]+([A-Za-z0-9._\-+=/]{20,})"#,
-            #"id_token[^A-Za-z0-9._\-+=/]+([A-Za-z0-9._\-+=/]{20,})"#,
-            #"idToken[^A-Za-z0-9._\-+=/]+([A-Za-z0-9._\-+=/]{20,})"#,
-        ]
-
-        for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { continue }
-            let range = NSRange(value.startIndex..<value.endIndex, in: value)
-            let matches = regex.matches(in: value, options: [], range: range)
-            for match in matches {
-                guard match.numberOfRanges > 1,
-                      let tokenRange = Range(match.range(at: 1), in: value)
-                else { continue }
-                tokens.insert(String(value[tokenRange]))
+        let range = NSRange(value.startIndex..<value.endIndex, in: value)
+        for pattern in self.tokenPatterns {
+            for match in pattern.matches(in: value, range: range) {
+                if let token = Range(match.range(at: 1), in: value) {
+                    tokens.insert(String(value[token]))
+                }
             }
         }
 
@@ -345,8 +282,10 @@ enum MiniMaxLocalStorageImporter {
             tokens.formUnion(jsonTokens)
         }
 
-        if let jwtMatches = self.matchJWTs(in: value) {
-            tokens.formUnion(jwtMatches)
+        for match in self.jwtPattern?.matches(in: value, range: range) ?? [] {
+            if let token = Range(match.range, in: value) {
+                tokens.insert(String(value[token]))
+            }
         }
 
         let preferred = tokens.filter { $0.count >= 60 }
@@ -364,12 +303,8 @@ enum MiniMaxLocalStorageImporter {
         var tokens: [String] = []
         switch value {
         case let dict as [String: Any]:
-            for (key, child) in dict {
-                if self.tokenKeys.contains(key), let string = child as? String, self.looksLikeToken(string) {
-                    tokens.append(string)
-                } else {
-                    tokens.append(contentsOf: self.collectTokens(from: child))
-                }
+            for child in dict.values {
+                tokens.append(contentsOf: self.collectTokens(from: child))
             }
         case let array as [Any]:
             for child in array {
@@ -387,35 +322,12 @@ enum MiniMaxLocalStorageImporter {
         return tokens
     }
 
-    private static let tokenKeys: Set<String> = [
-        "access_token",
-        "accessToken",
-        "id_token",
-        "idToken",
-        "token",
-        "authToken",
-        "authorization",
-        "bearer",
-    ]
-
     private static func looksLikeToken(_ value: String) -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.contains("."), trimmed.split(separator: ".").count >= 3 {
             return trimmed.count >= 60
         }
         return trimmed.count >= 60 && trimmed.range(of: #"^[A-Za-z0-9._\-+=/]+$"#, options: .regularExpression) != nil
-    }
-
-    private static func matchJWTs(in value: String) -> [String]? {
-        let pattern = #"[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return nil }
-        let range = NSRange(value.startIndex..<value.endIndex, in: value)
-        let matches = regex.matches(in: value, options: [], range: range)
-        guard !matches.isEmpty else { return nil }
-        return matches.compactMap { match in
-            guard let tokenRange = Range(match.range(at: 0), in: value) else { return nil }
-            return String(value[tokenRange])
-        }
     }
 
     static func isMiniMaxJWT(_ token: String) -> Bool {
@@ -431,10 +343,7 @@ enum MiniMaxLocalStorageImporter {
             "Mail",
             "TokenType",
         ]
-        if signalKeys.contains(where: { claims[$0] != nil }) {
-            return true
-        }
-        return false
+        return signalKeys.contains { claims[$0] != nil }
     }
 
     static func extractGroupID(from value: String) -> String? {
@@ -481,7 +390,7 @@ enum MiniMaxLocalStorageImporter {
     }
 
     static func groupID(fromJWT token: String) -> String? {
-        guard token.contains("."), let claims = self.decodeJWTClaims(token) else { return nil }
+        guard let claims = self.decodeJWTClaims(token) else { return nil }
 
         for key in self.groupIDKeys + ["gid", "tenant_id", "tenantId", "org_id", "orgId"] {
             if let match = self.stringID(from: claims[key]) { return match }

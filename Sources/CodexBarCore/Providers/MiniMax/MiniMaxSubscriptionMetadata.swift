@@ -98,17 +98,8 @@ enum MiniMaxSubscriptionMetadataFetcher {
     }
 
     private static func findPlanName(in object: Any) -> String? {
-        let currentSubscriptionStrings = self.collectCurrentSubscriptionStrings(in: object)
-        if let tokenPlan = self.bestPlanName(in: currentSubscriptionStrings) {
-            return tokenPlan
-        }
-
-        let strings = self.collectStrings(in: object)
-        if let tokenPlan = self.bestPlanName(in: strings) {
-            return tokenPlan
-        }
-
-        return nil
+        self.bestPlanName(in: self.collectCurrentSubscriptionStrings(in: object)) ??
+            self.bestPlanName(in: self.collectStrings(in: object))
     }
 
     private static func bestPlanName(in strings: [String]) -> String? {
@@ -137,17 +128,14 @@ enum MiniMaxSubscriptionMetadataFetcher {
 
         return dictionary.flatMap { key, value in
             let lowercasedKey = key.lowercased()
-            let stringsForCurrentField: [String] = if lowercasedKey == "current_subscribe" ||
-                lowercasedKey == "current_subscription" ||
-                lowercasedKey.contains("current_subscribe") ||
+            if lowercasedKey.contains("current_subscribe") ||
                 lowercasedKey.contains("current_subscription") ||
                 lowercasedKey.contains("current_plan")
             {
-                self.collectStrings(in: value)
-            } else {
-                []
+                // This includes every nested string, in the same order used to break rank ties.
+                return self.collectStrings(in: value)
             }
-            return stringsForCurrentField + self.collectCurrentSubscriptionStrings(in: value)
+            return self.collectCurrentSubscriptionStrings(in: value)
         }
     }
 

@@ -120,13 +120,9 @@ struct MiniMaxBillingRecord: Decodable {
     }
 
     var recordResult: String? {
-        if let result = self.result?.trimmingCharacters(in: .whitespacesAndNewlines), !result.isEmpty {
-            return result
-        }
-        if let status = self.status?.trimmingCharacters(in: .whitespacesAndNewlines), !status.isEmpty {
-            return status
-        }
-        return nil
+        [self.result, self.status].lazy
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
     }
 
     var tokenCount: Int {
@@ -163,19 +159,26 @@ enum MiniMaxBillingHistoryParser {
         try JSONDecoder().decode(MiniMaxBillingHistoryPayload.self, from: data)
     }
 
+    private struct Total {
+        var tokens = 0
+        var cash: Double?
+
+        mutating func add(tokens: Int, cash: Double?) {
+            self.tokens += tokens
+            if let cash { self.cash = (self.cash ?? 0) + cash }
+        }
+    }
+
     static func aggregate(
         records: [MiniMaxBillingRecord],
         now: Date = Date(),
-        calendar inputCalendar: Calendar = .current) -> MiniMaxBillingSummary
+        calendar: Calendar = .current) -> MiniMaxBillingSummary
     {
-        var calendar = inputCalendar
-        calendar.timeZone = inputCalendar.timeZone
+        let startOf30Days = self.windowStart(now: now, calendar: calendar)
 
-        let startOfToday = calendar.startOfDay(for: now)
-        let startOf30Days = calendar.date(byAdding: .day, value: -29, to: startOfToday) ?? startOfToday
-        var daily: [String: (date: Date, tokens: Int, cash: Double, hasCash: Bool)] = [:]
-        var methodTotals: [String: (tokens: Int, cash: Double, hasCash: Bool)] = [:]
-        var modelTotals: [String: (tokens: Int, cash: Double, hasCash: Bool)] = [:]
+        var daily: [String: (date: Date, total: Total)] = [:]
+        var methodTotals: [String: Total] = [:]
+        var modelTotals: [String: Total] = [:]
 
         for record in records {
             if let recordResult = record.recordResult,
@@ -194,28 +197,23 @@ enum MiniMaxBillingHistoryParser {
             let day = self.dayString(date, calendar: calendar)
             let tokens = record.tokenCount
             let cash = record.cashValue
-            var bucket = daily[day] ?? (calendar.startOfDay(for: date), 0, 0, false)
-            bucket.tokens += tokens
-            if let cash {
-                bucket.cash += cash
-                bucket.hasCash = true
-            }
-            daily[day] = bucket
+            daily[day, default: (calendar.startOfDay(for: date), Total())].total.add(tokens: tokens, cash: cash)
 
-            self.add(record, tokens: tokens, cash: cash, keyPath: \.method, totals: &methodTotals)
-            self.add(record, tokens: tokens, cash: cash, keyPath: \.model, totals: &modelTotals)
+            if let method = record.method?.trimmingCharacters(in: .whitespacesAndNewlines), !method.isEmpty {
+                methodTotals[method, default: Total()].add(tokens: tokens, cash: cash)
+            }
+            if let model = record.model?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
+                modelTotals[model, default: Total()].add(tokens: tokens, cash: cash)
+            }
         }
 
         let sortedDays = daily
             .sorted { $0.value.date < $1.value.date }
             .map { key, value in
-                MiniMaxBillingDay(
-                    day: key,
-                    tokens: value.tokens,
-                    cash: value.hasCash ? value.cash : nil)
+                MiniMaxBillingDay(day: key, tokens: value.total.tokens, cash: value.total.cash)
             }
         let todayKey = self.dayString(now, calendar: calendar)
-        let today = daily[todayKey]
+        let today = daily[todayKey]?.total
         let last30Tokens = sortedDays.reduce(0) { $0 + $1.tokens }
         let last30CashValues = sortedDays.compactMap(\.cash)
         let last30Cash = last30CashValues.isEmpty ? nil : last30CashValues.reduce(0, +)
@@ -223,7 +221,7 @@ enum MiniMaxBillingHistoryParser {
         return MiniMaxBillingSummary(
             todayTokens: today?.tokens ?? 0,
             last30DaysTokens: last30Tokens,
-            todayCash: (today?.hasCash == true) ? today?.cash : nil,
+            todayCash: today?.cash,
             last30DaysCash: last30Cash,
             daily: sortedDays,
             topMethods: self.breakdowns(from: methodTotals),
@@ -231,33 +229,10 @@ enum MiniMaxBillingHistoryParser {
             updatedAt: now)
     }
 
-    private static func add(
-        _ record: MiniMaxBillingRecord,
-        tokens: Int,
-        cash: Double?,
-        keyPath: KeyPath<MiniMaxBillingRecord, String?>,
-        totals: inout [String: (tokens: Int, cash: Double, hasCash: Bool)])
-    {
-        let rawName = record[keyPath: keyPath]?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let rawName, !rawName.isEmpty else { return }
-        var total = totals[rawName] ?? (0, 0, false)
-        total.tokens += tokens
-        if let cash {
-            total.cash += cash
-            total.hasCash = true
-        }
-        totals[rawName] = total
-    }
-
-    private static func breakdowns(from totals: [String: (tokens: Int, cash: Double, hasCash: Bool)])
-        -> [MiniMaxBillingBreakdown]
-    {
+    private static func breakdowns(from totals: [String: Total]) -> [MiniMaxBillingBreakdown] {
         totals
             .map { name, value in
-                MiniMaxBillingBreakdown(
-                    name: name,
-                    tokens: value.tokens,
-                    cash: value.hasCash ? value.cash : nil)
+                MiniMaxBillingBreakdown(name: name, tokens: value.tokens, cash: value.cash)
             }
             .sorted {
                 if $0.tokens == $1.tokens {
@@ -272,16 +247,18 @@ enum MiniMaxBillingHistoryParser {
     static func containsRecordBefore30DayWindow(
         _ records: [MiniMaxBillingRecord],
         now: Date = Date(),
-        calendar inputCalendar: Calendar = .current) -> Bool
+        calendar: Calendar = .current) -> Bool
     {
-        var calendar = inputCalendar
-        calendar.timeZone = inputCalendar.timeZone
-        let startOfToday = calendar.startOfDay(for: now)
-        let startOf30Days = calendar.date(byAdding: .day, value: -29, to: startOfToday) ?? startOfToday
+        let startOf30Days = self.windowStart(now: now, calendar: calendar)
         return records.contains { record in
             guard let date = self.recordDate(record, calendar: calendar) else { return false }
             return date < startOf30Days
         }
+    }
+
+    private static func windowStart(now: Date, calendar: Calendar) -> Date {
+        let today = calendar.startOfDay(for: now)
+        return calendar.date(byAdding: .day, value: -29, to: today) ?? today
     }
 
     private static func recordDate(_ record: MiniMaxBillingRecord, calendar: Calendar) -> Date? {
@@ -291,44 +268,25 @@ enum MiniMaxBillingHistoryParser {
                 : TimeInterval(createdAt)
             return Date(timeIntervalSince1970: interval)
         }
-        if let ymd = record.ymd {
-            return self.parseDateOnly(ymd, calendar: calendar)
-        }
-        if let consumeTime = record.consumeTime {
-            return self.parseDate(consumeTime, formats: [
-                "yyyy-MM-dd HH:mm:ss",
-                "yyyy/MM/dd HH:mm:ss",
-                "yyyy-MM-dd'T'HH:mm:ssXXXXX",
-            ])
-        }
-        return nil
-    }
-
-    private static func parseDateOnly(_ text: String, calendar: Calendar) -> Date? {
+        guard let text = record.ymd ?? record.consumeTime else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        for format in ["yyyy-MM-dd", "yyyyMMdd", "yyyy/MM/dd"] {
-            formatter.dateFormat = format
-            if let date = formatter.date(from: trimmed) {
-                return calendar.startOfDay(for: date)
-            }
+        let formats: [String]
+        if record.ymd != nil {
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formats = ["yyyy-MM-dd", "yyyyMMdd", "yyyy/MM/dd"]
+        } else {
+            formatter.timeZone = TimeZone(secondsFromGMT: 0)
+            formats = ["yyyy-MM-dd HH:mm:ss", "yyyy/MM/dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ssXXXXX"]
         }
-        return nil
-    }
-
-    private static func parseDate(_ text: String, formats: [String]) -> Date? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
         for format in formats {
             formatter.dateFormat = format
-            if let date = formatter.date(from: trimmed) { return date }
+            if let date = formatter.date(from: trimmed) {
+                return record.ymd == nil ? date : calendar.startOfDay(for: date)
+            }
         }
         return nil
     }
