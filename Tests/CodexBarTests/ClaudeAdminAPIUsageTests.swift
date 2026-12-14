@@ -57,7 +57,7 @@ struct ClaudeAdminAPIUsageTests {
     }
 
     @Test
-    func `parses Anthropic admin cost and messages usage into daily summaries`() throws {
+    func `parses Anthropic admin cost and messages usage into daily summaries`() async throws {
         let now = Date(timeIntervalSince1970: 1_700_179_200)
         let costs = """
         {
@@ -139,7 +139,7 @@ struct ClaudeAdminAPIUsageTests {
         }
         """
 
-        let snapshot = try ClaudeAdminAPIUsageFetcher._parseSnapshotForTesting(
+        let snapshot = try await Self.fetchSnapshot(
             costs: Data(costs.utf8),
             messages: Data(messages.utf8),
             now: now)
@@ -208,7 +208,7 @@ struct ClaudeAdminAPIUsageTests {
     }
 
     @Test
-    func `workspace details preserve organization totals and default workspace cents`() throws {
+    func `workspace details preserve organization totals and default workspace cents`() async throws {
         let costs = """
         {"data":[
           {"starting_at":"2026-09-23T00:00:00Z","ending_at":"2026-09-24T00:00:00Z","results":[
@@ -220,7 +220,7 @@ struct ClaudeAdminAPIUsageTests {
         """
         let now = try #require(ISO8601DateParser.parse("2026-09-24T12:00:00Z"))
         for enabled in [false, true] {
-            let snapshot = try ClaudeAdminAPIUsageFetcher._parseSnapshotForTesting(
+            let snapshot = try await Self.fetchSnapshot(
                 costs: Data(costs.utf8),
                 messages: Data(#"{"data":[]}"#.utf8),
                 now: now,
@@ -264,7 +264,7 @@ struct ClaudeAdminAPIUsageTests {
     }
 
     @Test
-    func `workspace rows are bounded and single workspace retains the organization view`() throws {
+    func `workspace rows are bounded and single workspace retains the organization view`() async throws {
         let now = try #require(ISO8601DateParser.parse("2026-09-24T12:00:00Z"))
         for count in [1, 25] {
             let rows = (0..<count).map {
@@ -274,7 +274,7 @@ struct ClaudeAdminAPIUsageTests {
             {"data":[{"starting_at":"2026-09-24T00:00:00Z","ending_at":"2026-09-25T00:00:00Z",
             "results":[\(rows)]}]}
             """
-            let snapshot = try ClaudeAdminAPIUsageFetcher._parseSnapshotForTesting(
+            let snapshot = try await Self.fetchSnapshot(
                 costs: Data(costs.utf8),
                 messages: Data(#"{"data":[]}"#.utf8),
                 now: now,
@@ -291,7 +291,7 @@ struct ClaudeAdminAPIUsageTests {
     }
 
     @Test
-    func `workspace totals use the same last thirty buckets as organization spend`() throws {
+    func `workspace totals use the same last thirty buckets as organization spend`() async throws {
         let now = try #require(ISO8601DateParser.parse("2026-09-24T12:00:00Z"))
         let buckets = (0..<31).map { offset in
             let start = now.addingTimeInterval(Double(-offset) * 86400)
@@ -303,7 +303,7 @@ struct ClaudeAdminAPIUsageTests {
              "results":[{"amount":"\(amount)","workspace_id":"wrk_fixture_\(offset % 2)"}]}
             """
         }.joined(separator: ",")
-        let snapshot = try ClaudeAdminAPIUsageFetcher._parseSnapshotForTesting(
+        let snapshot = try await Self.fetchSnapshot(
             costs: Data("{\"data\":[\(buckets)]}".utf8),
             messages: Data(#"{"data":[]}"#.utf8),
             now: now,
@@ -312,6 +312,21 @@ struct ClaudeAdminAPIUsageTests {
         #expect(snapshot.workspaceCosts?.map(\.costUSD) == [15, 15])
         let data = try JSONEncoder().encode(snapshot)
         #expect(try JSONDecoder().decode(ClaudeAdminAPIUsageSnapshot.self, from: data) == snapshot)
+    }
+
+    private static func fetchSnapshot(
+        costs: Data,
+        messages: Data,
+        now: Date,
+        workspaceSpendEnabled: Bool = false) async throws -> ClaudeAdminAPIUsageSnapshot
+    {
+        let transport = ProviderHTTPTransportHandler { request in
+            let url = try #require(request.url)
+            let data = url.path.hasSuffix("cost_report") ? costs : messages
+            return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        return try await ClaudeAdminAPIUsageFetcher.fetchUsage(
+            apiKey: "fixture-admin-key", workspaceSpendEnabled: workspaceSpendEnabled, session: transport, now: now)
     }
 
     private static func dailyBucket(at start: Date) -> ClaudeAdminAPIUsageSnapshot.DailyBucket {

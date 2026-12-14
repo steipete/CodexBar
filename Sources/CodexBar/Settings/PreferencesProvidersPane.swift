@@ -22,7 +22,7 @@ struct ProvidersPane: View {
     let codexAccountPromotionCoordinator: CodexAccountPromotionCoordinator
     let codexAmbientLoginRunner: any CodexAmbientLoginRunning
     let runProviderLoginFlow: @MainActor (UsageProvider) async -> Void
-    @State private var expandedErrors: Set<UsageProvider> = []
+    @State private var isErrorExpanded = false
     @State private var settingsStatusTextByID: [String: String] = [:]
     @State private var settingsLastAppActiveRunAtByID: [String: Date] = [:]
     @State private var activeConfirmation: ProviderSettingsConfirmation?
@@ -55,8 +55,8 @@ struct ProvidersPane: View {
     var body: some View {
         let implementation = ProviderCatalog.implementation(for: self.provider)
         let context = self.makeSettingsContext(provider: self.provider)
-        let unfilteredModel = UsageMenuCardView.Model.make(self.store.menuCardInput(
-            for: self.provider, context: .settings))
+        let input = self.store.menuCardInput(for: self.provider, context: .settings)
+        let unfilteredModel = UsageMenuCardView.Model.make(input)
         // Provider-specific by design: only Codex has managed OAuth account snapshots for this shared settings view.
         let overview = self.provider == .codex ? self.store.codexAccountUsageOverview { accountIDs in
             Task { @MainActor in
@@ -66,11 +66,14 @@ struct ProvidersPane: View {
             }
         } : nil
         let hiddenItems = self.settings.hiddenUsageItemIDs(for: self.provider)
-        let visibilityModel = UsageMenuCardView.Model.make(self.store.menuCardInput(
-            for: self.provider, context: .settings, optionalUsageOverride: true))
-        let usageItems = ((overview?.usageItems ?? []) + visibilityModel.usageItemDescriptors(
-            includingHidden: hiddenItems,
-            hidePersonalInfo: self.settings.hidePersonalInfo))
+        // The chooser also lists globally hidden items, but usually the preview already includes them.
+        let visibilityModel = input.showOptionalCreditsAndExtraUsage
+            ? unfilteredModel
+            : UsageMenuCardView.Model.make(self.store.menuCardInput(
+                for: self.provider, context: .settings, optionalUsageOverride: true))
+        let previewItems = visibilityModel.usageItemDescriptors(
+            includingHidden: hiddenItems, hidePersonalInfo: self.settings.hidePersonalInfo)
+        let usageItems = ((overview?.usageItems ?? []) + previewItems)
             .reduce(into: [ProviderUsageItemDescriptor]()) { items, item in
                 if !items.contains(where: { $0.id == item.id }) { items.append(item) }
             }
@@ -78,7 +81,9 @@ struct ProvidersPane: View {
         ProviderDetailView(
             provider: self.provider,
             store: self.store,
-            isEnabled: self.binding(for: self.provider),
+            isEnabled: self.settings.enabledBinding(
+                for: self.provider,
+                metadata: self.store.metadata(for: self.provider)),
             subtitle: overview.map { L("%@ accounts", String($0.rows.count)) }
                 ?? self.providerSubtitle(self.provider),
             model: unfilteredModel.applyingUsageItemVisibility(hiddenItemIDs: hiddenItems),
@@ -97,12 +102,8 @@ struct ProvidersPane: View {
             settingsTokenAccounts: self.tokenAccountDescriptor(for: self.provider),
             settingsOrganizations: implementation?.settingsOrganizations(context: context),
             errorDisplay: self.providerErrorDisplay(self.provider),
-            isErrorExpanded: self.expandedBinding(for: self.provider),
-            onCopyError: copySettingsText,
-            onRefresh: {
-                self.triggerRefresh(for: self.provider)
-            },
-            showsSupplementarySettingsContent: accounts != nil,
+            isErrorExpanded: self.$isErrorExpanded,
+            onRefresh: { self.triggerRefresh(for: self.provider) },
             supplementarySettingsContent: {
                 if let state = accounts {
                     CodexAccountsSectionView(
@@ -193,10 +194,6 @@ struct ProvidersPane: View {
                 }
             }
         }
-    }
-
-    func binding(for provider: UsageProvider) -> Binding<Bool> {
-        self.settings.enabledBinding(for: provider, metadata: self.store.metadata(for: provider))
     }
 
     private func providerUsageText(_ provider: UsageProvider) -> String {
@@ -355,9 +352,11 @@ struct ProvidersPane: View {
         guard let full = self.store.error(for: provider) ?? self.store.diagnostic(for: provider),
               !full.isEmpty
         else { return nil }
-        let preview = self.store.userFacingError(for: provider) ?? full
+        let preview = (self.store.userFacingError(for: provider) ?? full)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix = preview.prefix(160)
         return ProviderErrorDisplay(
-            preview: self.truncated(preview),
+            preview: prefix.endIndex == preview.endIndex ? preview : "\(prefix)…",
             full: full)
     }
 
@@ -545,27 +544,5 @@ struct ProvidersPane: View {
                 }
             }
         }
-    }
-
-    private func truncated(_ text: String) -> String {
-        let maxLength = 160
-        var message = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if message.count > maxLength {
-            let idx = message.index(message.startIndex, offsetBy: maxLength)
-            message = "\(message[..<idx])…"
-        }
-        return message
-    }
-
-    private func expandedBinding(for provider: UsageProvider) -> Binding<Bool> {
-        Binding(
-            get: { self.expandedErrors.contains(provider) },
-            set: { expanded in
-                if expanded {
-                    self.expandedErrors.insert(provider)
-                } else {
-                    self.expandedErrors.remove(provider)
-                }
-            })
     }
 }

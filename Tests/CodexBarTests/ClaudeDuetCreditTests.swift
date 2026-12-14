@@ -94,7 +94,7 @@ struct ClaudeDuetCreditTests {
     ])
     func `missing invalid or inactive Duet does not break normal usage`(block: String) throws {
         let data = Data(#"{"five_hour":{"utilization":12},"maple_sundial":\#(block)}"#.utf8)
-        let web = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let web = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         #expect(web.duetCredit == nil)
         #expect(web.sessionPercentUsed == 12)
     }
@@ -102,7 +102,7 @@ struct ClaudeDuetCreditTests {
     @MainActor
     @Test
     func `retained Duet menu row formats local reset and stops at the boundary`() throws {
-        let web = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(Self.payload)
+        let web = try ClaudeWebAPIFetcher.parseUsageResponse(Self.payload)
         let credit = try #require(web.duetCredit)
         let beforeReset = credit.resetsAt.addingTimeInterval(-1)
         let section = try #require(credit.detailSection(now: beforeReset))

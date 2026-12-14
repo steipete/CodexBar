@@ -213,6 +213,11 @@ extension ClaudeStatusProbe {
     }
 
     private struct LabelLine {
+        static let session = LabelLine("Current session")
+        static let allModels = LabelLine("Current week (all models)")
+        static let opusLabels = ["Current week (Opus)", "Current week (Sonnet only)", "Current week (Sonnet)"]
+            .map(LabelLine.init)
+
         private static let weekly = try? NSRegularExpression(
             pattern: #"current\s*week\s*\(([^)]+)\)"#,
             options: [.caseInsensitive])
@@ -235,7 +240,7 @@ extension ClaudeStatusProbe {
             self.normalizedModel = self.model.map(ClaudeStatusProbe.normalizedForLabelSearch)
         }
 
-        func matches(_ label: Self, fuzzy: Bool = false) -> Bool {
+        func matches(_ label: Self, fuzzy: Bool) -> Bool {
             guard let expected = label.normalizedModel else { return self.normalized.contains(label.normalized) }
             guard let actual = self.normalizedModel else { return false }
             if fuzzy {
@@ -266,24 +271,14 @@ extension ClaudeStatusProbe {
             throw self.usageProbeError(message: usageError)
         }
 
-        let latestUsagePanel = self.trimToLatestUsagePanel(clean)
-        if self.isUsageStillLoading(text: latestUsagePanel ?? clean) {
-            Self.dumpIfNeeded(
-                enabled: shouldDump,
-                reason: "usage still loading",
-                usage: clean,
-                status: statusText)
+        // Ignore startup fragments, including the status line's context meter, before the latest usage panel.
+        let usagePanelText = self.trimToLatestUsagePanel(clean) ?? clean
+        if self.isUsageStillLoading(text: usagePanelText) {
+            Self.dumpIfNeeded(enabled: shouldDump, reason: "usage still loading", usage: clean, status: statusText)
             throw ClaudeStatusProbeError.parseFailed("Claude CLI /usage is still loading usage data.")
         }
 
-        // Ignore startup fragments, including the status line's context meter, before the latest usage panel.
-        let usagePanelText = latestUsagePanel ?? clean
         let labelContext = usagePanelText.components(separatedBy: .newlines).map(LabelLine.init)
-
-        let session = LabelLine("Current session")
-        let weekly = LabelLine("Current week (all models)")
-        let opusLabels = ["Current week (Opus)", "Current week (Sonnet only)", "Current week (Sonnet)"]
-            .map(LabelLine.init)
 
         func percent(_ label: LabelLine) -> Int? {
             Self.extractValue(label, context: labelContext, lineLimit: 12, extract: Self.percentFromLine)
@@ -291,23 +286,23 @@ extension ClaudeStatusProbe {
         func reset(_ label: LabelLine) -> String? {
             Self.extractValue(label, context: labelContext, lineLimit: 14, extract: Self.resetFromLine)
         }
-        var sessionPct = percent(session)
-        let weeklyPct = percent(weekly)
-        let opusPct = opusLabels.lazy.compactMap(percent).first
+        var sessionPct = percent(.session)
+        let weeklyPct = percent(.allModels)
+        let opusPct = LabelLine.opusLabels.lazy.compactMap(percent).first
 
         // Without a session row, the first percentage belongs to a weekly window. A near-complete
         // Current session label still allows recovery from a garbled TUI row ("Curretsession").
         if sessionPct == nil,
-           labelContext.contains(where: { self.editDistance($0.normalized, "currentsession") <= 1 })
+           labelContext.contains(where: { self.matchesLabel($0.normalized, "currentsession", within: 1) })
         {
             sessionPct = self.firstPercent(usagePanelText)
         }
 
         let identity = Self.extractIdentity(usageText: clean, statusText: statusClean)
 
-        let sessionReset = reset(session)
-        let weeklyReset = reset(weekly)
-        let opusReset = opusLabels.lazy.compactMap(reset).first
+        let sessionReset = reset(.session)
+        let weeklyReset = reset(.allModels)
+        let opusReset = LabelLine.opusLabels.lazy.compactMap(reset).first
         let extraRateWindows = self.extraRateWindows(context: labelContext, fallbackResetDescription: weeklyReset)
 
         let spendPanel = clean == rendered ? usagePanelText : Self.trimToLatestUsagePanel(rendered) ?? rendered
@@ -434,15 +429,9 @@ extension ClaudeStatusProbe {
             || self.usageCaptureHasSubscriptionNotice(normalized)
     }
 
-    private struct ScopedWeeklyUsage {
-        let modelName: String
-        let percentLeft: Int
-        let resetDescription: String?
-    }
-
     private static func extraRateWindows(context: [LabelLine], fallbackResetDescription: String?) -> [NamedRateWindow] {
-        var usageIndexByModel: [String: Int] = [:]
-        var usages: [ScopedWeeklyUsage] = []
+        var indexByModel: [String: Int] = [:]
+        var readings: [(name: String, percentLeft: Int, reset: String?)] = []
         for (index, line) in context.enumerated() {
             guard let modelName = line.model, let normalizedModel = line.normalizedModel,
                   !normalizedModel.isEmpty, !self.isAllModelsWeeklyModel(normalizedModel),
@@ -457,34 +446,25 @@ extension ClaudeStatusProbe {
                 if percentLeft != nil, resetDescription != nil { break }
             }
             guard let percentLeft else { continue }
-            let usage = ScopedWeeklyUsage(
-                modelName: modelName,
-                percentLeft: percentLeft,
-                resetDescription: resetDescription)
-            if let existingIndex = usageIndexByModel[normalizedModel] {
-                usages[existingIndex] = usage
+            // Resolve reset dates only for the last complete redraw of each model, in first-seen order.
+            let reading = (modelName, percentLeft, resetDescription ?? fallbackResetDescription)
+            if let index = indexByModel[normalizedModel] {
+                readings[index] = reading
             } else {
-                usageIndexByModel[normalizedModel] = usages.endIndex
-                usages.append(usage)
+                indexByModel[normalizedModel] = readings.endIndex
+                readings.append(reading)
             }
         }
-        return usages.map { usage in
-            let normalizedModel = self.normalizedForLabelSearch(usage.modelName)
-            let usedPercent = 100 - Double(usage.percentLeft)
-            let modelTitle = normalizedModel.hasSuffix("only")
-                ? usage.modelName
-                : "\(usage.modelName) only"
-            let resetDescription = usage.resetDescription ?? fallbackResetDescription
-            return NamedRateWindow(
-                id: "claude-weekly-scoped-\(TextParsing.slug(usage.modelName))",
-                title: modelTitle,
+
+        return readings.map { name, percentLeft, reset in
+            NamedRateWindow(
+                id: "claude-weekly-scoped-\(TextParsing.slug(name))",
+                title: self.normalizedForLabelSearch(name).hasSuffix("only") ? name : "\(name) only",
                 window: RateWindow(
-                    usedPercent: usedPercent,
+                    usedPercent: 100 - Double(percentLeft),
                     windowMinutes: 7 * 24 * 60,
-                    resetsAt: self.parseResetDate(
-                        from: resetDescription,
-                        expectedWindow: 7 * 24 * 60 * 60),
-                    resetDescription: resetDescription))
+                    resetsAt: self.parseResetDate(from: reset, expectedWindow: 7 * 24 * 60 * 60),
+                    resetDescription: reset))
         }
     }
 
@@ -542,17 +522,13 @@ extension ClaudeStatusProbe {
             #"(?i)Org:\s*(.+)"#,
             #"(?i)Organization:\s*(.+)"#,
         ]
-        let orgRaw = first(orgPatterns)
-        let org: String? = {
-            guard let orgText = orgRaw?.trimmingCharacters(in: .whitespacesAndNewlines), !orgText.isEmpty else {
-                return nil
-            }
-            // Suppress org if it’s just the email prefix (common in CLI panels).
-            if let email, orgText.lowercased().hasPrefix(email.lowercased()) {
-                return nil
-            }
-            return orgText
-        }()
+        // Suppress org if it’s just the email prefix (common in CLI panels).
+        let org = first(orgPatterns).flatMap { value -> String? in
+            guard !value.isEmpty else { return nil }
+            if let email, value.lowercased().hasPrefix(email.lowercased()) { return nil }
+            return value
+        }
+
         // Prefer explicit login method from /status, then fall back to /usage header heuristics.
         let login = self.extractLoginMethod(text: statusText ?? "") ?? self.extractLoginMethod(text: usageText)
         return ClaudeAccountIdentity(accountEmail: email, accountOrganization: org, loginMethod: login)
@@ -569,11 +545,7 @@ extension ClaudeStatusProbe {
             let folder = self.extractFirst(
                 pattern: #"Do you trust the files in this folder\?\s*(?:\r?\n)+\s*([^\r\n]+)"#,
                 text: text)
-            let folderHint = folder.flatMap { value in
-                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmed.isEmpty ? nil : trimmed
-            }
-            if let folderHint {
+            if let folderHint = folder, !folderHint.isEmpty {
                 return """
                 Claude CLI is waiting for a folder trust prompt (\(folderHint)). CodexBar tries to auto-accept this, \
                 but if it keeps appearing run: `cd "\(folderHint)" && claude` and choose “Yes, proceed”, then retry.
@@ -597,7 +569,7 @@ extension ClaudeStatusProbe {
         {
             return ClaudeCLIRateLimitGate.message
         }
-        if self.isSubscriptionNoticeOnly(text: text) {
+        if self.usageCaptureHasSubscriptionNotice(compact), !self.hasQuotaData(compact) {
             return text.localizedCaseInsensitiveContains(self.usageInsightsMarker)
                 ? "Claude CLI /usage returned usage insights without quota data."
                 : self.subscriptionQuotaUnavailableDescription
@@ -654,22 +626,11 @@ extension ClaudeStatusProbe {
         return !self.usageCaptureHasQuotaValue(normalized) && self.firstPercent(text) == nil
     }
 
-    /// Returns true when the text contains only a subscription notice with no session/weekly quota data.
-    /// CLI 2.1+ can return "You are currently using your subscription to power your Claude Code usage"
-    /// which lacks the "Current session" / "Current week" labels and percentage values needed for quota display.
-    /// A PTY capture may contain both an intermediate "Loading usage data…" panel and the final subscription
-    /// notice; `loadingusage` is not treated as quota data in this check so mixed captures surface correctly.
-    private static func isSubscriptionNoticeOnly(text: String) -> Bool {
-        let normalized = text.lowercased().filter { !$0.isWhitespace }
-        guard normalized.contains("currentlyusingyoursubscription"),
-              normalized.contains("claudecodeusage") else { return false }
-        // Only real session/week labels and actual percentage values count as quota data.
-        // `loadingusage` is not quota data — a mixed loading+subscription PTY capture should
-        // surface the subscription error, not a still-loading stall.
-        let hasQuotaData = normalized.contains("currentsession") || normalized.contains("currentweek")
+    /// A loading frame before a subscription notice is not quota data.
+    private static func hasQuotaData(_ normalized: String) -> Bool {
+        normalized.contains("currentsession") || normalized.contains("currentweek")
             || normalized.contains("%used") || normalized.contains("%left") || normalized.contains("%remaining")
             || normalized.contains("%available")
-        return !hasQuotaData
     }
 
     public static func isSubscriptionQuotaUnavailableDescription(_ text: String?) -> Bool {
@@ -678,7 +639,6 @@ extension ClaudeStatusProbe {
 
     /// Collect remaining percentages in the order they appear; used as a backup when labels move/rename.
     private static func firstPercent(_ text: String) -> Int? {
-        let lines = text.components(separatedBy: .newlines)
         let normalized = text.lowercased().filter { !$0.isWhitespace }
         let hasUsageWindows = normalized.contains("currentsession") || normalized.contains("currentweek")
         let hasUsagePercentKeywords = normalized.contains("used") || normalized.contains("left")
@@ -687,28 +647,26 @@ extension ClaudeStatusProbe {
 
         // Keep this strict to avoid matching Claude's status-line context meter (e.g. "0%") as session usage when the
         // /usage panel is still rendering.
-        return lines.lazy.compactMap(self.percentFromLine).first
+        return text.components(separatedBy: .newlines).lazy.compactMap(self.percentFromLine).first
     }
 
     /// Ignore earlier screen fragments when a Settings/Usage navigation header is present.
     static func trimToLatestUsagePanel(_ text: String) -> String? {
         let lines = text.components(separatedBy: .newlines)
-        let headers = lines.indices.filter {
-            let label = self.normalizedForLabelSearch(lines[$0])
-            return label.hasPrefix("settings") && label.contains("usage")
-        }
-        // `/status` draws the same header. Take the newest screen that is a usage panel, bounded by the next header,
-        // so neither a trailing status screen nor an older quota frame can stand in for it.
-        for (offset, start) in headers.enumerated().reversed() {
-            let end = offset + 1 < headers.count ? headers[offset + 1] : lines.endIndex
+        // A trailing /status screen shares the header. Stop at the newest complete or partial usage panel.
+        var end = lines.endIndex
+        for start in lines.indices.reversed() {
+            let header = self.normalizedForLabelSearch(lines[start])
+            guard header.hasPrefix("settings"), header.contains("usage") else { continue }
             let panel = lines[start..<end].joined(separator: "\n")
             // Same one-edit session-label tolerance as `parse`, so a garbled newest panel is not skipped for stale
             // rows.
             let isUsagePanel = self.usageOutputLooksRelevant(panel) || lines[start..<end].contains {
                 let label = self.normalizedForLabelSearch($0)
-                return label.contains("nousagedata") || self.editDistance(label, "currentsession") <= 1
+                return label.contains("nousagedata") || self.matchesLabel(label, "currentsession", within: 1)
             }
             if isUsagePanel { return panel }
+            end = start
         }
         return nil
     }
@@ -731,40 +689,35 @@ extension ClaudeStatusProbe {
     /// ("all modls only") beside the real Weekly limit. Genuine model-scoped names (Opus, Sonnet,
     /// Fable, …) are far outside this edit-distance window.
     private static func isAllModelsWeeklyModel(_ normalizedModel: String) -> Bool {
-        normalizedModel == "allmodels" || self.editDistance(normalizedModel, "allmodels") <= 2
+        self.matchesLabel(normalizedModel, "allmodels", within: 2)
     }
 
-    /// Levenshtein distance. Inputs here are short normalized model tokens, so the naive
-    /// single-row implementation is more than fast enough for these quota labels.
-    private static func editDistance(_ lhs: String, _ rhs: String) -> Int {
-        let a = Array(lhs.unicodeScalars)
-        let b = Array(rhs.unicodeScalars)
-        if a.isEmpty {
-            return b.count
-        }
-        if b.isEmpty {
-            return a.count
-        }
-        var row = Array(0...b.count)
-        for i in 1...a.count {
+    /// Skip Levenshtein work for long panel lines that cannot be a partially drawn quota label.
+    private static func matchesLabel(_ text: String, _ label: String, within edits: Int) -> Bool {
+        if text == label { return true }
+        guard abs(text.unicodeScalars.count - label.unicodeScalars.count) <= edits else { return false }
+        let target = Array(label.unicodeScalars)
+        var row = Array(0...target.count)
+        for (i, scalar) in text.unicodeScalars.enumerated() {
             var previousDiagonal = row[0]
-            row[0] = i
-            for j in 1...b.count {
+            row[0] = i + 1
+            for (index, character) in target.enumerated() {
+                let j = index + 1
                 let deletion = row[j] + 1
                 let insertion = row[j - 1] + 1
-                let substitution = previousDiagonal + (a[i - 1] == b[j - 1] ? 0 : 1)
+                let substitution = previousDiagonal + (scalar == character ? 0 : 1)
                 previousDiagonal = row[j]
                 row[j] = Swift.min(deletion, insertion, substitution)
             }
         }
-        return row[b.count]
+        return row[target.count] <= edits
     }
 
     private static func resetFromLine(_ line: String) -> String? {
         let range = line.range(of: #"(?i)\bresets?\b"#, options: .regularExpression)
             ?? line.range(of: #"\b(?:Reset|Resets)(?=[A-Z0-9])"#, options: .regularExpression)
         guard let range else { return nil }
-        let raw = String(line[range.lowerBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = String(line[range.lowerBound...])
         return self.cleanResetLine(raw)
     }
 
@@ -811,61 +764,44 @@ extension ClaudeStatusProbe {
         // Parse yearless Feb 29 independently of the current year, then resolve validated calendar occurrences.
         formatter.defaultDate = calendar.date(from: DateComponents(year: 2000, month: 1, day: 1))
 
-        if let date = self.parseDate(raw, formats: Self.resetDateTimeWithExplicitYear, formatter: formatter) {
-            return self.resolveOccurrence(
-                self.explicitOccurrences(for: date, calendar: calendar),
-                now: now,
-                expectedWindow: expectedWindow)
-        }
-        if let date = self.parseDate(raw, formats: Self.resetDateTimeWithMinutes, formatter: formatter) {
-            let comps = calendar.dateComponents([.month, .day, .hour, .minute], from: date)
-            return self.resolveOccurrence(
-                self.yearlyOccurrences(for: comps, now: now, calendar: calendar),
-                now: now,
-                expectedWindow: expectedWindow)
-        }
-        if let date = self.parseDate(raw, formats: Self.resetDateTimeHourOnly, formatter: formatter) {
-            let comps = calendar.dateComponents([.month, .day, .hour], from: date)
-            return self.resolveOccurrence(
-                self.yearlyOccurrences(for: comps, now: now, calendar: calendar),
-                now: now,
-                expectedWindow: expectedWindow)
+        func components(_ formats: [String], _ fields: Set<Calendar.Component>) -> DateComponents? {
+            for format in formats {
+                formatter.dateFormat = format
+                if let date = formatter.date(from: raw) {
+                    return calendar.dateComponents(fields, from: date)
+                }
+            }
+            return nil
         }
 
-        if let time = self.parseDate(raw, formats: Self.resetTimeWithMinutes, formatter: formatter) {
-            let comps = calendar.dateComponents([.hour, .minute], from: time)
-            return self.resolveOccurrence(
-                self.dailyOccurrences(for: comps, now: now, calendar: calendar),
-                now: now,
-                expectedWindow: expectedWindow)
+        let candidates: [Date]
+        if let date = components(Self.resetDateTimeWithExplicitYear, [.year, .month, .day, .hour, .minute]) {
+            candidates = self.exactLocalOccurrences(date, calendar: calendar)
+        } else if let date = components(Self.resetDateTimeWithMinutes, [.month, .day, .hour, .minute])
+            ?? components(Self.resetDateTimeHourOnly, [.month, .day, .hour])
+        {
+            let currentYear = calendar.component(.year, from: now)
+            // Eight years covers the Gregorian century gap between leap days (2096 to 2104).
+            candidates = ((currentYear - 8)...(currentYear + 8)).flatMap { year in
+                var target = date
+                target.year = year
+                return self.exactLocalOccurrences(target, calendar: calendar)
+            }
+        } else if let time = components(Self.resetTimeWithMinutes, [.hour, .minute])
+            ?? components(Self.resetTimeHourOnly, [.hour])
+        {
+            let today = calendar.startOfDay(for: now)
+            candidates = (-1...1).flatMap { offset -> [Date] in
+                guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { return [] }
+                var target = calendar.dateComponents([.year, .month, .day], from: day)
+                target.hour = time.hour
+                target.minute = time.minute
+                return self.exactLocalOccurrences(target, calendar: calendar)
+            }
+        } else {
+            return nil
         }
-
-        guard let time = self.parseDate(raw, formats: Self.resetTimeHourOnly, formatter: formatter) else { return nil }
-        let comps = calendar.dateComponents([.hour], from: time)
-        return self.resolveOccurrence(
-            self.dailyOccurrences(for: comps, now: now, calendar: calendar),
-            now: now,
-            expectedWindow: expectedWindow)
-    }
-
-    private static func explicitOccurrences(for date: Date, calendar: Calendar) -> [Date] {
-        let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
-        guard let year = components.year,
-              let month = components.month,
-              let day = components.day,
-              let hour = components.hour,
-              let minute = components.minute
-        else { return [] }
-        return self.exactLocalOccurrences(
-            DateComponents(
-                timeZone: calendar.timeZone,
-                year: year,
-                month: month,
-                day: day,
-                hour: hour,
-                minute: minute,
-                second: 0),
-            calendar: calendar)
+        return self.resolveOccurrence(candidates, now: now, expectedWindow: expectedWindow)
     }
 
     private static func resolveOccurrence(
@@ -884,79 +820,24 @@ extension ClaudeStatusProbe {
         return pastIsPlausible && !futureIsPlausible ? past : future
     }
 
-    private static func yearlyOccurrences(
-        for components: DateComponents,
-        now: Date,
-        calendar: Calendar) -> [Date]
-    {
-        guard let month = components.month,
-              let day = components.day,
-              let hour = components.hour
-        else { return [] }
-        let currentYear = calendar.component(.year, from: now)
-        // Eight years covers the Gregorian century gap between leap days (for example, 2096 to 2104).
-        return ((currentYear - 8)...(currentYear + 8)).flatMap { year in
-            self.exactLocalOccurrences(
-                DateComponents(
-                    timeZone: calendar.timeZone,
-                    year: year,
-                    month: month,
-                    day: day,
-                    hour: hour,
-                    minute: components.minute ?? 0,
-                    second: 0),
-                calendar: calendar)
-        }
-    }
-
-    private static func dailyOccurrences(
-        for components: DateComponents,
-        now: Date,
-        calendar: Calendar) -> [Date]
-    {
-        guard let hour = components.hour else { return [] }
-        let startOfToday = calendar.startOfDay(for: now)
-        return (-1...1).flatMap { offset -> [Date] in
-            guard let day = calendar.date(byAdding: .day, value: offset, to: startOfToday) else { return [] }
-            let dayComponents = calendar.dateComponents([.year, .month, .day], from: day)
-            guard let year = dayComponents.year,
-                  let month = dayComponents.month,
-                  let dayOfMonth = dayComponents.day
-            else { return [] }
-            return self.exactLocalOccurrences(
-                DateComponents(
-                    timeZone: calendar.timeZone,
-                    year: year,
-                    month: month,
-                    day: dayOfMonth,
-                    hour: hour,
-                    minute: components.minute ?? 0,
-                    second: 0),
-                calendar: calendar)
-        }
-    }
-
     /// Returns both instants when a local wall time repeats during a daylight-saving transition.
-    private static func exactLocalOccurrences(
-        _ target: DateComponents,
-        calendar: Calendar) -> [Date]
-    {
-        guard let year = target.year,
-              let month = target.month,
-              let day = target.day,
-              let hour = target.hour,
-              let minute = target.minute,
-              let firstApproximation = calendar.date(from: target) else { return [] }
-        let approximationComponents = calendar.dateComponents(
-            [.year, .month, .day, .hour, .minute, .second],
-            from: firstApproximation)
-        guard approximationComponents.year == year,
-              approximationComponents.month == month,
-              approximationComponents.day == day,
-              approximationComponents.hour == hour,
-              approximationComponents.minute == minute,
-              approximationComponents.second == 0
-        else { return [] }
+    private static func exactLocalOccurrences(_ components: DateComponents, calendar: Calendar) -> [Date] {
+        guard let year = components.year, let month = components.month,
+              let day = components.day, let hour = components.hour else { return [] }
+        let target = DateComponents(
+            timeZone: calendar.timeZone,
+            year: year,
+            month: month,
+            day: day,
+            hour: hour,
+            minute: components.minute ?? 0,
+            second: 0)
+        func matches(_ date: Date) -> Bool {
+            let local = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+            return local.year == target.year && local.month == target.month && local.day == target.day
+                && local.hour == target.hour && local.minute == target.minute && local.second == 0
+        }
+        guard let firstApproximation = calendar.date(from: target), matches(firstApproximation) else { return [] }
         let startOfDay = calendar.startOfDay(for: firstApproximation)
         guard let searchStart = calendar.date(byAdding: .second, value: -1, to: startOfDay) else { return [] }
 
@@ -967,17 +848,7 @@ extension ClaudeStatusProbe {
                 matching: target,
                 matchingPolicy: .strict,
                 repeatedTimePolicy: policy,
-                direction: .forward)
-            else { continue }
-            let resolved = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-            guard resolved.year == year,
-                  resolved.month == month,
-                  resolved.day == day,
-                  resolved.hour == hour,
-                  resolved.minute == minute,
-                  resolved.second == 0,
-                  !results.contains(date)
-            else { continue }
+                direction: .forward), matches(date), !results.contains(date) else { continue }
             results.append(date)
         }
         return results
@@ -986,26 +857,15 @@ extension ClaudeStatusProbe {
     private static let resetTimeWithMinutes = ["h:mma", "h:mm a", "HH:mm", "H:mm"]
     private static let resetTimeHourOnly = ["ha", "h a"]
 
+    /// Try every minute-bearing format before any hour-only format.
     private static let resetDateTimeWithExplicitYear = [
-        "MMM d, yyyy, h:mma",
-        "MMM d, yyyy, h:mm a",
-        "MMM d, yyyy, HH:mm",
-        "MMM d, yyyy h:mma",
-        "MMM d, yyyy h:mm a",
-        "MMM d, yyyy HH:mm",
-        "MMM d yyyy h:mma",
-        "MMM d yyyy h:mm a",
-        "MMM d yyyy HH:mm",
-        "MMM d, yyyy, ha",
-        "MMM d, yyyy, h a",
-        "MMM d, yyyy, HH",
-        "MMM d, yyyy ha",
-        "MMM d, yyyy h a",
-        "MMM d, yyyy HH",
-        "MMM d yyyy ha",
-        "MMM d yyyy h a",
-        "MMM d yyyy HH",
-    ]
+        ["h:mma", "h:mm a", "HH:mm"],
+        ["ha", "h a", "HH"],
+    ].flatMap { times in
+        ["MMM d, yyyy,", "MMM d, yyyy", "MMM d yyyy"].flatMap { date in
+            times.map { "\(date) \($0)" }
+        }
+    }
 
     private static let resetDateTimeWithMinutes = [
         "MMM d, h:mma",
@@ -1051,16 +911,6 @@ extension ClaudeStatusProbe {
         text.removeSubrange(tzRange)
         text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return TimeZone(identifier: tzID)
-    }
-
-    private static func parseDate(_ text: String, formats: [String], formatter: DateFormatter) -> Date? {
-        for pattern in formats {
-            formatter.dateFormat = pattern
-            if let date = formatter.date(from: text) {
-                return date
-            }
-        }
-        return nil
     }
 
     /// Extract login/plan string from CLI output.

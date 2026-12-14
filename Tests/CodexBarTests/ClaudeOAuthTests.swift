@@ -376,7 +376,7 @@ struct ClaudeOAuthTests {
         #expect(snap.providerCost?.limit == 20)
         #expect(snap.providerCost?.used == 7.63)
 
-        let usage = ClaudeOAuthFetchStrategy._snapshotForTesting(from: snap)
+        let usage = ClaudeOAuthFetchStrategy.snapshot(from: snap)
         #expect(usage.primary == nil)
         #expect(usage.providerCost?.period == "Spend limit")
         #expect(usage.providerCost?.limit == 20)

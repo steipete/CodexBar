@@ -46,7 +46,7 @@ struct ProviderSettingsIntegrationTests {
         #expect(settings.configSnapshot.providerConfig(for: absent)?.apiKey == "synthetic-plugin-key")
         let before = settings.orderedProviders()
         #expect(!before.contains(absent))
-        settings.moveProvider(fromOffsets: IndexSet(integer: 0), toOffset: before.count)
+        settings.moveVisibleProviders(before, fromOffsets: IndexSet(integer: 0), toOffset: before.count)
 
         #expect(settings.orderedProviders().last == before.first)
         #expect(settings.configSnapshot.providerConfig(for: absent)?.apiKey == "synthetic-plugin-key")

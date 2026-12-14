@@ -25,6 +25,14 @@ struct SettingsIconChip: View {
     }
 }
 
+extension Form {
+    func settingsFormStyle() -> some View {
+        self.formStyle(.grouped)
+            .toggleStyle(.switch)
+            .scrollContentBackground(.hidden)
+    }
+}
+
 /// Two-line label for grouped-form rows that genuinely need a supporting sentence.
 struct SettingsRowLabel: View {
     @Environment(\.isEnabled) private var isEnabled
@@ -47,6 +55,13 @@ struct SettingsRowLabel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+extension Toggle where Label == SettingsRowLabel {
+    @MainActor
+    init(_ title: String, subtitle: String, isOn: Binding<Bool>) {
+        self.init(isOn: isOn) { SettingsRowLabel(title, subtitle: subtitle) }
     }
 }
 

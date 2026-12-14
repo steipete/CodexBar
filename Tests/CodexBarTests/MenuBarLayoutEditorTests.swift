@@ -145,7 +145,7 @@ struct MenuBarLayoutEditorTests {
 
         #expect(MenuBarLayoutEditorScope.all.providersWithOverrides(settings: settings).isEmpty)
         #expect(settings.menuBarLayoutOverrides == [.claude: override, .codex: override])
-        #expect(!settings.hasStoredMenuBarLayout)
+        #expect(settings.defaultsState.storedMenuBarLayout == nil)
         #expect(settings.providerEnablement[.claude] == false)
         #expect(settings.providerEnablement[.codex] == false)
     }

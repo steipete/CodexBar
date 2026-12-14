@@ -474,7 +474,7 @@ public enum ClaudeProviderDescriptor {
         return plan.compatibilityStrategy ?? ClaudeUsageStrategy(dataSource: selectedDataSource, useWebExtras: false)
     }
 
-    private static func sourceDataSource(from mode: ProviderSourceMode) -> ClaudeUsageDataSource {
+    package static func sourceDataSource(from mode: ProviderSourceMode) -> ClaudeUsageDataSource {
         switch mode {
         case .auto, .statusline:
             .auto
@@ -807,7 +807,7 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
         #endif
     }
 
-    fileprivate static func snapshot(
+    static func snapshot(
         from usage: ClaudeUsageSnapshot,
         dataConfidence: UsageDataConfidence = .unknown,
         includeOptionalUsage: Bool = true) -> UsageSnapshot
@@ -845,14 +845,6 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
             identity: identity,
             dataConfidence: dataConfidence)
         return usage.subscriptionMetadata?.applying(to: snapshot) ?? snapshot
-    }
-
-    static func _snapshotForTesting(
-        from usage: ClaudeUsageSnapshot,
-        dataConfidence: UsageDataConfidence = .unknown,
-        includeOptionalUsage: Bool = true) -> UsageSnapshot
-    {
-        self.snapshot(from: usage, dataConfidence: dataConfidence, includeOptionalUsage: includeOptionalUsage)
     }
 }
 
