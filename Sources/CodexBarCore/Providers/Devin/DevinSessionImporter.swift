@@ -1,9 +1,7 @@
 import Foundation
 #if os(macOS)
 import SweetCookieKit
-#endif
 
-#if os(macOS)
 enum DevinSessionImporter {
     #if DEBUG
     final class ImportSessionOverrideStore: @unchecked Sendable {
@@ -113,8 +111,8 @@ enum DevinSessionImporter {
             }
             return nil
         }
-        return firstToken(matching: self.isAuth1StorageKey, parse: self.findAuth1Token)
-            ?? firstToken(matching: self.isAuth0StorageKey, parse: self.findAccessToken)
+        return firstToken(matching: { $0.hasSuffix("auth1_session") }, parse: self.findAuth1Token)
+            ?? firstToken(matching: { $0.contains("auth0spajs@@::") }, parse: self.findAccessToken)
             ?? firstToken(matching: { _ in true }, parse: self.findAccessToken)
     }
 
@@ -135,13 +133,7 @@ enum DevinSessionImporter {
     }
 
     static func rankSessions(_ sessions: [SessionInfo]) -> [SessionInfo] {
-        sessions.enumerated()
-            .sorted { lhs, rhs in
-                let lhsScore = self.organizationScore(lhs.element)
-                let rhsScore = self.organizationScore(rhs.element)
-                return lhsScore == rhsScore ? lhs.offset < rhs.offset : lhsScore > rhsScore
-            }
-            .map(\.element)
+        sessions.sorted { self.organizationScore($0) > self.organizationScore($1) }
     }
 
     private static func organizationScore(_ session: SessionInfo) -> Int {
@@ -153,14 +145,17 @@ enum DevinSessionImporter {
         organizationOverride: String?) -> (organization: String?, internalOrganizationID: String?)
     {
         let override = DevinUsageFetcher.normalizedOrganization(organizationOverride)
-        if let override, let internalOrgID = self.orgID(fromNormalizedOrganization: override) {
+        if let override,
+           let internalOrgID = DevinUsageFetcher.internalOrganizationID(fromNormalizedOrganization: override)
+        {
             return (override, internalOrgID)
         }
         let overrideSlug = override.flatMap(self.slug(fromNormalizedOrganization:))
         var firstInternalOrgID: String?
 
-        for (key, value) in storage where self.isExternalOrgStorageKey(key) {
-            let suffix = self.externalOrgSlug(from: key)
+        for (key, value) in storage {
+            guard let range = key.range(of: self.externalOrgPrefix) else { continue }
+            let suffix = String(key[range.upperBound...])
             let orgID = self.cleanedOrgID(value)
             if firstInternalOrgID == nil {
                 firstInternalOrgID = orgID
@@ -187,9 +182,7 @@ enum DevinSessionImporter {
     static func decodedStorageValue(_ value: String) -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return trimmed }
-        if let data = trimmed.data(using: .utf8),
-           let decoded = try? JSONDecoder().decode(String.self, from: data)
-        {
+        if let decoded = try? JSONDecoder().decode(String.self, from: Data(trimmed.utf8)) {
             return decoded.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
@@ -226,8 +219,7 @@ enum DevinSessionImporter {
     }
 
     private static func jsonObject(from raw: String) -> Any? {
-        guard let data = raw.data(using: .utf8) else { return nil }
-        return try? JSONSerialization.jsonObject(with: data)
+        try? JSONSerialization.jsonObject(with: Data(raw.utf8))
     }
 
     private static func findAuth1Token(in object: Any) -> String? {
@@ -250,38 +242,19 @@ enum DevinSessionImporter {
                 }
             }
             for value in dictionary.values {
-                if let found = self.findAccessToken(in: value) {
-                    return found
-                }
+                if let found = self.findAccessToken(in: value) { return found }
             }
-        }
-
-        if let array = object as? [Any] {
+        } else if let array = object as? [Any] {
             for value in array {
-                if let found = self.findAccessToken(in: value) {
-                    return found
-                }
+                if let found = self.findAccessToken(in: value) { return found }
             }
         }
-
         return nil
     }
 
     private static func looksLikeToken(_ raw: String) -> Bool {
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return value.count > 20 && (value.hasPrefix("eyJ") || value.contains("."))
-    }
-
-    private static func isAuth1StorageKey(_ key: String) -> Bool {
-        key.hasSuffix("auth1_session")
-    }
-
-    private static func isAuth0StorageKey(_ key: String) -> Bool {
-        key.contains("auth0spajs@@::")
-    }
-
-    private static func isExternalOrgStorageKey(_ key: String) -> Bool {
-        key.contains(self.externalOrgPrefix)
     }
 
     private static func inferredOrganizationInfo(
@@ -318,11 +291,6 @@ enum DevinSessionImporter {
         return nil
     }
 
-    private static func externalOrgSlug(from key: String) -> String {
-        guard let range = key.range(of: self.externalOrgPrefix) else { return key }
-        return String(key[range.upperBound...])
-    }
-
     private static func cleanedOrgID(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let value = self.decodedStorageValue(raw)
@@ -349,11 +317,11 @@ enum DevinSessionImporter {
         return String(key[range.upperBound...])
     }
 
-    private static func internalOrgIDFromStorageKey(_ key: String) -> String? {
+    static func internalOrgIDFromStorageKey(_ key: String) -> String? {
         guard let range = key.range(of: #"org[-_][A-Za-z0-9]{8,}"#, options: .regularExpression) else {
             return nil
         }
-        return self.cleanedOrgID(String(key[range]))
+        return String(key[range])
     }
 
     private struct OrganizationCandidate {
@@ -397,11 +365,6 @@ enum DevinSessionImporter {
     private static func slug(fromNormalizedOrganization organization: String) -> String? {
         guard organization.hasPrefix("org/") else { return nil }
         return String(organization.dropFirst(4))
-    }
-
-    private static func orgID(fromNormalizedOrganization organization: String) -> String? {
-        guard organization.hasPrefix("organizations/") else { return nil }
-        return String(organization.dropFirst("organizations/".count))
     }
 }
 #endif

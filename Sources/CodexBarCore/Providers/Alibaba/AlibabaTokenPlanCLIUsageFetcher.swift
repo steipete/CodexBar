@@ -299,11 +299,8 @@ enum AlibabaTokenPlanCLIUsageFetcher {
         return try AlibabaTokenPlanCLIUsageParser.teamUsage(pages, now: now)
     }
 
-    static func resolveBinary(
-        environment: [String: String],
-        fileManager: FileManager = .default) -> String?
-    {
+    static func resolveBinary(environment: [String: String]) -> String? {
         guard let path = environment["PATH"] else { return nil }
-        return BinaryLocator.find("bl", in: path.split(separator: ":").map(String.init), fileManager: fileManager)
+        return BinaryLocator.find("bl", in: path.split(separator: ":").map(String.init), fileManager: .default)
     }
 }

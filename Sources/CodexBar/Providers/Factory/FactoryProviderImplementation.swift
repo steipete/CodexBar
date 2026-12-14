@@ -12,11 +12,7 @@ struct FactoryProviderImplementation: ProviderImplementation {
 
     @MainActor
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
-        switch context.settings.factoryUsageDataSource {
-        case .api: .api
-        case .web: .web
-        case .auto, .cli, .oauth, .statusline: .auto
-        }
+        context.settings.factoryUsageDataSource
     }
 
     @MainActor

@@ -75,9 +75,6 @@ public struct OpenAILiveUsageFetcher: Sendable {
                 page = try JSONDecoder().decode(Page.self, from: response.data)
                 for bucket in page.data {
                     guard bucket.startTime >= 0 else { throw OpenAILiveUsageError.parseFailure }
-                    for result in bucket.results {
-                        try result.validate()
-                    }
                     buckets.append(.init(
                         start: Date(timeIntervalSince1970: Double(bucket.startTime)),
                         models: bucket.results.map(\.usage)))
@@ -85,7 +82,7 @@ public struct OpenAILiveUsageFetcher: Sendable {
             } catch {
                 throw OpenAILiveUsageError.parseFailure
             }
-            if !page.hasMore {
+            if page.hasMore != true {
                 return try OpenAILiveUsageBuilder.build(
                     buckets: buckets, windowMinutes: windowMinutes, fetchedAt: now, projectID: credential.projectID)
             }
@@ -126,18 +123,11 @@ public struct OpenAILiveUsageFetcher: Sendable {
 
 private struct Page: Decodable {
     let data: [Bucket]
-    let hasMore: Bool
+    let hasMore: Bool?
     let nextPage: String?
 
     enum CodingKeys: String, CodingKey {
         case data, hasMore = "has_more", nextPage = "next_page"
-    }
-
-    init(from decoder: any Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        self.data = try values.decode([Bucket].self, forKey: .data)
-        self.hasMore = try values.decodeIfPresent(Bool.self, forKey: .hasMore) ?? false
-        self.nextPage = try values.decodeIfPresent(String.self, forKey: .nextPage)
     }
 }
 
@@ -151,14 +141,7 @@ private struct Bucket: Decodable {
 }
 
 private struct Result: Decodable {
-    let model: String?
-    let batch: Bool?
-    let input: Int
-    let cached: Int
-    let output: Int
-    let requests: Int
-    let inputAudio: Int
-    let outputAudio: Int
+    let usage: OpenAILiveUsageSnapshot.ModelUsage
 
     enum CodingKeys: String, CodingKey {
         case model, batch, input = "input_tokens", cached = "input_cached_tokens", output = "output_tokens"
@@ -167,35 +150,32 @@ private struct Result: Decodable {
 
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        self.model = try values.decodeIfPresent(String.self, forKey: .model)
-        self.batch = try values.decodeIfPresent(Bool.self, forKey: .batch)
-        self.input = try values.decodeIfPresent(Int.self, forKey: .input) ?? 0
-        self.cached = try values.decodeIfPresent(Int.self, forKey: .cached) ?? 0
-        self.output = try values.decodeIfPresent(Int.self, forKey: .output) ?? 0
-        self.requests = try values.decodeIfPresent(Int.self, forKey: .requests) ?? 0
-        self.inputAudio = try values.decodeIfPresent(Int.self, forKey: .inputAudio) ?? 0
-        self.outputAudio = try values.decodeIfPresent(Int.self, forKey: .outputAudio) ?? 0
-    }
+        func count(_ key: CodingKeys) throws -> Int {
+            let value = try values.decodeIfPresent(Int.self, forKey: key) ?? 0
+            guard value >= 0 else { throw OpenAILiveUsageError.parseFailure }
+            return value
+        }
 
-    func validate() throws {
-        let (total, overflow) = self.input.addingReportingOverflow(self.output)
-        guard !overflow, total <= 9_007_199_254_740_991 else { throw OpenAILiveUsageError.parseFailure }
-        guard [self.input, self.cached, self.output, self.requests, self.inputAudio, self.outputAudio]
-            .allSatisfy({ $0 >= 0 }), self.cached <= self.input
-        else { throw OpenAILiveUsageError.parseFailure }
-    }
-
-    var usage: OpenAILiveUsageSnapshot.ModelUsage {
-        let name = self.model?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return .init(
+        let name = try values.decodeIfPresent(String.self, forKey: .model)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let batch = try values.decodeIfPresent(Bool.self, forKey: .batch) ?? false
+        let input = try count(.input)
+        let cached = try count(.cached)
+        let output = try count(.output)
+        let requests = try count(.requests)
+        // Audio counts are validated breakdowns, already included in input and output.
+        _ = try count(.inputAudio)
+        _ = try count(.outputAudio)
+        guard cached <= input else { throw OpenAILiveUsageError.parseFailure }
+        let total = try OpenAILiveUsageBuilder.add(input, output)
+        self.usage = .init(
             name: name.isEmpty ? "unknown" : name,
-            // input/output already aggregate text, audio, and image; the audio fields are only breakdowns.
-            inputTokens: self.input,
-            cachedInputTokens: self.cached,
-            outputTokens: self.output,
-            requests: self.requests,
-            batchTokens: self.batch == true ? self.input + self.output : 0,
-            batchRequests: self.batch == true ? self.requests : 0)
+            inputTokens: input,
+            cachedInputTokens: cached,
+            outputTokens: output,
+            requests: requests,
+            batchTokens: batch ? total : 0,
+            batchRequests: batch ? requests : 0)
     }
 }
 
@@ -207,9 +187,7 @@ public struct OpenAILiveUsageScope: Equatable, Sendable {
 
     public init?(environment: [String: String]) {
         guard let credential = OpenAIAPIUsageCredential(environment: environment) else { return nil }
-        var hasher = Hasher()
-        hasher.combine(credential.apiKey)
-        self.credentialDigest = hasher.finalize()
+        self.credentialDigest = credential.apiKey.hashValue
         self.projectID = credential.projectID
     }
 }
