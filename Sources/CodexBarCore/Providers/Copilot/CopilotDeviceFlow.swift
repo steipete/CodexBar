@@ -86,47 +86,32 @@ public struct CopilotDeviceFlow: Sendable {
         return normalized.isEmpty ? Self.defaultHost : normalized
     }
 
+    private func formRequest(url: URL?, fields: [String: String]) throws -> URLRequest {
+        guard let url else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = FormURLEncoding.body(fields)
+        return request
+    }
+
     public func requestDeviceCode() async throws -> DeviceCodeResponse {
-        guard let deviceCodeURL = self.deviceCodeURL else {
-            throw URLError(.badURL)
-        }
-        let request = URLRequest(url: deviceCodeURL)
-
-        var postRequest = request
-        postRequest.httpMethod = "POST"
-        postRequest.setValue("application/json", forHTTPHeaderField: "Accept")
-        postRequest.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-
-        let body = [
+        let request = try self.formRequest(url: self.deviceCodeURL, fields: [
             "client_id": self.clientID,
             "scope": self.scopes,
-        ]
-        postRequest.httpBody = FormURLEncoding.body(body)
-
-        let response = try await self.transport.response(for: postRequest)
-
-        guard response.statusCode == 200 else {
-            throw URLError(.badServerResponse)
-        }
-
+        ])
+        let response = try await self.transport.response(for: request)
+        guard response.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(DeviceCodeResponse.self, from: response.data)
     }
 
     public func pollForToken(deviceCode: String, interval: Int, expiresIn: Int = 900) async throws -> String {
-        guard let accessTokenURL = self.accessTokenURL else {
-            throw URLError(.badURL)
-        }
-        var request = URLRequest(url: accessTokenURL)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-
-        let body = [
+        var request = try self.formRequest(url: self.accessTokenURL, fields: [
             "client_id": self.clientID,
             "device_code": deviceCode,
             "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-        ]
-        request.httpBody = FormURLEncoding.body(body)
+        ])
 
         let deadline = ContinuousClock.now.advanced(by: .seconds(max(0, expiresIn)))
         var pollingInterval = max(1, interval)
@@ -145,7 +130,6 @@ public struct CopilotDeviceFlow: Sendable {
             guard ContinuousClock.now < deadline else { throw URLError(.timedOut) }
             guard response.statusCode == 200 else { throw URLError(.badServerResponse) }
 
-            // Check for error in JSON
             if let json = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any],
                let error = json["error"] as? String
             {

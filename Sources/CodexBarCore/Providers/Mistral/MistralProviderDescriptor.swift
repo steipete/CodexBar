@@ -32,8 +32,6 @@ public enum MistralProviderDescriptor {
                 toggleTitle: "Show Mistral usage",
                 cliName: "mistral",
                 defaultEnabled: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 usesDetailBackedWindow: true,
                 browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
                 dashboardURL: "https://admin.mistral.ai/organization/usage",
@@ -88,10 +86,8 @@ public enum MistralProviderDescriptor {
                     },
                     usesProviderCostHistoryAsPrimaryDashboard: true,
                     primaryCostHistoryResolver: { snapshot, tokenSnapshot in
-                        if let projected = snapshot?.mistralUsage?.toCostUsageTokenSnapshot() {
-                            return projected
-                        }
-                        return snapshot == nil ? tokenSnapshot : nil
+                        guard let snapshot else { return tokenSnapshot }
+                        return snapshot.mistralUsage?.toCostUsageTokenSnapshot()
                     },
                     showsPrimaryBalanceDescription: true,
                     hidesPrimaryResetWithoutDate: true,
@@ -152,9 +148,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
                 cookieHeader: session.cookieHeader,
                 csrfToken: session.csrfToken,
                 timeout: context.webTimeout)
-            return self.makeResult(
-                usage: usage,
-                sourceLabel: "web")
+            return self.makeResult(usage: usage, sourceLabel: "web")
         } catch MistralUsageError.invalidCredentials where cookieSource != .manual {
             #if os(macOS)
             CookieHeaderCache.clear(provider: .mistral)
@@ -178,9 +172,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
                 provider: .mistral,
                 cookieHeader: session.cookieHeader,
                 sourceLabel: session.sourceLabel)
-            return self.makeResult(
-                usage: usage,
-                sourceLabel: "web")
+            return self.makeResult(usage: usage, sourceLabel: "web")
             #else
             throw MistralUsageError.invalidCredentials
             #endif
@@ -230,63 +222,47 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
         }
         try Task.checkCancellation()
         // Authorization failures still leave through the existing alternate-session recovery path.
-        let snapshot = try? billing.get()
         var sessionRejection: MistralUsageError?
-        var remaining = deadline.timeIntervalSinceNow
-        let budgetTimeout = min(remaining, 4)
-        let budgetProbe = if remaining > 0 {
-            try await Self.runOptionalProbe {
-                try await MistralUsageFetcher.fetchSubscriptionBudgets(
-                    cookieHeader: cookieHeader,
-                    timeout: budgetTimeout,
-                    transport: transport)
+        func runOptionalProbe<Value>(_ operation: (TimeInterval) async throws -> Value) async throws -> Value? {
+            let remaining = deadline.timeIntervalSinceNow
+            guard remaining > 0 else { return nil }
+            do {
+                try Task.checkCancellation()
+                let value = try await operation(min(remaining, 4))
+                try Task.checkCancellation()
+                return value
+            } catch {
+                if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
+                    throw CancellationError()
+                }
+                if case MistralUsageError.invalidCredentials = error { sessionRejection = .invalidCredentials }
+                return nil
             }
-        } else {
-            OptionalProbe<MistralSubscriptionBudgets>.skipped
         }
-        let budgets = budgetProbe.value
-        sessionRejection = budgetProbe.sessionRejection
-        remaining = deadline.timeIntervalSinceNow
-        let vibeTimeout = min(remaining, 4)
+
+        let budgets = try await runOptionalProbe {
+            try await MistralUsageFetcher.fetchSubscriptionBudgets(
+                cookieHeader: cookieHeader, timeout: $0, transport: transport)
+        }
         // Require usable data from Admin before calling the separate console origin.
-        let vibeProbe = if budgets?.vibe == nil,
-                           snapshot != nil || budgets != nil,
-                           let csrfToken,
-                           remaining > 0
-        {
-            try await Self.runOptionalProbe {
+        var vibe: MistralUsageFetcher.MistralVibeUsageResult?
+        if budgets?.vibe == nil, budgets != nil || (try? billing.get()) != nil, let csrfToken {
+            vibe = try await runOptionalProbe {
                 try await MistralUsageFetcher.fetchVibeUsage(
-                    csrfToken: csrfToken,
-                    cookieHeader: cookieHeader,
-                    timeout: vibeTimeout,
-                    transport: transport)
+                    csrfToken: csrfToken, cookieHeader: cookieHeader, timeout: $0, transport: transport)
             }
-        } else {
-            OptionalProbe<MistralUsageFetcher.MistralVibeUsageResult>.skipped
         }
-        let vibeResult = vibeProbe.value
-        sessionRejection = sessionRejection ?? vibeProbe.sessionRejection
-        remaining = deadline.timeIntervalSinceNow
-        let creditTimeout = min(remaining, 4)
-        let creditProbe = if remaining > 0 {
-            try await Self.runOptionalProbe {
-                try await MistralUsageFetcher.fetchCredits(
-                    cookieHeader: cookieHeader,
-                    csrfToken: csrfToken,
-                    timeout: creditTimeout,
-                    transport: transport)
-            }
-        } else {
-            OptionalProbe<MistralCreditsSnapshot>.skipped
+        let credits = try await runOptionalProbe {
+            try await MistralUsageFetcher.fetchCredits(
+                cookieHeader: cookieHeader, csrfToken: csrfToken, timeout: $0, transport: transport)
         }
-        let credits = creditProbe.value
-        sessionRejection = sessionRejection ?? creditProbe.sessionRejection
+
         var result: UsageSnapshot
         switch billing {
         case let .success(billed):
             result = billed.with(credits: credits).toUsageSnapshot()
         case let .failure(error):
-            let details = credits.flatMap { Self.partialCreditDetail($0) }.map { [$0] } ?? []
+            let details = credits.flatMap(Self.partialCreditDetail).map { [$0] } ?? []
             guard budgets != nil || !details.isEmpty else {
                 // `fetch` only retries another browser session for `.invalidCredentials`. If the rejected
                 // session surfaced on a supplemental probe, rethrow that instead of the billing error so an
@@ -298,7 +274,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
         if let budgets {
             result = Self.attachSubscriptionBudgets(to: result, budgets: budgets)
         }
-        return Self.attachVibeWindow(to: result, vibeResult: vibeResult)
+        return Self.attachVibeWindow(to: result, vibeResult: vibe)
     }
 
     private static func partialCreditDetail(_ credits: MistralCreditsSnapshot) -> ProviderDetailSection? {
@@ -307,114 +283,23 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
         ])
     }
 
-    /// Preserve rejected sessions for recovery when none of the optional probes succeeds.
-    private struct OptionalProbe<Value> {
-        let value: Value?
-        let sessionRejection: MistralUsageError?
-
-        static var skipped: Self {
-            Self(value: nil, sessionRejection: nil)
-        }
-    }
-
-    private static func runOptionalProbe<Value>(
-        _ operation: () async throws -> Value) async throws -> OptionalProbe<Value>
-    {
-        do {
-            try Task.checkCancellation()
-            let value = try await operation()
-            try Task.checkCancellation()
-            return OptionalProbe(value: value, sessionRejection: nil)
-        } catch {
-            if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
-                throw CancellationError()
-            }
-            if case MistralUsageError.invalidCredentials = error {
-                return OptionalProbe(value: nil, sessionRejection: .invalidCredentials)
-            }
-            return OptionalProbe(value: nil, sessionRejection: nil)
-        }
-    }
-
-    static func fetchOptionalSubscriptionBudgets(
-        cookieHeader: String,
-        timeout: TimeInterval,
-        transport: ProviderHTTPTransport = ProviderHTTPClient.shared) async throws
-        -> MistralSubscriptionBudgets?
-    {
-        try await self.runOptionalProbe {
-            try await MistralUsageFetcher.fetchSubscriptionBudgets(
-                cookieHeader: cookieHeader,
-                timeout: timeout,
-                transport: transport)
-        }.value
-    }
-
-    static func fetchOptionalCredits(
-        cookieHeader: String,
-        csrfToken: String?,
-        timeout: TimeInterval,
-        transport: ProviderHTTPTransport = ProviderHTTPClient.shared) async throws
-        -> MistralCreditsSnapshot?
-    {
-        try await self.runOptionalProbe {
-            try await MistralUsageFetcher.fetchCredits(
-                cookieHeader: cookieHeader,
-                csrfToken: csrfToken,
-                timeout: timeout,
-                transport: transport)
-        }.value
-    }
-
-    static func fetchOptionalVibeUsage(
-        csrfToken: String,
-        cookieHeader: String? = nil,
-        timeout: TimeInterval,
-        transport: ProviderHTTPTransport = ProviderHTTPClient.shared) async throws
-        -> MistralUsageFetcher.MistralVibeUsageResult?
-    {
-        try await self.runOptionalProbe {
-            try await MistralUsageFetcher.fetchVibeUsage(
-                csrfToken: csrfToken,
-                cookieHeader: cookieHeader,
-                timeout: timeout,
-                transport: transport)
-        }.value
-    }
-
     static func attachSubscriptionBudgets(
         to usageSnapshot: UsageSnapshot,
         budgets: MistralSubscriptionBudgets) -> UsageSnapshot
     {
-        let apiWindow = budgets.api.map { budget in
-            RateWindow(
-                usedPercent: budget.usagePercentage,
-                windowMinutes: nil,
-                resetsAt: budget.resetsAt,
-                resetDescription: Self.budgetDescription(budget))
-        }
-        var extraWindows = usageSnapshot.extraRateWindows?.filter { $0.id != "mistral-monthly-plan" } ?? []
-        if let vibe = budgets.vibe {
-            let vibeWindow = RateWindow(
-                usedPercent: vibe.usagePercentage,
-                windowMinutes: nil,
-                resetsAt: vibe.resetsAt,
-                resetDescription: Self.budgetDescription(vibe))
-            extraWindows.append(NamedRateWindow(
-                id: "mistral-monthly-plan",
-                title: "Monthly Plan",
-                window: vibeWindow))
-        }
-        return usageSnapshot
-            .with(primary: apiWindow, secondary: usageSnapshot.secondary)
-            .with(extraRateWindows: extraWindows)
+        let snapshot = usageSnapshot.with(primary: budgets.api.map(Self.window), secondary: usageSnapshot.secondary)
+        return Self.replacingMonthlyPlan(in: snapshot, with: budgets.vibe.map(Self.window))
     }
 
-    private static func budgetDescription(_ budget: MistralSubscriptionBudget) -> String {
+    private static func window(for budget: MistralSubscriptionBudget) -> RateWindow {
         let used = UsageFormatter.currencyString(budget.usedAmount, currencyCode: budget.currencyCode)
         let limit = UsageFormatter.currencyString(budget.limit, currencyCode: budget.currencyCode)
         let remaining = UsageFormatter.currencyString(budget.remainingAmount, currencyCode: budget.currencyCode)
-        return "\(used) / \(limit) · \(UsageFormatter.remainingString(from: remaining))"
+        return RateWindow(
+            usedPercent: budget.usagePercentage,
+            windowMinutes: nil,
+            resetsAt: budget.resetsAt,
+            resetDescription: "\(used) / \(limit) · \(UsageFormatter.remainingString(from: remaining))")
     }
 
     static func attachVibeWindow(
@@ -427,13 +312,15 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
             windowMinutes: nil,
             resetsAt: vibeResult.resetAt,
             resetDescription: nil)
-        let named = NamedRateWindow(id: "mistral-monthly-plan", title: "Monthly Plan", window: window)
-        let existing = usageSnapshot.extraRateWindows?.filter { $0.id != named.id } ?? []
-        return usageSnapshot.with(extraRateWindows: existing + [named])
+        return Self.replacingMonthlyPlan(in: usageSnapshot, with: window)
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
+    private static func replacingMonthlyPlan(in snapshot: UsageSnapshot, with window: RateWindow?) -> UsageSnapshot {
+        var extras = snapshot.extraRateWindows?.filter { $0.id != "mistral-monthly-plan" } ?? []
+        if let window {
+            extras.append(NamedRateWindow(id: "mistral-monthly-plan", title: "Monthly Plan", window: window))
+        }
+        return snapshot.with(extraRateWindows: extras)
     }
 
     private static func resolveCookieSession(context: ProviderFetchContext) throws

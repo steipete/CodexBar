@@ -21,7 +21,7 @@ public enum MistralUsageFetcher {
     {
         let now = Date()
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
+        calendar.timeZone = .gmt
         let month = calendar.component(.month, from: now)
         let year = calendar.component(.year, from: now)
 
@@ -35,16 +35,12 @@ public enum MistralUsageFetcher {
             throw MistralUsageError.apiError("Failed to construct URL")
         }
 
-        var request = URLRequest(url: url, timeoutInterval: timeout)
-        request.httpShouldHandleCookies = false
-        request.setValue("*/*", forHTTPHeaderField: "Accept")
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        request.setValue("https://admin.mistral.ai/organization/usage", forHTTPHeaderField: "Referer")
-        request.setValue("https://admin.mistral.ai", forHTTPHeaderField: "Origin")
-        if let csrfToken {
-            request.setValue(csrfToken, forHTTPHeaderField: "X-CSRFTOKEN")
-        }
-
+        let request = Self.billingRequest(
+            url: url,
+            referer: "usage",
+            cookieHeader: cookieHeader,
+            csrfToken: csrfToken,
+            timeout: timeout)
         let response = try await transport.response(for: request)
         try Self.requireSuccess(response)
         return try Self.parseResponse(data: response.data, updatedAt: now)
@@ -112,28 +108,41 @@ public enum MistralUsageFetcher {
         timeout: TimeInterval = 4,
         transport: ProviderHTTPTransport = ProviderHTTPClient.shared) async throws -> MistralCreditsSnapshot
     {
-        let url = self.baseURL.appendingPathComponent("/api/billing/credits")
+        let request = Self.billingRequest(
+            url: self.baseURL.appendingPathComponent("/api/billing/credits"),
+            referer: "billing",
+            cookieHeader: cookieHeader,
+            csrfToken: csrfToken,
+            timeout: timeout)
+        let response = try await transport.response(for: request)
+        try Self.requireSuccess(response)
+        return try Self.parseCredits(data: response.data)
+    }
+
+    private static func billingRequest(
+        url: URL,
+        referer: String,
+        cookieHeader: String,
+        csrfToken: String?,
+        timeout: TimeInterval) -> URLRequest
+    {
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpShouldHandleCookies = false
         request.setValue("*/*", forHTTPHeaderField: "Accept")
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        request.setValue("https://admin.mistral.ai/organization/billing", forHTTPHeaderField: "Referer")
+        request.setValue("https://admin.mistral.ai/organization/\(referer)", forHTTPHeaderField: "Referer")
         request.setValue("https://admin.mistral.ai", forHTTPHeaderField: "Origin")
         if let csrfToken {
             request.setValue(csrfToken, forHTTPHeaderField: "X-CSRFTOKEN")
         }
-
-        let response = try await transport.response(for: request)
-        try Self.requireSuccess(response)
-        return try Self.parseCredits(data: response.data)
+        return request
     }
 
     /// Mistral answers a missing or expired `ory_session_*` cookie with a redirect to its login flow
     /// (`https://auth.mistral.ai/self-service/login/browser?return_to=…`). The shared client declines that
     /// cross-origin redirect, so the 3xx arrives here: it means the session is invalid, not that the API failed.
     private static func isLoginRedirect(_ response: HTTPURLResponse) -> Bool {
-        guard (300...399).contains(response.statusCode),
-              let location = response.value(forHTTPHeaderField: "Location"),
+        guard let location = response.value(forHTTPHeaderField: "Location"),
               let target = URL(string: location, relativeTo: response.url)?.absoluteURL
         else {
             return false
@@ -195,10 +204,6 @@ public enum MistralUsageFetcher {
         return snapshot
     }
 
-    static func vibeCookieHeader(csrfToken: String) throws -> String {
-        try "csrftoken=\(self.validatedVibeCSRFToken(csrfToken))"
-    }
-
     /// Builds a minimal Cookie header for console.mistral.ai.
     /// Only csrftoken + ory_session_* pass through; all other admin.mistral.ai cookies stay origin-bound.
     static func consoleCookieHeader(csrfToken: String, adminCookieHeader: String?) -> String {
@@ -222,10 +227,9 @@ public enum MistralUsageFetcher {
     }
 
     static func parseResponse(data: Data, updatedAt: Date) throws -> MistralUsageSnapshot {
-        let decoder = JSONDecoder()
         let billing: MistralBillingResponse
         do {
-            billing = try decoder.decode(MistralBillingResponse.self, from: data)
+            billing = try JSONDecoder().decode(MistralBillingResponse.self, from: data)
         } catch {
             throw MistralUsageError.parseFailed(error.localizedDescription)
         }
@@ -254,19 +258,18 @@ public enum MistralUsageFetcher {
             (billing.startDate != nil && billing.endDate != nil && billing.prices != nil)
         else { throw MistralUsageError.parseFailed(UsageFormatter.localized("Detailed usage unavailable.")) }
         for category in categories {
-            for (modelName, modelData) in category.models ?? [:] {
-                let aggregate = try Self.aggregateModel(modelData, prices: prices, countsTokens: category.monthTokens)
+            for model in category.models ?? [:] {
+                let aggregate = try Self.aggregateModel(
+                    model,
+                    prices: prices,
+                    daily: &daily,
+                    monthTokens: category.monthTokens,
+                    dailyTokens: category.dailyTokens)
                 if category.monthTokens {
                     modelCount += 1
                     try totalTokens.add(aggregate.tokens)
                 }
                 Self.accumulateFiniteCost(aggregate.cost, into: &totalCost)
-                try Self.addDailyEntries(
-                    modelName: modelName,
-                    data: modelData,
-                    prices: prices,
-                    daily: &daily,
-                    countsTokens: category.dailyTokens)
             }
         }
 
@@ -331,58 +334,37 @@ public enum MistralUsageFetcher {
     }
 
     private static func aggregateModel(
-        _ data: MistralModelUsageData,
+        _ model: (key: String, value: MistralModelUsageData),
         prices: [PriceKey: Double],
-        countsTokens: Bool) throws -> (tokens: TokenCounts, cost: Double)
+        daily: inout [String: DailyAccumulator],
+        monthTokens: Bool,
+        dailyTokens: Bool) throws -> (tokens: TokenCounts, cost: Double)
     {
+        let (name, data) = model
         var tokens = TokenCounts()
-        var totalCost: Double = 0
-        let lanes: [(TokenKind, [MistralUsageEntry]?)] = [
-            (.input, data.input), (.output, data.output), (.cached, data.cached),
+        var totalCost = 0.0
+        let lanes: [(WritableKeyPath<TokenCounts, Int>, [MistralUsageEntry]?)] = [
+            (\.input, data.input), (\.output, data.output), (\.cached, data.cached),
         ]
-        for (kind, entries) in lanes {
+        for (lane, entries) in lanes {
             for entry in entries ?? [] {
-                let units = entry.valuePaid ?? entry.value ?? 0
-                if countsTokens { try tokens.add(entry.value ?? entry.valuePaid ?? 0, kind: kind) }
-                Self.accumulateFiniteCost(Self.cost(for: entry, units: units, prices: prices), into: &totalCost)
+                let consumed = entry.value ?? entry.valuePaid ?? 0
+                let cost = Self.cost(for: entry, prices: prices)
+                if monthTokens { try tokens.add(consumed, to: lane) }
+                Self.accumulateFiniteCost(cost, into: &totalCost)
+
+                guard let day = dayKey(from: entry.timestamp) else { continue }
+                try daily[day, default: DailyAccumulator(day: day)].add(
+                    modelName: Self.displayModelName(name, entry: entry),
+                    lane: lane,
+                    units: dailyTokens ? consumed : 0,
+                    cost: cost)
             }
         }
         return (tokens, totalCost)
     }
 
-    private static func addDailyEntries(
-        modelName: String,
-        data: MistralModelUsageData,
-        prices: [PriceKey: Double],
-        daily: inout [String: DailyAccumulator],
-        countsTokens: Bool) throws
-    {
-        let lanes: [(TokenKind, [MistralUsageEntry]?)] = [
-            (.input, data.input), (.output, data.output), (.cached, data.cached),
-        ]
-        for (kind, entries) in lanes {
-            for entry in entries ?? [] {
-                guard let day = dayKey(from: entry.timestamp) else { continue }
-                let cost = Self.cost(for: entry, units: entry.valuePaid ?? entry.value ?? 0, prices: prices)
-                var accumulator = daily[day] ?? DailyAccumulator(day: day)
-                try accumulator.add(
-                    modelName: Self.displayModelName(modelName, entry: entry),
-                    kind: kind,
-                    units: entry.value ?? entry.valuePaid ?? 0,
-                    cost: cost,
-                    countsTokens: countsTokens)
-                daily[day] = accumulator
-            }
-        }
-    }
-
-    fileprivate enum TokenKind {
-        case input
-        case cached
-        case output
-    }
-
-    private static func cost(for entry: MistralUsageEntry, units: Int, prices: [PriceKey: Double]) -> Double {
+    private static func cost(for entry: MistralUsageEntry, prices: [PriceKey: Double]) -> Double {
         guard let metric = entry.billingMetric, let group = entry.billingGroup else { return 0 }
         let key = PriceKey(
             eventType: entry.eventType,
@@ -396,7 +378,7 @@ public enum MistralUsageFetcher {
             group: group,
             apiZone: nil,
             serviceTier: nil)
-        let cost = Double(units) * (prices[key] ?? prices[zonelessKey] ?? 0)
+        let cost = Double(entry.valuePaid ?? entry.value ?? 0) * (prices[key] ?? prices[zonelessKey] ?? 0)
         return cost.isFinite ? cost : 0
     }
 
@@ -417,13 +399,9 @@ public enum MistralUsageFetcher {
     }
 
     private static func dayKey(from timestamp: String?) -> String? {
-        guard let trimmed = timestamp?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
-            return nil
-        }
-        if trimmed.count >= 10 {
-            return String(trimmed.prefix(10))
-        }
-        return nil
+        guard let trimmed = timestamp?.trimmingCharacters(in: .whitespacesAndNewlines),
+              trimmed.count >= 10 else { return nil }
+        return String(trimmed.prefix(10))
     }
 }
 
@@ -432,21 +410,16 @@ private struct TokenCounts {
     var cached = 0
     var output = 0
 
-    mutating func add(_ units: Int, kind: MistralUsageFetcher.TokenKind) throws {
-        let lane: WritableKeyPath<Self, Int> = switch kind {
-        case .input: \.input
-        case .cached: \.cached
-        case .output: \.output
-        }
+    mutating func add(_ units: Int, to lane: WritableKeyPath<Self, Int>) throws {
         let addition = self[keyPath: lane].addingReportingOverflow(units)
         guard !addition.overflow else { throw MistralUsageError.parseFailed("Token count exceeds supported range") }
         self[keyPath: lane] = addition.partialValue
     }
 
     mutating func add(_ other: Self) throws {
-        try self.add(other.input, kind: .input)
-        try self.add(other.output, kind: .output)
-        try self.add(other.cached, kind: .cached)
+        try self.add(other.input, to: \.input)
+        try self.add(other.output, to: \.output)
+        try self.add(other.cached, to: \.cached)
     }
 
     func total() throws -> Int {
@@ -465,17 +438,16 @@ private struct DailyAccumulator {
 
     mutating func add(
         modelName: String,
-        kind: MistralUsageFetcher.TokenKind,
+        lane: WritableKeyPath<TokenCounts, Int>,
         units: Int,
-        cost: Double,
-        countsTokens: Bool) throws
+        cost: Double) throws
     {
         MistralUsageFetcher.accumulateFiniteCost(cost, into: &self.cost)
         var model = self.models[modelName] ?? ModelAccumulator(name: modelName)
         MistralUsageFetcher.accumulateFiniteCost(cost, into: &model.cost)
-        if countsTokens {
-            try self.tokens.add(units, kind: kind)
-            try model.tokens.add(units, kind: kind)
+        if units != 0 {
+            try self.tokens.add(units, to: lane)
+            try model.tokens.add(units, to: lane)
         }
         self.models[modelName] = model
     }
