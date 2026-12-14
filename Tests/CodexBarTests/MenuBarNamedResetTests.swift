@@ -5,7 +5,7 @@ import Testing
 
 extension MenuBarLayoutRendererTests {
     @Test
-    func `named countdown palette includes dynamically reported Antigravity buckets`() {
+    func `named reset palette pairs countdown and clock for dynamic Antigravity buckets`() {
         let id = "antigravity-quota-summary-synthetic-daily"
         let snapshot = UsageSnapshot(
             primary: nil,
@@ -20,14 +20,67 @@ extension MenuBarLayoutRendererTests {
                     resetDescription: nil))],
             updatedAt: self.now)
         let tokens = MenuBarLayoutNamedExtra.availableResetTokens(provider: .antigravity, snapshot: snapshot)
-        #expect(tokens == [.extraResetCountdown(id: id)])
-        #expect(tokens.first?.editorLabel(provider: .antigravity, snapshot: snapshot) == "Synthetic daily: Resets in")
+        #expect(tokens.map { $0.editorLabel(provider: .antigravity, snapshot: snapshot) } == [
+            "Synthetic daily: Resets in", "Synthetic daily: Reset at",
+        ])
+    }
+
+    @Test(arguments: [false, true])
+    func `named clocks use each quota's own reset time`(statusLine: Bool) throws {
+        let snapshot = try self.namedResetSnapshot(statusLine: statusLine)
+        let data = self.namedResetData(snapshot)
+        let tokens = MenuBarLayoutNamedExtra.availableResetTokens(provider: .antigravity, snapshot: snapshot)
+        let windows = try #require(snapshot.extraRateWindows)
+        #expect(windows.count == 4)
+        let expectedTokens: [MenuBarLayoutToken] = windows.flatMap {
+            [.extraResetCountdown(id: $0.id), .extraResetAbsolute(id: $0.id)]
+        }
+        #expect(tokens == expectedTokens)
+        let renderer = MenuBarLayoutRenderer()
+        for extra in windows {
+            let clock = MenuBarLayoutToken.extraResetAbsolute(id: extra.id)
+            let title = try #require(MenuBarLayoutNamedExtra.title(id: extra.id))
+            #expect(clock.editorLabel(provider: .antigravity) == "\(title): Reset at")
+            #expect(clock.resetIsAbsolute)
+            let output = renderer.render(
+                layout: MenuBarLayout(lines: [[clock]]), data: data, icon: nil, options: self.options())
+            let date = try #require(extra.window.resetsAt)
+            let expected = UsageFormatter.resetDescription(from: date, now: self.now)
+            #expect(output.attributedTitle.string == expected)
+            #expect(output.accessibilityLabel == "\(extra.title): \(expected)")
+        }
+    }
+
+    @Test
+    func `named reset layouts preserve saved countdowns and round trip clocks`() throws {
+        let id = "antigravity-quota-summary-gemini-weekly"
+        let saved = #"{"lines":[[{"extraPercent":{"id":"\#(id)"}},{"extraResetCountdown":{"id":"\#(id)"}}]]}"#
+        let decoder = JSONDecoder()
+        let previous = try decoder.decode(MenuBarLayout.self, from: Data(saved.utf8))
+        #expect(previous.lines == [[.extraPercent(id: id), .extraResetCountdown(id: id)]])
+        #expect(try JSONEncoder().encode(previous) == Data(saved.utf8))
+        let snapshot = try self.namedResetSnapshot(statusLine: false)
+        let output = MenuBarLayoutRenderer().render(
+            layout: previous, data: self.namedResetData(snapshot), icon: nil, options: self.options(showUsed: false))
+        #expect(output.attributedTitle.string == "G W 91%\u{2009}in 7d")
+
+        let clock = MenuBarLayoutToken.extraResetAbsolute(id: id)
+        let layout = MenuBarLayout(lines: [[.extraPercent(id: id), clock]])
+        let encoded = try MenuBarLayoutPersistence.encoded(layout)
+        #expect(try decoder.decode(MenuBarLayout.self, from: encoded.current) == layout)
+        #expect(try decoder.decode(MenuBarLayout.self, from: encoded.v7).lines == [[.extraPercent(id: id), .hidden]])
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(MenuBarLayout.self, from: Data(#"{"lines":[[{"futureToken":{}}]]}"#.utf8))
+        }
     }
 
     @Test(arguments: [false, true])
     func `named Antigravity countdowns pin both lines to their quota`(statusLine: Bool) throws {
         let snapshot = try self.namedResetSnapshot(statusLine: statusLine)
-        let layout = try self.namedResetLayout()
+        let layout = MenuBarLayout(lines: ["gemini-5h", "gemini-weekly"].map { bucket in
+            let id = "antigravity-quota-summary-" + bucket
+            return [.extraPercent(id: id), .separatorDot, .extraResetCountdown(id: id)]
+        })
         let output = MenuBarLayoutRenderer().render(
             layout: layout, data: self.namedResetData(snapshot), icon: nil, options: self.options(showUsed: false))
         let lines = output.attributedTitle.string.components(separatedBy: "\n")
@@ -35,17 +88,21 @@ extension MenuBarLayoutRendererTests {
         #expect(lines[0].contains("99%") && lines[0].hasSuffix("in 4h 53m"))
         #expect(lines[1].contains("91%") && lines[1].hasSuffix("in 7d"))
         #expect(!output.attributedTitle.string.contains("43m"))
-        let token = try self.namedResetToken("gemini-5h")
+        let token = MenuBarLayoutToken.extraResetCountdown(id: "antigravity-quota-summary-gemini-5h")
         #expect(token.editorLabel(provider: .antigravity) == "Gemini 5-hour: Resets in")
         let persisted = try MenuBarLayoutPersistence.encoded(layout)
         #expect(try JSONDecoder().decode(MenuBarLayout.self, from: persisted.current) == layout)
         #expect(token.v7Compatible == .hidden)
     }
 
-    @Test(arguments: [false, true])
-    func `missing named resets omit the timer and separator without borrowing a family`(statusLine: Bool) throws {
+    @Test(arguments: [false, true], [
+        MenuBarLayoutToken.extraResetCountdown(id: "antigravity-quota-summary-gemini-5h"),
+        .extraResetAbsolute(id: "antigravity-quota-summary-gemini-5h"),
+    ])
+    func `missing named resets omit the timer and separator without borrowing a family`(
+        statusLine: Bool, token: MenuBarLayoutToken) throws
+    {
         let snapshot = try self.namedResetSnapshot(statusLine: statusLine, missingSessionReset: true)
-        let token = try self.namedResetToken("gemini-5h")
         let data = self.namedResetData(snapshot)
         let output = MenuBarLayoutRenderer().render(
             layout: MenuBarLayout(lines: [[
@@ -67,7 +124,7 @@ extension MenuBarLayoutRendererTests {
     func `named reset clocks refresh only when their displayed countdown changes`() throws {
         let snapshot = try self.namedResetSnapshot(statusLine: false, sessionDelay: 410)
         let data = self.namedResetData(snapshot)
-        let layout = try MenuBarLayout(lines: [[self.namedResetToken("gemini-5h")]])
+        let layout = MenuBarLayout(lines: [[.extraResetCountdown(id: "antigravity-quota-summary-gemini-5h")]])
         let renderer = MenuBarLayoutRenderer()
         let first = renderer.render(layout: layout, data: data, icon: nil, options: self.options())
         let same = renderer.render(
@@ -78,18 +135,6 @@ extension MenuBarLayoutRendererTests {
         #expect(first.attributedTitle === same.attributedTitle)
         #expect(next.attributedTitle.string == "in 6m")
         #expect(first.attributedTitle !== next.attributedTitle)
-    }
-
-    private func namedResetToken(_ bucket: String) throws -> MenuBarLayoutToken {
-        try JSONDecoder().decode(MenuBarLayoutToken.self, from: Data(
-            #"{"extraResetCountdown":{"id":"antigravity-quota-summary-\#(bucket)"}}"#.utf8))
-    }
-
-    private func namedResetLayout() throws -> MenuBarLayout {
-        try MenuBarLayout(lines: ["gemini-5h", "gemini-weekly"].map { bucket in
-            let timer = try self.namedResetToken(bucket)
-            return [.extraPercent(id: "antigravity-quota-summary-" + bucket), .separatorDot, timer]
-        })
     }
 
     private func namedResetData(_ snapshot: UsageSnapshot) -> MenuBarLayoutRenderData {

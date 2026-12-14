@@ -551,6 +551,7 @@ enum MenuBarLayoutToken: Codable, Hashable, Sendable {
     case windowResetCountdown(window: PercentWindow)
     case windowResetAbsolute(window: PercentWindow)
     case extraResetCountdown(id: String)
+    case extraResetAbsolute(id: String)
     case runsOut
     case runsOutCompact
     case balance
@@ -575,7 +576,8 @@ enum MenuBarLayoutToken: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case icon, providerName, accountLabel, percent, lanePercent, extraPercent, pace, extraPace, usageBar
         case progressBar
-        case resetCountdown, resetAbsolute, windowResetCountdown, windowResetAbsolute, extraResetCountdown
+        case resetCountdown, resetAbsolute, windowResetCountdown, windowResetAbsolute
+        case extraResetCountdown, extraResetAbsolute
         case runsOut, runsOutCompact, balance, costToday, tokensPerMinute, tokensSparkline
         case costWindow = "cost30d"
         case spendAmount, spendBudget
@@ -591,9 +593,16 @@ enum MenuBarLayoutToken: Codable, Hashable, Sendable {
         }
     }
 
+    var extraResetID: String? {
+        switch self {
+        case let .extraResetCountdown(id), let .extraResetAbsolute(id): id
+        default: nil
+        }
+    }
+
     var resetIsAbsolute: Bool {
         switch self {
-        case .resetAbsolute, .windowResetAbsolute: true
+        case .resetAbsolute, .windowResetAbsolute, .extraResetAbsolute: true
         default: false
         }
     }
@@ -617,7 +626,7 @@ enum MenuBarLayoutToken: Codable, Hashable, Sendable {
     }
 
     var v7Compatible: MenuBarLayoutToken {
-        if case .extraResetCountdown = self { return .hidden }
+        if self.extraResetID != nil { return .hidden }
         if case let .extraPace(id) = self { return .extraPercent(id: id) }
         return self
     }
@@ -736,7 +745,7 @@ enum MenuBarLayoutNamedExtra {
 
     static func availableResetTokens(provider: UsageProvider?, snapshot: UsageSnapshot?) -> [MenuBarLayoutToken] {
         self.windows(provider: provider, snapshot: snapshot, includeDynamic: true)
-            .map { .extraResetCountdown(id: $0.id) }
+            .flatMap { [.extraResetCountdown(id: $0.id), .extraResetAbsolute(id: $0.id)] }
     }
 }
 
