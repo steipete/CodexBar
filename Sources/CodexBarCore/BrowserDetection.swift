@@ -298,11 +298,10 @@ public final class BrowserDetection: Sendable {
 
         if browser == .claudeDesktop { return self.hasValidCookieStore(for: browser, at: profilePath) }
 
-        // Gecko default profiles end in `.default`, `.default-release`, or a channel form such as
-        // Developer Edition's `.dev-edition-default`.
+        // Gecko profiles live in subdirectories under `Profiles/`, each with its own `cookies.sqlite`.
         if browser.usesGeckoProfileStore {
             return contents.contains { name in
-                name.range(of: "default", options: [.caseInsensitive]) != nil
+                !name.hasPrefix(".") && self.fileExists("\(profilePath)/\(name)/cookies.sqlite")
             }
         }
 
@@ -319,7 +318,7 @@ public final class BrowserDetection: Sendable {
         guard let contents = self.directoryContents(profilePath) else { return false }
 
         if browser.usesGeckoProfileStore {
-            for name in contents where name.range(of: "default", options: [.caseInsensitive]) != nil {
+            for name in contents where !name.hasPrefix(".") {
                 let cookieDB = "\(profilePath)/\(name)/cookies.sqlite"
                 if self.fileExists(cookieDB) {
                     return true
