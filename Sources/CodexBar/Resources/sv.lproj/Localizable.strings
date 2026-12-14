@@ -2677,6 +2677,8 @@
 "Weekly reset" = "Veckoåterställning";
 "G W" = "G v";
 "C/G W" = "C/G v";
+"G 5h" = "G 5t";
+"C/G 5h" = "C/G 5t";
 "Gemini weekly" = "Gemini per vecka";
 "Claude/GPT weekly" = "Claude/GPT per vecka";
 "Gemini 5-hour" = "Gemini 5 timmar";

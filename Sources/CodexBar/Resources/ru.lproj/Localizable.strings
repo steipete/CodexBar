@@ -2679,6 +2679,8 @@
 "Weekly reset" = "Еженедельный сброс";
 "G W" = "G Н";
 "C/G W" = "C/G Н";
+"G 5h" = "G 5ч";
+"C/G 5h" = "C/G 5ч";
 "Gemini weekly" = "Gemini за неделю";
 "Claude/GPT weekly" = "Claude/GPT за неделю";
 "Gemini 5-hour" = "Gemini за 5 часов";

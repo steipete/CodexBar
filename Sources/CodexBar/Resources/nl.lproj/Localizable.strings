@@ -2675,6 +2675,8 @@
 "Weekly reset" = "Wekelijkse reset";
 "G W" = "G W";
 "C/G W" = "C/G W";
+"G 5h" = "G 5u";
+"C/G 5h" = "C/G 5u";
 "Gemini weekly" = "Gemini wekelijks";
 "Claude/GPT weekly" = "Claude/GPT wekelijks";
 "Gemini 5-hour" = "Gemini 5 uur";
