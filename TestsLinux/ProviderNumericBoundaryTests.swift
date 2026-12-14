@@ -14,7 +14,7 @@ struct ProviderNumericBoundaryTests {
         let data = Data("""
         [{"result":{"data":{"json":{"creditsUsed":\(used),"creditsTotal":\(total)}}}}]
         """.utf8)
-        let usage = try KiloUsageFetcher._parseSnapshotForTesting(data).toUsageSnapshot()
+        let usage = try KiloUsageFetcher.parseSnapshot(data).toUsageSnapshot()
         #expect(usage.primary?.resetDescription == expected)
         _ = try JSONEncoder().encode(usage)
     }
@@ -24,7 +24,7 @@ struct ProviderNumericBoundaryTests {
         let data = Data("""
         [{"result":{"data":{"json":{"creditsUsed":1e308,"creditsRemaining":1e308}}}}]
         """.utf8)
-        let usage = try KiloUsageFetcher._parseSnapshotForTesting(data).toUsageSnapshot()
+        let usage = try KiloUsageFetcher.parseSnapshot(data).toUsageSnapshot()
         #expect(usage.primary == nil)
         _ = try JSONEncoder().encode(usage)
     }

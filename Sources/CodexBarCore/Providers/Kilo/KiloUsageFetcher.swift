@@ -46,45 +46,29 @@ public struct KiloUsageSnapshot: Sendable {
     }
 
     public func toUsageSnapshot() -> UsageSnapshot {
-        let credits = CreditUsage(used: self.creditsUsed, total: self.creditsTotal, remaining: self.creditsRemaining)
-        let total = credits.total
-        let used = credits.used
+        self.toUsageSnapshot(scope: nil)
+    }
 
-        let primary: RateWindow?
-        if let total, total.isFinite, used.isFinite {
-            let usedPercent: Double = if total > 0 {
-                min(100, max(0, (used / total) * 100))
-            } else {
-                // Preserve a visible exhausted state for valid zero-total snapshots.
-                100
-            }
-            let usedText = Self.compactNumber(used)
-            let totalText = Self.compactNumber(total)
-            primary = RateWindow(
-                usedPercent: usedPercent,
+    package func toUsageSnapshot(scope: KiloUsageScope?) -> UsageSnapshot {
+        let credits = CreditUsage(used: self.creditsUsed, total: self.creditsTotal, remaining: self.creditsRemaining)
+        let primary = credits.total.flatMap { total -> RateWindow? in
+            guard total.isFinite, credits.used.isFinite else { return nil }
+            return RateWindow(
+                usedPercent: Self.usedPercent(credits.used, total: total),
                 windowMinutes: nil,
                 resetsAt: nil,
-                resetDescription: "\(usedText)/\(totalText) credits")
-        } else {
-            primary = nil
+                resetDescription: "\(Self.compactNumber(credits.used))/\(Self.compactNumber(total)) credits")
         }
-
-        let loginMethod = Self.makeLoginMethod(
-            planName: self.planName,
-            autoTopUpEnabled: self.autoTopUpEnabled,
-            autoTopUpMethod: self.autoTopUpMethod)
 
         return UsageSnapshot(
             primary: primary,
             secondary: self.passWindow,
-            tertiary: nil,
-            providerCost: nil,
             updatedAt: self.updatedAt,
             identity: ProviderIdentitySnapshot(
                 providerID: .kilo,
                 accountEmail: nil,
-                accountOrganization: nil,
-                loginMethod: loginMethod))
+                accountOrganization: scope?.displayName,
+                loginMethod: self.loginMethod))
     }
 
     private var passWindow: RateWindow? {
@@ -96,62 +80,39 @@ public struct KiloUsageSnapshot: Sendable {
         let used = credits.used
         let bonus = max(0, self.passBonus ?? 0)
         let baseCredits = max(0, total - bonus)
-        let usedPercent: Double = if total > 0 {
-            min(100, max(0, (used / total) * 100))
-        } else {
-            100
-        }
-
         var detail = "$\(Self.currencyNumber(used)) / $\(Self.currencyNumber(baseCredits))"
         if bonus > 0 {
             detail += " (+ $\(Self.currencyNumber(bonus)) bonus)"
         }
 
         return RateWindow(
-            usedPercent: usedPercent,
+            usedPercent: Self.usedPercent(used, total: total),
             windowMinutes: nil,
             resetsAt: self.passResetsAt,
             resetDescription: detail)
     }
 
-    private static func compactNumber(_ value: Double) -> String {
-        if value.rounded(.towardZero) == value {
-            return String(format: "%.0f", value)
-        }
-        return String(format: "%.2f", value)
+    private static func usedPercent(_ used: Double, total: Double) -> Double {
+        // A zero-total window is exhausted.
+        total > 0 ? min(100, max(0, (used / total) * 100)) : 100
+    }
+
+    fileprivate static func compactNumber(_ value: Double) -> String {
+        String(format: value.rounded(.towardZero) == value ? "%.0f" : "%.2f", value)
     }
 
     private static func currencyNumber(_ value: Double) -> String {
         String(format: "%.2f", max(0, value))
     }
 
-    private static func makeLoginMethod(
-        planName: String?,
-        autoTopUpEnabled: Bool?,
-        autoTopUpMethod: String?) -> String?
-    {
-        var parts: [String] = []
-
-        if let planName = Self.trimmed(planName) {
-            parts.append(planName)
-        }
-
-        if let autoTopUpEnabled {
-            if autoTopUpEnabled {
-                if let method = Self.trimmed(autoTopUpMethod) {
-                    parts.append("Auto top-up: \(method)")
-                } else {
-                    parts.append("Auto top-up: enabled")
-                }
-            } else {
-                parts.append("Auto top-up: off")
-            }
-        }
-
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    private var loginMethod: String? {
+        let plan = Self.trimmed(self.planName)
+        guard let enabled = self.autoTopUpEnabled else { return plan }
+        let method = enabled ? Self.trimmed(self.autoTopUpMethod) ?? "enabled" : "off"
+        return [plan, "Auto top-up: \(method)"].compactMap(\.self).joined(separator: " · ")
     }
 
-    private static func trimmed(_ raw: String?) -> String? {
+    fileprivate static func trimmed(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
@@ -196,9 +157,9 @@ public enum KiloUsageError: LocalizedError, Sendable, Equatable {
     }
 }
 
-// swiftlint:disable:next type_body_length
 public struct KiloUsageFetcher: Sendable {
     private struct KiloPassFields {
+        let planName: String?
         let used: Double?
         let total: Double?
         let remaining: Double?
@@ -206,17 +167,11 @@ public struct KiloUsageFetcher: Sendable {
         let resetsAt: Date?
     }
 
-    static let procedures = [
+    private static let procedures = [
         "user.getCreditBlocks",
         "kiloPass.getState",
         "user.getAutoTopUpPaymentMethod",
     ]
-
-    private static let optionalProcedures: Set<String> = [
-        "user.getAutoTopUpPaymentMethod",
-    ]
-
-    private static let maxTopLevelEntries = procedures.count
 
     public static func fetchUsage(
         apiKey: String,
@@ -237,43 +192,25 @@ public struct KiloUsageFetcher: Sendable {
             throw KiloUsageError.networkError(error.localizedDescription)
         }
 
-        if let mapped = self.statusError(for: response.statusCode) {
-            throw mapped
+        try self.validate(response.statusCode)
+        return try self.parseSnapshot(response.data)
+    }
+
+    static func makeRequest(baseURL: URL, apiKey: String, scope: KiloUsageScope) throws -> URLRequest {
+        let url = try self.makeBatchURL(baseURL: baseURL)
+        var request = self.authorizedRequest(url: url, apiKey: apiKey)
+        if let orgId = scope.organizationID {
+            request.setValue(orgId, forHTTPHeaderField: "X-KILOCODE-ORGANIZATIONID")
         }
-
-        guard response.statusCode == 200 else {
-            throw KiloUsageError.apiError(response.statusCode)
-        }
-
-        return try self.parseSnapshot(data: response.data)
+        return request
     }
 
-    static func _buildBatchURLForTesting(baseURL: URL) throws -> URL {
-        try self.makeBatchURL(baseURL: baseURL)
-    }
-
-    static func _buildRequestForTesting(
-        baseURL: URL,
-        apiKey: String,
-        scope: KiloUsageScope) throws -> URLRequest
-    {
-        try self.makeRequest(baseURL: baseURL, apiKey: apiKey, scope: scope)
-    }
-
-    private static func makeRequest(
-        baseURL: URL,
-        apiKey: String,
-        scope: KiloUsageScope) throws -> URLRequest
-    {
-        let batchURL = try self.makeBatchURL(baseURL: baseURL)
-        var request = URLRequest(url: batchURL)
+    private static func authorizedRequest(url: URL, apiKey: String) -> URLRequest {
+        var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = 15
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let orgId = scope.organizationID {
-            request.setValue(orgId, forHTTPHeaderField: "X-KILOCODE-ORGANIZATIONID")
-        }
         return request
     }
 
@@ -286,17 +223,19 @@ public struct KiloUsageFetcher: Sendable {
         }
 
         let baseURL = KiloSettingsReader.apiURL(environment: environment)
-        let trpcRequest = try self.makeOrgListTRPCRequest(baseURL: baseURL, apiKey: apiKey)
-
+        let url = try self.makeBatchURL(baseURL: baseURL, procedures: ["user.getOrganizations"])
         do {
-            let response = try await ProviderHTTPClient.shared.response(for: trpcRequest)
+            var response = try await ProviderHTTPClient.shared.response(for: self.authorizedRequest(
+                url: url, apiKey: apiKey))
             if response.statusCode == 404 {
-                return try await self.fetchOrganizationsRESTFallback(apiKey: apiKey)
+                let profile = URL(string: "https://api.kilo.ai/api/profile")!
+                response = try await ProviderHTTPClient.shared.response(for: self.authorizedRequest(
+                    url: profile, apiKey: apiKey))
+                try self.validate(response.statusCode)
+            } else if let error = self.statusError(for: response.statusCode) {
+                throw error
             }
-            if let mapped = self.statusError(for: response.statusCode) {
-                throw mapped
-            }
-            return try self.parseOrganizations(data: response.data)
+            return try self.parseOrganizations(response.data)
         } catch let error as KiloUsageError {
             throw error
         } catch {
@@ -304,121 +243,39 @@ public struct KiloUsageFetcher: Sendable {
         }
     }
 
-    static func _parseOrganizationsForTesting(_ data: Data) throws -> [KiloOrganization] {
-        try self.parseOrganizations(data: data)
-    }
-
-    private static func makeOrgListTRPCRequest(
-        baseURL: URL,
-        apiKey: String) throws -> URLRequest
-    {
-        let endpoint = baseURL.appendingPathComponent("user.getOrganizations")
-        let inputData = try JSONSerialization.data(
-            withJSONObject: ["0": ["json": NSNull()]] as [String: Any])
-        guard let inputString = String(data: inputData, encoding: .utf8),
-              var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)
-        else {
-            throw KiloUsageError.parseFailed("Invalid org list endpoint")
-        }
-        components.queryItems = [
-            URLQueryItem(name: "batch", value: "1"),
-            URLQueryItem(name: "input", value: inputString),
-        ]
-        guard let url = components.url else {
-            throw KiloUsageError.parseFailed("Invalid org list endpoint")
-        }
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.timeoutInterval = 15
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        return request
-    }
-
-    private static func fetchOrganizationsRESTFallback(apiKey: String) async throws -> [KiloOrganization] {
-        guard let url = URL(string: "https://api.kilo.ai/api/profile") else {
-            throw KiloUsageError.parseFailed("Invalid REST fallback URL")
-        }
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.timeoutInterval = 15
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-
-        let response = try await ProviderHTTPClient.shared.response(for: request)
-        if let mapped = self.statusError(for: response.statusCode) {
-            throw mapped
-        }
-        guard response.statusCode == 200 else {
-            throw KiloUsageError.apiError(response.statusCode)
-        }
-        return try self.parseOrganizations(data: response.data)
-    }
-
-    private static func parseOrganizations(data: Data) throws -> [KiloOrganization] {
+    static func parseOrganizations(_ data: Data) throws -> [KiloOrganization] {
         guard let root = try? JSONSerialization.jsonObject(with: data) else {
             throw KiloUsageError.parseFailed("Invalid JSON")
         }
 
-        // tRPC batch shape: [ { result: { data: { json: [orgs] } } } ]
-        if let entries = root as? [[String: Any]],
-           let first = entries.first,
-           let resultObject = first["result"] as? [String: Any]
-        {
-            if let dataObject = resultObject["data"] as? [String: Any],
-               let payload = dataObject["json"] as? [[String: Any]]
-            {
-                return self.decodeOrganizations(payload)
-            }
-            if let payload = resultObject["data"] as? [[String: Any]] {
-                return self.decodeOrganizations(payload)
-            }
+        let batch = root as? [[String: Any]]
+        let profile = root as? [String: Any]
+        let result = (batch?.first ?? profile)?["result"] as? [String: Any]
+        let json = (result?["data"] as? [String: Any])?["json"]
+        let organizations: [[String: Any]]? = if batch != nil {
+            json as? [[String: Any]] ?? result?["data"] as? [[String: Any]]
+        } else {
+            profile?["organizations"] as? [[String: Any]]
+                ?? json as? [[String: Any]]
+                ?? (json as? [String: Any])?["organizations"] as? [[String: Any]]
         }
 
-        // REST profile shape: { user: ..., organizations: [orgs] }
-        if let dictionary = root as? [String: Any] {
-            if let orgs = dictionary["organizations"] as? [[String: Any]] {
-                return self.decodeOrganizations(orgs)
-            }
-            // Some single-procedure tRPC shapes flatten to { result: { data: { json: { organizations: [...] }}}}
-            if let resultObject = dictionary["result"] as? [String: Any],
-               let dataObject = resultObject["data"] as? [String: Any]
-            {
-                if let payload = dataObject["json"] as? [[String: Any]] {
-                    return self.decodeOrganizations(payload)
-                }
-                if let payload = dataObject["json"] as? [String: Any],
-                   let orgs = payload["organizations"] as? [[String: Any]]
-                {
-                    return self.decodeOrganizations(orgs)
-                }
-            }
-        }
-
-        return []
-    }
-
-    private static func decodeOrganizations(_ raw: [[String: Any]]) -> [KiloOrganization] {
-        raw.compactMap { item -> KiloOrganization? in
+        return (organizations ?? []).compactMap { item in
             guard let id = item["id"] as? String, !id.isEmpty else { return nil }
-            let name = (item["name"] as? String).map {
-                $0.trimmingCharacters(in: .whitespacesAndNewlines)
-            } ?? id
-            let role = (item["role"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let normalizedRole = (role?.isEmpty ?? true) ? nil : role
-            return KiloOrganization(id: id, name: name.isEmpty ? id : name, role: normalizedRole)
+            return KiloOrganization(
+                id: id,
+                name: KiloUsageSnapshot.trimmed(item["name"] as? String) ?? id,
+                role: KiloUsageSnapshot.trimmed(item["role"] as? String))
         }
     }
 
-    static func _parseSnapshotForTesting(_ data: Data) throws -> KiloUsageSnapshot {
-        try self.parseSnapshot(data: data)
+    private static func validate(_ statusCode: Int) throws {
+        guard statusCode == 200 else {
+            throw self.statusError(for: statusCode) ?? KiloUsageError.apiError(statusCode)
+        }
     }
 
-    static func _statusErrorForTesting(_ statusCode: Int) -> KiloUsageError? {
-        self.statusError(for: statusCode)
-    }
-
-    private static func statusError(for statusCode: Int) -> KiloUsageError? {
+    static func statusError(for statusCode: Int) -> KiloUsageError? {
         switch statusCode {
         case 401, 403:
             .unauthorized
@@ -431,13 +288,9 @@ public struct KiloUsageFetcher: Sendable {
         }
     }
 
-    private static func makeBatchURL(baseURL: URL) throws -> URL {
-        let joinedProcedures = self.procedures.joined(separator: ",")
-        let endpoint = baseURL.appendingPathComponent(joinedProcedures)
-
-        let inputMap = Dictionary(uniqueKeysWithValues: self.procedures.indices.map {
-            (String($0), ["json": NSNull()])
-        })
+    private static func makeBatchURL(baseURL: URL, procedures: [String] = Self.procedures) throws -> URL {
+        let endpoint = baseURL.appendingPathComponent(procedures.joined(separator: ","))
+        let inputMap = Dictionary(uniqueKeysWithValues: procedures.indices.map { (String($0), ["json": NSNull()]) })
         let inputData = try JSONSerialization.data(withJSONObject: inputMap)
         guard let inputString = String(data: inputData, encoding: .utf8) else {
             throw KiloUsageError.parseFailed("Invalid batch input")
@@ -457,33 +310,23 @@ public struct KiloUsageFetcher: Sendable {
         return url
     }
 
-    private static func parseSnapshot(data: Data) throws -> KiloUsageSnapshot {
+    static func parseSnapshot(_ data: Data) throws -> KiloUsageSnapshot {
         guard let root = try? JSONSerialization.jsonObject(with: data) else {
             throw KiloUsageError.parseFailed("Invalid JSON")
         }
 
         let entriesByIndex = try self.responseEntriesByIndex(from: root)
-        var payloadsByProcedure: [String: Any] = [:]
-
-        for (index, procedure) in self.procedures.enumerated() {
-            guard let entry = entriesByIndex[index] else { continue }
-            if let mappedError = self.trpcError(from: entry) {
-                guard self.isRequiredProcedure(procedure) else {
-                    continue
-                }
-                throw mappedError
-            }
-            if let payload = self.resultPayload(from: entry) {
-                payloadsByProcedure[procedure] = payload
-            }
+        func payload(_ index: Int) throws -> Any? {
+            guard let entry = entriesByIndex[index] else { return nil }
+            if let error = self.trpcError(from: entry) { throw error }
+            return self.resultPayload(from: entry)
         }
 
-        let creditFields = self.creditFields(from: payloadsByProcedure[self.procedures[0]])
-        let passFields = self.passFields(from: payloadsByProcedure[self.procedures[1]])
-        let planName = self.planName(from: payloadsByProcedure[self.procedures[1]])
-        let autoTopUp = self.autoTopUpState(
-            creditBlocksPayload: payloadsByProcedure[self.procedures[0]],
-            autoTopUpPayload: payloadsByProcedure[self.procedures[2]])
+        let creditContexts = try self.dictionaryContexts(from: payload(0))
+        let passFields = try self.passFields(from: payload(1))
+        let creditFields = self.creditFields(in: creditContexts)
+        // Only the payment method procedure is optional.
+        let autoTopUp = self.autoTopUpState(creditContexts: creditContexts, autoTopUpPayload: try? payload(2))
 
         return KiloUsageSnapshot(
             creditsUsed: creditFields.used,
@@ -494,20 +337,16 @@ public struct KiloUsageFetcher: Sendable {
             passRemaining: passFields.remaining,
             passBonus: passFields.bonus,
             passResetsAt: passFields.resetsAt,
-            planName: planName,
+            planName: passFields.planName,
             autoTopUpEnabled: autoTopUp.enabled,
             autoTopUpMethod: autoTopUp.method,
             updatedAt: Date())
     }
 
-    private static func isRequiredProcedure(_ procedure: String) -> Bool {
-        !self.optionalProcedures.contains(procedure)
-    }
-
     private static func responseEntriesByIndex(from root: Any) throws -> [Int: [String: Any]] {
         if let entries = root as? [[String: Any]] {
-            let limited = Array(entries.prefix(self.maxTopLevelEntries))
-            return Dictionary(uniqueKeysWithValues: limited.enumerated().map { ($0.offset, $0.element) })
+            let limited = entries.prefix(self.procedures.count)
+            return Dictionary(uniqueKeysWithValues: zip(limited.indices, limited))
         }
 
         if let dictionary = root as? [String: Any] {
@@ -525,7 +364,7 @@ public struct KiloUsageFetcher: Sendable {
                     return (index, entry)
                 }
             if !indexedEntries.isEmpty {
-                let limitedEntries = indexedEntries.filter { $0.0 >= 0 && $0.0 < self.maxTopLevelEntries }
+                let limitedEntries = indexedEntries.filter { $0.0 >= 0 && $0.0 < self.procedures.count }
                 return Dictionary(uniqueKeysWithValues: limitedEntries)
             }
         }
@@ -560,107 +399,55 @@ public struct KiloUsageFetcher: Sendable {
     private static func resultPayload(from entry: [String: Any]) -> Any? {
         guard let resultObject = entry["result"] as? [String: Any] else { return nil }
 
-        if let dataObject = resultObject["data"] as? [String: Any] {
-            if let jsonPayload = dataObject["json"] {
-                if jsonPayload is NSNull { return nil }
-                return jsonPayload
-            }
-            return dataObject
+        if let data = resultObject["data"] as? [String: Any] {
+            return data["json"] ?? data
         }
-
-        if let jsonPayload = resultObject["json"] {
-            if jsonPayload is NSNull { return nil }
-            return jsonPayload
-        }
-
-        return nil
+        return resultObject["json"]
     }
 
-    private static func creditFields(from payload: Any?) -> (used: Double?, total: Double?, remaining: Double?) {
-        guard let payload else { return (nil, nil, nil) }
-
-        let contexts = self.dictionaryContexts(from: payload)
-        let blocks = self.firstArray(forKeys: ["creditBlocks"], in: contexts)
-
-        if let blocks {
-            var totalFromBlocks: Double = 0
-            var remainingFromBlocks: Double = 0
-            var sawTotal = false
-            var sawRemaining = false
-
+    private static func creditFields(
+        in contexts: [[String: Any]]) -> (used: Double?, total: Double?, remaining: Double?)
+    {
+        if let blocks = self.firstValue(["creditBlocks"], in: contexts, parse: { $0 as? [Any] }) {
+            var total: Double?
+            var remaining: Double?
             for case let block as [String: Any] in blocks {
-                if let amountMicroUSD = self.double(from: block["amount_mUsd"]) {
-                    totalFromBlocks += amountMicroUSD / 1_000_000
-                    sawTotal = true
+                if let amount = self.double(from: block["amount_mUsd"]) {
+                    total = (total ?? 0) + amount / 1_000_000
                 }
-                if let balanceMicroUSD = self.double(from: block["balance_mUsd"]) {
-                    remainingFromBlocks += balanceMicroUSD / 1_000_000
-                    sawRemaining = true
+                if let balance = self.double(from: block["balance_mUsd"]) {
+                    remaining = (remaining ?? 0) + balance / 1_000_000
                 }
             }
-
-            if sawTotal || sawRemaining {
-                let total = sawTotal ? max(0, totalFromBlocks) : nil
-                let remaining = sawRemaining ? max(0, remainingFromBlocks) : nil
-                let used: Double? = if let total, let remaining {
-                    max(0, total - remaining)
-                } else {
-                    nil
-                }
+            if total != nil || remaining != nil {
+                total = total.map { max(0, $0) }
+                remaining = remaining.map { max(0, $0) }
+                let used = total.flatMap { total in remaining.map { max(0, total - $0) } }
                 return (used, total, remaining)
             }
         }
 
-        let genericBlocks = self.firstArray(forKeys: ["blocks"], in: contexts)
-        let blockContexts = (genericBlocks ?? []).compactMap { $0 as? [String: Any] }
-
-        var used = self.firstDouble(
-            forKeys: ["used", "usedCredits", "consumed", "spent", "creditsUsed"],
-            in: blockContexts)
-        var total = self.firstDouble(forKeys: ["total", "totalCredits", "creditsTotal", "limit"], in: blockContexts)
-        var remaining = self.firstDouble(
-            forKeys: ["remaining", "remainingCredits", "creditsRemaining"],
-            in: blockContexts)
-
-        if used == nil {
-            used = self.firstDouble(
-                forKeys: ["used", "usedCredits", "creditsUsed", "consumed", "spent"],
-                in: contexts)
-        }
-        if total == nil {
-            total = self.firstDouble(forKeys: ["total", "totalCredits", "creditsTotal", "limit"], in: contexts)
-        }
-        if remaining == nil {
-            remaining = self.firstDouble(
-                forKeys: ["remaining", "remainingCredits", "creditsRemaining"],
-                in: contexts)
-        }
-
-        if total == nil,
-           let used,
-           let remaining
-        {
+        let blocks = self.firstValue(["blocks"], in: contexts, parse: { $0 as? [Any] }) ?? []
+        let blockContexts = blocks.compactMap { $0 as? [String: Any] }
+        // Blocks prefer consumed/spent over creditsUsed. The outer payload reverses that priority.
+        let used = self.firstValue(
+            ["used", "usedCredits", "consumed", "spent", "creditsUsed"], in: blockContexts, parse: self.double)
+            ?? self.firstValue(
+                ["used", "usedCredits", "creditsUsed", "consumed", "spent"], in: contexts, parse: self.double)
+        let ordered = blockContexts.isEmpty ? contexts : blockContexts + contexts
+        var total = self.firstValue(["total", "totalCredits", "creditsTotal", "limit"], in: ordered, parse: self.double)
+        let remaining = self.firstValue(
+            ["remaining", "remainingCredits", "creditsRemaining"], in: ordered, parse: self.double)
+        if total == nil, let used, let remaining {
             total = used + remaining
         }
-
         if used == nil, total == nil, remaining == nil,
-           let balanceMilliUSD = self.firstDouble(forKeys: ["totalBalance_mUsd"], in: contexts),
-           balanceMilliUSD == 0
+           let amount = self.firstValue(["totalBalance_mUsd"], in: contexts, parse: self.double)
         {
-            // Kilo may return an empty creditBlocks list for zero-balance accounts.
-            // Keep this visible as an explicit exhausted edge state instead of "no data".
-            return (0, 0, 0)
+            // Empty blocks with a zero balance still produce a visible exhausted window.
+            let balance = amount > 0 ? amount / 1_000_000 : 0
+            return (0, balance, balance)
         }
-
-        if used == nil,
-           total == nil,
-           remaining == nil,
-           let balanceMilliUSD = self.firstDouble(forKeys: ["totalBalance_mUsd"], in: contexts)
-        {
-            let balance = max(0, balanceMilliUSD / 1_000_000)
-            return (max(0, 0), balance, balance)
-        }
-
         return (used, total, remaining)
     }
 
@@ -680,7 +467,9 @@ public struct KiloUsageFetcher: Sendable {
                 ?? self.date(from: subscription["renewsAt"])
                 ?? self.date(from: subscription["renewAt"])
 
+            let tier = KiloUsageSnapshot.trimmed(subscription["tier"] as? String)
             return KiloPassFields(
+                planName: tier.map(self.planNameForTier) ?? "Kilo Pass",
                 used: used,
                 total: total,
                 remaining: remaining,
@@ -693,10 +482,6 @@ public struct KiloUsageFetcher: Sendable {
 
     private static func fallbackPassFields(from payload: Any?) -> KiloPassFields {
         let contexts = self.dictionaryContexts(from: payload)
-        guard !contexts.isEmpty else {
-            return KiloPassFields(used: nil, total: nil, remaining: nil, bonus: nil, resetsAt: nil)
-        }
-
         var total = self.moneyAmount(
             centsKeys: [
                 "amountCents",
@@ -792,8 +577,8 @@ public struct KiloUsageFetcher: Sendable {
                 "includedBonus",
             ],
             in: contexts)
-        let resetsAt = self.firstDate(
-            forKeys: [
+        let resetsAt = self.firstValue(
+            [
                 "resetAt",
                 "resetsAt",
                 "nextResetAt",
@@ -805,28 +590,21 @@ public struct KiloUsageFetcher: Sendable {
                 "expiresAt",
                 "expiryAt",
             ],
-            in: contexts)
+            in: contexts,
+            parse: self.date)
 
-        if total == nil,
-           let used,
-           let remaining
-        {
+        if total == nil, let used, let remaining {
             total = used + remaining
         }
-        if used == nil,
-           let total,
-           let remaining
-        {
+        if used == nil, let total, let remaining {
             used = max(0, total - remaining)
         }
-        if remaining == nil,
-           let total,
-           let used
-        {
+        if remaining == nil, let total, let used {
             remaining = max(0, total - used)
         }
 
         return KiloPassFields(
+            planName: self.planName(in: contexts),
             used: used,
             total: total,
             remaining: remaining,
@@ -834,35 +612,16 @@ public struct KiloUsageFetcher: Sendable {
             resetsAt: resetsAt)
     }
 
-    private static func planName(from payload: Any?) -> String? {
-        if let subscription = self.subscriptionData(from: payload) {
-            if let tier = self.string(from: subscription["tier"]) {
-                let trimmed = tier.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    return self.planNameForTier(trimmed)
-                }
-            }
-            return "Kilo Pass"
-        }
-
-        let contexts = self.dictionaryContexts(from: payload)
-        let candidates = [
-            self.firstString(
-                forKeys: ["planName", "tier", "tierName", "passName", "subscriptionName"],
-                in: contexts),
-            self.stringValue(for: ["plan", "name"], in: contexts),
-            self.stringValue(for: ["subscription", "plan", "name"], in: contexts),
-            self.stringValue(for: ["subscription", "name"], in: contexts),
-            self.stringValue(for: ["pass", "name"], in: contexts),
-            self.stringValue(for: ["state", "name"], in: contexts),
-            self.stringValue(for: ["state"], in: contexts),
-        ]
-
-        for candidate in candidates {
-            guard let trimmed = candidate?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
-                continue
-            }
-            return trimmed
+    private static func planName(in contexts: [[String: Any]]) -> String? {
+        let name = self.firstString(
+            forKeys: ["planName", "tier", "tierName", "passName", "subscriptionName"], in: contexts)
+        if let name = KiloUsageSnapshot.trimmed(name) { return name }
+        for path in [
+            ["plan", "name"], ["subscription", "plan", "name"], ["subscription", "name"],
+            ["pass", "name"], ["state", "name"], ["state"],
+        ] {
+            let candidate = contexts.lazy.compactMap { self.stringValue(for: path, in: $0) }.first
+            if let name = KiloUsageSnapshot.trimmed(candidate) { return name }
         }
         if let fallback = self.firstString(forKeys: ["name"], in: contexts),
            fallback.lowercased().contains("pass")
@@ -873,33 +632,26 @@ public struct KiloUsageFetcher: Sendable {
     }
 
     private static func autoTopUpState(
-        creditBlocksPayload: Any?,
+        creditContexts: [[String: Any]],
         autoTopUpPayload: Any?) -> (enabled: Bool?, method: String?)
     {
-        let creditContexts = self.dictionaryContexts(from: creditBlocksPayload)
         let autoTopUpContexts = self.dictionaryContexts(from: autoTopUpPayload)
-        let enabled = self.firstBool(forKeys: ["enabled", "isEnabled", "active"], in: autoTopUpContexts)
+        let enabled = self.firstValue(["enabled", "isEnabled", "active"], in: autoTopUpContexts, parse: self.bool)
             ?? self.boolFromStatusString(self.firstString(forKeys: ["status"], in: autoTopUpContexts))
-            ?? self.firstBool(forKeys: ["autoTopUpEnabled"], in: creditContexts)
+            ?? self.firstValue(["autoTopUpEnabled"], in: creditContexts, parse: self.bool)
 
         let rawMethod = self.firstString(
             forKeys: ["paymentMethod", "paymentMethodType", "method", "cardBrand"],
-            in: autoTopUpContexts)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            in: autoTopUpContexts)
+        if let method = KiloUsageSnapshot.trimmed(rawMethod) { return (enabled, method) }
         let amount = self.moneyAmount(
             centsKeys: ["amountCents"],
             milliUSDKeys: [],
             plainKeys: ["amount", "topUpAmount", "amountUsd"],
             in: autoTopUpContexts)
 
-        let method: String? = if let rawMethod, !rawMethod.isEmpty {
-            rawMethod
-        } else if let amount, amount > 0 {
-            self.currencyAmountLabel(amount)
-        } else {
-            nil
-        }
-
-        return (enabled, method)
+        guard let amount, amount > 0 else { return (enabled, nil) }
+        return (enabled, "$\(KiloUsageSnapshot.compactNumber(amount))")
     }
 
     private static func subscriptionData(from payload: Any?) -> [String: Any]? {
@@ -915,10 +667,8 @@ public struct KiloUsageFetcher: Sendable {
             return nil
         }
 
-        let hasSubscriptionShape = payloadDictionary["currentPeriodUsageUsd"] != nil ||
-            payloadDictionary["currentPeriodBaseCreditsUsd"] != nil ||
-            payloadDictionary["currentPeriodBonusCreditsUsd"] != nil ||
-            payloadDictionary["tier"] != nil
+        let keys = ["currentPeriodUsageUsd", "currentPeriodBaseCreditsUsd", "currentPeriodBonusCreditsUsd", "tier"]
+        let hasSubscriptionShape = keys.contains { payloadDictionary[$0] != nil }
         return hasSubscriptionShape ? payloadDictionary : nil
     }
 
@@ -935,98 +685,44 @@ public struct KiloUsageFetcher: Sendable {
         }
     }
 
-    private static func string(from raw: Any?) -> String? {
-        if let value = raw as? String {
-            return value
-        }
-        return nil
-    }
-
     private static func dictionaryContexts(from payload: Any?) -> [[String: Any]] {
-        guard let payload else { return [] }
         guard let dictionary = payload as? [String: Any] else { return [] }
-
-        var contexts: [[String: Any]] = []
-        var queue: [([String: Any], Int)] = [(dictionary, 0)]
-        let maxDepth = 2
-
-        while !queue.isEmpty {
-            let (current, depth) = queue.removeFirst()
-            contexts.append(current)
-
-            guard depth < maxDepth else {
-                continue
-            }
-
-            for value in current.values {
-                if let nested = value as? [String: Any] {
-                    queue.append((nested, depth + 1))
-                    continue
-                }
-                if let nestedArray = value as? [Any] {
-                    for case let nested as [String: Any] in nestedArray {
-                        queue.append((nested, depth + 1))
+        // Search breadth-first through two nested levels, retaining the payload's lookup order.
+        var contexts = [dictionary]
+        var start = 0
+        for _ in 0..<2 {
+            let end = contexts.count
+            for index in start..<end {
+                for value in contexts[index].values {
+                    if let nested = value as? [String: Any] {
+                        contexts.append(nested)
+                    } else if let array = value as? [Any] {
+                        for case let nested as [String: Any] in array {
+                            contexts.append(nested)
+                        }
                     }
                 }
             }
+            start = end
         }
-
         return contexts
     }
 
-    private static func firstArray(forKeys keys: [String], in contexts: [[String: Any]]) -> [Any]? {
+    private static func firstValue<T>(
+        _ keys: [String],
+        in contexts: [[String: Any]],
+        parse: (Any) -> T?) -> T?
+    {
         for context in contexts {
             for key in keys {
-                if let values = context[key] as? [Any] {
-                    return values
-                }
-            }
-        }
-        return nil
-    }
-
-    private static func firstDouble(forKeys keys: [String], in contexts: [[String: Any]]) -> Double? {
-        for context in contexts {
-            for key in keys {
-                if let value = self.double(from: context[key]) {
-                    return value
-                }
+                if let raw = context[key], let value = parse(raw) { return value }
             }
         }
         return nil
     }
 
     private static func firstString(forKeys keys: [String], in contexts: [[String: Any]]) -> String? {
-        for context in contexts {
-            for key in keys {
-                if let value = context[key] as? String {
-                    return value
-                }
-            }
-        }
-        return nil
-    }
-
-    private static func firstBool(forKeys keys: [String], in contexts: [[String: Any]]) -> Bool? {
-        for context in contexts {
-            for key in keys {
-                if let value = self.bool(from: context[key]) {
-                    return value
-                }
-            }
-        }
-        return nil
-    }
-
-    private static func firstDate(forKeys keys: [String], in contexts: [[String: Any]]) -> Date? {
-        for context in contexts {
-            for key in keys {
-                if let value = self.date(from: context[key]) {
-                    return value
-                }
-            }
-        }
-        return nil
+        self.firstValue(keys, in: contexts) { $0 as? String }
     }
 
     private static func moneyAmount(
@@ -1035,20 +731,13 @@ public struct KiloUsageFetcher: Sendable {
         plainKeys: [String],
         in contexts: [[String: Any]]) -> Double?
     {
-        if let cents = self.firstDouble(forKeys: centsKeys, in: contexts) {
+        if let cents = self.firstValue(centsKeys, in: contexts, parse: self.double) {
             return cents / 100
         }
-        if let milliUSD = self.firstDouble(forKeys: milliUSDKeys, in: contexts) {
+        if let milliUSD = self.firstValue(milliUSDKeys, in: contexts, parse: self.double) {
             return milliUSD / 1_000_000
         }
-        return self.firstDouble(forKeys: plainKeys, in: contexts)
-    }
-
-    private static func currencyAmountLabel(_ amount: Double) -> String {
-        if amount.rounded(.towardZero) == amount {
-            return String(format: "$%.0f", amount)
-        }
-        return String(format: "$%.2f", amount)
+        return self.firstValue(plainKeys, in: contexts, parse: self.double)
     }
 
     private static func stringValue(for path: [String], in dictionary: [String: Any]) -> String? {
@@ -1062,29 +751,14 @@ public struct KiloUsageFetcher: Sendable {
         return cursor as? String
     }
 
-    private static func stringValue(for path: [String], in contexts: [[String: Any]]) -> String? {
-        for context in contexts {
-            if let value = self.stringValue(for: path, in: context) {
-                return value
-            }
-        }
-        return nil
-    }
-
     private static func boolFromStatusString(_ status: String?) -> Bool? {
-        guard let status = status?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              !status.isEmpty
-        else {
-            return nil
-        }
-
-        switch status {
+        switch status?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "enabled", "active", "on":
-            return true
+            true
         case "disabled", "inactive", "off", "none":
-            return false
+            false
         default:
-            return nil
+            nil
         }
     }
 
@@ -1104,31 +778,12 @@ public struct KiloUsageFetcher: Sendable {
     }
 
     private static func date(from raw: Any?) -> Date? {
-        switch raw {
-        case let value as Date:
-            return value
-        case let value as Double:
-            return self.dateFromEpoch(value)
-        case let value as Int:
-            return self.dateFromEpoch(Double(value))
-        case let value as NSNumber:
-            return self.dateFromEpoch(value.doubleValue)
-        case let value as String:
-            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-            if let numeric = Double(trimmed) {
-                return self.dateFromEpoch(numeric)
-            }
-
-            return ISO8601DateParser.parse(trimmed)
-        default:
-            return nil
+        if let value = self.double(from: raw) {
+            let seconds = abs(value) > 10_000_000_000 ? value / 1000 : value
+            return Date(timeIntervalSince1970: seconds)
         }
-    }
-
-    private static func dateFromEpoch(_ value: Double) -> Date {
-        let seconds = abs(value) > 10_000_000_000 ? value / 1000 : value
-        return Date(timeIntervalSince1970: seconds)
+        guard let text = KiloUsageSnapshot.trimmed(raw as? String) else { return nil }
+        return ISO8601DateParser.parse(text)
     }
 
     private static func bool(from raw: Any?) -> Bool? {

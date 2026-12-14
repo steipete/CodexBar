@@ -5,12 +5,7 @@ public enum KiloUsageScope: Sendable, Hashable, Equatable {
     case organization(id: String, name: String)
 
     public var scopeIdentifier: String {
-        switch self {
-        case .personal:
-            "personal"
-        case let .organization(id, _):
-            "org:\(id)"
-        }
+        self.organizationID.map { "org:\($0)" } ?? "personal"
     }
 
     public var organizationID: String? {
