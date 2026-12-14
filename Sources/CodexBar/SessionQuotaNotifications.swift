@@ -1,7 +1,5 @@
-import AppKit
 import CodexBarCore
 import Foundation
-@preconcurrency import UserNotifications
 
 enum SessionQuotaTransition: Equatable {
     case none
@@ -546,10 +544,39 @@ extension SessionQuotaNotifying {
 
 @MainActor
 final class SessionQuotaNotifier: SessionQuotaNotifying {
+    struct NotificationDelivery: Equatable {
+        let idPrefix: String
+        let title: String
+        let body: String
+        let badge: NSNumber?
+        let soundEnabled: Bool
+        let categoryIdentifier: String
+    }
+
+    typealias NotificationPoster = @MainActor (NotificationDelivery, @escaping @MainActor () -> Bool) -> Void
+    typealias OnScreenAlertPresenter = @MainActor (_ title: String, _ message: String) -> Void
+
     private let logger = CodexBarLog.logger(LogCategories.sessionQuotaNotifications)
     private lazy var alertOverlay = QuotaWarningAlertOverlayController()
+    private let postNotification: NotificationPoster
+    private let showOnScreenAlert: OnScreenAlertPresenter?
 
-    init() {}
+    init(
+        postNotification: NotificationPoster? = nil,
+        showOnScreenAlert: OnScreenAlertPresenter? = nil)
+    {
+        self.postNotification = postNotification ?? { delivery, isCurrent in
+            AppNotifications.shared.post(
+                idPrefix: delivery.idPrefix,
+                title: delivery.title,
+                body: delivery.body,
+                badge: delivery.badge,
+                soundEnabled: delivery.soundEnabled,
+                categoryIdentifier: delivery.categoryIdentifier,
+                isCurrent: isCurrent)
+        }
+        self.showOnScreenAlert = showOnScreenAlert
+    }
 
     func post(transition: SessionQuotaTransition, provider: UsageProvider, badge: NSNumber? = nil) {
         guard transition != .none else { return }
@@ -564,7 +591,14 @@ final class SessionQuotaNotifier: SessionQuotaNotifying {
         let transitionText = String(describing: transition)
         let idPrefix = "session-\(providerText)-\(transitionText)"
         self.logger.info("enqueuing", metadata: ["prefix": idPrefix])
-        AppNotifications.shared.post(idPrefix: idPrefix, title: title, body: body, badge: badge)
+        self.postNotification(
+            NotificationDelivery(
+                idPrefix: idPrefix,
+                title: title,
+                body: body,
+                badge: badge,
+                soundEnabled: true,
+                categoryIdentifier: "")) { true }
     }
 
     func postQuotaWarning(
@@ -584,11 +618,8 @@ final class SessionQuotaNotifier: SessionQuotaNotifying {
             windowDisplayLabel: event.windowDisplayLabel)
         let idPrefix = QuotaWarningNotificationLogic.notificationIDPrefix(provider: provider, event: event)
         self.logger.info("enqueuing", metadata: ["prefix": idPrefix])
-        if soundEnabled {
-            (NSSound(named: "Glass") ?? NSSound(named: "Ping"))?.play()
-        }
         if onScreenAlertEnabled {
-            self.alertOverlay.show(title: copy.title, message: copy.body)
+            self.presentOnScreenAlert(title: copy.title, message: copy.body)
         }
         NotificationCenter.default.post(
             name: .codexbarQuotaWarningDidPost,
@@ -597,7 +628,14 @@ final class SessionQuotaNotifier: SessionQuotaNotifying {
                 window: event.window,
                 threshold: threshold,
                 postedAt: Date()))
-        AppNotifications.shared.post(idPrefix: idPrefix, title: copy.title, body: copy.body, soundEnabled: false)
+        self.postNotification(
+            NotificationDelivery(
+                idPrefix: idPrefix,
+                title: copy.title,
+                body: copy.body,
+                badge: nil,
+                soundEnabled: soundEnabled,
+                categoryIdentifier: AppNotifications.quotaWarningCategoryIdentifier)) { true }
     }
 
     func postPredictivePaceWarning(
@@ -614,13 +652,17 @@ final class SessionQuotaNotifier: SessionQuotaNotifying {
             now: now)
         let idPrefix = PredictivePaceWarningNotificationLogic.notificationIDPrefix(provider: provider, event: event)
         self.logger.info("enqueuing", metadata: ["prefix": idPrefix])
-        if soundEnabled {
-            (NSSound(named: "Glass") ?? NSSound(named: "Ping"))?.play()
-        }
         if onScreenAlertEnabled {
-            self.alertOverlay.show(title: copy.title, message: copy.body)
+            self.presentOnScreenAlert(title: copy.title, message: copy.body)
         }
-        AppNotifications.shared.post(idPrefix: idPrefix, title: copy.title, body: copy.body, soundEnabled: false)
+        self.postNotification(
+            NotificationDelivery(
+                idPrefix: idPrefix,
+                title: copy.title,
+                body: copy.body,
+                badge: nil,
+                soundEnabled: soundEnabled,
+                categoryIdentifier: AppNotifications.quotaWarningCategoryIdentifier)) { true }
     }
 
     func postLimitReset(
@@ -636,7 +678,15 @@ final class SessionQuotaNotifier: SessionQuotaNotifying {
             accountDisplayName: accountDisplayName)
         let idPrefix = "limit-reset-\(provider.rawValue)-\(window.rawValue)"
         self.logger.info("enqueuing", metadata: ["prefix": idPrefix])
-        AppNotifications.shared.post(idPrefix: idPrefix, title: copy.title, body: copy.body, isCurrent: isCurrent)
+        self.postNotification(
+            NotificationDelivery(
+                idPrefix: idPrefix,
+                title: copy.title,
+                body: copy.body,
+                badge: nil,
+                soundEnabled: true,
+                categoryIdentifier: ""),
+            isCurrent)
     }
 
     func postUpcomingResetWarning(
@@ -652,7 +702,23 @@ final class SessionQuotaNotifier: SessionQuotaNotifying {
             now: now)
         let idPrefix = "upcoming-reset-\(provider.rawValue)"
         self.logger.info("enqueuing", metadata: ["prefix": idPrefix])
-        AppNotifications.shared.post(idPrefix: idPrefix, title: copy.title, body: copy.body, isCurrent: isCurrent)
+        self.postNotification(
+            NotificationDelivery(
+                idPrefix: idPrefix,
+                title: copy.title,
+                body: copy.body,
+                badge: nil,
+                soundEnabled: true,
+                categoryIdentifier: ""),
+            isCurrent)
+    }
+
+    private func presentOnScreenAlert(title: String, message: String) {
+        if let showOnScreenAlert = self.showOnScreenAlert {
+            showOnScreenAlert(title, message)
+        } else {
+            self.alertOverlay.show(title: title, message: message)
+        }
     }
 }
 

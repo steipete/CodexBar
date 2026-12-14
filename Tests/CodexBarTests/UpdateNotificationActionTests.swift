@@ -36,6 +36,16 @@ struct UpdateNotificationActionTests {
     func `only update notices gain a silent foreground banner`() {
         #expect(AppNotifications.presentationOptions(
             categoryIdentifier: AppNotifications.updateCategoryIdentifier) == [.banner, .list])
+        #expect(AppNotifications.presentationOptions(
+            categoryIdentifier: AppNotifications.updateCategoryIdentifier,
+            hasSound: true) == [.banner, .list])
+        #expect(AppNotifications.presentationOptions(
+            categoryIdentifier: AppNotifications.quotaWarningCategoryIdentifier,
+            hasSound: true) == [.sound])
+        #expect(AppNotifications.presentationOptions(
+            categoryIdentifier: AppNotifications.quotaWarningCategoryIdentifier,
+            hasSound: false).isEmpty)
         #expect(AppNotifications.presentationOptions(categoryIdentifier: "").isEmpty)
+        #expect(AppNotifications.presentationOptions(categoryIdentifier: "", hasSound: true).isEmpty)
     }
 }
