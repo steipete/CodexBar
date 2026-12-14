@@ -154,57 +154,35 @@ extension UsageStore {
         }
 
         let histories = self.planUtilizationHistorySelection(for: .claude).histories
-        let session = Self.latestClaudeHistoryEntry(
-            named: .session,
-            preferredWindowMinutes: Self.sessionWindowMinutes,
-            histories: histories)
-        let weekly = Self.latestClaudeHistoryEntry(
-            named: .weekly,
-            preferredWindowMinutes: Self.weeklyWindowMinutes,
-            histories: histories)
-        let opus = Self.latestClaudeHistoryEntry(
-            named: .opus,
-            preferredWindowMinutes: Self.weeklyWindowMinutes,
-            histories: histories)
-        let captures = [session?.entry.capturedAt, weekly?.entry.capturedAt, opus?.entry.capturedAt]
-            .compactMap(\.self)
-        guard let capturedAt = captures.max() else { return false }
-
+        func latest(_ name: PlanUtilizationSeriesName, minutes: Int) -> (window: RateWindow, capturedAt: Date)? {
+            let candidates = histories.lazy.filter { $0.name == name && !$0.entries.isEmpty }
+            let best = candidates.max { lhs, rhs in
+                if (lhs.windowMinutes == minutes) != (rhs.windowMinutes == minutes) {
+                    return rhs.windowMinutes == minutes
+                }
+                return (lhs.latestCapturedAt ?? .distantPast) < (rhs.latestCapturedAt ?? .distantPast)
+            }
+            guard let best, let entry = best.entries.last else { return nil }
+            let window = RateWindow(
+                usedPercent: entry.usedPercent,
+                windowMinutes: best.windowMinutes,
+                resetsAt: entry.resetsAt,
+                resetDescription: nil)
+            return (window, entry.capturedAt)
+        }
+        let session = latest(.session, minutes: Self.sessionWindowMinutes)
+        let weekly = latest(.weekly, minutes: Self.weeklyWindowMinutes)
+        let opus = latest(.opus, minutes: Self.weeklyWindowMinutes)
+        guard let capturedAt = [session, weekly, opus].compactMap({ $0?.capturedAt }).max() else { return false }
         let snapshot = UsageSnapshot(
-            primary: session.map(Self.rateWindow(from:)),
-            secondary: weekly.map(Self.rateWindow(from:)),
-            tertiary: opus.map(Self.rateWindow(from:)),
+            primary: session?.window,
+            secondary: weekly?.window,
+            tertiary: opus?.window,
             updatedAt: capturedAt,
             dataConfidence: .percentOnly)
         // Provider-specific by design: reconstructed history is published only to Claude's snapshot/reset lanes.
         self.snapshots[.claude] = snapshot
         self.lastKnownResetSnapshots[.claude] = snapshot
         return true
-    }
-
-    private nonisolated static func latestClaudeHistoryEntry(
-        named name: PlanUtilizationSeriesName,
-        preferredWindowMinutes: Int,
-        histories: [PlanUtilizationSeriesHistory])
-        -> (windowMinutes: Int, entry: PlanUtilizationHistoryEntry)?
-    {
-        let named = histories.filter { $0.name == name && !$0.entries.isEmpty }
-        let preferred = named.filter { $0.windowMinutes == preferredWindowMinutes }
-        let candidates = preferred.isEmpty ? named : preferred
-        return candidates.compactMap { history in
-            history.entries.last.map { (history.windowMinutes, $0) }
-        }.max { lhs, rhs in
-            lhs.1.capturedAt < rhs.1.capturedAt
-        }
-    }
-
-    private nonisolated static func rateWindow(
-        from value: (windowMinutes: Int, entry: PlanUtilizationHistoryEntry)) -> RateWindow
-    {
-        RateWindow(
-            usedPercent: value.entry.usedPercent,
-            windowMinutes: value.windowMinutes,
-            resetsAt: value.entry.resetsAt,
-            resetDescription: nil)
     }
 }

@@ -66,49 +66,43 @@ extension UsageStore {
         } else {
             nil
         }
-        let primaryWindow: RateWindow?
-        let secondaryWindow: RateWindow?
-        if provider == .antigravity {
-            primaryWindow = Self.antigravityWindow(snapshot: snapshot, windowMinutes: 5 * 60)
-            secondaryWindow = Self.antigravityWindow(snapshot: snapshot, windowMinutes: 7 * 24 * 60)
-        } else if provider == .cursor, let weekly = CursorProviderDescriptor.sharedWeeklyPool(snapshot: snapshot) {
-            primaryWindow = nil
-            secondaryWindow = weekly
-        } else {
-            let suppressWindows = provider == .mimo || provider == .qoder
-            primaryWindow = suppressWindows ? nil : snapshot.primary
-            secondaryWindow = suppressWindows ? nil : snapshot.secondary
-        }
-        let primaryWindowDisplayLabel = provider == .amp
-            ? AmpProviderDescriptor.primaryLabel(snapshot: snapshot)
-            : nil
-        let secondaryWindowDisplayLabel = provider == .amp
-            ? AmpProviderDescriptor.secondaryLabel(snapshot: snapshot)
-            : nil
         let extraWindows = provider == .claude
             ? (snapshot.extraRateWindows ?? []).filter(Self.isClaudeNotifiableExtraWindow)
             : []
-        let usesFamilyWindows = source == .antigravityQuotaSummary
-        let familyWindows = usesFamilyWindows
-            ? (snapshot.extraRateWindows ?? []).filter {
-                $0.id.hasPrefix("antigravity-quota-summary-") && $0.usageKnown
-            }
-            : []
-        // Every model family owns its own threshold history; do not also warn on the aggregate minimum.
-        let windows: [WarningLane] = usesFamilyWindows
-            ? familyWindows.compactMap { named in
+        let windows: [WarningLane]
+        if source == .antigravityQuotaSummary {
+            // Every model family owns its own threshold history; do not also warn on the aggregate minimum.
+            windows = (snapshot.extraRateWindows ?? []).compactMap { named in
+                guard named.usageKnown, named.id.hasPrefix("antigravity-quota-summary-") else { return nil }
                 let lane: QuotaWarningWindow
                 switch named.window.windowMinutes {
-                case 300: lane = .session
-                case 10080: lane = .weekly
+                case Self.sessionWindowMinutes: lane = .session
+                case Self.weeklyWindowMinutes: lane = .weekly
                 default: return nil
                 }
                 return (lane, named.window, named.id, named.title)
             }
-            : [
-                (.session, primaryWindow, nil, primaryWindowDisplayLabel),
-                (.weekly, secondaryWindow, nil, secondaryWindowDisplayLabel),
+        } else {
+            let primary: RateWindow?
+            let secondary: RateWindow?
+            if source == .antigravityLegacy {
+                primary = Self.antigravityWindow(snapshot: snapshot, windowMinutes: Self.sessionWindowMinutes)
+                secondary = Self.antigravityWindow(snapshot: snapshot, windowMinutes: Self.weeklyWindowMinutes)
+            } else if provider == .cursor, let weekly = CursorProviderDescriptor.sharedWeeklyPool(snapshot: snapshot) {
+                primary = nil
+                secondary = weekly
+            } else {
+                let suppressWindows = provider == .mimo || provider == .qoder
+                primary = suppressWindows ? nil : snapshot.primary
+                secondary = suppressWindows ? nil : snapshot.secondary
+            }
+            let isAmp = provider == .amp
+            windows = [
+                (.session, primary, nil, isAmp ? AmpProviderDescriptor.primaryLabel(snapshot: snapshot) : nil),
+                (.weekly, secondary, nil, isAmp ? AmpProviderDescriptor.secondaryLabel(snapshot: snapshot) : nil),
             ] + extraWindows.map { (.weekly, $0.window, $0.id, $0.title) }
+        }
+
         // Family and aggregate lanes use different keys but share the source-transition baseline.
         if source != nil {
             let priorSource = self.quotaWarningState
