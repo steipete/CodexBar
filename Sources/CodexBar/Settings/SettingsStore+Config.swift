@@ -118,7 +118,7 @@ extension SettingsStore {
 
     subscript(providerConfig provider: UsageProvider, field field: ProviderConfigStringField) -> String {
         get {
-            field.read(from: self.configSnapshot.providerConfig(for: provider.instanceID))
+            field.read(from: self.providerConfig(for: provider))
         }
         set {
             self.updateProviderConfig(provider: provider) { entry in
@@ -143,7 +143,7 @@ extension SettingsStore {
     {
         Binding(
             get: {
-                self.configSnapshot.providerConfig(for: provider.instanceID)?.pluginSecrets?[key] ?? ""
+                self.providerConfig(for: provider)?.pluginSecrets?[key] ?? ""
             },
             set: { value in
                 self.updateProviderConfig(provider: provider) { entry in
@@ -153,15 +153,6 @@ extension SettingsStore {
                 }
                 self.logSecretUpdate(provider: provider, field: logField, value: value)
             })
-    }
-
-    func providerCookieSourceBinding(
-        provider: UsageProvider,
-        fallback: ProviderCookieSource) -> Binding<ProviderCookieSource>
-    {
-        Binding(
-            get: { self.resolvedCookieSource(provider: provider, fallback: fallback) },
-            set: { self.setCookieSource($0, provider: provider) })
     }
 
     func setCookieSource(_ source: ProviderCookieSource, provider: UsageProvider) {
@@ -179,7 +170,7 @@ extension SettingsStore {
 
     /// The user accent override for a provider, or nil when the provider keeps its shipped color.
     func accentColorOverride(for provider: UsageProvider) -> ProviderColor? {
-        guard let raw = self.configSnapshot.providerConfig(for: provider.instanceID)?.accentColor else { return nil }
+        guard let raw = self.providerConfig(for: provider)?.accentColor else { return nil }
         return ProviderColor(hexString: raw)
     }
 
@@ -334,7 +325,7 @@ extension SettingsStore {
         provider: UsageProvider,
         fallback: ProviderCookieSource) -> ProviderCookieSource
     {
-        let source = self.configSnapshot.providerConfig(for: provider.instanceID)?.cookieSource ?? fallback
+        let source = self.providerConfig(for: provider)?.cookieSource ?? fallback
         guard self.debugDisableKeychainAccess == false else { return source == .off ? .off : .manual }
         return source
     }

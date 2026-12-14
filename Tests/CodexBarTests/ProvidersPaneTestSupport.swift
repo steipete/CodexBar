@@ -73,7 +73,6 @@ enum ProvidersPaneTestHarness {
     }
 
     private static func exercisePaneBasics(pane: ProvidersPane) {
-        _ = pane.binding(for: .codex).wrappedValue
         for provider: UsageProvider in [
             .codex, .claude, .cursor, .opencode, .opencodego, .zai, .synthetic, .minimax, .kimi, .gemini,
         ] {
@@ -107,9 +106,7 @@ enum ProvidersPaneTestHarness {
             settingsTokenAccounts: descriptors.tokenAccountsEmpty,
             errorDisplay: ProviderErrorDisplay(preview: "Preview", full: "Full"),
             isErrorExpanded: expandedBinding,
-            onCopyError: { _ in },
             onRefresh: {},
-            showsSupplementarySettingsContent: true,
             supplementarySettingsContent: {
                 Section("Accounts") {
                     Text("Supplementary")

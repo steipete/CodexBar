@@ -302,10 +302,6 @@ final class SettingsStore {
         return resolve()
     }
 
-    static func shouldBridgeSharedDefaults(for _: UserDefaults) -> Bool {
-        !self.isRunningTests
-    }
-
     init(
         userDefaults: UserDefaults = .standard,
         configStore: CodexBarConfigStore = CodexBarConfigStore(),
@@ -490,14 +486,6 @@ final class SettingsStore {
 }
 
 extension SettingsStore {
-    private struct NotificationDefaults {
-        let statusChecksEnabled: Bool
-        let sessionQuotaNotificationsEnabled: Bool
-        let predictivePaceWarningNotificationsEnabled: Bool
-        let limitResetNotificationsEnabled: Bool
-        let upcomingResetNotificationsEnabled: Bool
-    }
-
     private static func scheduleAppGroupMigration() {
         Task.detached(priority: .utility) {
             let result = AppGroupSupport.migrateLegacyDataIfNeeded()
@@ -540,6 +528,10 @@ extension SettingsStore {
         userDefaults: UserDefaults,
         hadPreviousInstallationState: Bool) -> SettingsDefaultsState
     {
+        func storedBool(_ key: String, fallback: Bool = false) -> Bool {
+            userDefaults.object(forKey: key) as? Bool ?? fallback
+        }
+
         let refreshFrequency = Self.loadRefreshFrequency(
             userDefaults: userDefaults,
             hadPreviousInstallationState: hadPreviousInstallationState)
@@ -549,7 +541,12 @@ extension SettingsStore {
         if Self.isRunningTests, userDefaults.string(forKey: "debugLogLevel") == nil {
             userDefaults.set(debugLogLevelRaw, forKey: "debugLogLevel")
         }
-        let notificationDefaults = Self.loadNotificationDefaults(userDefaults: userDefaults)
+        let statusChecksEnabled = storedBool("statusChecksEnabled", fallback: true)
+        let sessionQuotaNotificationsEnabled = Self.loadBoolDefault(
+            "sessionQuotaNotificationsEnabled", fallback: true, from: userDefaults)
+        let predictivePaceWarningNotificationsEnabled = storedBool("predictivePaceWarningNotificationsEnabled")
+        let limitResetNotificationsEnabled = storedBool("limitResetNotificationsEnabled")
+        let upcomingResetNotificationsEnabled = storedBool("upcomingResetNotificationsEnabled")
         let quotaWarnings = Self.loadQuotaWarningDefaults(userDefaults: userDefaults)
         let multiAccountMenuLayoutRaw = Self.loadMultiAccountMenuLayoutRaw(userDefaults: userDefaults)
         let resolvedPreferences = Self.loadMenuBarMetricPreferences(userDefaults: userDefaults)
@@ -560,7 +557,7 @@ extension SettingsStore {
         let menuBarLayoutVerticalAdjustment = max(-20, min(20, rawVerticalAdjustment ?? 0))
         let copilotIconSecondaryWindowIDRaw = userDefaults.string(forKey: "copilotIconSecondaryWindowID")
             ?? CopilotIconSecondaryWindowSelection.chat
-        let costUsageEnabled = userDefaults.object(forKey: "tokenCostUsageEnabled") as? Bool ?? false
+        let costUsageEnabled = storedBool("tokenCostUsageEnabled")
         let costReportingPeriod = CostReportingPeriod.migrated(
             rawValue: userDefaults.string(forKey: CostReportingPeriod.defaultsKey),
             legacyDays: userDefaults.object(forKey: CostReportingPeriod.legacyDaysKey) as? Int)
@@ -574,7 +571,8 @@ extension SettingsStore {
         let costSummaryDisplayStyleRaw = Self.loadCostSummaryDisplayStyleRaw(
             userDefaults: userDefaults,
             costUsageEnabled: costUsageEnabled)
-        let confettiOnReset = Self.loadConfettiOnResetDefaults(userDefaults: userDefaults)
+        let sessionConfetti = storedBool("confettiOnSessionLimitResetsEnabled")
+        let weeklyConfetti = storedBool("confettiOnWeeklyLimitResetsEnabled")
         let claudeOAuthKeychainReadStrategyRaw = Self.loadClaudeOAuthKeychainReadStrategyRaw(userDefaults: userDefaults)
         if Self.isRunningTests, userDefaults.object(forKey: "codexExternalOAuthSourcesAllowed") == nil {
             userDefaults.set(false, forKey: "codexExternalOAuthSourcesAllowed")
@@ -591,25 +589,24 @@ extension SettingsStore {
         return SettingsDefaultsState(
             refreshFrequency: refreshFrequency,
             adaptiveActivityScanConsent: adaptiveActivityScanConsent,
-            refreshAllProvidersOnMenuOpen: userDefaults.object(
-                forKey: "refreshAllProvidersOnMenuOpen") as? Bool ?? false,
-            launchAtLogin: userDefaults.object(forKey: "launchAtLogin") as? Bool ?? false,
-            debugMenuEnabled: userDefaults.object(forKey: "debugMenuEnabled") as? Bool ?? false,
+            refreshAllProvidersOnMenuOpen: storedBool("refreshAllProvidersOnMenuOpen"),
+            launchAtLogin: storedBool("launchAtLogin"),
+            debugMenuEnabled: storedBool("debugMenuEnabled"),
             debugDisableKeychainAccess: debugDisableKeychainAccess,
-            debugFileLoggingEnabled: userDefaults.object(forKey: "debugFileLoggingEnabled") as? Bool ?? false,
+            debugFileLoggingEnabled: storedBool("debugFileLoggingEnabled"),
             debugLogLevelRaw: debugLogLevelRaw,
             debugLoadingPatternRaw: userDefaults.string(forKey: "debugLoadingPattern"),
-            debugKeepCLISessionsAlive: userDefaults.object(forKey: "debugKeepCLISessionsAlive") as? Bool ?? false,
-            statusChecksEnabled: notificationDefaults.statusChecksEnabled,
+            debugKeepCLISessionsAlive: storedBool("debugKeepCLISessionsAlive"),
+            statusChecksEnabled: statusChecksEnabled,
             stayAwakeEnabled: userDefaults.bool(forKey: "stayAwakeEnabled"),
             credentialExpiryNotificationsEnabled: userDefaults.bool(forKey: "credentialExpiryNotificationsEnabled"),
-            sessionQuotaNotificationsEnabled: notificationDefaults.sessionQuotaNotificationsEnabled,
+            sessionQuotaNotificationsEnabled: sessionQuotaNotificationsEnabled,
             quotaWarningNotificationsEnabled: quotaWarnings.notificationsEnabled,
-            predictivePaceWarningNotificationsEnabled: notificationDefaults.predictivePaceWarningNotificationsEnabled,
-            limitResetNotificationsEnabled: notificationDefaults.limitResetNotificationsEnabled,
+            predictivePaceWarningNotificationsEnabled: predictivePaceWarningNotificationsEnabled,
+            limitResetNotificationsEnabled: limitResetNotificationsEnabled,
             codexResetCreditExpiryNotificationsEnabled: userDefaults.bool(
                 forKey: "codexResetCreditExpiryNotificationsEnabled"),
-            upcomingResetNotificationsEnabled: notificationDefaults.upcomingResetNotificationsEnabled,
+            upcomingResetNotificationsEnabled: upcomingResetNotificationsEnabled,
             quotaWarningThresholdsRaw: quotaWarnings.thresholdsRaw,
             quotaWarningSessionThresholdsRaw: quotaWarnings.sessionThresholdsRaw,
             quotaWarningWeeklyThresholdsRaw: quotaWarnings.weeklyThresholdsRaw,
@@ -625,29 +622,25 @@ extension SettingsStore {
             weeklyProgressWorkDays: userDefaults.object(forKey: "weeklyProgressWorkDays") as? Int,
             workdayTickAppearanceRaw: userDefaults.string(forKey: "workdayTickAppearance")
                 ?? WorkdayTickAppearance.subtle.rawValue,
-            usageBarsShowUsed: userDefaults.object(forKey: "usageBarsShowUsed") as? Bool ?? false,
-            resetTimesShowAbsolute: userDefaults.object(forKey: "resetTimesShowAbsolute") as? Bool ?? false,
-            providerChangelogLinksEnabled: userDefaults.object(
-                forKey: "providerChangelogLinksEnabled") as? Bool ?? false,
+            usageBarsShowUsed: storedBool("usageBarsShowUsed"),
+            resetTimesShowAbsolute: storedBool("resetTimesShowAbsolute"),
+            providerChangelogLinksEnabled: storedBool("providerChangelogLinksEnabled"),
             highlightMenuCardsOnHover: Self.loadBoolDefault(
                 "highlightMenuCardsOnHover",
                 fallback: true,
                 from: userDefaults),
-            menuBarShowsBrandIconWithPercent: userDefaults.object(
-                forKey: "menuBarShowsBrandIconWithPercent") as? Bool ?? false,
-            menuBarHidesCritters: userDefaults.object(forKey: "menuBarHidesCritters") as? Bool ?? false,
-            menuBarColorPace: userDefaults.object(forKey: "menuBarColorPace") as? Bool ?? true,
+            menuBarShowsBrandIconWithPercent: storedBool("menuBarShowsBrandIconWithPercent"),
+            menuBarHidesCritters: storedBool("menuBarHidesCritters"),
+            menuBarColorPace: storedBool("menuBarColorPace", fallback: true),
             menuBarPaceReservePositive: userDefaults.bool(forKey: "menuBarPaceReservePositive"),
             menuBarColorByProvider: userDefaults.bool(forKey: "menuBarColorByProvider"),
-            menuBarHighContrastOnInactiveDisplays: userDefaults.object(
-                forKey: "menuBarHighContrastOnInactiveDisplays") as? Bool ?? false,
+            menuBarHighContrastOnInactiveDisplays: storedBool("menuBarHighContrastOnInactiveDisplays"),
             menuBarDisplayModeRaw: userDefaults.string(forKey: "menuBarDisplayMode")
                 ?? MenuBarDisplayMode.percent.rawValue,
-            menuBarShowsResetTimeWhenExhausted: userDefaults.object(
-                forKey: "menuBarShowsResetTimeWhenExhausted") as? Bool ?? false,
+            menuBarShowsResetTimeWhenExhausted: storedBool("menuBarShowsResetTimeWhenExhausted"),
             kiroMenuBarDisplayModeRaw: userDefaults.string(forKey: "kiroMenuBarDisplayMode")
                 ?? KiroMenuBarDisplayMode.automatic.rawValue,
-            historicalTrackingEnabled: userDefaults.object(forKey: "historicalTrackingEnabled") as? Bool ?? false,
+            historicalTrackingEnabled: storedBool("historicalTrackingEnabled"),
             multiAccountMenuLayoutRaw: multiAccountMenuLayoutRaw,
             accountWidgetsEnabled: userDefaults.bool(forKey: "accountWidgetsEnabled"),
             menuBarMetricPreferencesRaw: resolvedPreferences,
@@ -655,43 +648,37 @@ extension SettingsStore {
             menuBarLayoutConditionals: menuBarLayoutConditionals,
             menuBarLayoutOverridesRaw: menuBarLayoutOverridesRaw,
             menuBarLayoutMonospacedDigits: userDefaults.bool(forKey: "menuBarLayoutMonospacedDigits"),
-            menuBarLayoutShowWindowLabels: userDefaults
-                .object(forKey: "menuBarLayoutShowWindowLabels") as? Bool ?? true,
+            menuBarLayoutShowWindowLabels: storedBool("menuBarLayoutShowWindowLabels", fallback: true),
             menuBarLayoutSizeRaw: userDefaults.string(forKey: "menuBarLayoutSize")
                 ?? MenuBarLayoutSize.regular.rawValue,
             menuBarLayoutGapRaw: userDefaults.string(forKey: "menuBarLayoutGap")
                 ?? MenuBarLayoutGap.regular.rawValue,
             menuBarLayoutVerticalAdjustment: menuBarLayoutVerticalAdjustment,
-            copilotBudgetExtrasEnabled: userDefaults.object(forKey: "copilotBudgetExtrasEnabled") as? Bool ?? false,
+            copilotBudgetExtrasEnabled: storedBool("copilotBudgetExtrasEnabled"),
             copilotIconSecondaryWindowIDRaw: copilotIconSecondaryWindowIDRaw,
             copilotSeatCreditEntitlementRaw: userDefaults.object(
                 forKey: "copilotSeatCreditEntitlement") as? String ?? "",
             costUsageEnabled: costUsageEnabled,
-            codexLocalSessionCostLedgerEnabled: userDefaults.object(
-                forKey: "codexLocalSessionCostLedgerEnabled") as? Bool ?? false,
-            openCodeLocalHistoryEnabled: userDefaults.object(
-                forKey: "openCodeLocalHistoryEnabled") as? Bool ?? false,
+            codexLocalSessionCostLedgerEnabled: storedBool("codexLocalSessionCostLedgerEnabled"),
+            openCodeLocalHistoryEnabled: storedBool("openCodeLocalHistoryEnabled"),
             costReportingPeriod: costReportingPeriod,
             costUsageBucketTimeZoneIdentifier: costUsageBucketTimeZoneIdentifier,
-            openCodexUsageLogsEnabled: userDefaults.object(forKey: "openCodexUsageLogsEnabled") as? Bool ?? false,
-            hideNativeCodexCostWhenOpenCodexPresent: userDefaults.object(
-                forKey: "hideNativeCodexCostWhenOpenCodexPresent") as? Bool ?? false,
+            openCodexUsageLogsEnabled: storedBool("openCodexUsageLogsEnabled"),
+            hideNativeCodexCostWhenOpenCodexPresent: storedBool("hideNativeCodexCostWhenOpenCodexPresent"),
             spendDashboardHiddenSourceIDs: userDefaults.stringArray(forKey: "spendDashboardHiddenSourceIDs") ?? [],
-            costComparisonPeriodsEnabled: userDefaults.object(
-                forKey: "costComparisonPeriodsEnabled") as? Bool ?? false,
+            costComparisonPeriodsEnabled: storedBool("costComparisonPeriodsEnabled"),
             costSummaryDisplayStyleRaw: costSummaryDisplayStyleRaw,
-            hidePersonalInfo: userDefaults.object(forKey: "hidePersonalInfo") as? Bool ?? false,
-            randomBlinkEnabled: userDefaults.object(forKey: "randomBlinkEnabled") as? Bool ?? false,
-            confettiOnSessionLimitResetsEnabled: confettiOnReset.session,
-            confettiOnWeeklyLimitResetsEnabled: confettiOnReset.weekly,
-            menuBarShowsHighestUsage: userDefaults.object(forKey: "menuBarShowsHighestUsage") as? Bool ?? false,
+            hidePersonalInfo: storedBool("hidePersonalInfo"),
+            randomBlinkEnabled: storedBool("randomBlinkEnabled"),
+            confettiOnSessionLimitResetsEnabled: sessionConfetti,
+            confettiOnWeeklyLimitResetsEnabled: weeklyConfetti,
+            menuBarShowsHighestUsage: storedBool("menuBarShowsHighestUsage"),
             unifiedIconSourceRaw: userDefaults.string(forKey: "unifiedIconSource"),
             claudeOAuthKeychainPromptModeRaw: userDefaults.string(forKey: "claudeOAuthKeychainPromptMode"),
             claudeOAuthKeychainReadStrategyRaw: claudeOAuthKeychainReadStrategyRaw,
             // Explicit consent for reading Claude Code's Keychain item (#2634). Default OFF; never enabled silently.
-            claudeOAuthDirectKeychainReadAllowed: userDefaults.object(
-                forKey: ClaudeOAuthDirectKeychainReadConsent.userDefaultsKey) as? Bool ?? false,
-            claudeWebExtrasEnabledRaw: userDefaults.object(forKey: "claudeWebExtrasEnabled") as? Bool ?? false,
+            claudeOAuthDirectKeychainReadAllowed: storedBool(ClaudeOAuthDirectKeychainReadConsent.userDefaultsKey),
+            claudeWebExtrasEnabledRaw: storedBool("claudeWebExtrasEnabled"),
             showOptionalCreditsAndExtraUsage: Self.loadBoolDefault(
                 "showOptionalCreditsAndExtraUsage",
                 fallback: true,
@@ -701,12 +688,10 @@ extension SettingsStore {
                 fallback: true,
                 from: userDefaults),
             // Model-scoped weekly rows are opt-in: a fresh install keeps widgets on the standard quota lanes.
-            claudeModelScopedWeeklyUsageVisible: userDefaults.object(
-                forKey: "claudeModelScopedWeeklyUsageVisible") as? Bool ?? false,
+            claudeModelScopedWeeklyUsageVisible: storedBool("claudeModelScopedWeeklyUsageVisible"),
             codexSparkUsageVisible: Self.loadBoolDefault("codexSparkUsageVisible", fallback: true, from: userDefaults),
-            codexExternalOAuthSourcesAllowed: userDefaults.object(
-                forKey: "codexExternalOAuthSourcesAllowed") as? Bool ?? false,
-            openAIWebAccessEnabled: userDefaults.object(forKey: "openAIWebAccessEnabled") as? Bool ?? false,
+            codexExternalOAuthSourcesAllowed: storedBool("codexExternalOAuthSourcesAllowed"),
+            openAIWebAccessEnabled: storedBool("openAIWebAccessEnabled"),
             openAIWebBatterySaverEnabled: Self.loadBoolDefault(
                 "openAIWebBatterySaverEnabled",
                 fallback: false,
@@ -717,39 +702,36 @@ extension SettingsStore {
                 fallback: false,
                 from: userDefaults),
             jetbrainsIDEBasePath: userDefaults.string(forKey: "jetbrainsIDEBasePath") ?? "",
-            mergeIcons: userDefaults.object(forKey: "mergeIcons") as? Bool ?? true,
+            mergeIcons: storedBool("mergeIcons", fallback: true),
             mergedOverviewLayoutRaw: userDefaults.string(forKey: "mergedOverviewLayout")
                 ?? MergedOverviewLayout.detailed.rawValue,
             mergedOverviewAllAccounts: userDefaults.bool(forKey: "mergedOverviewAllAccounts"),
-            switcherShowsIcons: userDefaults.object(forKey: "switcherShowsIcons") as? Bool ?? true,
+            switcherShowsIcons: storedBool("switcherShowsIcons", fallback: true),
             mergedIconDisplayStyleRaw: userDefaults.string(forKey: "mergedIconDisplayStyle")
                 ?? (userDefaults.bool(forKey: "mergeIconsStacked") ? "stacked" : "switcher"),
             mergeIconStackedTopProviderRaw: userDefaults.string(forKey: "mergeIconStackedTopProvider"),
             mergeIconStackedBottomProviderRaw: userDefaults.string(forKey: "mergeIconStackedBottomProvider"),
-            mergedMenuLastSelectedWasOverview: userDefaults.object(
-                forKey: "mergedMenuLastSelectedWasOverview") as? Bool ?? false,
+            mergedMenuLastSelectedWasOverview: storedBool("mergedMenuLastSelectedWasOverview"),
             mergedOverviewSelectedProvidersRaw: userDefaults.array(
                 forKey: "mergedOverviewSelectedProviders") as? [String] ?? [],
             selectedMenuProviderRaw: userDefaults.string(forKey: "selectedMenuProvider"),
-            providerDetectionCompleted: userDefaults.object(forKey: "providerDetectionCompleted") as? Bool ?? false,
-            providersSortedAlphabetically: userDefaults.object(
-                forKey: "providersSortedAlphabetically") as? Bool ?? false,
+            providerDetectionCompleted: storedBool("providerDetectionCompleted"),
+            providersSortedAlphabetically: storedBool("providersSortedAlphabetically"),
             providersSortedByWeeklyReset: userDefaults.bool(forKey: "providersSortedByWeeklyReset"),
             providersEnabledOnly: userDefaults.bool(forKey: "providersEnabledOnly"),
             appLanguageRaw: userDefaults.string(forKey: "appLanguage"),
             terminalAppRaw: userDefaults.string(forKey: "terminalApp"),
-            agentSessionsEnabled: userDefaults.object(forKey: "agentSessionsEnabled") as? Bool ?? false,
+            agentSessionsEnabled: storedBool("agentSessionsEnabled"),
             agentSessionsRemoteEnabled: userDefaults.bool(forKey: "agentSessionsRemoteEnabled"),
             agentSessionLabelStyleRaw: userDefaults.string(forKey: "agentSessionLabelStyle")
                 ?? AgentSessionLabelStyle.project.rawValue,
             agentSessionsManualHosts: userDefaults.string(forKey: "agentSessionsManualHosts") ?? "",
-            agentSessionsHideUnreachableHosts: userDefaults.object(
-                forKey: "agentSessionsHideUnreachableHosts") as? Bool ?? false,
+            agentSessionsHideUnreachableHosts: storedBool("agentSessionsHideUnreachableHosts"),
             preferredCurrencyCode: userDefaults.string(forKey: "preferredCurrencyCode") ?? "USD",
-            iCloudSyncEnabled: userDefaults.object(forKey: "iCloudSyncEnabled") as? Bool ?? false,
-            iCloudSyncIncludeSecrets: userDefaults.object(forKey: "iCloudSyncIncludeSecrets") as? Bool ?? true,
-            iCloudSyncSnapshotsEnabled: userDefaults.object(forKey: "iCloudSyncSnapshotsEnabled") as? Bool ?? true,
-            iCloudSyncShowFleetAccounts: userDefaults.object(forKey: "iCloudSyncShowFleetAccounts") as? Bool ?? true,
+            iCloudSyncEnabled: storedBool("iCloudSyncEnabled"),
+            iCloudSyncIncludeSecrets: storedBool("iCloudSyncIncludeSecrets", fallback: true),
+            iCloudSyncSnapshotsEnabled: storedBool("iCloudSyncSnapshotsEnabled", fallback: true),
+            iCloudSyncShowFleetAccounts: storedBool("iCloudSyncShowFleetAccounts", fallback: true),
             iCloudSyncDeviceID: iCloudSyncDeviceID)
     }
 
@@ -803,21 +785,6 @@ extension SettingsStore {
         return .undecided
     }
 
-    private static func loadNotificationDefaults(userDefaults: UserDefaults) -> NotificationDefaults {
-        NotificationDefaults(
-            statusChecksEnabled: userDefaults.object(forKey: "statusChecksEnabled") as? Bool ?? true,
-            sessionQuotaNotificationsEnabled: self.loadBoolDefault(
-                "sessionQuotaNotificationsEnabled",
-                fallback: true,
-                from: userDefaults),
-            predictivePaceWarningNotificationsEnabled: userDefaults.object(
-                forKey: "predictivePaceWarningNotificationsEnabled") as? Bool ?? false,
-            limitResetNotificationsEnabled: userDefaults.object(
-                forKey: "limitResetNotificationsEnabled") as? Bool ?? false,
-            upcomingResetNotificationsEnabled: userDefaults.object(
-                forKey: "upcomingResetNotificationsEnabled") as? Bool ?? false)
-    }
-
     private static func loadCostSummaryDisplayStyleRaw(
         userDefaults: UserDefaults,
         costUsageEnabled: Bool) -> String
@@ -848,12 +815,6 @@ extension SettingsStore {
         return migrated
     }
 
-    private static func loadConfettiOnResetDefaults(userDefaults: UserDefaults) -> (session: Bool, weekly: Bool) {
-        (
-            session: userDefaults.object(forKey: "confettiOnSessionLimitResetsEnabled") as? Bool ?? false,
-            weekly: userDefaults.object(forKey: "confettiOnWeeklyLimitResetsEnabled") as? Bool ?? false)
-    }
-
     private static func loadMenuBarMetricPreferences(userDefaults: UserDefaults) -> [String: String] {
         let storedPreferences = userDefaults.dictionary(forKey: "menuBarMetricPreferences") as? [String: String] ?? [:]
         let preferences: [String: String] = if !storedPreferences.isEmpty {
@@ -877,9 +838,7 @@ extension SettingsStore {
         switch MenuBarMetricPreference(rawValue: migrated[UsageProvider.antigravity.rawValue] ?? "") {
         case .primary:
             migrated[UsageProvider.antigravity.rawValue] = MenuBarMetricPreference.secondary.rawValue
-        case .secondary:
-            migrated[UsageProvider.antigravity.rawValue] = MenuBarMetricPreference.primary.rawValue
-        case .tertiary:
+        case .secondary, .tertiary:
             migrated[UsageProvider.antigravity.rawValue] = MenuBarMetricPreference.primary.rawValue
         case .automatic, .primaryAndSecondary, .extraUsage, .average, .monthlyPlan, .none:
             break
@@ -890,80 +849,61 @@ extension SettingsStore {
     }
 
     private static func loadMenuBarLayout(userDefaults: UserDefaults) -> MenuBarLayout? {
-        MenuBarLayoutPersistence.loadLayout(
-            current: self.decodeMenuBarLayout(userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.layoutCurrent)),
-            v7: self.decodeMenuBarLayout(userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.layoutV7)),
-            v6: self.decodeMenuBarLayout(userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.layoutV6)),
-            v5: self.decodeMenuBarLayout(userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.layoutV5)),
-            v4: self.decodeMenuBarLayout(userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.layoutV4)),
-            v3: self.decodeMenuBarLayout(userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.layoutV3)),
-            released: self.decodeMenuBarLayout(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.layoutReleased)),
-            legacy: self.decodeMenuBarLayout(userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.layout)),
+        func layout(_ key: String) -> MenuBarLayout? {
+            guard let data = userDefaults.data(forKey: key) else { return nil }
+            return try? JSONDecoder().decode(MenuBarLayout.self, from: data)
+        }
+
+        return MenuBarLayoutPersistence.loadLayout(
+            current: layout(MenuBarLayoutUserDefaultsKey.layoutCurrent),
+            v7: layout(MenuBarLayoutUserDefaultsKey.layoutV7),
+            v6: layout(MenuBarLayoutUserDefaultsKey.layoutV6),
+            v5: layout(MenuBarLayoutUserDefaultsKey.layoutV5),
+            v4: layout(MenuBarLayoutUserDefaultsKey.layoutV4),
+            v3: layout(MenuBarLayoutUserDefaultsKey.layoutV3),
+            released: layout(MenuBarLayoutUserDefaultsKey.layoutReleased),
+            legacy: layout(MenuBarLayoutUserDefaultsKey.layout),
             into: userDefaults)
     }
 
     private static func loadMenuBarLayoutConditionals(userDefaults: UserDefaults) -> [MenuBarLayoutConditional] {
-        // No persisted generation means a fresh install, so hand back the shipped library. Any edit, add,
-        // or removal writes every generation, so a library the user deliberately emptied is never reseeded.
-        MenuBarLayoutPersistence.loadLibrary(
-            current: self.decodeMenuBarLayoutConditionals(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.conditionalsCurrent)),
-            v7: self.decodeMenuBarLayoutConditionals(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.conditionalsV7)),
-            v6: self.decodeMenuBarLayoutConditionals(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.conditionalsV6)),
-            v5: self.decodeMenuBarLayoutConditionals(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.conditionalsV5)),
-            v4: self
-                .decodeMenuBarLayoutConditionals(userDefaults
-                    .data(forKey: MenuBarLayoutUserDefaultsKey.conditionalsV4)),
-            v3: self.decodeMenuBarLayoutConditionals(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.conditionalsV3)),
-            released: self.decodeMenuBarLayoutConditionals(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.conditionalsReleased)),
-            legacy: self.decodeMenuBarLayoutConditionals(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.conditionals)),
+        func library(_ key: String) -> [MenuBarLayoutConditional]? {
+            guard let data = userDefaults.data(forKey: key) else { return nil }
+            // Ignore individual rules written by newer releases without losing the rest of the library.
+            return (try? JSONDecoder().decode([LenientMenuBarLayoutConditional].self, from: data))?
+                .compactMap(\.value)
+        }
+
+        // Seed only fresh installs. An intentionally empty library stays empty.
+        return MenuBarLayoutPersistence.loadLibrary(
+            current: library(MenuBarLayoutUserDefaultsKey.conditionalsCurrent),
+            v7: library(MenuBarLayoutUserDefaultsKey.conditionalsV7),
+            v6: library(MenuBarLayoutUserDefaultsKey.conditionalsV6),
+            v5: library(MenuBarLayoutUserDefaultsKey.conditionalsV5),
+            v4: library(MenuBarLayoutUserDefaultsKey.conditionalsV4),
+            v3: library(MenuBarLayoutUserDefaultsKey.conditionalsV3),
+            released: library(MenuBarLayoutUserDefaultsKey.conditionalsReleased),
+            legacy: library(MenuBarLayoutUserDefaultsKey.conditionals),
             into: userDefaults)
             ?? MenuBarLayoutConditional.shippedLibrary()
     }
 
-    /// Element-wise so one entry this build cannot understand — a library written by a newer release —
-    /// is dropped on its own instead of emptying the whole array.
-    private static func decodeMenuBarLayoutConditionals(_ data: Data?) -> [MenuBarLayoutConditional]? {
-        guard let data else { return nil }
-        return (try? JSONDecoder().decode([LenientMenuBarLayoutConditional].self, from: data))?
-            .compactMap(\.value)
-    }
-
     private static func loadMenuBarLayoutOverrides(userDefaults: UserDefaults) -> [String: MenuBarLayout] {
-        MenuBarLayoutPersistence.loadOverrides(
-            current: self.decodeMenuBarLayoutOverrides(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.overridesCurrent)),
-            v7: self.decodeMenuBarLayoutOverrides(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.overridesV7)),
-            v6: self.decodeMenuBarLayoutOverrides(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.overridesV6)),
-            v5: self.decodeMenuBarLayoutOverrides(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.overridesV5)),
-            v4: self.decodeMenuBarLayoutOverrides(userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.overridesV4)),
-            v3: self.decodeMenuBarLayoutOverrides(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.overridesV3)),
-            released: self.decodeMenuBarLayoutOverrides(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.overridesReleased)),
-            legacy: self.decodeMenuBarLayoutOverrides(
-                userDefaults.data(forKey: MenuBarLayoutUserDefaultsKey.overrides)),
+        func overrides(_ key: String) -> [String: MenuBarLayout]? {
+            guard let data = userDefaults.data(forKey: key) else { return nil }
+            return try? JSONDecoder().decode([String: MenuBarLayout].self, from: data)
+        }
+
+        return MenuBarLayoutPersistence.loadOverrides(
+            current: overrides(MenuBarLayoutUserDefaultsKey.overridesCurrent),
+            v7: overrides(MenuBarLayoutUserDefaultsKey.overridesV7),
+            v6: overrides(MenuBarLayoutUserDefaultsKey.overridesV6),
+            v5: overrides(MenuBarLayoutUserDefaultsKey.overridesV5),
+            v4: overrides(MenuBarLayoutUserDefaultsKey.overridesV4),
+            v3: overrides(MenuBarLayoutUserDefaultsKey.overridesV3),
+            released: overrides(MenuBarLayoutUserDefaultsKey.overridesReleased),
+            legacy: overrides(MenuBarLayoutUserDefaultsKey.overrides),
             into: userDefaults)
-    }
-
-    private static func decodeMenuBarLayout(_ data: Data?) -> MenuBarLayout? {
-        guard let data else { return nil }
-        return try? JSONDecoder().decode(MenuBarLayout.self, from: data)
-    }
-
-    private static func decodeMenuBarLayoutOverrides(_ data: Data?) -> [String: MenuBarLayout]? {
-        guard let data else { return nil }
-        return try? JSONDecoder().decode([String: MenuBarLayout].self, from: data)
     }
 
     private static func loadMultiAccountMenuLayoutRaw(userDefaults: UserDefaults) -> String {
@@ -977,7 +917,7 @@ extension SettingsStore {
     static func loadDebugDisableKeychainAccess(userDefaults: UserDefaults) -> Bool {
         self.loadDebugDisableKeychainAccess(
             userDefaults: userDefaults,
-            sharedDefaults: self.shouldBridgeSharedDefaults(for: userDefaults) ? self.sharedDefaults : nil)
+            sharedDefaults: self.sharedDefaults)
     }
 
     static func loadDebugDisableKeychainAccess(userDefaults: UserDefaults, sharedDefaults: UserDefaults?) -> Bool {
@@ -1046,10 +986,11 @@ extension SettingsStore {
     }
 
     func updateProviderState(config: CodexBarConfig) {
-        if let undo = self.providerOrderUndo, config.providers.map(\.id) != undo.after {
+        let order = config.orderedProviders()
+        if let undo = self.providerOrderUndo, order != undo.after {
             self.clearProviderOrderUndo()
         }
-        self.providerOrder = Self.effectiveProviderOrder(config.providers.map(\.id))
+        self.providerOrder = Self.effectiveProviderOrder(order)
         let metadata = ProviderDescriptorRegistry.metadata
         let defaults = UsageProvider.allCases.map { provider in
             (id: provider.instanceID, enabled: metadata[provider]?.defaultEnabled ?? false)
@@ -1058,13 +999,15 @@ extension SettingsStore {
         }
         var enablement: [ProviderInstanceID: Bool] = [:]
         enablement.reserveCapacity(defaults.count)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
         for (instanceID, defaultEnabled) in defaults {
             let providerConfig = config.providerConfig(for: instanceID) ?? ProviderConfig(id: instanceID)
             let isEnabled = providerConfig.enabled ?? defaultEnabled
             if let previous = self.providerEnablement[instanceID], previous != isEnabled {
                 self.providerEnablementRevisions[instanceID, default: 0] &+= 1
             }
-            let fingerprint = Self.providerConfigFingerprint(providerConfig)
+            let fingerprint = (try? encoder.encode(providerConfig.fetchIdentityConfig)) ?? Data()
             if let previous = self.providerConfigFingerprints[instanceID], previous != fingerprint {
                 self.providerConfigRevisions[instanceID, default: 0] &+= 1
                 self.onProviderFetchIdentityChange?(instanceID)
@@ -1080,12 +1023,6 @@ extension SettingsStore {
             WidgetCenter.shared.reloadAllTimelines()
             #endif
         }
-    }
-
-    private static func providerConfigFingerprint(_ config: ProviderConfig) -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        return (try? encoder.encode(config.fetchIdentityConfig)) ?? Data()
     }
 
     func providerEnablementRevision(for provider: UsageProvider) -> UInt64 {
@@ -1113,12 +1050,6 @@ extension SettingsStore {
 
     func orderedFirstPartyProviders() -> [UsageProvider] {
         self.orderedProviders().compactMap(\.firstPartyProvider)
-    }
-
-    func moveProvider(fromOffsets: IndexSet, toOffset: Int) {
-        var order = self.orderedProviders()
-        order.move(fromOffsets: fromOffsets, toOffset: toOffset)
-        self.setProviderOrder(order)
     }
 
     func isProviderEnabled(provider: UsageProvider, metadata: ProviderMetadata) -> Bool {
@@ -1170,10 +1101,6 @@ extension SettingsStore {
             mutate(&entry)
             config.setProviderConfig(entry)
         }
-    }
-
-    func rerunProviderDetection() {
-        self.runInitialProviderDetectionIfNeeded(force: true)
     }
 }
 

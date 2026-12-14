@@ -36,28 +36,22 @@ struct MenuBarPane: View {
 
         Form {
             Section {
-                SettingsMenuPicker(
-                    selection: self.$settings.menuBarIconStyle,
-                    options: MenuBarSettingsMenuOptions.iconStyles,
-                    label: { Text(L("menu_bar_style_title")) },
-                    optionLabel: { style in
-                        Text(style.label)
-                    })
-
-                Toggle(isOn: self.$settings.menuBarHighContrastOnInactiveDisplays) {
-                    SettingsRowLabel(
-                        L("menu_bar_inactive_display_contrast_title"),
-                        subtitle: "\(MenuBarIconStyle.iconAndPercent.label): "
-                            + L("menu_bar_inactive_display_contrast_subtitle"))
+                SettingsMenuPicker(selection: self.$settings.menuBarIconStyle, optionTitle: \.label) {
+                    Text(L("menu_bar_style_title"))
                 }
-                .disabled(!layoutEnabled)
 
-                Toggle(isOn: self.$settings.menuBarColorPace) {
-                    SettingsRowLabel(
-                        L("Color Pace Indicator"),
-                        subtitle: paceColorSubtitle)
-                }
-                .disabled(!layoutEnabled)
+                Toggle(
+                    L("menu_bar_inactive_display_contrast_title"),
+                    subtitle: "\(MenuBarIconStyle.iconAndPercent.label): "
+                        + L("menu_bar_inactive_display_contrast_subtitle"),
+                    isOn: self.$settings.menuBarHighContrastOnInactiveDisplays)
+                    .disabled(!layoutEnabled)
+
+                Toggle(
+                    L("Color Pace Indicator"),
+                    subtitle: paceColorSubtitle,
+                    isOn: self.$settings.menuBarColorPace)
+                    .disabled(!layoutEnabled)
 
                 SettingsMenuPicker(
                     selection: self.$settings.menuBarPaceReservePositive,
@@ -68,9 +62,7 @@ struct MenuBarPane: View {
                     })
                     .disabled(!layoutEnabled)
 
-                Toggle(isOn: self.$settings.menuBarColorByProvider) {
-                    Text(L("Color by provider"))
-                }
+                Toggle(L("Color by provider"), isOn: self.$settings.menuBarColorByProvider)
             } header: {
                 Text(L("section_icon"))
             }
@@ -86,22 +78,20 @@ struct MenuBarPane: View {
 
             Section {
                 let presentation = self.mergedIconPresentation
-                Toggle(isOn: self.$settings.mergeIcons) {
-                    SettingsRowLabel(L("merge_icons_title"), subtitle: L("merge_icons_subtitle"))
-                }
+                Toggle(
+                    L("merge_icons_title"),
+                    subtitle: L("merge_icons_subtitle"),
+                    isOn: self.$settings.mergeIcons)
 
                 SettingsMenuPicker(
                     selection: Binding(
                         get: { self.mergedIconPresentation.effectiveStyle },
                         set: { self.settings.mergedIconDisplayStyle = $0 }),
-                    options: MenuBarSettingsMenuOptions.mergedIconStyles,
-                    label: {
-                        SettingsRowLabel(L("merged_icon_style_title"), subtitle: L("merged_icon_style_subtitle"))
-                    },
-                    optionLabel: { style in
-                        Text(style.label)
-                    })
-                    .disabled(!presentation.canStack)
+                    optionTitle: \.label)
+                {
+                    SettingsRowLabel(L("merged_icon_style_title"), subtitle: L("merged_icon_style_subtitle"))
+                }
+                .disabled(!presentation.canStack)
 
                 if presentation.effectiveStyle == .stacked, let pair = presentation.stackedProviders {
                     self.stackedRowProviderPicker(
@@ -120,44 +110,38 @@ struct MenuBarPane: View {
                         automaticProvider: pair.bottom)
                 }
 
-                SettingsMenuPicker(
-                    selection: self.$settings.switcherRowsOption,
-                    options: MenuBarSettingsMenuOptions.switcherRows,
-                    label: { SettingsRowLabel(L("switcher_rows_title")) },
-                    optionLabel: { option in
-                        Text(option.label)
-                    })
-                    .disabled(!self.settings.mergeIcons)
+                SettingsMenuPicker(selection: self.$settings.switcherRowsOption, optionTitle: \.label) {
+                    SettingsRowLabel(L("switcher_rows_title"))
+                }
+                .disabled(!self.settings.mergeIcons)
 
                 UnifiedIconSourcePicker(selection: self.$settings.unifiedIconSource)
                     .disabled(!self.settings.mergeIcons || presentation.effectiveStyle != .switcher)
 
                 self.overviewProviderRow
                     .disabled(!self.settings.mergeIcons)
-                Toggle(isOn: self.$settings.mergedOverviewAllAccounts) {
-                    SettingsRowLabel(
-                        L("Show all accounts in Overview"),
-                        subtitle: L(
-                            "Expand cached account usage. The six-provider limit still applies."))
-                }
-                .disabled(!self.settings.mergeIcons)
+                Toggle(
+                    L("Show all accounts in Overview"),
+                    subtitle: L(
+                        "Expand cached account usage. The six-provider limit still applies."),
+                    isOn: self.$settings.mergedOverviewAllAccounts)
+                    .disabled(!self.settings.mergeIcons)
             } header: {
                 Text(L("section_combined_icon"))
             }
 
             Section {
-                Toggle(isOn: self.$settings.randomBlinkEnabled) {
-                    SettingsRowLabel(L("surprise_me_title"), subtitle: L("surprise_me_subtitle"))
-                }
                 // Brand icons (including stacked rows, which require them) never draw blink frames.
-                .disabled(self.settings.menuBarShowsBrandIconWithPercent)
+                Toggle(
+                    L("surprise_me_title"),
+                    subtitle: L("surprise_me_subtitle"),
+                    isOn: self.$settings.randomBlinkEnabled)
+                    .disabled(self.settings.menuBarShowsBrandIconWithPercent)
             } header: {
                 Text(L("section_animation"))
             }
         }
-        .formStyle(.grouped)
-        .toggleStyle(.switch)
-        .scrollContentBackground(.hidden)
+        .settingsFormStyle()
         .onAppear {
             self.reconcileOverviewSelection()
         }
