@@ -4,6 +4,15 @@ import Testing
 
 struct MoonshotSettingsReaderTests {
     @Test
+    func `environment keys trim before unquoting while saved keys preserve inner quotes`() {
+        var environment = ["MOONSHOT_API_KEY": " '' ", "MOONSHOT_KEY": " 'quoted' "]
+        #expect(MoonshotSettingsReader.apiKey(environment: environment) == "quoted")
+        environment[MoonshotSettingsReader.configAPIKeyRegionEnvironmentKey] = MoonshotRegion.international.rawValue
+        environment[MoonshotSettingsReader.configAPIKeyEnvironmentKey] = " 'quoted' "
+        #expect(MoonshotSettingsReader.apiKey(environment: environment) == "'quoted'")
+    }
+
+    @Test
     func `api key prefers MOONSHOT API KEY`() {
         let env = [
             "MOONSHOT_API_KEY": "primary-token",

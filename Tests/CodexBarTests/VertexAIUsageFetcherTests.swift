@@ -4,8 +4,8 @@ import Testing
 
 struct VertexAIUsageFetcherTests {
     @Test
-    func `usage without limit name matches the regional named limit`() throws {
-        let response = try VertexAIUsageFetcher.parseQuotaUsage(
+    func `usage without limit name matches the regional named limit`() async throws {
+        let response = try await Self.fetch(
             usageData: Self.fixture("issue-2958-usage-without-limit-name"),
             limitData: Self.fixture("issue-2958-regional-and-global-limits"))
 
@@ -13,8 +13,8 @@ struct VertexAIUsageFetcherTests {
     }
 
     @Test
-    func `existing exact limit name match remains authoritative`() throws {
-        let response = try VertexAIUsageFetcher.parseQuotaUsage(
+    func `existing exact limit name match remains authoritative`() async throws {
+        let response = try await Self.fetch(
             usageData: Self.fixture("exact-named-usage"),
             limitData: Self.fixture("exact-named-limits"))
 
@@ -22,11 +22,14 @@ struct VertexAIUsageFetcherTests {
     }
 
     @Test
-    func `unnamed usage does not guess between limits in the same region`() throws {
-        #expect(throws: VertexAIFetchError.self) {
-            try VertexAIUsageFetcher.parseQuotaUsage(
+    func `unnamed usage does not guess between limits in the same region`() async {
+        await #expect {
+            try await Self.fetch(
                 usageData: Self.fixture("issue-2958-usage-without-limit-name"),
                 limitData: Self.fixture("ambiguous-regional-limits"))
+        } throws: { error in
+            guard case VertexAIFetchError.noData = error else { return false }
+            return true
         }
     }
 
@@ -91,6 +94,18 @@ struct VertexAIUsageFetcherTests {
             return try (Data(body.utf8), #require(HTTPURLResponse(
                 url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
         }
+    }
+
+    private static func fetch(usageData: Data, limitData: Data) async throws -> VertexAIUsageResponse {
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+            let filter = try #require(query.first { $0.name == "filter" }?.value)
+            let data = filter.contains("quota/limit") ? limitData : usageData
+            return try (data, #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+        }
+        return try await VertexAIUsageFetcher.fetchUsage(
+            accessToken: "fixture-token", projectId: "fixture-project", transport: transport)
     }
 
     private static func fixture(_ name: String) throws -> Data {

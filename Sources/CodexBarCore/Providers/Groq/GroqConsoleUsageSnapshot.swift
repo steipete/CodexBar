@@ -106,21 +106,17 @@ public struct GroqConsoleUsageSnapshot: Codable, Equatable, Sendable {
         self.daily.reduce(0) { $0 + $1.costUSD }
     }
 
-    private var loginMethod: String {
-        "Console"
-    }
-
     public func toUsageSnapshot() -> UsageSnapshot {
-        let tokenSnapshot = self.toCostUsageTokenSnapshot()
+        let total = self.windowSummary
         var summaryRows: [ProviderDetailSection.Row] = [
             .makeRow(
                 label: "Spend",
-                value: UsageFormatter.usdString(tokenSnapshot.last30DaysCostUSD ?? 0),
+                value: UsageFormatter.usdString(total.costUSD),
                 secondaryValue: self.historyWindowPeriodLabel),
-            .makeRow(label: "Requests", value: Self.countString(tokenSnapshot.last30DaysRequests ?? 0)),
+            .makeRow(label: "Requests", value: Self.countString(total.requests)),
             .makeRow(
                 label: "Tokens",
-                value: Self.countString(tokenSnapshot.last30DaysTokens ?? 0)),
+                value: Self.countString(total.totalTokens)),
         ]
         let cached = self.daily.reduce(0) { $0 + $1.cachedInputTokens }
         if cached > 0 {
@@ -133,8 +129,9 @@ public struct GroqConsoleUsageSnapshot: Codable, Equatable, Sendable {
                 title: "Daily spend",
                 unit: "USD",
                 points: self.daily.map { ($0.day, $0.costUSD) }))]
-        if !self.topModels.isEmpty {
-            details.append(.makeSection(title: "Models", rows: self.topModels.prefix(20).map {
+        let models = self.topModels.prefix(20)
+        if !models.isEmpty {
+            details.append(.makeSection(title: "Models", rows: models.map {
                 .makeRow(
                     label: $0.name,
                     value: "\(Self.countString($0.totalTokens)) tokens",
@@ -156,7 +153,7 @@ public struct GroqConsoleUsageSnapshot: Codable, Equatable, Sendable {
                 providerID: .groq,
                 accountEmail: self.accountEmail,
                 accountOrganization: self.organizationName,
-                loginMethod: self.loginMethod))
+                loginMethod: "Console"))
     }
 
     private static func countString(_ value: Int) -> String {
@@ -185,8 +182,10 @@ public struct GroqConsoleUsageSnapshot: Codable, Equatable, Sendable {
                 modelsUsed: modelsUsed.isEmpty ? nil : modelsUsed,
                 modelBreakdowns: modelBreakdowns.isEmpty ? nil : modelBreakdowns)
         }
-        let today = self.summary(forLocalDayContaining: self.updatedAt)
-        let total = self.summary(days: self.historyDays)
+        let today = self.reduce(self.daily.lazy.filter {
+            CostUsageBucketInterval.contains(self.updatedAt, startTime: $0.startTime, endTime: $0.endTime)
+        })
+        let total = self.windowSummary
         return CostUsageTokenSnapshot(
             sessionTokens: today.totalTokens,
             sessionCostUSD: today.costUSD,
@@ -226,21 +225,11 @@ public struct GroqConsoleUsageSnapshot: Codable, Equatable, Sendable {
     private struct Summary {
         var costUSD = 0.0
         var requests = 0
-        var inputTokens = 0
-        var cachedInputTokens = 0
-        var outputTokens = 0
         var totalTokens = 0
     }
 
-    private func summary(days: Int) -> Summary {
-        self.reduce(self.daily.suffix(max(1, days)))
-    }
-
-    private func summary(forLocalDayContaining date: Date) -> Summary {
-        let selected = self.daily.filter { bucket in
-            CostUsageBucketInterval.contains(date, startTime: bucket.startTime, endTime: bucket.endTime)
-        }
-        return self.reduce(selected)
+    private var windowSummary: Summary {
+        self.reduce(self.daily.suffix(max(1, self.historyDays)))
     }
 
     private func reduce(_ buckets: some Sequence<DailyBucket>) -> Summary {
@@ -248,9 +237,6 @@ public struct GroqConsoleUsageSnapshot: Codable, Equatable, Sendable {
         for bucket in buckets {
             summary.costUSD += bucket.costUSD
             summary.requests += bucket.requests
-            summary.inputTokens += bucket.inputTokens
-            summary.cachedInputTokens += bucket.cachedInputTokens
-            summary.outputTokens += bucket.outputTokens
             summary.totalTokens += bucket.totalTokens
         }
         return summary

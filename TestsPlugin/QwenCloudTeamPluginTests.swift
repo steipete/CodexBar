@@ -148,7 +148,6 @@ struct QwenCloudTeamPluginTests {
                     dashboardCookieHeader:
                     allowCached ? "session=fixture-stale-cookie" : "session=synthetic")
             })
-        // Calling the injected strategy directly avoids availability's real browser-cache lookup.
         let result = try await strategy.fetch(Self.context(cookieSource: .auto))
         #expect(result.strategyID == "qwen-cloud.team")
         #expect(result.usage.identity?.loginMethod == "Standard Team")
@@ -251,7 +250,6 @@ struct QwenCloudTeamPluginTests {
     private struct IndividualFixture: ProviderFetchStrategy {
         let id = "individual.fixture"
         let kind: ProviderFetchKind = .web
-        func isAvailable(_: ProviderFetchContext) async -> Bool { true }
         func fetch(_: ProviderFetchContext) async throws -> ProviderFetchResult {
             self.makeResult(usage: UsageSnapshot(
                 primary: RateWindow(usedPercent: 12, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
@@ -259,7 +257,6 @@ struct QwenCloudTeamPluginTests {
                 updatedAt: QwenCloudTeamPluginTests.now), sourceLabel: "web")
         }
 
-        func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool { false }
         func diagnostic(forPriorFailure error: Error) -> String? {
             QwenCloudWebFetchStrategy().diagnostic(forPriorFailure: error)
         }

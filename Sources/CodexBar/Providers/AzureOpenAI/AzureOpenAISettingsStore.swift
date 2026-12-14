@@ -17,20 +17,12 @@ extension SettingsStore {
     }
 
     var azureOpenAIEndpoint: String {
-        get { self.configSnapshot.providerConfig(for: .azureopenai)?.sanitizedEnterpriseHost ?? "" }
-        set {
-            self.updateProviderConfig(provider: .azureopenai) { entry in
-                entry.enterpriseHost = self.normalizedConfigValue(newValue)
-            }
-        }
+        get { self[providerConfig: .azureopenai, field: .endpoint] }
+        set { self[providerConfig: .azureopenai, field: .endpoint] = newValue }
     }
 
     var azureOpenAIDeploymentName: String {
-        get { self.configSnapshot.providerConfig(for: .azureopenai)?.sanitizedWorkspaceID ?? "" }
-        set {
-            self.updateProviderConfig(provider: .azureopenai) { entry in
-                entry.workspaceID = self.normalizedConfigValue(newValue)
-            }
-        }
+        get { self[providerConfig: .azureopenai, field: .workspace] }
+        set { self[providerConfig: .azureopenai, field: .workspace] = newValue }
     }
 }

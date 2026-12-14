@@ -47,46 +47,28 @@ public struct CodebuffUsageSnapshot: Sendable {
     }
 
     public func toUsageSnapshot() -> UsageSnapshot {
-        let primary = self.makeCreditsWindow()
-        let secondary = self.makeWeeklyWindow()
-
-        let identity = ProviderIdentitySnapshot(
-            providerID: .codebuff,
-            accountEmail: self.accountEmail,
-            accountOrganization: nil,
-            loginMethod: self.makeLoginMethod())
-
-        return UsageSnapshot(
-            primary: primary,
-            secondary: secondary,
-            tertiary: nil,
-            providerCost: nil,
+        UsageSnapshot(
+            primary: self.makeCreditsWindow(),
+            secondary: self.makeWeeklyWindow(),
             updatedAt: self.updatedAt,
-            identity: identity)
+            identity: ProviderIdentitySnapshot(
+                providerID: .codebuff,
+                accountEmail: self.accountEmail,
+                accountOrganization: nil,
+                loginMethod: self.makeLoginMethod()))
     }
 
     private func makeCreditsWindow() -> RateWindow? {
         let credits = CreditUsage(used: self.creditsUsed, total: self.creditsTotal, remaining: self.creditsRemaining)
-        let total = credits.total
-        guard let total, total > 0 else {
-            if self.creditsRemaining != nil || self.creditsUsed != nil {
-                // Degenerate case: no usable quota in the payload. Surface the row as fully
-                // exhausted so missing quota data is visibly surfaced (matches Kilo's behaviour
-                // for zero/unknown totals) rather than rendering a misleading healthy bar.
-                return RateWindow(
-                    usedPercent: 100,
-                    windowMinutes: nil,
-                    resetsAt: self.nextQuotaReset,
-                    resetDescription: nil)
-            }
-            return nil
+        let percent: Double
+        if let total = credits.total, total > 0 {
+            percent = UsagePercent(used: credits.used, limit: total).displayClamped
+        } else {
+            guard self.creditsRemaining != nil || self.creditsUsed != nil else { return nil }
+            // Without a usable quota, avoid showing a misleading healthy bar.
+            percent = 100
         }
-        let used = credits.used
-        let percent = UsagePercent(used: used, limit: total).displayClamped
-        // Note: do not stuff the credit balance ("X/Y credits") into `resetDescription` —
-        // generic renderers (UsageFormatter.resetLine) prepend "Resets " when `resetsAt`
-        // is absent, which would surface misleading text like "Resets 250/1,000 credits".
-        // The credits detail is shown via the dedicated Codebuff account panel instead.
+        // Balance belongs in the account panel. Generic reset lines would prepend "Resets".
         return RateWindow(
             usedPercent: percent,
             windowMinutes: nil,

@@ -12,9 +12,7 @@ public enum OllamaProviderDescriptor {
             injection: .cookieHeader,
             requiresManualCookieSource: true,
             cookieName: ollamaDefaultSessionCookieName,
-            cookieHeaderNormalizer: {
-                normalizedOllamaTokenAccountHeader($0, defaultCookieName: ollamaDefaultSessionCookieName)
-            }))
+            cookieHeaderNormalizer: normalizedOllamaTokenAccountHeader))
 
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(
@@ -34,8 +32,6 @@ public enum OllamaProviderDescriptor {
                 cliName: "ollama",
                 defaultEnabled: false,
                 widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 debugPane: ProviderDebugPaneCapabilities(probeLogOrder: 5, errorSimulationOrder: 8),
                 browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
                 dashboardURL: "https://ollama.com/settings",
@@ -76,11 +72,7 @@ public enum OllamaProviderDescriptor {
                     guard snapshot.primary?.windowMinutes == ProviderPaceCapability.monthlyWindowSentinelMinutes else {
                         return ProviderUsagePresentation.standardPlanUtilizationSeries(snapshot: snapshot)
                     }
-                    var series: Set<ProviderPlanUtilizationSeries> = [.monthly]
-                    if snapshot.secondary != nil {
-                        series.insert(.weekly)
-                    }
-                    return series
+                    return snapshot.secondary == nil ? [.monthly] : [.monthly, .weekly]
                 }),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .web, .api],
@@ -154,20 +146,18 @@ struct OllamaStatusFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .web
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        guard context.settings?.ollama?.cookieSource != .off else { return false }
-        return true
+        context.settings?.ollama?.cookieSource != .off
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let fetcher = OllamaUsageFetcher(browserDetection: context.browserDetection)
-        let manual = Self.manualCookieHeader(from: context)
-        let isManualMode = context.settings?.ollama?.cookieSource == .manual
+        let settings = context.settings?.ollama
         let logger: ((String) -> Void)? = context.verbose
             ? { msg in CodexBarLog.logger(LogCategories.provider(.ollama)).verbose(msg) }
             : nil
-        let snap: OllamaUsageSnapshot = if isManualMode {
+        let snap: OllamaUsageSnapshot = if settings?.cookieSource == .manual {
             try await fetcher.fetch(
-                cookieHeaderOverride: manual,
+                cookieHeaderOverride: settings?.manualCookieHeader,
                 manualCookieMode: true,
                 logger: logger)
         } else {
@@ -202,11 +192,6 @@ struct OllamaStatusFetchStrategy: ProviderFetchStrategy {
             && ProviderTokenResolver.token(for: .ollama, environment: context.env) != nil
     }
 
-    static func manualCookieHeader(from context: ProviderFetchContext) -> String? {
-        guard context.settings?.ollama?.cookieSource == .manual else { return nil }
-        return context.settings?.ollama?.manualCookieHeader
-    }
-
     static func fetchAutomatic(
         cached: CookieHeaderCache.Entry?,
         fetchCached: (CookieHeaderCache.Entry) async throws -> OllamaUsageSnapshot,
@@ -214,59 +199,31 @@ struct OllamaStatusFetchStrategy: ProviderFetchStrategy {
         clearCached: (CookieHeaderCache.Entry) -> Void,
         storeResolved: (OllamaUsageFetcher.ResolvedCookieFetch) -> Void) async throws -> OllamaUsageSnapshot
     {
+        var cachedFailure: Error?
         if let cached {
             do {
                 return try await fetchCached(cached)
             } catch {
-                if self.shouldInvalidateCachedCookie(after: error) {
+                if OllamaUsageError.isAuthenticationFailure(error) {
                     clearCached(cached)
-                    // The ollama.com session cookie rotates independently of the user's signed-in state, so a
-                    // background refresh can see a cached cookie go stale even when the user never signed out.
-                    // BrowserCookieAccessGate already gates browser reads on its own no-UI preflight — it does
-                    // NOT always deny a background attempt (Safari never needs Keychain decryption, and a
-                    // Chromium browser with a prior "Always Allow" Keychain grant is also read without a
-                    // prompt) — so still attempt `fetchBrowser` here rather than assuming it will fail. Only
-                    // when that attempt itself fails do we surface the original auth error (not a misleading
-                    // "no session cookie" one) instead of finalizing on a user-initiated refresh's explicit
-                    // opt-in, mirroring the `shouldTryBrowserCandidates` recovery below.
-                    return try await self.fetchBrowserOrRethrow(
-                        originalError: error,
-                        fetchBrowser: fetchBrowser,
-                        storeResolved: storeResolved)
-                } else if self.shouldTryBrowserCandidates(afterCachedFailure: error) {
-                    return try await self.fetchBrowserOrRethrow(
-                        originalError: error,
-                        fetchBrowser: fetchBrowser,
-                        storeResolved: storeResolved)
                 } else {
-                    throw error
+                    // Missing usage permits retry without discarding a potentially valid session.
+                    guard case OllamaUsageError.parseFailed(OllamaUsageParser.missingUsageMessage) = error else {
+                        throw error
+                    }
                 }
+                cachedFailure = error
             }
         }
 
-        let resolved = try await fetchBrowser()
-        storeResolved(resolved)
-        return resolved.snapshot
-    }
-
-    /// Attempts browser-cookie recovery after a cached-cookie failure, surfacing the original failure — not
-    /// whatever `fetchBrowser` itself throws — if that attempt also fails with a generic, non-actionable error
-    /// (e.g. no browser candidates found). A specific, actionable browser-access diagnosis (Safari needs Full
-    /// Disk Access, a Chromium Keychain prompt was declined, etc.) is always more useful than the stale cached
-    /// auth error it would otherwise be swapped for, so it is re-thrown as-is instead.
-    private static func fetchBrowserOrRethrow(
-        originalError: Error,
-        fetchBrowser: () async throws -> OllamaUsageFetcher.ResolvedCookieFetch,
-        storeResolved: (OllamaUsageFetcher.ResolvedCookieFetch) -> Void) async throws -> OllamaUsageSnapshot
-    {
+        // The browser gate allows noninteractive recovery even on a background refresh.
         do {
             let resolved = try await fetchBrowser()
             storeResolved(resolved)
             return resolved.snapshot
-        } catch let browserError where self.isActionableBrowserAccessError(browserError) {
-            throw browserError
         } catch {
-            throw originalError
+            if let cachedFailure, !self.isActionableBrowserAccessError(error) { throw cachedFailure }
+            throw error
         }
     }
 
@@ -276,24 +233,6 @@ struct OllamaStatusFetchStrategy: ProviderFetchStrategy {
              OllamaUsageError.browserCookieDecryptionDenied,
              OllamaUsageError.browserCookieDecryptionDisabled:
             true
-        default:
-            false
-        }
-    }
-
-    static func shouldInvalidateCachedCookie(after error: Error) -> Bool {
-        switch error {
-        case OllamaUsageError.invalidCredentials, OllamaUsageError.notLoggedIn:
-            true
-        default:
-            false
-        }
-    }
-
-    static func shouldTryBrowserCandidates(afterCachedFailure error: Error) -> Bool {
-        switch error {
-        case let OllamaUsageError.parseFailed(message):
-            message == "Missing Ollama usage data."
         default:
             false
         }

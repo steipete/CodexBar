@@ -18,40 +18,16 @@ extension SettingsStore {
         get { self[providerConfig: .zai, field: .apiKey] }
         set { self[providerConfig: .zai, field: .apiKey] = newValue }
     }
-}
 
-extension SettingsStore {
-    func zaiSettingsSnapshot(
-        tokenOverride: TokenAccountOverride? = nil) -> ProviderSettingsSnapshot.ZaiProviderSettings
-    {
-        let usageScope = self.zaiEffectiveUsageScope(tokenOverride: tokenOverride)
+    func zaiSettingsSnapshot(tokenOverride: TokenAccountOverride?) -> ZaiProviderSettings {
         let account = ProviderTokenAccountSelection.selectedAccount(
             provider: .zai,
             settings: self,
             override: tokenOverride)
-        let teamContext: ZaiBigModelTeamContext? = if usageScope == .team {
-            ZaiBigModelTeamContext(
-                organizationID: account?.sanitizedOrganizationID,
-                projectID: account?.sanitizedWorkspaceID)
-        } else {
-            nil
-        }
-        return ProviderSettingsSnapshot.ZaiProviderSettings(
-            apiRegion: self.zaiAPIRegion,
-            usageScope: usageScope,
-            teamContext: teamContext)
+        return ZaiProviderSettings(apiRegion: self.zaiAPIRegion, account: account)
     }
 
-    func zaiEffectiveUsageScope(tokenOverride: TokenAccountOverride? = nil) -> ZaiUsageScope {
-        let account = ProviderTokenAccountSelection.selectedAccount(
-            provider: .zai,
-            settings: self,
-            override: tokenOverride)
-        return Self.zaiUsageScope(from: account) ?? .personal
-    }
-
-    private static func zaiUsageScope(from account: ProviderTokenAccount?) -> ZaiUsageScope? {
-        guard let raw = account?.sanitizedUsageScope?.lowercased() else { return nil }
-        return ZaiUsageScope(rawValue: raw)
+    func zaiEffectiveUsageScope() -> ZaiUsageScope {
+        ZaiUsageScope(account: self.effectiveSelectedTokenAccount(for: .zai))
     }
 }

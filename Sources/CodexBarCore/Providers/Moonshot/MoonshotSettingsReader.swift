@@ -24,19 +24,7 @@ public struct MoonshotSettingsReader: Sendable {
         }
 
         guard self.region(environment: environment) == region else { return nil }
-        for key in self.apiKeyEnvironmentKeys {
-            guard let raw = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !raw.isEmpty
-            else {
-                continue
-            }
-            let cleaned = Self.cleaned(raw)
-            if !cleaned.isEmpty {
-                return cleaned
-            }
-        }
-
-        return nil
+        return SettingsValue.first(in: environment, keys: self.apiKeyEnvironmentKeys)
     }
 
     private static func regionBoundConfigAPIKey(

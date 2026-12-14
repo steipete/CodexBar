@@ -2682,6 +2682,8 @@
 "Weekly reset" = "Haftalık sıfırlama";
 "G W" = "G H";
 "C/G W" = "C/G H";
+"G 5h" = "G 5sa";
+"C/G 5h" = "C/G 5sa";
 "Gemini weekly" = "Gemini haftalık";
 "Claude/GPT weekly" = "Claude/GPT haftalık";
 "Gemini 5-hour" = "Gemini 5 saatlik";

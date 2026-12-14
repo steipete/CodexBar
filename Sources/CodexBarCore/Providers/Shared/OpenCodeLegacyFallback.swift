@@ -19,25 +19,21 @@ enum OpenCodeLegacyFallback {
             try Task.checkCancellation()
             return value
         } catch {
-            let consoleError = error
             guard try self.shouldTryLegacy(after: error, cookieHeader: cookieHeader) else { throw error }
+            let consoleError = error
+            let preserveConsoleError = !self.isInvalidCredentials(error)
+                && self.hasCookie(in: cookieHeader, names: OpenCodeWebCookieSupport.consoleSessionCookieNames)
             do {
                 let value = try await legacy()
                 try Task.checkCancellation()
-                if !isUsableLegacyValue(value),
-                   !self.isInvalidCredentials(consoleError),
-                   self.hasCookie(in: cookieHeader, names: OpenCodeWebCookieSupport.consoleSessionCookieNames)
-                {
+                if !isUsableLegacyValue(value), preserveConsoleError {
                     throw consoleError
                 }
                 return value
             } catch {
                 try self.checkCancellation(error)
                 // Failed legacy reads cannot turn a Console access failure into invalid auth or absent Go usage.
-                if error is OpenCodeGoUsageError || error is OpenCodeUsageError,
-                   !self.isInvalidCredentials(consoleError),
-                   self.hasCookie(in: cookieHeader, names: OpenCodeWebCookieSupport.consoleSessionCookieNames)
-                {
+                if preserveConsoleError, error is OpenCodeGoUsageError || error is OpenCodeUsageError {
                     throw consoleError
                 }
                 throw error

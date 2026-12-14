@@ -2683,6 +2683,8 @@
 "Weekly reset" = "بازنشانی هفتگی";
 "G W" = "G ه";
 "C/G W" = "C/G ه";
+"G 5h" = "G 5س";
+"C/G 5h" = "C/G 5س";
 "Gemini weekly" = "Gemini هفتگی";
 "Claude/GPT weekly" = "Claude/GPT هفتگی";
 "Gemini 5-hour" = "Gemini پنج‌ساعته";

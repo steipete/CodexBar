@@ -1,6 +1,6 @@
-import CodexBarCore
 import Foundation
 import Testing
+@testable import CodexBarCore
 
 struct GroqUsageFetcherTests {
     @Test
@@ -17,7 +17,7 @@ struct GroqUsageFetcherTests {
         }
         """
 
-        let value = try GroqUsageFetcher._parseScalarForTesting(Data(json.utf8))
+        let value = try GroqUsageFetcher.parseScalar(data: Data(json.utf8))
 
         #expect(value == 4)
     }
@@ -54,7 +54,7 @@ struct GroqUsageFetcherTests {
     ])
     func `rejects unavailable or malformed samples instead of inventing a rate`(json: String) {
         #expect(throws: GroqUsageError.self) {
-            try GroqUsageFetcher._parseScalarForTesting(Data(json.utf8))
+            try GroqUsageFetcher.parseScalar(data: Data(json.utf8))
         }
     }
 
@@ -64,7 +64,7 @@ struct GroqUsageFetcherTests {
         #"{"status":"success","data":{"result":[{"value":[1,"0"]}]}}"#,
     ])
     func `retains genuine zero and empty vectors`(json: String) throws {
-        #expect(try GroqUsageFetcher._parseScalarForTesting(Data(json.utf8)) == 0)
+        #expect(try GroqUsageFetcher.parseScalar(data: Data(json.utf8)) == 0)
     }
 
     @Test(arguments: [
@@ -77,7 +77,7 @@ struct GroqUsageFetcherTests {
     func `server error takes precedence over unavailable sample data`(payload: String) {
         let json = #"{"status":"error","error":"query unavailable","data":\#(payload)}"#
         do {
-            _ = try GroqUsageFetcher._parseScalarForTesting(Data(json.utf8))
+            _ = try GroqUsageFetcher.parseScalar(data: Data(json.utf8))
             Issue.record("Expected server error")
         } catch let GroqUsageError.apiError(message) {
             #expect(message == "query unavailable")

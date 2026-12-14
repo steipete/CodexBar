@@ -32,7 +32,7 @@ extension CostUsageFetcher {
             now: now,
             historyDays: historyDays,
             calendar: calendar,
-            historyCoverageIsEstablished: result.isComplete && result.isAvailable,
+            historyCoverageIsEstablished: result.isComplete,
             historyScanIsPartial: result.coverage == .partial && result.isAvailable,
             monetaryValuesAreAvailable: hasEstimates,
             costProvenance: hasEstimates ? .listPriceEstimate : .unknown)

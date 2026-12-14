@@ -22,12 +22,6 @@ struct WayfinderProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func isAvailable(context _: ProviderAvailabilityContext) -> Bool {
-        // The gateway's read-only API needs no credentials; enabling the provider is the opt-in.
-        true
-    }
-
-    @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
         [
             ProviderSettingsFieldDescriptor(

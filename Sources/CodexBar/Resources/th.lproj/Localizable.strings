@@ -2681,6 +2681,8 @@
 "Weekly reset" = "รีเซ็ตรายสัปดาห์";
 "G W" = "G สัปดาห์";
 "C/G W" = "C/G สัปดาห์";
+"G 5h" = "G 5ชม.";
+"C/G 5h" = "C/G 5ชม.";
 "Gemini weekly" = "Gemini รายสัปดาห์";
 "Claude/GPT weekly" = "Claude/GPT รายสัปดาห์";
 "Gemini 5-hour" = "Gemini 5 ชั่วโมง";
