@@ -250,11 +250,9 @@ extension OpenAIAPIProviderDescriptor {
         _ object: any ProviderPluginValue, _ key: String, maximum: Int) throws -> [any ProviderPluginValue]
     {
         guard let value = object.property(key), value.isArray,
-              let length = value.property("length"), length.isNumber
+              let length = value.property("length"), length.isNumber,
+              let count = Int(exactly: length.doubleValue()), count >= 0, count <= maximum
         else { throw ProviderPluginError.invalidSnapshot("card.\(key) must be a bounded array") }
-        guard let count = Int(exactly: length.doubleValue()), count >= 0, count <= maximum else {
-            throw ProviderPluginError.invalidSnapshot("card.\(key) must be a bounded array")
-        }
         return try (0..<count).map { index in
             guard let element = value.element(at: index) else {
                 throw ProviderPluginError.invalidSnapshot("card.\(key) contains a missing value")
@@ -264,10 +262,11 @@ extension OpenAIAPIProviderDescriptor {
     }
 
     static func cardNumber(_ object: any ProviderPluginValue, _ key: String) throws -> Double {
-        guard let value = object.property(key), value.isNumber,
-              value.doubleValue().isFinite, abs(value.doubleValue()) <= 9_007_199_254_740_991
-        else { throw ProviderPluginError.invalidSnapshot("card.\(key) must be a finite safe number") }
-        return value.doubleValue()
+        let number = object.property(key).flatMap { $0.isNumber ? $0.doubleValue() : nil }
+        guard let number, abs(number) <= 9_007_199_254_740_991 else {
+            throw ProviderPluginError.invalidSnapshot("card.\(key) must be a finite safe number")
+        }
+        return number
     }
 
     static func cardInteger(

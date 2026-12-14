@@ -116,6 +116,23 @@ struct CursorEnterpriseUsageTests {
     }
 
     @Test
+    func `zero personal cap keeps spend while the pool supplies the percentage`() throws {
+        let json = """
+        {
+            "individualUsage": {"overall": {"used": 350, "limit": 0}},
+            "teamUsage": {"pooled": {"used": 2500, "limit": 10000}}
+        }
+        """
+        let summary = try JSONDecoder().decode(CursorUsageSummary.self, from: Data(json.utf8))
+        let snapshot = CursorStatusProbe(browserDetection: BrowserDetection(cacheTTL: 0))
+            .parseUsageSummary(summary, userInfo: nil, rawJSON: nil)
+
+        #expect(snapshot.planPercentUsed == 25)
+        #expect(snapshot.planUsedUSD == 3.5)
+        #expect(snapshot.planLimitUSD == 0)
+    }
+
+    @Test
     func `enterprise pooled fallback used when no individual data`() {
         // When Cursor only reports a shared team pool (no `plan`, no `overall`) we should still surface
         // a non-zero headline so the menu reflects pool consumption rather than appearing "all clear".

@@ -46,8 +46,6 @@ public enum CursorProviderDescriptor {
                 toggleTitle: "Show Grok Build usage",
                 cliName: "cursor",
                 defaultEnabled: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 sharePlanLabels: [
                     "free": "Cursor Free", "cursor free": "Cursor Free",
                     "hobby": "Cursor Hobby", "cursor hobby": "Cursor Hobby",
@@ -61,8 +59,7 @@ public enum CursorProviderDescriptor {
                 browserCookieOrder: self.browserCookieOrder
                     ?? ProviderBrowserCookieDefaults.defaultImportOrder,
                 dashboardURL: "https://cursor.com/dashboard?tab=usage",
-                statusPageURL: "https://status.cursor.com",
-                statusLinkURL: nil),
+                statusPageURL: "https://status.cursor.com"),
             branding: ProviderBranding(
                 iconStyle: .init(provider: .cursor),
                 iconResourceName: "ProviderIcon-cursor",
@@ -85,9 +82,10 @@ public enum CursorProviderDescriptor {
             pace: ProviderPaceCapability(resetWindowPace: .windowDurationPresent),
             presentation: ProviderUsagePresentation(
                 rateWindowLabeler: { metadata, snapshot, _ in
-                    ProviderRateWindowLabels(
-                        primary: Self.primaryLabel(snapshot: snapshot) ?? metadata.sessionLabel,
-                        secondary: Self.primaryLabel(snapshot: snapshot) ?? metadata.weeklyLabel,
+                    let label = Self.primaryLabel(snapshot: snapshot)
+                    return ProviderRateWindowLabels(
+                        primary: label ?? metadata.sessionLabel,
+                        secondary: label ?? metadata.weeklyLabel,
                         tertiary: metadata.opusLabel ?? "Sonnet",
                         showsTertiary: metadata.supportsOpus)
                 },
@@ -164,11 +162,10 @@ public enum CursorProviderDescriptor {
     /// (`weeklyLabel` "Cursor"), so it is the semantic weekly window. The default duration matcher
     /// would pick Grok Bot instead and paint that weekly pace onto Cursor Auto after a billing reset.
     private static func semanticWindows(snapshot: UsageSnapshot) -> ProviderSemanticWindows {
-        let weekly = snapshot.secondary.flatMap { window -> RateWindow? in
-            guard !window.isSyntheticPlaceholder else { return nil }
-            return window
-        } ?? Self.sharedWeeklyPool(snapshot: snapshot)
-        return ProviderSemanticWindows(session: Self.sharedWeeklyPool(snapshot: snapshot), weekly: weekly)
+        let shared = Self.sharedWeeklyPool(snapshot: snapshot)
+        let secondary = snapshot.secondary
+        let weekly = secondary?.isSyntheticPlaceholder == false ? secondary : shared
+        return ProviderSemanticWindows(session: shared, weekly: weekly)
     }
 
     private static func menuBarWindow(

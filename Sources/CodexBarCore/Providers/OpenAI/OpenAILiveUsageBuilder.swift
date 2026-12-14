@@ -23,34 +23,25 @@ enum OpenAILiveUsageBuilder {
             }
             let minute = Int(seconds) / 60 * 60
             for model in bucket.models {
-                guard [
-                    model.inputTokens,
-                    model.cachedInputTokens,
-                    model.outputTokens,
-                    model.requests,
-                    model.batchTokens,
-                    model.batchRequests,
-                ]
-                    .allSatisfy({ $0 >= 0 }), model.cachedInputTokens <= model.inputTokens,
-                    model.batchRequests <= model.requests
+                guard model.inputTokens >= 0, model.outputTokens >= 0, model.requests >= 0,
+                      model.cachedInputTokens >= 0, model.cachedInputTokens <= model.inputTokens,
+                      model.batchTokens >= 0, model.batchRequests >= 0, model.batchRequests <= model.requests
                 else { throw OpenAILiveUsageError.parseFailure }
                 let totalTokens = try self.add(model.inputTokens, model.outputTokens)
                 guard model.batchTokens <= totalTokens else { throw OpenAILiveUsageError.parseFailure }
                 guard minute >= first, minute <= current else { continue }
                 tokens = try self.add(tokens, totalTokens)
                 requests = try self.add(requests, model.requests)
+                // Nonnegative model counts are bounded by the checked window totals above.
                 let prior = grid[minute]?[model.name]
-                grid[
-                    minute,
-                    default: [:],
-                ][model.name] = try .init(
+                grid[minute, default: [:]][model.name] = .init(
                     name: model.name,
-                    inputTokens: self.add(prior?.inputTokens ?? 0, model.inputTokens),
-                    cachedInputTokens: self.add(prior?.cachedInputTokens ?? 0, model.cachedInputTokens),
-                    outputTokens: self.add(prior?.outputTokens ?? 0, model.outputTokens),
-                    requests: self.add(prior?.requests ?? 0, model.requests),
-                    batchTokens: self.add(prior?.batchTokens ?? 0, model.batchTokens),
-                    batchRequests: self.add(prior?.batchRequests ?? 0, model.batchRequests))
+                    inputTokens: (prior?.inputTokens ?? 0) + model.inputTokens,
+                    cachedInputTokens: (prior?.cachedInputTokens ?? 0) + model.cachedInputTokens,
+                    outputTokens: (prior?.outputTokens ?? 0) + model.outputTokens,
+                    requests: (prior?.requests ?? 0) + model.requests,
+                    batchTokens: (prior?.batchTokens ?? 0) + model.batchTokens,
+                    batchRequests: (prior?.batchRequests ?? 0) + model.batchRequests)
             }
         }
         return OpenAILiveUsageSnapshot(

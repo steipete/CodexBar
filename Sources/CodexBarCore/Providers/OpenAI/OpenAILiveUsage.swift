@@ -130,12 +130,9 @@ public struct OpenAILiveUsageSnapshot: Sendable, Equatable {
             }
         }
         return totals.keys.sorted {
-            let leftReported = reported[$0, default: 0]
-            let rightReported = reported[$1, default: 0]
-            if leftReported != rightReported { return leftReported > rightReported }
-            let left = totals[$0, default: 0]
-            let right = totals[$1, default: 0]
-            return left == right ? $0 < $1 : left > right
+            let lhs = (reported[$0, default: 0], totals[$0, default: 0])
+            let rhs = (reported[$1, default: 0], totals[$1, default: 0])
+            return lhs == rhs ? $0 < $1 : lhs > rhs
         }
     }
 
@@ -242,14 +239,21 @@ public struct OpenAILiveUsageSnapshot: Sendable, Equatable {
     }
 
     public var modelRows: [ModelRow] {
-        self.modelNames.map { name in
-            let summary = self.summary(for: .model(name))
-            return ModelRow(
-                name: name,
-                latestTPM: summary.latestTPM,
-                peakTPM: summary.peakTPM,
-                totalTokens: summary.totalTokens,
-                requests: summary.requests)
-        }
+        self.modelNames.map { self.modelRow($0) }
+    }
+
+    func modelRow(_ name: String, utilization: OpenAIOrgLimitUtilization? = nil, projectCap: Int? = nil) -> ModelRow {
+        let summary = self.summary(for: .model(name))
+        return ModelRow(
+            name: name,
+            latestTPM: summary.latestTPM,
+            peakTPM: summary.peakTPM,
+            totalTokens: summary.totalTokens,
+            requests: summary.requests,
+            tpmLimit: utilization?.limit.tokensPerMinute,
+            rpmLimit: utilization?.limit.requestsPerMinute,
+            projectCap: projectCap,
+            peakTPMPercent: utilization?.peakTPMPercent,
+            latestTPMPercent: utilization?.latestTPMPercent)
     }
 }

@@ -56,18 +56,16 @@ struct CursorProviderImplementation: ProviderImplementation {
               let cost = context.snapshot?.providerCost,
               cost.currencyCode != "Quota"
         else { return }
-        let used = UsageFormatter.convertedCostString(
-            cost.used,
-            preferredCurrency: context.settings.preferredCurrencyCode,
-            providerCurrency: cost.currencyCode)
-        if cost.limit > 0 {
-            let limitStr = UsageFormatter.convertedCostString(
-                cost.limit,
+        func formatted(_ amount: Double) -> String {
+            UsageFormatter.convertedCostString(
+                amount,
                 preferredCurrency: context.settings.preferredCurrencyCode,
                 providerCurrency: cost.currencyCode)
-            entries.append(.text(String(format: L("cursor_on_demand_with_limit"), used, limitStr), .primary))
-        } else {
-            entries.append(.text(String(format: L("cursor_on_demand"), used), .primary))
         }
+        let used = formatted(cost.used)
+        let text = cost.limit > 0
+            ? String(format: L("cursor_on_demand_with_limit"), used, formatted(cost.limit))
+            : String(format: L("cursor_on_demand"), used)
+        entries.append(.text(text, .primary))
     }
 }
