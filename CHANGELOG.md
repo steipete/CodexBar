@@ -51,6 +51,7 @@
 - Codex: show credits used this month with "No cap" on uncapped accounts, even when no balance or rate limits are available (#5550, #5111). Thanks @andretavare5!
 - Notifications: quota and predictive pace warnings leave their sound to macOS, so the per-app notification sound switch and the alerts output device apply, and turning off either sound setting silences them (#5556, #5555). Thanks @tristdrum and @LeoLin990405!
 - Browser cookies: detect Firefox and Zen profiles with custom folder names that hold a cookie store, not only "default" profiles (#5551). Thanks @ker2xu!
+- Qoder: show the shared balance and plan reset for enterprise Teams members with an empty personal quota, without exposing the organization pool (#5579). Thanks @gushan1wood!
 
 ## 0.87.0 — 2026-12-12
 

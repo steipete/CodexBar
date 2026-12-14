@@ -1,9 +1,9 @@
 import Foundation
 import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-@testable import CodexBarCore
 
 struct QoderTeamsOrgBalanceTests {
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -14,7 +14,8 @@ struct QoderTeamsOrgBalanceTests {
         let invalidations = Counter()
         let runtime = try Self.runtime(
             engine: engine,
-            presentation: Self.presentation(Self.organizationJSON),
+            presentation: Self.reply(Self.organizationJSON),
+            clockOffsets: [0, 15600],
             requests: requests)
         let usage = try await Self.fetch(runtime, invalidations: invalidations)
 
@@ -44,7 +45,7 @@ struct QoderTeamsOrgBalanceTests {
         let requests = RequestLog()
         let runtime = try Self.runtime(
             engine: engine,
-            presentation: Self.presentation(Self.organizationJSON),
+            presentation: Self.reply(Self.organizationJSON),
             member: Self.nonzeroMemberJSON,
             requests: requests)
         let usage = try await Self.fetch(runtime, invalidations: Counter())
@@ -63,7 +64,7 @@ struct QoderTeamsOrgBalanceTests {
         let requests = RequestLog()
         let runtime = try Self.runtime(
             engine: engine,
-            presentation: Self.presentation(Self.exhaustedOrganizationJSON),
+            presentation: Self.reply(Self.exhaustedOrganizationJSON),
             requests: requests)
         let usage = try await Self.fetch(runtime, invalidations: Counter())
 
@@ -81,7 +82,7 @@ struct QoderTeamsOrgBalanceTests {
         let requests = RequestLog()
         let runtime = try Self.runtime(
             engine: engine,
-            presentation: Self.presentation(Self.positiveBalanceOrganizationJSON),
+            presentation: Self.reply(Self.positiveBalanceOrganizationJSON),
             requests: requests)
         let usage = try await Self.fetch(runtime, invalidations: Counter())
 
@@ -98,7 +99,7 @@ struct QoderTeamsOrgBalanceTests {
         let requests = RequestLog()
         let runtime = try Self.runtime(
             engine: engine,
-            presentation: Self.presentation(Self.flagOnlyExhaustedOrganizationJSON),
+            presentation: Self.reply(Self.flagOnlyExhaustedOrganizationJSON),
             requests: requests)
         let usage = try await Self.fetch(runtime, invalidations: Counter())
 
@@ -116,7 +117,7 @@ struct QoderTeamsOrgBalanceTests {
         let requests = RequestLog()
         let runtime = try Self.runtime(
             engine: engine,
-            presentation: Self.presentation(Self.personalOrganizationJSON),
+            presentation: Self.reply(Self.personalOrganizationJSON),
             requests: requests)
         let usage = try await Self.fetch(runtime, invalidations: Counter())
 
@@ -130,19 +131,11 @@ struct QoderTeamsOrgBalanceTests {
         engine: ProviderPluginEngineKind) async throws
     {
         let requests = RequestLog()
-        let transport = ProviderHTTPTransportHandler { request in
-            requests.append(request)
-            switch request.url?.path {
-            case "/api/v2/me/usages/big_model_credits":
-                return try Self.response(request, body: Self.memberJSON)
-            case "/sash/api/v2/me/usage":
-                return try Self.response(request, body: Self.organizationJSON)
-            default:
-                Issue.record("Unexpected Qoder request: \(request.url?.absoluteString ?? "nil")")
-                return try Self.response(request, body: "{}", status: 404)
-            }
-        }
-        let runtime = try Self.clockRuntime(engine: engine, transport: transport, now: Self.now)
+        let runtime = try Self.runtime(
+            engine: engine,
+            presentation: Self.reply(Self.organizationJSON),
+            clockOffsets: [0, 17000],
+            requests: requests)
         let usage = try await Self.fetch(runtime, invalidations: Counter())
 
         #expect(usage.primary?.usedPercent == 0)
@@ -158,7 +151,7 @@ struct QoderTeamsOrgBalanceTests {
         let invalidations = Counter()
         let runtime = try Self.runtime(
             engine: engine,
-            presentation: Self.presentation(Self.failureJSON, status: 401),
+            presentation: Self.reply(Self.failureJSON, status: 401),
             requests: requests)
         let usage = try await Self.fetch(runtime, invalidations: invalidations)
 
@@ -174,74 +167,193 @@ struct QoderTeamsOrgBalanceTests {
         engine: ProviderPluginEngineKind) async throws
     {
         for code in [URLError.timedOut, URLError.cancelled] {
-            let requests = RequestLog()
-            let runtime = try BundledPluginTestSupport.runtime(
-                "qoder",
-                engine: engine,
-                wallClock: Self.now,
-                transport: ProviderHTTPTransportHandler { request in
-                    requests.append(request)
-                    if request.url?.path == "/sash/api/v2/me/usage" { throw URLError(code) }
-                    return try Self.response(request, body: Self.memberJSON)
-                })
-            if code == .cancelled {
-                await #expect {
-                    try await Self.fetch(runtime, invalidations: Counter())
-                } throws: { error in
-                    error is CancellationError || (error as? URLError)?.code == .cancelled
+            let failure: Reply = { _ in throw URLError(code) }
+            for (presentation, shared, plan, count) in [
+                (failure, Self.shared, failure, 2),
+                (Self.enterprise, failure, failure, 3),
+                (Self.enterprise, Self.shared, failure, 4),
+            ] {
+                let requests = RequestLog()
+                let invalidations = Counter()
+                let runtime = try Self.runtime(
+                    engine: engine, presentation: presentation, shared: shared, plan: plan, requests: requests)
+                if code == .cancelled {
+                    await #expect {
+                        try await Self.fetch(runtime, invalidations: invalidations)
+                    } throws: { error in
+                        error is CancellationError || (error as? URLError)?.code == .cancelled
+                    }
+                } else {
+                    let usage = try await Self.fetch(runtime, invalidations: invalidations)
+                    #expect(usage.primary?.resetsAt == Self.memberReset)
+                    #expect(usage.secondary?.remainingPercent == (count == 4 ? 76 : nil))
                 }
-            } else {
-                let usage = try await Self.fetch(runtime, invalidations: Counter())
-                #expect(usage.primary?.usedPercent == 0)
-                #expect(usage.secondary == nil)
+                #expect(requests.value.count == count)
+                #expect(invalidations.value == 0)
             }
-            #expect(requests.value.count == 2)
         }
     }
 
-    private struct Presentation {
-        let body: String
-        let status: Int
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `Enterprise shows only the member shared balance and refreshes the empty plan`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let requests = RequestLog()
+        let runtime = try Self.runtime(
+            engine: engine,
+            presentation: Self.enterprise,
+            shared: Self.shared,
+            plan: Self.reply(#"{"next_refresh_date":1850000000000,"end_date":1860000000000}"#),
+            requests: requests)
+        let origin = "https://qoder.com.cn"
+        let usage = try await runtime.fetchUsage(
+            settings: ["REQUEST_TIMEOUT": "1"], now: Self.now, cookieSource: .manual,
+            cookieSessionResolver: { domain, cachedOnly in
+                guard !cachedOnly, domain == "qoder.com.cn" else { return nil }
+                return .init(header: "session=fixture", source: "manual", origin: origin)
+            })
+
+        #expect(usage.identity?.loginMethod == "manual / qoder.com.cn")
+        #expect(usage.primary?.usedPercent == 100)
+        #expect(usage.primary?.resetsAt == Date(timeIntervalSince1970: 1_850_000_000))
+        #expect(usage.secondary?.remainingPercent == 76)
+        #expect(usage.secondary?.resetDescription == "1,200 / 5,000 credits")
+        #expect(usage.secondary?.resetsAt == nil)
+        #expect(requests.value.map(\.url?.path) == [
+            "/api/v2/me/usages/big_model_credits", "/sash/api/v2/me/usage",
+            "/api/v1/me/organization-shared-usages/big_model_credits", "/api/v1/me/userplan",
+        ])
+        #expect(requests.value.allSatisfy { $0.url?.host == "qoder.com.cn" && $0.httpMethod == "GET" })
+        #expect(requests.value.allSatisfy { $0.timeoutInterval == 1 })
+        #expect(requests.value.allSatisfy { $0.value(forHTTPHeaderField: "Origin") == origin })
+        #expect(requests.value.allSatisfy { $0.value(forHTTPHeaderField: "Referer") == origin + "/account/usage" })
+        #expect(requests.value.allSatisfy { $0.value(forHTTPHeaderField: "Cookie") == "session=fixture" })
     }
 
-    private static func presentation(_ body: String, status: Int = 200) -> Presentation {
-        Presentation(body: body, status: status)
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `Enterprise rejects invalid shared quotas without requesting a plan or invalidating cookies`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        for response in [
+            Self.reply("{}", status: 401),
+            Self.reply("not JSON"),
+            Self.reply(#"{"organization_pool":{"used_value":10,"limit_value":100}}"#),
+            Self.reply(#"{"shared_quota":{"quota_summary":{"used_value":0,"limit_value":0}}}"#),
+            Self.reply(#"{"shared_quota":{"quota_summary":{"used_value":-1,"limit_value":10}}}"#),
+            Self.reply(#"{"shared_quota":{"quota_summary":{"used_value":0,"limit_value":1,"remaining_value":2}}}"#),
+        ] {
+            let requests = RequestLog()
+            let invalidations = Counter()
+            let runtime = try Self.runtime(
+                engine: engine, presentation: Self.enterprise, shared: response, requests: requests)
+            let usage = try await Self.fetch(runtime, invalidations: invalidations)
+
+            #expect(usage.primary?.usedPercent == 0)
+            #expect(usage.primary?.resetsAt == Self.memberReset)
+            #expect(usage.secondary == nil)
+            #expect(requests.value.count == 3)
+            #expect(invalidations.value == 0)
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `Enterprise keeps a valid balance when the plan date is unavailable`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        for (plan, reset) in [
+            (Self.reply("{}", status: 403), Self.memberReset),
+            (Self.reply("not JSON"), Self.memberReset),
+            (
+                Self.reply(#"{"next_refresh_date":0,"end_date":1860000000000}"#),
+                Date(timeIntervalSince1970: 1_860_000_000)),
+        ] {
+            let invalidations = Counter()
+            let runtime = try Self.runtime(
+                engine: engine, presentation: Self.enterprise, shared: Self.shared, plan: plan, requests: RequestLog())
+            let usage = try await Self.fetch(runtime, invalidations: invalidations)
+
+            #expect(usage.primary?.resetsAt == reset)
+            #expect(usage.secondary?.remainingPercent == 76)
+            #expect(invalidations.value == 0)
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `Each optional lookup keeps the original timeout and checks the elapsed budget`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        for (offsets, count, remaining) in [
+            ([0, 15600, 17000], 2, nil as Double?),
+            ([0, 0, 15600, 17000], 3, 76),
+        ] {
+            let requests = RequestLog()
+            let runtime = try Self.runtime(
+                engine: engine, presentation: Self.enterprise, shared: Self.shared, clockOffsets: offsets,
+                requests: requests)
+            let usage = try await Self.fetch(runtime, invalidations: Counter())
+
+            #expect(requests.value.count == count)
+            #expect(requests.value.dropFirst().allSatisfy { $0.timeoutInterval == 3 })
+            #expect(usage.secondary?.remainingPercent == remaining)
+            #expect(usage.primary?.resetsAt == Self.memberReset)
+        }
+    }
+
+    private static let memberReset = Date(timeIntervalSince1970: 1_767_225_600)
+    private static let enterprise = reply("""
+    {"displayMode":"enterprise","enterpriseUsage":{"detailUrl":"https://qoder.com/account/usage"}}
+    """)
+    private static let shared = reply("""
+    {
+      "shared_quota": {"quota_summary": {
+        "used_value": 1200, "limit_value": 5000, "remaining_value": 3800, "unit": "credits"
+      }},
+      "organization_pool": {"used_value": 20000, "limit_value": 80000, "remaining_value": 60000}
+    }
+    """)
+
+    private typealias Reply = @Sendable (URLRequest) throws -> (Data, URLResponse)
+
+    private static func reply(_ body: String, status: Int = 200) -> Reply {
+        { try BundledPluginTestSupport.response($0, body: body, status: status) }
     }
 
     private static func runtime(
         engine: ProviderPluginEngineKind,
-        presentation: Presentation,
+        presentation: @escaping Reply,
         member: String = Self.memberJSON,
+        shared: Reply? = nil,
+        plan: Reply? = nil,
+        clockOffsets: [Int]? = nil,
         requests: RequestLog) throws -> ProviderPluginRuntime
     {
-        try BundledPluginTestSupport.runtime(
-            "qoder",
-            engine: engine,
-            wallClock: self.now,
-            transport: ProviderHTTPTransportHandler { request in
-                requests.append(request)
-                switch request.url?.path {
-                case "/sash/api/v2/me/usage":
-                    return try Self.response(request, body: presentation.body, status: presentation.status)
-                case "/api/v2/me/usages/big_model_credits":
-                    return try Self.response(request, body: member)
-                default:
-                    Issue.record("Unexpected Qoder request: \(request.url?.absoluteString ?? "nil")")
-                    return try Self.response(request, body: "{}", status: 404)
-                }
-            })
-    }
-
-    private static func clockRuntime(
-        engine: ProviderPluginEngineKind,
-        transport: any ProviderHTTPTransport,
-        now: Date) throws -> ProviderPluginRuntime
-    {
+        let transport = ProviderHTTPTransportHandler { request in
+            requests.append(request)
+            switch request.url?.path {
+            case "/api/v2/me/usages/big_model_credits":
+                return try BundledPluginTestSupport.response(request, body: member)
+            case "/sash/api/v2/me/usage":
+                return try presentation(request)
+            case "/api/v1/me/organization-shared-usages/big_model_credits":
+                let reply = try #require(shared)
+                return try reply(request)
+            case "/api/v1/me/userplan":
+                let reply = try #require(plan)
+                return try reply(request)
+            default:
+                Issue.record("Unexpected Qoder request: \(request.url?.absoluteString ?? "nil")")
+                return try BundledPluginTestSupport.response(request, body: "{}", status: 404)
+            }
+        }
+        guard let clockOffsets else {
+            return try BundledPluginTestSupport.runtime(
+                "qoder", engine: engine, wallClock: self.now, transport: transport)
+        }
         let bundle = try #require(CodexBarCoreResources.bundle)
         let url = try #require(bundle.url(forResource: "qoder", withExtension: "js"))
         let source = try String(contentsOf: url, encoding: .utf8)
-        let clock = "var clockReads = 0; Date.now = () => \(now.timeIntervalSince1970 * 1000) + "
-            + "(clockReads++ === 0 ? 0 : 17000);\n"
+        let clock = "const offsets = \(clockOffsets); Date.now = () => \(self.now.timeIntervalSince1970 * 1000) "
+            + "+ (offsets.shift() ?? 17000);\n"
         return try ProviderPluginRuntime(
             source: clock + source,
             resourceBundle: bundle,
@@ -260,19 +372,6 @@ struct QoderTeamsOrgBalanceTests {
             timeZone: TimeZone(identifier: "UTC")!,
             cookieInvalidator: { _ in invalidations.increment() },
             cookieResolver: { _, _ in "session=fixture" })
-    }
-
-    private static func response(
-        _ request: URLRequest,
-        body: String,
-        status: Int = 200) throws -> (Data, HTTPURLResponse)
-    {
-        let response = try #require(HTTPURLResponse(
-            url: request.url!,
-            statusCode: status,
-            httpVersion: nil,
-            headerFields: ["Content-Type": "application/json"]))
-        return (Data(body.utf8), response)
     }
 
     private final class RequestLog: @unchecked Sendable {
