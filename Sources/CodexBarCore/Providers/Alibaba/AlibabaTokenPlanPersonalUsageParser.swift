@@ -9,30 +9,9 @@ enum AlibabaTokenPlanPersonalUsageParser {
         quotaConfigData: Data?,
         now: Date) throws -> AlibabaTokenPlanUsageSnapshot
     {
-        guard !usageData.isEmpty else {
-            throw AlibabaTokenPlanUsageError.parseFailed("Empty response body")
-        }
-
-        let raw: Any
-        do {
-            raw = try JSONSerialization.jsonObject(with: usageData)
-        } catch {
-            if let text = String(data: usageData, encoding: .utf8)?.lowercased(),
-               text.contains("<html"),
-               text.contains("login") || text.contains("sign in") || text.contains("signin")
-            {
-                throw AlibabaTokenPlanUsageError.loginRequired
-            }
-            throw AlibabaTokenPlanUsageError.parseFailed("Invalid JSON response")
-        }
-
-        let expanded = OneConsoleJSON.expandEmbeddedJSON(raw)
-        guard let dictionary = expanded as? [String: Any] else {
-            throw AlibabaTokenPlanUsageError.parseFailed("Unexpected payload")
-        }
-        try AlibabaTokenPlanUsageFetcher.throwIfErrorPayload(dictionary)
+        let payload = try AlibabaTokenPlanUsageFetcher.validatedPayload(from: usageData)
         guard let snapshot = AlibabaTokenPlanUsageSnapshot.personalUsage(
-            in: expanded,
+            in: payload,
             subscriptionData: subscriptionData,
             quotaConfigData: quotaConfigData,
             defaultPlanName: "Personal",

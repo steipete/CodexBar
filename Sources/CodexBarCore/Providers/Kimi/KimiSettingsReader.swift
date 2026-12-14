@@ -38,13 +38,11 @@ public enum KimiSettingsReader {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         now: Date = Date()) -> String?
     {
-        guard let credential = self.kimiCodeCredential(region: region, environment: environment)
-        else {
-            return nil
-        }
+        guard let credential = self.kimiCodeCredential(region: region, environment: environment),
+              let expiresAt = credential.expiresAt, expiresAt.isFinite,
+              expiresAt > now.addingTimeInterval(60).timeIntervalSince1970 else { return nil }
         let token = credential.accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !token.isEmpty, self.isKimiCodeCredentialFresh(credential, now: now) else { return nil }
-        return token
+        return token.isEmpty ? nil : token
     }
 
     public static func hasKimiCodeCredential(
@@ -95,11 +93,6 @@ public enum KimiSettingsReader {
         return try? JSONDecoder().decode(KimiCodeOAuthCredential.self, from: data)
     }
 
-    private static func isKimiCodeCredentialFresh(_ credential: KimiCodeOAuthCredential, now: Date) -> Bool {
-        guard let expiresAt = credential.expiresAt, expiresAt.isFinite else { return false }
-        return expiresAt > now.addingTimeInterval(60).timeIntervalSince1970
-    }
-
     private static func kimiCodeDeviceID(environment: [String: String]) -> String {
         let home = self.kimiCodeHomeURL(environment: environment)
         let url = home
@@ -130,13 +123,13 @@ public enum KimiSettingsReader {
             .appendingPathComponent(".kimi-code", isDirectory: true)
     }
 
-    private static func asciiHeaderValue(_ raw: String, fallback: String = "unknown") -> String {
+    private static func asciiHeaderValue(_ raw: String) -> String {
         var ascii = ""
         for scalar in raw.unicodeScalars where (0x20...0x7E).contains(scalar.value) {
             ascii.unicodeScalars.append(scalar)
         }
         let value = ascii.trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? fallback : value
+        return value.isEmpty ? "unknown" : value
     }
 
     private static var operatingSystemName: String {

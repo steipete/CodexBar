@@ -29,50 +29,32 @@ enum OpenCodeConsoleUsageFetcher {
         now: Date,
         transport: any ProviderHTTPTransport) async throws -> OpenCodeUsageSnapshot
     {
-        let text = try await self.fetchText(
-            url: OpenCodeGoUsageFetcher.consoleGoStatusURL,
-            workspaceID: workspaceID,
-            cookieHeader: cookieHeader,
-            timeout: timeout,
-            transport: transport)
+        func fetch(_ url: URL) async throws -> String {
+            try await self.fetchText(
+                url: url, workspaceID: workspaceID, cookieHeader: cookieHeader, timeout: timeout, transport: transport)
+        }
+        let text = try await fetch(OpenCodeGoUsageFetcher.consoleGoStatusURL)
         if let quota = OpenCodeGoUsageFetcher.parseConsoleGoStatus(text: text, now: now) {
             return OpenCodeUsageSnapshot(quota: quota)
         }
-        guard let data = text.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]),
-              object is NSNull || (object as? [String: Any])?["access"] is NSNull
+        guard OpenCodeWebParsing.isNullConsoleStatus(text)
         else { throw OpenCodeUsageError.parseFailed("Invalid Console usage payload.") }
 
         // A successful null Go status means no quota. Confirm the workspace's subscription state
         // before publishing spend alone; malformed or inaccessible quota is not a PAYG account.
-        let organizationText = try await self.fetchText(
-            url: URL(string: "https://opencode.ai/console/api/orgs/current")!,
-            workspaceID: workspaceID,
-            cookieHeader: cookieHeader,
-            timeout: timeout,
-            transport: transport)
+        let organizationText = try await fetch(URL(string: "https://opencode.ai/console/api/orgs/current")!)
         guard let organizationData = organizationText.data(using: .utf8),
               let organization = try? JSONDecoder().decode(Organization.self, from: organizationData),
               !organization.hasGoSubscription
         else { throw OpenCodeUsageError.parseFailed("Console subscription usage is unavailable.") }
 
-        let billingText = try await self.fetchText(
-            url: OpenCodeGoUsageFetcher.consoleBillingStatusURL,
-            workspaceID: workspaceID,
-            cookieHeader: cookieHeader,
-            timeout: timeout,
-            transport: transport)
+        let billingText = try await fetch(OpenCodeGoUsageFetcher.consoleBillingStatusURL)
         guard let billingData = billingText.data(using: .utf8),
               let billing = try? JSONDecoder().decode(Billing.self, from: billingData),
               billing.mode == "pay-as-you-go"
         else { throw OpenCodeUsageError.parseFailed("No supported Console pay-as-you-go billing is available.") }
 
-        let summaryText = try await self.fetchText(
-            url: URL(string: "https://opencode.ai/console/api/usage/summary?range=30d")!,
-            workspaceID: workspaceID,
-            cookieHeader: cookieHeader,
-            timeout: timeout,
-            transport: transport)
+        let summaryText = try await fetch(URL(string: "https://opencode.ai/console/api/usage/summary?range=30d")!)
         let usageUSD = try self.parseSummary(text: summaryText)
         // Unsupported or missing balance data does not erase spend for a confirmed PAYG account.
         let balanceUSD = try? OpenCodeGoZenBalanceParser.parseConsoleBillingStatus(text: billingText)
@@ -93,7 +75,7 @@ enum OpenCodeConsoleUsageFetcher {
         guard let data = text.data(using: .utf8),
               let summary = try? JSONDecoder().decode(Summary.self, from: data)
         else { throw OpenCodeUsageError.parseFailed("Invalid Console usage summary.") }
-        return summary.totalCostMicroCents / 100_000_000
+        return summary.totalCostMicroCents / OpenCodeZenBillingParser.usdScale
     }
 
     private struct Summary: Decodable {

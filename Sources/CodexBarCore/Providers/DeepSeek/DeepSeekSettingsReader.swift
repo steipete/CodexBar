@@ -20,13 +20,13 @@ public struct DeepSeekSettingsReader: Sendable {
     public static func apiKey(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
     {
-        self.value(for: self.apiKeyEnvironmentKeys, environment: environment)
+        SettingsValue.first(in: environment, keys: self.apiKeyEnvironmentKeys)
     }
 
     public static func platformToken(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
     {
-        self.value(for: self.platformTokenEnvironmentKeys, environment: environment)
+        SettingsValue.first(in: environment, keys: self.platformTokenEnvironmentKeys)
     }
 
     static func scopedPlatformToken(
@@ -50,14 +50,14 @@ public struct DeepSeekSettingsReader: Sendable {
     public static func profileID(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
     {
-        self.value(for: [self.profileIDEnvironmentKey], environment: environment)
+        SettingsValue.cleaned(environment[self.profileIDEnvironmentKey])
             .map(self.canonicalProfileID)
     }
 
     public static func profileScope(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
     {
-        self.value(for: [self.profileScopeEnvironmentKey], environment: environment)
+        SettingsValue.cleaned(environment[self.profileScopeEnvironmentKey])
     }
 
     public static func profileScope(selectedTokenAccountID: UUID?, apiKey: String?) -> String? {
@@ -86,10 +86,7 @@ public struct DeepSeekSettingsReader: Sendable {
         if let expectedScope, storedScope == expectedScope {
             return ProfileSelection(profileID: profileID, requiresExplicitSelection: false)
         }
-        if apiKey == nil {
-            return ProfileSelection(profileID: nil, requiresExplicitSelection: false)
-        }
-        return ProfileSelection(profileID: nil, requiresExplicitSelection: true)
+        return ProfileSelection(profileID: nil, requiresExplicitSelection: apiKey != nil)
     }
 
     public static func canonicalProfileID(_ rawValue: String) -> String {
@@ -97,14 +94,5 @@ public struct DeepSeekSettingsReader: Sendable {
         guard value.hasPrefix("/") else { return value }
         let profileName = URL(fileURLWithPath: value).lastPathComponent
         return profileName.isEmpty ? value : "chrome:\(profileName)"
-    }
-
-    private static func value(for keys: [String], environment: [String: String]) -> String? {
-        for key in keys {
-            if let value = SettingsValue.cleaned(environment[key]) {
-                return value
-            }
-        }
-        return nil
     }
 }

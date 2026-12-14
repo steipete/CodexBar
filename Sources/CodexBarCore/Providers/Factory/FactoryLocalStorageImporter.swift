@@ -2,17 +2,19 @@ import Foundation
 #if os(macOS)
 import SQLite3
 import SweetCookieKit
-#endif
 
-#if os(macOS)
 enum FactoryLocalStorageImporter {
     @TaskLocal static var safariWebsiteDataRoot: URL?
 
     struct TokenInfo {
         let refreshToken: String
         let accessToken: String?
-        let organizationID: String?
         let sourceLabel: String
+
+        var organizationID: String? {
+            guard let accessToken, accessToken.split(separator: ".").count == 3 else { return nil }
+            return UsageFetcher.parseJWT(accessToken)?["org_id"] as? String
+        }
     }
 
     static func importWorkOSTokens(
@@ -23,7 +25,20 @@ enum FactoryLocalStorageImporter {
         var tokens: [TokenInfo] = []
 
         let safariCandidates = self.safariLocalStorageCandidates()
-        let chromeCandidates = self.chromeLocalStorageCandidates(browserDetection: browserDetection)
+        let chromeCandidates = ChromiumLocalStorageDiscovery.candidates(
+            browserDetection: browserDetection,
+            browsers: [
+                .chrome,
+                .chromeBeta,
+                .chromeCanary,
+                .arc,
+                .arcBeta,
+                .arcCanary,
+                .dia,
+                .chatgptAtlas,
+                .chromium,
+                .helium,
+            ])
         if !safariCandidates.isEmpty {
             log("Safari local storage candidates: \(safariCandidates.count)")
         }
@@ -31,21 +46,17 @@ enum FactoryLocalStorageImporter {
             log("Chrome local storage candidates: \(chromeCandidates.count)")
         }
 
-        let candidates = safariCandidates + chromeCandidates
-        for candidate in candidates {
-            let match: WorkOSTokenMatch? = switch candidate.kind {
-            case let .chromeLevelDB(levelDBURL):
-                self.readWorkOSToken(from: levelDBURL)
-            case let .safariSQLite(dbURL):
-                self.readWorkOSTokenFromSafariSQLite(dbURL: dbURL, logger: log)
-            }
-            guard let token = match else { continue }
+        for candidate in safariCandidates {
+            guard let token = self.readWorkOSTokenFromSafariSQLite(
+                dbURL: candidate.url, label: candidate.label, logger: log)
+            else { continue }
             log("Found WorkOS refresh token in \(candidate.label)")
-            tokens.append(TokenInfo(
-                refreshToken: token.refreshToken,
-                accessToken: token.accessToken,
-                organizationID: token.organizationID,
-                sourceLabel: candidate.label))
+            tokens.append(token)
+        }
+        for candidate in chromeCandidates {
+            guard let token = self.readWorkOSToken(from: candidate.url, label: candidate.label) else { continue }
+            log("Found WorkOS refresh token in \(candidate.label)")
+            tokens.append(token)
         }
 
         if tokens.isEmpty {
@@ -55,51 +66,13 @@ enum FactoryLocalStorageImporter {
         return tokens
     }
 
-    // MARK: - Chrome local storage discovery
-
-    private enum LocalStorageSourceKind {
-        case chromeLevelDB(URL)
-        case safariSQLite(URL)
-    }
-
-    private struct LocalStorageCandidate {
-        let label: String
-        let kind: LocalStorageSourceKind
-    }
-
-    private static func chromeLocalStorageCandidates(browserDetection: BrowserDetection) -> [LocalStorageCandidate] {
-        let browsers: [Browser] = [
-            .chrome,
-            .chromeBeta,
-            .chromeCanary,
-            .arc,
-            .arcBeta,
-            .arcCanary,
-            .dia,
-            .chatgptAtlas,
-            .chromium,
-            .helium,
-        ]
-
-        return ChromiumLocalStorageDiscovery.candidates(browserDetection: browserDetection, browsers: browsers)
-            .map { LocalStorageCandidate(label: $0.label, kind: .chromeLevelDB($0.url)) }
-    }
-
-    private static func safariLocalStorageCandidates() -> [LocalStorageCandidate] {
+    private static func safariLocalStorageCandidates() -> [(label: String, url: URL)] {
         let root = self.safariWebsiteDataRoot ?? FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library")
-            .appendingPathComponent("Containers")
-            .appendingPathComponent("com.apple.Safari")
-            .appendingPathComponent("Data")
-            .appendingPathComponent("Library")
-            .appendingPathComponent("WebKit")
-            .appendingPathComponent("WebsiteData")
-            .appendingPathComponent("Default")
-
+            .appendingPathComponent("Library/Containers/com.apple.Safari/Data/Library/WebKit/WebsiteData/Default")
         guard FileManager.default.fileExists(atPath: root.path) else { return [] }
-
         let targets = ["app.factory.ai", "auth.factory.ai"]
-        var candidates: [LocalStorageCandidate] = []
+        var candidates: [(label: String, url: URL)] = []
+        var seen = Set<String>()
 
         guard let enumerator = FileManager.default.enumerator(
             at: root,
@@ -108,53 +81,27 @@ enum FactoryLocalStorageImporter {
         else { return [] }
 
         for case let fileURL as URL in enumerator {
-            guard fileURL.lastPathComponent == "origin" else { continue }
-            guard (try? fileURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
-                continue
-            }
-            guard let data = try? Data(contentsOf: fileURL, options: [.mappedIfSafe]) else { continue }
+            guard fileURL.lastPathComponent == "origin",
+                  (try? fileURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                  let data = try? Data(
+                      contentsOf: fileURL,
+                      options: [.mappedIfSafe]) else { continue }
             let ascii = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
-            guard targets.contains(where: { ascii.contains($0) }) else { continue }
+            guard let host = targets.first(where: { ascii.contains($0) }) else { continue }
 
             let storageURL = fileURL.deletingLastPathComponent()
                 .appendingPathComponent("LocalStorage")
                 .appendingPathComponent("localstorage.sqlite3")
-            guard FileManager.default.fileExists(atPath: storageURL.path) else { continue }
-            let host = self.extractSafariOriginHost(from: ascii) ?? "app.factory.ai"
-            candidates.append(LocalStorageCandidate(label: "Safari (\(host))", kind: .safariSQLite(storageURL)))
+            guard FileManager.default.fileExists(atPath: storageURL.path),
+                  seen.insert(storageURL.path).inserted else { continue }
+            candidates.append(("Safari (\(host))", storageURL))
         }
-
-        var seen = Set<String>()
-        return candidates.filter { candidate in
-            let key: String = switch candidate.kind {
-            case let .chromeLevelDB(url):
-                url.path
-            case let .safariSQLite(url):
-                url.path
-            }
-            if seen.contains(key) { return false }
-            seen.insert(key)
-            return true
-        }
-    }
-
-    private static func extractSafariOriginHost(from ascii: String) -> String? {
-        let targets = ["app.factory.ai", "auth.factory.ai", "factory.ai"]
-        for host in targets where ascii.contains(host) {
-            return host
-        }
-        return nil
+        return candidates
     }
 
     // MARK: - Token extraction
 
-    private struct WorkOSTokenMatch {
-        let refreshToken: String
-        let accessToken: String?
-        let organizationID: String?
-    }
-
-    private static func readWorkOSToken(from levelDBURL: URL) -> WorkOSTokenMatch? {
+    private static func readWorkOSToken(from levelDBURL: URL, label: String) -> TokenInfo? {
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: levelDBURL,
             includingPropertiesForKeys: [.contentModificationDateKey],
@@ -173,18 +120,17 @@ enum FactoryLocalStorageImporter {
 
         for file in files {
             guard let data = try? Data(contentsOf: file, options: [.mappedIfSafe]) else { continue }
-            if let match = self.extractWorkOSToken(from: data) {
+            if let match = self.extractWorkOSToken(from: data, label: label) {
                 return match
             }
         }
         return nil
     }
 
-    private static func extractWorkOSToken(from data: Data) -> WorkOSTokenMatch? {
+    private static func extractWorkOSToken(from data: Data, label: String) -> TokenInfo? {
         guard let contents = String(data: data, encoding: .utf8) ??
-            String(data: data, encoding: .isoLatin1)
-        else { return nil }
-        guard contents.contains("workos:refresh-token") else { return nil }
+            String(data: data, encoding: .isoLatin1),
+            contents.contains("workos:refresh-token") else { return nil }
 
         let refreshToken = self.matchToken(
             in: contents,
@@ -195,21 +141,18 @@ enum FactoryLocalStorageImporter {
             in: contents,
             pattern: "workos:access-token[^A-Za-z0-9_-]*([A-Za-z0-9_-]{20,})")
 
-        let organizationID = self.extractOrganizationID(from: accessToken)
-        return WorkOSTokenMatch(
-            refreshToken: refreshToken,
-            accessToken: accessToken,
-            organizationID: organizationID)
+        return TokenInfo(refreshToken: refreshToken, accessToken: accessToken, sourceLabel: label)
     }
 
     private static func readWorkOSTokenFromSafariSQLite(
         dbURL: URL,
-        logger: ((String) -> Void)? = nil) -> WorkOSTokenMatch?
+        label: String,
+        logger: (String) -> Void) -> TokenInfo?
     {
         var db: OpaquePointer?
         guard sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
             if let c = sqlite3_errmsg(db) {
-                logger?("Safari local storage open failed: \(String(cString: c))")
+                logger("Safari local storage open failed: \(String(cString: c))")
             }
             return nil
         }
@@ -218,51 +161,31 @@ enum FactoryLocalStorageImporter {
         sqlite3_busy_timeout(db, 250)
         let tables = self.fetchTableNames(db: db, logger: logger)
         if tables.isEmpty {
-            logger?("Safari local storage table lookup returned no tables")
+            logger("Safari local storage table lookup returned no tables")
         }
         let table = tables
             .contains("ItemTable") ? "ItemTable" : (tables.contains("localstorage") ? "localstorage" : nil)
         guard let table else {
-            logger?("Safari local storage missing ItemTable/localstorage tables (found: \(tables.sorted()))")
+            logger("Safari local storage missing ItemTable/localstorage tables (found: \(tables.sorted()))")
             return nil
         }
 
         let refreshToken = self.fetchLocalStorageValue(db: db, table: table, key: "workos:refresh-token")
         guard let refreshToken, !refreshToken.isEmpty else {
-            logger?("Safari local storage missing workos:refresh-token")
+            logger("Safari local storage missing workos:refresh-token")
             return nil
         }
         let accessToken = self.fetchLocalStorageValue(db: db, table: table, key: "workos:access-token")
 
-        let organizationID = self.extractOrganizationID(from: accessToken)
-        return WorkOSTokenMatch(
-            refreshToken: refreshToken,
-            accessToken: accessToken,
-            organizationID: organizationID)
+        return TokenInfo(refreshToken: refreshToken, accessToken: accessToken, sourceLabel: label)
     }
 
-    private static func extractOrganizationID(from accessToken: String?) -> String? {
-        guard let accessToken, accessToken.contains(".") else { return nil }
-        let parts = accessToken.split(separator: ".")
-        guard parts.count == 3 else { return nil }
-        let payload = String(parts[1])
-            .replacingOccurrences(of: "-", with: "+")
-            .replacingOccurrences(of: "_", with: "/")
-        let padded = payload + String(repeating: "=", count: (4 - payload.count % 4) % 4)
-        guard let data = Data(base64Encoded: padded),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
-            return nil
-        }
-        return json["org_id"] as? String
-    }
-
-    private static func fetchTableNames(db: OpaquePointer?, logger: ((String) -> Void)? = nil) -> Set<String> {
+    private static func fetchTableNames(db: OpaquePointer?, logger: (String) -> Void) -> Set<String> {
         let sql = "SELECT name FROM sqlite_master WHERE type='table'"
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
             if let c = sqlite3_errmsg(db) {
-                logger?("Safari local storage table query failed: \(String(cString: c))")
+                logger("Safari local storage table query failed: \(String(cString: c))")
             }
             return []
         }
@@ -276,7 +199,7 @@ enum FactoryLocalStorageImporter {
                 }
             } else {
                 if step != SQLITE_DONE, let c = sqlite3_errmsg(db) {
-                    logger?("Safari local storage table query failed: \(String(cString: c))")
+                    logger("Safari local storage table query failed: \(String(cString: c))")
                 }
                 break
             }
@@ -294,43 +217,28 @@ enum FactoryLocalStorageImporter {
             sqlite3_bind_text(stmt, 1, cString, -1, transient)
         }
         guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
-        return self.decodeSQLiteValue(stmt: stmt, index: 0)
-    }
-
-    private static func decodeSQLiteValue(stmt: OpaquePointer?, index: Int32) -> String? {
-        let type = sqlite3_column_type(stmt, index)
-        switch type {
+        switch sqlite3_column_type(stmt, 0) {
         case SQLITE_TEXT:
-            guard let c = sqlite3_column_text(stmt, index) else { return nil }
+            guard let c = sqlite3_column_text(stmt, 0) else { return nil }
             return String(cString: c)
         case SQLITE_BLOB:
-            guard let bytes = sqlite3_column_blob(stmt, index) else { return nil }
-            let count = Int(sqlite3_column_bytes(stmt, index))
+            guard let bytes = sqlite3_column_blob(stmt, 0) else { return nil }
+            let count = Int(sqlite3_column_bytes(stmt, 0))
             let data = Data(bytes: bytes, count: count)
-            return self.decodeValueData(data)
+            let decoded = String(data: data, encoding: .utf16LittleEndian)
+                ?? String(data: data, encoding: .utf8)
+                ?? String(data: data, encoding: .isoLatin1)
+            return decoded?.trimmingCharacters(in: .controlCharacters)
         default:
             return nil
         }
     }
 
-    private static func decodeValueData(_ data: Data) -> String? {
-        if let decoded = String(data: data, encoding: .utf16LittleEndian) {
-            return decoded.trimmingCharacters(in: .controlCharacters)
-        }
-        if let decoded = String(data: data, encoding: .utf8) {
-            return decoded.trimmingCharacters(in: .controlCharacters)
-        }
-        if let decoded = String(data: data, encoding: .isoLatin1) {
-            return decoded.trimmingCharacters(in: .controlCharacters)
-        }
-        return nil
-    }
-
     private static func matchToken(in contents: String, pattern: String) -> String? {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return nil }
         let range = NSRange(contents.startIndex..<contents.endIndex, in: contents)
-        guard let match = regex.matches(in: contents, options: [], range: range).last else { return nil }
-        guard match.numberOfRanges > 1,
+        guard let match = regex.matches(in: contents, options: [], range: range).last,
+              match.numberOfRanges > 1,
               let tokenRange = Range(match.range(at: 1), in: contents)
         else { return nil }
         return String(contents[tokenRange])
