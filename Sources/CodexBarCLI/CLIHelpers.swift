@@ -301,34 +301,7 @@ extension CodexBarCLI {
         now: Date = Date()) -> OpenAIDashboardSnapshot?
     {
         guard let cache = OpenAIDashboardCacheStore.load() else { return nil }
-        let snapshot: OpenAIDashboardSnapshot = if cache.snapshot.dailyBreakdown.isEmpty,
-                                                   !cache.snapshot.creditEvents.isEmpty
-        {
-            OpenAIDashboardSnapshot(
-                signedInEmail: cache.snapshot.signedInEmail,
-                accountID: cache.snapshot.accountID,
-                codeReviewRemainingPercent: cache.snapshot.codeReviewRemainingPercent,
-                codeReviewLimit: cache.snapshot.codeReviewLimit,
-                creditEvents: cache.snapshot.creditEvents,
-                dailyBreakdown: OpenAIDashboardSnapshot.makeDailyBreakdown(
-                    from: cache.snapshot.creditEvents,
-                    maxDays: 30),
-                usageBreakdown: cache.snapshot.usageBreakdown,
-                creditsPurchaseURL: cache.snapshot.creditsPurchaseURL,
-                primaryLimit: cache.snapshot.primaryLimit,
-                secondaryLimit: cache.snapshot.secondaryLimit,
-                extraRateWindows: cache.snapshot.extraRateWindows,
-                creditsRemaining: cache.snapshot.creditsRemaining,
-                creditsAvailable: cache.snapshot.creditsAvailable,
-                balanceIsWorkspace: cache.snapshot.balanceIsWorkspace,
-                codexCreditLimit: cache.snapshot.codexCreditLimit,
-                accountPlan: cache.snapshot.accountPlan,
-                subscriptionExpiresAt: cache.snapshot.subscriptionExpiresAt,
-                subscriptionRenewsAt: cache.snapshot.subscriptionRenewsAt,
-                updatedAt: cache.snapshot.updatedAt)
-        } else {
-            cache.snapshot
-        }
+        let snapshot = cache.snapshot.fillingMissingDailyBreakdown()
 
         let input = CodexCLIDashboardAuthorityContext.makeCachedDashboardInput(
             dashboard: snapshot,

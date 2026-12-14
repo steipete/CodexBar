@@ -96,6 +96,21 @@ struct UsageMenuCardView: View {
                 self.retainedMeasurementOverride = retainedMeasurementOverride
             }
 
+            static func status(id: String, title: String, text: String, percentStyle: PercentStyle) -> Self {
+                Self(
+                    id: id,
+                    title: title,
+                    percent: 0,
+                    percentStyle: percentStyle,
+                    statusText: text,
+                    resetText: nil,
+                    detailText: nil,
+                    detailLeftText: nil,
+                    detailRightText: nil,
+                    pacePercent: nil,
+                    paceOnTop: true)
+            }
+
             var percentLabel: String {
                 UsageFormatter.percentText(self.percent, suffix: self.percentStyle.labelSuffix)
             }
@@ -837,7 +852,9 @@ extension UsageMenuCardView.Model {
         let presentation = descriptor.presentation
         let menuCard = presentation.menuCard
         let rawCreditsText: String? = if !menuCard.showsCreditsSection ||
-            !input.showOptionalCreditsAndExtraUsage
+            !input.showOptionalCreditsAndExtraUsage ||
+            (input.uncappedMonthlyCreditsUsed != nil && input.credits?.displayRemaining == nil &&
+                input.credits?.creditsAvailable != true)
         {
             nil
         } else {
@@ -955,12 +972,11 @@ extension UsageMenuCardView.Model {
             progressColor: Self.progressColor(for: input.provider))
     }
 
-    private static func resolvedProviderCost(input: Input) -> ProviderCostSnapshot? {
+    static func resolvedProviderCost(input: Input) -> ProviderCostSnapshot? {
         // Provider-specific by design: Codex extra credits come from member credit snapshots, not USD spend.
         guard input.provider == .codex else { return input.snapshot?.providerCost }
-        return input.codexProjection?.extraUsageCost
-            ?? CodexExtraUsageCost.providerCost(from: input.credits)
-            ?? input.snapshot?.providerCost
+        if let projection = input.codexProjection { return projection.extraUsageCost }
+        return CodexExtraUsageCost.resolving(liveCredits: input.credits, attached: input.snapshot?.providerCost)
     }
 
     private static func email(from input: Input) -> String {
@@ -1133,26 +1149,27 @@ extension UsageMenuCardView.Model {
     }
 
     private static func metrics(input: Input) -> [Metric] {
-        guard let snapshot = input.snapshot else { return [] }
+        var metrics: [Metric] = []
+        let percentStyle: PercentStyle = input.usageBarsShowUsed ? .used : .left
+        if let used = input.uncappedMonthlyCreditsUsed {
+            let amount = L("%@ used", UsageFormatter.creditsNumberString(from: used))
+            metrics.append(.status(
+                id: "codex-monthly-credits",
+                title: L("Monthly credits"),
+                text: "\(amount) · \(L("No cap"))",
+                percentStyle: percentStyle))
+        }
+        guard let snapshot = input.snapshot else { return metrics }
         if input.provider == .antigravity {
             return Self.antigravityMetrics(input: input, snapshot: snapshot)
         }
-        var metrics: [Metric] = []
-        let percentStyle: PercentStyle = input.usageBarsShowUsed ? .used : .left
         let labels = Self.rateWindowLabels(input: input, snapshot: snapshot)
         if input.provider == .mistral, let credits = snapshot.mistralUsage?.credits {
-            metrics.append(Metric(
+            metrics.append(.status(
                 id: "mistral-balance",
                 title: L("Balance"),
-                percent: 0,
-                percentStyle: percentStyle,
-                statusText: credits.formattedAvailableAmount,
-                resetText: nil,
-                detailText: nil,
-                detailLeftText: nil,
-                detailRightText: nil,
-                pacePercent: nil,
-                paceOnTop: true))
+                text: credits.formattedAvailableAmount,
+                percentStyle: percentStyle))
         }
         if input.provider == .codex, let codexProjection = input.codexProjection {
             metrics.append(contentsOf: Self.codexRateMetrics(

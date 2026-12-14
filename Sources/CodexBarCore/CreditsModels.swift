@@ -47,6 +47,8 @@ public struct CreditsSnapshot: Equatable, Codable, Sendable {
     public let events: [CreditEvent]
     public let updatedAt: Date
     public let codexCreditLimit: CodexCreditLimitSnapshot?
+    /// Credits spent this month when the account has no active cap.
+    public let codexMonthlyCreditsUsed: Double?
     /// False when the provider omitted the balance, including cap-only responses and preservation placeholders.
     /// A successful read of `remaining == 0` stays true so reconciliation can clear a stale balance.
     public let balanceReadSucceeded: Bool
@@ -71,6 +73,7 @@ public struct CreditsSnapshot: Equatable, Codable, Sendable {
         events: [CreditEvent],
         updatedAt: Date,
         codexCreditLimit: CodexCreditLimitSnapshot? = nil,
+        codexMonthlyCreditsUsed: Double? = nil,
         balanceReadSucceeded: Bool = true,
         creditsAvailable: Bool? = nil,
         balanceIsWorkspace: Bool = false)
@@ -79,6 +82,7 @@ public struct CreditsSnapshot: Equatable, Codable, Sendable {
         self.events = events
         self.updatedAt = updatedAt
         self.codexCreditLimit = codexCreditLimit
+        self.codexMonthlyCreditsUsed = codexMonthlyCreditsUsed
         self.balanceReadSucceeded = balanceReadSucceeded
         self.creditsAvailable = creditsAvailable
         self.balanceIsWorkspace = balanceIsWorkspace
@@ -89,6 +93,7 @@ public struct CreditsSnapshot: Equatable, Codable, Sendable {
         case events
         case updatedAt
         case codexCreditLimit
+        case codexMonthlyCreditsUsed
         case balanceReadSucceeded
         case creditsAvailable
         case balanceIsWorkspace
@@ -99,23 +104,13 @@ public struct CreditsSnapshot: Equatable, Codable, Sendable {
         self.remaining = try container.decode(Double.self, forKey: .remaining)
         self.events = try container.decode([CreditEvent].self, forKey: .events)
         self.updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        self.codexMonthlyCreditsUsed = try container.decodeIfPresent(Double.self, forKey: .codexMonthlyCreditsUsed)
         self.codexCreditLimit = try container.decodeIfPresent(
             CodexCreditLimitSnapshot.self,
             forKey: .codexCreditLimit)
         self.balanceReadSucceeded = try container.decodeIfPresent(Bool.self, forKey: .balanceReadSucceeded) ?? true
         self.creditsAvailable = try container.decodeIfPresent(Bool.self, forKey: .creditsAvailable)
         self.balanceIsWorkspace = try container.decodeIfPresent(Bool.self, forKey: .balanceIsWorkspace) ?? false
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.remaining, forKey: .remaining)
-        try container.encode(self.events, forKey: .events)
-        try container.encode(self.updatedAt, forKey: .updatedAt)
-        try container.encodeIfPresent(self.codexCreditLimit, forKey: .codexCreditLimit)
-        try container.encode(self.balanceReadSucceeded, forKey: .balanceReadSucceeded)
-        try container.encodeIfPresent(self.creditsAvailable, forKey: .creditsAvailable)
-        try container.encode(self.balanceIsWorkspace, forKey: .balanceIsWorkspace)
     }
 }
 

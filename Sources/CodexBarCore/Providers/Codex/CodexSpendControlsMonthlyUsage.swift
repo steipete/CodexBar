@@ -6,14 +6,18 @@ public struct CodexSpendControlsMonthlyUsageResponse: Decodable, Sendable {
     public let currentMonthUsage: Double?
     public let effectiveMonthlyLimit: EffectiveMonthlyLimit?
     private let currentMonthUsageWasUnmappable: Bool
+    private let usesCredits: Bool
 
     enum CodingKeys: String, CodingKey {
+        case balanceUnit = "balance_unit"
         case currentMonthUsage = "current_month_usage"
         case effectiveMonthlyLimit = "effective_monthly_limit"
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.usesCredits = !container.hasNonNilValue(.balanceUnit)
+            || (try? container.decode(String.self, forKey: .balanceUnit))?.lowercased() == "credit"
         let decodedUsage = Self.decodeFlexibleDoubleResult(container, forKey: .currentMonthUsage)
         self.currentMonthUsage = decodedUsage.value
         self.currentMonthUsageWasUnmappable = decodedUsage.unmappable
@@ -32,6 +36,15 @@ public struct CodexSpendControlsMonthlyUsageResponse: Decodable, Sendable {
     private var hasInactiveEnforcement: Bool {
         guard let mode = self.effectiveMonthlyLimit?.enforcementMode?.lowercased() else { return false }
         return Self.inactiveEnforcementModes.contains(mode)
+    }
+
+    var uncappedCreditsUsed: Double? {
+        guard self.usesCredits, let used = self.currentMonthUsage, used >= 0 else { return nil }
+        if let monthly = self.effectiveMonthlyLimit, !self.hasInactiveEnforcement {
+            guard monthly.limit == nil, !monthly.limitWasUnmappable, !monthly.enforcementModeWasUnmappable
+            else { return nil }
+        }
+        return used
     }
 
     public func codexCreditLimitSnapshot(updatedAt: Date) -> CodexCreditLimitSnapshot? {
