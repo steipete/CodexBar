@@ -200,6 +200,10 @@ extension StatusItemController {
         return item.identifier?.rawValue
     }
 
+    func invalidateHostedSubviewRenderSignature(for menu: NSMenu) {
+        self.hostedSubviewRenderSignatures.removeObject(forKey: menu)
+    }
+
     private func recordHostedSubviewRenderSignature(
         for menu: NSMenu,
         identity: HostedSubviewIdentity,

@@ -142,7 +142,7 @@ struct PlanUsageChartSelectionPersistenceTests {
 
     private static func burndownControl(in submenu: NSMenu) throws -> NSSegmentedControl {
         let hostedViews = submenu.items.compactMap(\.view)
-        #expect(hostedViews.count == 2)
+        try #require(hostedViews.count == 2)
         hostedViews[0].layoutSubtreeIfNeeded()
         return try #require(self.segmentedControl(in: hostedViews[0]))
     }
@@ -151,7 +151,7 @@ struct PlanUsageChartSelectionPersistenceTests {
         in submenu: NSMenu) throws -> (burndown: NSSegmentedControl, utilization: NSSegmentedControl)
     {
         let hostedViews = submenu.items.compactMap(\.view)
-        #expect(hostedViews.count == 2)
+        try #require(hostedViews.count == 2)
         for view in hostedViews {
             view.layoutSubtreeIfNeeded()
         }
@@ -262,10 +262,11 @@ struct PlanUsageChartSelectionPersistenceTests {
     }
 
     @Test
-    func `hydrated second submenu syncs when saved tab changes in another submenu`() throws {
+    func `retained submenus stay in sync across a 5h to Weekly to 5h round trip`() throws {
         let now = Date()
         let defaults = InMemoryUserDefaults()
         let settings = Self.makeSettings(defaults: defaults)
+        settings.setSelectedQuotaBurndownSeriesID("session:300", for: .antigravity)
         let store = UsageStore(
             fetcher: UsageFetcher(environment: [:]),
             browserDetection: BrowserDetection(cacheTTL: 0),
@@ -284,14 +285,57 @@ struct PlanUsageChartSelectionPersistenceTests {
         controller.menuWillOpen(overviewSubmenu)
         controller.menuWillOpen(providerSubmenu)
 
+        // Start on 5h in A (Overview), switch to Weekly in A.
         let overviewControls = try Self.burndownAndUtilizationControls(in: overviewSubmenu)
         #expect(overviewControls.burndown.selectedSegment == 0)
         Self.selectSegment(1, on: overviewControls.burndown)
+        Self.selectSegment(1, on: overviewControls.utilization)
 
-        // Reopening the previously hydrated provider submenu within the same minute picks up Weekly.
+        // Open B (Provider): picks up Weekly + Claude/GPT, then switch B back to 5h + Weekly.
         controller.menuWillOpen(providerSubmenu)
-        let syncedControls = try Self.burndownAndUtilizationControls(in: providerSubmenu)
-        #expect(syncedControls.burndown.selectedSegment == 1)
+        let providerControls = try Self.burndownAndUtilizationControls(in: providerSubmenu)
+        #expect(providerControls.burndown.selectedSegment == 1)
+        #expect(providerControls.utilization.selectedSegment == 1)
+        Self.selectSegment(0, on: providerControls.burndown)
+        Self.selectSegment(0, on: providerControls.utilization)
+
+        // Reopen retained A within the same minute with unchanged chart data: must reflect 5h + Weekly, not stale
+        // Weekly.
+        controller.menuWillOpen(overviewSubmenu)
+        let roundTripControls = try Self.burndownAndUtilizationControls(in: overviewSubmenu)
+        #expect(roundTripControls.burndown.selectedSegment == 0)
+        #expect(roundTripControls.utilization.selectedSegment == 0)
+    }
+
+    @Test
+    func `open submenu refresh preserves selected tabs when history updates`() throws {
+        let now = Date()
+        let defaults = InMemoryUserDefaults()
+        let settings = Self.makeSettings(defaults: defaults)
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings)
+        Self.seedAntigravityHistory(in: store, now: now)
+
+        let controller = Self.makeController(settings: settings, store: store)
+        defer { controller.releaseStatusItemsForTesting() }
+
+        let submenu = try #require(controller.makeUsageHistorySubmenu(
+            provider: .antigravity,
+            width: StatusItemController.menuCardBaseWidth))
+        controller.menuWillOpen(submenu)
+        let initialControls = try Self.burndownAndUtilizationControls(in: submenu)
+        Self.selectSegment(1, on: initialControls.burndown)
+        Self.selectSegment(1, on: initialControls.utilization)
+
+        // Simulate a live history update while Plan Usage is visible.
+        store.planUtilizationHistoryRevision &+= 1
+        controller.refreshHostedSubviewMenu(submenu)
+
+        let refreshedControls = try Self.burndownAndUtilizationControls(in: submenu)
+        #expect(refreshedControls.burndown.selectedSegment == 1)
+        #expect(refreshedControls.utilization.selectedSegment == 1)
     }
 
     @Test

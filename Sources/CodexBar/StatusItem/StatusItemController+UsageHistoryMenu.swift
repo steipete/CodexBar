@@ -41,8 +41,12 @@ extension StatusItemController {
                 snapshot: snapshot,
                 width: width,
                 initialSelectedSeriesID: self.settings.selectedQuotaBurndownSeriesID(for: provider),
-                onSelectSeries: { [weak settings = self.settings] seriesID in
-                    settings?.setSelectedQuotaBurndownSeriesID(seriesID, for: provider)
+                onSelectSeries: { [weak self, weak submenu] seriesID in
+                    guard let self else { return }
+                    self.settings.setSelectedQuotaBurndownSeriesID(seriesID, for: provider)
+                    if let submenu {
+                        self.invalidateHostedSubviewRenderSignature(for: submenu)
+                    }
                 })
             if burndownView.hasSeries {
                 self.appendHistoryChart(burndownView, to: submenu, provider: provider, width: width)
@@ -56,8 +60,12 @@ extension StatusItemController {
             snapshot: snapshot,
             width: width,
             initialSelectedSeriesID: self.settings.selectedPlanUtilizationSeriesID(for: provider),
-            onSelectSeries: { [weak settings = self.settings] seriesID in
-                settings?.setSelectedPlanUtilizationSeriesID(seriesID, for: provider)
+            onSelectSeries: { [weak self, weak submenu] seriesID in
+                guard let self else { return }
+                self.settings.setSelectedPlanUtilizationSeriesID(seriesID, for: provider)
+                if let submenu {
+                    self.invalidateHostedSubviewRenderSignature(for: submenu)
+                }
             })
         self.appendHistoryChart(chartView, to: submenu, provider: provider, width: width)
         return true
