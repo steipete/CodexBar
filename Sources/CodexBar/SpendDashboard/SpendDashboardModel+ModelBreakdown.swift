@@ -16,16 +16,9 @@ extension SpendDashboardModel {
 
     private struct ModelAccumulator {
         let providerName: String
-        var tokens: Int?
-        var cost: Double?
+        var totals = BreakdownTotals()
         var mix = CostUsageTokenMix()
         var incompleteRequestCount = 0
-        var sawTokens = false
-        var sawCost = false
-        var invalidTokens = false
-        var invalidCost = false
-        var overflowedTokens = false
-        var overflowedCost = false
     }
 
     struct ModelSummary {
@@ -48,9 +41,7 @@ extension SpendDashboardModel {
             let hasCompleteTokenHistory = summary.totalTokens != nil && summary.entries.allSatisfy {
                 Self.hasCompleteModelTokenCoverage($0.entry) || $0.entry.incompleteRequestCount > 0
             }
-            if summary.totalTokens == nil || !summary.entries.allSatisfy({
-                Self.hasCompleteModelTokenCoverage($0.entry)
-            }) {
+            if !hasCompleteTokenHistory || summary.entries.contains(where: { $0.entry.incompleteRequestCount > 0 }) {
                 tokenAttributionCompleteness = .incomplete
             }
             for windowEntry in summary.entries {
@@ -67,10 +58,7 @@ extension SpendDashboardModel {
                     let name = breakdown.modelName.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !name.isEmpty else { continue }
                     let key = ModelKey(provider: input.provider, modelName: name)
-                    var aggregate = aggregates[key] ?? ModelAccumulator(
-                        providerName: input.modelProviderName,
-                        tokens: 0,
-                        cost: 0)
+                    var aggregate = aggregates[key] ?? ModelAccumulator(providerName: input.modelProviderName)
                     aggregate.incompleteRequestCount = CostUsageIncompleteRequests.sum([
                         aggregate.incompleteRequestCount, breakdown.incompleteRequestCount ?? 0,
                     ])
@@ -80,23 +68,10 @@ extension SpendDashboardModel {
                         aggregates[key] = aggregate
                         continue
                     }
-                    if hasCompleteTokenHistory,
-                       let tokens = Self.nonnegative(breakdown.totalTokens)
-                    {
-                        aggregate.sawTokens = true
-                        aggregate.tokens = Self.add(
-                            tokens,
-                            to: aggregate.tokens,
-                            overflowed: &aggregate.overflowedTokens)
-                    } else {
-                        aggregate.invalidTokens = true
-                    }
-                    if let cost = Self.validCost(breakdown.costUSD).map({ $0 * summary.costMultiplier }) {
-                        aggregate.sawCost = true
-                        aggregate.cost = Self.add(cost, to: aggregate.cost, overflowed: &aggregate.overflowedCost)
-                    } else {
-                        aggregate.invalidCost = true
-                    }
+                    aggregate.totals.add(
+                        tokens: hasCompleteTokenHistory ? breakdown.totalTokens : nil,
+                        cost: breakdown.costUSD,
+                        multiplier: summary.costMultiplier)
                     aggregate.mix.merge(CostUsageTokenMix(
                         inputTokens: breakdown.inputTokens,
                         outputTokens: breakdown.outputTokens,
@@ -107,15 +82,10 @@ extension SpendDashboardModel {
                 }
             }
         }
-        if aggregates.values.contains(where: {
-            !$0.sawCost || $0.invalidCost || $0.overflowedCost || $0.cost == nil
-        }) {
+        if aggregates.values.contains(where: { $0.totals.cost == nil }) {
             completeness = .incomplete
         }
-
-        if aggregates.values.contains(where: {
-            !$0.sawTokens || $0.invalidTokens || $0.overflowedTokens || $0.tokens == nil
-        }) {
+        if aggregates.values.contains(where: { $0.totals.tokens == nil }) {
             tokenAttributionCompleteness = .incomplete
         }
 
@@ -125,8 +95,8 @@ extension SpendDashboardModel {
                 provider: key.provider,
                 providerName: value.providerName,
                 modelName: key.modelName,
-                totalTokens: value.sawTokens && !value.invalidTokens && !value.overflowedTokens ? value.tokens : nil,
-                totalCost: value.sawCost && !value.invalidCost && !value.overflowedCost ? value.cost : nil,
+                totalTokens: value.totals.tokens,
+                totalCost: value.totals.cost,
                 tokenMix: value.mix,
                 incompleteRequestCount: value.incompleteRequestCount)
         }
@@ -144,15 +114,9 @@ extension SpendDashboardModel {
         }
         .enumerated()
         .map { rank, row in
-            ModelRow(
-                rank: rank + 1,
-                provider: row.provider,
-                providerName: row.providerName,
-                modelName: row.modelName,
-                totalTokens: row.totalTokens,
-                totalCost: row.totalCost,
-                tokenMix: row.tokenMix,
-                incompleteRequestCount: row.incompleteRequestCount)
+            var ranked = row
+            ranked.rank = rank + 1
+            return ranked
         }
         return ModelSummary(
             rows: rows,

@@ -43,7 +43,7 @@ func spendDashboardProviderBreakdowns(
         let costs = subscriptions.compactMap(\.totalCost)
         let tokens = subscriptions.compactMap(\.totalTokens)
         let totalCost = SpendDashboardModel.safeCostSum(costs)
-        let totalTokens = tokens.isEmpty ? nil : CheckedSum.integers(tokens)
+        let totalTokens = SpendDashboardModel.safeIntSum(tokens)
         let incompleteRequestCount = CostUsageIncompleteRequests.sum(subscriptions.map(\.incompleteRequestCount))
         return SpendProviderBreakdown(
             provider: provider,
@@ -77,31 +77,6 @@ func spendDashboardProviderBreakdowns(
     }
 }
 
-func spendDashboardBreakdownMetricText(
-    cost: Double?,
-    tokens: Int?,
-    currencyCode: String,
-    hasPartialCost: Bool = false,
-    hasPartialTokens: Bool = false,
-    incompleteRequestCount: Int = 0,
-    costIsLowerBound: Bool = false,
-    tokensAreLowerBound: Bool = false) -> String
-{
-    let costText = cost.map {
-        let formatted = UsageFormatter.currencyString($0, currencyCode: currencyCode)
-        if costIsLowerBound { return spendDashboardLowerBoundText(formatted, isLowerBound: true) }
-        return hasPartialCost ? "~\(formatted)" : formatted
-    }
-    let tokenText = tokens.map {
-        let formatted = L("%@ tokens", UsageFormatter.tokenCountString($0))
-        if tokensAreLowerBound { return spendDashboardLowerBoundText(formatted, isLowerBound: true) }
-        return hasPartialTokens ? "~\(formatted)" : formatted
-    }
-    let components = [costText, tokenText].compactMap(\.self)
-    return (components.isEmpty ? "—" : components.joined(separator: " · "))
-        + UsageFormatter.incompleteUsageSuffix(incompleteRequestCount)
-}
-
 struct SpendProviderBreakdownRows: View {
     let group: SpendDashboardModel.CurrencyGroup
     @State private var expandedProviders: Set<ProviderInstanceID> = []
@@ -131,7 +106,7 @@ struct SpendProviderBreakdownRows: View {
                     .lineLimit(1)
                     .help(breakdown.displayName)
                 Spacer()
-                Text(spendDashboardBreakdownMetricText(
+                Text(spendDashboardMetricText(
                     cost: breakdown.totalCost,
                     tokens: breakdown.totalTokens,
                     currencyCode: self.group.currencyCode,
