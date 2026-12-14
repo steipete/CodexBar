@@ -89,7 +89,8 @@ public struct OpenAIDashboardFetcher {
             hasUsageLimits: hasUsageLimits,
             creditsRemaining: creditsRemaining,
             creditsAvailable: apiData?.creditsAvailable,
-            codexCreditLimit: codexCreditLimit))
+            codexCreditLimit: codexCreditLimit,
+            codexMonthlyCreditsUsed: apiData?.codexMonthlyCreditsUsed))
 
         // Codex `additional_rate_limits` (e.g. Codex Spark) only ship over the JSON usage API, so the
         // dashboard HTML scrape never contributes here; we just forward what the apiData decoded.
@@ -111,6 +112,7 @@ public struct OpenAIDashboardFetcher {
                 creditsAvailable: apiData?.creditsAvailable,
                 balanceIsWorkspace: usesAPIBalance ? apiData?.balanceIsWorkspace : nil,
                 codexCreditLimit: codexCreditLimit,
+                codexMonthlyCreditsUsed: apiData?.codexMonthlyCreditsUsed,
                 accountPlan: accountPlan,
                 updatedAt: Date()),
             hasDashboardPageSignal: self.hasAnyDashboardSignal(
@@ -774,6 +776,7 @@ extension OpenAIDashboardFetcher {
         var creditsAvailable: Bool?
         var balanceIsWorkspace: Bool?
         var codexCreditLimit: CodexCreditLimitSnapshot?
+        var codexMonthlyCreditsUsed: Double?
         let accountPlan: String?
 
         var hasUsageData: Bool {
@@ -782,6 +785,7 @@ extension OpenAIDashboardFetcher {
                 || self.creditsRemaining != nil
                 || self.creditsAvailable == true
                 || self.codexCreditLimit != nil
+                || self.codexMonthlyCreditsUsed != nil
         }
     }
 
@@ -961,9 +965,9 @@ extension OpenAIDashboardFetcher {
                 return result
             }
             let decoded = try JSONDecoder().decode(CodexSpendControlsMonthlyUsageResponse.self, from: data)
-            guard let limit = decoded.codexCreditLimitSnapshot(updatedAt: Date()) else { return result }
             var enriched = result
-            enriched.codexCreditLimit = limit
+            enriched.codexCreditLimit = decoded.codexCreditLimitSnapshot(updatedAt: Date())
+            enriched.codexMonthlyCreditsUsed = decoded.uncappedCreditsUsed
             return enriched
         } catch {
             if error is CancellationError || Task.isCancelled || (error as? URLError)?.code == .cancelled {

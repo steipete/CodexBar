@@ -5,6 +5,15 @@ import Testing
 import FoundationNetworking
 #endif
 
+private let uncappedEnterpriseUsage = """
+{"account_id":"acct-123","plan_type":"enterprise","spend_control":{"individual_limit":null},
+ "credits":{"has_credits":true,"unlimited":true,"balance":null},
+ "rate_limit":{"primary_window":null,"secondary_window":null}}
+"""
+private let uncappedMonthlyUsage = """
+{"balance_unit":"credit","current_month_usage":1234.5,"effective_monthly_limit":null}
+"""
+
 @Suite(.serialized)
 struct CodexSpendControlsMonthlyUsageTests {
     private actor InvocationCounter {
@@ -102,20 +111,79 @@ struct CodexSpendControlsMonthlyUsageTests {
             lastRefresh: Date())
     }
 
-    private func makeContext(includeCredits: Bool = true) -> ProviderFetchContext {
+    private func makeContext(
+        includeCredits: Bool = true,
+        runtime: ProviderRuntime = .app) -> ProviderFetchContext
+    {
         let browserDetection = BrowserDetection(cacheTTL: 0)
         return ProviderFetchContext(
-            runtime: .app,
+            runtime: runtime,
             sourceMode: .oauth,
             includeCredits: includeCredits,
             webTimeout: 60,
             webDebugDumpHTML: false,
             verbose: false,
-            env: [:],
+            env: ["CODEX_HOME": "/synthetic/codex-monthly"],
             settings: nil,
             fetcher: UsageFetcher(),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection)
+    }
+
+    @Test
+    func `OAuth keeps uncapped monthly credits without windows or a balance`() async throws {
+        let usage = try self.decodeUsage(uncappedEnterpriseUsage)
+        let monthly = try self.decodeMonthlyUsage(uncappedMonthlyUsage)
+        let credentials = self.makeCredentials()
+        let original = try CodexOAuthFetchStrategy._mapResultForTesting(
+            Data(uncappedEnterpriseUsage.utf8), credentials: credentials, allowEmptyUsageForResetCreditEnrichment: true)
+        let result = try await CodexOAuthFetchStrategy.applyingSpendControlsMonthlyLimit(
+            original, usage: usage, credentials: credentials, context: self.makeContext(), fetcher: { _ in monthly })
+
+        let credits = try #require(result.credits)
+        #expect(credits.codexMonthlyCreditsUsed == 1234.5)
+        #expect(credits.displayRemaining == nil)
+        #expect(credits.codexCreditLimit == nil)
+        #expect(!CodexOAuthFetchStrategy.shouldTryCLIForMonthlyLimit(result))
+        #expect(result.usage.providerCost == nil)
+        #expect(!result.codexMonthlyLimitEnrichmentFailed)
+        let encoded = try JSONEncoder().encode(credits)
+        #expect(try JSONDecoder().decode(CreditsSnapshot.self, from: encoded) == credits)
+    }
+
+    @Test
+    func `CLI OAuth waits for monthly usage before rejecting empty windows`() async throws {
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            let body: String = switch url.lastPathComponent {
+            case "usage": uncappedEnterpriseUsage
+            case "monthly-usage": uncappedMonthlyUsage
+            default: throw URLError(.resourceUnavailable)
+            }
+            let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (Data(body.utf8), response)
+        }
+        let result = try await CodexAuthenticatedHTTPTransport.$overrideForTesting.withValue(transport) {
+            try await CodexOAuthFetchStrategy.fetch(
+                context: self.makeContext(runtime: .cli), credentials: self.makeCredentials())
+        }
+        let encoded = try JSONEncoder().encode(result.credits)
+        let json = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(json["codexMonthlyCreditsUsed"] as? Double == 1234.5)
+        #expect(json["codexCreditLimit"] == nil)
+    }
+
+    @Test
+    func `uncapped usage requires a valid credit amount`() throws {
+        let zero = try self.decodeMonthlyUsage(#"{"current_month_usage":0}"#)
+        #expect(zero.uncappedCreditsUsed == 0)
+        for input in ["null", "-1", #""NaN""#, #""Infinity""#, "true", "{}"] {
+            let response = try self.decodeMonthlyUsage(#"{"current_month_usage":\#(input)}"#)
+            #expect(response.uncappedCreditsUsed == nil)
+            #expect(!response.monthlyLimitMappingFailed)
+        }
+        let dollars = try self.decodeMonthlyUsage(#"{"current_month_usage":12,"balance_unit":"usd"}"#)
+        #expect(dollars.uncappedCreditsUsed == nil)
     }
 
     @Test
@@ -133,6 +201,7 @@ struct CodexSpendControlsMonthlyUsageTests {
         let snapshot = try #require(monthlyUsage.codexCreditLimitSnapshot(updatedAt: now))
         #expect(abs(snapshot.used - 3046.4506806135178) < 0.000_001)
         #expect(snapshot.limit == 7000)
+        #expect(monthlyUsage.uncappedCreditsUsed == nil)
         #expect(abs(snapshot.remainingPercent - 56.479_276_0) < 0.000_001)
         #expect(snapshot.resetsAt == nil)
         #expect(snapshot.updatedAt == now)
@@ -154,6 +223,7 @@ struct CodexSpendControlsMonthlyUsageTests {
         for mode in ["NONE", "disabled", "OFF", "no_limit"] {
             let response = try self.decodeMonthlyUsage(self.monthlyUsageJSON(enforcementMode: mode))
             #expect(response.codexCreditLimitSnapshot(updatedAt: Date()) == nil)
+            #expect(response.uncappedCreditsUsed == response.currentMonthUsage)
         }
     }
 
@@ -175,6 +245,7 @@ struct CodexSpendControlsMonthlyUsageTests {
 
         #expect(malformed.codexCreditLimitSnapshot(updatedAt: Date()) == nil)
         #expect(malformed.monthlyLimitMappingFailed)
+        #expect(malformed.uncappedCreditsUsed == nil)
     }
 
     @Test
@@ -470,7 +541,8 @@ struct CodexSpendControlsMonthlyUsageTests {
             context: self.makeContext(),
             fetcher: { _ in payload })
 
-        #expect(result.credits == original.credits)
+        #expect(result.credits?.remaining == original.credits?.remaining)
+        #expect(result.credits?.codexMonthlyCreditsUsed == payload.currentMonthUsage)
         #expect(result.credits?.codexCreditLimit == nil)
         #expect(!result.codexMonthlyLimitEnrichmentFailed)
     }
@@ -532,7 +604,8 @@ struct CodexSpendControlsMonthlyUsageTests {
             context: self.makeContext(),
             fetcher: { _ in payload })
 
-        #expect(result.credits == original.credits)
+        #expect(result.credits?.remaining == original.credits?.remaining)
+        #expect(result.credits?.codexMonthlyCreditsUsed == payload.currentMonthUsage)
         #expect(result.credits?.codexCreditLimit == nil)
         #expect(!result.codexMonthlyLimitEnrichmentFailed)
     }
@@ -676,6 +749,62 @@ struct CodexSpendControlsMonthlyUsageTests {
     #if os(macOS)
     @MainActor
     @Test
+    func `dashboard can return just uncapped monthly credits`() async throws {
+        let result = await self.fetchDashboardScenario(.uncappedEnterprise)
+        let data = try #require(result)
+        #expect(data.hasUsageData)
+        let previous = OpenAIDashboardSnapshot(
+            signedInEmail: "member@example.com",
+            accountID: data.accountID,
+            codeReviewRemainingPercent: nil,
+            creditEvents: [],
+            dailyBreakdown: [],
+            usageBreakdown: [],
+            creditsPurchaseURL: nil,
+            codexCreditLimit: .init(used: 1, limit: 10, remainingPercent: 90, resetsAt: nil, updatedAt: .distantPast),
+            updatedAt: .distantPast)
+        let snapshot = OpenAIDashboardFetcher.snapshotByMergingAPI(
+            apiData: data, verifiedEmail: "member@example.com", previous: previous)
+        #expect(snapshot.requiresWorkspaceBalanceScope)
+        let encoded = try JSONEncoder().encode(snapshot)
+        let decoded = try JSONDecoder().decode(OpenAIDashboardSnapshot.self, from: encoded)
+        let credits = try #require(decoded.toCreditsSnapshot())
+        #expect(credits.codexMonthlyCreditsUsed == 1234.5)
+        #expect(credits.displayRemaining == nil)
+        #expect(credits.codexCreditLimit == nil)
+    }
+
+    @MainActor
+    @Test
+    func `partial dashboard refresh retains uncapped credits only for the same account and month`() throws {
+        let email = "member@example.com"
+        let now = Date(timeIntervalSince1970: 1_782_000_000)
+        let prior = OpenAIDashboardSnapshot(
+            signedInEmail: email,
+            accountID: "acct-123",
+            codeReviewRemainingPercent: nil,
+            creditEvents: [],
+            dailyBreakdown: [],
+            usageBreakdown: [],
+            creditsPurchaseURL: nil,
+            codexMonthlyCreditsUsed: 1234,
+            updatedAt: now)
+        var data = try OpenAIDashboardFetcher.dashboardAPIData(from: self.decodeUsage(self.educationUsageJSON()))
+        func refresh(at date: Date) -> OpenAIDashboardSnapshot {
+            OpenAIDashboardFetcher.snapshotByMergingAPI(
+                apiData: data, verifiedEmail: email, previous: prior, updatedAt: date)
+        }
+        let page = OpenAIDashboardFetcher.snapshotByMergingAPI(
+            apiData: data, verifiedEmail: email, previous: nil, updatedAt: now)
+        #expect(OpenAIDashboardFetcher.fillingMissingPageFields(page, from: prior).codexMonthlyCreditsUsed == 1234)
+        #expect(refresh(at: now).codexMonthlyCreditsUsed == 1234)
+        #expect(refresh(at: now.addingTimeInterval(32 * 86400)).codexMonthlyCreditsUsed == nil)
+        data.accountID = "another-account"
+        #expect(refresh(at: now).codexMonthlyCreditsUsed == nil)
+    }
+
+    @MainActor
+    @Test
     func `dashboard education path fetches and maps monthly usage in two requests`() async {
         let result = await self.fetchDashboardScenario(.educationSuccess)
 
@@ -756,6 +885,7 @@ struct CodexSpendControlsMonthlyUsageTests {
 #if os(macOS)
 private final class DashboardSpendControlsURLProtocol: URLProtocol {
     enum Scenario {
+        case uncappedEnterprise
         case educationSuccess
         case educationNotFound
         case consumer
@@ -794,12 +924,15 @@ private final class DashboardSpendControlsURLProtocol: URLProtocol {
             case .businessHiddenBalance:
                 status = 200
                 payload = #"{"balance":"1234"}"#
-            case .educationSuccess, .educationNotFound, .consumer:
+            case .educationSuccess, .educationNotFound, .consumer, .uncappedEnterprise:
                 status = 500
                 payload = #"{"error":"unexpected balance request"}"#
             }
         } else if isMonthlyUsage {
             switch Self.scenario {
+            case .uncappedEnterprise:
+                status = 200
+                payload = uncappedMonthlyUsage
             case .educationSuccess:
                 status = 200
                 payload = """
@@ -818,7 +951,9 @@ private final class DashboardSpendControlsURLProtocol: URLProtocol {
             }
         } else {
             status = 200
-            if Self.scenario == .businessHiddenBalance {
+            if Self.scenario == .uncappedEnterprise {
+                payload = uncappedEnterpriseUsage
+            } else if Self.scenario == .businessHiddenBalance {
                 payload = """
                 {"account_id":"acct-123","plan_type":"business",
                  "credits":{"has_credits":true,"unlimited":false,"balance":null},

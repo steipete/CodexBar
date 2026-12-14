@@ -120,17 +120,16 @@ public struct WayfinderUsageSnapshot: Codable, Sendable, Equatable {
     }
 
     public var displayLines: [String] {
-        var lines = ["Gateway: \(self.gatewaySummary)"]
-        if let routed = self.routedSummary {
-            lines.append("Routed: \(routed)")
-        }
-        if let saved = self.savedSummary {
-            lines.append("Saved: \(saved)")
-        }
-        if let avgDecision = self.avgDecisionSummary {
-            lines.append("Avg decision: \(avgDecision)")
-        }
-        return lines
+        self.summaries.map { "\($0): \($1)" }
+    }
+
+    private var summaries: [(String, String)] {
+        [
+            ("Gateway", self.gatewaySummary),
+            self.routedSummary.map { ("Routed", $0) },
+            self.savedSummary.map { ("Saved", $0) },
+            self.avgDecisionSummary.map { ("Avg decision", $0) },
+        ].compactMap(\.self)
     }
 
     /// "local: 10 · cloud: 4" — the gateway's own configured route names, not a guessed
@@ -169,12 +168,7 @@ public struct WayfinderUsageSnapshot: Codable, Sendable, Equatable {
     }
 
     public func toUsageSnapshot() -> UsageSnapshot {
-        let detailRows: [ProviderDetailSection.Row] = [
-            .makeRow(label: "Gateway", value: self.gatewaySummary),
-            self.routedSummary.map { .makeRow(label: "Routed", value: $0) },
-            self.savedSummary.map { .makeRow(label: "Saved", value: $0) },
-            self.avgDecisionSummary.map { .makeRow(label: "Avg decision", value: $0) },
-        ].compactMap(\.self)
+        let detailRows = self.summaries.map { ProviderDetailSection.Row.makeRow(label: $0, value: $1) }
         // No rate window and no providerCost: the gateway has no quota semantics, and
         // sub-cent realized spend would render as a meaningless cost meter. Savings are
         // surfaced through the dedicated Wayfinder lines instead.
@@ -294,36 +288,17 @@ public enum WayfinderUsageFetcher {
             updatedAt: updatedAt)
     }
 
-    public static func _makeSnapshotForTesting(
+    static func makeSnapshot(
         healthData: Data,
         modelsData: Data,
         savingsData: Data,
         metricsText: String?,
         updatedAt: Date) throws -> WayfinderUsageSnapshot
     {
-        try self.makeSnapshot(
-            healthData: healthData,
-            modelsData: modelsData,
-            savingsData: savingsData,
-            metricsText: metricsText,
-            updatedAt: updatedAt)
-    }
-
-    public static func _averageDecisionMillisecondsForTesting(_ text: String) -> Double? {
-        self.averageDecisionMilliseconds(fromPrometheusText: text)
-    }
-
-    private static func makeSnapshot(
-        healthData: Data,
-        modelsData: Data,
-        savingsData: Data,
-        metricsText: String?,
-        updatedAt: Date) throws -> WayfinderUsageSnapshot
-    {
-        let health = try self.parseHealth(data: healthData)
-        let models = try self.parseModels(data: modelsData)
-        let savings = try self.parseSavings(data: savingsData)
-        let avgDecisionMs = metricsText.flatMap { self.averageDecisionMilliseconds(fromPrometheusText: $0) }
+        let health = try self.decode(WayfinderHealthResponse.self, from: healthData, endpoint: "/healthz")
+        let models = try self.decode(WayfinderModelsResponse.self, from: modelsData, endpoint: "/router/models")
+        let savings = try self.decode(WayfinderSavingsResponse.self, from: savingsData, endpoint: "/v1/savings")
+        let avgDecisionMs = metricsText.flatMap(self.averageDecisionMilliseconds)
 
         return WayfinderUsageSnapshot(
             gatewayStatus: health.status,
@@ -354,10 +329,6 @@ public enum WayfinderUsageFetcher {
             updatedAt: updatedAt)
     }
 
-    public static func _endpointURLForTesting(baseURL: URL, path: String) -> URL {
-        self.endpointURL(baseURL: baseURL, path: path, queryItems: [])
-    }
-
     private static func get(
         path: String,
         queryItems: [URLQueryItem] = [],
@@ -384,7 +355,7 @@ public enum WayfinderUsageFetcher {
         return response.data
     }
 
-    private static func endpointURL(baseURL: URL, path: String, queryItems: [URLQueryItem]) -> URL {
+    static func endpointURL(baseURL: URL, path: String, queryItems: [URLQueryItem] = []) -> URL {
         var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) ?? URLComponents()
         let basePath = components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path
         components.path = "\(basePath)/\(path)"
@@ -427,18 +398,6 @@ public enum WayfinderUsageFetcher {
         error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled
     }
 
-    private static func parseHealth(data: Data) throws -> WayfinderHealthResponse {
-        try self.decode(WayfinderHealthResponse.self, from: data, endpoint: "/healthz")
-    }
-
-    private static func parseModels(data: Data) throws -> WayfinderModelsResponse {
-        try self.decode(WayfinderModelsResponse.self, from: data, endpoint: "/router/models")
-    }
-
-    private static func parseSavings(data: Data) throws -> WayfinderSavingsResponse {
-        try self.decode(WayfinderSavingsResponse.self, from: data, endpoint: "/v1/savings")
-    }
-
     private static func decode<T: Decodable>(_ type: T.Type, from data: Data, endpoint: String) throws -> T {
         do {
             return try JSONDecoder().decode(type, from: data)
@@ -447,13 +406,15 @@ public enum WayfinderUsageFetcher {
         }
     }
 
-    private static func averageDecisionMilliseconds(fromPrometheusText text: String) -> Double? {
+    static func averageDecisionMilliseconds(_ text: String) -> Double? {
+        let sumName = "\(self.decisionLatencyMetric)_sum"
+        let countName = "\(self.decisionLatencyMetric)_count"
         var sum: Double?
         var count: Double?
         for line in text.split(separator: "\n") {
-            if let value = self.metricValue(line: line, name: "\(self.decisionLatencyMetric)_sum") {
+            if let value = self.metricValue(line: line, name: sumName) {
                 sum = value
-            } else if let value = self.metricValue(line: line, name: "\(self.decisionLatencyMetric)_count") {
+            } else if let value = self.metricValue(line: line, name: countName) {
                 count = value
             }
         }
@@ -464,8 +425,8 @@ public enum WayfinderUsageFetcher {
     private static func metricValue(line: Substring, name: String) -> Double? {
         guard line.hasPrefix(name) else { return nil }
         let rest = line.dropFirst(name.count)
-        guard let first = rest.first, first == " " || first == "{" else { return nil }
-        guard let valueToken = rest.split(separator: " ").last else { return nil }
+        guard let first = rest.first, first == " " || first == "{",
+              let valueToken = rest.split(separator: " ").last else { return nil }
         return Double(valueToken)
     }
 }

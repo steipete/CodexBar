@@ -5,7 +5,7 @@ public enum IBMBobProviderDescriptor {
         credentials: Self.credentials,
         fetchPlan: .apiToken(
             strategyID: "ibmbob.api",
-            resolveToken: { IBMBobSettingsReader.apiKey(environment: $0) },
+            resolveToken: IBMBobSettingsReader.apiKey,
             missingCredentialsError: { IBMBobUsageError.missingCredentials },
             loadUsage: { apiKey, _ in
                 try await IBMBobUsageFetcher.fetchUsage(apiKey: apiKey).toUsageSnapshot()

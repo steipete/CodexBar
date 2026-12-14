@@ -38,7 +38,7 @@ struct ClaudeScopedOnlyMetricTests {
            "scope": {"model": {"display_name": "Fable"}}, "is_active": true}
         ]}
         """#.utf8)
-        let parsed = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let parsed = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         let cost = ProviderCostSnapshot(
             used: 20,
             limit: 100,

@@ -3,7 +3,12 @@ import Foundation
 #if os(macOS)
 import SweetCookieKit
 
-/// Imports CommandCode session cookies from installed browsers (Chrome by default).
+extension BrowserCookieImportSupport.SessionInfo where Provider == CommandCodeCookieImporter {
+    public var sessionCookie: CommandCodeCookieOverride? {
+        CommandCodeCookieHeader.sessionCookie(from: self.cookies)
+    }
+}
+
 public enum CommandCodeCookieImporter {
     private static let log = CodexBarLog.logger(LogCategories.provider(.commandcode, scope: "cookie"))
     private static let cookieClient = BrowserCookieClient()
@@ -11,23 +16,7 @@ public enum CommandCodeCookieImporter {
     private static let cookieImportOrder: BrowserCookieImportOrder =
         ProviderDefaults.metadata[.commandcode]?.browserCookieOrder ?? Browser.defaultImportOrder
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var sessionCookie: CommandCodeCookieOverride? {
-            CommandCodeCookieHeader.sessionCookie(from: self.cookies)
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<CommandCodeCookieImporter>
 
     public static func importSessions(
         browserDetection: BrowserDetection = BrowserDetection(),
@@ -57,8 +46,7 @@ public enum CommandCodeCookieImporter {
             domains: self.cookieDomains,
             client: self.cookieClient,
             logger: log)
-        var sessions: [SessionInfo] = []
-        for (label, httpCookies) in profiles {
+        return profiles.map { label, httpCookies in
             let session = SessionInfo(cookies: httpCookies, sourceLabel: label)
             if let sessionCookie = session.sessionCookie {
                 log("Found \(sessionCookie.name) cookie in \(label)")
@@ -66,9 +54,8 @@ public enum CommandCodeCookieImporter {
                 let names = httpCookies.map(\.name).joined(separator: ", ")
                 log("No known session name in \(label); sending all domain cookies (\(names))")
             }
-            sessions.append(session)
+            return session
         }
-        return sessions
     }
 
     public static func importSession(
@@ -84,12 +71,8 @@ public enum CommandCodeCookieImporter {
         browserDetection: BrowserDetection = BrowserDetection(),
         logger: ((String) -> Void)? = nil) -> Bool
     {
-        do {
-            let session = try self.importSession(browserDetection: browserDetection, logger: logger)
-            return !session.cookies.isEmpty
-        } catch {
-            return false
-        }
+        let session = try? self.importSession(browserDetection: browserDetection, logger: logger)
+        return session?.cookies.isEmpty == false
     }
 
     private static func emit(_ message: String, logger: ((String) -> Void)?) {
@@ -102,10 +85,7 @@ public enum CommandCodeCookieImportError: LocalizedError {
     case noCookies
 
     public var errorDescription: String? {
-        switch self {
-        case .noCookies:
-            "No Command Code session cookies found in browsers. Sign in to commandcode.ai."
-        }
+        "No Command Code session cookies found in browsers. Sign in to commandcode.ai."
     }
 }
 #endif

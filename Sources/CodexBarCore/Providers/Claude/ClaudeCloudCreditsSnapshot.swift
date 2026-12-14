@@ -63,40 +63,21 @@ public struct ClaudeCloudCreditsSnapshot: Decodable, Equatable, Sendable {
 
     /// Web JSON and OAuth decoding share exactly the same validation and unit handling.
     static func parse(_ value: Any?) -> Self? {
-        guard let object = value as? [String: Any],
-              JSONSerialization.isValidJSONObject(object),
-              let data = try? JSONSerialization.data(withJSONObject: object)
-        else { return nil }
+        guard let data = ClaudeWebAPIFetcher.usageBlockData(value) else { return nil }
         return try? JSONDecoder().decode(Self.self, from: data)
     }
 
     func detailSections(now: Date) -> [ProviderDetailSection] {
         let expired = self.expiresAt.map { $0 <= now } ?? false
-        let value: String
-        let progress: ProviderDetailSection.Row.Progress?
-        if expired {
-            value = Self.expiredValue
-            progress = nil
-        } else if self.isLocked {
-            value = Self.unavailableValue
-            progress = nil
-        } else {
-            let remaining = UsageFormatter.currencyString(self.remainingDollars, currencyCode: "USD")
-            let limit = UsageFormatter.currencyString(self.limitDollars, currencyCode: "USD")
-            value = "\(remaining) of \(limit) remaining"
-            progress = .makeProgress(used: self.usedDollars, total: self.limitDollars)
-        }
-        // Absolute UTC timestamps remain meaningful in CLI output and persisted detail rows.
+        let status = expired ? Self.expiredValue : (self.isLocked ? Self.unavailableValue : nil)
         let expiry = self.expiresAt.map { "\(expired ? "Expired" : "Expires") \($0.ISO8601Format())" }
-        return [.makeSection(title: Self.detailTitle, rows: [
-            .makeRow(
-                id: Self.detailRowID,
-                label: Self.detailTitle,
-                value: value,
-                secondaryValue: expiry,
-                progress: progress,
-                usageValue: expired || self.isLocked ? nil : self.remainingDollars),
-        ])]
+        return [.claudeCredit(
+            id: Self.detailRowID,
+            title: Self.detailTitle,
+            remaining: self.remainingDollars,
+            limit: self.limitDollars,
+            timing: expiry,
+            status: status)]
     }
 
     /// Reads back the row written by `detailSections(now:)`. A balance observed before its expiry is
@@ -114,5 +95,23 @@ public struct ClaudeCloudCreditsSnapshot: Decodable, Equatable, Sendable {
         }
         guard let remaining = row.usageValue else { return .unavailable }
         return .available(remainingDollars: remaining)
+    }
+}
+
+extension ProviderDetailSection {
+    static func claudeCredit(
+        id: String, title: String, remaining: Double, limit: Double, timing: String?, status: String? = nil)
+        -> Self
+    {
+        let value = status ?? "\(UsageFormatter.usdString(remaining)) of \(UsageFormatter.usdString(limit)) remaining"
+        return .makeSection(title: title, rows: [
+            .makeRow(
+                id: id,
+                label: title,
+                value: value,
+                secondaryValue: timing,
+                progress: status == nil ? .makeProgress(used: limit - remaining, total: limit) : nil,
+                usageValue: status == nil ? remaining : nil),
+        ])
     }
 }

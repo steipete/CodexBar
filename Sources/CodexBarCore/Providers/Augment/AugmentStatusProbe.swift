@@ -46,10 +46,9 @@ public enum AugmentCookieImporter {
     public static func importSession(logger: ((String) -> Void)? = nil) throws -> SessionInfo {
         let log: (String) -> Void = { msg in logger?("[augment-cookie] \(msg)") }
 
-        let cookieDomains = ["augmentcode.com", "app.augmentcode.com"]
         for browserSource in augmentCookieImportOrder {
             do {
-                let query = BrowserCookieQuery(domains: cookieDomains)
+                let query = BrowserCookieQuery(domains: ["augmentcode.com", "app.augmentcode.com"])
                 let sources = try Self.cookieClient.codexBarRecords(
                     matching: query,
                     in: browserSource,
@@ -115,13 +114,6 @@ public struct AugmentCreditsResponse: Codable, Sendable {
         }
         return remaining + consumed
     }
-
-    private enum CodingKeys: String, CodingKey {
-        case usageUnitsRemaining
-        case usageUnitsConsumedThisBillingCycle
-        case usageUnitsAvailable
-        case usageBalanceStatus
-    }
 }
 
 public struct AugmentSubscriptionResponse: Codable, Sendable {
@@ -129,13 +121,6 @@ public struct AugmentSubscriptionResponse: Codable, Sendable {
     public let billingPeriodEnd: String?
     public let email: String?
     public let organization: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case planName
-        case billingPeriodEnd
-        case email
-        case organization
-    }
 }
 
 // MARK: - Augment Status Snapshot
@@ -191,8 +176,6 @@ public struct AugmentStatusSnapshot: Sendable {
         return UsageSnapshot(
             primary: primary,
             secondary: nil,
-            tertiary: nil,
-            providerCost: nil,
             updatedAt: Date(),
             identity: identity)
     }
@@ -271,7 +254,10 @@ public actor AugmentSessionStore {
         guard !self.hasLoadedFromDisk else { return }
         self.hasLoadedFromDisk = true
         CredentialFileWriter.repairPermissions(at: self.fileURL)
-        self.loadFromDisk()
+        guard let data = try? Data(contentsOf: self.fileURL),
+              let cookieArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+        else { return }
+        self.sessionCookies = CookiePropertyJSON.decode(cookieArray)
     }
 
     private func saveToDisk() {
@@ -285,21 +271,13 @@ public actor AugmentSessionStore {
         }
         try? CredentialFileWriter.writePrivate(data, to: self.fileURL)
     }
-
-    private func loadFromDisk() {
-        guard let data = try? Data(contentsOf: self.fileURL),
-              let cookieArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-        else { return }
-
-        self.sessionCookies = CookiePropertyJSON.decode(cookieArray)
-    }
 }
 
 // MARK: - Augment Status Probe
 
 public struct AugmentStatusProbe: Sendable {
     public let baseURL: URL
-    public var timeout: TimeInterval = 15.0
+    public var timeout: TimeInterval
 
     public init(baseURL: URL = URL(string: "https://app.augmentcode.com")!, timeout: TimeInterval = 15.0) {
         self.baseURL = baseURL
@@ -323,15 +301,8 @@ public struct AugmentStatusProbe: Sendable {
             log("Using cached cookie header from \(cached.sourceLabel)")
             do {
                 return try await self.fetchWithCookieHeader(cached.cookieHeader)
-            } catch let error as AugmentStatusProbeError {
-                switch error {
-                case .notLoggedIn, .sessionExpired:
-                    CookieHeaderCache.clear(provider: .augment)
-                default:
-                    throw error
-                }
-            } catch {
-                throw error
+            } catch AugmentStatusProbeError.notLoggedIn, AugmentStatusProbeError.sessionExpired {
+                CookieHeaderCache.clear(provider: .augment)
             }
         }
 
@@ -339,14 +310,15 @@ public struct AugmentStatusProbe: Sendable {
         do {
             let session = try AugmentCookieImporter.importSession(logger: log)
             log("Using cookies from \(session.sourceLabel)")
-            let snapshot = try await self.fetchWithCookieHeader(session.cookieHeader)
+            let header = session.cookieHeader
+            let snapshot = try await self.fetchWithCookieHeader(header)
 
             // SUCCESS: Save cookies to fallback store for future use
             await AugmentSessionStore.shared.setCookies(session.cookies)
             log("Saved session cookies to fallback store")
             CookieHeaderCache.store(
                 provider: .augment,
-                cookieHeader: session.cookieHeader,
+                cookieHeader: header,
                 sourceLabel: session.sourceLabel)
 
             return snapshot
@@ -380,128 +352,52 @@ public struct AugmentStatusProbe: Sendable {
     }
 
     private func fetchWithCookieHeader(_ cookieHeader: String) async throws -> AugmentStatusSnapshot {
-        // Fetch credits (required)
-        let (creditsResponse, creditsJSON) = try await self.fetchCredits(cookieHeader: cookieHeader)
-
-        // Fetch subscription (optional - provides plan name and billing cycle)
-        let subscriptionResult: (AugmentSubscriptionResponse?, String?) = await {
-            do {
-                let (response, json) = try await self.fetchSubscription(cookieHeader: cookieHeader)
-                return (response, json)
-            } catch {
-                // Subscription API is optional - don't fail the whole fetch if it's unavailable
-                return (nil, nil)
-            }
-        }()
-
-        return self.parseResponse(
-            credits: creditsResponse,
-            subscription: subscriptionResult.0,
-            creditsJSON: creditsJSON,
-            subscriptionJSON: subscriptionResult.1)
-    }
-
-    private func fetchCredits(cookieHeader: String) async throws -> (AugmentCreditsResponse, String) {
-        let url = self.baseURL.appendingPathComponent("/api/credits")
-        var request = URLRequest(url: url)
-        request.timeoutInterval = self.timeout
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-
-        let (data, response) = try await ProviderHTTPClient.shared.data(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw AugmentStatusProbeError.networkError("Invalid response")
-        }
-
-        if httpResponse.statusCode == 401 {
-            // Session expired - trigger automatic recovery
-            throw AugmentStatusProbeError.sessionExpired
-        }
-
-        if httpResponse.statusCode == 403 {
-            let responseBody = String(data: data, encoding: .utf8) ?? ""
-            throw AugmentStatusProbeError.networkError("HTTP \(httpResponse.statusCode): \(responseBody)")
-        }
-
-        guard httpResponse.statusCode == 200 else {
-            let responseBody = String(data: data, encoding: .utf8) ?? ""
-            throw AugmentStatusProbeError.networkError("HTTP \(httpResponse.statusCode): \(responseBody)")
-        }
-
-        let rawJSON = String(data: data, encoding: .utf8) ?? ""
+        let data = try await self.fetchData(path: "/api/credits", cookieHeader: cookieHeader)
         let decoder = JSONDecoder()
+        let credits: AugmentCreditsResponse
         do {
-            let response = try decoder.decode(AugmentCreditsResponse.self, from: data)
-            return (response, rawJSON)
+            credits = try decoder.decode(AugmentCreditsResponse.self, from: data)
         } catch {
             throw AugmentStatusProbeError.parseFailed("Credits response: \(error.localizedDescription)")
         }
-    }
 
-    private func fetchSubscription(cookieHeader: String) async throws -> (AugmentSubscriptionResponse, String) {
-        let url = self.baseURL.appendingPathComponent("/api/subscription")
-        var request = URLRequest(url: url)
-        request.timeoutInterval = self.timeout
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-
-        let (data, response) = try await ProviderHTTPClient.shared.data(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw AugmentStatusProbeError.networkError("Invalid response")
+        var combinedJSON = "Credits API:\n\(String(data: data, encoding: .utf8) ?? "")"
+        // Enrich only a successful credit response, and keep it if subscription lookup fails.
+        var subscription: AugmentSubscriptionResponse?
+        if let data = try? await self.fetchData(path: "/api/subscription", cookieHeader: cookieHeader),
+           let response = try? decoder.decode(AugmentSubscriptionResponse.self, from: data)
+        {
+            subscription = response
+            combinedJSON += "\n\nSubscription API:\n\(String(data: data, encoding: .utf8) ?? "")"
         }
-
-        if httpResponse.statusCode == 401 {
-            // Session expired - trigger automatic recovery
-            throw AugmentStatusProbeError.sessionExpired
-        }
-
-        if httpResponse.statusCode == 403 {
-            throw AugmentStatusProbeError.notLoggedIn
-        }
-
-        guard httpResponse.statusCode == 200 else {
-            throw AugmentStatusProbeError.networkError("HTTP \(httpResponse.statusCode)")
-        }
-
-        let rawJSON = String(data: data, encoding: .utf8) ?? ""
-        let decoder = JSONDecoder()
-        do {
-            let response = try decoder.decode(AugmentSubscriptionResponse.self, from: data)
-            return (response, rawJSON)
-        } catch {
-            throw AugmentStatusProbeError.parseFailed("Subscription response: \(error.localizedDescription)")
-        }
-    }
-
-    private func parseResponse(
-        credits: AugmentCreditsResponse,
-        subscription: AugmentSubscriptionResponse?,
-        creditsJSON: String,
-        subscriptionJSON: String?) -> AugmentStatusSnapshot
-    {
-        // Combine both API responses for debugging
-        var combinedJSON = "Credits API:\n\(creditsJSON)"
-        if let subJSON = subscriptionJSON {
-            combinedJSON += "\n\nSubscription API:\n\(subJSON)"
-        }
-
-        // Parse billing period end date from ISO8601 string
-        let billingCycleEnd: Date? = {
-            guard let dateString = subscription?.billingPeriodEnd else { return nil }
-            let formatter = ISO8601DateFormatter()
-            return formatter.date(from: dateString)
-        }()
 
         return AugmentStatusSnapshot(
             creditsRemaining: credits.credits,
             creditsUsed: credits.creditsUsed,
             creditsLimit: credits.creditsLimit,
-            billingCycleEnd: billingCycleEnd,
+            billingCycleEnd: subscription?.billingPeriodEnd.flatMap { ISO8601DateFormatter().date(from: $0) },
             accountEmail: subscription?.email,
             accountPlan: subscription?.planName,
             rawJSON: combinedJSON)
+    }
+
+    private func fetchData(path: String, cookieHeader: String) async throws -> Data {
+        let url = self.baseURL.appendingPathComponent(path)
+        var request = URLRequest(url: url)
+        request.timeoutInterval = self.timeout
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+
+        let (data, response) = try await ProviderHTTPClient.shared.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw AugmentStatusProbeError.networkError("Invalid response")
+        }
+        if httpResponse.statusCode == 401 { throw AugmentStatusProbeError.sessionExpired }
+        guard httpResponse.statusCode == 200 else {
+            let body = String(data: data, encoding: .utf8) ?? ""
+            throw AugmentStatusProbeError.networkError("HTTP \(httpResponse.statusCode): \(body)")
+        }
+        return data
     }
 
     /// Debug probe that returns raw API responses
@@ -532,17 +428,13 @@ public struct AugmentStatusProbe: Sendable {
                 lines.append("Raw API Response:")
                 lines.append(rawJSON)
             }
-
-            let output = lines.joined(separator: "\n")
-            await MainActor.run { Self.recordDump(output) }
-            return output
         } catch {
             lines.append("")
             lines.append("Probe Failed: \(error.localizedDescription)")
-            let output = lines.joined(separator: "\n")
-            await MainActor.run { Self.recordDump(output) }
-            return output
         }
+        let output = lines.joined(separator: "\n")
+        await Self.recordDump(output)
+        return output
     }
 
     // MARK: - Dump storage (in-memory ring buffer)
@@ -583,8 +475,6 @@ public struct AugmentStatusSnapshot: Sendable {
         UsageSnapshot(
             primary: RateWindow(usedPercent: 0, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
             secondary: nil,
-            tertiary: nil,
-            providerCost: nil,
             updatedAt: Date(),
             identity: nil)
     }

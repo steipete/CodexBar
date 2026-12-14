@@ -87,21 +87,17 @@ final class TypeSafeWebFetchStrategy: ProviderFetchStrategy, @unchecked Sendable
             guard let header = CookieHeaderNormalizer.normalize(settings?.manualCookieHeader) else {
                 throw TypeSafeCredentialError.invalidCookie
             }
-            let usage = try await self.fetchUsage(cookieHeader: header)
-            try Task.checkCancellation()
-            return self.makeResult(usage: usage, sourceLabel: "web")
+            return try await self.fetchResult(cookieHeader: header)
         }
         var observation = self.cacheLoader()
         guard case .authoritative = observation else { throw TypeSafeCredentialError.cacheUnavailable }
         if let cached = observation.entry {
             do {
-                let usage = try await self.fetchUsage(cookieHeader: cached.cookieHeader)
-                try Task.checkCancellation()
-                return self.makeResult(usage: usage, sourceLabel: "web")
+                return try await self.fetchResult(cookieHeader: cached.cookieHeader)
             } catch {
                 try Task.checkCancellation()
-                guard Self.isAuthenticationFailure(error) else { throw error }
-                guard cached.authenticationFailurePolicy != .stopFallback else { throw error }
+                guard Self.isAuthenticationFailure(error),
+                      cached.authenticationFailurePolicy != .stopFallback else { throw error }
                 // A late refresh must not erase credentials published by another refresh.
                 if self.cacheClearer(cached) { observation = observation.afterOwnedClear() }
             }
@@ -114,10 +110,9 @@ final class TypeSafeWebFetchStrategy: ProviderFetchStrategy, @unchecked Sendable
                 shouldRetry: Self.isAuthenticationFailure,
                 attempt: { session in
                     try Task.checkCancellation()
-                    let usage = try await self.fetchUsage(cookieHeader: session.cookieHeader)
-                    try Task.checkCancellation()
+                    let result = try await self.fetchResult(cookieHeader: session.cookieHeader)
                     self.cacheWriter(observation, session)
-                    return self.makeResult(usage: usage, sourceLabel: "web")
+                    return result
                 })
         } catch ProviderCandidateRetryRunnerError.noCandidates {
             throw TypeSafeCredentialError.missingCookie
@@ -128,14 +123,19 @@ final class TypeSafeWebFetchStrategy: ProviderFetchStrategy, @unchecked Sendable
         (error as? ProviderFetchClassifiedError)?.kind == .authenticationExpired
     }
 
-    private func fetchUsage(cookieHeader: String) async throws -> UsageSnapshot {
-        if let usageLoader = self.usageLoader { return try await usageLoader(cookieHeader) }
-        return try await self.loadedRuntime().fetchUsage(cookieResolver: { provider, domain in
-            guard provider == .typesafe, domain == "typesafe.ai" else {
-                throw TypeSafeCredentialError.invalidCookie
-            }
-            return cookieHeader
-        })
+    private func fetchResult(cookieHeader: String) async throws -> ProviderFetchResult {
+        let usage: UsageSnapshot = if let usageLoader = self.usageLoader {
+            try await usageLoader(cookieHeader)
+        } else {
+            try await self.loadedRuntime().fetchUsage(cookieResolver: { provider, domain in
+                guard provider == .typesafe, domain == "typesafe.ai" else {
+                    throw TypeSafeCredentialError.invalidCookie
+                }
+                return cookieHeader
+            })
+        }
+        try Task.checkCancellation()
+        return self.makeResult(usage: usage, sourceLabel: "web")
     }
 
     private func loadedRuntime() throws -> ProviderPluginRuntime {

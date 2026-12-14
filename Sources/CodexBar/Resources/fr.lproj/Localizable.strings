@@ -1988,6 +1988,7 @@
 "Current" = "Actuel";
 "Refill" = "Recharge";
 "Monthly credits" = "Mensuel Crédits";
+"No cap" = "Sans plafond";
 "Nous Portal cost summary is not available." = "Nous Le récapitulatif des coûts du portail n’est pas disponible.";
 "Rolling" = "Rouler";
 "Voices" = "Voix";
@@ -2677,6 +2678,8 @@
 "Weekly reset" = "Réinitialisation hebdomadaire";
 "G W" = "G S";
 "C/G W" = "C/G S";
+"G 5h" = "G 5h";
+"C/G 5h" = "C/G 5h";
 "Gemini weekly" = "Gemini hebdomadaire";
 "Claude/GPT weekly" = "Claude/GPT hebdomadaire";
 "Gemini 5-hour" = "Gemini sur 5 heures";

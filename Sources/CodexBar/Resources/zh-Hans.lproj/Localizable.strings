@@ -1982,6 +1982,7 @@
 "Current" = "当前";
 "Refill" = "补充额度";
 "Monthly credits" = "每月 额度";
+"No cap" = "无上限";
 "Nous Portal cost summary is not available." = "Nous 门户成本摘要不可用。";
 "Rolling" = "滚动";
 "Voices" = "语音";
@@ -2668,6 +2669,8 @@
 "Weekly reset" = "每周重置";
 "G W" = "G 周";
 "C/G W" = "C/G 周";
+"G 5h" = "G 5 小时";
+"C/G 5h" = "C/G 5 小时";
 "Gemini weekly" = "Gemini 每周";
 "Claude/GPT weekly" = "Claude/GPT 每周";
 "Gemini 5-hour" = "Gemini 5 小时";

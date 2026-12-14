@@ -40,75 +40,27 @@ struct SpendDashboardModel: Equatable, Sendable {
         let totalTokens: Int?
         let totalCost: Double?
         let coveredDayCount: Int
-        let sourceKind: SourceKind
-
-        let incompleteRequestCount: Int
+        private(set) var sourceKind: SourceKind = .native
+        private(set) var incompleteRequestCount = 0
         /// The spend shown is a floor: some requests could not be priced, or the scan that produced
         /// the rows stopped short. Surfaces must mark it rather than render it as an exact total.
-        let costIsLowerBound: Bool
+        private(set) var costIsLowerBound = false
         /// The token total is a floor for the same reason.
-        let tokensAreLowerBound: Bool
-
-        init(
-            id: String,
-            rank: Int,
-            provider: ProviderInstanceID,
-            displayName: String,
-            totalTokens: Int?,
-            totalCost: Double?,
-            coveredDayCount: Int,
-            sourceKind: SourceKind = .native,
-            incompleteRequestCount: Int = 0,
-            costIsLowerBound: Bool = false,
-            tokensAreLowerBound: Bool = false)
-        {
-            self.incompleteRequestCount = incompleteRequestCount
-            self.costIsLowerBound = costIsLowerBound
-            self.tokensAreLowerBound = tokensAreLowerBound
-            self.id = id
-            self.rank = rank
-            self.provider = provider
-            self.displayName = displayName
-            self.totalTokens = totalTokens
-            self.totalCost = totalCost
-            self.coveredDayCount = coveredDayCount
-            self.sourceKind = sourceKind
-        }
+        private(set) var tokensAreLowerBound = false
     }
 
     struct ModelRow: Identifiable, Equatable, Sendable {
-        let rank: Int
+        var rank: Int
         let provider: ProviderInstanceID
         let providerName: String
         let modelName: String
         let totalTokens: Int?
         let totalCost: Double?
-        let tokenMix: CostUsageTokenMix
+        private(set) var tokenMix = CostUsageTokenMix()
+        private(set) var incompleteRequestCount = 0
 
         var id: String {
             "\(self.provider.rawValue):\(self.modelName)"
-        }
-
-        let incompleteRequestCount: Int
-
-        init(
-            rank: Int,
-            provider: ProviderInstanceID,
-            providerName: String,
-            modelName: String,
-            totalTokens: Int?,
-            totalCost: Double?,
-            tokenMix: CostUsageTokenMix = CostUsageTokenMix(),
-            incompleteRequestCount: Int = 0)
-        {
-            self.incompleteRequestCount = incompleteRequestCount
-            self.rank = rank
-            self.provider = provider
-            self.providerName = providerName
-            self.modelName = modelName
-            self.totalTokens = totalTokens
-            self.totalCost = totalCost
-            self.tokenMix = tokenMix
         }
     }
 
@@ -208,13 +160,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         /// `false` means at least one source never scanned this day, so the gap is a window edge
         /// rather than missing data. A `nil` total with `true` means every source scanned the day
         /// and still cannot report it, which is a real gap the heatmap must keep visible.
-        let isScanned: Bool
-
-        init(day: Date, totalTokens: Int?, isScanned: Bool = true) {
-            self.day = day
-            self.totalTokens = totalTokens
-            self.isScanned = isScanned
-        }
+        private(set) var isScanned = true
 
         var id: Date {
             self.day
@@ -225,37 +171,37 @@ struct SpendDashboardModel: Equatable, Sendable {
         let currencyCode: String
         let providers: [ProviderRow]
         let models: [ModelRow]
+        private(set) var projects: [ProjectRow] = []
         let dailyPoints: [DailyPoint]
-        let dailySummaries: [DailySummary]
+        private(set) var dailySummaries: [DailySummary] = []
         let totalTokens: Int?
         let totalCost: Double?
         let coveredDayCount: Int
         let chartDomain: ClosedRange<Date>
         let modelHistoryCompleteness: ModelHistoryCompleteness
-        let modelTokenAttributionCompleteness: ModelHistoryCompleteness
-        let incompleteModelProviders: Set<ProviderInstanceID>
+        private(set) var modelTokenAttributionCompleteness: ModelHistoryCompleteness = .incomplete
+        private(set) var incompleteModelProviders: Set<ProviderInstanceID> = []
+        private(set) var tokenMix = CostUsageTokenMix()
+        private(set) var coverageAccumulator = CostUsageCoverageAccumulator()
+        private(set) var provenance: CostProvenance = .unknown
+        private(set) var meteredCost: Double?
+        private(set) var sessions: [SessionRow] = []
+        private(set) var selectedDay: Date?
+        private(set) var hourlyPoints: [HourlyPoint] = []
+        private(set) var timeZone: TimeZone = .current
+        private let hourlyDaysMemo = SpendHourlyDaysMemo()
         var cacheSavings: CostUsageCacheSavings?
-        let tokenMix: CostUsageTokenMix
-        let coverageAccumulator: CostUsageCoverageAccumulator
+        var retainedDetailUpdatedAt: Date?
+        var detailsExcludedFromTotals = false
+
         var coverage: CostUsageCoverageCounts {
             self.coverageAccumulator.counts
         }
 
-        let provenance: CostProvenance
-        let meteredCost: Double?
-        let sessions: [SessionRow]
-        let projects: [ProjectRow]
-        var retainedDetailUpdatedAt: Date?
-        var detailsExcludedFromTotals = false
-        let selectedDay: Date?
-        let hourlyPoints: [HourlyPoint]
-        private let hourlyDaysMemo = SpendHourlyDaysMemo()
-        let timeZone: TimeZone
-
         var hourlyDays: [Date] {
             self.hourlyDaysMemo.value {
                 let calendar = self.calendar
-                return Set(self.hourlyPoints.filter {
+                return Set(self.hourlyPoints.lazy.filter {
                     $0.hour >= self.chartDomain.lowerBound && $0.hour < self.chartDomain.upperBound
                 }.map { calendar.startOfDay(for: $0.hour) }).sorted()
             }
@@ -267,52 +213,6 @@ struct SpendDashboardModel: Equatable, Sendable {
 
         var id: String {
             self.currencyCode
-        }
-
-        init(
-            currencyCode: String,
-            providers: [ProviderRow],
-            models: [ModelRow],
-            projects: [ProjectRow] = [],
-            dailyPoints: [DailyPoint],
-            dailySummaries: [DailySummary] = [],
-            totalTokens: Int?,
-            totalCost: Double?,
-            coveredDayCount: Int,
-            chartDomain: ClosedRange<Date>,
-            modelHistoryCompleteness: ModelHistoryCompleteness,
-            modelTokenAttributionCompleteness: ModelHistoryCompleteness = .incomplete,
-            incompleteModelProviders: Set<ProviderInstanceID> = [],
-            tokenMix: CostUsageTokenMix = CostUsageTokenMix(),
-            coverageAccumulator: CostUsageCoverageAccumulator = CostUsageCoverageAccumulator(),
-            provenance: CostProvenance = .unknown,
-            meteredCost: Double? = nil,
-            sessions: [SessionRow] = [],
-            selectedDay: Date? = nil,
-            hourlyPoints: [HourlyPoint] = [],
-            timeZone: TimeZone = .current)
-        {
-            self.currencyCode = currencyCode
-            self.providers = providers
-            self.models = models
-            self.dailyPoints = dailyPoints
-            self.dailySummaries = dailySummaries
-            self.totalTokens = totalTokens
-            self.totalCost = totalCost
-            self.coveredDayCount = coveredDayCount
-            self.chartDomain = chartDomain
-            self.modelHistoryCompleteness = modelHistoryCompleteness
-            self.modelTokenAttributionCompleteness = modelTokenAttributionCompleteness
-            self.incompleteModelProviders = incompleteModelProviders
-            self.tokenMix = tokenMix
-            self.coverageAccumulator = coverageAccumulator
-            self.provenance = provenance
-            self.meteredCost = meteredCost
-            self.sessions = sessions
-            self.projects = projects
-            self.selectedDay = selectedDay
-            self.hourlyPoints = hourlyPoints
-            self.timeZone = timeZone
         }
     }
 
@@ -354,25 +254,11 @@ struct SpendDashboardModel: Equatable, Sendable {
 
     let requestedDays: Int
     let groups: [CurrencyGroup]
-    let availableSources: [SourceFilterItem]
-    let tokenActivity: [TokenActivityPoint]
-    let selectedDay: Date?
+    private(set) var availableSources: [SourceFilterItem] = []
+    private(set) var tokenActivity: [TokenActivityPoint] = []
+    private(set) var selectedDay: Date?
 
     static let tokenActivityDayCount = 365
-
-    init(
-        requestedDays: Int,
-        groups: [CurrencyGroup],
-        availableSources: [SourceFilterItem] = [],
-        tokenActivity: [TokenActivityPoint] = [],
-        selectedDay: Date? = nil)
-    {
-        self.requestedDays = requestedDays
-        self.groups = groups
-        self.availableSources = availableSources
-        self.tokenActivity = tokenActivity
-        self.selectedDay = selectedDay
-    }
 
     static func build(
         inputs: [ProviderInput],
@@ -391,11 +277,14 @@ struct SpendDashboardModel: Equatable, Sendable {
         let availableSources = inputs
             .map { SourceFilterItem(id: $0.id, displayName: $0.displayName) }
             .sorted { $0.id < $1.id }
-        let aggregateInputs = Self.visibleInputs(
-            inputs,
-            hiddenSourceIDs: hiddenSourceIDs,
-            hideNativeCodexWhenOpenCodexPresent: hideNativeCodexWhenOpenCodexPresent)
         let detailInputs = inputs.filter { !hiddenSourceIDs.contains($0.id) }
+        var aggregateInputs = detailInputs
+        // Provider-specific by design: only a canonical OpenCodex row may replace native Codex in totals.
+        if hideNativeCodexWhenOpenCodexPresent, detailInputs.contains(where: {
+            $0.id == Self.openCodexSourceID && $0.provider == .codex && $0.sourceKind == .openCodex
+        }) {
+            aggregateInputs.removeAll { $0.sourceKind == .native && $0.provider == .codex }
+        }
         let aggregateIDs = Set(aggregateInputs.map(\.id))
         var conversionCache: [String: Double?] = [:]
         let classifiedInputs = detailInputs.compactMap { input -> ClassifiedInput? in
@@ -422,19 +311,21 @@ struct SpendDashboardModel: Equatable, Sendable {
         }
         let period = reportingPeriod
             ?? (requestedDays >= SpendDashboardSource.scanDays ? .allTime : .rolling(days: max(1, requestedDays)))
-        let earliest = aggregateInputs.flatMap { input in
-            input.snapshot.daily.compactMap {
-                Self.day($0.date, provider: input.provider, displayCalendar: calculationCalendar)
-            }
-        }.min() ?? now
-        let detailEarliest = detailInputs.flatMap { input in
-            (input.retainedDetailSnapshot ?? input.snapshot).daily.compactMap {
-                Self.day($0.date, provider: input.provider, displayCalendar: calculationCalendar)
-            }
-        }.min() ?? now
-        let detailBounds = period.bounds(now: now, calendar: calculationCalendar, earliest: detailEarliest)
+        func earliestDay(_ sources: [ProviderInput], details: Bool) -> Date {
+            guard period == .allTime else { return now }
+            return sources.compactMap { input in
+                let snapshot = details ? input.retainedDetailSnapshot ?? input.snapshot : input.snapshot
+                return snapshot.daily.lazy.compactMap {
+                    Self.day($0.date, provider: input.provider, displayCalendar: calculationCalendar)
+                }.min()
+            }.min() ?? now
+        }
+        let earliest = earliestDay(aggregateInputs, details: false)
         let bounds = period.bounds(now: now, calendar: calculationCalendar, earliest: earliest)
+        let detailBounds = period.bounds(
+            now: now, calendar: calculationCalendar, earliest: earliestDay(detailInputs, details: true))
         let days = period.days(now: now, calendar: calculationCalendar, earliest: earliest)
+        let selectedDay = selectedDay.map { calculationCalendar.startOfDay(for: $0) }
         let groups = Dictionary(grouping: classifiedInputs, by: { $0.currencyCode })
             .map { currencyCode, inputs in
                 Self.buildCurrencyGroup(
@@ -445,7 +336,7 @@ struct SpendDashboardModel: Equatable, Sendable {
                     days: days,
                     calendar: calculationCalendar,
                     bounds: bounds,
-                    selectedDay: selectedDay.map { calculationCalendar.startOfDay(for: $0) })
+                    selectedDay: selectedDay)
             }
             .sorted { $0.currencyCode < $1.currencyCode }
         return Self(
@@ -456,25 +347,7 @@ struct SpendDashboardModel: Equatable, Sendable {
                 inputs: aggregateInputs,
                 now: now,
                 calendar: calculationCalendar),
-            selectedDay: selectedDay.map { calculationCalendar.startOfDay(for: $0) })
-    }
-
-    static func visibleInputs(
-        _ inputs: [ProviderInput],
-        hiddenSourceIDs: Set<String>,
-        hideNativeCodexWhenOpenCodexPresent: Bool) -> [ProviderInput]
-    {
-        var filtered = inputs.filter { !hiddenSourceIDs.contains($0.id) }
-        // Provider-specific by design: only a canonical OpenCodex Codex row may replace native Codex rows.
-        let hasOpenCodex = filtered.contains {
-            $0.id == Self.openCodexSourceID &&
-                $0.provider == .codex &&
-                $0.sourceKind == .openCodex
-        }
-        if hideNativeCodexWhenOpenCodexPresent, hasOpenCodex {
-            filtered.removeAll { $0.sourceKind == .native && $0.provider == .codex }
-        }
-        return filtered
+            selectedDay: selectedDay)
     }
 
     private struct ClassifiedInput {
@@ -500,7 +373,7 @@ struct SpendDashboardModel: Equatable, Sendable {
 
         let input: ProviderInput
         let costMultiplier: Double
-        let entries: [WindowEntry]
+        var entries: [WindowEntry]
         let totalTokens: Int?
         let totalCost: Double?
         let coveredInterval: ClosedRange<Date>?
@@ -515,17 +388,32 @@ struct SpendDashboardModel: Equatable, Sendable {
         let entry: CostUsageDailyReport.Entry
     }
 
-    private struct DailyKey: Hashable {
-        let day: Date
-        let sourceID: String
+    /// Missing values and overflow invalidate only their own metric, even if later rows are priced.
+    struct BreakdownTotals {
+        private(set) var tokens: Int?
+        private(set) var cost: Double?
+        private var hasUsage = false
+
+        mutating func add(tokens: Int?, cost: Double?, multiplier: Double) {
+            if !self.hasUsage {
+                self.tokens = 0
+                self.cost = 0
+                self.hasUsage = true
+            }
+            if let current = self.tokens, let tokens = SpendDashboardModel.nonnegative(tokens) {
+                let sum = current.addingReportingOverflow(tokens)
+                self.tokens = sum.overflow ? nil : sum.partialValue
+            } else {
+                self.tokens = nil
+            }
+            self.cost = SpendDashboardModel.addCost(cost, multiplier: multiplier, to: self.cost)
+        }
     }
 
-    private struct DailyAccumulator {
-        let provider: ProviderInstanceID
-        let providerName: String
-        var cost: Double?
-        var invalid = false
-        var overflowed = false
+    private static func addCost(_ cost: Double?, multiplier: Double, to current: Double?) -> Double? {
+        guard let current, let cost = validCost(cost) else { return nil }
+        let sum = current + cost * multiplier
+        return sum.isFinite ? sum : nil
     }
 
     private struct TokenActivityInputSummary {
@@ -542,8 +430,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         }
 
         func tokens(on day: Date) -> Int? {
-            guard self.scanned(day),
-                  !self.isGloballyInvalid,
+            guard !self.isGloballyInvalid,
                   !self.invalidDays.contains(day)
             else { return nil }
             if let tokens = self.totalsByDay[day] {
@@ -572,25 +459,26 @@ struct SpendDashboardModel: Equatable, Sendable {
                 calendar: calendar)
         }
         let providers = Self.providerRows(summaries)
+        let coverageInterval = Self.commonCoverageInterval(summaries: summaries)
         let scopedSummaries = Self.summaries(summaries, matching: selectedDay)
         var modelSummaries: [InputSummary] = []
         var incompleteModelProviders = Set<ProviderInstanceID>()
         for summary in scopedSummaries {
             let summaryModelHistory = Self.modelSummary(summaries: [summary])
+            let hasIncompleteRequests = summary.incompleteRequestCount > 0
             let retainsModelHistory = if summary.totalCost != nil {
-                summaryModelHistory.completeness == .complete || summary.incompleteRequestCount > 0 ||
+                summaryModelHistory.completeness == .complete || hasIncompleteRequests ||
                     Self.canRetainPartialCodexModelHistory(summary) ||
                     Self.canRetainPartialEstimatedModelHistory(summary)
             } else {
                 Self.canRetainUnpricedModelHistory(summary) ||
-                    (summary.incompleteRequestCount > 0 && summary.entries
-                        .allSatisfy(\.entry.hasOnlyIncompleteRequests))
+                    (hasIncompleteRequests && summary.entries.allSatisfy(\.entry.hasOnlyIncompleteRequests))
             }
             if retainsModelHistory {
                 modelSummaries.append(summary)
             }
-            if summaryModelHistory.completeness == .incomplete || !retainsModelHistory || summary
-                .incompleteRequestCount > 0 || summary.historyScanIsPartial
+            if summaryModelHistory.completeness == .incomplete || !retainsModelHistory ||
+                hasIncompleteRequests || summary.historyScanIsPartial
             {
                 incompleteModelProviders.insert(summary.input.provider)
             }
@@ -602,13 +490,12 @@ struct SpendDashboardModel: Equatable, Sendable {
             modelSummaries.count == scopedSummaries.count && modelSummary.completeness == .complete
             ? .complete : .incomplete
         let tokenCompleteness = modelSummary.tokenCompleteness(retained: modelSummaries.count, scoped: scopedSummaries)
-        let dailyPoints = Self.dailyPoints(summaries: summaries)
+        let points = Self.chartPoints(summaries, bounds: bounds, selectedDay: selectedDay, calendar: calendar)
         var cacheSavings = CostUsageCacheSavings()
         var sawCacheSavings = false
         var tokenMix = CostUsageTokenMix()
         var coverage = CostUsageCoverageAccumulator()
         var metered: Double?
-        var hasMeteredCostAmount = false
         var sawVendorMeteredProvenance = false
         var sawEstimate = false
         for summary in scopedSummaries {
@@ -630,19 +517,16 @@ struct SpendDashboardModel: Equatable, Sendable {
                let meteredCost = summary.input.snapshot.meteredCostUSD,
                days >= summary.input.snapshot.historyDays
             {
-                hasMeteredCostAmount = true
                 metered = (metered ?? 0) + meteredCost * summary.costMultiplier
             }
             if summary.totalCost != nil {
                 switch summary.input.snapshot.costProvenance {
                 case .vendorMetered:
                     sawVendorMeteredProvenance = true
-                case .listPriceEstimate:
-                    sawEstimate = true
                 case .mixed:
                     sawVendorMeteredProvenance = true
                     sawEstimate = true
-                case .unknown:
+                case .listPriceEstimate, .unknown:
                     // Preserve the existing conservative display for legacy snapshots that
                     // predate explicit provenance.
                     sawEstimate = true
@@ -655,33 +539,28 @@ struct SpendDashboardModel: Equatable, Sendable {
         case (false, true): .listPriceEstimate
         case (false, false): .unknown
         }
-        let hourlyPoints = Self.hourlyPoints(
-            summaries: summaries,
-            selectedDay: selectedDay,
-            bounds: bounds,
-            calendar: calendar)
-        let detailSummaries = inputs.map { classified in
+        let details = inputs.map { classified in
             var input = classified.input
             input.snapshot = input.retainedDetailSnapshot ?? input.snapshot
-            return Self.inputSummary(
-                input: input,
-                costMultiplier: classified.costMultiplier,
-                bounds: detailBounds,
-                calendar: calendar)
+            return (input: input, costMultiplier: classified.costMultiplier)
         }
-        var group = CurrencyGroup(
+        cacheSavings.isPartial = cacheSavings.isPartial || scopedSummaries.contains {
+            $0.historyScanIsPartial || !$0.input.snapshot.historyCoverageIsEstablished
+        }
+        return CurrencyGroup(
             currencyCode: currencyCode,
             providers: providers,
             models: modelSummary.rows,
             projects: Self.projectRows(
-                summaries: detailSummaries,
-                bounds: selectedDay.map { $0...$0 } ?? detailBounds,
+                details: details,
+                bounds: detailBounds,
+                selectedDay: selectedDay,
                 calendar: calendar),
-            dailyPoints: dailyPoints,
-            dailySummaries: Self.dailySummaries(summaries: summaries, calendar: calendar),
-            totalTokens: Self.knownIntSum(providers.map(\.totalTokens)),
-            totalCost: Self.knownCostSum(providers.map(\.totalCost)),
-            coveredDayCount: Self.dayCount(in: Self.commonCoverageInterval(summaries: summaries), calendar: calendar),
+            dailyPoints: points.daily,
+            dailySummaries: Self.dailySummaries(summaries: summaries, coverage: coverageInterval, calendar: calendar),
+            totalTokens: Self.safeIntSum(providers.compactMap(\.totalTokens)),
+            totalCost: Self.safeCostSum(providers.compactMap(\.totalCost)),
+            coveredDayCount: Self.dayCount(in: coverageInterval, calendar: calendar),
             chartDomain: Self.chartDomain(bounds: bounds, calendar: calendar),
             modelHistoryCompleteness: modelHistoryCompleteness,
             modelTokenAttributionCompleteness: tokenCompleteness,
@@ -689,38 +568,26 @@ struct SpendDashboardModel: Equatable, Sendable {
             tokenMix: tokenMix,
             coverageAccumulator: coverage,
             provenance: provenance,
-            meteredCost: hasMeteredCostAmount ? metered : nil,
+            meteredCost: metered,
             sessions: Self.sessionRows(
-                summaries: detailSummaries,
+                details: details,
                 bounds: detailBounds,
                 calendar: calendar,
                 selectedDay: selectedDay),
             selectedDay: selectedDay,
-            hourlyPoints: hourlyPoints,
-            timeZone: calendar.timeZone)
-        cacheSavings.isPartial = cacheSavings.isPartial || scopedSummaries.contains {
-            $0.historyScanIsPartial || !$0.input.snapshot.historyCoverageIsEstablished
-        }
-        group.cacheSavings = sawCacheSavings ? cacheSavings : nil
-        group.retainedDetailUpdatedAt = inputs.compactMap { $0.input.retainedDetailSnapshot?.updatedAt }.min()
-        group.detailsExcludedFromTotals = inputs.contains { !aggregateIDs.contains($0.input.id) }
-        return group
+            hourlyPoints: points.hourly,
+            timeZone: calendar.timeZone,
+            cacheSavings: sawCacheSavings ? cacheSavings : nil,
+            retainedDetailUpdatedAt: inputs.compactMap { $0.input.retainedDetailSnapshot?.updatedAt }.min(),
+            detailsExcludedFromTotals: inputs.contains { !aggregateIDs.contains($0.input.id) })
     }
 
     private static func summaries(_ summaries: [InputSummary], matching selectedDay: Date?) -> [InputSummary] {
         guard let selectedDay else { return summaries }
         return summaries.map { summary in
-            InputSummary(
-                input: summary.input,
-                costMultiplier: summary.costMultiplier,
-                entries: summary.entries.filter { $0.day == selectedDay },
-                totalTokens: summary.totalTokens,
-                totalCost: summary.totalCost,
-                coveredInterval: summary.coveredInterval,
-                coveredDayCount: summary.coveredDayCount,
-                hasCompleteTokenHistory: summary.hasCompleteTokenHistory,
-                hasCompleteRequestHistory: summary.hasCompleteRequestHistory,
-                hasInvalidCostHistory: summary.hasInvalidCostHistory)
+            var scoped = summary
+            scoped.entries = summary.entries.filter { $0.day == selectedDay }
+            return scoped
         }
     }
 
@@ -792,29 +659,21 @@ struct SpendDashboardModel: Equatable, Sendable {
     }
 
     private static func providerRows(_ summaries: [InputSummary]) -> [ProviderRow] {
-        summaries.enumerated()
-            .sorted { lhs, rhs in
-                switch (lhs.element.totalCost, rhs.element.totalCost) {
-                case let (left?, right?) where left != right: left > right
-                case (_?, nil): true
-                case (nil, _?): false
-                default: lhs.offset < rhs.offset
-                }
-            }
+        summaries.sorted { ($0.totalCost ?? -.infinity) > ($1.totalCost ?? -.infinity) }
             .enumerated()
-            .map { rank, entry in
+            .map { rank, summary in
                 ProviderRow(
-                    id: entry.element.input.id,
+                    id: summary.input.id,
                     rank: rank + 1,
-                    provider: entry.element.input.provider,
-                    displayName: entry.element.input.displayName,
-                    totalTokens: entry.element.totalTokens,
-                    totalCost: entry.element.totalCost,
-                    coveredDayCount: entry.element.coveredDayCount,
-                    sourceKind: entry.element.input.sourceKind,
-                    incompleteRequestCount: entry.element.incompleteRequestCount,
-                    costIsLowerBound: entry.element.hasUnpricedRequests || entry.element.historyScanIsPartial,
-                    tokensAreLowerBound: entry.element.historyScanIsPartial)
+                    provider: summary.input.provider,
+                    displayName: summary.input.displayName,
+                    totalTokens: summary.totalTokens,
+                    totalCost: summary.totalCost,
+                    coveredDayCount: summary.coveredDayCount,
+                    sourceKind: summary.input.sourceKind,
+                    incompleteRequestCount: summary.incompleteRequestCount,
+                    costIsLowerBound: summary.hasUnpricedRequests || summary.historyScanIsPartial,
+                    tokensAreLowerBound: summary.historyScanIsPartial)
             }
     }
 
@@ -823,8 +682,9 @@ struct SpendDashboardModel: Equatable, Sendable {
     /// coverage interval count, and one unknown day makes that project's aggregate unknown.
     /// Projects with no attributable day in the window are dropped rather than shown as zero.
     private static func projectRows(
-        summaries: [InputSummary],
+        details: [(input: ProviderInput, costMultiplier: Double)],
         bounds: ClosedRange<Date>,
+        selectedDay: Date?,
         calendar: Calendar) -> [ProjectRow]
     {
         struct Key: Hashable {
@@ -838,20 +698,13 @@ struct SpendDashboardModel: Equatable, Sendable {
             let providerName: String
             let path: String?
             var isProjectless: Bool
-            var tokens: Int?
-            var cost: Double?
+            var totals = BreakdownTotals()
             let isLowerBound: Bool
-            var sawTokens = false
-            var sawCost = false
-            var invalidTokens = false
-            var invalidCost = false
-            var overflowedTokens = false
-            var overflowedCost = false
         }
 
         var aggregates: [Key: Accumulator] = [:]
-        for summary in summaries {
-            let input = summary.input
+        for (input, multiplier) in details where !input.snapshot.projects.isEmpty {
+            let coverage = Self.coverageInterval(input: input, bounds: bounds, displayCalendar: calendar)
             for project in input.snapshot.projects {
                 let name = project.name.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !name.isEmpty else { continue }
@@ -862,9 +715,7 @@ struct SpendDashboardModel: Equatable, Sendable {
                     providerName: input.modelProviderName,
                     path: project.path,
                     isProjectless: project.isProjectless,
-                    tokens: 0,
-                    cost: 0,
-                    isLowerBound: summary.historyScanIsPartial)
+                    isLowerBound: input.snapshot.historyScanIsPartial)
                 // An identical ledger path is an independent chat only when every record agrees.
                 if aggregate.isProjectless, !project.isProjectless {
                     aggregate.name = name
@@ -875,27 +726,10 @@ struct SpendDashboardModel: Equatable, Sendable {
                         continue
                     }
                     guard let day = Self.day(entry.date, provider: input.provider, displayCalendar: calendar),
-                          bounds.contains(day),
-                          summary.coveredInterval?.contains(day) == true
+                          selectedDay == nil || selectedDay == day,
+                          coverage?.contains(day) == true
                     else { continue }
-                    if let tokens = Self.nonnegative(entry.totalTokens) {
-                        aggregate.sawTokens = true
-                        aggregate.tokens = Self.add(
-                            tokens,
-                            to: aggregate.tokens,
-                            overflowed: &aggregate.overflowedTokens)
-                    } else if !Self.hasProvenZeroTokens(entry) {
-                        aggregate.invalidTokens = true
-                    }
-                    if let cost = Self.validCost(entry.costUSD).map({ $0 * summary.costMultiplier }) {
-                        aggregate.sawCost = true
-                        aggregate.cost = Self.add(
-                            cost,
-                            to: aggregate.cost,
-                            overflowed: &aggregate.overflowedCost)
-                    } else if !Self.hasProvenZeroCost(entry) {
-                        aggregate.invalidCost = true
-                    }
+                    aggregate.totals.add(tokens: entry.totalTokens, cost: entry.costUSD, multiplier: multiplier)
                 }
                 aggregates[key] = aggregate
             }
@@ -910,12 +744,8 @@ struct SpendDashboardModel: Equatable, Sendable {
                     sourceID: key.sourceID,
                     projectName: value.name,
                     path: value.path,
-                    totalTokens: value.sawTokens && !value.invalidTokens && !value.overflowedTokens
-                        ? value.tokens
-                        : nil,
-                    totalCost: value.sawCost && !value.invalidCost && !value.overflowedCost
-                        ? value.cost
-                        : nil,
+                    totalTokens: value.totals.tokens,
+                    totalCost: value.totals.cost,
                     isProjectless: value.isProjectless,
                     isLowerBound: value.isLowerBound)
             }
@@ -941,17 +771,9 @@ struct SpendDashboardModel: Equatable, Sendable {
             }
             .enumerated()
             .map { rank, row in
-                ProjectRow(
-                    rank: rank + 1,
-                    provider: row.provider,
-                    providerName: row.providerName,
-                    sourceID: row.sourceID,
-                    projectName: row.projectName,
-                    path: row.path,
-                    totalTokens: row.totalTokens,
-                    totalCost: row.totalCost,
-                    isProjectless: row.isProjectless,
-                    isLowerBound: row.isLowerBound)
+                var ranked = row
+                ranked.rank = rank + 1
+                return ranked
             }
     }
 
@@ -1073,11 +895,10 @@ struct SpendDashboardModel: Equatable, Sendable {
 
     private static func dailySummaries(
         summaries: [InputSummary],
+        coverage: ClosedRange<Date>?,
         calendar: Calendar) -> [DailySummary]
     {
-        guard summaries.contains(where: { $0.totalCost != nil || !$0.entries.isEmpty }),
-              let coverage = commonCoverageInterval(summaries: summaries)
-        else { return [] }
+        guard let coverage, summaries.contains(where: { $0.totalCost != nil || !$0.entries.isEmpty }) else { return [] }
 
         let indexed = summaries.map { (summary: $0, entries: Dictionary(grouping: $0.entries, by: \.day)) }
         var result: [DailySummary] = []
@@ -1086,27 +907,19 @@ struct SpendDashboardModel: Equatable, Sendable {
             let providerRows = indexed.map {
                 Self.dailyProviderRow(summary: $0.summary, entries: $0.entries[day] ?? [])
             }
-            let totalCost = Self.knownCostSum(providerRows.map(\.totalCost))
-            let tokenCounts = providerRows.map(\.totalTokens)
+            let totalCost = Self.safeCostSum(providerRows.compactMap(\.totalCost))
             let totalTokens = providerRows.contains(where: \.countsAreLowerBound)
-                ? Self.knownIntSum(tokenCounts) : Self.completeIntSum(tokenCounts)
+                ? Self.safeIntSum(providerRows.compactMap(\.totalTokens))
+                : Self.completeIntSum(providerRows.map(\.totalTokens))
 
-            let sortedRows = providerRows.enumerated().sorted { lhs, rhs in
-                switch (lhs.element.totalCost, rhs.element.totalCost) {
-                case let (left?, right?) where left != right: return left > right
-                case (_?, nil): return true
-                case (nil, _?): return false
-                default: break
-                }
-                return lhs.offset < rhs.offset
-            }.map(\.element)
+            let sortedRows = providerRows.sorted { ($0.totalCost ?? -.infinity) > ($1.totalCost ?? -.infinity) }
             // Request totals keep every known count. A source that cannot count requests marks the
             // day as a lower bound instead of erasing the counts from the other sources.
             result.append(DailySummary(
                 day: day,
                 providers: sortedRows,
                 totalTokens: totalTokens,
-                requestCount: Self.knownIntSum(providerRows.map(\.requestCount)),
+                requestCount: Self.safeIntSum(providerRows.compactMap(\.requestCount)),
                 totalCost: totalCost))
             guard let nextDay = calendar.date(byAdding: .day, value: 1, to: day) else { return [] }
             day = calendar.startOfDay(for: nextDay)
@@ -1157,49 +970,58 @@ struct SpendDashboardModel: Equatable, Sendable {
         return self.completeIntSum(entries.map { Self.nonnegative($0.entry[keyPath: value]) })
     }
 
-    private static func dailyPoints(summaries: [InputSummary]) -> [DailyPoint] {
-        var aggregates: [DailyKey: DailyAccumulator] = [:]
+    private static func chartPoints(
+        _ summaries: [InputSummary],
+        bounds: ClosedRange<Date>,
+        selectedDay: Date?,
+        calendar: Calendar) -> (daily: [DailyPoint], hourly: [HourlyPoint])
+    {
+        var daily = SpendStack()
+        var hourly = SpendStack()
         for summary in summaries where !summary.hasInvalidCostHistory {
-            let input = summary.input
-            for windowEntry in summary.entries {
-                let day = windowEntry.day
-                let entry = windowEntry.entry
-                let key = DailyKey(day: day, sourceID: input.id)
-                var aggregate = aggregates[key] ?? DailyAccumulator(
-                    provider: input.provider,
-                    providerName: input.displayName,
-                    cost: 0)
-                if let cost = Self.validCost(entry.costUSD).map({ $0 * summary.costMultiplier }) {
-                    aggregate.cost = Self.add(cost, to: aggregate.cost, overflowed: &aggregate.overflowed)
-                } else {
-                    aggregate.invalid = true
-                }
-                aggregates[key] = aggregate
+            for entry in summary.entries {
+                daily.add(entry.entry.costUSD, at: entry.day, from: summary)
+            }
+            for entry in summary.input.snapshot.hourly {
+                guard bounds.contains(calendar.startOfDay(for: entry.hour)) else { continue }
+                if let selectedDay, !calendar.isDate(entry.hour, inSameDayAs: selectedDay) { continue }
+                hourly.add(entry.costUSD, at: entry.hour, from: summary)
             }
         }
+        return (daily.points(DailyPoint.init), hourly.points(HourlyPoint.init))
+    }
 
-        let byDay = Dictionary(grouping: aggregates, by: { $0.key.day })
-        return byDay.keys.sorted().flatMap { day -> [DailyPoint] in
-            let rows = (byDay[day] ?? [])
-                .filter { !$0.value.invalid && !$0.value.overflowed && $0.value.cost != nil }
-                .sorted { $0.key.sourceID < $1.key.sourceID }
-            guard let total = Self.completeCostSum(rows.map(\.value.cost)), total.isFinite else { return [] }
-            var cursor = 0.0
-            var points: [DailyPoint] = []
-            for (key, value) in rows {
-                guard let cost = value.cost else { return [] }
-                let start = cursor
-                cursor += cost
-                points.append(DailyPoint(
-                    sourceID: key.sourceID,
-                    provider: value.provider,
-                    providerName: value.providerName,
-                    day: day,
-                    cost: cost,
-                    stackStart: start,
-                    stackEnd: cursor))
+    private struct SpendStack {
+        struct Amount {
+            let provider: ProviderInstanceID
+            let name: String
+            var cost: Double? = 0
+        }
+
+        var buckets: [Date: [String: Amount]] = [:]
+
+        mutating func add(_ cost: Double?, at date: Date, from summary: InputSummary) {
+            let input = summary.input
+            var amount = self.buckets[date]?[input.id] ?? Amount(provider: input.provider, name: input.displayName)
+            amount.cost = SpendDashboardModel.addCost(cost, multiplier: summary.costMultiplier, to: amount.cost)
+            self.buckets[date, default: [:]][input.id] = amount
+        }
+
+        func points<Point>(
+            _ make: (String, ProviderInstanceID, String, Date, Double, Double, Double) -> Point) -> [Point]
+        {
+            self.buckets.sorted { $0.key < $1.key }.flatMap { date, bucket -> [Point] in
+                var cursor = 0.0
+                var points: [Point] = []
+                for (id, amount) in bucket.sorted(by: { $0.key < $1.key }) {
+                    guard let cost = amount.cost else { continue }
+                    let start = cursor
+                    cursor += cost
+                    guard cursor.isFinite else { return [] }
+                    points.append(make(id, amount.provider, amount.name, date, cost, start, cursor))
+                }
+                return points
             }
-            return points
         }
     }
 
@@ -1209,7 +1031,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         calendar: Calendar) -> [TokenActivityPoint]
     {
         guard !inputs.isEmpty else { return [] }
-        let bounds = Self.bounds(days: Self.tokenActivityDayCount, now: now, calendar: calendar)
+        let bounds = CostReportingPeriod.rolling(days: Self.tokenActivityDayCount).bounds(now: now, calendar: calendar)
         let summaries = inputs.map {
             Self.tokenActivityInputSummary(input: $0, bounds: bounds, calendar: calendar)
         }
@@ -1219,25 +1041,16 @@ struct SpendDashboardModel: Equatable, Sendable {
             }
             let day = calendar.startOfDay(for: date)
             var total = 0
-            var scannedContributors = 0
-            var hasUnresolvedScannedProvider = false
-            for summary in summaries {
-                guard summary.scanned(day) else { continue }
-                scannedContributors += 1
+            var scanned = false
+            for summary in summaries where summary.scanned(day) {
+                scanned = true
                 guard let tokens = summary.tokens(on: day) else {
-                    hasUnresolvedScannedProvider = true
-                    continue
+                    return TokenActivityPoint(day: day, totalTokens: nil)
                 }
-                let addition = total.addingReportingOverflow(tokens)
-                total = addition.overflow ? Int.max : addition.partialValue
+                let sum = total.addingReportingOverflow(tokens)
+                total = sum.overflow ? Int.max : sum.partialValue
             }
-            guard scannedContributors > 0 else {
-                return TokenActivityPoint(day: day, totalTokens: nil, isScanned: false)
-            }
-            if hasUnresolvedScannedProvider {
-                return TokenActivityPoint(day: day, totalTokens: nil, isScanned: true)
-            }
-            return TokenActivityPoint(day: day, totalTokens: total, isScanned: true)
+            return TokenActivityPoint(day: day, totalTokens: scanned ? total : nil, isScanned: scanned)
         }
     }
 
@@ -1312,15 +1125,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         return overlapStart <= overlapEnd ? overlapStart...overlapEnd : nil
     }
 
-    private static func bounds(days: Int, now: Date, calendar: Calendar) -> ClosedRange<Date> {
-        CostReportingPeriod.rolling(days: days).bounds(now: now, calendar: calendar)
-    }
-
-    private static let utcCalendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
-        return calendar
-    }()
+    private static let utcCalendar = Self.gregorianCalendar(timeZone: .gmt)
 
     private static func gregorianCalendar(timeZone: TimeZone) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -1388,8 +1193,7 @@ struct SpendDashboardModel: Equatable, Sendable {
     }
 
     private static func commonCoverageInterval(summaries: [InputSummary]) -> ClosedRange<Date>? {
-        guard let first = summaries.first?.coveredInterval else { return nil }
-        var intersection = first
+        guard var intersection = summaries.first?.coveredInterval else { return nil }
         for summary in summaries.dropFirst() {
             guard let interval = summary.coveredInterval else { return nil }
             let start = max(intersection.lowerBound, interval.lowerBound)
@@ -1473,11 +1277,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         return self.safeCostSum(values.compactMap(\.self))
     }
 
-    private static func knownCostSum(_ values: [Double?]) -> Double? {
-        self.safeCostSum(values.compactMap(\.self))
-    }
-
-    private static func safeIntSum(_ values: [Int]) -> Int? {
+    static func safeIntSum(_ values: [Int]) -> Int? {
         guard !values.isEmpty else { return nil }
         return CheckedSum.integers(values)
     }
@@ -1487,44 +1287,21 @@ struct SpendDashboardModel: Equatable, Sendable {
         return self.safeIntSum(values.compactMap(\.self))
     }
 
-    private static func knownIntSum(_ values: [Int?]) -> Int? {
-        self.safeIntSum(values.compactMap(\.self))
-    }
-
-    static func add(_ value: Int, to current: Int?, overflowed: inout Bool) -> Int? {
-        guard !overflowed, let current else { return nil }
-        let addition = current.addingReportingOverflow(value)
-        if addition.overflow {
-            overflowed = true
-            return nil
-        }
-        return addition.partialValue
-    }
-
-    static func add(_ value: Double, to current: Double?, overflowed: inout Bool) -> Double? {
-        guard !overflowed, let current else { return nil }
-        let result = current + value
-        guard result.isFinite else {
-            overflowed = true
-            return nil
-        }
-        return result
-    }
-
-    static func sessionRows(
-        summaries: [InputSummary],
+    private static func sessionRows(
+        details: [(input: ProviderInput, costMultiplier: Double)],
         bounds: ClosedRange<Date>,
         calendar: Calendar,
-        selectedDay: Date? = nil) -> [SessionRow]
+        selectedDay: Date?) -> [SessionRow]
     {
-        let rows = summaries.flatMap { summary -> [SessionRow] in
+        let rows = details.flatMap { input, multiplier -> [SessionRow] in
+            // Provider-specific by design: only native Codex logs have owned timing and tool records.
+            let isNativeCodex = input.provider == .codex && input.sourceKind == .native
             let reportingRange = SessionUsagePresentation.toolActivityRange(
-                snapshot: summary.input.snapshot, calendar: calendar)
-            return summary.input.snapshot.sessions.compactMap { session -> SessionRow? in
+                snapshot: input.snapshot, calendar: calendar)
+            return input.snapshot.sessions.compactMap { session -> SessionRow? in
                 let day = calendar.startOfDay(for: session.lastActivity)
-                // Provider-specific by design: only the native Codex ledger has validated turn timing.
-                let nativeSamples = summary.input.provider == .codex && summary.input.sourceKind == .native
-                    ? session.turnPerformanceSamples : []
+                let nativeSamples = isNativeCodex ? session.turnPerformanceSamples : []
+                let toolSource = isNativeCodex ? session.toolActivitySource : nil
                 let performanceSamples = nativeSamples.filter {
                     let completionDay = calendar.startOfDay(for: $0.completedAt)
                     return bounds.contains(completionDay) &&
@@ -1535,30 +1312,27 @@ struct SpendDashboardModel: Equatable, Sendable {
                     ($0.totalTokens ?? 0) < ($1.totalTokens ?? 0)
                 }?.modelName
                 return SessionRow(
-                    id: "\(summary.input.id):\(session.sessionID)",
+                    id: "\(input.id):\(session.sessionID)",
                     rank: 0,
                     sessionID: session.sessionID,
-                    sourceID: summary.input.id,
-                    provider: summary.input.provider,
+                    sourceID: input.id,
+                    provider: input.provider,
                     title: session.title,
                     projectName: session.projectName,
                     projectPath: session.projectPath,
                     lastActivity: session.lastActivity,
                     totalTokens: session.totalTokens,
-                    totalCost: session.costUSD.map { $0 * summary.costMultiplier },
+                    totalCost: session.costUSD.map { $0 * multiplier },
                     modelName: modelName,
                     turnPerformance: CostUsageTurnPerformanceSummary(samples: performanceSamples),
-                    // Provider-specific by design: Only native Codex logs supply owned item_completed tool records.
-                    toolActivitySource: summary.input.provider == .codex && summary.input.sourceKind == .native
-                        ? session.toolActivitySource : nil,
+                    toolActivitySource: toolSource,
                     usage: session.withInspectionMetadata(
-                        toolActivitySource: summary.input.provider == .codex && summary.input.sourceKind == .native
-                            ? session.toolActivitySource : nil,
+                        toolActivitySource: toolSource,
                         turnPerformanceSamples: nativeSamples),
-                    sourceName: summary.input.displayName,
-                    costMultiplier: summary.costMultiplier,
+                    sourceName: input.displayName,
+                    costMultiplier: multiplier,
                     reportingRange: reportingRange,
-                    reportingPeriod: summary.input.snapshot.reportingPeriod)
+                    reportingPeriod: input.snapshot.reportingPeriod)
             }
         }
         .sorted(by: Self.sessionOrder)
@@ -1585,59 +1359,5 @@ struct SpendDashboardModel: Equatable, Sendable {
         }
         if lhs.lastActivity != rhs.lastActivity { return lhs.lastActivity > rhs.lastActivity }
         return lhs.id < rhs.id
-    }
-
-    private static func hourlyPoints(
-        summaries: [InputSummary],
-        selectedDay: Date?,
-        bounds: ClosedRange<Date>,
-        calendar: Calendar) -> [HourlyPoint]
-    {
-        var aggregates: [DailyKey: DailyAccumulator] = [:]
-        for summary in summaries where !summary.hasInvalidCostHistory {
-            let input = summary.input
-            for entry in input.snapshot.hourly {
-                let hourDay = calendar.startOfDay(for: entry.hour)
-                guard bounds.contains(hourDay) else { continue }
-                if let selectedDay, !calendar.isDate(entry.hour, inSameDayAs: selectedDay) {
-                    continue
-                }
-                let key = DailyKey(day: entry.hour, sourceID: input.id)
-                var aggregate = aggregates[key] ?? DailyAccumulator(
-                    provider: input.provider,
-                    providerName: input.displayName,
-                    cost: 0)
-                if let cost = Self.validCost(entry.costUSD).map({ $0 * summary.costMultiplier }) {
-                    aggregate.cost = Self.add(cost, to: aggregate.cost, overflowed: &aggregate.overflowed)
-                } else {
-                    aggregate.invalid = true
-                }
-                aggregates[key] = aggregate
-            }
-        }
-
-        let byHour = Dictionary(grouping: aggregates, by: { $0.key.day })
-        return byHour.keys.sorted().flatMap { hour -> [HourlyPoint] in
-            let rows = (byHour[hour] ?? [])
-                .filter { !$0.value.invalid && !$0.value.overflowed && $0.value.cost != nil }
-                .sorted { $0.key.sourceID < $1.key.sourceID }
-            guard let total = Self.completeCostSum(rows.map(\.value.cost)), total.isFinite else { return [] }
-            var cursor = 0.0
-            var points: [HourlyPoint] = []
-            for (key, value) in rows {
-                guard let cost = value.cost else { return [] }
-                let start = cursor
-                cursor += cost
-                points.append(HourlyPoint(
-                    sourceID: key.sourceID,
-                    provider: value.provider,
-                    providerName: value.providerName,
-                    hour: hour,
-                    cost: cost,
-                    stackStart: start,
-                    stackEnd: cursor))
-            }
-            return points
-        }
     }
 }

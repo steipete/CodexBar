@@ -76,9 +76,7 @@ struct AboutPane: View {
                     .multilineTextAlignment(.center)
             }
         }
-        .formStyle(.grouped)
-        .toggleStyle(.switch)
-        .scrollContentBackground(.hidden)
+        .settingsFormStyle()
         .onAppear {
             guard !self.didLoadUpdaterState else { return }
             // Align Sparkle's check flag with the persisted preference on first load.

@@ -1957,6 +1957,7 @@
 "Current" = "현재";
 "Refill" = "리필";
 "Monthly credits" = "월간 크레딧";
+"No cap" = "한도 없음";
 "Nous Portal cost summary is not available." = "Nous 포털 비용 요약을 사용할 수 없습니다.";
 "Rolling" = "롤링";
 "Voices" = "목소리";
@@ -2646,6 +2647,8 @@
 "Weekly reset" = "주간 초기화";
 "G W" = "G 주";
 "C/G W" = "C/G 주";
+"G 5h" = "G 5시간";
+"C/G 5h" = "C/G 5시간";
 "Gemini weekly" = "Gemini 주간";
 "Claude/GPT weekly" = "Claude/GPT 주간";
 "Gemini 5-hour" = "Gemini 5시간";

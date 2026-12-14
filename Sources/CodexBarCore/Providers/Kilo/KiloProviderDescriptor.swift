@@ -21,11 +21,7 @@ public enum KiloProviderDescriptor {
         ProviderDescriptor(
             id: .kilo,
             settingsSection: .init(KiloProviderSettingsKey.self, credentialSettings: { context in
-                let source: KiloUsageDataSource = switch context.config?.source {
-                case .api: .api
-                case .cli: .cli
-                case .auto, .web, .oauth, .statusline, nil: .auto
-                }
+                let source = KiloUsageDataSource(source: context.config?.source)
                 let extrasEnabled = source == .auto ? context.config?.extrasEnabled ?? false : false
                 return KiloProviderSettings(usageDataSource: source, extrasEnabled: extrasEnabled)
             }),
@@ -42,11 +38,8 @@ public enum KiloProviderDescriptor {
                 toggleTitle: "Show Kilo usage",
                 cliName: "kilo",
                 defaultEnabled: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 debugLogUnavailableMessage: "Kilo debug log not yet implemented",
                 usesDetailBackedWindow: true,
-                browserCookieOrder: nil,
                 dashboardURL: "https://app.kilo.ai/usage",
                 statusPageURL: nil),
             branding: ProviderBranding(
@@ -63,10 +56,7 @@ public enum KiloProviderDescriptor {
                 noDataMessage: { "Kilo cost summary is not supported." }),
             presentation: ProviderUsagePresentation(
                 identityPresenter: { provider, snapshot in
-                    guard let loginMethod = snapshot.loginMethod(for: provider) else {
-                        return ProviderIdentityPresentation(badge: nil, plan: nil)
-                    }
-                    let parts = loginMethod
+                    let parts = (snapshot.loginMethod(for: provider) ?? "")
                         .components(separatedBy: "·")
                         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                         .filter { !$0.isEmpty }
@@ -75,7 +65,7 @@ public enum KiloProviderDescriptor {
                     }
                     let firstIsActivity = first.lowercased().hasPrefix("auto top-up:")
                     let plan = firstIsActivity ? nil : UsageFormatter.cleanPlanName(first)
-                    let activity = firstIsActivity ? parts : Array(parts.dropFirst())
+                    let activity = parts.dropFirst(firstIsActivity ? 0 : 1)
                     return ProviderIdentityPresentation(
                         badge: plan,
                         plan: plan,
@@ -126,8 +116,7 @@ struct KiloAPIFetchStrategy: ProviderFetchStrategy {
     }
 
     func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
-        guard context.sourceMode == .auto else { return false }
-        guard let kiloError = error as? KiloUsageError else { return false }
+        guard context.sourceMode == .auto, let kiloError = error as? KiloUsageError else { return false }
         return kiloError == .missingCredentials || kiloError == .unauthorized
     }
 }

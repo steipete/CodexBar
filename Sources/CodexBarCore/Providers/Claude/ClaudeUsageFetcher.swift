@@ -661,14 +661,7 @@ extension ClaudeUsageFetcher {
             guard let dict = keys.lazy.compactMap({ obj[$0] as? [String: Any] }).first else { return nil }
             let pct = (dict["pct_used"] as? NSNumber)?.doubleValue ?? 0
             let resetText = dict["resets"] as? String
-            return RateWindow(
-                usedPercent: pct,
-                windowMinutes: windowMinutes,
-                resetsAt: ClaudeStatusProbe.parseResetDate(
-                    from: resetText,
-                    now: now,
-                    expectedWindow: TimeInterval(windowMinutes * 60)),
-                resetDescription: resetText)
+            return Self.cliWindow(used: pct, minutes: windowMinutes, reset: resetText, now: now)
         }
 
         let session = makeWindow(["session_5h"], minutes: Self.sessionWindowMinutes)
@@ -1115,6 +1108,17 @@ extension ClaudeUsageFetcher {
         return try Self.makeSnapshot(from: ClaudeStatusProbe.parse(text: result.stdout))
     }
 
+    private static func cliWindow(used: Double, minutes: Int, reset: String?, now: Date) -> RateWindow {
+        RateWindow(
+            usedPercent: used,
+            windowMinutes: minutes,
+            resetsAt: ClaudeStatusProbe.parseResetDate(
+                from: reset,
+                now: now,
+                expectedWindow: TimeInterval(minutes * 60)),
+            resetDescription: reset)
+    }
+
     static func makeSnapshot(
         from snap: ClaudeStatusSnapshot,
         now: Date = .init()) throws -> ClaudeUsageSnapshot
@@ -1130,37 +1134,25 @@ extension ClaudeUsageFetcher {
             throw ClaudeUsageError.parseFailed("missing session data")
         }
 
-        func makeWindow(pctLeft: Int?, reset: String?, windowMinutes: Int) -> RateWindow? {
-            guard let left = pctLeft else { return nil }
-            let used = max(0, min(100, 100 - Double(left)))
-            let resetClean = reset?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return RateWindow(
-                usedPercent: used,
-                windowMinutes: windowMinutes,
-                resetsAt: ClaudeStatusProbe.parseResetDate(
-                    from: resetClean,
-                    now: now,
-                    expectedWindow: TimeInterval(windowMinutes * 60)),
-                resetDescription: resetClean)
+        func window(_ left: Int?, reset: String?, minutes: Int) -> RateWindow? {
+            guard let left else { return nil }
+            return Self.cliWindow(
+                used: max(0, min(100, 100 - Double(left))),
+                minutes: minutes,
+                reset: reset?.trimmingCharacters(in: .whitespacesAndNewlines),
+                now: now)
         }
 
-        let primary = makeWindow(
-            pctLeft: snap.sessionPercentLeft,
-            reset: snap.primaryResetDescription,
-            windowMinutes: Self.sessionWindowMinutes)
-        let weekly = makeWindow(
-            pctLeft: snap.weeklyPercentLeft,
-            reset: snap.secondaryResetDescription,
-            windowMinutes: Self.weeklyWindowMinutes)
-        let opus = makeWindow(
-            pctLeft: snap.opusPercentLeft,
-            reset: snap.opusResetDescription,
-            windowMinutes: Self.weeklyWindowMinutes)
-
         return ClaudeUsageSnapshot(
-            primary: primary,
-            secondary: weekly,
-            opus: opus,
+            primary: window(
+                snap.sessionPercentLeft,
+                reset: snap.primaryResetDescription,
+                minutes: Self.sessionWindowMinutes),
+            secondary: window(
+                snap.weeklyPercentLeft,
+                reset: snap.secondaryResetDescription,
+                minutes: Self.weeklyWindowMinutes),
+            opus: window(snap.opusPercentLeft, reset: snap.opusResetDescription, minutes: Self.weeklyWindowMinutes),
             extraRateWindows: snap.extraRateWindows,
             providerCost: providerCost,
             updatedAt: now,

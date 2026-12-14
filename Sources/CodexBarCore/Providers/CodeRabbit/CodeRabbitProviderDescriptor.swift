@@ -4,7 +4,9 @@ public enum CodeRabbitProviderDescriptor {
     public static let descriptor = Self.spec.makeDescriptor(
         fetchPlan: ProviderFetchPlan(
             sourceModes: [.auto, .cli],
-            pipeline: ProviderFetchPipeline(resolveStrategies: Self.resolveStrategies)))
+            pipeline: ProviderFetchPipeline(resolveStrategies: { context in
+                context.sourceMode == .auto || context.sourceMode == .cli ? [CodeRabbitCLIFetchStrategy()] : []
+            })))
 
     private static let displayName = "CodeRabbit"
     private static let spec = PluginProviderSpec(
@@ -19,15 +21,6 @@ public enum CodeRabbitProviderDescriptor {
         confetti: [0xFF5C35, 0xFFA07A, 0x1A1A24],
         noDataMessage: "\(Self.displayName) cost summary is not supported.",
         menuBarMetrics: .automaticOnly)
-
-    private static func resolveStrategies(context: ProviderFetchContext) async -> [any ProviderFetchStrategy] {
-        switch context.sourceMode {
-        case .auto, .cli:
-            [CodeRabbitCLIFetchStrategy()]
-        case .api, .web, .oauth, .statusline:
-            []
-        }
-    }
 }
 
 struct CodeRabbitCLIFetchStrategy: ProviderFetchStrategy {

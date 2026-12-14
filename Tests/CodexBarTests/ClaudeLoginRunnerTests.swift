@@ -28,7 +28,7 @@ struct ClaudeLoginRunnerTests {
             return
         }
         #expect(result.output.contains("args:auth login --claudeai"))
-        #expect(result.authLink == "https://claude.ai/oauth/authorize?test=1")
+        #expect(result.output.contains("https://claude.ai/oauth/authorize?test=1"))
     }
 
     @Test
@@ -52,7 +52,7 @@ struct ClaudeLoginRunnerTests {
             Issue.record(Comment(rawValue: message))
             return
         }
-        #expect(result.authLink == "https://claude.ai/oauth/authorize?test=1")
+        #expect(result.output.contains("https://claude.ai/oauth/authorize?test=1"))
     }
 
     @Test

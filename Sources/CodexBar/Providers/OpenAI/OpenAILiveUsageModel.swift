@@ -25,7 +25,7 @@ enum OpenAILiveUsageLimitsPolicy {
 
     /// The chart plots all traffic; only non-pending totals determine whether the rule fits its scale.
     static func showsRule(limit: Int, points: [OpenAILiveUsageSnapshot.Point]) -> Bool {
-        self.showsRule(limit: limit, peak: points.filter { !$0.isPending }.map(\.totalTokens).max() ?? 0)
+        self.showsRule(limit: limit, peak: points.lazy.filter { !$0.isPending }.map(\.totalTokens).max() ?? 0)
     }
 }
 
@@ -52,11 +52,8 @@ final class OpenAILiveUsageModel {
     @ObservationIgnored private let fetchLimits: FetchLimits
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private var limitsTask: Task<Void, Never>?
-    @ObservationIgnored private var limitsRequestID = UUID()
     @ObservationIgnored private var limitsLastAttempt: Date?
-    /// Outer nil: not observed yet. Inner nil: no credential resolved.
-    @ObservationIgnored private var limitsScope: OpenAILiveUsageScope??
-    @ObservationIgnored private var usageScope: OpenAILiveUsageScope??
+    @ObservationIgnored private var usageScope: OpenAILiveUsageScope?
 
     var limits: OpenAIOrgLimitResolver {
         OpenAIOrgLimitResolver(
@@ -69,7 +66,6 @@ final class OpenAILiveUsageModel {
     private(set) var lastError: String?
     private(set) var isMissingCredential = false
     private(set) var isRateLimited = false
-    private(set) var lastUpdated: Date?
     private(set) var nextRefreshAt: Date?
     private(set) var pollingInterval: TimeInterval = 30
     private(set) var isActive = false
@@ -109,13 +105,10 @@ final class OpenAILiveUsageModel {
         self.isActive = false
         self.generation += 1
         self.refreshPending = false
-        self.pollingTask?.cancel()
-        self.pollingTask = nil
-        self.nextRefreshAt = nil
+        self.cancelPolling()
         self.fetchTask?.cancel()
         self.limitsTask?.cancel()
         self.limitsTask = nil
-        self.limitsRequestID = UUID()
     }
 
     func refresh(manual: Bool = true) {
@@ -123,11 +116,8 @@ final class OpenAILiveUsageModel {
         let environment = self.environment()
         let limitScope = self.limitScope()
         self.resetIfScopeChanged(environment, limitScope: limitScope)
-        self.displayedLimitScope = limitScope
         self.refreshLimits(environment: environment, manual: manual)
-        self.pollingTask?.cancel()
-        self.pollingTask = nil
-        self.nextRefreshAt = nil
+        self.cancelPolling()
         guard self.fetchTask == nil else {
             self.refreshPending = true
             return
@@ -143,7 +133,6 @@ final class OpenAILiveUsageModel {
                 guard let self else { return }
                 if self.isActive, self.generation == generation, !Task.isCancelled {
                     self.snapshot = snapshot
-                    self.lastUpdated = snapshot.fetchedAt
                     self.lastError = nil
                     self.isMissingCredential = false
                     self.isRateLimited = false
@@ -179,12 +168,19 @@ final class OpenAILiveUsageModel {
         limitScope: ProviderModelRateLimitScope)
     {
         let scope = OpenAILiveUsageScope(environment: environment)
-        defer { self.usageScope = .some(scope) }
-        guard let previous = self.usageScope,
-              previous != scope || self.displayedLimitScope != limitScope else { return }
+        let scopeChanged = self.usageScope != scope
+        if scopeChanged {
+            self.limitsTask?.cancel()
+            self.limitsTask = nil
+            self.projectCaps = nil
+            self.limitsError = nil
+            self.limitsLastAttempt = nil
+            self.usageScope = scope
+        }
+        defer { self.displayedLimitScope = limitScope }
+        guard let previous = self.displayedLimitScope, scopeChanged || previous != limitScope else { return }
         self.generation += 1
         self.snapshot = nil
-        self.lastUpdated = nil
         self.lastError = nil
         self.isMissingCredential = false
         self.isRateLimited = false
@@ -201,16 +197,6 @@ final class OpenAILiveUsageModel {
     }
 
     private func refreshLimits(environment: [String: String], manual: Bool) {
-        let scope = OpenAILiveUsageScope(environment: environment)
-        if self.limitsScope != .some(scope) {
-            self.limitsTask?.cancel()
-            self.limitsTask = nil
-            self.limitsRequestID = UUID()
-            self.projectCaps = nil
-            self.limitsError = nil
-            self.limitsLastAttempt = nil
-            self.limitsScope = .some(scope)
-        }
         guard self.limitsTask == nil,
               OpenAILiveUsageLimitsPolicy.shouldFetch(
                   lastAttempt: self.limitsLastAttempt,
@@ -218,22 +204,25 @@ final class OpenAILiveUsageModel {
                   manual: manual)
         else { return }
         self.limitsLastAttempt = self.now()
-        let requestID = UUID()
-        self.limitsRequestID = requestID
         let fetch = self.fetchLimits
         self.limitsTask = Task { [weak self] in
             do {
                 let limits = try await fetch(environment)
-                guard let self, self.isActive, self.limitsRequestID == requestID, !Task.isCancelled else { return }
+                guard let self, self.isActive, !Task.isCancelled else { return }
                 self.projectCaps = limits
                 self.limitsError = nil
             } catch {
-                guard let self, self.isActive, self.limitsRequestID == requestID, !Task.isCancelled else { return }
+                guard let self, self.isActive, !Task.isCancelled else { return }
                 self.limitsError = OpenAILiveUsageErrorText.message(error)
             }
-            guard let self, self.limitsRequestID == requestID else { return }
-            self.limitsTask = nil
+            self?.limitsTask = nil
         }
+    }
+
+    private func cancelPolling() {
+        self.pollingTask?.cancel()
+        self.pollingTask = nil
+        self.nextRefreshAt = nil
     }
 
     private func scheduleNextRefresh() {

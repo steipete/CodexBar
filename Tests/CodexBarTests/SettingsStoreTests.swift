@@ -1103,7 +1103,10 @@ struct SettingsStoreTests {
 
         // Move one provider; ensure it's persisted across instances.
         let antigravityIndex = try #require(storeA.orderedProviders().firstIndex(of: .antigravity))
-        storeA.moveProvider(fromOffsets: IndexSet(integer: antigravityIndex), toOffset: 0)
+        storeA.moveVisibleProviders(
+            storeA.orderedProviders(),
+            fromOffsets: IndexSet(integer: antigravityIndex),
+            toOffset: 0)
 
         let storeB = try fixture.makeStore(reopenDefaults: true)
 

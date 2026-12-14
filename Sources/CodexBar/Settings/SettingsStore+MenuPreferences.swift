@@ -100,12 +100,7 @@ enum CostSummaryOption: String, CaseIterable {
     case both
 
     var label: String {
-        switch self {
-        case .off: L("cost_summary_off")
-        case .inlineSummary: CostSummaryDisplayStyle.inlineSummary.label
-        case .costSubmenu: CostSummaryDisplayStyle.costSubmenu.label
-        case .both: CostSummaryDisplayStyle.both.label
-        }
+        CostSummaryDisplayStyle(rawValue: self.rawValue)?.label ?? L("cost_summary_off")
     }
 }
 
@@ -210,26 +205,13 @@ extension SettingsStore {
     var costSummaryOption: CostSummaryOption {
         get {
             guard self.costUsageEnabled else { return .off }
-            switch self.costSummaryDisplayStyle {
-            case .inlineSummary: return .inlineSummary
-            case .costSubmenu: return .costSubmenu
-            case .both: return .both
-            }
+            return CostSummaryOption(rawValue: self.costSummaryDisplayStyle.rawValue) ?? .both
         }
         set {
-            switch newValue {
-            case .off:
-                self.costUsageEnabled = false
-            case .inlineSummary:
-                self.costSummaryDisplayStyle = .inlineSummary
-                self.costUsageEnabled = true
-            case .costSubmenu:
-                self.costSummaryDisplayStyle = .costSubmenu
-                self.costUsageEnabled = true
-            case .both:
-                self.costSummaryDisplayStyle = .both
-                self.costUsageEnabled = true
+            if let style = CostSummaryDisplayStyle(rawValue: newValue.rawValue) {
+                self.costSummaryDisplayStyle = style
             }
+            self.costUsageEnabled = newValue != .off
         }
     }
 
@@ -248,26 +230,14 @@ extension SettingsStore {
         self.menuBarMetricCapabilities(for: provider).supports(.average)
     }
 
-    func menuBarMetricSupportsPrimaryAndSecondary(for provider: UsageProvider) -> Bool {
-        self.menuBarMetricCapabilities(for: provider).supports(.primaryAndSecondary)
-    }
-
-    func menuBarMetricSupportsTertiary(for provider: UsageProvider) -> Bool {
-        self.menuBarMetricCapabilities(for: provider).supports(.tertiary)
-    }
-
     func menuBarMetricSupportsTertiary(for provider: UsageProvider, snapshot: UsageSnapshot?) -> Bool {
         let capabilities = self.menuBarMetricCapabilities(for: provider)
         guard capabilities.supports(.tertiary) else { return false }
         return !capabilities.tertiaryRequiresWindow || snapshot?.tertiary != nil
     }
 
-    func menuBarMetricSupportsExtraUsage(for provider: UsageProvider) -> Bool {
-        self.menuBarMetricCapabilities(for: provider).supports(.extraUsage)
-    }
-
     func menuBarMetricSupportsExtraUsage(for provider: UsageProvider, snapshot: UsageSnapshot?) -> Bool {
-        guard self.menuBarMetricSupportsExtraUsage(for: provider),
+        guard self.menuBarMetricCapabilities(for: provider).supports(.extraUsage),
               let cost = snapshot?.providerCost else { return false }
         return cost.limit > 0
     }

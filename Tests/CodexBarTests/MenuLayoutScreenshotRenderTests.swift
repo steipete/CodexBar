@@ -121,6 +121,69 @@ final class MenuLayoutScreenshotRenderTests: XCTestCase {
         return representation.representation(using: .png, properties: [:])
     }
 
+    func test_uncappedCodexMonthlyCredits() throws {
+        let usage = UsageSnapshot(primary: nil, secondary: nil, updatedAt: Self.now)
+        let credits = CreditsSnapshot(
+            remaining: 0,
+            events: [],
+            updatedAt: Self.now,
+            codexMonthlyCreditsUsed: 1234.5,
+            balanceReadSucceeded: false)
+        func card(
+            _ reading: CreditsSnapshot?,
+            visible: Bool = true,
+            attached: ProviderCostSnapshot? = nil) -> UsageMenuCardView.Model
+        {
+            UsageMenuCardView.Model.make(.init(
+                provider: .codex,
+                metadata: CodexProviderDescriptor.descriptor.metadata,
+                snapshot: usage.with(providerCost: attached),
+                credits: reading,
+                creditsError: nil,
+                dashboardError: nil,
+                tokenSnapshot: nil,
+                tokenError: nil,
+                account: AccountInfo(email: nil, plan: "enterprise"),
+                isRefreshing: false,
+                lastError: nil,
+                usageBarsShowUsed: false,
+                resetTimeDisplayStyle: .countdown,
+                tokenCostUsageEnabled: false,
+                showOptionalCreditsAndExtraUsage: visible,
+                hidePersonalInfo: true,
+                usesLiveSubtitle: false,
+                now: Self.now))
+        }
+
+        let after = card(credits)
+        XCTAssertEqual(after.metrics.map(\.title), ["Monthly credits"])
+        let amount = UsageFormatter.creditsNumberString(from: 1234.5)
+        XCTAssertEqual(after.metrics.first?.statusText, "\(amount) used · No cap")
+        XCTAssertNil(after.metrics.first?.dailyTargetText)
+        XCTAssertNil(after.creditsProgressPercent)
+        XCTAssertNil(after.creditsText)
+        XCTAssertNil(after.providerCost)
+        XCTAssertNil(after.placeholder)
+        XCTAssertTrue(card(credits, visible: false).metrics.isEmpty)
+        let newCap = ProviderCostSnapshot(
+            used: 5,
+            limit: 10,
+            currencyCode: CodexExtraUsageCost.currencyCode,
+            updatedAt: Self.now.addingTimeInterval(1))
+        let capped = card(credits, attached: newCap)
+        XCTAssertTrue(capped.metrics.isEmpty)
+        XCTAssertEqual(capped.providerCost?.percentUsed, 50)
+
+        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_LAYOUT_OVERRIDE_SCREENSHOT_DIR"] else { return }
+        for (stage, model) in [("before", card(nil)), ("after", after)] {
+            let view = AnyView(UsageMenuCardView(model: model, width: Self.width)
+                .environment(\.colorScheme, .dark)
+                .background(Color(nsColor: .windowBackgroundColor)))
+            let png = try XCTUnwrap(Self.pngData(for: view))
+            try png.write(to: URL(fileURLWithPath: path).appendingPathComponent("codex-monthly-\(stage).png"))
+        }
+    }
+
     func test_ampTierPaceMatchesSharedPresentation() throws {
         let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-09-20T12:00:00Z"))
         for showUsed in [false, true] {

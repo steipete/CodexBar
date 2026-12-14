@@ -362,13 +362,12 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
             context: context,
             credentials: credentials)
         let updatedAt = Date()
-        let oauthResult = try Self.makeResult(
+        let oauthResult = Self.makeResult(
             usageResponse: usage,
             resetCredits: resetCredits,
             credentials: credentials,
             updatedAt: updatedAt,
             includeCredits: context.includeCredits,
-            allowEmptyUsageForResetCreditEnrichment: context.runtime == .app,
             codexResetCreditsAttempted: resetCreditsAttempted)
         let workspaceBalanceResult = try await Self.applyingWorkspaceRemainingBalance(
             oauthResult,
@@ -380,6 +379,9 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
             usage: usage,
             credentials: credentials,
             context: context)
+        if context.runtime == .cli {
+            try Self.requireUsage(spendControlsResult)
+        }
         return try await Self.replacingWithCLIMonthlyLimitIfAvailable(
             oauthResult: spendControlsResult,
             context: context)
@@ -491,14 +493,21 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
         }
     }
 
+    /// Windowless accounts can receive their only usage from spend controls. The app also
+    /// has a later reset-credit rescue path, so only validate CLI results here.
+    private static func requireUsage(_ result: ProviderFetchResult) throws {
+        guard result.usage.hasRateLimitWindows || result.credits != nil
+            || (result.usage.codexResetCredits?.availableInventory(at: result.usage.updatedAt).count ?? 0) > 0
+        else { throw UsageError.noRateLimitsFound }
+    }
+
     private static func makeResult(
         usageResponse: CodexUsageResponse,
         resetCredits: CodexRateLimitResetCreditsSnapshot? = nil,
         credentials: CodexOAuthCredentials,
         updatedAt: Date,
         includeCredits: Bool,
-        allowEmptyUsageForResetCreditEnrichment: Bool = false,
-        codexResetCreditsAttempted: Bool = false) throws -> ProviderFetchResult
+        codexResetCreditsAttempted: Bool = false) -> ProviderFetchResult
     {
         let credits = usageResponse.creditsSnapshot(updatedAt: updatedAt, includeCredits: includeCredits)
         let reconciled = CodexReconciledState.fromOAuth(
@@ -506,21 +515,12 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
             credentials: credentials,
             updatedAt: updatedAt)
 
-        let usage: UsageSnapshot
-        if let reconciled {
-            usage = reconciled.toUsageSnapshot()
+        let usage: UsageSnapshot = if let reconciled {
+            reconciled.toUsageSnapshot()
                 .withCodexResetCredits(resetCredits)
                 .withDataConfidence(usageResponse.dataConfidence)
         } else {
-            guard credits != nil
-                || (resetCredits?.availableInventory(at: updatedAt).count ?? 0) > 0
-                || allowEmptyUsageForResetCreditEnrichment
-            else {
-                throw UsageError.noRateLimitsFound
-            }
-            // Credit balances and manual resets remain useful when OAuth omits
-            // rate-limit windows. Keep the partial result instead of discarding it.
-            usage = UsageSnapshot(
+            UsageSnapshot(
                 primary: nil,
                 secondary: nil,
                 codexResetCredits: resetCredits,
@@ -568,7 +568,7 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
               self.identitiesAreCompatible(oauth: oauthResult.usage.identity, cli: cliResult.usage.identity),
               let oauthCredits = oauthResult.credits
         else { return oauthResult }
-        return self.replacingCredits(in: oauthResult, with: oauthCredits.withMonthlyLimit(cliLimit))
+        return self.replacingCredits(in: oauthResult, with: oauthCredits.withMonthlyUsage(limit: cliLimit))
     }
 
     static func applyingSpendControlsMonthlyLimit(
@@ -600,14 +600,12 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
                 return result.markingMonthlyLimitEnrichmentFailed()
             }
             let updatedAt = result.credits?.updatedAt ?? result.usage.updatedAt
-            guard let limit = response.codexCreditLimitSnapshot(updatedAt: updatedAt) else { return result }
-            let credits = result.credits?.withMonthlyLimit(limit) ?? CreditsSnapshot(
-                remaining: 0,
-                events: [],
-                updatedAt: updatedAt,
-                codexCreditLimit: limit,
-                // Spend controls supply only the cap, so this snapshot carries no balance reading.
-                balanceReadSucceeded: false)
+            let limit = response.codexCreditLimitSnapshot(updatedAt: updatedAt)
+            let used = response.uncappedCreditsUsed
+            guard limit != nil || used != nil else { return result }
+            let existing = result.credits ?? CreditsSnapshot(
+                remaining: 0, events: [], updatedAt: updatedAt, balanceReadSucceeded: false)
+            let credits = existing.withMonthlyUsage(limit: limit, uncappedUsed: used)
             return Self.replacingCredits(in: result, with: credits)
         } catch {
             if error is CancellationError || Task.isCancelled {
@@ -654,17 +652,19 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
         guard let credits = result.credits else { return false }
         return credits.remaining == 0
             && credits.codexCreditLimit == nil
+            && credits.codexMonthlyCreditsUsed == nil
             && (result.usage.codexResetCredits?.availableInventory(at: result.usage.updatedAt).count ?? 0) == 0
     }
 }
 
 extension CreditsSnapshot {
-    fileprivate func withMonthlyLimit(_ limit: CodexCreditLimitSnapshot) -> Self {
+    fileprivate func withMonthlyUsage(limit: CodexCreditLimitSnapshot?, uncappedUsed: Double? = nil) -> Self {
         Self(
             remaining: self.remaining,
             events: self.events,
             updatedAt: self.updatedAt,
             codexCreditLimit: limit,
+            codexMonthlyCreditsUsed: uncappedUsed,
             balanceReadSucceeded: self.balanceReadSucceeded,
             creditsAvailable: self.creditsAvailable,
             balanceIsWorkspace: self.balanceIsWorkspace)
@@ -686,13 +686,16 @@ extension CodexOAuthFetchStrategy {
         includeCredits: Bool = true) throws -> ProviderFetchResult
     {
         let usageResponse = try JSONDecoder().decode(CodexUsageResponse.self, from: data)
-        return try Self.makeResult(
+        let result = Self.makeResult(
             usageResponse: usageResponse,
             resetCredits: resetCredits,
             credentials: credentials,
             updatedAt: Date(),
-            includeCredits: includeCredits,
-            allowEmptyUsageForResetCreditEnrichment: allowEmptyUsageForResetCreditEnrichment)
+            includeCredits: includeCredits)
+        if !allowEmptyUsageForResetCreditEnrichment {
+            try Self.requireUsage(result)
+        }
+        return result
     }
 }
 

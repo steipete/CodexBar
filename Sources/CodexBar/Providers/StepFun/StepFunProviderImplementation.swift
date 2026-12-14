@@ -11,25 +11,13 @@ struct StepFunProviderImplementation: ProviderImplementation {
 
     @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
-        // Available if any auth method is configured
-        if !context.settings.stepfunUsername.isEmpty, !context.settings.stepfunPassword.isEmpty {
-            return true
-        }
-        if context.settings.stepfunCookieSource == .manual, !context.settings.stepfunToken.isEmpty {
-            return true
-        }
-        if CookieHeaderCache.load(provider: .stepfun) != nil {
-            return true
-        }
-        if StepFunSettingsReader.username(environment: context.environment) != nil,
-           StepFunSettingsReader.password(environment: context.environment) != nil
-        {
-            return true
-        }
-        if StepFunSettingsReader.token(environment: context.environment) != nil {
-            return true
-        }
-        return false
+        let settings = context.settings
+        return (!settings.stepfunUsername.isEmpty && !settings.stepfunPassword.isEmpty)
+            || (settings.stepfunCookieSource == .manual && !settings.stepfunToken.isEmpty)
+            || CookieHeaderCache.load(provider: .stepfun) != nil
+            || (StepFunSettingsReader.username(environment: context.environment) != nil
+                && StepFunSettingsReader.password(environment: context.environment) != nil)
+            || StepFunSettingsReader.token(environment: context.environment) != nil
     }
 
     @MainActor
@@ -78,8 +66,7 @@ struct StepFunProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
-        // Auto mode: show username + password fields
-        let autoFields: [ProviderSettingsFieldDescriptor] = [
+        [
             ProviderSettingsFieldDescriptor(
                 id: "stepfun-username",
                 title: "Username",
@@ -98,10 +85,6 @@ struct StepFunProviderImplementation: ProviderImplementation {
                 binding: context.binding(\.stepfunPassword),
                 actions: [],
                 isVisible: { context.settings.stepfunCookieSource != .manual }),
-        ]
-
-        // Manual mode: show token field
-        let manualFields: [ProviderSettingsFieldDescriptor] = [
             ProviderSettingsFieldDescriptor(
                 id: "stepfun-token",
                 title: "Oasis-Token",
@@ -117,7 +100,5 @@ struct StepFunProviderImplementation: ProviderImplementation {
                 ],
                 isVisible: { context.settings.stepfunCookieSource == .manual }),
         ]
-
-        return autoFields + manualFields
     }
 }

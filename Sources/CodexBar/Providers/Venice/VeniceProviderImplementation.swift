@@ -1,6 +1,5 @@
 import CodexBarCore
 import Foundation
-import SwiftUI
 
 struct VeniceProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .venice
@@ -16,13 +15,9 @@ struct VeniceProviderImplementation: ProviderImplementation {
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
         // Web source reads the signed-in browser session, so cookie-only
         // setups without an API key are servable once selected.
-        if context.settings.veniceUsageDataSource == .web {
-            return true
-        }
-        if VeniceSettingsReader.apiKey(environment: context.environment) != nil {
-            return true
-        }
-        return !context.settings.tokenAccounts(for: .venice).isEmpty
+        context.settings.veniceUsageDataSource == .web
+            || VeniceSettingsReader.apiKey(environment: context.environment) != nil
+            || !context.settings.tokenAccounts(for: .venice).isEmpty
     }
 
     @MainActor
@@ -41,11 +36,6 @@ struct VeniceProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsPickers(context: ProviderSettingsContext) -> [ProviderSettingsPickerDescriptor] {
-        let usageBinding = Binding(
-            get: { context.settings.veniceUsageDataSource.rawValue },
-            set: { raw in
-                context.settings.veniceUsageDataSource = VeniceUsageDataSource(rawValue: raw) ?? .auto
-            })
         let usageOptions = VeniceUsageDataSource.allCases.map {
             ProviderSettingsPickerOption(id: $0.rawValue, title: $0.displayName)
         }
@@ -54,7 +44,7 @@ struct VeniceProviderImplementation: ProviderImplementation {
                 id: "venice-usage-source",
                 title: "Usage source",
                 subtitle: "Auto uses the API key. Web reads the signed-in venice.ai browser session.",
-                binding: usageBinding,
+                binding: context.rawValueBinding(\.veniceUsageDataSource, fallback: .auto),
                 options: usageOptions,
                 isVisible: nil,
                 onChange: nil),

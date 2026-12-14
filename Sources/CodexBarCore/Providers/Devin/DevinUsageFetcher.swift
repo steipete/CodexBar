@@ -156,10 +156,11 @@ public struct DevinUsageFetcher: Sendable {
             token = String(token.dropFirst(7)).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         guard !token.isEmpty else { return nil }
+        let normalized = self.normalizedOrganization(organization)
         return RequestAuth(
             bearerToken: token,
-            organization: self.normalizedOrganization(organization),
-            internalOrganizationID: self.internalOrganizationID(from: organization),
+            organization: normalized,
+            internalOrganizationID: normalized.flatMap(self.internalOrganizationID),
             sourceLabel: "manual")
     }
 
@@ -180,13 +181,7 @@ public struct DevinUsageFetcher: Sendable {
             organizationOverride: normalizedOrganizationOverride,
             logger: logger)
         logger?("[devin] Found \(sessions.count) browser session(s)")
-        return sessions.map { session in
-            RequestAuth(
-                bearerToken: session.accessToken,
-                organization: normalizedOrganizationOverride ?? Self.normalizedOrganization(session.organization),
-                internalOrganizationID: session.internalOrganizationID,
-                sourceLabel: session.sourceLabel)
-        }
+        return Self.requestAuths(sessions, organizationOverride: normalizedOrganizationOverride)
         #else
         throw DevinUsageError.noSession
         #endif
@@ -199,27 +194,33 @@ public struct DevinUsageFetcher: Sendable {
         #if os(macOS)
         let normalizedOrganizationOverride = Self.normalizedOrganization(organizationOverride)
         logger?("[devin] Trying the Devin app session")
-        return self.devinAppImporter
-            .importSessions(organizationOverride: normalizedOrganizationOverride, logger: logger)
-            .map { session in
-                RequestAuth(
-                    bearerToken: session.accessToken,
-                    organization: normalizedOrganizationOverride ?? Self.normalizedOrganization(session.organization),
-                    internalOrganizationID: session.internalOrganizationID,
-                    sourceLabel: session.sourceLabel)
-            }
+        let sessions = self.devinAppImporter.importSessions(
+            organizationOverride: normalizedOrganizationOverride,
+            logger: logger)
+        return Self.requestAuths(sessions, organizationOverride: normalizedOrganizationOverride)
         #else
         []
         #endif
     }
 
-    static func shouldTryNextSession(after error: Error) -> Bool {
-        switch error {
-        case DevinUsageError.invalidCredentials, DevinUsageError.apiError, DevinUsageError.missingOrganization:
-            true
-        default:
-            false
+    #if os(macOS)
+    private static func requestAuths(
+        _ sessions: [DevinSessionImporter.SessionInfo],
+        organizationOverride: String?) -> [RequestAuth]
+    {
+        sessions.map { session in
+            RequestAuth(
+                bearerToken: session.accessToken,
+                organization: organizationOverride ?? self.normalizedOrganization(session.organization),
+                internalOrganizationID: session.internalOrganizationID,
+                sourceLabel: session.sourceLabel)
         }
+    }
+    #endif
+
+    static func shouldTryNextSession(after error: Error) -> Bool {
+        if case DevinUsageError.apiError = error { return true }
+        return self.shouldTryDevinAppSession(after: error)
     }
 
     /// Whether a browser-stage failure justifies consulting the Keychain-gated Devin app source:
@@ -275,9 +276,6 @@ public struct DevinUsageFetcher: Sendable {
             let slug = String(normalized.dropFirst(4))
             paths.append("\(slug)/billing/quota/usage")
         }
-        if !normalized.hasPrefix("org/"), !normalized.hasPrefix("organizations/") {
-            paths.append("org/\(normalized)/billing/quota/usage")
-        }
         if let internalOrganizationID {
             paths.append("organizations/\(internalOrganizationID)/billing/quota/usage")
         }
@@ -293,11 +291,9 @@ public struct DevinUsageFetcher: Sendable {
            let host = url.host?.lowercased(),
            host == "devin.ai" || host.hasSuffix(".devin.ai")
         {
-            let components = url.path.split(separator: "/").map(String.init)
-            if components.count >= 2, components[0] == "org" {
-                value = "org/\(components[1])"
-            } else if components.count >= 2, components[0] == "organizations" {
-                value = "organizations/\(components[1])"
+            let components = url.path.split(separator: "/")
+            if components.count >= 2, components[0] == "org" || components[0] == "organizations" {
+                value = components.prefix(2).joined(separator: "/")
             }
         }
         value = value.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -310,12 +306,8 @@ public struct DevinUsageFetcher: Sendable {
         return "org/\(value)"
     }
 
-    private static func internalOrganizationID(from raw: String?) -> String? {
-        guard let normalized = self.normalizedOrganization(raw),
-              normalized.hasPrefix("organizations/")
-        else {
-            return nil
-        }
+    static func internalOrganizationID(fromNormalizedOrganization normalized: String) -> String? {
+        guard normalized.hasPrefix("organizations/") else { return nil }
         return String(normalized.dropFirst("organizations/".count))
     }
 

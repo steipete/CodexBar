@@ -74,7 +74,7 @@ struct RateWindowSyntheticPlaceholderTests {
           "seven_day": { "utilization": 42, "resets_at": "2025-12-29T23:00:00.000Z" }
         }
         """
-        let webData = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(Data(json.utf8))
+        let webData = try ClaudeWebAPIFetcher.parseUsageResponse(Data(json.utf8))
         let primary = ClaudeUsageFetcher.webPrimaryWindow(from: webData)
 
         #expect(primary == nil)
@@ -88,7 +88,7 @@ struct RateWindowSyntheticPlaceholderTests {
           "seven_day": { "utilization": 42, "resets_at": "2025-12-29T23:00:00.000Z" }
         }
         """
-        let webData = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(Data(json.utf8))
+        let webData = try ClaudeWebAPIFetcher.parseUsageResponse(Data(json.utf8))
         let primary = ClaudeUsageFetcher.webPrimaryWindow(from: webData)
 
         #expect(primary?.isSyntheticPlaceholder == false)
@@ -103,7 +103,7 @@ struct RateWindowSyntheticPlaceholderTests {
           "seven_day": { "utilization": 12.25, "resets_at": "2025-12-29T23:00:00.000Z" }
         }
         """
-        let webData = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(Data(json.utf8))
+        let webData = try ClaudeWebAPIFetcher.parseUsageResponse(Data(json.utf8))
         #expect(webData.sessionPercentUsed == 45.5)
         #expect(webData.weeklyPercentUsed == 12.25)
 
@@ -124,7 +124,7 @@ struct RateWindowSyntheticPlaceholderTests {
           "seven_day": { "utilization": 42, "resets_at": "2025-12-29T23:00:00.000Z" }
         }
         """
-        let webData = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(Data(json.utf8))
+        let webData = try ClaudeWebAPIFetcher.parseUsageResponse(Data(json.utf8))
         let primary = ClaudeUsageFetcher.webPrimaryWindow(from: webData)
 
         #expect(primary?.isSyntheticPlaceholder == false)

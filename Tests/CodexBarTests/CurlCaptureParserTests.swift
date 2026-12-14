@@ -4,6 +4,13 @@ import Testing
 
 struct CurlCaptureParserTests {
     @Test
+    func `URL and header arguments preserve their shell quoting rules`() {
+        let curl = #"curl $'https://example.org/a\/b' -H $'A:\tx' -H 'B:\tx' --header="C:\tx" -H D:x"#
+        #expect(CurlCaptureParser.requestURL(from: curl)?.path == "/a/b")
+        #expect(CurlCaptureParser.headerFields(from: curl) == ["A:\tx", #"B:\tx"#, "C:tx", "D:x"])
+    }
+
+    @Test
     func `extracts request URL from standard DevTools capture`() {
         let curl = "curl 'https://example.com/api/usage' -H 'Authorization: Bearer fake-token'"
         #expect(CurlCaptureParser.requestURL(from: curl)?.absoluteString == "https://example.com/api/usage")

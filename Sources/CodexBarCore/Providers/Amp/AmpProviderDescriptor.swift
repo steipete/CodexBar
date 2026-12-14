@@ -24,8 +24,6 @@ public enum AmpProviderDescriptor {
                 cliName: "amp",
                 defaultEnabled: false,
                 widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 debugPane: ProviderDebugPaneCapabilities(probeLogOrder: 4, errorSimulationOrder: 5),
                 browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
                 dashboardURL: "https://ampcode.com/settings/usage",
@@ -160,7 +158,7 @@ struct AmpStatusFetchStrategy: ProviderFetchStrategy {
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let fetcher = AmpUsageFetcher(browserDetection: context.browserDetection)
-        let manual = Self.manualCookieHeader(from: context)
+        let manual = Self.manualCookieHeader(from: context.settings?.amp)
         let logger: ((String) -> Void)? = context.verbose
             ? { msg in CodexBarLog.logger(LogCategories.provider(.amp)).verbose(msg) }
             : nil
@@ -174,24 +172,19 @@ struct AmpStatusFetchStrategy: ProviderFetchStrategy {
         settings: ProviderSettingsSnapshot.AmpProviderSettings?,
         canImportBrowserCookies: Bool) -> Bool
     {
-        guard let settings else { return canImportBrowserCookies }
-        switch settings.cookieSource {
+        switch settings?.cookieSource ?? .auto {
         case .auto:
-            return canImportBrowserCookies
+            canImportBrowserCookies
         case .manual:
-            return Self.manualCookieHeader(from: settings.manualCookieHeader) != nil
+            self.manualCookieHeader(from: settings) != nil
         case .off:
-            return false
+            false
         }
     }
 
-    private static func manualCookieHeader(from context: ProviderFetchContext) -> String? {
-        guard let settings = context.settings?.amp, settings.cookieSource == .manual else { return nil }
-        return Self.manualCookieHeader(from: settings.manualCookieHeader)
-    }
-
-    private static func manualCookieHeader(from rawHeader: String?) -> String? {
-        guard let header = CookieHeaderNormalizer.normalize(rawHeader),
+    private static func manualCookieHeader(from settings: AmpProviderSettings?) -> String? {
+        guard let settings, settings.cookieSource == .manual,
+              let header = CookieHeaderNormalizer.normalize(settings.manualCookieHeader),
               CookieHeaderNormalizer.pairs(from: header).contains(where: { $0.name == "session" })
         else { return nil }
         return header

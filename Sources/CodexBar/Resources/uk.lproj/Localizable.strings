@@ -1989,6 +1989,7 @@
 "Current" = "Поточний";
 "Refill" = "Поповнення";
 "Monthly credits" = "Щомісячні кредити";
+"No cap" = "Без ліміту";
 "Nous Portal cost summary is not available." = "Підсумок вартості Nous Portal недоступний.";
 "Rolling" = "Ковзний";
 "Voices" = "Голоси";
@@ -2678,6 +2679,8 @@
 "Weekly reset" = "Щотижневе скидання";
 "G W" = "G Т";
 "C/G W" = "C/G Т";
+"G 5h" = "G 5 год";
+"C/G 5h" = "C/G 5 год";
 "Gemini weekly" = "Gemini за тиждень";
 "Claude/GPT weekly" = "Claude/GPT за тиждень";
 "Gemini 5-hour" = "Gemini за 5 годин";

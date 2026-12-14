@@ -1990,6 +1990,7 @@
 "Current" = "hiện tại";
 "Refill" = "Nạp tiền";
 "Monthly credits" = "Tín dụng hàng tháng";
+"No cap" = "Không giới hạn";
 "Nous Portal cost summary is not available." = "Tóm tắt chi phí cổng thông tin Nous không có sẵn.";
 "Rolling" = "Lăn";
 "Voices" = "Tiếng nói";
@@ -2679,6 +2680,8 @@
 "Weekly reset" = "Đặt lại hằng tuần";
 "G W" = "G tuần";
 "C/G W" = "C/G tuần";
+"G 5h" = "G 5giờ";
+"C/G 5h" = "C/G 5giờ";
 "Gemini weekly" = "Gemini hằng tuần";
 "Claude/GPT weekly" = "Claude/GPT hằng tuần";
 "Gemini 5-hour" = "Gemini 5 giờ";

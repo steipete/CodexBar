@@ -255,8 +255,8 @@ struct CommandCodeUsageFetcherTests {
                 return response
             }
 
-            let snapshot = try await CommandCodeUsageFetcher._fetchUsageForTesting(
-                cookieHeader: "session=valid",
+            let snapshot = try await CommandCodeUsageFetcher.fetchUsage(
+                credential: .cookieHeader("session=valid"),
                 transport: transport,
                 subscriptionGrace: .milliseconds(20))
 
@@ -497,6 +497,23 @@ struct CommandCodeUsageFetcherTests {
         #expect(CommandCodePlanCatalog.plan(forID: "unknown") == nil)
     }
 
+    #if os(macOS)
+    @Test
+    func `session keeps cookie order while preferring the production token`() throws {
+        let cookies = try ["better-auth.session_token", "commandcode_prod_.session_token"].map { name in
+            try #require(HTTPCookie(properties: [
+                .name: name,
+                .value: "fixture",
+                .domain: "commandcode.ai",
+                .path: "/",
+            ]))
+        }
+        let session = CommandCodeCookieImporter.SessionInfo(cookies: cookies, sourceLabel: "Fixture")
+        #expect(session.cookieHeader == "better-auth.session_token=fixture; commandcode_prod_.session_token=fixture")
+        #expect(session.sessionCookie?.name == "commandcode_prod_.session_token")
+    }
+    #endif
+
     @Test
     func `cookie header extracts secure session cookie`() throws {
         let raw = "_ga=GA1.2.123; __Secure-better-auth.session_token=abc123; foo=bar"
@@ -548,8 +565,8 @@ struct CommandCodeUsageFetcherTests {
                 return try Self.response(request: request, statusCode: 503, body: #"{"error":"unavailable"}"#)
             }
 
-            let snapshot = try await CommandCodeUsageFetcher._fetchUsageForTesting(
-                cookieHeader: "session=valid",
+            let snapshot = try await CommandCodeUsageFetcher.fetchUsage(
+                credential: .cookieHeader("session=valid"),
                 transport: transport,
                 subscriptionGrace: .seconds(5))
 
@@ -593,8 +610,8 @@ struct CommandCodeUsageFetcherTests {
                 return try Self.response(request: request, statusCode: 503, body: #"{"error":"unavailable"}"#)
             }
 
-            let snapshot = try await CommandCodeUsageFetcher._fetchUsageForTesting(
-                cookieHeader: "session=valid",
+            let snapshot = try await CommandCodeUsageFetcher.fetchUsage(
+                credential: .cookieHeader("session=valid"),
                 transport: transport,
                 subscriptionGrace: .seconds(5))
 

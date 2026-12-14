@@ -6,6 +6,10 @@ enum JetBrainsQuotaLogReader {
         let timestamp: Date
         let quotaInfo: JetBrainsQuotaInfo
         let refillInfo: JetBrainsRefillInfo?
+
+        func snapshot(for ide: JetBrainsIDEInfo?) -> JetBrainsStatusSnapshot {
+            JetBrainsStatusSnapshot(quotaInfo: self.quotaInfo, refillInfo: self.refillInfo, detectedIDE: ide)
+        }
     }
 
     private static let quotaMarker = "QuotaManager2Impl - New quota state is: "
@@ -13,13 +17,12 @@ enum JetBrainsQuotaLogReader {
     /// After the AI Assistant → Air migration the IDE stops logging quota state; Junie relays it as JSON instead.
     private static let junieQuotaMarker = "AiaActivationTransmitter - Received message from junie: quota_update:"
     /// Once Air disables AI Assistant, its quota manager keeps logging this error between Junie's updates.
-    private static let disabledAssistantState = "Error(exception=com.intellij.ml.llm.core.AIAssistantForbiddenException"
+    private static let disabledAssistantState = quotaMarker +
+        "Error(exception=com.intellij.ml.llm.core.AIAssistantForbiddenException"
     static let tailByteCount: UInt64 = 4 * 1024 * 1024
 
-    static func logFilePath(
-        forIDEBasePath basePath: String,
-        homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path) -> String?
-    {
+    static func logFilePath(forIDEBasePath basePath: String) -> String? {
+        let homeDirectory = FileManager.default.homeDirectoryForCurrentUser.path
         let base = URL(fileURLWithPath: (basePath as NSString).standardizingPath)
         let vendorPath = base.deletingLastPathComponent()
         let vendor = vendorPath.lastPathComponent
@@ -53,17 +56,23 @@ enum JetBrainsQuotaLogReader {
         var quota: (timestamp: Date, info: JetBrainsQuotaInfo)?
         var refill: JetBrainsRefillInfo?
         var foundRefill = false
-        for line in content.split(whereSeparator: \.isNewline).reversed() {
-            // A disabled assistant says nothing about the account; other errors still invalidate the log below.
-            if line.contains(self.quotaMarker + self.disabledAssistantState) { continue }
+        // Stop scanning the tail as soon as both records are found, without splitting the entire log.
+        var tail = content[...]
+        while !tail.isEmpty {
+            let line: Substring
+            if let newline = tail.lastIndex(where: \.isNewline) {
+                line = tail[tail.index(after: newline)...]
+                tail = tail[..<newline]
+            } else {
+                line = tail
+                tail = ""
+            }
+            if line.isEmpty || line.contains(self.disabledAssistantState) { continue }
             let isLegacyQuota = line.contains(self.quotaMarker)
             if isLegacyQuota || line.contains(self.junieQuotaMarker) {
                 // Unsupported latest states invalidate the log; never resurrect an older account's quota.
                 let parsed = isLegacyQuota ? self.parseQuotaLine(String(line)) : self.parseJunieQuotaLine(String(line))
-                guard let parsed else {
-                    if quota == nil { return nil }
-                    break
-                }
+                guard let parsed else { break }
                 if quota == nil { quota = parsed }
             } else if !foundRefill, line.contains(self.refillMarker) {
                 foundRefill = true
@@ -76,23 +85,23 @@ enum JetBrainsQuotaLogReader {
     }
 
     private static let number = #"([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)"#
-    private static let details = #"QuotaDetails\(current=\#(number), maximum=\#(number), available=\#(number)\)"#
-    private static let quotaRegex = try? NSRegularExpression(pattern:
-        #"^Available\(current=\#(number), maximum=\#(number), until=([^,)\s]+), "#
+    private static let details = "Quota" + jbaiDetails
+    private static let quotaRegex = try? NSRegularExpression(
+        pattern: #"^Available\(current=\#(number), maximum=\#(number), until=([^,)\s]+), "#
             + #"tariffQuota=\#(details)(?:, topUpQuota=\#(details))?\)$"#)
-    private static let refillRegex = try? NSRegularExpression(pattern:
-        #"^Known\(next=([^,)\s]+), tariff=QuotaRefillInfoTariff\(amount=\#(number), duration=([^,)\s]+)\)\)$"#)
+    private static let refillRegex = try? NSRegularExpression(
+        pattern: #"^Known\(next=([^,)\s]+), tariff=QuotaRefillInfoTariff\(amount=\#(number), duration=([^,)\s]+)\)\)$"#)
     // AI Assistant 262.x wraps the same fields in `JbaiQuota(...)`; identifiers are matched but never captured.
     private static let jbaiDetails = #"Details\(current=\#(number), maximum=\#(number), available=\#(number)\)"#
-    private static let jbaiQuotaRegex = try? NSRegularExpression(pattern:
-        #"^Available\(quota=JbaiQuota\(license=[^,()]*, current=\#(number), maximum=\#(number), "#
+    private static let jbaiQuotaRegex = try? NSRegularExpression(
+        pattern: #"^Available\(quota=JbaiQuota\(license=[^,()]*, current=\#(number), maximum=\#(number), "#
             + #"quotaID=JbaiQuotaId\([^()]*\), until=([^,)\s]+), "#
             + #"tariffQuota=\#(jbaiDetails)(?:, topUpQuota=\#(jbaiDetails))?\)\)$"#)
-    private static let jbaiRefillRegex = try? NSRegularExpression(pattern:
-        #"^Known\(refill=JbaiQuotaRefill\(tariff=JbaiQuotaTariff\(amount=\#(number), period=([^,)\s]+)\), "#
+    private static let jbaiRefillRegex = try? NSRegularExpression(
+        pattern: #"^Known\(refill=JbaiQuotaRefill\(tariff=JbaiQuotaTariff\(amount=\#(number), period=([^,)\s]+)\), "#
             + #"next=([^,)\s]+), last=[^,)\s]+\)\)$"#)
 
-    static func parseQuotaLine(_ line: String) -> (timestamp: Date, info: JetBrainsQuotaInfo)? {
+    private static func parseQuotaLine(_ line: String) -> (timestamp: Date, info: JetBrainsQuotaInfo)? {
         guard let record = self.record(in: line, marker: self.quotaMarker),
               let fields = self.captures(self.quotaRegex, in: record.state)
               ?? self.captures(self.jbaiQuotaRegex, in: record.state),
@@ -138,7 +147,7 @@ enum JetBrainsQuotaLogReader {
         let topUpQuota: Details?
     }
 
-    static func parseJunieQuotaLine(_ line: String) -> (timestamp: Date, info: JetBrainsQuotaInfo)? {
+    private static func parseJunieQuotaLine(_ line: String) -> (timestamp: Date, info: JetBrainsQuotaInfo)? {
         // Only the quota amounts are decoded; the license and other payload fields are never retained.
         guard let record = self.record(in: line, marker: self.junieQuotaMarker),
               let update = try? JSONDecoder().decode(JunieQuotaUpdate.self, from: Data(record.state.utf8))
@@ -157,7 +166,7 @@ enum JetBrainsQuotaLogReader {
             }))
     }
 
-    static func parseRefillLine(_ line: String) -> JetBrainsRefillInfo? {
+    private static func parseRefillLine(_ line: String) -> JetBrainsRefillInfo? {
         guard let record = self.record(in: line, marker: self.refillMarker) else { return nil }
         // Normalize both layouts to (next, amount, duration).
         let fields: [String]? = if let legacy = self.captures(self.refillRegex, in: record.state) {

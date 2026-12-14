@@ -14,7 +14,8 @@ public enum AntigravityProviderDescriptor {
                     "antigravity-quota-summary-3p-weekly": "Claude/GPT weekly",
                 ],
                 namedExtraShortLabels: [
-                    "antigravity-quota-summary-gemini-5h": "5h",
+                    "antigravity-quota-summary-gemini-5h": "G 5h",
+                    "antigravity-quota-summary-3p-5h": "C/G 5h",
                     "antigravity-quota-summary-gemini-weekly": "G W",
                     "antigravity-quota-summary-3p-weekly": "C/G W",
                 ],

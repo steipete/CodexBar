@@ -24,8 +24,6 @@ public enum GeminiProviderDescriptor {
                 toggleTitle: "Show Gemini usage",
                 cliName: "gemini",
                 defaultEnabled: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 sharePlanLabels: [
                     "free": "Free", "paid": "Paid", "plus": "Plus", "workspace": "Workspace",
                     "legacy": "Legacy", "gemini code assist in google one ai pro": "Google One AI Pro",
@@ -132,10 +130,7 @@ struct GeminiStatusFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .apiToken
 
     func fetch(_: ProviderFetchContext) async throws -> ProviderFetchResult {
-        let probe = GeminiStatusProbe()
-        let snap = try await probe.fetch()
-        return self.makeResult(
-            usage: snap.toUsageSnapshot(),
-            sourceLabel: Self.sourceLabel)
+        let snapshot = try await GeminiStatusProbe().fetch()
+        return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: Self.sourceLabel)
     }
 }

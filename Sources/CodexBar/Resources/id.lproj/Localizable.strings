@@ -1993,6 +1993,7 @@
 "Current" = "Saat ini";
 "Refill" = "Isi ulang";
 "Monthly credits" = "Kredit bulanan";
+"No cap" = "Tanpa batas";
 "Nous Portal cost summary is not available." = "Ringkasan biaya Portal Nous tidak tersedia.";
 "Rolling" = "Bergulir";
 "Voices" = "Suara";
@@ -2680,6 +2681,8 @@
 "Weekly reset" = "Reset mingguan";
 "G W" = "G M";
 "C/G W" = "C/G M";
+"G 5h" = "G 5j";
+"C/G 5h" = "C/G 5j";
 "Gemini weekly" = "Gemini mingguan";
 "Claude/GPT weekly" = "Claude/GPT mingguan";
 "Gemini 5-hour" = "Gemini 5 jam";

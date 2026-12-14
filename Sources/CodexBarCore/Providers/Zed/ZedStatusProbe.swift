@@ -52,47 +52,31 @@ public struct ZedClientSettings: Sendable, Equatable {
         self.serverURL = serverURL
     }
 
+    private var resolvedServer: String {
+        guard let server = self.serverURL?.trimmingCharacters(in: .whitespacesAndNewlines), !server.isEmpty else {
+            return ZedStatusProbe.defaultKeychainServiceURL
+        }
+        return server
+    }
+
     public var keychainServiceURL: String {
-        let trimmedCredentials = self.credentialsURL?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let trimmedCredentials, !trimmedCredentials.isEmpty {
-            return trimmedCredentials
+        guard let service = self.credentialsURL?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !service.isEmpty
+        else {
+            return self.resolvedServer
         }
-        let trimmedServer = self.serverURL?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let trimmedServer, !trimmedServer.isEmpty {
-            return trimmedServer
-        }
-        return ZedStatusProbe.defaultKeychainServiceURL
+        return service
     }
 
     public var cloudAPIURL: URL? {
-        let trimmedServer = self.serverURL?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let server = if let trimmedServer, !trimmedServer.isEmpty {
-            trimmedServer
-        } else {
-            ZedStatusProbe.defaultKeychainServiceURL
+        let server = self.resolvedServer
+        if server == ZedStatusProbe.defaultKeychainServiceURL || server == "https://staging.zed.dev" {
+            return ZedStatusProbe.cloudAPIURL
         }
-        let isTrustedZedServer = server == "https://zed.dev" || server == "https://staging.zed.dev"
-        let trimmedCredentials = self.credentialsURL?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !isTrustedZedServer,
-           let trimmedCredentials,
-           !trimmedCredentials.isEmpty,
-           trimmedCredentials != server
-        {
-            return nil
-        }
-        let cloudBase = switch server {
-        case "https://zed.dev", "https://staging.zed.dev":
-            "https://cloud.zed.dev"
-        default:
-            server
-        }
-        guard let baseURL = URL(string: cloudBase),
-              let scheme = baseURL.scheme?.lowercased(),
-              scheme == "https",
-              baseURL.host != nil
-        else {
-            return nil
-        }
+        guard self.keychainServiceURL == server,
+              let baseURL = URL(string: server),
+              baseURL.scheme?.lowercased() == "https",
+              baseURL.host != nil else { return nil }
         return baseURL.appendingPathComponent("client/users/me")
     }
 
@@ -152,10 +136,6 @@ public struct ZedKeychainCredentialsReader: ZedCredentialsReading, Sendable {
             kSecReturnData as String: true,
         ]
         KeychainNoUIQuery.apply(to: &query)
-        return try self.credentials(from: query)
-    }
-
-    private func credentials(from query: [String: Any]) throws -> ZedCredentials? {
         var result: AnyObject?
         let status = KeychainSecurity.copyMatching(query as CFDictionary, &result)
         switch status {
@@ -169,12 +149,8 @@ public struct ZedKeychainCredentialsReader: ZedCredentialsReading, Sendable {
 
         guard let item = result as? [String: Any],
               let account = item[kSecAttrAccount as String] as? String,
-              !account.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else {
-            return nil
-        }
-
-        guard let tokenData = item[kSecValueData as String] as? Data,
+              !account.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let tokenData = item[kSecValueData as String] as? Data,
               let accessToken = String(data: tokenData, encoding: .utf8),
               !accessToken.isEmpty
         else {
@@ -221,22 +197,16 @@ public struct ZedStatusProbe: Sendable {
     }
 
     public func fetch() async throws -> UsageSnapshot {
-        let settings = self.settingsLoader()
-        let serviceURL = settings?.keychainServiceURL ?? Self.defaultKeychainServiceURL
-        let cloudAPIURL: URL
-        if let settings {
-            guard let configuredURL = settings.cloudAPIURL else {
-                let serverURL = settings.serverURL ?? ""
-                guard URL(string: serverURL)?.scheme?.lowercased() == "https" else {
-                    throw ZedStatusProbeError.invalidServerURL(serverURL)
-                }
-                throw ZedStatusProbeError.untrustedServerConfiguration
+        let settings = self.settingsLoader() ?? ZedClientSettings(credentialsURL: nil, serverURL: nil)
+        guard let cloudAPIURL = settings.cloudAPIURL else {
+            let serverURL = settings.serverURL ?? ""
+            guard URL(string: serverURL)?.scheme?.lowercased() == "https" else {
+                throw ZedStatusProbeError.invalidServerURL(serverURL)
             }
-            cloudAPIURL = configuredURL
-        } else {
-            cloudAPIURL = Self.cloudAPIURL
+            throw ZedStatusProbeError.untrustedServerConfiguration
         }
-        guard let credentials = try self.credentialsReader.loadCredentials(serviceURL: serviceURL) else {
+        guard let credentials = try self.credentialsReader.loadCredentials(serviceURL: settings.keychainServiceURL)
+        else {
             throw ZedStatusProbeError.notSignedIn
         }
 

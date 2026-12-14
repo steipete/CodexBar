@@ -114,21 +114,15 @@ enum MuseLocalUsageCacheIO {
     private static let artifactVersion = 4
     private static let maximumBytes = 64 * 1024 * 1024
 
-    private static func defaultCacheRoot() -> URL {
-        let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
-        return root.appendingPathComponent("CodexBar", isDirectory: true)
-    }
-
-    static func cacheFileURL(cacheRoot: URL? = nil) -> URL {
-        let root = cacheRoot ?? self.defaultCacheRoot()
-        return root
+    static func cacheFileURL(cacheRoot: URL) -> URL {
+        cacheRoot
             .appendingPathComponent("cost-usage", isDirectory: true)
-            .appendingPathComponent("muse-sessions-v\(Self.artifactVersion).json", isDirectory: false)
+            .appendingPathComponent("muse-sessions-v\(self.artifactVersion).json", isDirectory: false)
     }
 
     static func load(
         sessionsRoot: URL,
-        cacheRoot: URL? = nil,
+        cacheRoot: URL,
         calendar: Calendar = .current,
         sinceDayKey: String? = nil,
         untilDayKey: String? = nil) -> MuseLocalUsageCache
@@ -154,7 +148,7 @@ enum MuseLocalUsageCacheIO {
     static func save(
         cache: MuseLocalUsageCache,
         sessionsRoot: URL,
-        cacheRoot: URL? = nil,
+        cacheRoot: URL,
         calendar: Calendar = .current,
         sinceDayKey: String? = nil,
         untilDayKey: String? = nil,

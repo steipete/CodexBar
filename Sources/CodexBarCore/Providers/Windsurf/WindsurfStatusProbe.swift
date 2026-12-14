@@ -58,10 +58,8 @@ public enum WindsurfStatusProbeError: LocalizedError, Sendable, Equatable {
 // MARK: - Probe
 
 public struct WindsurfStatusProbe: Sendable {
-    private static let defaultDBPath: String = {
-        let home = NSHomeDirectory()
-        return "\(home)/Library/Application Support/Windsurf/User/globalStorage/state.vscdb"
-    }()
+    private static let defaultDBPath = NSHomeDirectory() +
+        "/Library/Application Support/Windsurf/User/globalStorage/state.vscdb"
 
     private static let query = "SELECT value FROM ItemTable WHERE key = 'windsurf.settings.cachedPlanInfo' LIMIT 1;"
 
@@ -77,19 +75,18 @@ public struct WindsurfStatusProbe: Sendable {
         }
 
         var db: OpaquePointer?
-        guard sqlite3_open_v2(self.dbPath, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
-            let message = db.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
-            sqlite3_close(db)
-            throw WindsurfStatusProbeError.sqliteFailed(message)
+        func sqliteError() -> WindsurfStatusProbeError {
+            .sqliteFailed(db.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown error")
         }
         defer { sqlite3_close(db) }
-
+        guard sqlite3_open_v2(self.dbPath, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+            throw sqliteError()
+        }
         sqlite3_busy_timeout(db, 250)
 
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, Self.query, -1, &stmt, nil) == SQLITE_OK else {
-            let message = db.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
-            throw WindsurfStatusProbeError.sqliteFailed(message)
+            throw sqliteError()
         }
         defer { sqlite3_finalize(stmt) }
 
@@ -98,15 +95,11 @@ public struct WindsurfStatusProbe: Sendable {
             if stepResult == SQLITE_DONE {
                 throw WindsurfStatusProbeError.noData
             }
-            let message = db.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
-            throw WindsurfStatusProbeError.sqliteFailed(message)
+            throw sqliteError()
         }
 
-        guard let jsonString = Self.decodeSQLiteValue(stmt: stmt, index: 0) else {
+        guard let jsonData = Self.decodeSQLiteValue(stmt: stmt) else {
             throw WindsurfStatusProbeError.noData
-        }
-        guard let jsonData = jsonString.data(using: .utf8) else {
-            throw WindsurfStatusProbeError.parseFailed("Invalid UTF-8 encoding")
         }
 
         do {
@@ -116,37 +109,27 @@ public struct WindsurfStatusProbe: Sendable {
         }
     }
 
-    private static func decodeSQLiteValue(stmt: OpaquePointer?, index: Int32) -> String? {
-        switch sqlite3_column_type(stmt, index) {
+    private static func decodeSQLiteValue(stmt: OpaquePointer?) -> Data? {
+        switch sqlite3_column_type(stmt, 0) {
         case SQLITE_TEXT:
-            guard let c = sqlite3_column_text(stmt, index) else { return nil }
-            return String(cString: c)
+            guard let c = sqlite3_column_text(stmt, 0) else { return nil }
+            return Data(String(cString: c).utf8)
         case SQLITE_BLOB:
-            guard let bytes = sqlite3_column_blob(stmt, index) else { return nil }
-            let data = Data(bytes: bytes, count: Int(sqlite3_column_bytes(stmt, index)))
+            guard let bytes = sqlite3_column_blob(stmt, 0) else { return nil }
+            let data = Data(bytes: bytes, count: Int(sqlite3_column_bytes(stmt, 0)))
             // VSCode/Windsurf state.vscdb schema declares value as BLOB;
             // only accept decodes that still parse as JSON to avoid UTF-16 mojibake.
-            return self.decodeJSONBlob(data)
+            for encoding in [String.Encoding.utf8, .utf16LittleEndian] {
+                guard let decoded = String(data: data, encoding: encoding) else { continue }
+                let json = Data(decoded.trimmingCharacters(in: .controlCharacters).utf8)
+                if (try? JSONSerialization.jsonObject(with: json)) != nil { return json }
+            }
+            return nil
         default:
             return nil
         }
     }
-
-    private static func decodeJSONBlob(_ data: Data) -> String? {
-        for encoding in [String.Encoding.utf8, .utf16LittleEndian] {
-            guard let decoded = String(data: data, encoding: encoding) else { continue }
-            let trimmed = decoded.trimmingCharacters(in: .controlCharacters)
-            guard let jsonData = trimmed.data(using: .utf8),
-                  (try? JSONSerialization.jsonObject(with: jsonData)) != nil
-            else {
-                continue
-            }
-            return trimmed
-        }
-        return nil
-    }
 }
-
 #else
 
 // MARK: - Windsurf (Unsupported)
@@ -173,72 +156,34 @@ public struct WindsurfStatusProbe: Sendable {
 
 extension WindsurfCachedPlanInfo {
     public func toUsageSnapshot() -> UsageSnapshot {
-        var primary: RateWindow?
-        var secondary: RateWindow?
-
-        if let quota = self.quotaUsage {
-            // Primary: daily usage (usedPercent = 100 - dailyRemainingPercent)
-            if let daily = quota.dailyRemainingPercent {
-                let resetDate = quota.dailyResetAtUnix.map {
-                    Date(timeIntervalSince1970: TimeInterval($0))
-                }
-                primary = RateWindow(
-                    usedPercent: max(0, min(100, 100 - daily)),
-                    windowMinutes: nil,
-                    resetsAt: resetDate,
-                    resetDescription: UsageFormatter.compactResetDescription(resetDate))
-            }
-
-            // Secondary: weekly usage
-            if let weekly = quota.weeklyRemainingPercent {
-                let resetDate = quota.weeklyResetAtUnix.map {
-                    Date(timeIntervalSince1970: TimeInterval($0))
-                }
-                secondary = RateWindow(
-                    usedPercent: max(0, min(100, 100 - weekly)),
-                    windowMinutes: nil,
-                    resetsAt: resetDate,
-                    resetDescription: UsageFormatter.compactResetDescription(resetDate))
-            }
-        }
-
-        if primary == nil, let usage = self.usage {
-            primary = Self.makeUsageWindow(
-                used: usage.usedMessages,
-                remaining: usage.remainingMessages,
-                total: usage.messages,
-                unit: "messages")
-        }
-
-        if secondary == nil, let usage = self.usage {
-            secondary = Self.makeUsageWindow(
-                used: usage.usedFlowActions,
-                remaining: usage.remainingFlowActions,
-                total: usage.flowActions,
-                unit: "flow actions")
-        }
-
-        // Identity
-        var orgDescription: String?
-        if let endTimestamp = self.endTimestamp {
-            let endDate = Date(timeIntervalSince1970: TimeInterval(endTimestamp) / 1000)
-            let formatter = DateFormatter()
-            formatter.dateStyle = .medium
-            formatter.timeStyle = .none
-            orgDescription = "Expires \(formatter.string(from: endDate))"
-        }
-
-        let identity = ProviderIdentitySnapshot(
-            providerID: .windsurf,
-            accountEmail: nil,
-            accountOrganization: orgDescription,
-            loginMethod: self.planName)
-
+        let daily = Self.quotaWindow(self.quotaUsage?.dailyRemainingPercent, reset: self.quotaUsage?.dailyResetAtUnix)
+        let weekly = Self.quotaWindow(
+            self.quotaUsage?.weeklyRemainingPercent,
+            reset: self.quotaUsage?.weeklyResetAtUnix)
+        let end = self.endTimestamp.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) }
         return UsageSnapshot(
-            primary: primary,
-            secondary: secondary,
+            primary: daily ?? Self.makeUsageWindow(
+                used: self.usage?.usedMessages,
+                remaining: self.usage?.remainingMessages,
+                total: self.usage?.messages,
+                unit: "messages"),
+            secondary: weekly ?? Self.makeUsageWindow(
+                used: self.usage?.usedFlowActions,
+                remaining: self.usage?.remainingFlowActions,
+                total: self.usage?.flowActions,
+                unit: "flow actions"),
             updatedAt: Date(),
-            identity: identity)
+            identity: WindsurfGetPlanStatusResponse.identity(plan: self.planName, end: end))
+    }
+
+    private static func quotaWindow(_ remaining: Double?, reset: Int64?) -> RateWindow? {
+        guard let remaining else { return nil }
+        let date = reset.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        return RateWindow(
+            usedPercent: max(0, min(100, 100 - remaining)),
+            windowMinutes: nil,
+            resetsAt: date,
+            resetDescription: UsageFormatter.compactResetDescription(date))
     }
 
     private static func makeUsageWindow(
@@ -248,10 +193,10 @@ extension WindsurfCachedPlanInfo {
         unit: String) -> RateWindow?
     {
         guard let total = rawTotal, total > 0 else { return nil }
-        let inferredUsed = rawUsed ?? rawRemaining.map { max(0, total - $0) }
+        let inferredUsed = rawUsed ?? rawRemaining.map { total - $0 }
         guard let used = inferredUsed else { return nil }
         let clampedUsed = max(0, min(total, used))
-        let usedPercent = max(0, min(100, Double(clampedUsed) / Double(total) * 100))
+        let usedPercent = Double(clampedUsed) / Double(total) * 100
         return RateWindow(
             usedPercent: usedPercent,
             windowMinutes: nil,

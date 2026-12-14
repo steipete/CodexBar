@@ -42,10 +42,10 @@ struct ClaudeVerifiedAccountOwnerTests {
         #expect(identified.accountID == ClaudeVerifiedAccountOwner.ownerID(
             accountUUID: "principal-a", email: "owner@example.com", organizationUUID: "org-a"))
         #expect(identified.accountEmail == "owner@example.com")
-        let mapped = ClaudeOAuthFetchStrategy._snapshotForTesting(from: identified)
+        let mapped = ClaudeOAuthFetchStrategy.snapshot(from: identified)
             .withAccountLabel("Work", for: .claude)
         #expect(mapped.identity?.accountEmail == "owner@example.com")
-        #expect(ClaudeOAuthFetchStrategy._snapshotForTesting(from: plain)
+        #expect(ClaudeOAuthFetchStrategy.snapshot(from: plain)
             .withAccountLabel("Work", for: .claude).identity?.accountEmail == (plain.accountEmail ?? "Work"))
         #expect(mapped.identity?.accountID == nil)
         #expect(mapped.identity?.widgetAccountOwnerID == identified.accountID)
@@ -64,7 +64,7 @@ struct ClaudeVerifiedAccountOwnerTests {
     }
 
     @Test
-    func `profile cancellation remains terminal`() async throws {
+    func `profile cancellation remains terminal`() async {
         await #expect(throws: CancellationError.self) {
             try await self.fetch(includeIdentity: true, calls: IdentityCalls(), cancelProfile: true)
         }

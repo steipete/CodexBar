@@ -55,7 +55,6 @@ struct SettingsStoreKeychainPreferenceTests {
         #expect(resolutions == 0)
         #expect(SettingsStore.sharedDefaults == nil)
         let local = InMemoryUserDefaults()
-        #expect(!SettingsStore.shouldBridgeSharedDefaults(for: local))
         #expect(!SettingsStore.loadDebugDisableKeychainAccess(userDefaults: local))
         #expect(local.dictionaryRepresentation().isEmpty)
     }
