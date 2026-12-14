@@ -14,6 +14,7 @@ struct QuotaBurndownChartMenuView: View {
     private let series: [Series]
     private let width: CGFloat
     private let color: Color
+    private let onSelectSeries: ((String) -> Void)?
 
     @State private var selectedSeriesID: String?
 
@@ -22,7 +23,9 @@ struct QuotaBurndownChartMenuView: View {
         histories: [PlanUtilizationSeriesHistory],
         snapshot: UsageSnapshot? = nil,
         width: CGFloat,
-        referenceDate: Date = Date())
+        referenceDate: Date = Date(),
+        initialSelectedSeriesID: String? = nil,
+        onSelectSeries: ((String) -> Void)? = nil)
     {
         // Provider-specific by design: Antigravity reports same-reset corrections as large as 2.27 percentage points.
         let usageDecreaseTolerance: Double = provider == .antigravity ? 2.5 : 0
@@ -33,7 +36,7 @@ struct QuotaBurndownChartMenuView: View {
             ? []
             : PlanUtilizationHistoryChartMenuView.visibleSeries(
                 histories: histories, provider: provider, snapshot: nil)
-        self.series = visible.compactMap { series in
+        let series: [Series] = visible.compactMap { series in
             let history = series.history
             guard [.session, .weekly, .monthly, .opus, .antigravityClaudeGPTSession, .antigravityClaudeGPTWeekly]
                 .contains(history.name),
@@ -62,9 +65,19 @@ struct QuotaBurndownChartMenuView: View {
                     capturedAt: latest.capturedAt,
                     now: referenceDate))
         }
+        self.series = series
         self.width = width
         let accent = ProviderAccentPalette.color(for: provider)
         self.color = Color(red: accent.red, green: accent.green, blue: accent.blue)
+        self.onSelectSeries = onSelectSeries
+        self._selectedSeriesID = State(initialValue: Self.resolvedSelectedSeriesID(
+            initialSelectedSeriesID,
+            in: series))
+    }
+
+    private static func resolvedSelectedSeriesID(_ preferredID: String?, in series: [Series]) -> String? {
+        guard let preferredID, series.contains(where: { $0.id == preferredID }) else { return nil }
+        return preferredID
     }
 
     var body: some View {
@@ -74,17 +87,21 @@ struct QuotaBurndownChartMenuView: View {
             if self.series.count > 1 {
                 Picker(selection: Binding(
                     get: { selected?.id ?? "" },
-                    set: { self.selectedSeriesID = $0 }))
-                {
-                    ForEach(self.series) { series in
-                        Text(series.title).tag(series.id)
+                    set: { newValue in
+                        guard self.series.contains(where: { $0.id == newValue }) else { return }
+                        guard newValue != selected?.id else { return }
+                        self.selectedSeriesID = newValue
+                        self.onSelectSeries?(newValue)
+                    })) {
+                        ForEach(self.series) { series in
+                            Text(series.title).tag(series.id)
+                        }
+                    } label: {
+                        EmptyView()
                     }
-                } label: {
-                    EmptyView()
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .controlSize(self.series.count > 3 ? .small : .regular)
+                    .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .controlSize(self.series.count > 3 ? .small : .regular)
             }
 
             if let selected {

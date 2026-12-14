@@ -275,6 +275,8 @@ extension StatusItemController {
             "\(self.store.planUtilizationHistoryRevision)",
             "\(Int(Date().timeIntervalSince1970 / 60))",
             selection.cacheIdentity,
+            self.settings.selectedQuotaBurndownSeriesID(for: provider) ?? "",
+            self.settings.selectedPlanUtilizationSeriesID(for: provider) ?? "",
             snapshot == nil ? "0" : "1",
             snapshot?.primary == nil ? "0" : "1",
             snapshot?.secondary == nil ? "0" : "1",

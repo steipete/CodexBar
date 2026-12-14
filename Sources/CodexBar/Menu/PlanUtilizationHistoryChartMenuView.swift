@@ -65,6 +65,7 @@ struct PlanUtilizationHistoryChartMenuView: View {
     private let modelsBySeriesID: [String: Model]
     private let emptyModel: Model
     private let width: CGFloat
+    private let onSelectSeries: ((String) -> Void)?
 
     @State private var selectedSeriesID: String?
     @State private var selectedPointID: Date?
@@ -74,7 +75,9 @@ struct PlanUtilizationHistoryChartMenuView: View {
         histories: [PlanUtilizationSeriesHistory],
         snapshot: UsageSnapshot? = nil,
         width: CGFloat,
-        referenceDate: Date = Date())
+        referenceDate: Date = Date(),
+        initialSelectedSeriesID: String? = nil,
+        onSelectSeries: ((String) -> Void)? = nil)
     {
         let visibleSeries = Self.visibleSeries(
             histories: histories,
@@ -86,6 +89,15 @@ struct PlanUtilizationHistoryChartMenuView: View {
         })
         self.emptyModel = Self.makeModel(history: nil, provider: provider, referenceDate: referenceDate)
         self.width = width
+        self.onSelectSeries = onSelectSeries
+        self._selectedSeriesID = State(initialValue: Self.resolvedSelectedSeriesID(
+            initialSelectedSeriesID,
+            in: visibleSeries))
+    }
+
+    private static func resolvedSelectedSeriesID(_ preferredID: String?, in series: [VisibleSeries]) -> String? {
+        guard let preferredID, series.contains(where: { $0.id == preferredID }) else { return nil }
+        return preferredID
     }
 
     var body: some View {
@@ -96,8 +108,11 @@ struct PlanUtilizationHistoryChartMenuView: View {
         let picker = Picker(selection: Binding(
             get: { effectiveSelectedSeries?.id ?? "" },
             set: { newValue in
+                guard self.visibleSeries.contains(where: { $0.id == newValue }) else { return }
+                guard newValue != effectiveSelectedSeries?.id else { return }
                 self.selectedSeriesID = newValue
                 self.selectedPointID = nil
+                self.onSelectSeries?(newValue)
             })) {
                 ForEach(self.visibleSeries) { series in
                     Text(series.title).tag(series.id)
