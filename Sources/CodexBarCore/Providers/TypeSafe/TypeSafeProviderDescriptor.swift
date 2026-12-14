@@ -10,6 +10,12 @@ public enum TypeSafeProviderDescriptor {
         requiresManualCookieSource: true,
         cookieName: nil))
 
+    package static let cookieField = PluginProviderSpec.SecureField(
+        id: "typesafe-cookie-header",
+        title: "Cookie header",
+        subtitle: "Paste the Cookie header from a billing-page request.",
+        placeholder: "Cookie: …")
+
     private static let spec = PluginProviderSpec(
         id: .typesafe,
         displayName: "TypeSafe",
@@ -34,10 +40,7 @@ public enum TypeSafeProviderDescriptor {
             settingsSection: .init(TypeSafeProviderSettingsKey.self, cookieSettings: TypeSafeProviderSettings.self),
             browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
             browserSupportExemption: { _, _, settings in settings?.typesafe?.cookieSource == .manual },
-            field: .init(
-                id: "typesafe-cookie-header",
-                title: "Cookie header",
-                subtitle: "Paste the Cookie header from a billing-page request.")))
+            field: Self.cookieField))
 
     static func makeDescriptor(
         transport: any ProviderHTTPTransport = TypeSafeWebFetchStrategy.isolatedTransport) -> ProviderDescriptor

@@ -27,22 +27,7 @@ public enum CodebuffUsageFetcher {
             subscriptionGrace: .seconds(self.subscriptionGraceSeconds))
     }
 
-    static func _fetchUsageForTesting(
-        apiKey: String,
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        includeSubscription: Bool = true,
-        transport: any ProviderHTTPTransport,
-        subscriptionGrace: Duration) async throws -> CodebuffUsageSnapshot
-    {
-        try await self.fetchUsage(
-            apiKey: apiKey,
-            environment: environment,
-            includeSubscription: includeSubscription,
-            transport: transport,
-            subscriptionGrace: subscriptionGrace)
-    }
-
-    private static func fetchUsage(
+    static func fetchUsage(
         apiKey: String,
         environment: [String: String],
         includeSubscription: Bool,
@@ -93,7 +78,7 @@ public enum CodebuffUsageFetcher {
                 nil)
         }
 
-        let subscriptionTask = Task<SubscriptionPayload?, Error> {
+        let subscriptionTask = Task {
             try await self.fetchSubscriptionPayload(
                 apiKey: apiKey,
                 baseURL: baseURL,
@@ -109,30 +94,16 @@ public enum CodebuffUsageFetcher {
             } onCancel: {
                 subscriptionTask.cancel()
             }
-        } catch {
-            subscriptionTask.cancel()
-            throw error
-        }
-
-        do {
             try Task.checkCancellation()
         } catch {
             subscriptionTask.cancel()
             throw error
         }
-        let race = BoundedTaskJoin(sourceTask: subscriptionTask)
-        switch await race.value(joinGrace: subscriptionGrace) {
-        case let .value(subscriptionValues):
-            try Task.checkCancellation()
-            return (usageValues, subscriptionValues)
-        case .timedOut:
-            try Task.checkCancellation()
-            return (usageValues, nil)
-        case .failure:
-            subscriptionTask.cancel()
-            try Task.checkCancellation()
-            return (usageValues, nil)
-        }
+        let result = await BoundedTaskJoin(sourceTask: subscriptionTask).value(joinGrace: subscriptionGrace)
+        if case .failure = result { subscriptionTask.cancel() }
+        try Task.checkCancellation()
+        if case let .value(subscription) = result { return (usageValues, subscription) }
+        return (usageValues, nil)
     }
 
     // MARK: - Endpoint helpers
@@ -172,30 +143,25 @@ public enum CodebuffUsageFetcher {
         }
     }
 
-    static func parseUsagePayload(_ data: Data) throws -> UsagePayload {
+    private static func jsonObject(_ data: Data) throws -> [String: Any] {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw CodebuffUsageError.parseFailed("Invalid JSON")
         }
+        return root
+    }
 
-        let used = self.double(from: root["usage"]) ?? self.double(from: root["used"])
-        let total = self.double(from: root["quota"]) ?? self.double(from: root["limit"])
-        let remaining = self.double(from: root["remainingBalance"]) ?? self.double(from: root["remaining"])
-        let reset = self.date(from: root["next_quota_reset"])
-        let autoTopUp = root["autoTopupEnabled"] as? Bool ?? root["auto_topup_enabled"] as? Bool
-
+    static func parseUsagePayload(_ data: Data) throws -> UsagePayload {
+        let root = try self.jsonObject(data)
         return UsagePayload(
-            used: used,
-            total: total,
-            remaining: remaining,
-            nextQuotaReset: reset,
-            autoTopupEnabled: autoTopUp)
+            used: self.double(from: root["usage"]) ?? self.double(from: root["used"]),
+            total: self.double(from: root["quota"]) ?? self.double(from: root["limit"]),
+            remaining: self.double(from: root["remainingBalance"]) ?? self.double(from: root["remaining"]),
+            nextQuotaReset: self.date(from: root["next_quota_reset"]),
+            autoTopupEnabled: root["autoTopupEnabled"] as? Bool ?? root["auto_topup_enabled"] as? Bool)
     }
 
     static func parseSubscriptionPayload(_ data: Data) throws -> SubscriptionPayload {
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw CodebuffUsageError.parseFailed("Invalid JSON")
-        }
-
+        let root = try self.jsonObject(data)
         let subscription = root["subscription"] as? [String: Any]
         let rateLimit = root["rateLimit"] as? [String: Any]
 
@@ -204,38 +170,15 @@ public enum CodebuffUsageFetcher {
             ?? self.string(from: subscription?["tier"])
             ?? self.string(from: root["tier"])
             ?? self.string(from: subscription?["scheduledTier"])
-        let status = subscription?["status"] as? String
-        let email = root["email"] as? String ?? (root["user"] as? [String: Any])?["email"] as? String
-        let billingPeriodEnd = self.date(from: subscription?["billingPeriodEnd"])
-            ?? self.date(from: subscription?["currentPeriodEnd"])
-        let weeklyUsed = self.double(from: rateLimit?["weeklyUsed"])
-            ?? self.double(from: rateLimit?["used"])
-        let weeklyLimit = self.double(from: rateLimit?["weeklyLimit"])
-            ?? self.double(from: rateLimit?["limit"])
-        let weeklyResetsAt = self.date(from: rateLimit?["weeklyResetsAt"])
-
         return SubscriptionPayload(
-            status: status,
+            status: subscription?["status"] as? String,
             tier: tier,
-            billingPeriodEnd: billingPeriodEnd,
-            weeklyUsed: weeklyUsed,
-            weeklyLimit: weeklyLimit,
-            weeklyResetsAt: weeklyResetsAt,
-            email: email)
-    }
-
-    // MARK: - Test hooks
-
-    static func _parseUsagePayloadForTesting(_ data: Data) throws -> UsagePayload {
-        try self.parseUsagePayload(data)
-    }
-
-    static func _parseSubscriptionPayloadForTesting(_ data: Data) throws -> SubscriptionPayload {
-        try self.parseSubscriptionPayload(data)
-    }
-
-    static func _statusErrorForTesting(_ statusCode: Int) -> CodebuffUsageError? {
-        self.statusError(for: statusCode)
+            billingPeriodEnd: self.date(from: subscription?["billingPeriodEnd"])
+                ?? self.date(from: subscription?["currentPeriodEnd"]),
+            weeklyUsed: self.double(from: rateLimit?["weeklyUsed"]) ?? self.double(from: rateLimit?["used"]),
+            weeklyLimit: self.double(from: rateLimit?["weeklyLimit"]) ?? self.double(from: rateLimit?["limit"]),
+            weeklyResetsAt: self.date(from: rateLimit?["weeklyResetsAt"]),
+            email: root["email"] as? String ?? (root["user"] as? [String: Any])?["email"] as? String)
     }
 
     // MARK: - Networking
@@ -247,20 +190,11 @@ public enum CodebuffUsageFetcher {
     {
         var request = URLRequest(url: self.usageURL(baseURL: baseURL))
         request.httpMethod = "POST"
-        request.timeoutInterval = self.requestTimeoutSeconds
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["fingerprintId": "codexbar-usage"])
 
-        let response = try await self.send(request: request, transport: transport)
-        if let err = self.statusError(for: response.statusCode) {
-            throw err
-        }
-        guard response.statusCode == 200 else {
-            throw CodebuffUsageError.apiError(response.statusCode)
-        }
-        return try self.parseUsagePayload(response.data)
+        let data = try await self.send(request, apiKey: apiKey, transport: transport)
+        return try self.parseUsagePayload(data)
     }
 
     private static func fetchSubscriptionPayload(
@@ -270,26 +204,25 @@ public enum CodebuffUsageFetcher {
     {
         var request = URLRequest(url: self.subscriptionURL(baseURL: baseURL))
         request.httpMethod = "GET"
-        request.timeoutInterval = self.requestTimeoutSeconds
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-
-        let response = try await self.send(request: request, transport: transport)
-        if let err = self.statusError(for: response.statusCode) {
-            throw err
-        }
-        guard response.statusCode == 200 else {
-            throw CodebuffUsageError.apiError(response.statusCode)
-        }
-        return try self.parseSubscriptionPayload(response.data)
+        let data = try await self.send(request, apiKey: apiKey, transport: transport)
+        return try self.parseSubscriptionPayload(data)
     }
 
     private static func send(
-        request: URLRequest,
-        transport: any ProviderHTTPTransport) async throws -> ProviderHTTPResponse
+        _ request: URLRequest,
+        apiKey: String,
+        transport: any ProviderHTTPTransport) async throws -> Data
     {
+        var request = request
+        request.timeoutInterval = self.requestTimeoutSeconds
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
         do {
-            return try await transport.response(for: request)
+            let response = try await transport.response(for: request)
+            guard response.statusCode == 200 else {
+                throw self.statusError(for: response.statusCode) ?? CodebuffUsageError.apiError(response.statusCode)
+            }
+            return response.data
         } catch let error as CodebuffUsageError {
             throw error
         } catch let error as URLError where error.code == .badServerResponse {
@@ -302,17 +235,10 @@ public enum CodebuffUsageFetcher {
     // MARK: - Value parsing
 
     private static func double(from value: Any?) -> Double? {
-        switch value {
-        case let number as NSNumber:
-            let raw = number.doubleValue
-            return raw.isFinite ? raw : nil
-        case let string as String:
-            let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, let raw = Double(trimmed), raw.isFinite else { return nil }
-            return raw
-        default:
-            return nil
-        }
+        let number = (value as? NSNumber)?.doubleValue
+            ?? (value as? String).flatMap { Double($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        guard let number, number.isFinite else { return nil }
+        return number
     }
 
     private static func string(from value: Any?) -> String? {
@@ -330,29 +256,12 @@ public enum CodebuffUsageFetcher {
     }
 
     private static func date(from value: Any?) -> Date? {
-        switch value {
-        case let string as String:
-            let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-            if let date = ISO8601DateParser.parse(trimmed) {
-                return date
-            }
-            if let interval = Double(trimmed), interval.isFinite {
-                return Self.dateFromNumeric(interval)
-            }
-            return nil
-        case let number as NSNumber:
-            let raw = number.doubleValue
-            return raw.isFinite ? Self.dateFromNumeric(raw) : nil
-        default:
-            return nil
+        if let text = value as? String,
+           let date = ISO8601DateParser.parse(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        {
+            return date
         }
-    }
-
-    private static func dateFromNumeric(_ value: Double) -> Date? {
-        if value > 10_000_000_000 {
-            return Date(timeIntervalSince1970: value / 1000)
-        }
-        return Date(timeIntervalSince1970: value)
+        guard let interval = self.double(from: value) else { return nil }
+        return Date(timeIntervalSince1970: interval > 10_000_000_000 ? interval / 1000 : interval)
     }
 }

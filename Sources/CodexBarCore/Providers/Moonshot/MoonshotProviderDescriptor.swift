@@ -32,8 +32,7 @@ public enum MoonshotProviderDescriptor {
         ProviderDescriptor(
             id: .moonshot,
             settingsSection: .init(MoonshotProviderSettingsKey.self, credentialSettings: { context in
-                let region = context.config?.sanitizedRegion.flatMap(MoonshotRegion.init(rawValue:))
-                    ?? (context.config?.sanitizedRegion == nil ? nil : .international)
+                let region = context.config?.sanitizedRegion.map { MoonshotRegion(rawValue: $0) ?? .international }
                 return MoonshotProviderSettings(region: region)
             }),
             credentials: self.credentials,

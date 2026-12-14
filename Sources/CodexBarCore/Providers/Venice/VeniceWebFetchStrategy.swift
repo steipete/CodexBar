@@ -33,15 +33,14 @@ struct VeniceWebFetchStrategy: ProviderFetchStrategy {
         self.usageLoader = usageLoader ?? { header in
             try await VeniceWebUsageFetcher.fetchUsage(cookieHeader: header, timeout: timeout)
         }
-        self.sessionLoader = sessionLoader ?? { try Self.defaultSessions(browserDetection: $0) }
+        self.sessionLoader = sessionLoader ?? Self.defaultSessions
     }
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         guard context.settings?.venice?.cookieSource != .off else { return false }
         // A selected token account is an authority boundary: ambient browser
         // sessions must never be fetched and labeled as that account.
-        guard context.selectedTokenAccountID == nil else { return false }
-        guard context.sourceMode == .web else { return false }
+        guard context.selectedTokenAccountID == nil, context.sourceMode == .web else { return false }
         #if os(macOS)
         return true
         #else
@@ -68,33 +67,25 @@ struct VeniceWebFetchStrategy: ProviderFetchStrategy {
         }
         let sessions = try self.sessionLoader(context.browserDetection)
         try Task.checkCancellation()
-        var lastError: (any Error)?
+        var lastError = VeniceUsageError.missingCredentials
         for session in sessions {
             try Task.checkCancellation()
             do {
                 let usage = try await self.usageLoader(session.cookieHeader)
                 return self.makeResult(usage: usage, sourceLabel: session.sourceLabel)
-            } catch is CancellationError {
-                throw CancellationError()
             } catch let error as VeniceUsageError where error.isSessionAuthenticationFailure || error == .missingQuota {
                 lastError = error
-                continue
-            } catch {
-                throw error
             }
         }
-        throw lastError ?? VeniceUsageError.missingCredentials
+        throw lastError
     }
 
-    #if os(macOS)
     private static func defaultSessions(browserDetection: BrowserDetection) throws
     -> AnySequence<VeniceResolvedSession> {
+        #if os(macOS)
         try VeniceCookieImporter.sessionCandidates(browserDetection: browserDetection)
-    }
-    #else
-    private static func defaultSessions(browserDetection _: BrowserDetection) throws
-    -> AnySequence<VeniceResolvedSession> {
+        #else
         AnySequence([])
+        #endif
     }
-    #endif
 }

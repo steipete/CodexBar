@@ -30,26 +30,8 @@ extension SettingsStore {
         }
     }
 
-    func hasMoonshotAPIToken(for region: MoonshotRegion) -> Bool {
-        guard let config = self.configSnapshot.providerConfig(for: .moonshot),
-              config.sanitizedAPIKeyRegion == region.rawValue
-        else { return false }
-        return config.sanitizedAPIKey != nil
-    }
-
     var configuredMoonshotRegion: MoonshotRegion? {
-        guard let raw = self.configSnapshot.providerConfig(for: .moonshot)?.region?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-            !raw.isEmpty
-        else {
-            return nil
-        }
-        return MoonshotRegion(rawValue: raw)
-    }
-}
-
-extension SettingsStore {
-    func moonshotSettingsSnapshot() -> ProviderSettingsSnapshot.MoonshotProviderSettings {
-        ProviderSettingsSnapshot.MoonshotProviderSettings(region: self.configuredMoonshotRegion)
+        self.configSnapshot.providerConfig(for: .moonshot)?.region
+            .flatMap { MoonshotRegion(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 }

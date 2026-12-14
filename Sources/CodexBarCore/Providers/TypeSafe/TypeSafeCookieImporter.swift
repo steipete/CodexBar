@@ -6,7 +6,7 @@ import SweetCookieKit
 enum TypeSafeCookieImporter {
     static func recordsForDestination(_ records: [BrowserCookieRecord]) -> [BrowserCookieRecord] {
         let destinationPath = "/api/billing/overview"
-        return records.enumerated().filter { _, record in
+        return records.filter { record in
             let path = record.path
             guard destinationPath == path ||
                 (destinationPath.hasPrefix(path) && (path.hasSuffix("/") ||
@@ -20,11 +20,7 @@ enum TypeSafeCookieImporter {
                 let normalized = domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
                 return normalized == "console.typesafe.ai" || normalized == "typesafe.ai"
             }
-        }.sorted {
-            let leftLength = $0.element.path.count
-            let rightLength = $1.element.path.count
-            return leftLength == rightLength ? $0.offset < $1.offset : leftLength > rightLength
-        }.map(\.element)
+        }.sorted { $0.path.count > $1.path.count }
     }
 
     static func cookieHeader(from records: [BrowserCookieRecord]) -> String {

@@ -37,7 +37,7 @@ struct IBMBobUsageFetcherTests {
             return (data, response)
         }
 
-        let snapshot = try await IBMBobUsageFetcher._fetchUsageForTesting(
+        let snapshot = try await IBMBobUsageFetcher.fetchUsage(
             apiKey: "fixture-key",
             transport: transport,
             now: now)
@@ -72,7 +72,7 @@ struct IBMBobUsageFetcherTests {
             return (data, response)
         }
 
-        let snapshot = try await IBMBobUsageFetcher._fetchUsageForTesting(
+        let snapshot = try await IBMBobUsageFetcher.fetchUsage(
             apiKey: "fixture-key",
             transport: transport)
 
@@ -100,7 +100,7 @@ struct IBMBobUsageFetcherTests {
             return (data, response)
         }
 
-        _ = try await IBMBobUsageFetcher._fetchUsageForTesting(apiKey: token, transport: transport)
+        _ = try await IBMBobUsageFetcher.fetchUsage(apiKey: token, transport: transport)
         let requests = await recorder.values
         #expect(requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer \(token)" })
     }
@@ -119,7 +119,7 @@ struct IBMBobUsageFetcherTests {
         }
 
         await #expect {
-            _ = try await IBMBobUsageFetcher._fetchUsageForTesting(
+            _ = try await IBMBobUsageFetcher.fetchUsage(
                 apiKey: "fixture-key",
                 transport: transport)
         } throws: { error in
@@ -152,7 +152,7 @@ struct IBMBobUsageFetcherTests {
         }
 
         await #expect {
-            _ = try await IBMBobUsageFetcher._fetchUsageForTesting(
+            _ = try await IBMBobUsageFetcher.fetchUsage(
                 apiKey: "fixture-key",
                 transport: transport)
         } throws: { error in

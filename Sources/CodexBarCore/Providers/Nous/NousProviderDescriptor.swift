@@ -113,8 +113,4 @@ struct NousAPIFetchStrategy: ProviderFetchStrategy {
             sourceLabel: "api",
             diagnostic: diagnostic)
     }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
 }
