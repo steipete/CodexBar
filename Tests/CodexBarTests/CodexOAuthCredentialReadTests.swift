@@ -151,7 +151,7 @@ struct CodexOAuthCredentialReadTests {
             ],
         ]
         let data = try JSONSerialization.data(withJSONObject: payload)
-        let credentials = try CodexOAuthCredentialsStore._parseOpenCodeForTesting(data: data)
+        let credentials = try CodexOAuthCredentialsStore.parseOpenCode(data: data)
 
         #expect(credentials.accessToken == "open-code-access")
         #expect(credentials.refreshToken == "open-code-refresh")
@@ -179,14 +179,14 @@ struct CodexOAuthCredentialReadTests {
             ],
         ]
         let data = try JSONSerialization.data(withJSONObject: payload)
-        let credentials = try CodexOAuthCredentialsStore._parseOpenCodeForTesting(data: data)
+        let credentials = try CodexOAuthCredentialsStore.parseOpenCode(data: data)
 
         #expect(credentials.source == .openCode)
         #expect(credentials.needsRefresh)
     }
 
     @Test
-    func `expired read-only oauth credentials fail closed without refresh`() async throws {
+    func `expired read-only oauth credentials fail closed without refresh`() throws {
         let credentials = CodexOAuthCredentials(
             accessToken: "expired-access",
             refreshToken: "external-refresh",
@@ -195,8 +195,8 @@ struct CodexOAuthCredentialReadTests {
             lastRefresh: nil,
             expiresAt: Date().addingTimeInterval(-1),
             source: .openCode)
-        let error = await #expect(throws: CodexOAuthCredentialsError.self) {
-            try await CodexOAuthFetchStrategy._prepareCredentialsForTesting(credentials)
+        let error = #expect(throws: CodexOAuthCredentialsError.self) {
+            try CodexOAuthFetchStrategy.prepareCredentialsForUsage(credentials)
         }
         guard case .readOnlySource = error else {
             Issue.record("Expired external credentials must not consume an owner refresh token")
@@ -205,7 +205,7 @@ struct CodexOAuthCredentialReadTests {
     }
 
     @Test
-    func `expired read-only oauth credentials without a refresh token are rejected`() async throws {
+    func `expired read-only oauth credentials without a refresh token are rejected`() throws {
         let credentials = CodexOAuthCredentials(
             accessToken: "expired-access",
             refreshToken: "",
@@ -215,8 +215,8 @@ struct CodexOAuthCredentialReadTests {
             expiresAt: Date().addingTimeInterval(-1),
             source: .legacyCodexHome)
 
-        let error = await #expect(throws: CodexOAuthCredentialsError.self) {
-            try await CodexOAuthFetchStrategy._prepareCredentialsForTesting(credentials)
+        let error = #expect(throws: CodexOAuthCredentialsError.self) {
+            try CodexOAuthFetchStrategy.prepareCredentialsForUsage(credentials)
         }
         guard case .readOnlySource = error else {
             Issue.record("Expired external credentials without a refresh token must fail closed")
@@ -225,7 +225,7 @@ struct CodexOAuthCredentialReadTests {
     }
 
     @Test
-    func `expired external oauth fetch fails closed without mutating its source`() async throws {
+    func `expired external oauth fetch fails closed without mutating its source`() throws {
         let home = CodexCredentialFixtures.root
             .appendingPathComponent("codex-oauth-stale-fetch-home-\(UUID().uuidString)", isDirectory: true)
         let dataHome = CodexCredentialFixtures.root
@@ -245,8 +245,8 @@ struct CodexOAuthCredentialReadTests {
             env: ["XDG_DATA_HOME": dataHome.path],
             homeDirectory: home,
             allowExternalSources: true)
-        let error = await #expect(throws: CodexOAuthCredentialsError.self) {
-            try await CodexOAuthFetchStrategy._prepareCredentialsForTesting(credentials)
+        let error = #expect(throws: CodexOAuthCredentialsError.self) {
+            try CodexOAuthFetchStrategy.prepareCredentialsForUsage(credentials)
         }
         guard case .readOnlySource = error else {
             Issue.record("Expired external credentials must fail closed")
@@ -256,7 +256,7 @@ struct CodexOAuthCredentialReadTests {
     }
 
     @Test
-    func `valid read-only oauth credentials pass through without refresh`() async throws {
+    func `valid read-only oauth credentials pass through without refresh`() throws {
         let credentials = CodexOAuthCredentials(
             accessToken: "valid-access",
             refreshToken: "external-refresh",
@@ -265,7 +265,7 @@ struct CodexOAuthCredentialReadTests {
             lastRefresh: Date(),
             expiresAt: Date().addingTimeInterval(3600),
             source: .openCode)
-        let resolved = try await CodexOAuthFetchStrategy._prepareCredentialsForTesting(credentials)
+        let resolved = try CodexOAuthFetchStrategy.prepareCredentialsForUsage(credentials)
 
         #expect(resolved.accessToken == "valid-access")
         #expect(resolved.source == .openCode)
@@ -301,7 +301,7 @@ struct CodexOAuthCredentialReadTests {
         }
 
         let result = try await CodexAuthenticatedHTTPTransport.$overrideForTesting.withValue(transport) {
-            try await CodexOAuthFetchStrategy._fetchForTesting(
+            try await CodexOAuthFetchStrategy.fetch(
                 context: Self.context(settings: settings),
                 credentials: credentials)
         }
@@ -310,7 +310,7 @@ struct CodexOAuthCredentialReadTests {
     }
 
     @Test
-    func `expired native oauth credentials delegate refresh to the Codex CLI`() async throws {
+    func `expired native oauth credentials delegate refresh to the Codex CLI`() throws {
         let credentials = CodexOAuthCredentials(
             accessToken: "expired-access",
             refreshToken: "native-refresh",
@@ -318,8 +318,8 @@ struct CodexOAuthCredentialReadTests {
             accountId: nil,
             lastRefresh: Date(timeIntervalSince1970: 0),
             source: .codexHome)
-        let error = await #expect(throws: CodexOAuthCredentialsError.self) {
-            try await CodexOAuthFetchStrategy._prepareCredentialsForTesting(credentials)
+        let error = #expect(throws: CodexOAuthCredentialsError.self) {
+            try CodexOAuthFetchStrategy.prepareCredentialsForUsage(credentials)
         }
         guard case .nativeRefreshRequired = error else {
             Issue.record("Native stale credentials must be handed to Codex CLI")
@@ -328,13 +328,13 @@ struct CodexOAuthCredentialReadTests {
     }
 
     @Test
-    func `valid native JWT expiry overrides a stale refresh timestamp`() async throws {
+    func `valid native JWT expiry overrides a stale refresh timestamp`() throws {
         let accessToken = Self.jwt(payload: ["exp": 4_102_444_800])
         let credentials = try Self.nativeCredentials(accessToken: accessToken)
 
         #expect(credentials.expiresAt == Date(timeIntervalSince1970: 4_102_444_800))
         #expect(!credentials.needsRefresh)
-        let resolved = try await CodexOAuthFetchStrategy._prepareCredentialsForTesting(credentials)
+        let resolved = try CodexOAuthFetchStrategy.prepareCredentialsForUsage(credentials)
         #expect(resolved.accessToken == accessToken)
     }
 
@@ -444,7 +444,7 @@ struct CodexOAuthCredentialReadTests {
     }
 
     @Test
-    func `stale native probes never redeem a shared refresh token`() async throws {
+    func `stale native probes never redeem a shared refresh token`() throws {
         let credentials = CodexOAuthCredentials(
             accessToken: "expired-access",
             refreshToken: "native-refresh",
@@ -452,11 +452,11 @@ struct CodexOAuthCredentialReadTests {
             accountId: nil,
             lastRefresh: Date(timeIntervalSince1970: 0),
             source: .codexHome)
-        let first = await #expect(throws: CodexOAuthCredentialsError.self) {
-            try await CodexOAuthFetchStrategy._prepareCredentialsForTesting(credentials)
+        let first = #expect(throws: CodexOAuthCredentialsError.self) {
+            try CodexOAuthFetchStrategy.prepareCredentialsForUsage(credentials)
         }
-        let second = await #expect(throws: CodexOAuthCredentialsError.self) {
-            try await CodexOAuthFetchStrategy._prepareCredentialsForTesting(credentials)
+        let second = #expect(throws: CodexOAuthCredentialsError.self) {
+            try CodexOAuthFetchStrategy.prepareCredentialsForUsage(credentials)
         }
         guard case .nativeRefreshRequired = first,
               case .nativeRefreshRequired = second
@@ -513,7 +513,7 @@ struct CodexOAuthCredentialReadTests {
 
         let result = try await CodexAuthenticatedHTTPTransport.$overrideForTesting
             .withValue(transport) {
-                try await CodexOAuthFetchStrategy._fetchForTesting(
+                try await CodexOAuthFetchStrategy.fetch(
                     context: Self.context(
                         env: ["XDG_DATA_HOME": dataHome.path],
                         settings: settings),
@@ -534,7 +534,7 @@ struct CodexOAuthCredentialReadTests {
         ]
         let data = try JSONSerialization.data(withJSONObject: payload)
         let error = #expect(throws: CodexOAuthCredentialsError.self) {
-            try CodexOAuthCredentialsStore._parseOpenCodeForTesting(data: data)
+            try CodexOAuthCredentialsStore.parseOpenCode(data: data)
         }
         guard case .missingTokens = error else {
             Issue.record("OpenCode API-key entries must not be treated as OAuth credentials")

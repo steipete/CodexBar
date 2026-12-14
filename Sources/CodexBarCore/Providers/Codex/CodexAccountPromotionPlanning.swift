@@ -41,6 +41,7 @@ package enum CodexDisplacedLivePreservationPlan {
 
 package struct CodexDisplacedLivePreservationPlanner {
     package func makePlan(context: PreparedPromotionContext) -> CodexDisplacedLivePreservationPlan {
+        let liveAuthIdentity: PreparedIdentity
         switch context.live.homeState {
         case .missing:
             return .none(reason: .liveMissing)
@@ -48,33 +49,22 @@ package struct CodexDisplacedLivePreservationPlanner {
             return .reject(reason: .liveUnreadable)
         case .apiKeyOnly:
             return .reject(reason: .liveAPIKeyOnlyUnsupported)
-        case .readable:
-            break
+        case let .readable(material):
+            liveAuthIdentity = material.authIdentity
         }
 
-        guard let liveAuthIdentity = context.live.authIdentity else {
-            return .reject(reason: .liveIdentityMissingForPreservation)
-        }
-
-        let targetIdentity = context.target.remoteIdentity
-        if CodexIdentityMatcher.matches(
-            targetIdentity.identity,
-            lhsEmail: targetIdentity.email,
-            liveAuthIdentity.identity,
-            rhsEmail: liveAuthIdentity.email)
-        {
+        if context.target.remoteIdentity.matches(liveAuthIdentity) {
             return .none(reason: .targetMatchesLiveAuthIdentity)
         }
 
         let candidates = context.storedManagedAccounts.filter { $0.persisted.id != context.target.persisted.id }
-        if let destination = self.findReadableHomeMatch(in: candidates, liveAuthIdentity: liveAuthIdentity) {
-            let reason: CodexDisplacedLivePreservationRefreshReason =
-                if liveAuthIdentity.email == nil {
-                    .readableHomeIdentityMatchUsingPersistedEmailFallback
-                } else {
-                    .readableHomeIdentityMatch
-                }
-            return .refreshExisting(destination: destination, reason: reason)
+        if let destination = candidates.first(where: {
+            $0.authIdentity?.matches(liveAuthIdentity) == true && $0.remoteIdentity.matches(liveAuthIdentity)
+        }) {
+            return .refreshExisting(
+                destination: destination,
+                reason: liveAuthIdentity.email == nil
+                    ? .readableHomeIdentityMatchUsingPersistedEmailFallback : .readableHomeIdentityMatch)
         }
 
         let repairCandidates = candidates.filter { candidate in
@@ -89,12 +79,22 @@ package struct CodexDisplacedLivePreservationPlanner {
         }
         let providerCandidates = repairCandidates.filter { $0.persisted.effectiveWorkspaceAccountID != nil }
         let destinations = providerCandidates.isEmpty ? repairCandidates : providerCandidates
-        if self.hasConflictingReadableHome(in: destinations, liveAuthIdentity: liveAuthIdentity) {
+        if destinations.contains(where: { $0.authIdentity?.matches(liveAuthIdentity) == false }) {
             return .reject(reason: .conflictingReadableManagedHome)
         }
-
-        if let repaired = self.findPersistedRepairMatch(in: destinations) {
-            return .repairExisting(destination: repaired.destination, reason: repaired.reason)
+        // All candidates here are either provider matches or legacy email matches, never a mixture.
+        if let destination = destinations.first {
+            if providerCandidates.isEmpty {
+                return .repairExisting(destination: destination, reason: .persistedLegacyEmailMatch)
+            }
+            switch destination.homeState {
+            case .missing:
+                return .repairExisting(destination: destination, reason: .persistedProviderMatchWithMissingHome)
+            case .unreadable:
+                return .repairExisting(destination: destination, reason: .persistedProviderMatchWithUnreadableHome)
+            case .readable:
+                break
+            }
         }
 
         guard liveAuthIdentity.identity != .unresolved, liveAuthIdentity.email != nil else {
@@ -102,69 +102,5 @@ package struct CodexDisplacedLivePreservationPlanner {
         }
 
         return .importNew(reason: .noExistingManagedDestination)
-    }
-
-    private func findReadableHomeMatch(
-        in candidates: [PreparedStoredManagedAccount],
-        liveAuthIdentity: PreparedIdentity)
-        -> PreparedStoredManagedAccount?
-    {
-        candidates.first { candidate in
-            guard let candidateAuthIdentity = candidate.authIdentity else { return false }
-            let candidateRemoteIdentity = candidate.remoteIdentity
-            return CodexIdentityMatcher.matches(
-                candidateRemoteIdentity.identity,
-                lhsEmail: candidateRemoteIdentity.email,
-                liveAuthIdentity.identity,
-                rhsEmail: liveAuthIdentity.email) &&
-                CodexIdentityMatcher.matches(
-                    candidateAuthIdentity.identity,
-                    lhsEmail: candidateAuthIdentity.email,
-                    liveAuthIdentity.identity,
-                    rhsEmail: liveAuthIdentity.email)
-        }
-    }
-
-    private func findPersistedRepairMatch(
-        in candidates: [PreparedStoredManagedAccount])
-        -> (destination: PreparedStoredManagedAccount, reason: CodexDisplacedLivePreservationRepairReason)?
-    {
-        if let destination = candidates.first(where: { $0.persisted.effectiveWorkspaceAccountID != nil }),
-           let reason = self.providerRepairReason(for: destination)
-        {
-            return (destination, reason)
-        }
-        guard let destination = candidates.first(where: { $0.persisted.effectiveWorkspaceAccountID == nil }) else {
-            return nil
-        }
-        return (destination, .persistedLegacyEmailMatch)
-    }
-
-    private func hasConflictingReadableHome(
-        in candidates: [PreparedStoredManagedAccount],
-        liveAuthIdentity: PreparedIdentity) -> Bool
-    {
-        candidates.contains { candidate in
-            guard let candidateIdentity = candidate.authIdentity else { return false }
-            return !CodexIdentityMatcher.matches(
-                candidateIdentity.identity,
-                lhsEmail: candidateIdentity.email,
-                liveAuthIdentity.identity,
-                rhsEmail: liveAuthIdentity.email)
-        }
-    }
-
-    private func providerRepairReason(
-        for destination: PreparedStoredManagedAccount)
-        -> CodexDisplacedLivePreservationRepairReason?
-    {
-        switch destination.homeState {
-        case .missing:
-            .persistedProviderMatchWithMissingHome
-        case .unreadable:
-            .persistedProviderMatchWithUnreadableHome
-        case .readable:
-            nil
-        }
     }
 }

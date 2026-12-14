@@ -50,20 +50,12 @@ struct DeepSeekUsageData<Body: Decodable>: Decodable {
 struct DeepSeekAmountBizData: Decodable {
     let total: [DeepSeekModelUsage]?
     let days: [DeepSeekDayUsage]?
-
-    private enum CodingKeys: String, CodingKey {
-        case total, days
-    }
 }
 
 struct DeepSeekCostBizDataItem: Decodable {
     let total: [DeepSeekModelUsage]?
     let days: [DeepSeekDayUsage]?
     let currency: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case total, days, currency
-    }
 }
 
 // MARK: - Shared Models
@@ -71,28 +63,16 @@ struct DeepSeekCostBizDataItem: Decodable {
 struct DeepSeekModelUsage: Decodable {
     let model: String?
     let usage: [DeepSeekUsageItem]?
-
-    private enum CodingKeys: String, CodingKey {
-        case model, usage
-    }
 }
 
 struct DeepSeekDayUsage: Decodable {
     let date: String?
     let data: [DeepSeekModelUsage]?
-
-    private enum CodingKeys: String, CodingKey {
-        case date, data
-    }
 }
 
 struct DeepSeekUsageItem: Decodable {
     let type: String?
     let amount: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case type, amount
-    }
 }
 
 // MARK: - Domain Models
@@ -252,27 +232,37 @@ enum DeepSeekUsageCostParser {
             throw DeepSeekUsageError.parseFailed("Missing amount biz_data")
         }
 
-        let currency = costPayload.data?.bizData?.first?.currency ?? "CNY"
+        let cost = costPayload.data?.bizData?.first
+        let amounts = self.buildMap(from: amountBizData.days ?? [])
+        let costs = self.buildMap(from: cost?.days ?? [])
+        let dates = self.monthDates(Set(amounts.keys).union(costs.keys), now: now, calendar: calendar)
+        let today = self.dayString(now, calendar: calendar)
+        let todayResult = self.aggregateDays(dates: [today], amountMap: amounts, costMap: costs)
+        let monthResult = self.aggregateDays(dates: dates, amountMap: amounts, costMap: costs)
+        let daily = dates.sorted().map { date in
+            let day = self.aggregateDays(dates: [date], amountMap: amounts, costMap: costs)
+            return DeepSeekDailyUsage(date: date, totalTokens: day.tokens, cost: day.cost, requestCount: day.requests)
+        }
+        let (topModel, categoryBreakdown, modelCosts) = self.buildBreakdowns(
+            totalAmounts: amountBizData.total ?? [],
+            totalCosts: cost?.total ?? [])
 
-        // Parse total amounts
-        let totalAmounts = amountBizData.total ?? []
-        let totalCosts = costPayload.data?.bizData?.first?.total ?? []
-
-        // Parse daily data
-        let dailyAmounts = amountBizData.days ?? []
-        let dailyCosts = costPayload.data?.bizData?.first?.days ?? []
-
-        return self.aggregate(input: AggregationInput(
-            totalAmounts: totalAmounts,
-            totalCosts: totalCosts,
-            dailyAmounts: dailyAmounts,
-            dailyCosts: dailyCosts,
-            currency: currency,
-            now: now,
-            calendar: calendar))
+        return DeepSeekUsageSummary(
+            todayTokens: todayResult.tokens,
+            currentMonthTokens: monthResult.tokens,
+            todayCost: todayResult.cost,
+            currentMonthCost: monthResult.cost,
+            requestCount: todayResult.requests,
+            currentMonthRequestCount: monthResult.requests,
+            topModel: topModel,
+            categoryBreakdown: categoryBreakdown,
+            daily: daily,
+            currency: cost?.currency ?? "CNY",
+            modelCosts: modelCosts,
+            updatedAt: now)
     }
 
-    private static func validateResponseCode(_ code: Int?, field: String) throws {
+    static func validateResponseCode(_ code: Int?, field: String) throws {
         guard let code, code != 0 else { return }
         if code == 40002 || code == 40003 {
             throw DeepSeekUsageError.invalidPlatformToken
@@ -289,127 +279,51 @@ enum DeepSeekUsageCostParser {
 
     // MARK: - Aggregation
 
-    private struct AggregationContext {
-        let calendar: Calendar
-        let todayString: String
-        let startOfMonth: Date
-        let now: Date
-        let dailyAmountMap: [String: [String: [DeepSeekUsageItem]]]
-        let dailyCostMap: [String: [String: [DeepSeekUsageItem]]]
-        let allDates: Set<String>
-
-        init(
-            dailyAmounts: [DeepSeekDayUsage],
-            dailyCosts: [DeepSeekDayUsage],
-            now: Date,
-            calendar: Calendar)
-        {
-            self.calendar = calendar
-            self.now = now
-            self.todayString = Self.dayString(now, calendar: calendar)
-
-            var components = calendar.dateComponents([.year, .month], from: now)
-            components.day = 1
-            self.startOfMonth = calendar.date(from: components) ?? now
-
-            self.dailyAmountMap = Self.buildMap(from: dailyAmounts)
-            self.dailyCostMap = Self.buildMap(from: dailyCosts)
-
-            var dates: Set<String> = []
-            for date in self.dailyAmountMap.keys {
-                dates.insert(date)
+    private static func monthDates(_ dates: Set<String>, now: Date, calendar: Calendar) -> [String] {
+        var components = calendar.dateComponents([.year, .month], from: now)
+        components.day = 1
+        let start = calendar.date(from: components) ?? now
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        return dates.filter { date in
+            guard let parsed = formatter.date(from: date.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                return false
             }
-            for date in self.dailyCostMap.keys {
-                dates.insert(date)
-            }
-            self.allDates = dates
-        }
-
-        static func dayString(_ date: Date, calendar: Calendar) -> String {
-            let components = calendar.dateComponents([.year, .month, .day], from: date)
-            guard let year = components.year,
-                  let month = components.month,
-                  let day = components.day
-            else { return "" }
-            return CostUsageLocalDay.key(year: year, month: month, day: day)
-        }
-
-        static func buildMap(
-            from dailyAmounts: [DeepSeekDayUsage]) -> [String: [String: [DeepSeekUsageItem]]]
-        {
-            var result: [String: [String: [DeepSeekUsageItem]]] = [:]
-            for dayUsage in dailyAmounts {
-                guard let date = dayUsage.date else { continue }
-                var modelMap: [String: [DeepSeekUsageItem]] = [:]
-                for modelUsage in dayUsage.data ?? [] {
-                    guard let model = modelUsage.model else { continue }
-                    let items = modelUsage.usage ?? []
-                    if !items.isEmpty {
-                        modelMap[model] = items
-                    }
-                }
-                if !modelMap.isEmpty {
-                    result[date] = modelMap
-                }
-            }
-            return result
+            return parsed >= start && parsed <= now
         }
     }
 
-    private struct AggregationInput {
-        let totalAmounts: [DeepSeekModelUsage]
-        let totalCosts: [DeepSeekModelUsage]
-        let dailyAmounts: [DeepSeekDayUsage]
-        let dailyCosts: [DeepSeekDayUsage]
-        let currency: String
-        let now: Date
-        let calendar: Calendar
+    private static func dayString(_ date: Date, calendar: Calendar) -> String {
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        guard let year = components.year,
+              let month = components.month,
+              let day = components.day
+        else { return "" }
+        return CostUsageLocalDay.key(year: year, month: month, day: day)
     }
 
-    private static func aggregate(input: AggregationInput) -> DeepSeekUsageSummary {
-        let ctx = AggregationContext(
-            dailyAmounts: input.dailyAmounts,
-            dailyCosts: input.dailyCosts,
-            now: input.now,
-            calendar: input.calendar)
-
-        // Today aggregation
-        let todayResult = self.aggregateDays(
-            dates: CollectionOfOne(ctx.todayString),
-            amountMap: ctx.dailyAmountMap,
-            costMap: ctx.dailyCostMap)
-
-        let monthResult = self.aggregateDays(
-            dates: ctx.allDates.lazy.filter { date in
-                guard let parsed = self.parseDate(date, calendar: ctx.calendar) else { return false }
-                return parsed >= ctx.startOfMonth && parsed <= ctx.now
-            },
-            amountMap: ctx.dailyAmountMap,
-            costMap: ctx.dailyCostMap)
-
-        // Model and category breakdown from totals
-        let (topModel, categoryBreakdown, modelCosts) = self.buildBreakdowns(
-            totalAmounts: input.totalAmounts,
-            totalCosts: input.totalCosts)
-
-        // Daily usage array
-        let dailyUsages = self.buildDailyUsages(ctx: ctx)
-
-        return DeepSeekUsageSummary(
-            todayTokens: todayResult.tokens,
-            currentMonthTokens: monthResult.tokens,
-            todayCost: todayResult.cost,
-            currentMonthCost: monthResult.cost,
-            requestCount: todayResult.requests,
-            currentMonthRequestCount: monthResult.requests,
-            topModel: topModel,
-            categoryBreakdown: categoryBreakdown,
-            daily: dailyUsages,
-            currency: input.currency,
-            modelCosts: modelCosts,
-            apiKeyCount: 0,
-            period: .currentMonth,
-            updatedAt: input.now)
+    private static func buildMap(
+        from dailyAmounts: [DeepSeekDayUsage]) -> [String: [String: [DeepSeekUsageItem]]]
+    {
+        var result: [String: [String: [DeepSeekUsageItem]]] = [:]
+        for dayUsage in dailyAmounts {
+            guard let date = dayUsage.date else { continue }
+            var modelMap: [String: [DeepSeekUsageItem]] = [:]
+            for modelUsage in dayUsage.data ?? [] {
+                guard let model = modelUsage.model else { continue }
+                let items = modelUsage.usage ?? []
+                if !items.isEmpty {
+                    modelMap[model] = items
+                }
+            }
+            if !modelMap.isEmpty {
+                result[date] = modelMap
+            }
+        }
+        return result
     }
 
     private struct DayAggregationResult {
@@ -444,15 +358,13 @@ enum DeepSeekUsageCostParser {
             if let costs = costMap[dateString] {
                 for items in costs.values {
                     for item in items {
-                        guard let category = DeepSeekUsageCategory(rawValue: item.type ?? "") else { continue }
-                        if category != .request {
-                            let amount = Self.parseCostAmount(item.amount)
-                            if let existing = cost {
-                                cost = existing + amount
-                            } else {
-                                cost = amount
-                            }
+                        guard let category = DeepSeekUsageCategory(rawValue: item.type ?? ""),
+                              category != .request
+                        else {
+                            continue
                         }
+                        let amount = Self.parseCostAmount(item.amount)
+                        cost = cost.map { $0 + amount } ?? amount
                     }
                 }
             }
@@ -503,22 +415,23 @@ enum DeepSeekUsageCostParser {
             }
         }
 
-        let topModel = modelTokens.max {
-            if $0.value == $1.value {
-                return $0.key > $1.key
-            }
-            return $0.value < $1.value
-        }?.key
+        return (
+            self.topModel(modelTokens),
+            self.breakdown(tokens: categoryTokens, costs: categoryCosts),
+            modelCosts.values)
+    }
 
-        var breakdown: [DeepSeekCategoryBreakdown] = []
-        for category in [DeepSeekUsageCategory.promptCacheHitToken, .promptCacheMissToken, .responseToken] {
-            breakdown.append(DeepSeekCategoryBreakdown(
-                category: category,
-                tokens: categoryTokens[category] ?? 0,
-                cost: categoryCosts[category]))
+    private static func topModel(_ tokens: [String: Int]) -> String? {
+        tokens.max { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value }?.key
+    }
+
+    private static func breakdown(
+        tokens: [DeepSeekUsageCategory: Int],
+        costs: [DeepSeekUsageCategory: Double] = [:]) -> [DeepSeekCategoryBreakdown]
+    {
+        [DeepSeekUsageCategory.promptCacheHitToken, .promptCacheMissToken, .responseToken].map { category in
+            DeepSeekCategoryBreakdown(category: category, tokens: tokens[category] ?? 0, cost: costs[category])
         }
-
-        return (topModel, breakdown, modelCosts.values)
     }
 
     private struct ModelCostTotals {
@@ -548,30 +461,6 @@ enum DeepSeekUsageCostParser {
         }
     }
 
-    private static func buildDailyUsages(ctx: AggregationContext) -> [DeepSeekDailyUsage] {
-        var result: [DeepSeekDailyUsage] = []
-
-        for date in ctx.allDates.sorted() {
-            guard let parsed = self.parseDate(date, calendar: ctx.calendar),
-                  parsed >= ctx.startOfMonth,
-                  parsed <= ctx.now
-            else { continue }
-
-            let day = self.aggregateDays(
-                dates: CollectionOfOne(date),
-                amountMap: ctx.dailyAmountMap,
-                costMap: ctx.dailyCostMap)
-
-            result.append(DeepSeekDailyUsage(
-                date: date,
-                totalTokens: day.tokens,
-                cost: day.cost,
-                requestCount: day.requests))
-        }
-
-        return result
-    }
-
     // MARK: - Helpers
 
     private static func parseTokenAmount(_ value: String?) -> Int {
@@ -585,17 +474,6 @@ enum DeepSeekUsageCostParser {
         guard let value else { return 0 }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return Double(trimmed) ?? 0
-    }
-
-    private static func parseDate(_ text: String, calendar: Calendar) -> Date? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.date(from: trimmed)
     }
 
     // MARK: - By-API-key dashboard series
@@ -617,52 +495,49 @@ enum DeepSeekUsageCostParser {
         let startSeconds = Int(start.timeIntervalSince1970)
         let endSeconds = Int(end.timeIntervalSince1970)
 
-        var dayAmounts: [String: [String: [DeepSeekUsageItem]]] = [:]
+        var dayTokens: [String: Int] = [:]
+        var dayRequests: [String: Int] = [:]
         var categoryTotals: [DeepSeekUsageCategory: Int] = [:]
         var modelTokens: [String: Int] = [:]
         var apiKeyIDs = Set<String>()
 
-        for series in amount.data?.bizData?.series ?? [] {
+        for series in amount.series ?? [] {
             if let id = series.apiKey?.id {
                 apiKeyIDs.insert(id)
             }
             let model = series.model ?? "unknown"
             for bucket in series.buckets ?? [] where bucket.time >= startSeconds && bucket.time < endSeconds {
                 let date = self.dayString(fromUnix: bucket.time, calendar: calendar)
-                var items: [DeepSeekUsageItem] = []
+                // Keep the day even when a bucket has no recognized token categories.
+                var tokens = 0
                 for (type, scalar) in bucket.usage ?? [:] {
-                    items.append(DeepSeekUsageItem(type: type, amount: scalar.value))
                     guard let category = DeepSeekUsageCategory(rawValue: type) else { continue }
                     let value = self.parseTokenAmount(scalar.value)
                     if category == .request {
-                        continue
+                        dayRequests[date, default: 0] += value
+                    } else {
+                        tokens += value
+                        categoryTotals[category, default: 0] += value
+                        modelTokens[model, default: 0] += value
                     }
-                    categoryTotals[category, default: 0] += value
-                    modelTokens[model, default: 0] += value
                 }
-                let existing = dayAmounts[date]?[model] ?? []
-                var merged = existing
-                merged.append(contentsOf: items)
-                var models = dayAmounts[date] ?? [:]
-                models[model] = merged
-                dayAmounts[date] = models
+                dayTokens[date, default: 0] += tokens
             }
         }
 
         // The Platform includes separately reported tool calls in its API-request total.
-        var dayFunctionRequests: [String: Int] = [:]
-        for series in amount.data?.bizData?.functionSeries ?? [] {
+        for series in amount.functionSeries ?? [] {
             for bucket in series.buckets ?? [] where bucket.time >= startSeconds && bucket.time < endSeconds {
                 let calls = self.parseTokenAmount(bucket.usage?["FUNCTION_CALL"]?.value)
                 guard calls > 0 else { continue }
                 let date = self.dayString(fromUnix: bucket.time, calendar: calendar)
-                dayFunctionRequests[date, default: 0] += calls
+                dayRequests[date, default: 0] += calls
             }
         }
 
         var dayCosts: [String: Double] = [:]
         var modelCosts = ModelCostTotals()
-        let costBlocks = cost.data?.bizData?.data ?? []
+        let costBlocks = cost.data ?? []
         let selectedBlock = self.preferredCostBlock(costBlocks)
         let currency = selectedBlock?.currency?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "CNY"
         for series in selectedBlock?.series ?? [] {
@@ -681,59 +556,24 @@ enum DeepSeekUsageCostParser {
             }
         }
 
-        let todayString = AggregationContext.dayString(now, calendar: calendar)
-        var periodTokens = 0
-        var periodRequests = 0
-        var daily: [DeepSeekDailyUsage] = []
-        let dates = Set(dayAmounts.keys).union(dayCosts.keys).union(dayFunctionRequests.keys)
-        for date in dates.sorted() {
-            var tokens = 0
-            var requests = dayFunctionRequests[date, default: 0]
-            if let amounts = dayAmounts[date] {
-                for items in amounts.values {
-                    for item in items {
-                        guard let category = DeepSeekUsageCategory(rawValue: item.type ?? "") else { continue }
-                        if category == .request {
-                            requests += self.parseTokenAmount(item.amount)
-                        } else {
-                            tokens += self.parseTokenAmount(item.amount)
-                        }
-                    }
-                }
-            }
-            periodTokens += tokens
-            periodRequests += requests
-            daily.append(DeepSeekDailyUsage(
+        let todayString = self.dayString(now, calendar: calendar)
+        let dates = Set(dayTokens.keys).union(dayCosts.keys).union(dayRequests.keys)
+        let daily = dates.sorted().map { date in
+            DeepSeekDailyUsage(
                 date: date,
-                totalTokens: tokens,
+                totalTokens: dayTokens[date, default: 0],
                 cost: dayCosts[date],
-                requestCount: requests))
+                requestCount: dayRequests[date, default: 0])
         }
-
-        let breakdown = [
-            DeepSeekUsageCategory.promptCacheHitToken,
-            .promptCacheMissToken,
-            .responseToken,
-        ].map { category in
-            DeepSeekCategoryBreakdown(category: category, tokens: categoryTotals[category] ?? 0, cost: nil)
-        }
-        let topModel = modelTokens.max {
-            if $0.value == $1.value {
-                return $0.key > $1.key
-            }
-            return $0.value < $1.value
-        }?.key
-
-        let today = daily.first { $0.date == todayString }
         return DeepSeekUsageSummary(
-            todayTokens: today?.totalTokens ?? 0,
-            currentMonthTokens: periodTokens,
+            todayTokens: dayTokens[todayString, default: 0],
+            currentMonthTokens: daily.reduce(0) { $0 + $1.totalTokens },
             todayCost: dayCosts[todayString],
             currentMonthCost: dayCosts.values.reduce(0, +),
-            requestCount: today?.requestCount ?? 0,
-            currentMonthRequestCount: periodRequests,
-            topModel: topModel,
-            categoryBreakdown: breakdown,
+            requestCount: dayRequests[todayString, default: 0],
+            currentMonthRequestCount: daily.reduce(0) { $0 + $1.requestCount },
+            topModel: self.topModel(modelTokens),
+            categoryBreakdown: self.breakdown(tokens: categoryTotals),
             daily: daily,
             currency: currency,
             modelCosts: modelCosts.values,
@@ -743,7 +583,7 @@ enum DeepSeekUsageCostParser {
     }
 
     private static func decodeByAPIKeyPayloads(amountData: Data, costData: Data) throws
-        -> (ByAPIKeyAmountPayload, ByAPIKeyCostPayload)
+        -> (ByAPIKeyAmountBiz, ByAPIKeyCostBiz)
     {
         let amount: ByAPIKeyAmountPayload
         let cost: ByAPIKeyCostPayload
@@ -765,10 +605,10 @@ enum DeepSeekUsageCostParser {
         ] {
             try self.validateResponseCode(code, field: field)
         }
-        guard amount.data?.bizData != nil else {
+        guard let amount = amount.data?.bizData else {
             throw DeepSeekUsageError.parseFailed("Missing amount biz_data")
         }
-        guard cost.data?.bizData != nil else {
+        guard let cost = cost.data?.bizData else {
             throw DeepSeekUsageError.parseFailed("Missing cost biz_data")
         }
 
@@ -788,7 +628,7 @@ enum DeepSeekUsageCostParser {
     }
 
     private static func dayString(fromUnix time: Int, calendar: Calendar) -> String {
-        self.AggregationContext.dayString(Date(timeIntervalSince1970: TimeInterval(time)), calendar: calendar)
+        self.dayString(Date(timeIntervalSince1970: TimeInterval(time)), calendar: calendar)
     }
 }
 

@@ -182,7 +182,6 @@ struct CodexManagedOpenAIWebTests {
             usageBreakdown: [],
             creditsPurchaseURL: nil,
             updatedAt: Date())
-        store.lastOpenAIDashboardCookieImportEmail = "managed-import@example.com"
 
         var observedTargetEmail: String?
         var observedAllowAnyAccount: Bool?
@@ -574,7 +573,6 @@ struct CodexManagedOpenAIWebTests {
             usageBreakdown: [],
             creditsPurchaseURL: nil,
             updatedAt: Date())
-        store.lastOpenAIDashboardCookieImportEmail = "stale-import@example.com"
 
         #expect(store.codexAccountEmailForOpenAIDashboard() == nil)
         #expect(store.codexCookieCacheScopeForOpenAIWeb() != nil)

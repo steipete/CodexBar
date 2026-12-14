@@ -121,15 +121,11 @@ public enum CodexExtraUsageCost {
 
     /// Purchased extra credits that are distinct from the monthly included/assigned cap.
     public static func purchasedExtraCreditsBalance(from credits: CreditsSnapshot) -> Double? {
-        guard credits.balanceReadSucceeded else { return nil }
+        guard credits.balanceReadSucceeded, credits.remaining > 0 else { return nil }
         // An independently fetched workspace pool can happen to equal the personal cap's remainder.
-        if credits.hasWorkspaceBalance { return credits.remaining > 0 ? credits.remaining : nil }
-        if let monthly = credits.codexCreditLimit {
-            guard abs(credits.remaining - monthly.remaining) > 0.000_1, credits.remaining > 0 else {
-                return nil
-            }
-            return credits.remaining
+        if !credits.hasWorkspaceBalance, let monthly = credits.codexCreditLimit {
+            guard abs(credits.remaining - monthly.remaining) > 0.000_1 else { return nil }
         }
-        return credits.remaining > 0 ? credits.remaining : nil
+        return credits.remaining
     }
 }
