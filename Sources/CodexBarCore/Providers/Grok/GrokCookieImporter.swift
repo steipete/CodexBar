@@ -87,12 +87,7 @@ public enum GrokCookieImporter {
         browserDetection: BrowserDetection = BrowserDetection(),
         logger: ((String) -> Void)? = nil) -> Bool
     {
-        do {
-            _ = try self.importSession(browserDetection: browserDetection, logger: logger)
-            return true
-        } catch {
-            return false
-        }
+        (try? self.importSession(browserDetection: browserDetection, logger: logger)) != nil
     }
 
     private static func emit(_ message: String, logger: ((String) -> Void)?) {

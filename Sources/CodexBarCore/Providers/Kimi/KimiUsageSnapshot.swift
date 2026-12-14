@@ -15,17 +15,11 @@ public struct KimiUsageSnapshot: Sendable {
         guard let limit = Int(detail.limit), limit > 0 else { return nil }
 
         // Used is authoritative and may exceed the limit during overage; remaining must describe a valid balance.
-        if let rawUsed = detail.used,
-           let used = Int(rawUsed),
-           used >= 0
-        {
+        if let used = detail.used.flatMap(Int.init), used >= 0 {
             return (used, limit, true)
         }
 
-        if let rawRemaining = detail.remaining,
-           let remaining = Int(rawRemaining),
-           (0...limit).contains(remaining)
-        {
+        if let remaining = detail.remaining.flatMap(Int.init), (0...limit).contains(remaining) {
             return (limit - remaining, limit, true)
         }
 
@@ -33,26 +27,30 @@ public struct KimiUsageSnapshot: Sendable {
         return (0, limit, false)
     }
 
-    private func resolvedRatioWindow(
+    private static func quotaWindow(
         _ pool: KimiRatioPool?,
         detail: KimiUsageDetail?,
         minutes: Int,
-        countWindowMinutes: Int?) -> RateWindow?
+        countWindowMinutes: Int?,
+        description: (Int, Int, Int?) -> String) -> RateWindow?
     {
-        guard let window = pool?.window(minutes: minutes) else { return nil }
-        // Conflicting readings for the same period use the more-exhausted quota.
+        let ratio = pool?.window(minutes: minutes)
+        guard let detail, let counts = Self.usageCounts(detail) else { return ratio }
+        let duration = counts.isReliable ? countWindowMinutes : nil
+        let percent = (Double(counts.used) / Double(counts.limit) * 100).clamped(to: 0...100)
+        // Only a higher count reading from the same period can override a ratio.
+        if let ratio, duration != minutes || percent <= ratio.usedPercent { return ratio }
+        let reset = ISO8601DateParser.parse(detail.resetTime)
         // Legacy and ratio reset clocks can differ by about 1.45 seconds.
-        if countWindowMinutes == minutes,
-           let detail,
-           let counts = Self.usageCounts(detail), counts.isReliable,
-           (Double(counts.used) / Double(counts.limit) * 100).clamped(to: 0...100) > window.usedPercent,
-           let countReset = ISO8601DateParser.parse(detail.resetTime),
-           let ratioReset = window.resetsAt,
-           abs(countReset.timeIntervalSince(ratioReset)) <= 2
-        {
-            return nil
+        if let ratio {
+            guard let reset, let ratioReset = ratio.resetsAt,
+                  abs(reset.timeIntervalSince(ratioReset)) <= 2 else { return ratio }
         }
-        return window
+        return RateWindow(
+            usedPercent: percent,
+            windowMinutes: duration,
+            resetsAt: reset,
+            resetDescription: description(counts.used, counts.limit, duration))
     }
 
     private static func rateLimitDescription(used: Int, limit: Int, windowMinutes: Int?) -> String {
@@ -71,42 +69,19 @@ extension KimiUsageSnapshot {
     }
 
     public func toUsageSnapshot() -> UsageSnapshot {
-        // Prefer ratio pools unless matching counters report more usage.
-        let weeklyWindow = self.resolvedRatioWindow(
+        let weeklyWindow = Self.quotaWindow(
             self.codeUsagePools?.weekly,
             detail: self.weekly,
             minutes: KimiProviderDescriptor.weeklyWindowMinutes,
-            countWindowMinutes: KimiProviderDescriptor.weeklyWindowMinutes)
-            ?? self.weekly.flatMap { weekly -> RateWindow? in
-                guard let counts = Self.usageCounts(weekly) else { return nil }
-                return RateWindow(
-                    usedPercent: (Double(counts.used) / Double(counts.limit) * 100).clamped(to: 0...100),
-                    windowMinutes: counts.isReliable ? KimiProviderDescriptor.weeklyWindowMinutes : nil,
-                    resetsAt: ISO8601DateParser.parse(weekly.resetTime),
-                    resetDescription: "\(counts.used)/\(counts.limit) requests")
-            }
-
-        // Parse rate limit if available
-        let rateLimitWindow = self.resolvedRatioWindow(
+            countWindowMinutes: KimiProviderDescriptor.weeklyWindowMinutes,
+            description: { used, limit, _ in "\(used)/\(limit) requests" })
+        let rateLimitWindow = Self.quotaWindow(
             self.codeUsagePools?.session,
             detail: self.rateLimit,
             minutes: KimiProviderDescriptor.sessionWindowMinutes,
             countWindowMinutes: self.rateLimitWindow.map(\.durationMinutes)
-                ?? KimiProviderDescriptor.sessionWindowMinutes)
-            ?? self.rateLimit.flatMap { rateLimit -> RateWindow? in
-                guard let counts = Self.usageCounts(rateLimit) else { return nil }
-                let apiWindowMinutes = self.rateLimitWindow.map(\.durationMinutes)
-                    ?? KimiProviderDescriptor.sessionWindowMinutes
-                let windowMinutes = counts.isReliable ? apiWindowMinutes : nil
-                return RateWindow(
-                    usedPercent: (Double(counts.used) / Double(counts.limit) * 100).clamped(to: 0...100),
-                    windowMinutes: windowMinutes,
-                    resetsAt: ISO8601DateParser.parse(rateLimit.resetTime),
-                    resetDescription: Self.rateLimitDescription(
-                        used: counts.used,
-                        limit: counts.limit,
-                        windowMinutes: windowMinutes))
-            }
+                ?? KimiProviderDescriptor.sessionWindowMinutes,
+            description: Self.rateLimitDescription)
 
         let monthlyPool = self.monthlyPool()
         let monthlyWindow = monthlyPool.map {
@@ -114,28 +89,17 @@ extension KimiUsageSnapshot {
         }
 
         let subscriptionCodeWeeklyWindow = self.subscriptionCodeWeeklyLimit.flatMap { limit -> NamedRateWindow? in
-            guard limit.enabled != false else { return nil }
-            guard let ratio = limit.ratio, ratio.isFinite else { return nil }
+            guard limit.enabled != false, let ratio = limit.ratio, ratio.isFinite else { return nil }
             let window = RateWindow(
                 usedPercent: (ratio * 100).clamped(to: 0...100),
                 windowMinutes: KimiProviderDescriptor.weeklyWindowMinutes,
                 resetsAt: ISO8601DateParser.parse(limit.resetTime),
                 resetDescription: nil)
+            guard !Self.isEquivalentToWeeklyWindow(window, weeklyWindow: weeklyWindow) else { return nil }
             return NamedRateWindow(id: "kimi-code-7d", title: "Code 7-day", window: window)
         }
 
-        // The membership 7-day Code ratio and the FEATURE_CODING weekly detail report the same
-        // underlying quota through two endpoints. When they agree, the extra row only duplicates
-        // the primary lane, so keep it just for the cases where it genuinely diverges.
-        let showsDistinctCodeWeeklyWindow = subscriptionCodeWeeklyWindow.map { codeWeekly in
-            !Self.isEquivalentToWeeklyWindow(codeWeekly.window, weeklyWindow: weeklyWindow)
-        } ?? false
-
-        let extraRateWindows = [
-            monthlyWindow,
-            showsDistinctCodeWeeklyWindow ? subscriptionCodeWeeklyWindow : nil,
-        ].compactMap(\.self)
-
+        let extraRateWindows = [monthlyWindow, subscriptionCodeWeeklyWindow].compactMap(\.self)
         return UsageSnapshot(
             primary: weeklyWindow,
             secondary: rateLimitWindow,
@@ -163,9 +127,9 @@ extension KimiUsageSnapshot {
         // Total usage = shared subscription pool (`amountUsedRatio`), not the Code-only
         // `kimiCodeUsedRatio`: the pool is shared across features, so amountUsedRatio is the
         // real "subscription remaining". Matches the official "Total usage" lane.
-        guard balance.feature == nil || balance.feature == "FEATURE_OMNI" else { return nil }
-        guard balance.type == nil || balance.type == "SUBSCRIPTION" else { return nil }
-        guard let ratio = balance.amountUsedRatio, ratio.isFinite else { return nil }
+        guard balance.feature == nil || balance.feature == "FEATURE_OMNI",
+              balance.type == nil || balance.type == "SUBSCRIPTION",
+              let ratio = balance.amountUsedRatio, ratio.isFinite else { return nil }
         let window = RateWindow(
             usedPercent: (ratio * 100).clamped(to: 0...100),
             windowMinutes: ProviderPaceCapability.monthlyWindowSentinelMinutes,
@@ -214,9 +178,9 @@ extension KimiUsageSnapshot {
     private static func isEquivalentToWeeklyWindow(_ window: RateWindow, weeklyWindow: RateWindow?) -> Bool {
         // Suppress only on positive evidence: unreliable weekly counters deliberately withhold
         // windowMinutes, and two lanes without reset timestamps cannot be proven to be the same quota.
-        guard let weeklyWindow, weeklyWindow.windowMinutes != nil else { return false }
-        guard abs(window.usedPercent - weeklyWindow.usedPercent) <= 1 else { return false }
-        guard let codeReset = window.resetsAt, let weeklyReset = weeklyWindow.resetsAt else { return false }
+        guard let weeklyWindow, weeklyWindow.windowMinutes != nil,
+              abs(window.usedPercent - weeklyWindow.usedPercent) <= 1, let codeReset = window.resetsAt,
+              let weeklyReset = weeklyWindow.resetsAt else { return false }
         return abs(codeReset.timeIntervalSince(weeklyReset)) <= 5 * 60
     }
 }

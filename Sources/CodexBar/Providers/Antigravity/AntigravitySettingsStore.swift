@@ -27,7 +27,7 @@ extension SettingsStore {
     var antigravityUsageDataSource: AntigravityUsageDataSource {
         get {
             let source = self.configSnapshot.providerConfig(for: .antigravity)?.source
-            return Self.antigravityUsageDataSource(from: source)
+            return source == .statusline ? .statusline : .auto
         }
         set {
             let source: ProviderSourceMode? = switch newValue {
@@ -38,18 +38,6 @@ extension SettingsStore {
                 entry.source = source
             }
             self.logProviderModeChange(provider: .antigravity, field: "usageSource", value: newValue.rawValue)
-        }
-    }
-}
-
-extension SettingsStore {
-    private static func antigravityUsageDataSource(from source: ProviderSourceMode?) -> AntigravityUsageDataSource {
-        guard let source else { return .auto }
-        switch source {
-        case .auto, .web, .api, .oauth, .cli:
-            return .auto
-        case .statusline:
-            return .statusline
         }
     }
 }

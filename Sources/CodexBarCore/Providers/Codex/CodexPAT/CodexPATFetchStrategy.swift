@@ -31,10 +31,7 @@ struct CodexPATFetchStrategy: ProviderFetchStrategy {
     /// otherwise fall through to ambient `~/.codex`.
     static func credentialEnvironment(_ env: [String: String]) -> [String: String] {
         guard let home = env["CODEX_HOME"] else { return env }
-        if self.isManagedOrFailClosedCodexHome(home) {
-            return self.ambientCredentialEnvironment(env)
-        }
-        if (try? CodexOAuthCredentialsStore.loadPAT(env: env)) != nil {
+        if !self.isManagedOrFailClosedCodexHome(home), (try? CodexOAuthCredentialsStore.loadPAT(env: env)) != nil {
             return env
         }
         return self.ambientCredentialEnvironment(env)
@@ -63,7 +60,7 @@ struct CodexPATFetchStrategy: ProviderFetchStrategy {
         return normalized.split(separator: "/").contains("managed-codex-homes")
     }
 
-    private static func resolvedCLIVersion(context: ProviderFetchContext) -> String? {
+    static func resolvedCLIVersion(context: ProviderFetchContext) -> String? {
         if let version = context.resolvedCLIVersion?.trimmingCharacters(in: .whitespacesAndNewlines),
            !version.isEmpty
         {
@@ -112,14 +109,6 @@ struct CodexPATFetchStrategy: ProviderFetchStrategy {
 
 #if DEBUG
 extension CodexPATFetchStrategy {
-    static func _resolvedCLIVersionForTesting(context: ProviderFetchContext) -> String? {
-        self.resolvedCLIVersion(context: context)
-    }
-
-    static func _credentialEnvironmentForTesting(_ env: [String: String]) -> [String: String] {
-        self.credentialEnvironment(env)
-    }
-
     static func _mapResultForTesting(
         _ data: Data,
         whoami: CodexPATWhoami? = nil) throws -> ProviderFetchResult

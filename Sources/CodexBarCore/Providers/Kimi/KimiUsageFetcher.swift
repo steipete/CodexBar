@@ -139,7 +139,7 @@ public struct KimiUsageFetcher: Sendable {
 
     private static func fetchCodingUsage(
         authToken: String,
-        region: KimiRegion = .china,
+        region: KimiRegion,
         sessionInfo: SessionInfo?,
         transport: any ProviderHTTPTransport) async throws -> KimiUsage?
     {
@@ -225,7 +225,7 @@ public struct KimiUsageFetcher: Sendable {
 
     private static func fetchPlan(
         authToken: String,
-        region: KimiRegion = .china,
+        region: KimiRegion,
         sessionInfo: SessionInfo?,
         transport: any ProviderHTTPTransport) async throws -> String?
     {
@@ -319,7 +319,7 @@ public struct KimiUsageFetcher: Sendable {
 
     private static func fetchUsageStats(
         authToken: String,
-        region: KimiRegion = .china,
+        region: KimiRegion,
         sessionInfo: SessionInfo?,
         transport: any ProviderHTTPTransport) async throws -> KimiSubscriptionStatsResponse?
     {

@@ -428,26 +428,14 @@ enum AntigravityLocalReader {
               let reason = self.checkedAdd(existing.reasoningTokens ?? 0, new.reasoningTokens ?? 0),
               let total = self.checkedAdd(existing.totalTokens ?? 0, new.totalTokens ?? 0),
               let requests = self.checkedAdd(existing.requestCount ?? 0, new.requestCount ?? 0) else { return nil }
-        let breakdowns: [CostUsageDailyReport.ModelBreakdown]?
-        if let ex = existing.modelBreakdowns, let nw = new.modelBreakdowns {
-            var merged = ex
-            for b in nw {
-                guard let updated = self.checkedMergeBreakdown(
-                    merged,
-                    model: b.modelName,
-                    costUSD: b.costUSD,
-                    tokens: b.totalTokens ?? 0,
-                    requestCount: b.requestCount ?? 1,
-                    inputTokens: b.inputTokens,
-                    outputTokens: b.outputTokens,
-                    cacheReadTokens: b.cacheReadTokens,
-                    cacheCreationTokens: b.cacheCreationTokens,
-                    reasoningTokens: b.reasoningTokens) else { return nil }
-                merged = updated
+        var breakdowns = existing.modelBreakdowns ?? []
+        for addition in new.modelBreakdowns ?? [] {
+            if let index = breakdowns.firstIndex(where: { $0.modelName == addition.modelName }) {
+                guard let merged = self.checkedMergeBreakdown(breakdowns[index], addition) else { return nil }
+                breakdowns[index] = merged
+            } else {
+                breakdowns.append(addition)
             }
-            breakdowns = merged
-        } else {
-            breakdowns = existing.modelBreakdowns ?? new.modelBreakdowns
         }
         return CostUsageDailyReport.Entry(
             date: existing.date,
@@ -470,50 +458,26 @@ enum AntigravityLocalReader {
     }
 
     private static func checkedMergeBreakdown(
-        _ ex: [CostUsageDailyReport.ModelBreakdown]?,
-        model: String,
-        costUSD: Double?,
-        tokens: Int,
-        requestCount: Int = 1,
-        inputTokens: Int? = nil,
-        outputTokens: Int? = nil,
-        cacheReadTokens: Int? = nil,
-        cacheCreationTokens: Int? = nil,
-        reasoningTokens: Int? = nil) -> [CostUsageDailyReport.ModelBreakdown]?
+        _ existing: CostUsageDailyReport.ModelBreakdown,
+        _ new: CostUsageDailyReport.ModelBreakdown) -> CostUsageDailyReport.ModelBreakdown?
     {
-        var arr = ex ?? []
-        if let i = arr.firstIndex(where: { $0.modelName == model }) {
-            let b = arr[i]
-            guard let newTotal = self.checkedAdd(b.totalTokens ?? 0, tokens),
-                  let newRequests = self.checkedAdd(b.requestCount ?? 0, requestCount),
-                  let newInput = self.checkedAdd(b.inputTokens ?? 0, inputTokens ?? 0),
-                  let newOutput = self.checkedAdd(b.outputTokens ?? 0, outputTokens ?? 0),
-                  let newRead = self.checkedAdd(b.cacheReadTokens ?? 0, cacheReadTokens ?? 0),
-                  let newCreate = self.checkedAdd(b.cacheCreationTokens ?? 0, cacheCreationTokens ?? 0),
-                  let newReason = self.checkedAdd(b.reasoningTokens ?? 0, reasoningTokens ?? 0) else { return nil }
-            arr[i] = CostUsageDailyReport.ModelBreakdown(
-                modelName: b.modelName,
-                costUSD: self.sumCosts(b.costUSD, costUSD),
-                totalTokens: newTotal,
-                requestCount: newRequests,
-                inputTokens: newInput,
-                outputTokens: newOutput,
-                cacheReadTokens: newRead,
-                cacheCreationTokens: newCreate,
-                reasoningTokens: newReason)
-        } else {
-            arr.append(CostUsageDailyReport.ModelBreakdown(
-                modelName: model,
-                costUSD: costUSD,
-                totalTokens: tokens,
-                requestCount: requestCount,
-                inputTokens: inputTokens,
-                outputTokens: outputTokens,
-                cacheReadTokens: cacheReadTokens,
-                cacheCreationTokens: cacheCreationTokens,
-                reasoningTokens: reasoningTokens))
-        }
-        return arr
+        guard let input = self.checkedAdd(existing.inputTokens ?? 0, new.inputTokens ?? 0),
+              let output = self.checkedAdd(existing.outputTokens ?? 0, new.outputTokens ?? 0),
+              let read = self.checkedAdd(existing.cacheReadTokens ?? 0, new.cacheReadTokens ?? 0),
+              let creation = self.checkedAdd(existing.cacheCreationTokens ?? 0, new.cacheCreationTokens ?? 0),
+              let reason = self.checkedAdd(existing.reasoningTokens ?? 0, new.reasoningTokens ?? 0),
+              let total = self.checkedAdd(existing.totalTokens ?? 0, new.totalTokens ?? 0),
+              let requests = self.checkedAdd(existing.requestCount ?? 0, new.requestCount ?? 0) else { return nil }
+        return .init(
+            modelName: existing.modelName,
+            costUSD: self.sumCosts(existing.costUSD, new.costUSD),
+            totalTokens: total,
+            requestCount: requests,
+            inputTokens: input,
+            outputTokens: output,
+            cacheReadTokens: read,
+            cacheCreationTokens: creation,
+            reasoningTokens: reason)
     }
 
     private static func sumCosts(_ lhs: Double?, _ rhs: Double?) -> Double? {

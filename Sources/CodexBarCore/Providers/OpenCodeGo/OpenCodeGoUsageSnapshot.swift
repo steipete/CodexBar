@@ -73,50 +73,16 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
                 identity: nil)
         }
 
-        let rollingReset = self.rollingResetInSec.map { self.updatedAt.addingTimeInterval(TimeInterval($0)) }
-        let primary = RateWindow(
-            usedPercent: self.rollingUsagePercent,
-            windowMinutes: 5 * 60,
-            resetsAt: rollingReset,
-            resetDescription: nil)
-        let secondary: RateWindow?
-        if self.hasWeeklyUsage {
-            let weeklyReset = self.weeklyResetInSec.map { self.updatedAt.addingTimeInterval(TimeInterval($0)) }
-            secondary = RateWindow(
-                usedPercent: self.weeklyUsagePercent,
-                windowMinutes: 7 * 24 * 60,
-                resetsAt: weeklyReset,
-                resetDescription: nil)
-        } else {
-            secondary = nil
-        }
-        let tertiary: RateWindow?
-        if self.hasMonthlyUsage {
-            let monthlyReset = self.monthlyResetInSec.map { self.updatedAt.addingTimeInterval(TimeInterval($0)) }
-            tertiary = RateWindow(
-                usedPercent: self.monthlyUsagePercent,
-                windowMinutes: 30 * 24 * 60,
-                resetsAt: monthlyReset,
-                resetDescription: nil)
-        } else {
-            tertiary = nil
-        }
-
-        var extraWindows: [NamedRateWindow]?
-        if let renewsAt = self.renewsAt {
-            let renewalWindow = RateWindow(
-                usedPercent: 0,
-                windowMinutes: nil,
-                resetsAt: renewsAt,
-                resetDescription: nil)
-            extraWindows = [NamedRateWindow(id: "renewal", title: "Renews", window: renewalWindow)]
-        }
-
+        let quota = OpenCodeUsageSnapshot(quota: self)
+        let monthly = self.hasMonthlyUsage ? quota.window(
+            used: self.monthlyUsagePercent,
+            minutes: 30 * 24 * 60,
+            reset: self.monthlyResetInSec) : nil
         return UsageSnapshot(
-            primary: primary,
-            secondary: secondary,
-            tertiary: tertiary,
-            extraRateWindows: extraWindows,
+            primary: quota.rollingWindow,
+            secondary: quota.weeklyWindow,
+            tertiary: monthly,
+            extraRateWindows: quota.renewalWindows,
             providerCost: self.providerCostSnapshot,
             opencodegoUsage: self,
             updatedAt: self.updatedAt,

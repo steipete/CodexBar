@@ -61,7 +61,7 @@ enum CodexWorkspaceAuthorityProof {
             fetcher: UsageFetcher(environment: [:]),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browser),
             browserDetection: browser)
-        let result = try await CodexOAuthFetchStrategy._applyWorkspaceRemainingBalanceForTesting(
+        let result = try await CodexOAuthFetchStrategy.applyingWorkspaceRemainingBalance(
             original,
             usage: CodexOAuthUsageFetcher._decodeUsageResponseForTesting(data),
             credentials: credentials,
@@ -120,7 +120,7 @@ enum CodexWorkspaceAuthorityProof {
         ]
         let context = try self.cliContext(root: root, id: selectedID, email: email)
         do {
-            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
                 dashboard: dashboard, context: context, routingTargetEmail: email)
             receipt["cliLiveAttached"] = true
         } catch is OpenAIWebCodexError {

@@ -177,8 +177,7 @@ package final class CodexAccountPromotionTransaction {
             .execute(plan: preservationPlan, context: context)
 
         let expectedLiveData: Data? = switch context.live.homeState {
-        case .missing: nil
-        case .unreadable: nil
+        case .missing, .unreadable: nil
         case let .apiKeyOnly(material), let .readable(material): material.rawData
         }
         guard try self.authMaterialReader.readAuthData(homeURL: targetAuthMaterial.homeURL) == targetAuthMaterial
@@ -201,22 +200,12 @@ package final class CodexAccountPromotionTransaction {
             outcome: .promoted,
             displacedLiveDisposition: executionResult,
             didMutateLiveAuth: true,
-            resultingActiveSource: .liveSystem,
-            daemonRestartNote: nil)
+            resultingActiveSource: .liveSystem)
     }
 
     private func convergedActiveSource(for context: PreparedPromotionContext) -> CodexActiveSource? {
         if let liveAuthIdentity = context.live.authIdentity {
-            let targetIdentity = context.target.remoteIdentity
-            guard CodexIdentityMatcher.matches(
-                targetIdentity.identity,
-                lhsEmail: targetIdentity.email,
-                liveAuthIdentity.identity,
-                rhsEmail: liveAuthIdentity.email)
-            else {
-                return nil
-            }
-
+            guard context.target.remoteIdentity.matches(liveAuthIdentity) else { return nil }
             if liveAuthIdentity.email != nil {
                 return .liveSystem
             }

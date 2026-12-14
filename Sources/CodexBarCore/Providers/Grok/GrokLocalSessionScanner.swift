@@ -89,59 +89,20 @@ public enum GrokLocalSessionScanner {
             // Session artifacts can be large; only the session's own usage files describe its usage.
             rootEnum.skipDescendants()
             guard (try? sessionURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
-            if let turns = Self.usageTurns(in: sessionURL, notBefore: lookbackCutoff) {
-                let turnsInWindow = turns.filter { $0.endedAt >= lookbackCutoff && $0.endedAt < lookbackEnd }
-                guard !turnsInWindow.isEmpty else { continue }
-                var sessionDays = Set<String>()
-                for turn in turnsInWindow {
-                    totalTokens += turn.totalTokens
-                    guard let day = Self.dayKey(for: turn.endedAt, calendar: calendar) else { continue }
-                    dailyTokens[day, default: 0] += turn.totalTokens
-                    sessionDays.insert(day)
-                    for model in turn.models {
-                        dailyModels[day, default: [:]][model, default: 0] += 1
-                    }
-                }
-                for day in sessionDays {
-                    dailySessions[day, default: 0] += 1
-                }
-                continue
-            }
-
-            let url = sessionURL.appendingPathComponent("signals.json")
-            let attrs = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-            let mtime = attrs?.contentModificationDate ?? Date.distantPast
-            guard mtime >= lookbackCutoff, mtime < lookbackEnd,
-                  let data = try? Data(contentsOf: url),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            else { continue }
-
-            let beforeCompaction = (json["totalTokensBeforeCompaction"] as? Int) ?? 0
-            let contextUsed = (json["contextTokensUsed"] as? Int) ?? 0
-            let sessionTokens = beforeCompaction + contextUsed
-            totalTokens += sessionTokens
-
-            var sessionModels: [String] = []
-            if let primary = (json["primaryModelId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !primary.isEmpty
-            {
-                sessionModels.append(primary)
-            }
-            if let models = json["modelsUsed"] as? [String] {
-                for model in models {
-                    let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty {
-                        sessionModels.append(trimmed)
-                    }
-                }
-            }
-
-            if let day = Self.dayKey(for: mtime, calendar: calendar) {
-                dailyTokens[day, default: 0] += sessionTokens
-                dailySessions[day, default: 0] += 1
-                for model in sessionModels {
+            let turns = Self.usageTurns(in: sessionURL, notBefore: lookbackCutoff)
+                ?? Self.signals(in: sessionURL, window: lookbackCutoff..<lookbackEnd)
+            var sessionDays = Set<String>()
+            for turn in turns where turn.endedAt >= lookbackCutoff && turn.endedAt < lookbackEnd {
+                totalTokens += turn.totalTokens
+                guard let day = Self.dayKey(for: turn.endedAt, calendar: calendar) else { continue }
+                dailyTokens[day, default: 0] += turn.totalTokens
+                sessionDays.insert(day)
+                for model in turn.models {
                     dailyModels[day, default: [:]][model, default: 0] += 1
                 }
+            }
+            for day in sessionDays {
+                dailySessions[day, default: 0] += 1
             }
         }
 
@@ -163,6 +124,24 @@ public enum GrokLocalSessionScanner {
         let endedAt: Date
         let totalTokens: Int
         let models: [String]
+    }
+
+    private static func signals(in session: URL, window: Range<Date>) -> [UsageTurn] {
+        let url = session.appendingPathComponent("signals.json")
+        let attrs = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+        let mtime = attrs?.contentModificationDate ?? Date.distantPast
+        guard window.contains(mtime),
+              let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return [] }
+
+        let beforeCompaction = (json["totalTokensBeforeCompaction"] as? Int) ?? 0
+        let contextUsed = (json["contextTokensUsed"] as? Int) ?? 0
+        let primary = (json["primaryModelId"] as? String).map { [$0] } ?? []
+        let models = (primary + (json["modelsUsed"] as? [String] ?? []))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return [UsageTurn(endedAt: mtime, totalTokens: beforeCompaction + contextUsed, models: models)]
     }
 
     /// Returns nil when `usage.json` is missing, too old for the window, or holds no readable turn.

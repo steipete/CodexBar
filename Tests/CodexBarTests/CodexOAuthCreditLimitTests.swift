@@ -272,7 +272,7 @@ struct CodexOAuthCreditLimitTests {
             Data(self.oauthZeroCreditRateWindowJSON().utf8), credentials: self.makeCredentials())
         let oauthResult = self.replacingIdentity(mappedOAuth, email: testCase.oauthEmail)
         let cliResult = self.makeCLIResult(credits: self.makeMonthlyLimitCredits(), email: testCase.cliEmail)
-        let result = try await CodexOAuthFetchStrategy._replaceWithCLIMonthlyLimitForTesting(
+        let result = try await CodexOAuthFetchStrategy.replacingWithCLIMonthlyLimitIfAvailable(
             oauthResult: oauthResult,
             context: self.makeContext(
                 sourceMode: .auto,
@@ -281,7 +281,7 @@ struct CodexOAuthCreditLimitTests {
             cliStrategy: StubFetchStrategy(available: true, result: cliResult))
 
         #expect(oauthResult.usage.primary != nil)
-        #expect(CodexOAuthFetchStrategy._shouldTryCLIForMonthlyLimitForTesting(oauthResult))
+        #expect(CodexOAuthFetchStrategy.shouldTryCLIForMonthlyLimit(oauthResult))
         #expect(result.sourceLabel == "oauth")
         #expect(result.strategyKind == .oauth)
         #expect(result.usage.primary == oauthResult.usage.primary)
@@ -299,7 +299,7 @@ struct CodexOAuthCreditLimitTests {
             Data(self.oauthZeroCreditRateWindowJSON().utf8),
             credentials: self.makeCredentials())
 
-        let result = try await CodexOAuthFetchStrategy._replaceWithCLIMonthlyLimitForTesting(
+        let result = try await CodexOAuthFetchStrategy.replacingWithCLIMonthlyLimitIfAvailable(
             oauthResult: oauthResult,
             context: self.makeContext(sourceMode: .auto),
             cliStrategy: StubFetchStrategy(available: false, result: nil))
@@ -319,7 +319,7 @@ struct CodexOAuthCreditLimitTests {
             events: [],
             updatedAt: Date()))
 
-        let result = try await CodexOAuthFetchStrategy._replaceWithCLIMonthlyLimitForTesting(
+        let result = try await CodexOAuthFetchStrategy.replacingWithCLIMonthlyLimitIfAvailable(
             oauthResult: oauthResult,
             context: self.makeContext(sourceMode: .auto),
             cliStrategy: StubFetchStrategy(available: true, result: cliResult))
