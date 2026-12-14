@@ -9,7 +9,7 @@ struct BedrockProfileCredentialProviderTests {
         stderr: String = "",
         throwsNonZero: Bool = false) -> BedrockProfileCredentialProvider
     {
-        BedrockProfileCredentialProvider(awsBinaryPath: "/usr/bin/aws") { _, _ in
+        BedrockProfileCredentialProvider { _, _ in
             if throwsNonZero {
                 throw SubprocessRunnerError.nonZeroExit(code: 1, stderr: stderr)
             }
