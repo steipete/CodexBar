@@ -19,6 +19,7 @@
 - Spend dashboard: reuse the overview trend projection and group model rows once per provider when viewing provider details (#5492).
 - Performance: reuse decoded plugin approvals while the approvals file is unchanged, cutting approval-check CPU during plugin refreshes (#5518).
 - Performance: resolve each running process's executable name once when scanning for agent sessions and Pi history (#5519).
+- Performance: cut background cost-refresh work by skipping timestamp parsing for daily cost keys, reusing one Pi/OMP process scan per refresh, and only removing plan-history files that exist (#5559, #5562, #5563).
 
 ### Fixed
 
