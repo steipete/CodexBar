@@ -13,20 +13,23 @@ struct SpendDashboardTrendPanel: View {
     @State private var focusedInterval: DateInterval?
 
     var body: some View {
+        let days = self.group.hourlyDays
+        let section = days.isEmpty ? .daily : self.selection
+        let day = SpendTrendChartModel.focusedDay(self.focusedDay, group: self.group)
         let overview = SpendTrendChartModel(
             group: self.group,
-            section: self.activeSection,
-            day: self.day,
+            section: section,
+            day: day,
             overviewInterval: self.focusedInterval)
         let legendProviders = overview.legendProviders(in: self.group)
         let sourceID = self.selectedSourceID.flatMap { id in legendProviders.contains { $0.id == id } ? id : nil }
         return SpendDashboardPanel {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
-                    Text(self.activeSection == .hourly ? self.activeSection.title : L("Estimated spend"))
+                    Text(section == .hourly ? section.title : L("Estimated spend"))
                         .font(.headline)
                     Spacer()
-                    if !self.hourlyDays.isEmpty {
+                    if !days.isEmpty {
                         Picker(L("Usage & Spend"), selection: self.$selection) {
                             Text(SpendDashboardTrendSection.daily.pickerTitle).tag(SpendDashboardTrendSection.daily)
                             Text(SpendDashboardTrendSection.hourly.pickerTitle).tag(SpendDashboardTrendSection.hourly)
@@ -38,11 +41,11 @@ struct SpendDashboardTrendPanel: View {
                         .accessibilityIdentifier("spend-dashboard-trend-picker")
                     }
                 }
-                if self.activeSection == .hourly, let day = self.day {
-                    self.dayNavigation(day)
+                if section == .hourly, let day {
+                    self.dayNavigation(day, days: days)
                 } else {
                     HStack {
-                        Text(self.scopeText).font(.caption).foregroundStyle(.secondary)
+                        Text(self.scopeText(overview)).font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         if self.focusedInterval != nil {
                             Button(L("Overview")) { self.focusedInterval = nil }
@@ -55,8 +58,8 @@ struct SpendDashboardTrendPanel: View {
 
                 SpendTrendChart(
                     group: self.group,
-                    section: self.activeSection,
-                    day: self.day,
+                    section: section,
+                    day: day,
                     sourceID: sourceID,
                     overviewInterval: self.focusedInterval,
                     overview: overview,
@@ -65,7 +68,7 @@ struct SpendDashboardTrendPanel: View {
                         self.selection = .hourly
                     },
                     onSelectInterval: { self.focusedInterval = $0 })
-                    .id(self.chartIdentity(sourceID: sourceID))
+                    .id(self.chartIdentity(section: section, day: day, sourceID: sourceID))
 
                 MenuBarLayoutChipFlowLayout(spacing: 8) {
                     self.legend(providers: legendProviders, selectedSourceID: sourceID)
@@ -74,7 +77,7 @@ struct SpendDashboardTrendPanel: View {
         }
         .onChange(of: self.group.selectedDay) { _, selectedDay in
             self.focusedDay = selectedDay
-            self.selection = selectedDay != nil && !self.hourlyDays.isEmpty ? .hourly : .daily
+            self.selection = selectedDay != nil && !days.isEmpty ? .hourly : .daily
         }
         .onChange(of: self.group.chartDomain) { _, _ in self.focusedInterval = nil }
         .onChange(of: legendProviders.map(\.id)) { _, ids in
@@ -82,37 +85,25 @@ struct SpendDashboardTrendPanel: View {
         }
     }
 
-    private func chartIdentity(sourceID: String?) -> String {
-        "\(self.activeSection):\(self.day?.timeIntervalSince1970 ?? 0):"
+    private func chartIdentity(section: SpendDashboardTrendSection, day: Date?, sourceID: String?) -> String {
+        "\(section):\(day?.timeIntervalSince1970 ?? 0):"
             + "\(sourceID ?? "all"):\(self.group.chartDomain):"
             + "\(self.focusedInterval?.start.timeIntervalSince1970 ?? 0)"
     }
 
-    private var scopeText: String {
-        let scope = self.focusedInterval.map { $0.start...$0.end } ?? self.group.chartDomain
-        let unit = SpendTrendChartModel.overviewUnit(in: scope, calendar: self.group.calendar)
+    private func scopeText(_ overview: SpendTrendChartModel) -> String {
+        let scope = overview.scope
+        let unit = overview.unit
         let grouping = unit == .month ? L("Monthly") : unit == .weekOfYear ? L("Weekly") : L("Daily")
-        return "\(self.dateText(scope.lowerBound)) – "
-            + "\(self.dateText(scope.upperBound.addingTimeInterval(-1))) · \(grouping)"
+        return "\(self.group.trendDateText(scope.lowerBound)) – "
+            + "\(self.group.trendDateText(scope.upperBound.addingTimeInterval(-1))) · \(grouping)"
     }
 
-    private var activeSection: SpendDashboardTrendSection {
-        self.hourlyDays.isEmpty ? .daily : self.selection
-    }
-
-    private var hourlyDays: [Date] {
-        SpendTrendChartModel.hourlyDays(self.group)
-    }
-
-    private var day: Date? {
-        SpendTrendChartModel.focusedDay(self.focusedDay, group: self.group)
-    }
-
-    private func dayNavigation(_ day: Date) -> some View {
-        let index = self.hourlyDays.firstIndex(of: day)
+    private func dayNavigation(_ day: Date, days: [Date]) -> some View {
+        let index = days.firstIndex(of: day)
         return HStack(spacing: 8) {
             Button {
-                self.focusedDay = self.hourlyDays[max(0, (index ?? 0) - 1)]
+                self.focusedDay = days[max(0, (index ?? 0) - 1)]
             } label: { Image(systemName: "chevron.left") }
                 .disabled(index == nil || index == 0)
                 .help(L("Previous day"))
@@ -122,17 +113,17 @@ struct SpendDashboardTrendPanel: View {
                 get: { day },
                 set: { self.focusedDay = $0 }))
             {
-                ForEach(self.hourlyDays, id: \.self) { date in
-                    Text(self.dateText(date)).tag(date)
+                ForEach(days, id: \.self) { date in
+                    Text(self.group.trendDateText(date)).tag(date)
                 }
             }
             .labelsHidden()
             .frame(maxWidth: 180)
             .accessibilityIdentifier("spend-trend-day-picker")
             Button {
-                self.focusedDay = self.hourlyDays[min(self.hourlyDays.count - 1, (index ?? 0) + 1)]
+                self.focusedDay = days[min(days.count - 1, (index ?? 0) + 1)]
             } label: { Image(systemName: "chevron.right") }
-                .disabled(index == nil || (index ?? 0) >= self.hourlyDays.count - 1)
+                .disabled(index == nil || (index ?? 0) >= days.count - 1)
                 .help(L("Next day"))
                 .accessibilityLabel(L("Next day"))
                 .accessibilityIdentifier("spend-trend-next-day")
@@ -179,12 +170,14 @@ struct SpendDashboardTrendPanel: View {
             .accessibilityIdentifier("spend-trend-source-\(provider.id)")
         }
     }
+}
 
-    private func dateText(_ date: Date) -> String {
+extension SpendDashboardModel.CurrencyGroup {
+    fileprivate func trendDateText(_ date: Date) -> String {
         date.formatted(Date.FormatStyle(
             locale: codexBarLocalizedLocale(),
-            calendar: self.group.calendar,
-            timeZone: self.group.timeZone).year().month(.abbreviated).day())
+            calendar: self.calendar,
+            timeZone: self.timeZone).year().month(.abbreviated).day())
     }
 }
 
@@ -504,11 +497,7 @@ struct SpendTrendChart: View {
     }
 
     private func dateText(_ date: Date) -> String {
-        let format = Date.FormatStyle(
-            locale: codexBarLocalizedLocale(),
-            calendar: self.group.calendar,
-            timeZone: self.group.timeZone).year().month(.abbreviated).day()
-        let text = date.formatted(format)
+        let text = self.group.trendDateText(date)
         return self.model.section == .hourly
             ? "\(text) · \(SpendTrendChartModel.hourText(date, calendar: self.group.calendar))" : text
     }

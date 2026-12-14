@@ -36,31 +36,28 @@ func spendDashboardCoverageText(covered: Int, requested: Int) -> String {
     "\(L("Coverage")): \(codexBarLocalizedInteger(covered)) / \(codexBarLocalizedInteger(requested))"
 }
 
-func spendDashboardTokenMixValue(_ value: Int?) -> String {
-    value.map(UsageFormatter.tokenCountString) ?? "—"
-}
-
 func spendDashboardMetricText(
     cost: Double?,
     tokens: Int?,
     currencyCode: String,
+    hasPartialCost: Bool = false,
+    hasPartialTokens: Bool = false,
     incompleteRequestCount: Int = 0,
     costIsLowerBound: Bool = false,
     tokensAreLowerBound: Bool = false) -> String
 {
-    // A truncated scan or an unpriced request makes the subtotal a floor, not an exact value.
-    // The row must say so with the same `≥` marker the header and menu card already use.
-    let parts = [
-        cost.map {
-            spendDashboardLowerBoundText(
-                UsageFormatter.currencyString($0, currencyCode: currencyCode), isLowerBound: costIsLowerBound)
-        },
-        tokens.map {
-            spendDashboardLowerBoundText(
-                L("%@ tokens", UsageFormatter.tokenCountString($0)), isLowerBound: tokensAreLowerBound)
-        },
-    ].compactMap(\.self)
-    return (parts.isEmpty ? "—" : parts.joined(separator: " · "))
+    let costText = cost.map {
+        let formatted = UsageFormatter.currencyString($0, currencyCode: currencyCode)
+        if costIsLowerBound { return spendDashboardLowerBoundText(formatted, isLowerBound: true) }
+        return hasPartialCost ? "~\(formatted)" : formatted
+    }
+    let tokenText = tokens.map {
+        let formatted = L("%@ tokens", UsageFormatter.tokenCountString($0))
+        if tokensAreLowerBound { return spendDashboardLowerBoundText(formatted, isLowerBound: true) }
+        return hasPartialTokens ? "~\(formatted)" : formatted
+    }
+    let components = [costText, tokenText].compactMap(\.self)
+    return (components.isEmpty ? "—" : components.joined(separator: " · "))
         + UsageFormatter.incompleteUsageSuffix(incompleteRequestCount)
 }
 
@@ -156,28 +153,14 @@ struct SpendDashboardPane: View {
             self.isVisible = true
             self.controller.update(configuration: self.configuration)
             self.controller.refreshIfStale()
-            if !self.controller.isRefreshing {
-                self.synchronizeCodexCostCatchUp()
-            }
+            self.synchronizeIfIdle()
         }
         .onChange(of: configuration) { _, configuration in
             self.controller.update(configuration: configuration)
         }
-        .onChange(of: configuration.codexAccountIdentities) { _, _ in
-            if self.isVisible, !self.controller.isRefreshing {
-                self.synchronizeCodexCostCatchUp()
-            }
-        }
-        .onChange(of: configuration.costUsageEnabled) { _, _ in
-            if self.isVisible, !self.controller.isRefreshing {
-                self.synchronizeCodexCostCatchUp()
-            }
-        }
-        .onChange(of: self.controller.isRefreshing) { _, isRefreshing in
-            if self.isVisible, !isRefreshing {
-                self.synchronizeCodexCostCatchUp()
-            }
-        }
+        .onChange(of: configuration.codexAccountIdentities) { self.synchronizeIfIdle() }
+        .onChange(of: configuration.costUsageEnabled) { self.synchronizeIfIdle() }
+        .onChange(of: self.controller.isRefreshing) { self.synchronizeIfIdle() }
         .onDisappear {
             self.isVisible = false
             self.synchronizeCodexCostCatchUp()
@@ -341,6 +324,12 @@ struct SpendDashboardPane: View {
                     .controlSize(.small)
                 }
             }
+        }
+    }
+
+    private func synchronizeIfIdle() {
+        if self.isVisible, !self.controller.isRefreshing {
+            self.synchronizeCodexCostCatchUp()
         }
     }
 
@@ -657,14 +646,6 @@ enum SpendDashboardTrendSection: Hashable, Identifiable {
     }
 }
 
-func spendDashboardHasTokenMix(_ group: SpendDashboardModel.CurrencyGroup) -> Bool {
-    group.tokenMix.inputTokens != nil
-        || group.tokenMix.outputTokens != nil
-        || group.tokenMix.cacheReadTokens != nil
-        || group.tokenMix.cacheCreationTokens != nil
-        || group.tokenMix.reasoningTokens != nil
-}
-
 struct SpendDashboardCurrencySection: View {
     let group: SpendDashboardModel.CurrencyGroup
     let requestedDays: Int
@@ -736,17 +717,19 @@ struct SpendDashboardDetailPanel: View {
     var body: some View {
         SpendDashboardPanel {
             VStack(alignment: .leading, spacing: 10) {
-                if self.availableSections.count > 1 {
+                let sections = self.availableSections
+                let active = sections.contains(self.selection) ? self.selection : .providers
+                if sections.count > 1 {
                     ViewThatFits(in: .horizontal) {
-                        self.sectionPicker(.segmented)
+                        self.sectionPicker(.segmented, sections: sections)
                             .fixedSize(horizontal: true, vertical: false)
-                        self.sectionPicker(.menu)
+                        self.sectionPicker(.menu, sections: sections)
                             .fixedSize()
                     }
                 }
 
-                self.detailContent
-                if self.activeSection != .providers, self.activeSection != .models {
+                self.detailContent(active)
+                if active != .providers, active != .models {
                     if self.group.projects.isEmpty, self.group.sessions.isEmpty {
                         Text(L("No usage breakdown data available."))
                             .font(.caption).foregroundStyle(.secondary)
@@ -775,19 +758,12 @@ struct SpendDashboardDetailPanel: View {
             supportsCodexDetails: self.supportsCodexDetails)
     }
 
-    private var activeSection: SpendDashboardDetailSection {
-        self.availableSections.contains(self.selection) ? self.selection : .providers
-    }
-
-    private var normalizedSelection: Binding<SpendDashboardDetailSection> {
-        Binding(
-            get: { self.activeSection },
+    private func sectionPicker(_ style: some PickerStyle, sections: [SpendDashboardDetailSection]) -> some View {
+        let selection = Binding(
+            get: { sections.contains(self.selection) ? self.selection : .providers },
             set: { self.selection = $0 })
-    }
-
-    private func sectionPicker(_ style: some PickerStyle) -> some View {
-        Picker(L("Usage & Spend"), selection: self.normalizedSelection) {
-            ForEach(self.availableSections) { section in
+        return Picker(L("Usage & Spend"), selection: selection) {
+            ForEach(sections) { section in
                 Text(section.title).tag(section)
             }
         }
@@ -798,8 +774,8 @@ struct SpendDashboardDetailPanel: View {
     }
 
     @ViewBuilder
-    private var detailContent: some View {
-        switch self.activeSection {
+    private func detailContent(_ section: SpendDashboardDetailSection) -> some View {
+        switch section {
         case .providers:
             SpendProviderBreakdownRows(group: self.group)
         case .models:
@@ -931,13 +907,6 @@ private struct SpendDailyLedger: View {
 
     static let collapsedRowCount = 30
 
-    private var visibleSummaries: [SpendDashboardModel.DailySummary] {
-        spendDailyLedgerVisibleSummaries(
-            self.group.dailySummaries,
-            showsAllRows: self.showsAllRows,
-            collapsedRowCount: Self.collapsedRowCount)
-    }
-
     var body: some View {
         SpendDashboardPanel {
             VStack(alignment: .leading, spacing: 0) {
@@ -956,7 +925,11 @@ private struct SpendDailyLedger: View {
                             self.header
                             Divider()
                             VStack(spacing: 0) {
-                                ForEach(Array(self.visibleSummaries.enumerated()), id: \.element.id) { index, summary in
+                                let summaries = spendDailyLedgerVisibleSummaries(
+                                    self.group.dailySummaries,
+                                    showsAllRows: self.showsAllRows,
+                                    collapsedRowCount: Self.collapsedRowCount)
+                                ForEach(Array(summaries.enumerated()), id: \.element.id) { index, summary in
                                     if index > 0 {
                                         Divider()
                                     }
@@ -1008,19 +981,27 @@ private struct SpendDailyLedgerRow: View {
     let timeZone: TimeZone
 
     var body: some View {
+        let active = self.summary.providers.filter { !$0.isKnownIdle }
+        let providers = active.isEmpty ? L("No usage yet") : active.map(\.displayName).joined(separator: ", ")
+        let tokens = spendDashboardLedgerTokenText(self.summary)
+        let requests = spendDashboardLedgerRequestText(self.summary)
+        let spend = spendDashboardLedgerCostText(self.summary, currencyCode: self.currencyCode)
+        let day = spendDashboardLedgerDateText(self.summary.day, timeZone: self.timeZone, accessibility: true)
+        let label = "\(day), \(L("Providers")): \(providers), \(L("Tracked tokens")): \(tokens), "
+            + "\(L("Requests")): \(requests), \(L("Estimated spend")): \(spend)"
         HStack(spacing: SpendDailyLedgerLayout.columnSpacing) {
             Text(spendDashboardLedgerDateText(self.summary.day, timeZone: self.timeZone))
                 .frame(width: SpendDailyLedgerLayout.dayWidth, alignment: .leading)
-            self.providerMix
+            self.providerMix(active, names: providers)
                 .frame(
                     minWidth: SpendDailyLedgerLayout.providerMinimumWidth,
                     maxWidth: .infinity,
                     alignment: .leading)
-            Text(self.tokensText)
+            Text(tokens)
                 .frame(width: SpendDailyLedgerLayout.trackedTokensWidth, alignment: .trailing)
-            Text(self.requestsText)
+            Text(requests)
                 .frame(width: SpendDailyLedgerLayout.requestsWidth, alignment: .trailing)
-            Text(spendDashboardLedgerCostText(self.summary, currencyCode: self.currencyCode))
+            Text(spend)
                 .fontWeight(.medium)
                 .frame(width: SpendDailyLedgerLayout.estimatedSpendWidth, alignment: .trailing)
         }
@@ -1028,14 +1009,13 @@ private struct SpendDailyLedgerRow: View {
         .padding(.horizontal, SpendDailyLedgerLayout.horizontalPadding)
         .padding(.vertical, 10)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(self.accessibilityLabel)
+        .accessibilityLabel(label)
     }
 
     @ViewBuilder
-    private var providerMix: some View {
-        let providers = self.activeProviders
+    private func providerMix(_ providers: [SpendDashboardModel.DailyProviderRow], names: String) -> some View {
         if providers.isEmpty {
-            Text(L("No usage yet"))
+            Text(names)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         } else {
@@ -1049,31 +1029,8 @@ private struct SpendDailyLedgerRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .help(providers.map(\.displayName).joined(separator: ", "))
+            .help(names)
         }
-    }
-
-    private var activeProviders: [SpendDashboardModel.DailyProviderRow] {
-        self.summary.providers.filter { !$0.isKnownIdle }
-    }
-
-    private var tokensText: String {
-        spendDashboardLedgerTokenText(self.summary)
-    }
-
-    private var requestsText: String {
-        spendDashboardLedgerRequestText(self.summary)
-    }
-
-    private var accessibilityLabel: String {
-        let day = spendDashboardLedgerDateText(self.summary.day, timeZone: self.timeZone, accessibility: true)
-        let active = self.activeProviders
-        let providers = active.isEmpty
-            ? L("No usage yet")
-            : active.map(\.displayName).joined(separator: ", ")
-        let spend = spendDashboardLedgerCostText(self.summary, currencyCode: self.currencyCode)
-        return "\(day), \(L("Providers")): \(providers), \(L("Tracked tokens")): \(self.tokensText), "
-            + "\(L("Requests")): \(self.requestsText), \(L("Estimated spend")): \(spend)"
     }
 }
 
