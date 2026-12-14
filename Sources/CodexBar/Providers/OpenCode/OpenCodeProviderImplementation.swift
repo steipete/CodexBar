@@ -33,44 +33,68 @@ struct OpenCodeProviderImplementation: ProviderImplementation {
     @MainActor
     func settingsPickers(context: ProviderSettingsContext) -> [ProviderSettingsPickerDescriptor] {
         [
-            ProviderCookieSourceUI.picker(
+            context.openCodeCookiePicker(
                 id: "opencode-cookie-source",
-                context: context,
-                source: \.opencodeCookieSource,
-                allowsOff: false,
-                subtitles: {
-                    .init(
-                        auto: L("Automatic imports browser cookies from opencode.ai."),
-                        manual: L("Paste a Cookie header captured from %@.", "the billing page"),
-                        off: L("%@ cookies are disabled.", "OpenCode"))
-                },
-                trailingText: {
-                    ProviderCookieRefreshAction.trailingText(
-                        provider: .opencode,
-                        cookieSource: context.settings.opencodeCookieSource,
-                        context: context)
-                },
-                trailingActions: [
-                    ProviderCookieRefreshAction.descriptor(
-                        provider: .opencode,
-                        cookieSource: { context.settings.opencodeCookieSource },
-                        context: context),
-                ]),
+                provider: .opencode,
+                providerName: "OpenCode",
+                source: \.opencodeCookieSource),
         ]
     }
 
     @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
         [
-            ProviderSettingsFieldDescriptor(
-                id: "opencode-workspace-id",
-                title: "Workspace ID",
-                subtitle: "Optional override if workspace lookup fails.",
-                kind: .plain,
-                placeholder: "wrk_…",
-                binding: context.binding(\.opencodeWorkspaceID),
-                actions: [],
-                isVisible: nil),
+            context.openCodeWorkspaceField(id: "opencode-workspace-id", workspace: \.opencodeWorkspaceID),
         ]
+    }
+}
+
+extension ProviderSettingsContext {
+    @MainActor
+    func openCodeCookiePicker(
+        id: String,
+        provider: UsageProvider,
+        providerName: String,
+        source: ReferenceWritableKeyPath<SettingsStore, ProviderCookieSource>) -> ProviderSettingsPickerDescriptor
+    {
+        ProviderCookieSourceUI.picker(
+            id: id,
+            context: self,
+            source: source,
+            allowsOff: false,
+            subtitles: {
+                .init(
+                    auto: L("Automatic imports browser cookies from opencode.ai."),
+                    manual: L("Paste a Cookie header captured from %@.", "the billing page"),
+                    off: L("%@ cookies are disabled.", providerName))
+            },
+            trailingText: {
+                ProviderCookieRefreshAction.trailingText(
+                    provider: provider,
+                    cookieSource: self.settings[keyPath: source],
+                    context: self)
+            },
+            trailingActions: [
+                ProviderCookieRefreshAction.descriptor(
+                    provider: provider,
+                    cookieSource: { self.settings[keyPath: source] },
+                    context: self),
+            ])
+    }
+
+    @MainActor
+    func openCodeWorkspaceField(
+        id: String,
+        workspace: ReferenceWritableKeyPath<SettingsStore, String>) -> ProviderSettingsFieldDescriptor
+    {
+        ProviderSettingsFieldDescriptor(
+            id: id,
+            title: "Workspace ID",
+            subtitle: "Optional override if workspace lookup fails.",
+            kind: .plain,
+            placeholder: "wrk_…",
+            binding: self.binding(workspace),
+            actions: [],
+            isVisible: nil)
     }
 }

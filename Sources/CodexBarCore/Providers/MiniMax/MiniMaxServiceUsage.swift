@@ -56,16 +56,12 @@ public struct MiniMaxServiceUsage: Sendable {
             "General"
         case "video":
             "Video"
-        case "text-generation":
+        case "text-generation", "text generation":
             "Text Generation"
-        case "text-to-speech":
+        case "text-to-speech", "text to speech":
             "Text to Speech"
         case "image":
             "Image"
-        case "text generation":
-            "Text Generation"
-        case "text to speech":
-            "Text to Speech"
         case "image generation":
             "Image Generation"
         case "text to video":

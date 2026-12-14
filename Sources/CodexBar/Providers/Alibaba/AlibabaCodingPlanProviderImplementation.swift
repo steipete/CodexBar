@@ -13,8 +13,7 @@ struct AlibabaCodingPlanProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
-        _ = context
-        return .alibaba(context.settings.alibabaCodingPlanSettingsSnapshot())
+        .alibaba(context.settings.alibabaCodingPlanSettingsSnapshot())
     }
 
     @MainActor

@@ -278,9 +278,8 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
             if let fingerprint, let entry = self.entry, entry.fingerprint == fingerprint {
                 switch entry.payload {
                 case let .rows(rows):
-                    guard !rows.isEmpty else { return nil }
                     return OpenCodeGoLocalUsageReader.snapshot(
-                        rows: rows, now: now, historyDays: historyDays, calendar: calendar)
+                        rows: rows, now: now, historyDays: historyDays, calendar: calendar)?.snapshot
                 case let .aggregate(aggregate):
                     if let snapshot = aggregate.snapshot(now: now, historyDays: historyDays, calendar: calendar) {
                         return snapshot
@@ -289,14 +288,15 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
             }
             self.entry = nil
             let rows = try scan()
-            guard !rows.isEmpty else {
+            guard let result = OpenCodeGoLocalUsageReader.snapshot(
+                rows: rows, now: now, historyDays: historyDays, calendar: calendar)
+            else {
                 if let fingerprint, DatabaseFingerprint.current(for: url) == fingerprint {
                     self.entry = (fingerprint, .rows([]))
                 }
                 return nil
             }
-            let snapshot = OpenCodeGoLocalUsageReader.snapshot(
-                rows: rows, now: now, historyDays: historyDays, calendar: calendar)
+            let snapshot = result.snapshot
             let rowStorageBytes = rows.capacity * MemoryLayout<UsageRow>.stride
             let rowsFit = rowStorageBytes <= Self.byteLimit
                 && rows.reduce(rowStorageBytes) { $0 + $1.model.utf8.count } <= Self.byteLimit
@@ -306,6 +306,7 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
                 Aggregate(
                     rows: rows,
                     snapshot: snapshot,
+                    monthEndMs: result.monthEndMs,
                     historyDays: historyDays,
                     calendar: calendar,
                     byteLimit: Self.byteLimit).map(Payload.aggregate)
@@ -334,6 +335,7 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
         init?(
             rows: [UsageRow],
             snapshot: OpenCodeGoUsageSnapshot,
+            monthEndMs: Int64,
             historyDays: Int,
             calendar: Calendar,
             byteLimit: Int)
@@ -365,9 +367,7 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
             let roundedNowIsFuture = Date(timeIntervalSince1970: TimeInterval(nowMs) / 1000) > now
             var rolling: [RollingCost] = []
             var nextFutureMs: Int64?
-            var anchorMs: Int64?
             for row in rows {
-                anchorMs = min(anchorMs ?? row.createdMs, row.createdMs)
                 if row.createdMs > nowMs || (row.createdMs == nowMs && roundedNowIsFuture) {
                     nextFutureMs = min(nextFutureMs ?? row.createdMs, row.createdMs)
                 } else if row.createdMs >= sessionStart {
@@ -382,7 +382,7 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
             else { return nil }
             self.weekEndMs = Int64((OpenCodeGoLocalUsageReader.startOfUTCWeek(now: now).timeIntervalSince1970
                     + OpenCodeGoLocalUsageReader.week) * 1000)
-            self.monthEndMs = OpenCodeGoLocalUsageReader.monthBounds(now: now, anchorMs: anchorMs).endMs
+            self.monthEndMs = monthEndMs
             let untilMs = min(min(self.weekEndMs, self.monthEndMs), nextFutureMs ?? Int64.max)
             let validUntil = min(dayEnd, Date(timeIntervalSince1970: Double(untilMs) / 1000))
             guard validUntil.timeIntervalSince1970.isFinite, validUntil > now else { return nil }
@@ -485,13 +485,14 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
         rows: [UsageRow],
         now: Date,
         historyDays: Int,
-        calendar: Calendar) -> OpenCodeGoUsageSnapshot
+        calendar: Calendar) -> (snapshot: OpenCodeGoUsageSnapshot, monthEndMs: Int64)?
     {
+        guard let anchorMs = rows.lazy.map(\.createdMs).min() else { return nil }
         let nowMs = Int64(now.timeIntervalSince1970 * 1000)
         let sessionStart = nowMs - Int64(Self.fiveHours * 1000)
         let weekStartMs = Int64(self.startOfUTCWeek(now: now).timeIntervalSince1970 * 1000)
         let weekEndMs = weekStartMs + Int64(Self.week * 1000)
-        let monthBounds = self.monthBounds(now: now, anchorMs: rows.lazy.map(\.createdMs).min())
+        let monthBounds = self.monthBounds(now: now, anchorMs: anchorMs)
 
         var sessionCost = 0.0
         var weeklyCost = 0.0
@@ -511,7 +512,7 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
         }
         let rollingResetInSec = max(0, Int((oldestSessionMs + Int64(Self.fiveHours * 1000) - nowMs) / 1000))
 
-        return OpenCodeGoUsageSnapshot(
+        let snapshot = OpenCodeGoUsageSnapshot(
             hasMonthlyUsage: true,
             rollingUsagePercent: self.percent(used: sessionCost, limit: self.limits.session),
             weeklyUsagePercent: self.percent(used: weeklyCost, limit: self.limits.weekly),
@@ -521,6 +522,7 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
             monthlyResetInSec: max(0, Int((monthBounds.endMs - nowMs) / 1000)),
             daily: self.dailyEntries(rows: rows, now: now, historyDays: historyDays, calendar: calendar),
             updatedAt: now)
+        return (snapshot, monthBounds.endMs)
     }
 
     /// Buckets local `opencode-go` costs in the requested calendar, defaulting to device-local days.
@@ -562,7 +564,7 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
                 cacheReadTokens: tokens?.cache?.read,
                 cacheCreationTokens: tokens?.cache?.write,
                 reasoningTokens: tokens?.reasoning,
-                totalTokens: tokens?.resolvedTotal,
+                totalTokens: breakdown.totalTokens,
                 requestCount: 1,
                 costUSD: row.cost,
                 modelsUsed: [model],
@@ -586,15 +588,9 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
         return calendar.date(from: components) ?? now
     }
 
-    private static func monthBounds(now: Date, anchorMs: Int64?) -> (startMs: Int64, endMs: Int64) {
+    private static func monthBounds(now: Date, anchorMs: Int64) -> (startMs: Int64, endMs: Int64) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? TimeZone.current
-
-        guard let anchorMs else {
-            let start = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
-            let end = calendar.date(byAdding: .month, value: 1, to: start) ?? start
-            return (Int64(start.timeIntervalSince1970 * 1000), Int64(end.timeIntervalSince1970 * 1000))
-        }
 
         let anchor = Date(timeIntervalSince1970: TimeInterval(anchorMs) / 1000)
         let anchorComponents = calendar.dateComponents([.day, .hour, .minute, .second, .nanosecond], from: anchor)
@@ -623,16 +619,11 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
         month: DateComponents,
         anchor: DateComponents) -> Date
     {
-        var components = DateComponents()
+        var components = anchor
         components.calendar = calendar
         components.timeZone = calendar.timeZone
         components.year = month.year
         components.month = month.month
-        components.day = anchor.day
-        components.hour = anchor.hour
-        components.minute = anchor.minute
-        components.second = anchor.second
-        components.nanosecond = anchor.nanosecond
 
         if let date = calendar.date(from: components),
            calendar.component(.month, from: date) == month.month

@@ -4,18 +4,7 @@ import Foundation
 extension SettingsStore {
     var opencodeWorkspaceID: String {
         get { self.configSnapshot.providerConfig(for: .opencode)?.workspaceID ?? "" }
-        set {
-            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            let value = trimmed.isEmpty ? nil : trimmed
-            self.updateProviderConfig(provider: .opencode) { entry in
-                entry.workspaceID = value
-            }
-        }
-    }
-
-    var opencodeCookieHeader: String {
-        get { self[providerConfig: .opencode, field: .cookieHeader] }
-        set { self[providerConfig: .opencode, field: .cookieHeader] = newValue }
+        set { self[providerConfig: .opencode, field: .workspace] = newValue }
     }
 
     var opencodeCookieSource: ProviderCookieSource {
@@ -29,8 +18,6 @@ extension SettingsStore {
     .OpenCodeProviderSettings {
         let cookieSettings: ProviderSettingsSnapshot.CookieProviderSettings = self.resolvedCookieSettings(
             provider: .opencode,
-            configuredSource: self.opencodeCookieSource,
-            configuredHeader: self.opencodeCookieHeader,
             tokenOverride: tokenOverride)
         return ProviderSettingsSnapshot.OpenCodeProviderSettings(
             cookieSource: cookieSettings.cookieSource,

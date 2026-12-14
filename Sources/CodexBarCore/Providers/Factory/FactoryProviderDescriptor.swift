@@ -137,7 +137,7 @@ struct FactoryAPIFetchStrategy: ProviderFetchStrategy {
                 usage: snap.toUsageSnapshot(),
                 sourceLabel: "api")
         } catch let error as FactoryStatusProbeError {
-            throw Self.mapAPIError(error)
+            throw error.isAuthorizationFailure ? FactoryStatusProbeError.unauthorizedAPIKey : error
         }
     }
 
@@ -145,22 +145,7 @@ struct FactoryAPIFetchStrategy: ProviderFetchStrategy {
         // Explicit API mode stays strict. Auto/cli keep cookies/WorkOS as a recoverable fallback so
         // timeouts, DNS/5xx failures, and parse changes do not strand existing web setups.
         guard context.sourceMode == .auto || context.sourceMode == .cli else { return false }
-        if error is CancellationError || (error as? URLError)?.code == .cancelled {
-            return false
-        }
-        return true
-    }
-
-    private static func mapAPIError(_ error: FactoryStatusProbeError) -> FactoryStatusProbeError {
-        switch error {
-        case .notLoggedIn:
-            .unauthorizedAPIKey
-        case let .networkError(message)
-            where message.contains("HTTP 401") || message.contains("HTTP 403"):
-            .unauthorizedAPIKey
-        default:
-            error
-        }
+        return !(error is CancellationError) && (error as? URLError)?.code != .cancelled
     }
 }
 
@@ -171,24 +156,19 @@ struct FactoryStatusFetchStrategy: ProviderFetchStrategy {
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         #if !os(macOS)
         // Cookie/WorkOS import is macOS-only; Linux relies on API-key auth instead.
-        return false
+        false
         #else
-        guard context.settings?.factory?.cookieSource != .off else { return false }
-        return true
+        context.settings?.factory?.cookieSource != .off
         #endif
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let probe = FactoryStatusProbe(browserDetection: context.browserDetection)
-        let manual = Self.manualCookieHeader(from: context)
+        let settings = context.settings?.factory
+        let manual = settings?.cookieSource == .manual ? settings?.manualCookieHeader : nil
         let snap = try await probe.fetch(cookieHeaderOverride: manual)
         return self.makeResult(
             usage: snap.toUsageSnapshot(),
             sourceLabel: "web")
-    }
-
-    private static func manualCookieHeader(from context: ProviderFetchContext) -> String? {
-        guard context.settings?.factory?.cookieSource == .manual else { return nil }
-        return context.settings?.factory?.manualCookieHeader?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
