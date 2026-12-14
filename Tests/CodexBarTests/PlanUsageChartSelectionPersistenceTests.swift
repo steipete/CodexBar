@@ -31,6 +31,12 @@ struct PlanUsageChartSelectionPersistenceTests {
         #expect(reopened.burndown.id == "session:300")
         #expect(reopened.utilization.id == "monthly:43200")
         #expect(store.planUsageChartTabs(for: .claude).burndown.id == nil)
+
+        // The older Overview copy must not write back its stale burndown choice.
+        overview.utilization.select("weekly:10080")
+        let latest = settings().planUsageChartTabs(for: .codex)
+        #expect(latest.burndown.id == "session:300")
+        #expect(latest.utilization.id == "weekly:10080")
     }
 
     @Test

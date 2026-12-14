@@ -23,11 +23,14 @@ extension SettingsStore {
     {
         let key = "planUsageChartTabs.\(provider.rawValue)"
         let defaults = self.userDefaults
-        var tabs = defaults.dictionary(forKey: key)?.compactMapValues { $0 as? String } ?? [:]
+        let stored = { defaults.dictionary(forKey: key)?.compactMapValues { $0 as? String } ?? [:] }
+        let tabs = stored()
         func tab(_ chart: String) -> PlanUsageChartTab {
             PlanUsageChartTab(id: tabs[chart]) { id in
-                tabs[chart] = id
-                defaults.set(tabs, forKey: key)
+                // Re-read so a retained menu copy cannot overwrite the other chart's newer choice.
+                var current = stored()
+                current[chart] = id
+                defaults.set(current, forKey: key)
                 onChange()
             }
         }
