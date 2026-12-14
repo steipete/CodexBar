@@ -232,7 +232,7 @@ struct MiniMaxCookieHeaderTests {
     }
 
     @Test
-    func `invalid API key web errors trigger session recovery`() throws {
+    func `invalid API key web errors trigger session recovery`() {
         let data = Data(#"{"base_resp":{"status_code":1001,"status_msg":" INVALID API KEY \n"}}"#.utf8)
         #expect(throws: MiniMaxUsageError.invalidCredentials) {
             try MiniMaxUsageParser.parseCodingPlanRemains(data: data)
@@ -352,6 +352,20 @@ struct MiniMaxNumericParsingTests {
 }
 
 struct MiniMaxUsageParserTests {
+    @Test
+    func `multi service quotas keep equal ranks in input order and ignore padded percentages`() throws {
+        let data = Data(#"""
+        {"data":{"services":[
+          {"service_type":"Image","window_type":"Today","time_range":"A","usage":1,"limit":4,"percent":" 80 "},
+          {"service_type":"Video","window_type":"Today","time_range":"B","usage":1,"limit":4,"percent":"80"},
+          {"service_type":"Text Generation","window_type":"Weekly","time_range":"C","usage":1,"limit":2}
+        ]}}
+        """#.utf8)
+        let snapshot = try MiniMaxUsageParser.parseCodingPlanRemains(data: data)
+        #expect(snapshot.orderedQuotaServices.map(\.displayName) == ["Text Generation", "Image", "Video"])
+        #expect(snapshot.orderedQuotaServices.map(\.percent) == [50, 25, 80])
+    }
+
     @Test
     func `signed out check ignores login copy inside scripts`() {
         let html = """

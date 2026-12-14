@@ -60,33 +60,24 @@ public struct GroqUsageSnapshot: Codable, Sendable, Equatable {
     }
 
     public func toUsageSnapshot() -> UsageSnapshot {
-        UsageSnapshot(
-            primary: RateWindow(
+        func window(_ rate: Double, unit: String) -> RateWindow {
+            let digits = rate >= 100 ? 0 : (rate >= 10 ? 1 : 2)
+            return RateWindow(
                 usedPercent: 0,
                 windowMinutes: 5,
                 resetsAt: nil,
-                resetDescription: "\(Self.formatDecimal(self.requestsPerMinute)) req/min"),
-            secondary: RateWindow(
-                usedPercent: 0,
-                windowMinutes: 5,
-                resetsAt: nil,
-                resetDescription: "\(Self.formatDecimal(self.tokensPerMinute)) tok/min"),
-            tertiary: self.promptCacheHitRatePerSecond > 0 ? RateWindow(
-                usedPercent: 0,
-                windowMinutes: 5,
-                resetsAt: nil,
-                resetDescription: "\(Self.formatDecimal(self.cacheHitsPerMinute)) cache/min") : nil,
+                resetDescription: "\(String(format: "%.*f", digits, rate)) \(unit)/min")
+        }
+        return UsageSnapshot(
+            primary: window(self.requestsPerMinute, unit: "req"),
+            secondary: window(self.tokensPerMinute, unit: "tok"),
+            tertiary: self.promptCacheHitRatePerSecond > 0 ? window(self.cacheHitsPerMinute, unit: "cache") : nil,
             updatedAt: self.updatedAt,
             identity: ProviderIdentitySnapshot(
                 providerID: .groq,
                 accountEmail: nil,
                 accountOrganization: nil,
                 loginMethod: "Prometheus metrics"))
-    }
-
-    static func formatDecimal(_ value: Double) -> String {
-        let digits = value >= 100 ? 0 : (value >= 10 ? 1 : 2)
-        return String(format: "%.*f", digits, value)
     }
 }
 
@@ -141,26 +132,14 @@ public struct GroqUsageFetcher: Sendable {
             .appendingPathComponent("metrics")
             .appendingPathComponent("prometheus")
 
-        async let requests = Self.queryScalar(
-            query: "sum(model_project_id_status_code:requests:rate5m)",
-            apiKey: apiKey,
-            baseURL: baseURL,
-            transport: transport)
-        async let inputTokens = Self.queryScalar(
-            query: "sum(model_project_id:tokens_in:rate5m)",
-            apiKey: apiKey,
-            baseURL: baseURL,
-            transport: transport)
-        async let outputTokens = Self.queryScalar(
-            query: "sum(model_project_id:tokens_out:rate5m)",
-            apiKey: apiKey,
-            baseURL: baseURL,
-            transport: transport)
-        async let cacheHits = Self.queryScalar(
-            query: "sum(model_project_id:prompt_cache_hits:rate5m)",
-            apiKey: apiKey,
-            baseURL: baseURL,
-            transport: transport)
+        @Sendable func rate(_ query: String) async throws -> Double {
+            try await Self.queryScalar(query: query, apiKey: apiKey, baseURL: baseURL, transport: transport)
+        }
+
+        async let requests = rate("sum(model_project_id_status_code:requests:rate5m)")
+        async let inputTokens = rate("sum(model_project_id:tokens_in:rate5m)")
+        async let outputTokens = rate("sum(model_project_id:tokens_out:rate5m)")
+        async let cacheHits = rate("sum(model_project_id:prompt_cache_hits:rate5m)")
 
         let snapshot = try await GroqUsageSnapshot(
             requestRatePerSecond: requests,
@@ -171,10 +150,6 @@ public struct GroqUsageFetcher: Sendable {
         guard [snapshot.requestsPerMinute, snapshot.tokensPerMinute, snapshot.cacheHitsPerMinute].allSatisfy(\.isFinite)
         else { throw GroqUsageError.parseFailed("non-finite per-minute rates") }
         return snapshot
-    }
-
-    public static func _parseScalarForTesting(_ data: Data) throws -> Double {
-        try self.parseScalar(data: data)
     }
 
     private static func queryScalar(
@@ -206,7 +181,7 @@ public struct GroqUsageFetcher: Sendable {
         return try self.parseScalar(data: response.data)
     }
 
-    private static func parseScalar(data: Data) throws -> Double {
+    static func parseScalar(data: Data) throws -> Double {
         do {
             let payload = try JSONDecoder().decode(GroqPrometheusResponse.self, from: data).data
             return try payload.result.reduce(0) { total, series in

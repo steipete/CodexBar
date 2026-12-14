@@ -33,9 +33,7 @@ public actor FactorySessionStore {
 
     public func clearCookies() {
         self.loadFromDiskIfNeeded()
-        self.didLoadFromDisk = true
-        self.sessionCookies = []
-        self.saveToDisk()
+        self.setCookies([])
     }
 
     public func setBearerToken(_ token: String?) {
@@ -77,10 +75,7 @@ public actor FactorySessionStore {
 
     func useFileURLForTesting(_ fileURL: URL) {
         self.fileURL = fileURL
-        self.sessionCookies = []
-        self.bearerToken = nil
-        self.refreshToken = nil
-        self.didLoadFromDisk = false
+        self.resetInMemoryForTesting()
         try? FileManager.default.removeItem(at: fileURL)
     }
 
@@ -110,31 +105,21 @@ public actor FactorySessionStore {
         try? CredentialFileWriter.writePrivate(data, to: self.fileURL)
     }
 
-    private func loadFromDisk() {
-        guard let data = try? Data(contentsOf: self.fileURL),
-              let json = try? JSONSerialization.jsonObject(with: data)
-        else { return }
-
-        var cookieArray: [[String: Any]] = []
-        if let dict = json as? [String: Any] {
-            if let stored = dict["cookies"] as? [[String: Any]] {
-                cookieArray = stored
-            }
-            self.bearerToken = dict["bearerToken"] as? String
-            self.refreshToken = dict["refreshToken"] as? String
-        } else if let stored = json as? [[String: Any]] {
-            cookieArray = stored
-        }
-
-        self.sessionCookies = CookiePropertyJSON.decode(cookieArray)
-    }
-
     private func loadFromDiskIfNeeded() {
         guard !self.didLoadFromDisk else { return }
         self.didLoadFromDisk = true
         // Remediate a session file created 0644 by an earlier build before reading it.
         CredentialFileWriter.repairPermissions(at: self.fileURL)
-        self.loadFromDisk()
+        guard let data = try? Data(contentsOf: self.fileURL),
+              let json = try? JSONSerialization.jsonObject(with: data)
+        else { return }
+
+        let fields = json as? [String: Any]
+        self.bearerToken = fields?["bearerToken"] as? String
+        self.refreshToken = fields?["refreshToken"] as? String
+        // Older sessions stored the cookie array directly.
+        let cookies = fields?["cookies"] as? [[String: Any]] ?? json as? [[String: Any]] ?? []
+        self.sessionCookies = CookiePropertyJSON.decode(cookies)
     }
 }
 

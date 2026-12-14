@@ -3,12 +3,12 @@ import Foundation
 #if os(macOS)
 import SweetCookieKit
 
-private let alibabaCookieImportOrder: BrowserCookieImportOrder =
-    ProviderDefaults.metadata[.alibaba]?.browserCookieOrder ?? Browser.defaultImportOrder
-
 /// Alibaba-specific entry point for the shared OneConsole cookie importer.
 public enum AlibabaCodingPlanCookieImporter {
     public typealias SessionInfo = AliyunOneConsoleCookieImporter.SessionInfo
+
+    static let importOrder: BrowserCookieImportOrder =
+        ProviderDefaults.metadata[.alibaba]?.browserCookieOrder ?? Browser.defaultImportOrder
 
     private static let cookieDomains = [
         "bailian-singapore-cs.alibabacloud.com",
@@ -78,7 +78,7 @@ public enum AlibabaCodingPlanCookieImporter {
                 isAuthenticatedSession: { self.isAuthenticatedSession(cookies: $0, region: region) },
                 logPrefix: "alibaba-cookie",
                 sessionLabel: "Alibaba",
-                importOrder: alibabaCookieImportOrder,
+                importOrder: self.importOrder,
                 logger: logger)
         } catch let error as AliyunOneConsoleCookieImportError {
             throw AlibabaCodingPlanSettingsError.missingCookie(details: error.details)
@@ -102,21 +102,8 @@ public enum AlibabaCodingPlanCookieImporter {
         return hasTicket && hasAccount
     }
 
-    static func cookieImportCandidates(
-        browserDetection: BrowserDetection,
-        importOrder: BrowserCookieImportOrder = alibabaCookieImportOrder) -> [Browser]
-    {
-        AliyunOneConsoleCookieImporter.cookieImportCandidates(
-            browserDetection: browserDetection,
-            importOrder: importOrder)
-    }
-
     static func matchesCookieDomain(_ domain: String, patterns: [String] = Self.cookieDomains) -> Bool {
         AliyunOneConsoleCookieImporter.matchesCookieDomain(domain, patterns: patterns)
-    }
-
-    static func normalizeCookieDomain(_ domain: String) -> String {
-        AliyunOneConsoleCookieImporter.normalizeCookieDomain(domain)
     }
 }
 #endif

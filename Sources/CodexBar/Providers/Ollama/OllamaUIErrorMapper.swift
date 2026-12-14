@@ -15,14 +15,15 @@ struct OllamaUIErrorMapper {
         }
         if let browserName = self.browserName(
             in: trimmed,
-            suffix: " cookie decryption was declined in Keychain. " +
-                "Open the provider card and click Refresh (⌘R) to request Keychain access again.")
+            suffix: OllamaUsageError.browserCookieDecryptionDenied("")
+                .localizedDescription)
         {
             return String(format: localize("ollama_browser_cookie_decryption_denied"), browserName)
         }
         if let browserName = self.browserName(
             in: trimmed,
-            suffix: " cookie decryption is disabled in CodexBar; enable Keychain access and refresh.")
+            suffix: OllamaUsageError.browserCookieDecryptionDisabled("")
+                .localizedDescription)
         {
             return String(format: localize("ollama_browser_cookie_decryption_disabled"), browserName)
         }

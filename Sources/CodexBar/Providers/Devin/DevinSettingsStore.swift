@@ -21,13 +21,3 @@ extension SettingsStore {
         }
     }
 }
-
-extension SettingsStore {
-    func devinSettingsSnapshot(tokenOverride _: TokenAccountOverride?) -> ProviderSettingsSnapshot
-    .DevinProviderSettings {
-        ProviderSettingsSnapshot.DevinProviderSettings(
-            cookieSource: self.devinCookieSource,
-            manualBearerToken: self.devinBearerToken,
-            organization: self.devinOrganization)
-    }
-}
