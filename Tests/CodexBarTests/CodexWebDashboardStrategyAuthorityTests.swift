@@ -38,7 +38,7 @@ struct CodexWebDashboardStrategyAuthorityTests {
                     identity: .providerAccount(id: "acct-owner"),
                     normalizedEmail: "owner@example.com"),
             ])
-        let result = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+        let result = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
             dashboard: self.makeDashboard(email: "owner@example.com"),
             context: context,
             routingTargetEmail: "route@example.com")
@@ -66,7 +66,7 @@ struct CodexWebDashboardStrategyAuthorityTests {
             ])
         let updatedAt = Date(timeIntervalSince1970: 2000)
         let resetsAt = Date(timeIntervalSince1970: 4000)
-        let result = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+        let result = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
             dashboard: self.makeDashboard(
                 email: "owner@example.com",
                 codexCreditLimit: CodexCreditLimitSnapshot(
@@ -103,7 +103,7 @@ struct CodexWebDashboardStrategyAuthorityTests {
             ])
         let dashboard = self.makeDashboardWithoutUsageLimits(email: "owner@example.com")
 
-        let result = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+        let result = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
             dashboard: dashboard,
             context: context,
             routingTargetEmail: "route@example.com")
@@ -143,7 +143,7 @@ struct CodexWebDashboardStrategyAuthorityTests {
                 routingTargetEmail: "route@example.com"))
 
         do {
-            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
                 dashboard: dashboard,
                 context: context,
                 routingTargetEmail: "route@example.com")
@@ -180,7 +180,7 @@ struct CodexWebDashboardStrategyAuthorityTests {
                 routingTargetEmail: "route@example.com"))
 
         do {
-            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
                 dashboard: dashboard,
                 context: context,
                 routingTargetEmail: "route@example.com")
@@ -217,7 +217,7 @@ struct CodexWebDashboardStrategyAuthorityTests {
                 routingTargetEmail: "owner@example.com"))
 
         do {
-            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
                 dashboard: dashboard,
                 context: context,
                 routingTargetEmail: "owner@example.com")
@@ -258,7 +258,7 @@ struct CodexWebDashboardStrategyAuthorityTests {
                 routingTargetEmail: "shared@example.com"))
 
         do {
-            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
                 dashboard: dashboard,
                 context: context,
                 routingTargetEmail: "shared@example.com")
@@ -291,7 +291,7 @@ struct CodexWebDashboardStrategyAuthorityTests {
                     normalizedEmail: "owner@example.com"),
             ])
 
-        _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+        _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
             dashboard: self.makeDashboard(email: "owner@example.com"),
             context: context,
             routingTargetEmail: "route@example.com")
@@ -322,7 +322,7 @@ struct CodexWebDashboardStrategyAuthorityTests {
             ])
 
         do {
-            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
                 dashboard: self.makeDashboard(email: "owner@example.com"),
                 context: context,
                 routingTargetEmail: "route@example.com")
@@ -354,7 +354,7 @@ struct CodexWebDashboardStrategyAuthorityTests {
             ])
 
         do {
-            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResultForTesting(
+            _ = try CodexWebDashboardStrategy.makeAuthorizedDashboardResult(
                 dashboard: self.makeDashboard(email: "shared@example.com"),
                 context: context,
                 routingTargetEmail: "route@example.com")

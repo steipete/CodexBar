@@ -82,7 +82,7 @@ public struct CodexVisibleAccount: Equatable, Identifiable, Sendable {
     }
 
     private func customNameHash(scope: String) -> String {
-        let email = self.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let email = ManagedCodexAccount.normalizeEmail(self.email)
         return SHA256.hash(data: Data("\(email)\0\(scope)".utf8))
             .map { String(format: "%02x", $0) }.joined()
     }
@@ -115,26 +115,24 @@ public struct CodexVisibleAccount: Equatable, Identifiable, Sendable {
     }
 
     static func disambiguating(_ accounts: [Self]) -> [Self] {
-        let unlabeled = accounts.map { account in
-            var result = account
-            result.displayDiscriminator = nil
-            return result
+        var result = accounts
+        var groups: [String: [Int]] = [:]
+        for index in result.indices {
+            result[index].displayDiscriminator = nil
+            groups[result[index].menuDisplayName.lowercased(), default: []].append(index)
         }
-        let groups = Dictionary(grouping: unlabeled, by: { $0.menuDisplayName.lowercased() })
-        return unlabeled.map { account in
-            var result = account
-            let group = groups[account.menuDisplayName.lowercased()] ?? []
-            guard group.count > 1 else { return result }
-            // Workspace identity survives active-account changes and promotion to the system account.
-            // Hash it rather than exposing any part of the provider ID or a profile's filesystem path.
-            var identity = account.displayIdentity
-            if group.count(where: { $0.displayIdentity == identity }) > 1 {
-                identity += "\0\(account.displaySourceIdentity)"
+        for indices in groups.values where indices.count > 1 {
+            let identities = indices.map { result[$0].displayIdentity }
+            let counts = identities.reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
+            for (index, identity) in zip(indices, identities) {
+                // Workspace identity survives active-account changes and promotion to the system account.
+                // Hash it rather than exposing any part of the provider ID or a profile's filesystem path.
+                let input = counts[identity] == 1 ? identity : "\(identity)\0\(result[index].displaySourceIdentity)"
+                result[index].displayDiscriminator = SHA256.hash(data: Data(input.utf8))
+                    .prefix(4).map { String(format: "%02x", $0) }.joined()
             }
-            result.displayDiscriminator = SHA256.hash(data: Data(identity.utf8))
-                .prefix(4).map { String(format: "%02x", $0) }.joined()
-            return result
         }
+        return result
     }
 
     private var displayIdentity: String {
@@ -203,16 +201,10 @@ extension CodexVisibleAccountProjection {
         for storedAccount in snapshot.storedAccounts {
             let normalizedEmail = snapshot.runtimeEmail(for: storedAccount)
             let remoteIdentity = snapshot.managedRemoteIdentity(for: storedAccount)
-            let remoteWorkspaceAccountID: String? = switch remoteIdentity {
-            case let .providerAccount(id):
-                ManagedCodexAccount.normalizeWorkspaceAccountID(id)
-            case .emailOnly, .unresolved:
-                nil
-            }
             drafts.append(VisibleAccountDraft(
                 email: normalizedEmail,
                 workspaceLabel: storedAccount.workspaceLabel,
-                workspaceAccountID: remoteWorkspaceAccountID,
+                workspaceAccountID: remoteIdentity.normalizedWorkspaceID,
                 authFingerprint: storedAccount.authFingerprint,
                 storedAccountID: storedAccount.id,
                 selectionSource: .managedAccount(id: storedAccount.id),

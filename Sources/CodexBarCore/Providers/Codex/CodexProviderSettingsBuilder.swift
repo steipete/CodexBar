@@ -68,34 +68,22 @@ public enum CodexProviderSettingsBuilder {
     public static func make(input: CodexProviderSettingsBuilderInput) -> ProviderSettingsSnapshot
     .CodexProviderSettings {
         let snapshot = input.reconciliationSnapshot
-        let persistedSource = input.resolvedActiveSource.persistedSource
-        let managedSourceSelected = switch persistedSource {
-        case .liveSystem:
-            false
-        case .managedAccount:
+        let managedSourceSelected = if case .managedAccount = input.resolvedActiveSource.persistedSource {
             true
-        case .profileHome:
+        } else {
             false
         }
-        let openAIWebCacheScope: CookieHeaderCache.Scope? = switch input.resolvedActiveSource.resolvedSource {
-        case .liveSystem:
-            nil
+        var openAIWebCacheScope: CookieHeaderCache.Scope?
+        var profileAccountTargetUnavailable = false
+        var managedWorkspaceAccountID: String?
+        switch input.resolvedActiveSource.resolvedSource {
+        case .liveSystem: break
         case let .managedAccount(id):
-            .managedAccount(id)
+            openAIWebCacheScope = .managedAccount(id)
+            managedWorkspaceAccountID = snapshot.activeStoredAccount?.effectiveWorkspaceAccountID
         case let .profileHome(path):
-            .profileHome(path)
-        }
-        let profileAccountTargetUnavailable = switch input.resolvedActiveSource.resolvedSource {
-        case .liveSystem, .managedAccount:
-            false
-        case let .profileHome(path):
-            snapshot.profileHomeAccount(path: path) == nil
-        }
-        let managedWorkspaceAccountID: String? = switch input.resolvedActiveSource.resolvedSource {
-        case .liveSystem, .profileHome:
-            nil
-        case .managedAccount:
-            input.reconciliationSnapshot.activeStoredAccount?.effectiveWorkspaceAccountID
+            openAIWebCacheScope = .profileHome(path)
+            profileAccountTargetUnavailable = snapshot.profileHomeAccount(path: path) == nil
         }
 
         return ProviderSettingsSnapshot.CodexProviderSettings(

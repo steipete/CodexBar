@@ -56,13 +56,7 @@ extension ObservedSystemCodexAccount {
         let account = UsageFetcher(environment: environment).loadAuthBackedCodexAccount()
         guard let email = CodexIdentityResolver.normalizeEmail(account.email) else { return nil }
 
-        let providerAccountID: String? = switch account.identity {
-        case let .providerAccount(id):
-            ManagedCodexAccount.normalizeProviderAccountID(id)
-        case .emailOnly, .unresolved:
-            nil
-        }
-
+        let providerAccountID = account.identity.normalizedWorkspaceID
         return ObservedSystemCodexAccount(
             email: email,
             workspaceLabel: workspaceCache?.workspaceLabel(for: providerAccountID),

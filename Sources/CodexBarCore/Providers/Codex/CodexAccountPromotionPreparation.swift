@@ -6,6 +6,10 @@ package struct PreparedIdentity: Equatable {
     package let providerAccountID: String?
     package let workspaceLabel: String?
     package let workspaceAccountID: String?
+
+    func matches(_ other: PreparedIdentity) -> Bool {
+        CodexIdentityMatcher.matches(self.identity, lhsEmail: self.email, other.identity, rhsEmail: other.email)
+    }
 }
 
 package struct PreparedAuthMaterial {
@@ -178,12 +182,7 @@ package struct PreparedPromotionContextBuilder {
     private func derivedIdentity(homePath: String, runtimeAccount: CodexAuthBackedAccount) async -> PreparedIdentity {
         let normalizedEmail = CodexIdentityResolver.normalizeEmail(runtimeAccount.email)
         let normalizedIdentity = Self.normalizedIdentity(runtimeAccount.identity, email: normalizedEmail)
-        let providerAccountID: String? = switch normalizedIdentity {
-        case let .providerAccount(id):
-            ManagedCodexAccount.normalizeWorkspaceAccountID(id)
-        case .emailOnly, .unresolved:
-            nil
-        }
+        let providerAccountID = normalizedIdentity.normalizedWorkspaceID
         let workspaceIdentity: CodexOpenAIWorkspaceIdentity? = if let providerAccountID {
             await self.workspaceResolver?.resolveWorkspaceIdentity(
                 homePath: homePath,
@@ -203,10 +202,7 @@ package struct PreparedPromotionContextBuilder {
     private static func persistedIdentity(from account: ManagedCodexAccount) -> PreparedIdentity {
         let normalizedEmail = CodexIdentityResolver.normalizeEmail(account.email)
         let providerAccountID = account.effectiveWorkspaceAccountID
-        let identity = Self.normalizedIdentity(
-            CodexIdentityResolver.resolve(accountId: providerAccountID, email: normalizedEmail),
-            email: normalizedEmail)
-
+        let identity = CodexIdentityResolver.resolve(accountId: providerAccountID, email: normalizedEmail)
         return PreparedIdentity(
             email: normalizedEmail,
             identity: identity,
@@ -238,10 +234,7 @@ package struct PreparedPromotionContextBuilder {
             }
                 ?? (authDict?["chatgpt_account_id"] as? String)
                 ?? (payload?["chatgpt_account_id"] as? String))
-        let identity = Self.normalizedIdentity(
-            CodexIdentityResolver.resolve(accountId: accountID, email: email),
-            email: email)
-
+        let identity = CodexIdentityResolver.resolve(accountId: accountID, email: email)
         return CodexAuthBackedAccount(identity: identity, email: email, plan: plan)
     }
 
@@ -258,30 +251,12 @@ package struct PreparedPromotionContextBuilder {
     }
 
     private static func isAPIKeyOnly(credentials: CodexOAuthCredentials, rawData: Data) -> Bool {
-        guard self.hasUsableOAuthTokens(in: rawData) == false else {
-            return false
-        }
-        return credentials.refreshToken.isEmpty
-            && credentials.idToken == nil
-            && credentials.accountId == nil
-            && credentials.lastRefresh == nil
-    }
-
-    private static func hasUsableOAuthTokens(in rawData: Data) -> Bool {
+        guard credentials.isAPIKey else { return false }
+        // A file may carry an API key alongside usable OAuth tokens.
         guard let json = try? JSONSerialization.jsonObject(with: rawData) as? [String: Any],
-              let tokens = json["tokens"] as? [String: Any]
-        else {
-            return false
-        }
-        let accessToken = self.nonEmptyString(
-            in: tokens,
-            snakeCaseKey: "access_token",
-            camelCaseKey: "accessToken")
-        let refreshToken = self.nonEmptyString(
-            in: tokens,
-            snakeCaseKey: "refresh_token",
-            camelCaseKey: "refreshToken")
-        return accessToken != nil && refreshToken != nil
+              let tokens = json["tokens"] as? [String: Any] else { return true }
+        return self.nonEmptyString(in: tokens, snakeCaseKey: "access_token", camelCaseKey: "accessToken") == nil ||
+            self.nonEmptyString(in: tokens, snakeCaseKey: "refresh_token", camelCaseKey: "refreshToken") == nil
     }
 
     private nonisolated static func nonEmptyString(
@@ -290,15 +265,8 @@ package struct PreparedPromotionContextBuilder {
         camelCaseKey: String)
         -> String?
     {
-        if let value = dictionary[snakeCaseKey] as? String,
-           value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-        {
-            return value
-        }
-        if let value = dictionary[camelCaseKey] as? String,
-           value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-        {
-            return value
+        for key in [snakeCaseKey, camelCaseKey] {
+            if let value = dictionary[key] as? String, self.normalizedField(value) != nil { return value }
         }
         return nil
     }

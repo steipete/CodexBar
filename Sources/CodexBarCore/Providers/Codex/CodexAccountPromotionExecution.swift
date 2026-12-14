@@ -95,8 +95,8 @@ package struct CodexDisplacedLivePreservationExecutor {
             try self.fileManager.createDirectory(at: importedHomeURL, withIntermediateDirectories: true)
             try self.writeManagedAuthData(liveAuthMaterial.rawData, to: importedHomeURL)
 
-            guard let liveAuthIdentity = context.live.authIdentity,
-                  let email = liveAuthIdentity.email,
+            let liveAuthIdentity = liveAuthMaterial.authIdentity
+            guard let email = liveAuthIdentity.email,
                   liveAuthIdentity.identity != .unresolved
             else {
                 throw CodexAccountPromotionError.liveAccountMissingIdentityForPreservation
@@ -180,14 +180,7 @@ package struct CodexDisplacedLivePreservationExecutor {
             createdAt: existingManagedAccount.createdAt,
             updatedAt: importedAccount.account.updatedAt,
             lastAuthenticatedAt: importedAccount.account.lastAuthenticatedAt)
-        try FileManagedCodexAccountStore.$mutation.withValue(.promotionRepair) {
-            try self.store.storeAccounts(ManagedCodexAccountSet(
-                version: persistedManagedAccounts.version,
-                accounts: persistedManagedAccounts.accounts.map { account in
-                    guard account.id == existingManagedAccount.id else { return account }
-                    return repairedManagedAccount
-                }))
-        }
+        try self.replace(repairedManagedAccount, in: persistedManagedAccounts, mutation: .promotionRepair)
         let replacedHomePath = existingManagedAccount.managedHomePath
         let replacedHomeStillReferenced = persistedManagedAccounts.accounts.contains {
             $0.id != existingManagedAccount.id && $0.managedHomePath == replacedHomePath
@@ -209,10 +202,7 @@ package struct CodexDisplacedLivePreservationExecutor {
         guard case let .readable(liveAuthMaterial) = context.live.homeState else {
             throw CodexAccountPromotionError.managedStoreCommitFailed
         }
-        guard let liveAuthIdentity = context.live.authIdentity else {
-            throw CodexAccountPromotionError.liveAccountMissingIdentityForPreservation
-        }
-
+        let liveAuthIdentity = liveAuthMaterial.authIdentity
         do {
             let latestManagedAccounts = try self.store.loadAccounts()
             guard let persistedManagedAccount = latestManagedAccounts.account(id: destination.persisted.id) else {
@@ -262,19 +252,24 @@ package struct CodexDisplacedLivePreservationExecutor {
             else {
                 throw CodexAccountPromotionError.displacedLiveManagedAccountConflict
             }
-            try FileManagedCodexAccountStore.$mutation.withValue(mutation) {
-                try self.store.storeAccounts(ManagedCodexAccountSet(
-                    version: latestManagedAccounts.version,
-                    accounts: latestManagedAccounts.accounts.map { account in
-                        guard account.id == persistedManagedAccount.id else { return account }
-                        return refreshedManagedAccount
-                    }))
-            }
+            try self.replace(refreshedManagedAccount, in: latestManagedAccounts, mutation: mutation)
             return refreshedManagedAccount
         } catch let error as CodexAccountPromotionError {
             throw error
         } catch {
             throw CodexAccountPromotionError.managedStoreCommitFailed
+        }
+    }
+
+    private func replace(
+        _ updated: ManagedCodexAccount,
+        in snapshot: ManagedCodexAccountSet,
+        mutation: FileManagedCodexAccountStore.Mutation) throws
+    {
+        try FileManagedCodexAccountStore.$mutation.withValue(mutation) {
+            try self.store.storeAccounts(ManagedCodexAccountSet(
+                version: snapshot.version,
+                accounts: snapshot.accounts.map { $0.id == updated.id ? updated : $0 }))
         }
     }
 

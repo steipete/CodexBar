@@ -9,7 +9,7 @@ struct CodexRateLimitResetCreditsTests {
     @Test
     func `resolves URL from chat GPT config`() {
         let config = "chatgpt_base_url = \"https://chatgpt.com/backend-api/\"\n"
-        let url = CodexOAuthUsageFetcher._resolveRateLimitResetCreditsURLForTesting(configContents: config)
+        let url = CodexOAuthUsageFetcher.resolveRateLimitResetCreditsURL(configContents: config)
         #expect(url.absoluteString == "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits")
     }
 
@@ -123,7 +123,7 @@ struct CodexRateLimitResetCreditsTests {
         """
 
         let now = try #require(ISO8601DateFormatter().date(from: "2026-07-01T00:00:00Z"))
-        let snapshot = try CodexOAuthUsageFetcher._decodeRateLimitResetCreditsForTesting(
+        let snapshot = try CodexOAuthUsageFetcher.decodeRateLimitResetCredits(
             Data(json.utf8),
             now: now)
 
@@ -195,7 +195,7 @@ struct CodexRateLimitResetCreditsTests {
         """
         let now = Date(timeIntervalSince1970: 1_788_134_400)
 
-        let decoded = try CodexOAuthUsageFetcher._decodeRateLimitResetCreditsForTesting(
+        let decoded = try CodexOAuthUsageFetcher.decodeRateLimitResetCredits(
             Data(json.utf8),
             now: now)
         let decodedID = try #require(decoded.credits.first?.id)

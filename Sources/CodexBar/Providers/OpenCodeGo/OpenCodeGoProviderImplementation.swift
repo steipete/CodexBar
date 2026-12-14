@@ -44,29 +44,11 @@ struct OpenCodeGoProviderImplementation: ProviderImplementation {
     @MainActor
     func settingsPickers(context: ProviderSettingsContext) -> [ProviderSettingsPickerDescriptor] {
         [
-            ProviderCookieSourceUI.picker(
+            context.openCodeCookiePicker(
                 id: "opencodego-cookie-source",
-                context: context,
-                source: \.opencodegoCookieSource,
-                allowsOff: false,
-                subtitles: {
-                    .init(
-                        auto: L("Automatic imports browser cookies from opencode.ai."),
-                        manual: L("Paste a Cookie header captured from %@.", "the billing page"),
-                        off: L("%@ cookies are disabled.", "OpenCode Go"))
-                },
-                trailingText: {
-                    ProviderCookieRefreshAction.trailingText(
-                        provider: .opencodego,
-                        cookieSource: context.settings.opencodegoCookieSource,
-                        context: context)
-                },
-                trailingActions: [
-                    ProviderCookieRefreshAction.descriptor(
-                        provider: .opencodego,
-                        cookieSource: { context.settings.opencodegoCookieSource },
-                        context: context),
-                ]),
+                provider: .opencodego,
+                providerName: "OpenCode Go",
+                source: \.opencodegoCookieSource),
         ]
     }
 
@@ -82,15 +64,7 @@ struct OpenCodeGoProviderImplementation: ProviderImplementation {
                 binding: context.providerConfigBinding(.apiKey),
                 actions: [],
                 isVisible: nil),
-            ProviderSettingsFieldDescriptor(
-                id: "opencodego-workspace-id",
-                title: "Workspace ID",
-                subtitle: "Optional override if workspace lookup fails.",
-                kind: .plain,
-                placeholder: "wrk_…",
-                binding: context.binding(\.opencodegoWorkspaceID),
-                actions: [],
-                isVisible: nil),
+            context.openCodeWorkspaceField(id: "opencodego-workspace-id", workspace: \.opencodegoWorkspaceID),
         ]
     }
 }
