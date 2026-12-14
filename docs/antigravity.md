@@ -126,8 +126,9 @@ Offline and have unknown quota. The provider has no OAuth account picker or infe
   When usage ties, session and weekly chips, reset times, and pace follow Gemini; higher usage still takes priority.
   In Time, choose **Gemini 5-hour: Resets in** and **Gemini weekly: Resets in** beside the corresponding
   percentages to pin both lines to that family's own buckets. The Claude/GPT choices work the same way.
-  A named countdown disappears, along with its separator, when that bucket has no reset timestamp; it never
-  substitutes another family's timer. Generic reset tokens remain independent: plain **Resets in** follows Auto,
+  Each named **Resets in** choice has a matching **Reset at** clock (for example, **Gemini weekly: Reset at**),
+  and both hide with their separator if that bucket lacks a reset time, without borrowing another family's timer.
+  Generic reset tokens remain independent: plain **Resets in** follows Auto,
   and **Weekly: Resets in** follows the generic weekly cadence.
 - Antigravity reports every model family the plan covers, so an account that only uses Gemini still receives a
   Claude/GPT pair with zero usage. For `agy usage --json`, menu cards honor **Visible usage items** for every
