@@ -49,10 +49,6 @@ struct MistralBudgetFetchStrategy: ProviderFetchStrategy {
             budgets: budgets)
         return self.makeResult(usage: usage, sourceLabel: "api")
     }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
-    }
 }
 
 enum MistralBudgetError: LocalizedError, Equatable {

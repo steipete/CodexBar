@@ -14,6 +14,12 @@ enum DeepSeekPlatformTokenImporter {
         let detailedUsageState: DeepSeekDetailedUsageState
         let selectedTransportError: DeepSeekPlatformTransportError?
 
+        static let unavailable = Self(profiles: [], selectedSummary: nil, detailedUsageState: .unavailable)
+        static let webSessionRequired = Self(
+            profiles: [],
+            selectedSummary: nil,
+            detailedUsageState: .webSessionRequired)
+
         init(
             profiles: [DeepSeekPlatformProfile],
             selectedSummary: DeepSeekUsageSummary?,
@@ -65,9 +71,6 @@ enum DeepSeekPlatformTokenImporter {
     {
         #if os(macOS)
         let candidates = self.importTokens(browserDetection: browserDetection, logger: logger)
-        guard !Task.isCancelled else {
-            return Resolution(profiles: [], selectedSummary: nil, detailedUsageState: .unavailable)
-        }
         return await self.resolve(
             candidates: candidates,
             selection: DeepSeekSettingsReader.ProfileSelection(
@@ -91,13 +94,7 @@ enum DeepSeekPlatformTokenImporter {
                     detailedUsageState: .available)
             })
         #else
-        _ = selectedProfileID
-        _ = requiresExplicitSelection
-        _ = includePlatformBalance
-        _ = includeOptionalUsage
-        _ = browserDetection
-        _ = logger
-        return Resolution(profiles: [], selectedSummary: nil, detailedUsageState: .webSessionRequired)
+        return .webSessionRequired
         #endif
     }
 
@@ -144,10 +141,10 @@ enum DeepSeekPlatformTokenImporter {
         validate: @escaping @Sendable (String) async throws -> PlatformSessionData) async -> Resolution
     {
         guard !Task.isCancelled else {
-            return Resolution(profiles: [], selectedSummary: nil, detailedUsageState: .unavailable)
+            return .unavailable
         }
         guard !candidates.isEmpty else {
-            return Resolution(profiles: [], selectedSummary: nil, detailedUsageState: .webSessionRequired)
+            return .webSessionRequired
         }
 
         let now = Date()
@@ -155,7 +152,7 @@ enum DeepSeekPlatformTokenImporter {
         var candidatesToValidate: [TokenInfo] = []
         for candidate in candidates {
             guard !Task.isCancelled else {
-                return Resolution(profiles: [], selectedSummary: nil, detailedUsageState: .unavailable)
+                return .unavailable
             }
             let lookup = await cache.lookup(candidate: candidate, now: now)
             lookups[candidate.id] = lookup
@@ -194,11 +191,11 @@ enum DeepSeekPlatformTokenImporter {
             validate: validate)
         outcomes.append(contentsOf: remainingOutcomes)
         guard !Task.isCancelled else {
-            return Resolution(profiles: [], selectedSummary: nil, detailedUsageState: .unavailable)
+            return .unavailable
         }
         await self.record(outcomes: outcomes, cache: cache, now: now)
 
-        var statusByID = self.resolvedStatuses(candidates: candidates, lookups: lookups, outcomes: outcomes)
+        var statusByID = self.resolvedStatuses(lookups: lookups, outcomes: outcomes)
         for candidate in deferredCandidates {
             if let lastKnownStatus = lookups[candidate.id]?.lastKnownStatus {
                 statusByID[candidate.id] = lastKnownStatus
@@ -212,7 +209,7 @@ enum DeepSeekPlatformTokenImporter {
             let refresh = await self.validate(candidates: [candidate], logger: logger, validate: validate)
             await self.record(outcomes: refresh, cache: cache, now: now)
             outcomes.append(contentsOf: refresh)
-            statusByID = self.resolvedStatuses(candidates: candidates, lookups: lookups, outcomes: outcomes)
+            statusByID = self.resolvedStatuses(lookups: lookups, outcomes: outcomes)
             validCandidates = candidates.filter { statusByID[$0.id] == true }
             sessionDataByID = self.sessionDataByID(outcomes: outcomes)
         }
@@ -347,13 +344,10 @@ enum DeepSeekPlatformTokenImporter {
     }
 
     private static func resolvedStatuses(
-        candidates: [TokenInfo],
         lookups: [String: DeepSeekPlatformValidationCache.Lookup],
         outcomes: [ValidationResult]) -> [String: Bool]
     {
-        var statusByID = Dictionary(uniqueKeysWithValues: candidates.compactMap { candidate in
-            lookups[candidate.id]?.freshStatus.map { (candidate.id, $0) }
-        })
+        var statusByID = lookups.compactMapValues(\.freshStatus)
         for result in outcomes {
             switch result.outcome {
             case .valid:
@@ -395,7 +389,7 @@ enum DeepSeekPlatformTokenImporter {
         }
     }
 
-    private static func extractUserToken(from rawValue: String) -> String? {
+    static func extractUserToken(from rawValue: String) -> String? {
         let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
@@ -430,10 +424,6 @@ enum DeepSeekPlatformTokenImporter {
     private static func isPlausibleToken(_ value: String) -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.count >= 20 && !trimmed.contains(where: \.isWhitespace)
-    }
-
-    static func _extractUserTokenForTesting(_ rawValue: String) -> String? {
-        self.extractUserToken(from: rawValue)
     }
 
     static func _resolveForTesting(

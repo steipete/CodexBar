@@ -3,11 +3,26 @@ import Testing
 @testable import CodexBarCore
 
 #if os(macOS)
+extension CursorEventTokenUsage {
+    init(
+        inputTokens: Int = 0,
+        outputTokens: Int = 0,
+        cacheWriteTokens: Int = 0,
+        cacheReadTokens: Int = 0,
+        totalCents: Double?)
+    {
+        self.init(
+            inputTokens: inputTokens,
+            outputTokens: outputTokens,
+            cacheWriteTokens: cacheWriteTokens,
+            cacheReadTokens: cacheReadTokens,
+            cost: totalCents.map { $0.isFinite && $0 >= 0 ? .valid($0) : .invalid } ?? .omitted)
+    }
+}
+
 @Suite(.serialized)
 struct CursorUsageEventsFetcherTests {
     // MARK: - Helpers
-
-    private static let baseURL = URL(string: "https://cursor.test")!
 
     /// Calendar pinned to UTC so timestamp-to-day grouping is deterministic across machines.
     private static var utcCalendar: Calendar {
@@ -20,15 +35,6 @@ struct CursorUsageEventsFetcherTests {
     private static func approxEqual(_ actual: Double?, _ expected: Double, tolerance: Double = 1e-9) -> Bool {
         guard let actual else { return false }
         return abs(actual - expected) < tolerance
-    }
-
-    private static func httpResponse(_ body: String, statusCode: Int = 200) -> (Data, URLResponse) {
-        let response = HTTPURLResponse(
-            url: baseURL,
-            statusCode: statusCode,
-            httpVersion: nil,
-            headerFields: ["Content-Type": "application/json"])!
-        return (Data(body.utf8), response)
     }
 
     private static func event(
@@ -53,18 +59,6 @@ struct CursorUsageEventsFetcherTests {
                 totalCents: totalCents),
             isChargeable: isChargeable,
             chargedCents: chargedCents)
-    }
-
-    /// Reads the `page` field from a stubbed request body so the handler can return pages.
-    private struct PageProbe: Decodable {
-        let page: Int?
-    }
-
-    private static func requestedPage(_ request: URLRequest) -> Int {
-        guard let body = request.httpBody,
-              let probe = try? JSONDecoder().decode(PageProbe.self, from: body)
-        else { return 1 }
-        return probe.page ?? 1
     }
 
     private static func makeDailyReport(

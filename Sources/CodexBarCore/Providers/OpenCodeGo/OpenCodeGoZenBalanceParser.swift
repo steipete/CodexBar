@@ -1,8 +1,6 @@
 import Foundation
 
 enum OpenCodeGoZenBalanceParser {
-    private static let billingScale = 100_000_000.0
-
     static func parseConsoleBillingStatus(text: String) throws -> Double? {
         guard let data = text.data(using: .utf8),
               let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -20,7 +18,7 @@ enum OpenCodeGoZenBalanceParser {
               digits.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }),
               let balance = Double(raw), balance.isFinite
         else { throw OpenCodeGoUsageError.parseFailed("Invalid Console balance.") }
-        return balance / self.billingScale
+        return balance / OpenCodeZenBillingParser.usdScale
     }
 
     static func parse(text: String) -> Double? {
@@ -43,19 +41,13 @@ enum OpenCodeGoZenBalanceParser {
            let object = try? JSONSerialization.jsonObject(with: data, options: []),
            let rawBalance = self.findRawBillingBalance(in: object)
         {
-            return rawBalance / self.billingScale
+            return rawBalance / OpenCodeZenBillingParser.usdScale
         }
 
-        let customerPattern =
-            #"(?:\"customerID\"|customerID)\s*:\s*(?:\$R\[\d+\]\s*=\s*)?\"[^\"]+\""#
-        guard self.containsMatch(pattern: customerPattern, text: text) else {
-            return nil
-        }
-        let pattern = #"(?:\"balance\"|balance)\s*:\s*(?:\$R\[\d+\]\s*=\s*)?(-?[0-9]+(?:\.[0-9]+)?)"#
-        guard let rawBalance = self.extractNumber(pattern: pattern, text: text) else {
-            return nil
-        }
-        return rawBalance / self.billingScale
+        guard OpenCodeZenBillingParser.hasCustomer(text: text),
+              let rawBalance = OpenCodeZenBillingParser.number(field: "balance", text: text)
+        else { return nil }
+        return rawBalance / OpenCodeZenBillingParser.usdScale
     }
 
     private static func parseJSON(text: String) -> Double? {
@@ -117,12 +109,6 @@ enum OpenCodeGoZenBalanceParser {
             }
         }
         return nil
-    }
-
-    private static func containsMatch(pattern: String, text: String) -> Bool {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return false }
-        let nsrange = NSRange(text.startIndex..<text.endIndex, in: text)
-        return regex.firstMatch(in: text, options: [], range: nsrange) != nil
     }
 
     private static func isExplicitBalanceAmountKey(_ key: String) -> Bool {

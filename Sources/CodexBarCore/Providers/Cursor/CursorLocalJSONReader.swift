@@ -188,7 +188,7 @@ enum CursorLocalJSONReader {
                 timestampMS: timestamp.milliseconds,
                 model: model,
                 tokenUsage: usage?.value,
-                chargedCents: charged?.value)
+                chargedCents: charged?.cents)
         }
 
         private static func nonempty(_ value: String?) -> String? {
@@ -241,33 +241,7 @@ enum CursorLocalJSONReader {
         }
     }
 
-    private struct Amount: Decodable {
-        let cost: CursorEventTokenUsage.Cost
-
-        var value: Double? {
-            if case let .valid(value) = self.cost { return value }
-            return nil
-        }
-
-        init(from decoder: Decoder) throws {
-            let container = try decoder.singleValueContainer()
-            let value: Double?
-            if container.decodeNil() {
-                self.cost = .omitted
-                return
-            }
-            if let text = try? container.decode(String.self) {
-                value = Double(text)
-            } else {
-                value = try? container.decode(Double.self)
-            }
-            if let value, value.isFinite, value >= 0 {
-                self.cost = .valid(value)
-            } else {
-                self.cost = .invalid
-            }
-        }
-    }
+    private typealias Amount = CursorEventTokenUsage.Cost
 
     private struct Tokens: Decodable {
         let value: CursorEventTokenUsage
@@ -281,20 +255,20 @@ enum CursorLocalJSONReader {
             let output: Int
             let read: Int
             let write: Int
-            let cost: CursorEventTokenUsage.Cost
+            let cost: Amount
             if let container = try? decoder.container(keyedBy: CodingKeys.self) {
                 input = try container.decodeIfPresent(Count.self, forKey: .inputTokens)?.value ?? 0
                 output = try container.decodeIfPresent(Count.self, forKey: .outputTokens)?.value ?? 0
                 read = try container.decodeIfPresent(Count.self, forKey: .cacheReadTokens)?.value ?? 0
                 write = try container.decodeIfPresent(Count.self, forKey: .cacheWriteTokens)?.value ?? 0
-                cost = try container.decodeIfPresent(Amount.self, forKey: .totalCents)?.cost ?? .omitted
+                cost = try container.decodeIfPresent(Amount.self, forKey: .totalCents) ?? .omitted
             } else {
                 var container = try decoder.unkeyedContainer()
                 input = container.isAtEnd ? 0 : try container.decodeIfPresent(Count.self)?.value ?? 0
                 output = container.isAtEnd ? 0 : try container.decodeIfPresent(Count.self)?.value ?? 0
                 read = container.isAtEnd ? 0 : try container.decodeIfPresent(Count.self)?.value ?? 0
                 write = container.isAtEnd ? 0 : try container.decodeIfPresent(Count.self)?.value ?? 0
-                cost = container.isAtEnd ? .omitted : try container.decodeIfPresent(Amount.self)?.cost ?? .omitted
+                cost = container.isAtEnd ? .omitted : try container.decodeIfPresent(Amount.self) ?? .omitted
                 guard container.isAtEnd else { throw InvalidCache.row }
             }
             guard CheckedSum.integers([input, output, read, write]) != nil else { throw InvalidCache.row }

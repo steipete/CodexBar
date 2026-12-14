@@ -513,6 +513,34 @@ struct FactoryStatusProbeFetchTests {
     }
 
     #if os(macOS)
+    @Test(arguments: ["", "signature"])
+    func `Safari WorkOS tokens keep the matching origin and organization`(signature: String) throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let storage = home.appendingPathComponent("LocalStorage")
+        try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try Data("auth.factory.ai".utf8).write(to: home.appendingPathComponent("origin"))
+        let token = Self.makeJWT(payload: ["org_id": "fixture-org"]) + signature
+        var database: OpaquePointer?
+        try #require(sqlite3_open(storage.appendingPathComponent("localstorage.sqlite3").path, &database) == SQLITE_OK)
+        defer { sqlite3_close(database) }
+        let sql = """
+        CREATE TABLE ItemTable(key TEXT PRIMARY KEY, value TEXT);
+        INSERT INTO ItemTable VALUES('workos:refresh-token', 'fixture-refresh');
+        INSERT INTO ItemTable VALUES('workos:access-token', '\(token)');
+        """
+        try #require(sqlite3_exec(database, sql, nil, nil, nil) == SQLITE_OK)
+        let detection = BrowserDetection(
+            homeDirectory: home.path, cacheTTL: 0, fileExists: { _ in false }, directoryContents: { _ in nil })
+        let tokens = FactoryLocalStorageImporter.$safariWebsiteDataRoot.withValue(home) {
+            FactoryLocalStorageImporter.importWorkOSTokens(browserDetection: detection)
+        }
+        #expect(tokens.map(\.sourceLabel) == ["Safari (auth.factory.ai)"])
+        #expect(tokens.first?.refreshToken == "fixture-refresh")
+        #expect(tokens.first?.accessToken == token)
+        #expect(tokens.first?.organizationID == (signature.isEmpty ? nil : "fixture-org"))
+    }
+
     /// A channel-owned Firefox profile rejected under `.firefox` must not abort the loop before
     /// the channel-specific sources run.
     @Test(arguments: [

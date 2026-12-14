@@ -12,21 +12,10 @@ import FoundationNetworking
 public typealias AlibabaTokenPlanCookieHeaders = OneConsoleCookieHeaders
 
 extension OneConsoleCookieHeaders {
-    static let alibabaTokenPlanCacheNamespace = "alibaba_token_plan"
-}
+    private static let alibabaTokenPlanCacheNamespace = "alibaba_token_plan"
 
-extension OneConsoleCookieHeaders {
     public init?(alibabaTokenPlanCachedHeader raw: String?) {
-        if let headers = OneConsoleCookieHeaders(
-            cachedHeader: raw,
-            cacheNamespace: Self.alibabaTokenPlanCacheNamespace)
-        {
-            self = headers
-        } else if let headers = OneConsoleCookieHeaders(singleHeader: raw) {
-            self = headers
-        } else {
-            return nil
-        }
+        self.init(cachedHeader: raw, cacheNamespace: Self.alibabaTokenPlanCacheNamespace)
     }
 
     public func cacheAlibabaTokenPlanCookieHeader() -> String {
@@ -35,8 +24,6 @@ extension OneConsoleCookieHeaders {
 }
 
 enum AlibabaTokenPlanCookieHeader {
-    static let cacheNamespace = OneConsoleCookieHeaders.alibabaTokenPlanCacheNamespace
-
     static func headers(
         from cookies: [HTTPCookie],
         region: AlibabaTokenPlanAPIRegion = .international,
@@ -52,9 +39,5 @@ enum AlibabaTokenPlanCookieHeader {
             return nil
         }
         return AlibabaTokenPlanCookieHeaders(apiCookieHeader: apiHeader, dashboardCookieHeader: dashboardHeader)
-    }
-
-    static func header(from cookies: [HTTPCookie], targetURL: URL) -> String? {
-        OneConsoleCookieHeaderBuilder.header(from: cookies, targetURL: targetURL)
     }
 }

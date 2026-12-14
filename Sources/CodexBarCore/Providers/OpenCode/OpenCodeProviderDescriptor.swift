@@ -82,16 +82,15 @@ struct OpenCodeUsageFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .web
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        guard context.settings?.opencode?.cookieSource != .off else { return false }
-        return true
+        context.settings?.opencode?.cookieSource != .off
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let workspaceOverride = context.settings?.opencode?.workspaceID
             ?? context.env["CODEXBAR_OPENCODE_WORKSPACE_ID"]
         let cookieSource = context.settings?.opencode?.cookieSource ?? .auto
-        do {
-            let cookieHeader = try Self.resolveCookieHeader(context: context, allowCached: true)
+        func fetch(allowCached: Bool) async throws -> ProviderFetchResult {
+            let cookieHeader = try Self.resolveCookieHeader(context: context, allowCached: allowCached)
             let snapshot = try await OpenCodeUsageFetcher.fetchUsage(
                 cookieHeader: cookieHeader,
                 timeout: context.webTimeout,
@@ -99,17 +98,13 @@ struct OpenCodeUsageFetchStrategy: ProviderFetchStrategy {
             return self.makeResult(
                 usage: snapshot.toUsageSnapshot(),
                 sourceLabel: "web")
+        }
+        do {
+            return try await fetch(allowCached: true)
         } catch OpenCodeUsageError.invalidCredentials where cookieSource != .manual {
             #if os(macOS)
             CookieHeaderCache.clear(provider: .opencode)
-            let cookieHeader = try Self.resolveCookieHeader(context: context, allowCached: false)
-            let snapshot = try await OpenCodeUsageFetcher.fetchUsage(
-                cookieHeader: cookieHeader,
-                timeout: context.webTimeout,
-                workspaceIDOverride: workspaceOverride)
-            return self.makeResult(
-                usage: snapshot.toUsageSnapshot(),
-                sourceLabel: "web")
+            return try await fetch(allowCached: false)
             #else
             throw OpenCodeUsageError.invalidCredentials
             #endif
