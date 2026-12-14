@@ -24,8 +24,7 @@ struct AlibabaTokenPlanProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
-        _ = context
-        return .alibabaTokenPlan(context.settings.alibabaTokenPlanSettingsSnapshot())
+        .alibabaTokenPlan(context.settings.alibabaTokenPlanSettingsSnapshot())
     }
 
     @MainActor

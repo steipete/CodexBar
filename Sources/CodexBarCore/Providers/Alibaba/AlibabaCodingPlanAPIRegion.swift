@@ -16,22 +16,11 @@ public enum AlibabaCodingPlanAPIRegion: String, CaseIterable, Sendable {
     }
 
     public var gatewayBaseURLString: String {
-        switch self {
-        case .international:
-            "https://modelstudio.console.alibabacloud.com"
-        case .chinaMainland:
-            "https://bailian.console.aliyun.com"
-        }
+        "https://\(self.consoleDomain)"
     }
 
     public var dashboardURL: URL {
-        switch self {
-        case .international:
-            URL(
-                string: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/?tab=coding-plan#/efm/coding_plan")!
-        case .chinaMainland:
-            URL(string: "https://bailian.console.aliyun.com/cn-beijing/?tab=model#/efm/coding_plan")!
-        }
+        URL(string: self.consoleRefererURL.absoluteString + "#/efm/coding_plan")!
     }
 
     public var consoleDomain: String {
@@ -53,21 +42,15 @@ public enum AlibabaCodingPlanAPIRegion: String, CaseIterable, Sendable {
     }
 
     public var consoleRefererURL: URL {
-        switch self {
-        case .international:
-            URL(string: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/?tab=coding-plan")!
-        case .chinaMainland:
-            URL(string: "https://bailian.console.aliyun.com/cn-beijing/?tab=model")!
-        }
+        let tab = self == .international ? "coding-plan" : "model"
+        return URL(string: "\(self.gatewayBaseURLString)/\(self.currentRegionID)/?tab=\(tab)")!
     }
 
     public var quotaURL: URL {
         var components = URLComponents(string: self.gatewayBaseURLString)!
         components.path = "/" + Self.endpointPath
         components.queryItems = [
-            URLQueryItem(
-                name: "action",
-                value: "zeldaEasy.broadscope-bailian.codingPlan.queryCodingPlanInstanceInfoV2"),
+            URLQueryItem(name: "action", value: self.consoleQuotaAPIName),
             URLQueryItem(name: "product", value: "broadscope-bailian"),
             URLQueryItem(name: "api", value: "queryCodingPlanInstanceInfoV2"),
             URLQueryItem(name: "currentRegionId", value: self.currentRegionID),
@@ -133,5 +116,17 @@ public enum AlibabaCodingPlanAPIRegion: String, CaseIterable, Sendable {
 
     public var cookieCacheScope: CookieHeaderCache.Scope {
         .providerVariant("alibaba.\(self.rawValue)")
+    }
+}
+
+enum AlibabaConsoleURL {
+    static func replacingHost(of target: URL, with host: String?) -> URL {
+        guard let host, let base = ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: host),
+              var components = URLComponents(url: base, resolvingAgainstBaseURL: false),
+              let route = URLComponents(url: target, resolvingAgainstBaseURL: false) else { return target }
+        components.path = route.path
+        components.percentEncodedQuery = route.percentEncodedQuery
+        components.fragment = route.fragment
+        return components.url ?? target
     }
 }
