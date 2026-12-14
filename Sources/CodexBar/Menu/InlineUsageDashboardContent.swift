@@ -68,8 +68,8 @@ struct InlineUsageDashboardModel: Equatable {
 }
 
 extension UsageMenuCardView.Model {
-    static func apiProviderUsageNotes(input: Input) -> [String]? {
-        let menuCard = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.menuCard
+    static func apiProviderUsageNotes(input: Input) -> [String] {
+        let menuCard = Self.menuCardPresentation(for: input.provider)
         switch menuCard.usageNotes(context: ProviderUsageNotesContext(
             snapshot: input.snapshot,
             isRefreshing: input.isRefreshing,
@@ -81,11 +81,11 @@ extension UsageMenuCardView.Model {
         case let .localized(keys):
             return keys.map { L($0) }
         case .unhandled:
-            return nil
+            return []
         }
     }
 
-    static func openAIAPIUsageNotes(_ usage: OpenAIAPIUsageSnapshot) -> [String] {
+    private static func openAIAPIUsageNotes(_ usage: OpenAIAPIUsageSnapshot) -> [String] {
         let today = usage.currentDay
         let seven = usage.last7Days
         let thirty = usage.last30Days
@@ -99,11 +99,7 @@ extension UsageMenuCardView.Model {
         let thirtyDayNote =
             "\(historyLabel): \(UsageFormatter.tokenCountString(thirty.totalTokens)) \(L("tokens")) · " +
             "\(UsageFormatter.tokenCountString(thirty.requests)) \(L("requests"))"
-        var notes: [String] = [
-            todayNote,
-            sevenDayNote,
-            thirtyDayNote,
-        ]
+        var notes = [todayNote, sevenDayNote, thirtyDayNote]
         if let topModel = usage.topModels.first {
             notes.append("\(L("Top model")): \(topModel.name)")
         }
@@ -111,7 +107,24 @@ extension UsageMenuCardView.Model {
     }
 
     static func inlineUsageDashboard(input: Input) -> InlineUsageDashboardModel? {
-        guard var model = self.resolveInlineUsageDashboard(input: input) else { return nil }
+        guard input.costSummaryInlineEnabled else { return nil }
+        let menuCard = Self.menuCardPresentation(for: input.provider)
+        let snapshot: CostUsageTokenSnapshot
+        if menuCard.usesProviderCostHistoryAsPrimaryDashboard,
+           let primary = primaryCostHistorySnapshot(input: input),
+           !primary.daily.isEmpty || primary.historyEndDate != nil
+        {
+            snapshot = primary
+        } else if menuCard.supportsInlineTokenCostDashboard,
+                  let token = input.tokenSnapshot,
+                  !token.daily.isEmpty || token.historyEndDate != nil ||
+                  token.meteredCostUSD != nil || token.cursorGrokBot != nil
+        {
+            snapshot = token
+        } else {
+            return nil
+        }
+        var model = Self.costHistoryInlineDashboard(input: input, snapshot: snapshot)
         model.barColor = Self.inlineDashboardBarColor(for: input.provider)
         return model
     }
@@ -123,119 +136,54 @@ extension UsageMenuCardView.Model {
         return Color(red: color.red, green: color.green, blue: color.blue)
     }
 
-    private static func resolveInlineUsageDashboard(input: Input) -> InlineUsageDashboardModel? {
-        let menuCard = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.menuCard
-        if menuCard.usesProviderCostHistoryAsPrimaryDashboard,
-           input.costSummaryInlineEnabled,
-           let tokenSnapshot = primaryCostHistorySnapshot(input: input),
-           !tokenSnapshot.daily.isEmpty || tokenSnapshot.historyEndDate != nil
-        {
-            return self.costHistoryInlineDashboard(input: input, snapshot: tokenSnapshot)
-        }
-        if menuCard.supportsInlineTokenCostDashboard,
-           input.costSummaryInlineEnabled,
-           let tokenSnapshot = input.tokenSnapshot,
-           !tokenSnapshot.daily.isEmpty || tokenSnapshot.historyEndDate != nil
-           || tokenSnapshot.meteredCostUSD != nil || tokenSnapshot.cursorGrokBot != nil
-        {
-            return Self.costHistoryInlineDashboard(input: input, snapshot: tokenSnapshot)
-        }
-        return nil
-    }
-
     static func usesProviderCostHistoryAsPrimaryDashboard(_ provider: UsageProvider) -> Bool {
-        ProviderDescriptorRegistry.descriptor(for: provider).presentation.menuCard
-            .usesProviderCostHistoryAsPrimaryDashboard
+        self.menuCardPresentation(for: provider).usesProviderCostHistoryAsPrimaryDashboard
     }
 
     static func primaryCostHistorySnapshot(input: Input) -> CostUsageTokenSnapshot? {
-        ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.menuCard.primaryCostHistory(
+        self.menuCardPresentation(for: input.provider).primaryCostHistory(
             snapshot: input.snapshot,
             tokenSnapshot: input.tokenSnapshot)
-    }
-
-    static func showsQuotaWeekCost(for provider: UsageProvider) -> Bool {
-        self.menuCardPresentation(for: provider).showsQuotaWeekCost
     }
 
     static func menuCardPresentation(for provider: UsageProvider) -> ProviderMenuCardPresentation {
         ProviderDescriptorRegistry.descriptor(for: provider).presentation.menuCard
     }
 
-    private static func weeklyQuotaWindow(from input: Input) -> RateWindow? {
-        guard let snapshot = input.snapshot else { return nil }
-        return ProviderDescriptorRegistry.descriptor(for: input.provider)
-            .presentation.semanticWindows(snapshot: snapshot).weekly
-    }
-
-    private struct CostHistoryQuotaPresentation {
-        let rows: [InlineUsageDashboardModel.QuotaWindow]
-        let insertsKPIs: Bool
-        let relabelsHistory: Bool
-        let boundariesAreEstimated: Bool
-        let costValue: String
-        let tokenValue: String
-    }
-
-    private static func costHistoryQuotaPresentation(
-        input: Input,
-        snapshot: CostUsageTokenSnapshot,
-        historyDays: Int,
-        convertedString: (Double) -> String) -> CostHistoryQuotaPresentation
+    private static func quotaWeeks(input: Input, snapshot: CostUsageTokenSnapshot, historyDays: Int)
+        -> [CostUsageQuotaWeek]
     {
-        let weeklyWindow = Self.weeklyQuotaWindow(from: input)
+        let presentation = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation
+        guard presentation.menuCard.showsQuotaWeekCost, historyDays >= 7 else { return [] }
+        let weeklyWindow = input.snapshot.flatMap { presentation.semanticWindows(snapshot: $0).weekly }
         // A provider whose surfaced reset is not one stable account-wide quota cannot derive past
         // boundaries from observed resets: those instants belong to different quotas. Nominal
         // weekly strides from the live reset remain correct, so only the observations are dropped.
-        let ignoresObservedResets = Self.menuCardPresentation(for: input.provider)
-            .ignoresObservedQuotaResetBoundaries
+        let ignoresObservedResets = presentation.menuCard.ignoresObservedQuotaResetBoundaries
+        let resetAt = CostUsageTokenSnapshot.quotaWeekReset(from: weeklyWindow)
         var observations = ignoresObservedResets ? [] : input.observedWeeklyResets
-        if !ignoresObservedResets,
-           let resetAt = CostUsageTokenSnapshot.quotaWeekReset(from: weeklyWindow),
-           let capturedAt = input.snapshot?.updatedAt
-        {
+        if !ignoresObservedResets, let resetAt, let capturedAt = input.snapshot?.updatedAt {
             observations.append(.init(capturedAt: capturedAt, resetsAt: resetAt))
         }
-        let quotaWeeks = Self.showsQuotaWeekCost(for: input.provider) && historyDays >= 7
-            ? snapshot.quotaWeekSummaries(
-                resetAt: CostUsageTokenSnapshot.quotaWeekReset(from: weeklyWindow),
-                windowMinutes: weeklyWindow?.windowMinutes,
-                observedResetInstants: ignoresObservedResets
-                    ? [] : Self.redeemedWeeklyResetInstants(from: input.snapshot),
-                resetObservations: observations,
-                now: input.now,
-                calendar: input.costUsageBucketCalendar)
-            : []
-        let currentWeek = quotaWeeks.first { $0.isCurrent }
-        let rows = quotaWeeks.compactMap { week -> InlineUsageDashboardModel.QuotaWindow? in
-            guard week.isCurrent || week.entryCount > 0 else { return nil }
-            return Self.quotaWindowRow(
-                week: week,
-                cost: week.totalCostUSD.map(convertedString) ?? "—",
-                calendar: input.costUsageBucketCalendar)
-        }
-        return CostHistoryQuotaPresentation(
-            rows: rows,
-            insertsKPIs: currentWeek != nil && historyDays > 7 && snapshot.last30DaysRequests == nil,
-            relabelsHistory: currentWeek != nil && historyDays == 7 && snapshot.last30DaysRequests == nil,
-            boundariesAreEstimated: currentWeek?.boundariesAreEstimated == true,
-            costValue: Self.quotaMetricValue(
-                currentWeek?.totalCostUSD.map(convertedString), complete: currentWeek?.costIsComplete == true),
-            tokenValue: Self.quotaMetricValue(
-                currentWeek?.totalTokens.map(UsageFormatter.tokenCountString),
-                complete: currentWeek?.tokensAreComplete == true))
+        return snapshot.quotaWeekSummaries(
+            resetAt: resetAt,
+            windowMinutes: weeklyWindow?.windowMinutes,
+            observedResetInstants: ignoresObservedResets ? [] : Self.redeemedWeeklyResetInstants(from: input.snapshot),
+            resetObservations: observations,
+            now: input.now,
+            calendar: input.costUsageBucketCalendar)
+            .filter { $0.isCurrent || $0.entryCount > 0 }
     }
 
     private static func costHistoryDetailLines(
         input: Input,
         snapshot: CostUsageTokenSnapshot,
-        requestHistoryTitle: String,
-        windowLabel: String,
+        labels: (window: String, requests: String),
+        incompleteCount: Int,
         displayCurrencyCode: String) -> [String]
     {
         let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
         let calendar = tokenCost.chartCalendar ?? input.costUsageBucketCalendar
-        let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let unpricedCount = snapshot.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
         var details: [String] = []
         if input.costComparisonPeriodsEnabled {
@@ -258,7 +206,7 @@ extension UsageMenuCardView.Model {
                 spend: grokBot,
                 preferredCurrencyCode: input.preferredCurrencyCode,
                 providerCurrencyCode: snapshot.currencyCode,
-                windowLabel: windowLabel))
+                windowLabel: labels.window))
         }
         let hintLines = Self.tokenUsageHintLines(provider: input.provider)
         if tokenCost.hintPlacement == .beforeRequestHistory {
@@ -267,14 +215,10 @@ extension UsageMenuCardView.Model {
         if tokenCost.showsRequestHistory {
             if let requestCount = snapshot.last30DaysRequests {
                 details
-                    .append("\(requestHistoryTitle): \(UsageFormatter.tokenCountString(requestCount)) \(L("requests"))")
+                    .append("\(labels.requests): \(UsageFormatter.tokenCountString(requestCount)) \(L("requests"))")
             }
             if tokenCost.hintPlacement == .afterRequestHistory {
-                if hintLines.isEmpty == false {
-                    details.append(contentsOf: hintLines)
-                } else {
-                    details.append(L("cost_estimate_hint"))
-                }
+                details.append(contentsOf: hintLines.isEmpty ? [L("cost_estimate_hint")] : hintLines)
             }
         }
         return details
@@ -312,13 +256,15 @@ extension UsageMenuCardView.Model {
 
         let historyDays = snapshot.displayHistoryDays(calendar: calendar)
         let explicitLabel = snapshot.historyLabel.map { L($0) }
-        let period = explicitLabel ?? (historyDays == 1 ? L("Today") : String(format: L("Last %d days"), historyDays))
+        let period = explicitLabel ?? Self.costHistoryWindowLabel(days: historyDays)
         let legacyMonth = explicitLabel == nil && historyDays == 30
-        let historyTitle = tokenCost.historyTitleStyle == .compact
-            ? (legacyMonth ? "30d" : period)
-            :
-            (explicitLabel ??
-                (legacyMonth ? L("30d cost") : historyDays == 1 ? L("Today") : "\(period) \(L("Cost"))"))
+        let historyTitle = if legacyMonth {
+            tokenCost.historyTitleStyle == .compact ? "30d" : L("30d cost")
+        } else if explicitLabel != nil || tokenCost.historyTitleStyle == .compact || historyDays == 1 {
+            period
+        } else {
+            "\(period) \(L("Cost"))"
+        }
         let tokenHistoryTitle = legacyMonth ? L("30d tokens") : String(format: L("%@ tokens"), period)
         let requestHistoryTitle = legacyMonth ? L("30d requests") : String(format: L("%@ requests"), period)
         let accessibilityCostLabel = legacyMonth ? L("30d cost") : L("%@ cost", period)
@@ -332,68 +278,60 @@ extension UsageMenuCardView.Model {
         let latest = CostUsageTokenSnapshot.latestEntry(in: snapshot.daily)
         let usesLatestPrimary = tokenCost.primaryValue == .latestDaily
         let primaryCostUSD = usesLatestPrimary ? latest?.costUSD : snapshot.sessionCostUSD
-        let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
+        let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.lazy.map(\.incompleteRequestCount))
         let primaryIncompleteCount = usesLatestPrimary ? latest?.incompleteRequestCount ?? 0
             : snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
         let primarySuffix = UsageFormatter.incompleteUsageSuffix(primaryIncompleteCount)
         let historySuffix = UsageFormatter.incompleteUsageSuffix(incompleteCount)
-        let quota = Self.costHistoryQuotaPresentation(
-            input: input,
-            snapshot: snapshot,
-            historyDays: historyDays,
-            convertedString: convertedString)
-        let weekCostTitle = quota.boundariesAreEstimated ? L("Estimated: %@", L("Current window")) : L("Current window")
-        let rawTokenTitle = L("%@ tokens", L("Current window"))
-        let weekTokenTitle = quota.boundariesAreEstimated ? L("Estimated: %@", rawTokenTitle) : rawTokenTitle
+        let weeks = Self.quotaWeeks(input: input, snapshot: snapshot, historyDays: historyDays)
         var details = Self.costHistoryDetailLines(
             input: input,
             snapshot: snapshot,
-            requestHistoryTitle: requestHistoryTitle,
-            windowLabel: period,
+            labels: (period, requestHistoryTitle),
+            incompleteCount: incompleteCount,
             displayCurrencyCode: displayCurrencyCode)
-        if !quota.rows.isEmpty, let note = menuCardPresentation(for: input.provider).quotaWindowNote {
+        if !weeks.isEmpty, let note = menuCardPresentation(for: input.provider).quotaWindowNote {
             details.append(L(note))
         }
         let providerName = ProviderDefaults.metadata[input.provider]?.displayName ?? input.provider.rawValue
-        let accessibilityLabel = L(
-            "%@: %@",
-            providerName,
-            accessibilityCostLabel)
         let todayKPI = InlineUsageDashboardModel.KPI(
             title: usesLatestPrimary ? L("Latest") : L("Today"),
             value: (primaryCostUSD.map(convertedString) ?? "—") + primarySuffix,
             emphasis: true)
-        let historyCostKPI = InlineUsageDashboardModel.KPI(
-            title: quota.relabelsHistory ? weekCostTitle : historyTitle,
-            value: quota.relabelsHistory
-                ? quota.costValue
-                : (snapshot.last30DaysCostUSD.map(convertedString) ?? "—") + historySuffix,
-            emphasis: quota.relabelsHistory)
-        let tokenHistoryKPI = InlineUsageDashboardModel.KPI(
-            title: quota.relabelsHistory ? weekTokenTitle : tokenHistoryTitle,
-            value: quota.relabelsHistory
-                ? quota.tokenValue
-                : (snapshot.last30DaysTokens.map(UsageFormatter.tokenCountString) ?? "—") + historySuffix,
+        let historyCost = InlineUsageDashboardModel.KPI(
+            title: historyTitle,
+            value: (snapshot.last30DaysCostUSD.map(convertedString) ?? "—") + historySuffix,
             emphasis: false)
-        let trailingKPIs = Self.costHistoryTrailingKPIs(snapshot: snapshot, latest: latest)
+        let historyTokens = InlineUsageDashboardModel.KPI(
+            title: tokenHistoryTitle,
+            value: (snapshot.last30DaysTokens.map(UsageFormatter.tokenCountString) ?? "—") + historySuffix,
+            emphasis: false)
         var kpis: [InlineUsageDashboardModel.KPI]
-        if quota.insertsKPIs, let latestTokensKPI = trailingKPIs.first {
-            kpis = [
-                todayKPI,
-                .init(title: weekCostTitle, value: quota.costValue, emphasis: true),
-                latestTokensKPI,
-                .init(title: weekTokenTitle, value: quota.tokenValue, emphasis: false),
-                historyCostKPI,
-                tokenHistoryKPI,
-            ]
+        if let requests = snapshot.last30DaysRequests {
+            let count = UsageFormatter.tokenCountString(requests)
+            kpis = [todayKPI, historyCost, historyTokens, .init(title: L("Requests"), value: count, emphasis: false)]
         } else {
-            kpis = [todayKPI, historyCostKPI]
-            if snapshot.last30DaysRequests == nil {
-                kpis.append(contentsOf: trailingKPIs)
-                kpis.append(tokenHistoryKPI)
+            let latestTokens = InlineUsageDashboardModel.KPI(
+                title: L("Latest tokens"),
+                value: (latest?.totalTokens.map(UsageFormatter.tokenCountString) ?? "—")
+                    + UsageFormatter.incompleteUsageSuffix(latest?.incompleteRequestCount ?? 0),
+                emphasis: false)
+            if let week = weeks.first(where: { $0.isCurrent }) {
+                let title = L("Current window")
+                let tokens = L("%@ tokens", title)
+                let weekCost = InlineUsageDashboardModel.KPI(
+                    title: week.boundariesAreEstimated ? L("Estimated: %@", title) : title,
+                    value: Self.quotaMetricValue(week.totalCostUSD.map(convertedString), complete: week.costIsComplete),
+                    emphasis: true)
+                let weekTokens = InlineUsageDashboardModel.KPI(
+                    title: week.boundariesAreEstimated ? L("Estimated: %@", tokens) : tokens,
+                    value: Self.quotaMetricValue(
+                        week.totalTokens.map(UsageFormatter.tokenCountString), complete: week.tokensAreComplete),
+                    emphasis: false)
+                kpis = [todayKPI, weekCost, latestTokens, weekTokens]
+                if historyDays > 7 { kpis += [historyCost, historyTokens] }
             } else {
-                kpis.append(tokenHistoryKPI)
-                kpis.append(contentsOf: trailingKPIs)
+                kpis = [todayKPI, historyCost, latestTokens, historyTokens]
             }
         }
         // Provider-specific by design: Cursor separates metered billing from its local token estimate.
@@ -405,16 +343,20 @@ extension UsageMenuCardView.Model {
                     emphasis: true),
                 at: 0)
         }
-        var model = InlineUsageDashboardModel(
-            accessibilityLabel: accessibilityLabel,
+        return InlineUsageDashboardModel(
+            accessibilityLabel: L("%@: %@", providerName, accessibilityCostLabel),
             valueStyle: Self.costValueStyle(currencyCode: displayCurrencyCode),
             kpis: kpis,
             points: points,
-            detailLines: details)
-        model.quotaWindows = quota.rows
-        model.currencyCode = displayCurrencyCode
-        model.chartTitle = L("Daily spend · %@", period)
-        return model
+            detailLines: details,
+            quotaWindows: weeks.map {
+                Self.quotaWindowRow(
+                    week: $0,
+                    cost: $0.totalCostUSD.map(convertedString) ?? "—",
+                    calendar: input.costUsageBucketCalendar)
+            },
+            currencyCode: displayCurrencyCode,
+            chartTitle: L("Daily spend · %@", period))
     }
 
     private static func redeemedWeeklyResetInstants(from snapshot: UsageSnapshot?) -> [Date] {
@@ -460,10 +402,8 @@ extension UsageMenuCardView.Model {
     {
         let startDay = calendar.dateComponents([.year, .month, .day], from: start)
         let endDay = calendar.dateComponents([.year, .month, .day], from: end)
-        let sameDay = startDay.year == endDay.year
-            && startDay.month == endDay.month
-            && startDay.day == endDay.day
         let sameYear = startDay.year == endDay.year
+        let sameDay = sameYear && startDay.month == endDay.month && startDay.day == endDay.day
         func formatter(template: String) -> DateFormatter {
             let formatter = DateFormatter()
             formatter.locale = locale
@@ -472,14 +412,9 @@ extension UsageMenuCardView.Model {
             formatter.setLocalizedDateFormatFromTemplate(template)
             return formatter
         }
-        if sameDay {
-            let startText = formatter(template: "MMMdjmm").string(from: start)
-            let endText = formatter(template: "jmm").string(from: end)
-            return "\(startText) – \(endText)"
-        }
-        let template = sameYear ? "MMMdjmm" : "yMMMdjmm"
-        let rangeFormatter = formatter(template: template)
-        return "\(rangeFormatter.string(from: start)) – \(rangeFormatter.string(from: end))"
+        let rangeFormatter = formatter(template: sameYear ? "MMMdjmm" : "yMMMdjmm")
+        let endFormatter = sameDay ? formatter(template: "jmm") : rangeFormatter
+        return "\(rangeFormatter.string(from: start)) – \(endFormatter.string(from: end))"
     }
 
     private static func quotaWeekHistoryLabel(week: CostUsageQuotaWeek) -> String {
@@ -536,32 +471,6 @@ extension UsageMenuCardView.Model {
             detailLines: details)
     }
 
-    private static func costHistoryTrailingKPIs(
-        snapshot: CostUsageTokenSnapshot,
-        latest: CostUsageDailyReport.Entry?)
-        -> [InlineUsageDashboardModel.KPI]
-    {
-        if let requests = snapshot.last30DaysRequests {
-            return [
-                .init(
-                    title: L("Requests"),
-                    value: UsageFormatter.tokenCountString(requests),
-                    emphasis: false),
-            ]
-        }
-        return [
-            .init(
-                title: L("Latest tokens"),
-                value: (latest?.totalTokens.map(UsageFormatter.tokenCountString) ?? "—")
-                    + UsageFormatter.incompleteUsageSuffix(latest?.incompleteRequestCount ?? 0),
-                emphasis: false),
-        ]
-    }
-
-    private static func costString(_ value: Double, currencyCode: String) -> String {
-        UsageFormatter.currencyString(value, currencyCode: currencyCode)
-    }
-
     private static func costValueStyle(currencyCode: String) -> InlineUsageDashboardModel.ValueStyle {
         if currencyCode == "USD" {
             return .currencyUSD
@@ -598,7 +507,9 @@ extension UsageMenuCardView.Model {
             return []
         }
 
-        let entriesByDay = Dictionary(snapshot.daily.map { ($0.date, $0) }, uniquingKeysWith: { _, newer in newer })
+        let entriesByDay = Dictionary(
+            snapshot.daily.lazy.map { ($0.date, $0) },
+            uniquingKeysWith: { _, newer in newer })
         let tracksCost = snapshot.last30DaysCostUSD != nil || snapshot.daily.contains { $0.costUSD != nil }
         let tracksTokens = snapshot.last30DaysTokens != nil || snapshot.daily.contains { $0.totalTokens != nil }
         return (0..<historyDays).compactMap { offset in
@@ -703,14 +614,9 @@ extension UsageMenuCardView.Model {
 }
 
 struct InlineUsageDashboardContent: View {
-    private let model: InlineUsageDashboardModel
+    let model: InlineUsageDashboardModel
     var showsChart = true
     @Environment(\.menuItemHighlighted) private var isHighlighted
-
-    init(model: InlineUsageDashboardModel, showsChart: Bool = true) {
-        self.model = model
-        self.showsChart = showsChart
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -739,7 +645,7 @@ struct InlineUsageDashboardContent: View {
             spacing: 6)
         {
             ForEach(Array(self.model.kpis.enumerated()), id: \.offset) { _, kpi in
-                KPIBlock(title: kpi.title, value: kpi.value, emphasis: kpi.emphasis)
+                KPIBlock(kpi: kpi)
             }
         }
     }
@@ -794,19 +700,17 @@ struct InlineUsageDashboardContent: View {
     }
 
     private struct KPIBlock: View {
-        let title: String
-        let value: String
-        let emphasis: Bool
+        let kpi: InlineUsageDashboardModel.KPI
         @Environment(\.menuItemHighlighted) private var isHighlighted
 
         var body: some View {
             VStack(alignment: .leading, spacing: 1) {
-                Text(self.title)
+                Text(self.kpi.title)
                     .font(.caption2)
                     .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
                     .fixedSize(horizontal: false, vertical: true)
-                Text(self.value)
-                    .font(self.emphasis ? .headline : .subheadline)
+                Text(self.kpi.value)
+                    .font(self.kpi.emphasis ? .headline : .subheadline)
                     .fontWeight(.semibold)
                     .foregroundStyle(MenuHighlightStyle.primary(self.isHighlighted))
                     .lineLimit(1)
@@ -824,9 +728,9 @@ struct InlineUsageDashboardContent: View {
 
         var body: some View {
             let scale = UsageChartScale(values: self.model.points.compactMap(\.value))
-            let hoverDetail = self.model.points
-                .first(where: { $0.id == (self.injectedSelection ?? self.$selectedPointID).wrappedValue })?
-                .hoverDetail
+            let selection = self.injectedSelection ?? self.$selectedPointID
+            let selectedID = selection.wrappedValue
+            let hoverDetail = self.model.points.first { $0.id == selectedID }?.hoverDetail
             VStack(alignment: .trailing, spacing: 2) {
                 if let currencyCode = self.model.currencyCode {
                     let scaleLabel = scale.maximum > 0
@@ -845,13 +749,9 @@ struct InlineUsageDashboardContent: View {
                 }
                 MenuUsageBarStrip(
                     points: self.model.points.map(\.menuUsageBarPoint),
-                    baseColor: self.baseColor,
-                    selection: self.injectedSelection ?? self.$selectedPointID)
+                    baseColor: self.model.chartColor,
+                    selection: selection)
             }
-        }
-
-        private var baseColor: Color {
-            self.model.chartColor
         }
     }
 }

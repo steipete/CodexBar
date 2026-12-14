@@ -9,6 +9,7 @@ struct SyntheticMenuCardTests {
         primary: RateWindow?,
         secondary: RateWindow? = nil,
         providerCost: ProviderCostSnapshot? = nil,
+        showUsed: Bool = false,
         now: Date) throws -> UsageMenuCardView.Model
     {
         let identity = ProviderIdentitySnapshot(
@@ -36,12 +37,48 @@ struct SyntheticMenuCardTests {
             account: AccountInfo(email: nil, plan: nil),
             isRefreshing: false,
             lastError: nil,
-            usageBarsShowUsed: false,
+            usageBarsShowUsed: showUsed,
             resetTimeDisplayStyle: .countdown,
             tokenCostUsageEnabled: false,
             showOptionalCreditsAndExtraUsage: true,
             hidePersonalInfo: false,
             now: now))
+    }
+
+    @Test
+    func `regeneration rows prefer window percentages and fall back to weekly credit amounts`() throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let reset = now.addingTimeInterval(3600)
+        let primary = RateWindow(
+            usedPercent: 1, windowMinutes: 300, resetsAt: reset, resetDescription: nil, nextRegenPercent: 10)
+        let cost = ProviderCostSnapshot(
+            used: 3,
+            limit: 100,
+            currencyCode: "USD",
+            period: "Weekly",
+            resetsAt: reset,
+            nextRegenAmount: 4,
+            updatedAt: now)
+        let cases: [(tick: Double?, showUsed: Bool, left: [String], right: String)] = [
+            (2, false, ["100% after next regen", "97% after next regen"], "Full in ~3 regens"),
+            (nil, true, ["0% used after next regen", "1% used after next regen"], "Full in ~1 regen"),
+            (0, false, ["100% after next regen", "99% after next regen"], "Full in ~1 regen"),
+        ]
+        for row in cases {
+            let weekly = RateWindow(
+                usedPercent: 5,
+                windowMinutes: 10080,
+                resetsAt: reset,
+                resetDescription: nil,
+                nextRegenPercent: row.tick)
+            let model = try Self.makeModel(
+                primary: primary, secondary: weekly, providerCost: cost, showUsed: row.showUsed, now: now)
+            #expect(model.metrics.map(\.id) == ["primary", "secondary"])
+            #expect(model.metrics.map(\.percent) == (row.showUsed ? [1, 5] : [99, 95]))
+            #expect(model.metrics.map(\.resetText) == ["Regenerates in 1h", "Regenerates in 1h"])
+            #expect(model.metrics.map(\.detailLeftText) == row.left)
+            #expect(model.metrics.map(\.detailRightText) == ["Near full", row.right])
+        }
     }
 
     @Test
