@@ -6,10 +6,7 @@ extension FactoryStatusProbe {
         let bearerToken: String?
     }
 
-    static func manualCredentials(from raw: String?) -> ManualCredentials? {
-        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
-            return nil
-        }
+    static func manualCredentials(from raw: String) -> ManualCredentials? {
         let normalizedCookieHeader = CookieHeaderNormalizer.normalize(raw)
         let cookieHeader = normalizedCookieHeader.flatMap {
             CookieHeaderNormalizer.pairs(from: $0).isEmpty ? nil : $0
@@ -31,8 +28,7 @@ extension FactoryStatusProbe {
         return nil
     }
 
-    private static func bareBearerToken(from raw: String) -> String? {
-        let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    private static func bareBearerToken(from token: String) -> String? {
         guard !token.contains("="),
               !token.contains(";"),
               !token.contains(" "),

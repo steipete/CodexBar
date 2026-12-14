@@ -41,28 +41,20 @@ public enum DeepSeekProviderDescriptor {
 
         static var live: FetchOperations {
             FetchOperations(
-                fetchUsage: { apiKey, platformToken, includeOptionalUsage in
-                    try await DeepSeekUsageFetcher.fetchUsage(
-                        apiKey: apiKey,
-                        platformToken: platformToken,
-                        includeOptionalUsage: includeOptionalUsage)
-                },
+                fetchUsage: DeepSeekUsageFetcher.fetchUsage,
                 resolveAutomaticSession: { profileID, explicit, includeBalance, includeOptional, detection, verbose in
-                    if verbose {
-                        return await DeepSeekPlatformTokenImporter.resolveAutomaticSession(
-                            selectedProfileID: profileID,
-                            requiresExplicitSelection: explicit,
-                            includePlatformBalance: includeBalance,
-                            includeOptionalUsage: includeOptional,
-                            browserDetection: detection,
-                            logger: { print($0) })
+                    let logger: (@Sendable (String) -> Void)? = if verbose {
+                        { print($0) }
+                    } else {
+                        nil
                     }
                     return await DeepSeekPlatformTokenImporter.resolveAutomaticSession(
                         selectedProfileID: profileID,
                         requiresExplicitSelection: explicit,
                         includePlatformBalance: includeBalance,
                         includeOptionalUsage: includeOptional,
-                        browserDetection: detection)
+                        browserDetection: detection,
+                        logger: logger)
                 })
         }
     }
@@ -169,11 +161,11 @@ public enum DeepSeekProviderDescriptor {
         }
     }
 
-    private static func loadUsage(
+    static func loadUsage(
         apiKey: String,
         context: ProviderFetchContext,
-        optionalResolutionJoinGrace: Duration,
-        operations: FetchOperations) async throws -> UsageSnapshot
+        optionalResolutionJoinGrace: Duration = DeepSeekProviderDescriptor.optionalResolutionJoinGrace,
+        operations: FetchOperations = .live) async throws -> UsageSnapshot
     {
         guard context.includeOptionalUsage else {
             return try await operations.fetchUsage(apiKey, nil, false).toUsageSnapshot()
@@ -186,40 +178,8 @@ public enum DeepSeekProviderDescriptor {
             return try await operations.fetchUsage(apiKey, session, true).toUsageSnapshot()
         }
 
-        return try await self.loadAutomaticUsage(
-            apiKey: apiKey,
-            context: context,
-            optionalResolutionJoinGrace: optionalResolutionJoinGrace,
-            operations: operations)
-    }
-
-    fileprivate static func loadAPIUsage(apiKey: String, context: ProviderFetchContext) async throws -> UsageSnapshot {
-        try await self.loadUsage(
-            apiKey: apiKey,
-            context: context,
-            optionalResolutionJoinGrace: self.optionalResolutionJoinGrace,
-            operations: .live)
-    }
-
-    private static func loadAutomaticUsage(
-        apiKey: String,
-        context: ProviderFetchContext,
-        optionalResolutionJoinGrace: Duration,
-        operations: FetchOperations) async throws -> UsageSnapshot
-    {
-        let profileSelection = DeepSeekSettingsReader.profileSelection(
-            environment: context.env,
-            selectedTokenAccountID: context.selectedTokenAccountID,
-            apiKey: apiKey)
-        let resolutionTask = Task<DeepSeekPlatformTokenImporter.Resolution, Error> {
-            await operations.resolveAutomaticSession(
-                profileSelection.profileID,
-                profileSelection.requiresExplicitSelection,
-                false,
-                context.includeOptionalUsage,
-                context.browserDetection,
-                context.verbose)
-        }
+        let resolutionTask = self.resolveSession(
+            apiKey: apiKey, context: context, includeBalance: false, operations: operations)
         let resolutionJoin = BoundedTaskJoin(sourceTask: resolutionTask)
 
         let balance: DeepSeekUsageSnapshot
@@ -236,23 +196,12 @@ public enum DeepSeekProviderDescriptor {
             return self.combinedSnapshot(balance: balance, resolution: resolution)
         case .timedOut:
             try Task.checkCancellation()
-            return self.combinedSnapshot(
-                balance: balance,
-                resolution: DeepSeekPlatformTokenImporter.Resolution(
-                    profiles: [],
-                    selectedSummary: nil,
-                    detailedUsageState: .unavailable))
         case let .failure(error):
             if error is CancellationError || Task.isCancelled {
                 throw error
             }
-            return self.combinedSnapshot(
-                balance: balance,
-                resolution: DeepSeekPlatformTokenImporter.Resolution(
-                    profiles: [],
-                    selectedSummary: nil,
-                    detailedUsageState: .unavailable))
         }
+        return self.combinedSnapshot(balance: balance, resolution: .unavailable)
     }
 
     private static func combinedSnapshot(
@@ -273,34 +222,45 @@ public enum DeepSeekProviderDescriptor {
             updatedAt: balance.updatedAt).toUsageSnapshot()
     }
 
-    fileprivate static func loadPlatformUsage(
+    private static func resolveSession(
+        apiKey: String?,
+        context: ProviderFetchContext,
+        includeBalance: Bool,
+        operations: FetchOperations) -> Task<DeepSeekPlatformTokenImporter.Resolution, Error>
+    {
+        let profileSelection = DeepSeekSettingsReader.profileSelection(
+            environment: context.env,
+            selectedTokenAccountID: context.selectedTokenAccountID,
+            apiKey: apiKey)
+        return Task {
+            await operations.resolveAutomaticSession(
+                profileSelection.profileID,
+                profileSelection.requiresExplicitSelection,
+                includeBalance,
+                context.includeOptionalUsage,
+                context.browserDetection,
+                context.verbose)
+        }
+    }
+
+    static func loadPlatformUsage(
         context: ProviderFetchContext,
         resolutionJoinGrace: Duration = DeepSeekProviderDescriptor.platformResolutionJoinGrace,
         operations: FetchOperations = .live) async throws -> UsageSnapshot
     {
+        let apiKey = ProviderTokenResolver.token(for: .deepseek, environment: context.env)
         if let session = DeepSeekSettingsReader.scopedPlatformToken(
             environment: context.env,
             selectedTokenAccountID: context.selectedTokenAccountID,
-            apiKey: ProviderTokenResolver.token(for: .deepseek, environment: context.env))
+            apiKey: apiKey)
         {
             return try await DeepSeekUsageFetcher.fetchPlatformUsage(
                 platformToken: session,
                 includeOptionalUsage: context.includeOptionalUsage).toUsageSnapshot()
         }
 
-        let profileSelection = DeepSeekSettingsReader.profileSelection(
-            environment: context.env,
-            selectedTokenAccountID: context.selectedTokenAccountID,
-            apiKey: ProviderTokenResolver.token(for: .deepseek, environment: context.env))
-        let resolutionTask = Task<DeepSeekPlatformTokenImporter.Resolution, Error> {
-            await operations.resolveAutomaticSession(
-                profileSelection.profileID,
-                profileSelection.requiresExplicitSelection,
-                true,
-                context.includeOptionalUsage,
-                context.browserDetection,
-                context.verbose)
-        }
+        let resolutionTask = self.resolveSession(
+            apiKey: apiKey, context: context, includeBalance: true, operations: operations)
         let resolutionJoin = BoundedTaskJoin(sourceTask: resolutionTask)
         let resolution: DeepSeekPlatformTokenImporter.Resolution
         switch await resolutionJoin.value(joinGrace: resolutionJoinGrace) {
@@ -334,30 +294,6 @@ public enum DeepSeekProviderDescriptor {
             updatedAt: resolution.selectedSummary?.updatedAt ?? Date())
         return self.combinedSnapshot(balance: balance, resolution: resolution)
     }
-
-    static func _loadUsageForTesting(
-        apiKey: String,
-        context: ProviderFetchContext,
-        optionalResolutionJoinGrace: Duration,
-        operations: FetchOperations) async throws -> UsageSnapshot
-    {
-        try await self.loadUsage(
-            apiKey: apiKey,
-            context: context,
-            optionalResolutionJoinGrace: optionalResolutionJoinGrace,
-            operations: operations)
-    }
-
-    static func _loadPlatformUsageForTesting(
-        context: ProviderFetchContext,
-        resolutionJoinGrace: Duration = DeepSeekProviderDescriptor.platformResolutionJoinGrace,
-        operations: FetchOperations) async throws -> UsageSnapshot
-    {
-        try await self.loadPlatformUsage(
-            context: context,
-            resolutionJoinGrace: resolutionJoinGrace,
-            operations: operations)
-    }
 }
 
 private struct DeepSeekAPIFetchStrategy: ProviderFetchStrategy {
@@ -372,7 +308,7 @@ private struct DeepSeekAPIFetchStrategy: ProviderFetchStrategy {
         guard let apiKey = ProviderTokenResolver.token(for: .deepseek, environment: context.env) else {
             throw DeepSeekUsageError.missingCredentials
         }
-        let usage = try await DeepSeekProviderDescriptor.loadAPIUsage(apiKey: apiKey, context: context)
+        let usage = try await DeepSeekProviderDescriptor.loadUsage(apiKey: apiKey, context: context)
         return self.makeResult(usage: usage, sourceLabel: "api")
     }
 }

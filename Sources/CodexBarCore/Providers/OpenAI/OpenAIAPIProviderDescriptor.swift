@@ -42,8 +42,6 @@ public enum OpenAIAPIProviderDescriptor {
                 cliName: "openai",
                 defaultEnabled: false,
                 widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 dashboardURL: "https://platform.openai.com/usage",
                 statusPageURL: "https://status.openai.com"),
             branding: ProviderBranding(
@@ -78,14 +76,14 @@ public enum OpenAIAPIProviderDescriptor {
                     costVisibilityResolver: { $0.snapshot?.openAIAPIUsage == nil },
                     usesProviderCostHistoryAsPrimaryDashboard: true,
                     primaryCostHistoryResolver: { snapshot, tokenSnapshot in
-                        if let projected = snapshot?.openAIAPIUsage?.toCostUsageTokenSnapshot() {
-                            return projected
-                        }
-                        return snapshot == nil ? tokenSnapshot : nil
+                        guard let snapshot else { return tokenSnapshot }
+                        return snapshot.openAIAPIUsage?.toCostUsageTokenSnapshot()
                     }),
                 optionalDetails: ProviderOptionalDetailsPresentation(
                     costSummaryTitles: ["Usage summary"])),
-            fetchPlan: self.fetchPlan(),
+            fetchPlan: ProviderFetchPlan(
+                sourceModes: [.auto, .api],
+                pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [Self.scriptStrategy()] })),
             cli: ProviderCLIConfig(
                 name: "openai",
                 aliases: ["openai-api"],
@@ -112,12 +110,6 @@ public enum OpenAIAPIProviderDescriptor {
                     hint: "A normal API key supports only best-effort legacy balance fallback, " +
                         "not organization usage. Configured keys with project scoping do not use that fallback."),
             ]))
-    }
-
-    private static func fetchPlan() -> ProviderFetchPlan {
-        ProviderFetchPlan(sourceModes: [.auto, .api], pipeline: ProviderFetchPipeline(resolveStrategies: { _ in
-            [Self.scriptStrategy()]
-        }))
     }
 
     static func scriptStrategy(transport: any ProviderHTTPTransport = ProviderHTTPClient
@@ -178,6 +170,7 @@ extension OpenAIAPIProviderDescriptor {
         let projectID = try project.flatMap { $0.isUndefined || $0.isNull ? nil : try Mapper.resultString(
             $0,
             path: "projectID") }
+        let dayFormatter = ISO8601DateFormatter()
         var remainingEntries = 10000
         let daily = try Self.cardArray(payload, "daily", maximum: 366).map { day in
             try Mapper.object(
@@ -199,7 +192,7 @@ extension OpenAIAPIProviderDescriptor {
             remainingEntries -= models.count
             let startDate = Date(timeIntervalSince1970: start)
             return try OpenAIAPIUsageSnapshot.DailyBucket(
-                day: ISO8601DateFormatter().string(from: startDate).prefix(10).description,
+                day: dayFormatter.string(from: startDate).prefix(10).description,
                 startTime: startDate,
                 endTime: Date(timeIntervalSince1970: end),
                 costUSD: Self.cardNumber(day, "costUSD"),
@@ -259,11 +252,10 @@ extension OpenAIAPIProviderDescriptor {
         guard let value = object.property(key), value.isArray,
               let length = value.property("length"), length.isNumber
         else { throw ProviderPluginError.invalidSnapshot("card.\(key) must be a bounded array") }
-        let count = length.doubleValue()
-        guard count.isFinite, count >= 0, count.rounded() == count, count <= Double(maximum) else {
+        guard let count = Int(exactly: length.doubleValue()), count >= 0, count <= maximum else {
             throw ProviderPluginError.invalidSnapshot("card.\(key) must be a bounded array")
         }
-        return try (0..<Int(count)).map { index in
+        return try (0..<count).map { index in
             guard let element = value.element(at: index) else {
                 throw ProviderPluginError.invalidSnapshot("card.\(key) contains a missing value")
             }
@@ -283,10 +275,10 @@ extension OpenAIAPIProviderDescriptor {
     {
         // The aggregate of every bounded card row must also fit in a JavaScript-safe integer.
         let number = try Self.cardNumber(object, key)
-        guard number >= 0, number.rounded() == number, number <= Double(maximum) else {
+        guard let integer = Int(exactly: number), integer >= 0, integer <= maximum else {
             throw ProviderPluginError.invalidSnapshot("card.\(key) must be a bounded nonnegative integer")
         }
-        return Int(number)
+        return integer
     }
 
     static func cardName(_ object: any ProviderPluginValue) throws -> String {

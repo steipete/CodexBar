@@ -11,11 +11,7 @@ struct WindsurfProviderImplementation: ProviderImplementation {
 
     @MainActor
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
-        switch context.settings.windsurfUsageDataSource {
-        case .auto: .auto
-        case .web: .web
-        case .cli: .cli
-        }
+        ProviderSourceMode(rawValue: context.settings.windsurfUsageDataSource.rawValue) ?? .auto
     }
 
     @MainActor
@@ -51,8 +47,7 @@ struct WindsurfProviderImplementation: ProviderImplementation {
                         auto: L("Automatic imports Windsurf session data from Chromium browser localStorage."),
                         manual: L("Paste the %@ JSON bundle from %@.", "Windsurf session", "localStorage"),
                         off: L("%@ web API access is disabled.", "Windsurf"))
-                },
-                trailingText: nil),
+                }),
         ]
     }
 

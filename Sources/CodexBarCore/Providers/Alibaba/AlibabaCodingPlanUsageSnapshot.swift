@@ -42,42 +42,21 @@ public struct AlibabaCodingPlanUsageSnapshot: Sendable {
 
 extension AlibabaCodingPlanUsageSnapshot {
     public func toUsageSnapshot() -> UsageSnapshot {
-        let primaryPercent = Self.usedPercent(used: self.fiveHourUsedQuota, total: self.fiveHourTotalQuota)
-        let secondaryPercent = Self.usedPercent(used: self.weeklyUsedQuota, total: self.weeklyTotalQuota)
-        let tertiaryPercent = Self.usedPercent(used: self.monthlyUsedQuota, total: self.monthlyTotalQuota)
-
-        let primary: RateWindow? = if let primaryPercent {
-            RateWindow(
-                usedPercent: primaryPercent,
-                windowMinutes: 5 * 60,
-                resetsAt: Self.normalizedFiveHourReset(
-                    self.fiveHourNextRefreshTime,
-                    updatedAt: self.updatedAt),
-                resetDescription: Self.usageDetail(used: self.fiveHourUsedQuota, total: self.fiveHourTotalQuota))
-        } else {
-            nil
-        }
-
-        let secondary: RateWindow? = if let secondaryPercent {
-            RateWindow(
-                usedPercent: secondaryPercent,
-                windowMinutes: 7 * 24 * 60,
-                resetsAt: self.weeklyNextRefreshTime,
-                resetDescription: Self.usageDetail(used: self.weeklyUsedQuota, total: self.weeklyTotalQuota))
-        } else {
-            nil
-        }
-
-        let tertiary: RateWindow? = if let tertiaryPercent {
-            RateWindow(
-                usedPercent: tertiaryPercent,
-                windowMinutes: 30 * 24 * 60,
-                resetsAt: self.monthlyNextRefreshTime,
-                resetDescription: Self.usageDetail(used: self.monthlyUsedQuota, total: self.monthlyTotalQuota))
-        } else {
-            nil
-        }
-
+        let primary = Self.window(
+            used: self.fiveHourUsedQuota,
+            total: self.fiveHourTotalQuota,
+            minutes: 5 * 60,
+            reset: Self.normalizedFiveHourReset(self.fiveHourNextRefreshTime, updatedAt: self.updatedAt))
+        let secondary = Self.window(
+            used: self.weeklyUsedQuota,
+            total: self.weeklyTotalQuota,
+            minutes: 7 * 24 * 60,
+            reset: self.weeklyNextRefreshTime)
+        let tertiary = Self.window(
+            used: self.monthlyUsedQuota,
+            total: self.monthlyTotalQuota,
+            minutes: 30 * 24 * 60,
+            reset: self.monthlyNextRefreshTime)
         let loginMethod = self.planName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let identity = ProviderIdentitySnapshot(
             providerID: .alibaba,
@@ -94,15 +73,14 @@ extension AlibabaCodingPlanUsageSnapshot {
             identity: identity)
     }
 
-    private static func usedPercent(used: Int?, total: Int?) -> Double? {
+    private static func window(used: Int?, total: Int?, minutes: Int, reset: Date?) -> RateWindow? {
         guard let used, let total, total > 0 else { return nil }
         let normalizedUsed = max(0, min(used, total))
-        return Double(normalizedUsed) / Double(total) * 100
-    }
-
-    private static func usageDetail(used: Int?, total: Int?) -> String? {
-        guard let used, let total, total > 0 else { return nil }
-        return "\(used) / \(total) used"
+        return RateWindow(
+            usedPercent: Double(normalizedUsed) / Double(total) * 100,
+            windowMinutes: minutes,
+            resetsAt: reset,
+            resetDescription: "\(used) / \(total) used")
     }
 
     private static func normalizedFiveHourReset(_ raw: Date?, updatedAt: Date) -> Date? {

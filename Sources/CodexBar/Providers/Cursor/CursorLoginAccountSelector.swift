@@ -66,13 +66,12 @@ enum CursorLoginAccountSelector {
     @MainActor
     static func selectCandidateID(
         from candidates: [Candidate],
-        chooser: Chooser = { choices in
-            CursorLoginAccountSelector.presentChooser(for: choices)
-        }) -> String?
+        chooser: Chooser? = nil) -> String?
     {
+        let choose = chooser ?? { self.presentChooser(for: $0) }
         let choices = self.choices(for: candidates)
         guard !choices.isEmpty,
-              let selectedID = chooser(choices),
+              let selectedID = choose(choices),
               choices.contains(where: { $0.selectionID == selectedID })
         else {
             return nil
@@ -95,7 +94,7 @@ enum CursorLoginAccountSelector {
         return components.joined(separator: " · ")
     }
 
-    private static func normalized(_ value: String?) -> String? {
+    static func normalized(_ value: String?) -> String? {
         guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
             return nil
         }
@@ -109,7 +108,6 @@ enum CursorLoginAccountSelector {
             pullsDown: false)
         for choice in choices {
             popup.addItem(withTitle: choice.displayLabel)
-            popup.lastItem?.representedObject = choice.selectionID
         }
         popup.selectItem(at: 0)
 

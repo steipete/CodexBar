@@ -184,18 +184,12 @@ struct AlibabaCodingPlanWebFetchStrategy: ProviderFetchStrategy {
 
         guard let alibabaError = error as? AlibabaCodingPlanUsageError else { return false }
         switch alibabaError {
-        case .loginRequired:
+        case .loginRequired, .invalidCredentials, .networkError:
             return true
-        case .invalidCredentials:
-            return true
-        case .apiKeyUnavailableInRegion:
+        case .parseFailed, .apiKeyUnavailableInRegion:
             return false
         case let .apiError(message):
             return message.contains("HTTP 404") || message.contains("HTTP 403")
-        case .networkError:
-            return true
-        case .parseFailed:
-            return false
         }
     }
 

@@ -1,6 +1,5 @@
 import AppKit
 import CodexBarCore
-import SwiftUI
 
 @MainActor
 struct CopilotLoginFlow {
@@ -13,7 +12,6 @@ struct CopilotLoginFlow {
         do {
             let code = try await flow.requestDeviceCode()
 
-            // Copy code to clipboard
             let pb = NSPasteboard.general
             pb.clearContents()
             pb.setString(code.userCode, forType: .string)
@@ -26,21 +24,13 @@ struct CopilotLoginFlow {
 
             let response = alert.runModal()
             if response == .alertSecondButtonReturn {
-                return // Cancelled
+                return
             }
 
             if let url = URL(string: code.verificationURLToOpen) {
                 NSWorkspace.shared.open(url)
             }
 
-            // Poll in background (modal blocks, but we need to wait for token effectively)
-            // Ideally we'd show a "Waiting..." modal or spinner.
-            // For simplicity, we can use a non-modal window or just block a Task?
-            // `runModal` blocks the thread. We need to poll while the user is doing auth in browser.
-            // But we already returned from runModal to open the browser.
-            // We need a secondary "Waiting for confirmation..." alert or state.
-
-            // Let's show a "Waiting" alert that can be cancelled.
             let waitingAlert = NSAlert()
             waitingAlert.messageText = L("Waiting for Authentication...")
             waitingAlert.informativeText = L("copilot_waiting_text")
@@ -166,7 +156,6 @@ struct CopilotLoginFlow {
         return matchedExisting != nil
     }
 
-    @MainActor
     private static func presentWaitingAlert(
         _ alert: NSAlert,
         parentWindow: NSWindow) async -> NSApplication.ModalResponse
@@ -178,7 +167,6 @@ struct CopilotLoginFlow {
         }
     }
 
-    @MainActor
     private static func dismissWaitingAlert(
         _ alert: NSAlert,
         parentWindow: NSWindow,
@@ -196,18 +184,12 @@ struct CopilotLoginFlow {
         parentWindow.close()
     }
 
-    @MainActor
     private static func resolveWaitingParentWindow() -> NSWindow? {
-        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
-            return window
-        }
-        if let window = NSApp.windows.first(where: { $0.isVisible && !$0.ignoresMouseEvents }) {
-            return window
-        }
-        return NSApp.windows.first
+        NSApp.keyWindow ?? NSApp.mainWindow
+            ?? NSApp.windows.first { $0.isVisible && !$0.ignoresMouseEvents }
+            ?? NSApp.windows.first
     }
 
-    @MainActor
     private static func makeWaitingHostWindow() -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 1),

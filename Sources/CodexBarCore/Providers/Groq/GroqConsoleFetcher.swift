@@ -59,20 +59,18 @@ public struct GroqConsoleFetcher: Sendable {
 
     static func fetchUsage(
         session: GroqConsoleSession.SessionInfo,
-        historyDays: Int = 30,
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
+        historyDays: Int,
+        environment: [String: String],
         now: Date = Date()) async throws -> GroqConsoleUsageSnapshot
     {
         let jwt = try await GroqConsoleSession.resolveJWT(
             for: session,
             environment: environment,
-            transport: transport)
+            transport: ProviderHTTPClient.shared)
         return try await self.fetchUsage(
             sessionJWT: jwt,
             historyDays: historyDays,
             environment: environment,
-            transport: transport,
             now: now)
     }
 
@@ -98,24 +96,14 @@ public struct GroqConsoleFetcher: Sendable {
         let end = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now
         let start = calendar.date(byAdding: .day, value: -(days - 1), to: startOfToday) ?? startOfToday
 
-        let rows = try await Self.fetchActivity(
+        let data = try await Self.fetchActivity(
             orgID: orgID,
             sessionJWT: token,
             window: DateInterval(start: start, end: end),
             environment: environment,
             transport: transport)
 
-        return Self.makeSnapshot(rows: rows, historyDays: days, updatedAt: now, calendar: calendar)
-    }
-
-    public static func _makeSnapshotForTesting(
-        activityJSON: Data,
-        historyDays: Int = 30,
-        updatedAt: Date,
-        calendar: Calendar = .current) throws -> GroqConsoleUsageSnapshot
-    {
-        let rows = try JSONDecoder().decode(GroqActivityResponse.self, from: activityJSON).data
-        return Self.makeSnapshot(rows: rows, historyDays: historyDays, updatedAt: updatedAt, calendar: calendar)
+        return try Self.parseActivity(data, historyDays: days, updatedAt: now, calendar: calendar)
     }
 
     /// Extracts the Groq organization id from the session JWT's
@@ -123,8 +111,8 @@ public struct GroqConsoleFetcher: Sendable {
     /// API authenticates the token, this only reads the routing claim).
     public static func organizationID(fromJWT jwt: String) -> String? {
         let segments = jwt.split(separator: ".")
-        guard segments.count >= 2 else { return nil }
-        guard let payload = Self.base64URLDecode(String(segments[1])),
+        guard segments.count >= 2,
+              let payload = Self.base64URLDecode(String(segments[1])),
               let object = try? JSONSerialization.jsonObject(with: payload) as? [String: Any]
         else { return nil }
         if let org = object["https://groq.com/organization"] as? [String: Any],
@@ -155,7 +143,7 @@ public struct GroqConsoleFetcher: Sendable {
         sessionJWT: String,
         window: DateInterval,
         environment: [String: String],
-        transport: any ProviderHTTPTransport) async throws -> [GroqActivityResponse.Row]
+        transport: any ProviderHTTPTransport) async throws -> Data
     {
         // The console platform API is rooted at the host, not under the
         // public `/v1` base that GroqSettingsReader.apiURL returns.
@@ -187,19 +175,21 @@ public struct GroqConsoleFetcher: Sendable {
             throw GroqConsoleError.apiError("HTTP \(response.statusCode): \(summary)")
         }
 
+        return response.data
+    }
+
+    static func parseActivity(
+        _ data: Data,
+        historyDays: Int,
+        updatedAt: Date,
+        calendar: Calendar) throws -> GroqConsoleUsageSnapshot
+    {
+        let rows: [GroqActivityResponse.Row]
         do {
-            return try JSONDecoder().decode(GroqActivityResponse.self, from: response.data).data
+            rows = try JSONDecoder().decode(GroqActivityResponse.self, from: data).data
         } catch {
             throw GroqConsoleError.parseFailed(error.localizedDescription)
         }
-    }
-
-    fileprivate static func makeSnapshot(
-        rows: [GroqActivityResponse.Row],
-        historyDays: Int,
-        updatedAt: Date,
-        calendar: Calendar) -> GroqConsoleUsageSnapshot
-    {
         let dayFormatter = DateFormatter()
         dayFormatter.calendar = calendar
         dayFormatter.locale = Locale(identifier: "en_US_POSIX")

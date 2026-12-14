@@ -41,19 +41,11 @@ enum CursorLoginBrowserRouter {
         let candidates = self.supportedApplications(
             applicationURLs(loginURL),
             supportsBrowser: supportsBrowser)
-        switch candidates.count {
-        case 0:
-            return .unavailable
-        default:
-            guard let selection = chooseApplication(candidates) else { return .cancelled }
-            guard let candidate = candidates.first(where: { self.applicationKey($0) == self.applicationKey(selection) })
-            else {
-                return .unavailable
-            }
-            return .route(Route(
-                launchURL: loginURL,
-                browserApplicationURL: candidate))
-        }
+        guard !candidates.isEmpty else { return .unavailable }
+        guard let selection = chooseApplication(candidates) else { return .cancelled }
+        let key = self.applicationKey(selection)
+        guard let candidate = candidates.first(where: { self.applicationKey($0) == key }) else { return .unavailable }
+        return .route(Route(launchURL: loginURL, browserApplicationURL: candidate))
     }
 
     static func supportedApplications(
@@ -77,9 +69,7 @@ enum CursorLoginBrowserRouter {
         }
     }
 
-    static func chooseApplication(_ applicationURLs: [URL]) -> URL? {
-        guard !applicationURLs.isEmpty else { return nil }
-
+    private static func chooseApplication(_ applicationURLs: [URL]) -> URL? {
         let popup = NSPopUpButton(
             frame: NSRect(x: 0, y: 0, width: 320, height: 26),
             pullsDown: false)

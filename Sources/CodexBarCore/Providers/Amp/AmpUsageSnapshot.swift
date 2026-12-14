@@ -92,35 +92,7 @@ public struct AmpUsageSnapshot: Sendable {
 
 extension AmpUsageSnapshot {
     public func toUsageSnapshot(now: Date = Date()) -> UsageSnapshot {
-        let freeWindow: RateWindow? = if let freeQuota, let freeUsed {
-            {
-                let quota = max(0, freeQuota)
-                let used = max(0, freeUsed)
-                let percent = quota > 0 ? min(100, (used / quota) * 100) : 0
-                let windowMinutes: Int? = if let hours = self.windowHours, hours > 0 {
-                    Int(exactly: (hours * 60).rounded())
-                } else {
-                    nil
-                }
-                let resetsAt: Date? = {
-                    if self.freeResetDescription == "resets daily" {
-                        return Self.nextFreeTierReset(after: now)
-                    }
-                    guard quota > 0, let hourlyReplenishment, hourlyReplenishment > 0 else { return nil }
-                    let seconds = max(0, used / hourlyReplenishment * 3600)
-                    guard Int(exactly: seconds.rounded(.towardZero)) != nil else { return nil }
-                    return now.addingTimeInterval(seconds)
-                }()
-                return RateWindow(
-                    usedPercent: percent,
-                    windowMinutes: windowMinutes,
-                    resetsAt: resetsAt,
-                    resetDescription: self.freeResetDescription)
-            }()
-        } else {
-            nil
-        }
-
+        let freeWindow = self.freeWindow(now: now)
         let subscriptionWindowMinutes = self.subscription.flatMap { usage -> Int? in
             if let start = usage.periodStart {
                 return Int(exactly: (usage.resetsAt.timeIntervalSince(start) / 60).rounded(.towardZero))
@@ -133,22 +105,14 @@ extension AmpUsageSnapshot {
                 resetsAt: usage.resetsAt,
                 resetDescription: usage.resetDescription)).windowMinutes
         }
-        let subscriptionPrimary = self.subscription.map { usage in
+        func subscriptionWindow(_ percent: Double) -> RateWindow {
             RateWindow(
-                usedPercent: usage.otherUsedPercent,
+                usedPercent: percent,
                 windowMinutes: subscriptionWindowMinutes,
-                resetsAt: usage.resetsAt,
-                resetDescription: usage.resetDescription)
+                resetsAt: self.subscription?.resetsAt,
+                resetDescription: self.subscription?.resetDescription)
         }
-        let subscriptionSecondary = self.subscription.flatMap { usage -> RateWindow? in
-            guard let orbUsedPercent = usage.orbUsedPercent else { return nil }
-            return RateWindow(
-                usedPercent: orbUsedPercent,
-                windowMinutes: subscriptionWindowMinutes,
-                resetsAt: usage.resetsAt,
-                resetDescription: usage.resetDescription)
-        }
-        let primary = subscriptionPrimary ?? freeWindow
+        let primary = self.subscription.map { subscriptionWindow($0.otherUsedPercent) } ?? freeWindow
         let extraRateWindows: [NamedRateWindow]? = if self.subscription != nil, let freeWindow {
             [NamedRateWindow(id: "amp-free", title: "Amp Free", window: freeWindow)]
         } else {
@@ -198,13 +162,31 @@ extension AmpUsageSnapshot {
 
         return UsageSnapshot(
             primary: primary,
-            secondary: subscriptionSecondary,
-            tertiary: nil,
+            secondary: self.subscription?.orbUsedPercent.map(subscriptionWindow),
             extraRateWindows: extraRateWindows,
-            providerCost: nil,
             details: details,
             updatedAt: self.updatedAt,
             identity: identity)
+    }
+
+    private func freeWindow(now: Date) -> RateWindow? {
+        guard let freeQuota, let freeUsed else { return nil }
+        let quota = max(0, freeQuota)
+        let used = max(0, freeUsed)
+        let reset: Date?
+        if self.freeResetDescription == "resets daily" {
+            reset = Self.nextFreeTierReset(after: now)
+        } else if quota > 0, let hourlyReplenishment, hourlyReplenishment > 0 {
+            let seconds = max(0, used / hourlyReplenishment * 3600)
+            reset = Int(exactly: seconds.rounded(.towardZero)) == nil ? nil : now.addingTimeInterval(seconds)
+        } else {
+            reset = nil
+        }
+        return RateWindow(
+            usedPercent: quota > 0 ? min(100, (used / quota) * 100) : 0,
+            windowMinutes: self.windowHours.flatMap { $0 > 0 ? Int(exactly: ($0 * 60).rounded()) : nil },
+            resetsAt: reset,
+            resetDescription: self.freeResetDescription)
     }
 
     private static func nextFreeTierReset(after date: Date) -> Date? {

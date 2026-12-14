@@ -48,13 +48,7 @@ public struct CopilotUsageFetcher: Sendable {
 
     public static func apiHost(enterpriseHost: String?) -> String {
         let host = CopilotDeviceFlow.normalizedHost(enterpriseHost)
-        if host == CopilotDeviceFlow.defaultHost {
-            return "api.github.com"
-        }
-        if host.hasPrefix("api.") {
-            return host
-        }
-        return "api.\(host)"
+        return host.hasPrefix("api.") ? host : "api.\(host)"
     }
 
     public static func usageURL(enterpriseHost: String?) -> URL? {
@@ -71,18 +65,13 @@ public struct CopilotUsageFetcher: Sendable {
         var request = URLRequest(url: url)
         // Use the GitHub OAuth token directly, not the Copilot token.
         request.setValue("token \(self.token)", forHTTPHeaderField: "Authorization")
-        self.addCommonHeaders(to: &request)
-
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("vscode/1.96.2", forHTTPHeaderField: "Editor-Version")
+        request.setValue("copilot-chat/0.26.7", forHTTPHeaderField: "Editor-Plugin-Version")
+        request.setValue("GitHubCopilotChat/0.26.7", forHTTPHeaderField: "User-Agent")
+        request.setValue("2025-04-01", forHTTPHeaderField: "X-Github-Api-Version")
         let response = try await self.transport.response(for: request)
-
-        if response.statusCode == 401 || response.statusCode == 403 {
-            throw URLError(.userAuthenticationRequired)
-        }
-
-        guard response.statusCode == 200 else {
-            throw URLError(.badServerResponse)
-        }
-
+        try Self.requireSuccess(response)
         let usage = try JSONDecoder().decode(CopilotUsageResponse.self, from: response.data)
         return try self.snapshot(from: usage)
     }
@@ -113,22 +102,8 @@ public struct CopilotUsageFetcher: Sendable {
                 resetsAt: resetsAt)
         }
 
-        let primary: RateWindow?
-        let secondary: RateWindow?
-        if let premium {
-            primary = premium
-            secondary = chat
-        } else if let chatWindow = chat {
-            // Keep chat in the secondary slot so provider labels remain accurate
-            // ("Premium" for primary, "Chat" for secondary) on chat-only plans.
-            primary = nil
-            secondary = chatWindow
-        } else if usage.tokenBasedBilling || hasUnlimitedQuota {
-            // Copilot Business token-based billing placeholders and explicitly unlimited quota
-            // markers are not metered windows, so surface the plan without fake usage.
-            primary = nil
-            secondary = nil
-        } else {
+        // Chat stays in the secondary slot even on chat-only plans.
+        guard premium != nil || chat != nil || usage.tokenBasedBilling || hasUnlimitedQuota else {
             throw URLError(.cannotDecodeRawData)
         }
 
@@ -138,10 +113,8 @@ public struct CopilotUsageFetcher: Sendable {
             accountOrganization: nil,
             loginMethod: usage.copilotPlan.capitalized)
         return UsageSnapshot(
-            primary: primary,
-            secondary: secondary,
-            tertiary: nil,
-            providerCost: nil,
+            primary: premium,
+            secondary: chat,
             details: details,
             copilotMeteredZeroCredits: creditsUsed == 0 && !usage.tokenBasedBilling && !hasUnlimitedQuota,
             updatedAt: Date(),
@@ -168,39 +141,31 @@ public struct CopilotUsageFetcher: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
         let response = try await transport.response(for: request)
-        switch response.statusCode {
-        case 200:
-            return try JSONDecoder().decode(GitHubUserIdentity.self, from: response.data)
-        case 401, 403:
-            throw URLError(.userAuthenticationRequired)
-        default:
-            throw URLError(.badServerResponse)
-        }
+        try Self.requireSuccess(response)
+        return try JSONDecoder().decode(GitHubUserIdentity.self, from: response.data)
     }
 
-    private func addCommonHeaders(to request: inout URLRequest) {
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("vscode/1.96.2", forHTTPHeaderField: "Editor-Version")
-        request.setValue("copilot-chat/0.26.7", forHTTPHeaderField: "Editor-Plugin-Version")
-        request.setValue("GitHubCopilotChat/0.26.7", forHTTPHeaderField: "User-Agent")
-        request.setValue("2025-04-01", forHTTPHeaderField: "X-Github-Api-Version")
+    private static func requireSuccess(_ response: ProviderHTTPResponse) throws {
+        switch response.statusCode {
+        case 200: return
+        case 401, 403: throw URLError(.userAuthenticationRequired)
+        default: throw URLError(.badServerResponse)
+        }
     }
 
     static func makeRateWindow(
         from snapshot: CopilotUsageResponse.QuotaSnapshot?,
         resetsAt: Date? = nil) -> RateWindow?
     {
-        guard let snapshot else { return nil }
-        guard !snapshot.unlimited else { return nil }
-        guard !snapshot.isPlaceholder else { return nil }
-        guard snapshot.hasPercentRemaining else { return nil }
-        let usedPercent = snapshot.usedPercent
+        guard let snapshot, !snapshot.unlimited, !snapshot.isPlaceholder, snapshot.hasPercentRemaining else {
+            return nil
+        }
         let overQuotaDescription = snapshot.overQuotaUsedPercent.map { used in
             String(format: "%.0f%% used", used)
         }
 
         return RateWindow(
-            usedPercent: usedPercent,
+            usedPercent: snapshot.usedPercent,
             windowMinutes: nil,
             resetsAt: resetsAt,
             resetDescription: overQuotaDescription)
@@ -214,35 +179,17 @@ public struct CopilotUsageFetcher: Sendable {
         resetsAt: Date?) -> [ProviderDetailSection]
     {
         guard let creditsUsed else { return [] }
-        // GitHub reports `credits_used: 0` on metered snapshots too, so the field alone is not
-        // exclusive to credit-billed seats. Only surface the row when it carries real signal:
-        // token/unlimited billing, actual consumption, or a user-configured entitlement to track
-        // against. Otherwise every Copilot Pro/Individual seat would grow a permanent, unremovable
-        // "0 credits used" row.
-        let hasSignal = tokenBasedBilling || hasUnlimitedQuota || creditsUsed > 0 || seatEntitlement != nil
-        guard hasSignal else { return [] }
-
+        // Metered seats also report zero credits. Only show that zero with a configured allowance.
+        guard tokenBasedBilling || hasUnlimitedQuota || creditsUsed > 0 || seatEntitlement != nil else { return [] }
         let usedLabel = UsageFormatter.creditsNumberString(from: creditsUsed)
-        let resetText = resetsAt.map { UsageFormatter.resetDescription(from: $0) }
-        let row: ProviderDetailSection.Row = if let seatEntitlement {
-            // GitHub publishes no included-credit ceiling on any documented endpoint, so the
-            // denominator is user-entered; the bar's ratio travels as data on the shared row
-            // contract while the caption keeps the raw numbers.
-            .makeRow(
-                id: CopilotCreditDetailRows.seatRowID,
-                label: "Credits used",
-                value: "\(usedLabel) / \(UsageFormatter.creditsNumberString(from: seatEntitlement))",
-                secondaryValue: resetText,
-                progress: .makeProgress(used: creditsUsed, total: seatEntitlement),
-                usageValue: creditsUsed)
-        } else {
-            .makeRow(
-                id: CopilotCreditDetailRows.seatRowID,
-                label: "Credits used",
-                value: usedLabel,
-                secondaryValue: resetText,
-                usageValue: creditsUsed)
-        }
+        let row = ProviderDetailSection.Row.makeRow(
+            id: CopilotCreditDetailRows.seatRowID,
+            label: "Credits used",
+            value: seatEntitlement
+                .map { "\(usedLabel) / \(UsageFormatter.creditsNumberString(from: $0))" } ?? usedLabel,
+            secondaryValue: resetsAt.map { UsageFormatter.resetDescription(from: $0) },
+            progress: seatEntitlement.map { .makeProgress(used: creditsUsed, total: $0) },
+            usageValue: creditsUsed)
         return [.makeSection(title: CopilotCreditDetailRows.sectionTitle, rows: [row])]
     }
 
