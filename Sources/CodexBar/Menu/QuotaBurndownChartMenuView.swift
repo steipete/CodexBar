@@ -15,15 +15,17 @@ struct QuotaBurndownChartMenuView: View {
     private let width: CGFloat
     private let color: Color
 
-    @State private var selectedSeriesID: String?
+    @State private var tab: PlanUsageChartTab
 
     init(
         provider: UsageProvider,
         histories: [PlanUtilizationSeriesHistory],
         snapshot: UsageSnapshot? = nil,
         width: CGFloat,
-        referenceDate: Date = Date())
+        referenceDate: Date = Date(),
+        tab: PlanUsageChartTab = .init())
     {
+        self._tab = State(initialValue: tab)
         // Provider-specific by design: Antigravity reports same-reset corrections as large as 2.27 percentage points.
         let usageDecreaseTolerance: Double = provider == .antigravity ? 2.5 : 0
         // Cadence-less pool observations cannot render a burndown curve.
@@ -68,13 +70,13 @@ struct QuotaBurndownChartMenuView: View {
     }
 
     var body: some View {
-        let selected = self.series.first(where: { $0.id == self.selectedSeriesID }) ?? self.series.first
+        let selected = self.tab.selected(in: self.series)
 
         VStack(alignment: .leading, spacing: 10) {
             if self.series.count > 1 {
                 Picker(selection: Binding(
                     get: { selected?.id ?? "" },
-                    set: { self.selectedSeriesID = $0 }))
+                    set: { self.tab.select($0) }))
                 {
                     ForEach(self.series) { series in
                         Text(series.title).tag(series.id)

@@ -48,7 +48,15 @@ public final class BrowserDetection: Sendable {
         now: @escaping @Sendable () -> Date = Date.init,
         fileExists: @escaping @Sendable (String) -> Bool = { path in FileManager.default.fileExists(atPath: path) },
         directoryContents: @escaping @Sendable (String) -> [String]? = { path in
-            try? FileManager.default.contentsOfDirectory(atPath: path)
+            // Gecko roots end in Profiles. Match GeckoCookieImporter, including Finder-hidden folders.
+            guard path.hasSuffix("/Profiles") else { return try? FileManager.default.contentsOfDirectory(atPath: path) }
+            let entries = try? FileManager.default.contentsOfDirectory(
+                at: URL(fileURLWithPath: path, isDirectory: true),
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles])
+            return entries?.compactMap { url in
+                (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true ? url.lastPathComponent : nil
+            }
         })
     {
         self.init(
@@ -289,22 +297,15 @@ public final class BrowserDetection: Sendable {
     }
 
     private func requiresProfileValidation(_ browser: Browser) -> Bool {
-        // Helium does not use the Default/Profile* pattern; Gecko uses *.default* directories.
+        // Helium does not use the Default/Profile* pattern.
         browser != .helium && (browser.usesGeckoProfileStore || browser.usesChromiumProfileStore)
     }
 
     private func hasValidProfileDirectory(for browser: Browser, at profilePath: String) -> Bool {
+        if browser.usesGeckoProfileStore { return self.hasValidCookieStore(for: browser, at: profilePath) }
         guard let contents = self.directoryContents(profilePath) else { return false }
 
         if browser == .claudeDesktop { return self.hasValidCookieStore(for: browser, at: profilePath) }
-
-        // Gecko default profiles end in `.default`, `.default-release`, or a channel form such as
-        // Developer Edition's `.dev-edition-default`.
-        if browser.usesGeckoProfileStore {
-            return contents.contains { name in
-                name.range(of: "default", options: [.caseInsensitive]) != nil
-            }
-        }
 
         // Check for Default/ or Profile*/ subdirectories for Chromium browsers.
         return contents.contains { name in
@@ -319,13 +320,9 @@ public final class BrowserDetection: Sendable {
         guard let contents = self.directoryContents(profilePath) else { return false }
 
         if browser.usesGeckoProfileStore {
-            for name in contents where name.range(of: "default", options: [.caseInsensitive]) != nil {
-                let cookieDB = "\(profilePath)/\(name)/cookies.sqlite"
-                if self.fileExists(cookieDB) {
-                    return true
-                }
+            return contents.contains { name in
+                !name.hasPrefix(".") && self.fileExists("\(profilePath)/\(name)/cookies.sqlite")
             }
-            return false
         }
 
         for name in contents where name == "Default" || name.hasPrefix("Profile ") || name.hasPrefix("user-") {

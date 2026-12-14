@@ -8,7 +8,7 @@ struct PlatformGatingTests {
     @Test
     func `shell probe requests a detached Linux session`() {
         #if os(Linux)
-        #expect(ShellCommandLocator.test_shellSpawnFlags == 0x80)
+        #expect(ShellCommandLocator.shellSpawnFlags == 0x80)
         #else
         #expect(Bool(true))
         #endif

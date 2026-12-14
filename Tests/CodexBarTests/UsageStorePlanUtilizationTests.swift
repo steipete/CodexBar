@@ -1287,21 +1287,26 @@ struct UsageStorePlanUtilizationTests {
     }
 
     @Test
-    func `saving empty provider removes existing history file`() {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let directoryURL = root
-            .appendingPathComponent("com.steipete.codexbar", isDirectory: true)
-            .appendingPathComponent("history", isDirectory: true)
-        let providerURL = directoryURL.appendingPathComponent("codex.json")
-        let store = PlanUtilizationHistoryStore(directoryURL: directoryURL)
+    func `saving removes only existing stale histories and preserves omitted plugins`() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PlanUtilizationHistoryStore(directoryURL: root)
+        let plugin = try #require(ProviderInstanceID(rawValue: "fixture-plugin"))
+        let buckets = Self.persistedBuckets(usedPercent: 12)
+        var attempts = [String]()
+        func remove(_ url: URL) throws {
+            attempts.append(url.lastPathComponent)
+            try FileManager.default.removeItem(at: url)
+        }
 
-        store.save([.codex: Self.persistedBuckets(usedPercent: 12)])
-        #expect(FileManager.default.fileExists(atPath: providerURL.path))
-
-        store.save([:])
-
-        #expect(!FileManager.default.fileExists(atPath: providerURL.path))
+        store.save([.codex: buckets, plugin: buckets], removeItem: remove)
+        #expect(attempts.isEmpty)
+        store.save([:], removeItem: remove)
+        #expect(attempts == ["codex.json"])
+        #expect(store.load() == [plugin: buckets])
+        store.save([plugin: PlanUtilizationHistoryBuckets()], removeItem: remove)
+        #expect(attempts == ["codex.json", "fixture-plugin.json"])
+        #expect(store.load().isEmpty)
     }
 
     @Test
