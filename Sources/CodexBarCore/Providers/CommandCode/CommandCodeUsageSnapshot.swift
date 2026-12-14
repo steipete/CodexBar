@@ -71,8 +71,6 @@ public struct CommandCodeUsageSnapshot: Sendable {
     }
 
     public func toUsageSnapshot() -> UsageSnapshot {
-        let monthly = self.makeMonthlyWindow()
-
         let identity = ProviderIdentitySnapshot(
             providerID: .commandcode,
             accountEmail: nil,
@@ -82,8 +80,7 @@ public struct CommandCodeUsageSnapshot: Sendable {
         return UsageSnapshot(
             primary: self.fiveHourWindow,
             secondary: self.weeklyWindow,
-            tertiary: monthly,
-            providerCost: nil,
+            tertiary: self.makeMonthlyWindow(),
             commandCodeSubscriptionEnrichmentUnavailable: self.subscriptionEnrichmentUnavailable,
             commandCodeHasSubscriptionPlan: self.plan != nil,
             commandCodeMonthlyGrantDepleted: self.monthlyCreditsRemaining <= 0,
@@ -93,8 +90,8 @@ public struct CommandCodeUsageSnapshot: Sendable {
 
     private func makeMonthlyWindow() -> RateWindow? {
         let percent: Double
-        if let total = self.monthlyCreditsTotal, total > 0 {
-            percent = UsagePercent(used: self.monthlyCreditsUsed ?? 0, limit: total).displayClamped
+        if let total = self.monthlyCreditsTotal, total > 0, let used = self.monthlyCreditsUsed {
+            percent = UsagePercent(used: used, limit: total).displayClamped
         } else {
             // An unknown grant must not borrow the free-tier reading during a failed subscription lookup.
             guard self.plan == nil, !self.subscriptionEnrichmentUnavailable,
@@ -114,8 +111,7 @@ public struct CommandCodeUsageSnapshot: Sendable {
         if let name = self.plan?.displayName, !name.isEmpty {
             parts.append(name)
         }
-        if let total = self.monthlyCreditsTotal {
-            let used = self.monthlyCreditsUsed ?? 0
+        if let total = self.monthlyCreditsTotal, let used = self.monthlyCreditsUsed {
             parts.append("\(Self.formatUSD(used)) of \(Self.formatUSD(total))")
         } else if self.plan != nil || self.monthlyCreditsRemaining > 0 {
             parts.append("\(Self.formatUSD(self.monthlyCreditsRemaining)) remaining")

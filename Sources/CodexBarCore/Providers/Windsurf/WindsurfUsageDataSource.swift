@@ -18,10 +18,6 @@ public enum WindsurfUsageDataSource: String, CaseIterable, Identifiable, Sendabl
     }
 
     public var sourceLabel: String {
-        switch self {
-        case .auto: "auto"
-        case .web: "web"
-        case .cli: "cli"
-        }
+        self.rawValue
     }
 }

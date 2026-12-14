@@ -3,6 +3,29 @@ import Testing
 @testable import CodexBarCore
 
 struct ZaiProviderTests {
+    @Test
+    func `quota override takes precedence while model and balance overrides still require HTTPS`() throws {
+        let quota = ZaiSettingsReader.quotaURLKey
+        let host = ZaiSettingsReader.apiHostKey
+        let balance = ZaiSettingsReader.balanceURLKey
+        let environment = [quota: "api.z.ai/quota", host: "http://proxy.test"]
+        try ZaiSettingsReader.validateQuotaEndpointOverride(region: .global, environment: environment)
+        #expect(throws: ZaiSettingsError.invalidEndpointOverride(host)) {
+            try ZaiSettingsReader.validateEndpointOverrides(region: .global, environment: environment)
+        }
+        #expect(throws: ZaiSettingsError.endpointRegionMismatch(quota, .bigmodelCN)) {
+            try ZaiSettingsReader.validateEndpointOverrides(region: .bigmodelCN, environment: environment)
+        }
+        #expect(throws: ZaiSettingsError.invalidEndpointOverride(balance)) {
+            try ZaiSettingsReader.validateEndpointOverrides(
+                region: .bigmodelCN,
+                environment: [balance: "http://proxy.test"])
+        }
+        #expect(ZaiEndpointRouter.resolveBalanceURL(region: .global, environment: [:]) == nil)
+        #expect(ZaiEndpointRouter.resolveBalanceURL(region: .global, environment: [balance: "proxy.test/balance"])?
+            .absoluteString == "https://proxy.test/balance")
+    }
+
     @Test(arguments: BundledPluginTestSupport.engines, [
         "",
         #"{"type":"FUTURE_LIMIT","unit":3,"number":5,"percentage":40}"#,

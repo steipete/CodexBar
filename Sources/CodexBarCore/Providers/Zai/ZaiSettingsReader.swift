@@ -1,8 +1,6 @@
 import Foundation
 
 public struct ZaiSettingsReader: Sendable {
-    private static let log = CodexBarLog.logger(LogCategories.provider(.zai, scope: "settings"))
-
     public static let apiTokenKey = "Z_AI_API_KEY"
     public static let bigModelAPITokenKeys = [
         "BIGMODEL_API_KEY",
@@ -36,10 +34,8 @@ public struct ZaiSettingsReader: Sendable {
             return token
         }
         guard region == .bigmodelCN else { return nil }
-        for key in self.bigModelAPITokenKeys {
-            if let token = SettingsValue.cleaned(environment[key]) {
-                return token
-            }
+        if let token = SettingsValue.first(in: environment, keys: self.bigModelAPITokenKeys) {
+            return token
         }
         for relativePath in self.bigModelAPIKeyRelativePaths {
             let url = homeDirectory.appendingPathComponent(relativePath, isDirectory: false)
@@ -61,111 +57,80 @@ public struct ZaiSettingsReader: Sendable {
     public static func quotaURL(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> URL?
     {
-        guard let raw = SettingsValue.cleaned(environment[quotaURLKey]) else { return nil }
-        return ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: raw)
+        SettingsValue.cleaned(environment[self.quotaURLKey])
+            .flatMap(ProviderEndpointOverrideValidator.normalizedHTTPSURL)
     }
 
     public static func balanceURL(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> URL?
     {
-        guard let raw = SettingsValue.cleaned(environment[balanceURLKey]) else { return nil }
-        return ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: raw)
+        SettingsValue.cleaned(environment[self.balanceURLKey])
+            .flatMap(ProviderEndpointOverrideValidator.normalizedHTTPSURL)
     }
 
     public static func validateEndpointOverrides(
         environment: [String: String] = ProcessInfo.processInfo.environment) throws
     {
-        try self.validateQuotaEndpointOverride(environment: environment)
-        try self.validateAPIHostEndpointOverride(environment: environment)
-        try self.validateBalanceEndpointOverride(environment: environment)
+        try self.validateOverrides([self.quotaURLKey, self.apiHostKey, self.balanceURLKey], environment: environment)
     }
 
     public static func validateEndpointOverrides(
         region: ZaiAPIRegion,
         environment: [String: String] = ProcessInfo.processInfo.environment) throws
     {
-        try self.validateQuotaEndpointOverride(region: region, environment: environment)
-        try self.validateAPIHostEndpointOverride(region: region, environment: environment)
-        try self.validateBalanceEndpointOverride(environment: environment)
-    }
-
-    /// A malformed or non-HTTPS `Z_AI_BALANCE_URL` must reject the fetch (mirroring the
-    /// quota/host overrides) instead of silently falling back to the production endpoint.
-    /// Shared by both `validateEndpointOverrides` overloads so the region-aware path used
-    /// by the provider fetch pipeline validates it too.
-    static func validateBalanceEndpointOverride(
-        environment: [String: String] = ProcessInfo.processInfo.environment) throws
-    {
-        guard SettingsValue.cleaned(environment[self.balanceURLKey]) != nil else { return }
-        guard self.balanceURL(environment: environment) != nil else {
-            throw ZaiSettingsError.invalidEndpointOverride(self.balanceURLKey)
-        }
+        try self.validateOverrides(
+            [self.quotaURLKey, self.apiHostKey, self.balanceURLKey], region: region, environment: environment)
     }
 
     public static func validateQuotaEndpointOverride(
         environment: [String: String] = ProcessInfo.processInfo.environment) throws
     {
-        if let raw = SettingsValue.cleaned(environment[self.quotaURLKey]) {
-            guard ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: raw) != nil else {
-                throw ZaiSettingsError.invalidEndpointOverride(self.quotaURLKey)
+        try self.validateOverrides([self.quotaOverrideKey(environment)], environment: environment)
+    }
+
+    public static func validateQuotaEndpointOverride(
+        region: ZaiAPIRegion,
+        environment: [String: String] = ProcessInfo.processInfo.environment) throws
+    {
+        try self.validateOverrides([self.quotaOverrideKey(environment)], region: region, environment: environment)
+    }
+
+    public static func validateAPIHostEndpointOverride(
+        environment: [String: String] = ProcessInfo.processInfo.environment) throws
+    {
+        try self.validateOverrides([self.apiHostKey], environment: environment)
+    }
+
+    public static func validateAPIHostEndpointOverride(
+        region: ZaiAPIRegion,
+        environment: [String: String] = ProcessInfo.processInfo.environment) throws
+    {
+        try self.validateOverrides([self.apiHostKey], region: region, environment: environment)
+    }
+
+    /// A full quota URL supersedes the host only for quota requests.
+    private static func quotaOverrideKey(_ environment: [String: String]) -> String {
+        SettingsValue.cleaned(environment[self.quotaURLKey]) == nil ? self.apiHostKey : self.quotaURLKey
+    }
+
+    private static func validateOverrides(
+        _ keys: [String], region: ZaiAPIRegion? = nil, environment: [String: String]) throws
+    {
+        for key in keys {
+            guard let raw = SettingsValue.cleaned(environment[key]) else { continue }
+            guard let url = ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: raw) else {
+                throw ZaiSettingsError.invalidEndpointOverride(key)
             }
-            return
+            if key != self.balanceURLKey, let region, let known = ZaiAPIRegion.matching(url), known != region {
+                throw ZaiSettingsError.endpointRegionMismatch(key, region)
+            }
         }
-
-        try self.validateAPIHostEndpointOverride(environment: environment)
-    }
-
-    public static func validateQuotaEndpointOverride(
-        region: ZaiAPIRegion,
-        environment: [String: String] = ProcessInfo.processInfo.environment) throws
-    {
-        try self.validateQuotaEndpointOverride(environment: environment)
-        if let url = self.quotaURL(environment: environment) {
-            try self.validateKnownHost(url, region: region, key: self.quotaURLKey)
-            return
-        }
-        if let raw = self.apiHost(environment: environment),
-           let url = ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: raw)
-        {
-            try self.validateKnownHost(url, region: region, key: self.apiHostKey)
-        }
-    }
-
-    public static func validateAPIHostEndpointOverride(
-        environment: [String: String] = ProcessInfo.processInfo.environment) throws
-    {
-        guard let raw = SettingsValue.cleaned(environment[self.apiHostKey]) else { return }
-        guard ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: raw) != nil else {
-            throw ZaiSettingsError.invalidEndpointOverride(self.apiHostKey)
-        }
-    }
-
-    public static func validateAPIHostEndpointOverride(
-        region: ZaiAPIRegion,
-        environment: [String: String] = ProcessInfo.processInfo.environment) throws
-    {
-        try self.validateAPIHostEndpointOverride(environment: environment)
-        guard let raw = self.apiHost(environment: environment),
-              let url = ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: raw)
-        else { return }
-        try self.validateKnownHost(url, region: region, key: self.apiHostKey)
     }
 
     private static func inferredRegion(environment: [String: String]) -> ZaiAPIRegion {
-        let host = self.quotaURL(environment: environment)?.host?.lowercased()
-            ?? self.apiHost(environment: environment)
-            .flatMap { ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: $0)?.host?.lowercased() }
-        return host == ZaiAPIRegion.bigmodelCN.quotaLimitURL.host?.lowercased() ? .bigmodelCN : .global
-    }
-
-    private static func validateKnownHost(_ url: URL, region: ZaiAPIRegion, key: String) throws {
-        let host = url.host?.lowercased()
-        let globalHost = ZaiAPIRegion.global.quotaLimitURL.host?.lowercased()
-        let chinaHost = ZaiAPIRegion.bigmodelCN.quotaLimitURL.host?.lowercased()
-        guard host == globalHost || host == chinaHost else { return }
-        guard host == region.quotaLimitURL.host?.lowercased() else {
-            throw ZaiSettingsError.endpointRegionMismatch(key, region)
-        }
+        let url = self.quotaURL(environment: environment)
+            ?? self.apiHost(environment: environment).flatMap(ProviderEndpointOverrideValidator.normalizedHTTPSURL)
+        return url.flatMap(ZaiAPIRegion.matching) ?? .global
     }
 }
 

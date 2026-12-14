@@ -12,11 +12,6 @@ extension SettingsStore {
         }
     }
 
-    var ampAPIToken: String {
-        get { self[providerConfig: .amp, field: .apiKey] }
-        set { self[providerConfig: .amp, field: .apiKey] = newValue }
-    }
-
     var ampCookieHeader: String {
         get { self[providerConfig: .amp, field: .cookieHeader] }
         set { self[providerConfig: .amp, field: .cookieHeader] = newValue }

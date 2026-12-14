@@ -264,6 +264,30 @@ struct QwenCloudUsageParsingTests {
 
 struct QwenCloudCookieHeaderTests {
     @Test
+    func `manual cookies stay authoritative over environment cookies for both strategies`() async throws {
+        let context = ProviderFetchTestFixture.make(
+            runtime: .cli,
+            sourceMode: .auto,
+            env: ["QWEN_CLOUD_COOKIE": "session=environment"],
+            settings: .make(qwenCloud: .init(cookieSource: .manual, manualCookieHeader: "Cookie: session=manual")))
+        let strategies = await QwenCloudProviderDescriptor.descriptor.fetchPlan.pipeline.resolveStrategies(context)
+        #expect(strategies.map(\.id) == ["qwen-cloud.team", "qwen-cloud.web"])
+        for strategy in strategies {
+            #expect(await strategy.isAvailable(context))
+        }
+        let headers = try QwenCloudWebFetchStrategy.resolveCookieHeaders(context: context, allowCached: false)
+        #expect(headers.apiCookieHeader == "session=manual")
+        #expect(headers.dashboardCookieHeader == "session=manual")
+    }
+
+    @Test
+    func `legacy cache entries still supply both headers`() throws {
+        let headers = try #require(QwenCloudCookieHeaders(qwenCloudCachedHeader: "Cookie: session=fixture"))
+        #expect(headers.apiCookieHeader == "session=fixture")
+        #expect(headers.dashboardCookieHeader == "session=fixture")
+    }
+
+    @Test
     func `builds URL scoped headers for API and dashboard`() throws {
         let cookies = [
             self.cookie(name: "login_aliyunid_ticket", value: "ticket", domain: ".qwencloud.com"),

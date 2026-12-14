@@ -67,14 +67,12 @@ struct WindsurfWebFetcherTests {
     }
 
     private func withWindsurfSessionOverrides<T>(
-        preferredSessions: ((BrowserDetection, ((String) -> Void)?) -> [WindsurfDevinSessionImporter.SessionInfo])? =
-            nil,
-        fallbackSessions: ((BrowserDetection, ((String) -> Void)?) -> [WindsurfDevinSessionImporter.SessionInfo])? =
-            nil,
+        preferredSessions: @escaping WindsurfDevinSessionImporter.ImportOverride,
+        fallbackSessions: @escaping WindsurfDevinSessionImporter.ImportOverride = { _, _ in [] },
         operation: () async throws -> T) async rethrows -> T
     {
-        try await WindsurfDevinSessionImporter.withImportPreferredSessionsOverrideForTesting(preferredSessions) {
-            try await WindsurfDevinSessionImporter.withImportFallbackSessionsOverrideForTesting(fallbackSessions) {
+        try await WindsurfDevinSessionImporter.$preferredOverride.withValue(preferredSessions) {
+            try await WindsurfDevinSessionImporter.$fallbackOverride.withValue(fallbackSessions) {
                 try await operation()
             }
         }
@@ -149,7 +147,7 @@ struct WindsurfWebFetcherTests {
             WindsurfWebFetcherStubURLProtocol.handler = nil
         }
 
-        let preferredSessions: (BrowserDetection, ((String) -> Void)?)
+        let preferredSessions: @Sendable (BrowserDetection, ((String) -> Void)?)
             -> [WindsurfDevinSessionImporter.SessionInfo] = { _, _ in
                 [
                     WindsurfDevinSessionImporter.SessionInfo(
@@ -217,7 +215,7 @@ struct WindsurfWebFetcherTests {
             WindsurfWebFetcherStubURLProtocol.handler = nil
         }
 
-        let preferredSessions: (BrowserDetection, ((String) -> Void)?)
+        let preferredSessions: @Sendable (BrowserDetection, ((String) -> Void)?)
             -> [WindsurfDevinSessionImporter.SessionInfo] = { _, _ in
                 [
                     WindsurfDevinSessionImporter.SessionInfo(
@@ -229,7 +227,7 @@ struct WindsurfWebFetcherTests {
                         sourceLabel: "Chrome Default"),
                 ]
             }
-        let fallbackSessions: (BrowserDetection, ((String) -> Void)?)
+        let fallbackSessions: @Sendable (BrowserDetection, ((String) -> Void)?)
             -> [WindsurfDevinSessionImporter.SessionInfo] = { _, _ in
                 [
                     WindsurfDevinSessionImporter.SessionInfo(
@@ -367,7 +365,7 @@ struct WindsurfWebFetcherTests {
             WindsurfWebFetcherStubURLProtocol.handler = nil
         }
 
-        let importedSessions: (BrowserDetection, ((String) -> Void)?)
+        let importedSessions: @Sendable (BrowserDetection, ((String) -> Void)?)
             -> [WindsurfDevinSessionImporter.SessionInfo] = { _, _ in
                 [
                     WindsurfDevinSessionImporter.SessionInfo(

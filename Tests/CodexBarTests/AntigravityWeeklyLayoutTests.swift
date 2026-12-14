@@ -19,11 +19,11 @@ struct AntigravityWeeklyLayoutTests {
             icon: nil,
             options: fixture.options(showUsed: showUsed))
         #expect(rendered.attributedTitle.string == (showUsed
-                ? "5h 90%\u{2009}G W 20%\u{2009}C/G W 60%"
-                : "5h 10%\u{2009}G W 80%\u{2009}C/G W 40%"))
+                ? "G 5h 90%\u{2009}G W 20%\u{2009}C/G 5h 80%\u{2009}C/G W 60%"
+                : "G 5h 10%\u{2009}G W 80%\u{2009}C/G 5h 20%\u{2009}C/G W 40%"))
         #expect(rendered.accessibilityLabel == (showUsed
-                ? "Gemini 5-hour 90%, Gemini weekly 20%, Claude/GPT weekly 60%"
-                : "Gemini 5-hour 10%, Gemini weekly 80%, Claude/GPT weekly 40%"))
+                ? "Gemini 5-hour 90%, Gemini weekly 20%, Claude/GPT 5-hour 80%, Claude/GPT weekly 60%"
+                : "Gemini 5-hour 10%, Gemini weekly 80%, Claude/GPT 5-hour 20%, Claude/GPT weekly 40%"))
         let missing = renderer.render(
             layout: MenuBarLayout(lines: [tokens]),
             data: fixture.data(provider: .antigravity, extraRateWindows: extras.filter {
@@ -32,7 +32,8 @@ struct AntigravityWeeklyLayoutTests {
             icon: nil,
             options: fixture.options(showUsed: showUsed))
         #expect(missing.attributedTitle.string == (showUsed
-                ? "5h 90%\u{2009}G W –\u{2009}C/G W 60%" : "5h 10%\u{2009}G W –\u{2009}C/G W 40%"))
+                ? "G 5h 90%\u{2009}G W –\u{2009}C/G 5h 80%\u{2009}C/G W 60%"
+                : "G 5h 10%\u{2009}G W –\u{2009}C/G 5h 20%\u{2009}C/G W 40%"))
         let otherProvider = renderer.render(
             layout: MenuBarLayout(lines: [[.lanePercent(lane: .primary)] + tokens]),
             data: fixture.data(provider: .claude, extraRateWindows: extras),
@@ -158,11 +159,12 @@ struct AntigravityWeeklyLayoutTests {
                 data: fixture.data(provider: .antigravity, extraRateWindows: extras),
                 icon: nil,
                 options: fixture.options(showUsed: false))
-            #expect(rendered.attributedTitle.string == "5 ore 10%\u{2009}G S 80%\u{2009}C/G S 40%")
+            #expect(rendered.attributedTitle.string == "G 5h 10%\u{2009}G S 80%\u{2009}C/G 5h 20%\u{2009}C/G S 40%")
             #expect(rendered
-                .accessibilityLabel == "Gemini 5 ore 10%, Gemini settimanale 80%, Claude/GPT settimanale 40%")
+                .accessibilityLabel ==
+                "Gemini 5 ore 10%, Gemini settimanale 80%, Claude/GPT 5 ore 20%, Claude/GPT settimanale 40%")
             #expect(self.tokens.map { $0.editorLabel(provider: .antigravity) } == [
-                "Gemini 5 ore %", "Gemini settimanale %", "Claude/GPT settimanale %",
+                "Gemini 5 ore %", "Gemini settimanale %", "Claude/GPT 5 ore %", "Claude/GPT settimanale %",
             ])
             #expect(MenuBarLayoutToken.extraPace(id: "antigravity-quota-summary-gemini-weekly")
                 .editorLabel(provider: .antigravity) == "Gemini settimanale andamento")
@@ -208,6 +210,7 @@ struct AntigravityWeeklyLayoutTests {
         [
             .extraPercent(id: "antigravity-quota-summary-gemini-5h"),
             .extraPercent(id: "antigravity-quota-summary-gemini-weekly"),
+            .extraPercent(id: "antigravity-quota-summary-3p-5h"),
             .extraPercent(id: "antigravity-quota-summary-3p-weekly"),
         ]
     }

@@ -27,10 +27,6 @@ enum QwenCloudUsageParser {
         }
     }
 
-    static func parseUsageSnapshot(from data: Data, now: Date = Date()) throws -> QwenCloudUsageSnapshot {
-        try self.parse(from: data, subscriptionData: nil, quotaConfigData: nil, now: now)
-    }
-
     private static func map(_ error: AlibabaTokenPlanUsageError) -> QwenCloudUsageError {
         switch error {
         case .loginRequired: .loginRequired

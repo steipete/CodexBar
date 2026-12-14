@@ -2646,6 +2646,8 @@
 "Weekly reset" = "주간 초기화";
 "G W" = "G 주";
 "C/G W" = "C/G 주";
+"G 5h" = "G 5시간";
+"C/G 5h" = "C/G 5시간";
 "Gemini weekly" = "Gemini 주간";
 "Claude/GPT weekly" = "Claude/GPT 주간";
 "Gemini 5-hour" = "Gemini 5시간";

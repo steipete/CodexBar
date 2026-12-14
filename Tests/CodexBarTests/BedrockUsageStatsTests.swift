@@ -236,6 +236,33 @@ struct BedrockUsageStatsTests {
     }
 
     @Test
+    func `monthly spend includes adjustments and undated costs while daily history excludes both`() async throws {
+        let registered = URLProtocol.registerClass(BedrockStubURLProtocol.self)
+        defer {
+            if registered { URLProtocol.unregisterClass(BedrockStubURLProtocol.self) }
+            BedrockStubURLProtocol.handler = nil
+        }
+        BedrockStubURLProtocol.handler = { request in
+            try Self.makeResponse(url: #require(request.url), body: """
+            {"ResultsByTime":[
+              {"TimePeriod":{"Start":"2026-04-06"},"Groups":[
+                {"Keys":["Amazon Bedrock"],"Metrics":{"UnblendedCost":{"Amount":"8"}}},
+                {"Keys":["Bedrock credit"],"Metrics":{"UnblendedCost":{"Amount":"-3"}}}]},
+              {"Groups":[{"Keys":["Amazon Bedrock"],"Metrics":{"UnblendedCost":{"Amount":"2"}}}]}
+            ]}
+            """)
+        }
+        let environment = [BedrockSettingsReader.apiURLKey: "https://bedrock.test"]
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-04-06T12:00:00Z"))
+        let usage = try await BedrockUsageFetcher.fetchUsage(
+            credentials: Self.testCredentials, region: "us-east-1", budget: nil, environment: environment, now: now)
+        let daily = try await BedrockUsageFetcher.fetchDailyReport(
+            credentials: Self.testCredentials, region: "us-east-1", since: now, until: now, environment: environment)
+        #expect(usage.monthlySpend == 7)
+        #expect(daily.report.data.map(\.costUSD) == [8])
+    }
+
+    @Test
     func `cost explorer measured zero remains in monthly usage and daily history`() async throws {
         let registered = URLProtocol.registerClass(BedrockStubURLProtocol.self)
         defer {

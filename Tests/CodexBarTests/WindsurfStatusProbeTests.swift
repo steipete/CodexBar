@@ -170,6 +170,21 @@ struct WindsurfStatusProbeTests {
     }
 
     @Test
+    func `local reset alone keeps the count fallback and explicit zero reset stays at epoch`() throws {
+        let info = try Self.decode("""
+        {
+          "usage": {"messages": 10, "usedMessages": 3},
+          "quotaUsage": {"dailyResetAtUnix": 123, "weeklyRemainingPercent": 12.5, "weeklyResetAtUnix": 0}
+        }
+        """)
+        let snapshot = info.toUsageSnapshot()
+        #expect(snapshot.primary?.resetDescription == "3 / 10 messages")
+        #expect(snapshot.primary?.resetsAt == nil)
+        #expect(snapshot.secondary?.usedPercent == 87.5)
+        #expect(snapshot.secondary?.resetsAt == Date(timeIntervalSince1970: 0))
+    }
+
+    @Test
     func `daily at zero remaining shows 100 percent used`() throws {
         let info = try Self.decode("""
         {

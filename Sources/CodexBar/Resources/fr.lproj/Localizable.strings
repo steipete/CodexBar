@@ -2677,6 +2677,8 @@
 "Weekly reset" = "Réinitialisation hebdomadaire";
 "G W" = "G S";
 "C/G W" = "C/G S";
+"G 5h" = "G 5h";
+"C/G 5h" = "C/G 5h";
 "Gemini weekly" = "Gemini hebdomadaire";
 "Claude/GPT weekly" = "Claude/GPT hebdomadaire";
 "Gemini 5-hour" = "Gemini sur 5 heures";
