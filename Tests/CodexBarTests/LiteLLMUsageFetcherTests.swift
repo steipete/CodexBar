@@ -283,12 +283,11 @@ struct LiteLLMUsageFetcherTests {
                 now: Date(timeIntervalSince1970: 1))
 
         #expect(snapshot.identity?.accountOrganization == "platform")
-        let usage = snapshot
-        #expect(usage.primary == nil)
-        #expect(usage.secondary?.usedPercent == 25)
-        #expect(usage.providerCost?.used == 25)
-        #expect(usage.providerCost?.limit == 100)
-        #expect(usage.providerCost?.period == "Team budget")
+        #expect(snapshot.primary == nil)
+        #expect(snapshot.secondary?.usedPercent == 25)
+        #expect(snapshot.providerCost?.used == 25)
+        #expect(snapshot.providerCost?.limit == 100)
+        #expect(snapshot.providerCost?.period == "Team budget")
 
         let requests = await transport.requests()
         #expect(requests.count == 2)

@@ -29,13 +29,10 @@ public enum DeepInfraProviderDescriptor {
             menuBarWindowResolver: { context in
                 guard context.metric == .automatic,
                       let cost = context.snapshot.providerCost,
-                      cost.used.isFinite, cost.limit.isFinite, cost.limit > 0
+                      cost.used.isFinite, cost.limit.isFinite,
+                      let window = cost.spendLimitWindow
                 else { return .unhandled }
-                return .resolved(RateWindow(
-                    usedPercent: min(100, max(0, cost.used / cost.limit * 100)),
-                    windowMinutes: nil,
-                    resetsAt: cost.resetsAt,
-                    resetDescription: nil))
+                return .resolved(window)
             },
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,

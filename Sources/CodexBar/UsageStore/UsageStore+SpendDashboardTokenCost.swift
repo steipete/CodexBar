@@ -23,11 +23,7 @@ extension UsageStore {
               publication.providerConfigRevision == self.settings.providerConfigRevision(for: provider),
               publication.scopeSignature == self.spendDashboardTokenSnapshotScopeSignature(for: provider)
         else { return nil }
-        return CurrentProviderConfigTokenPublication(
-            snapshot: publication.snapshot,
-            publicationRevision: publication.publicationRevision,
-            accounting: publication.accounting,
-            isUnavailable: publication.isUnavailable)
+        return publication.currentConfigPublication
     }
 
     func spendDashboardTokenSnapshotPublicationRevision(for provider: UsageProvider) -> UInt64 {
@@ -62,6 +58,10 @@ extension UsageStore {
 
     func discardSpendDashboardTokenPublicationsIfCostUsageDisabled() {
         guard !self.settings.costUsageEnabled else { return }
+        self.clearSpendDashboardTokenPublications()
+    }
+
+    func clearSpendDashboardTokenPublications() {
         self.spendDashboardTokenPublications.removeAll()
         self.spendDashboardTokenPublicationRevisions.removeAll()
         self.spendDashboardTokenIncorporatedTriggers.removeAll()
@@ -168,28 +168,18 @@ extension UsageStore {
                 regularPublicationRevision: trigger.regularPublicationRevision)
             self.spendDashboardTokenFailedTriggers.removeValue(forKey: provider.instanceID)
 
-            guard hasUsage else {
-                self.publishSpendDashboardTokenSnapshot(
-                    nil,
-                    for: provider,
-                    accounting: result.accounting)
-                return
-            }
-            self.publishSpendDashboardTokenSnapshot(snapshot, for: provider, accounting: result.accounting)
+            self.publishSpendDashboardTokenSnapshot(
+                hasUsage ? snapshot : nil,
+                for: provider,
+                accounting: result.accounting)
         } catch {
             guard self.spendDashboardTokenRefreshPublicationIsCurrent(
                 provider: provider,
                 publicationRevision: publicationRevision,
                 providerConfigRevision: providerConfigRevision,
-                costScopeSignature: costScopeSignature)
+                costScopeSignature: costScopeSignature),
+                !Task.isCancelled, !(error is CancellationError)
             else {
-                self.clearSpendDashboardTokenFetchMetadataIfMatching(
-                    provider: provider,
-                    attemptedAt: now,
-                    costScopeSignature: costScopeSignature)
-                return
-            }
-            if Task.isCancelled || error is CancellationError {
                 self.clearSpendDashboardTokenFetchMetadataIfMatching(
                     provider: provider,
                     attemptedAt: now,

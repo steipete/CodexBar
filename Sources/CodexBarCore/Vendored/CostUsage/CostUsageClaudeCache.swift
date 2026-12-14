@@ -148,6 +148,33 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         var quotaSlices: QuotaSlices?
         var hasWindowScopedRows: Bool?
         var breakdowns: ClaudeReportBreakdowns?
+
+        func encoded(using encoder: JSONEncoder) throws -> Data {
+            let batchSize = 4096
+            guard var slices = self.quotaSlices, slices.values.count > batchSize else {
+                return try encoder.encode(self)
+            }
+            // JSONEncoder retains a dictionary per event until the entire envelope is written.
+            // Keep its exact sorted output, filling only the empty array with bounded batches.
+            var shell = self
+            shell.quotaSlices = QuotaSlices(values: [])
+            let data = try encoder.encode(shell)
+            let marker = Data(#""quotaSlices":[]"#.utf8)
+            guard let match = data.range(of: marker),
+                  data.range(of: marker, in: match.upperBound..<data.endIndex) == nil
+            else { return try encoder.encode(self) }
+
+            let end = match.upperBound - 1
+            var result = Data(data[..<end])
+            for start in stride(from: 0, to: slices.values.count, by: batchSize) {
+                slices.bounds = start..<min(start + batchSize, slices.values.count)
+                let batch = try encoder.encode(slices)
+                if start > 0 { result.append(UInt8(ascii: ",")) }
+                result.append(batch.dropFirst().dropLast())
+            }
+            result.append(data[end...])
+            return result
+        }
     }
 
     private struct RefreshMetadata: Codable {
@@ -165,6 +192,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
 
     private struct QuotaSlices: Codable {
         let values: [CostUsageTimedEntry]
+        var bounds: Range<Int>?
 
         init(values: [CostUsageTimedEntry]) {
             self.values = values
@@ -185,8 +213,12 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         }
 
         func encode(to encoder: Encoder) throws {
+            let batch = self.values[self.bounds ?? self.values.indices]
+            #if DEBUG
+            CostUsageScanner.recordClaudeScanWork(.quotaEncodingBatch(batch.count))
+            #endif
             var container = encoder.unkeyedContainer()
-            for value in self.values {
+            for value in batch {
                 let wire = CostUsageCodexPreviousReport.QuotaSlice(value)
                 #if DEBUG
                 CostUsageClaudeReportMemo.observeWireEntriesForTesting?(1)
@@ -414,7 +446,10 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
             hasWindowScopedRows: entry.hasWindowScopedRows,
             breakdowns: entry.breakdowns)
         return try? CostUsageClaudeFragments.shared.save(
-            header: envelope, values: entry.sourceInventory, at: url)
+            header: envelope,
+            encodeHeader: { try $1.encoded(using: $0) },
+            values: entry.sourceInventory,
+            at: url)
     }
 }
 
@@ -429,6 +464,9 @@ extension CostUsageScanner {
         case artifactRead
         case artifactWrite
         case reprice
+        case quotaEncodingBatch(Int)
+        case groupedRowCopies(Int)
+        case accountOwnershipKeys(Int)
         case normalizationCacheMiss
         case identifierTrim
         case vertexMetadataWalk

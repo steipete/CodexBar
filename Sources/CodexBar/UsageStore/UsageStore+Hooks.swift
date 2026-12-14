@@ -13,14 +13,10 @@ extension UsageStore {
         provider: ProviderInstanceID,
         window: String? = nil,
         usagePercent: Double? = nil,
-        windowMinutes: Int? = nil,
         resetAt: Date? = nil,
-        secondaryUsagePercent: Double? = nil,
-        secondaryWindowMinutes: Int? = nil,
-        secondaryResetAt: Date? = nil,
         status: String? = nil,
-        accountDiscriminator: String? = nil,
-        accountDisplayName: String? = nil)
+        accountDisplayName: String? = nil,
+        config: HooksConfig? = nil)
     {
         let event = HookEvent(
             event: type,
@@ -28,14 +24,10 @@ extension UsageStore {
             account: self.settings.hidePersonalInfo ? nil : accountDisplayName,
             window: window,
             usagePercent: usagePercent,
-            windowMinutes: windowMinutes,
             resetAt: resetAt,
-            secondaryUsagePercent: secondaryUsagePercent,
-            secondaryWindowMinutes: secondaryWindowMinutes,
-            secondaryResetAt: secondaryResetAt,
             status: status,
             timestamp: Date())
-        self.dispatchHookEvent(event, accountDiscriminator: accountDiscriminator)
+        self.dispatchHookEvent(event, config: config)
     }
 
     private var enabledHooks: HooksConfig? {
@@ -193,15 +185,14 @@ extension UsageStore {
             fallbackThresholds: fallbackThresholds)
         guard !crossed.isEmpty else { return }
 
-        let event = HookEvent(
-            event: .quotaLow,
-            provider: provider.rawValue,
-            account: self.settings.hidePersonalInfo ? nil : accountDisplayName,
+        self.emitHook(
+            .quotaLow,
+            provider: provider,
             window: lane.label,
             usagePercent: current,
             resetAt: rateWindow.resetsAt,
-            timestamp: Date())
-        self.dispatchHookEvent(event, config: HooksConfig(enabled: true, events: crossed))
+            accountDisplayName: accountDisplayName,
+            config: HooksConfig(enabled: true, events: crossed))
     }
 
     /// Drops baselines while no quota-low rule is active. A later re-enable must
@@ -257,23 +248,10 @@ extension UsageStore {
         if transportError is CancellationError { return "cancelled" }
         if isPermissionPromptWaiting(error) { return "auth_required" }
         let nsError = transportError as NSError
-        if nsError.domain == NSURLErrorDomain {
-            switch nsError.code {
-            case NSURLErrorCancelled:
-                return "cancelled"
-            case NSURLErrorTimedOut:
-                return "timeout"
-            case NSURLErrorNotConnectedToInternet,
-                 NSURLErrorNetworkConnectionLost,
-                 NSURLErrorCannotConnectToHost,
-                 NSURLErrorCannotFindHost,
-                 NSURLErrorDNSLookupFailed:
-                return "offline"
-            default:
-                return "network_error"
-            }
-        }
-        return "error"
+        guard nsError.domain == NSURLErrorDomain else { return "error" }
+        if nsError.code == NSURLErrorCancelled { return "cancelled" }
+        if nsError.code == NSURLErrorTimedOut { return "timeout" }
+        return self.isOfflineURLCode(nsError.code) ? "offline" : "network_error"
     }
 
     /// Account label for a hook payload, redacted when the user hides personal info.

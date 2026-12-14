@@ -1081,7 +1081,7 @@ extension CostUsageScanner {
 
     static func buildClaudeReportFromCache(
         cache: CostUsageCache,
-        rows: [ClaudeUsageRow],
+        rows: some Collection<ClaudeUsageRow>,
         range: CostUsageDayRange,
         pricingResolver: CostUsagePricing.ClaudeResolver,
         hasCompleteRows knownHasCompleteRows: Bool? = nil,
@@ -1090,6 +1090,11 @@ extension CostUsageScanner {
         unresolvedDayModels: Set<ClaudeDayModelKey> = []) -> CostUsageDailyReport
     {
         var entries: [CostUsageDailyReport.Entry] = []
+        #if DEBUG
+        if !includesTemporal, let materialized = rows as? [ClaudeUsageRow] {
+            Self.recordClaudeScanWork(.groupedRowCopies(materialized.count))
+        }
+        #endif
         var temporalBuckets = TemporalBuckets()
         var totalInput = CostUsageDailyReport.OptionalCountAccumulator(0)
         var totalOutput = CostUsageDailyReport.OptionalCountAccumulator(0)
@@ -1234,7 +1239,7 @@ extension CostUsageScanner {
     }
 
     private static func claudeTemporalPricing(
-        rows: [ClaudeUsageRow],
+        rows: some Collection<ClaudeUsageRow>,
         range: CostUsageDayRange,
         pricingResolver: CostUsagePricing.ClaudeResolver,
         includesTemporal: Bool,

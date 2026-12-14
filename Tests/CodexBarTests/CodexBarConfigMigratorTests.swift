@@ -6,6 +6,30 @@ import Testing
 @Suite(.serialized)
 struct CodexBarConfigMigratorTests {
     @Test
+    func `first launch preserves legacy order toggles and cookie precedence in saved bytes`() throws {
+        let store = testConfigStore(suiteName: "legacy-order-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: store.fileURL.deletingLastPathComponent()) }
+        let defaults = InMemoryUserDefaults(values: [
+            "providerOrder": ["claude", "unknown", "claude", "codex"],
+            "providerToggles": ["claude": false, "codex": true],
+            "codexCookieSource": "manual",
+            "openAIWebAccessEnabled": false,
+        ])
+        var expected = CodexBarConfig.makeDefault().normalized()
+        var claude = try #require(expected.providerConfig(for: .claude))
+        claude.enabled = false
+        claude.claudeResetCreditsVisibilityMigrated = true
+        var codex = try #require(expected.providerConfig(for: .codex))
+        codex.enabled = true
+        codex.cookieSource = .manual
+        expected.providers = [claude, codex] + expected.providers.filter { $0.id != .claude && $0.id != .codex }
+
+        let stores = Self.legacyStores(secrets: CountingLegacySecretStore(), accountStore: CountingTokenAccountStore())
+        _ = try Self.migrate(configStore: store, defaults: defaults, stores: stores)
+        #expect(try Data(contentsOf: store.fileURL) == store.encodedData(for: expected))
+    }
+
+    @Test
     func `startup migration preserves a concurrent secret rotation without clearing legacy stores`() throws {
         let store = testConfigStore(suiteName: "migration-race-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: store.fileURL.deletingLastPathComponent()) }

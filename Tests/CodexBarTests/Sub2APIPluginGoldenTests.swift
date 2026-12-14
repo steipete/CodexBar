@@ -39,6 +39,12 @@ struct Sub2APIPluginGoldenTests {
         #expect(snapshot.detailRow(label: "All time requests")?.value == "40")
         #expect(snapshot.subscriptionExpiresAt != nil)
         #expect(snapshot.dataConfidence == .exact)
+        #expect(snapshot.providerCost == nil)
+
+        let roundTripped = try JSONDecoder().decode(UsageSnapshot.self, from: JSONEncoder().encode(snapshot))
+        let relabeled = roundTripped.withIdentity(ProviderIdentitySnapshot(
+            providerID: .sub2api, accountEmail: "Group A", accountOrganization: nil, loginMethod: nil))
+        #expect(relabeled.details == snapshot.details)
     }
 
     @Test
@@ -66,6 +72,10 @@ struct Sub2APIPluginGoldenTests {
         #expect(snapshot.primary?.resetDescription == "$120.23 / $120.00")
         #expect(snapshot.tertiary?.resetDescription == "$1,296.23 / $2,800.00")
         #expect(snapshot.identity?.loginMethod == "Claude Team")
+        #expect(snapshot.identity?.accountOrganization == "Claude Team")
+        #expect(snapshot.secondary?.resetDescription == "$229.20 / $700.00")
+        #expect(snapshot.subscriptionExpiresAt != nil)
+        #expect(Sub2APIProviderDescriptor.primaryLabel(snapshot: snapshot) == "Daily quota")
     }
 
     @Test(arguments: [
@@ -75,11 +85,13 @@ struct Sub2APIPluginGoldenTests {
     ])
     func `request shape and hard deadline match the native golden`(baseURL: String) async throws {
         let recorder = Sub2APIRequestRecorder()
-        _ = try await Self.fetch(
+        let snapshot = try await Self.fetch(
             #"{"mode":"unrestricted","isValid":true,"balance":5}"#,
             baseURL: baseURL,
             recorder: recorder)
 
+        #expect(snapshot.primary == nil)
+        #expect(snapshot.detailRow(label: "Balance")?.value == "$5.00")
         let request = try #require(await recorder.requests.first)
         #expect(request.url?.path == "/v1/usage")
         let queryItems = try URLComponents(url: #require(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []

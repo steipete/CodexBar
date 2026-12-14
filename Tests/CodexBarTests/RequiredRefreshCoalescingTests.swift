@@ -426,7 +426,7 @@ extension CodexBackgroundRefreshCoalescingTests {
         await store.refresh(enrichmentMode: .forcedBackground)
         #expect(await tokenGate.waitUntilStarted(count: 1))
 
-        store.scheduleTokenRefreshForTesting()
+        store.scheduleTokenRefresh()
         try await Task.sleep(for: .milliseconds(100))
         #expect(await tokenGate.recordedCalls().count == 1)
 
@@ -482,7 +482,7 @@ extension CodexBackgroundRefreshCoalescingTests {
         #expect(store.tokenRefreshSequenceTask == nil)
         #expect(store.hasForcedRefreshEnrichmentInFlight)
 
-        store.scheduleTokenRefreshForTesting()
+        store.scheduleTokenRefresh()
         #expect(store.tokenRefreshSequenceTask == nil)
         #expect(await tokenGate.recordedCalls().count == 1)
 
