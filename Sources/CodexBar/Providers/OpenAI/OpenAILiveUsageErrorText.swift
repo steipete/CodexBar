@@ -3,34 +3,21 @@ import Foundation
 
 enum OpenAILiveUsageErrorText {
     static func message(_ error: any Error) -> String {
-        if let error = error as? OpenAILiveUsageError { return self.message(usage: error) }
-        if let error = error as? OpenAIOrgRateLimitsError {
-            let usage: OpenAILiveUsageError = switch error {
-            case .missingCredential: .missingCredential
-            case .adminKeyRequired: .adminKeyRequired
-            case .rateLimited: .rateLimited
-            case let .apiFailure(code): .apiFailure(code)
-            case .parseFailure: .parseFailure
-            }
-            return Self.message(usage: usage)
-        }
-        return error.localizedDescription
-    }
-
-    private static func message(usage: OpenAILiveUsageError) -> String {
-        switch usage {
-        case .missingCredential:
+        switch error {
+        case OpenAILiveUsageError.missingCredential, OpenAIOrgRateLimitsError.missingCredential:
             L("Configure an OpenAI organization Admin API key in Settings → Providers → OpenAI.")
-        case .adminKeyRequired:
+        case OpenAILiveUsageError.adminKeyRequired, OpenAIOrgRateLimitsError.adminKeyRequired:
             L("An OpenAI organization Admin API key with usage and project read permissions is required.")
-        case .rateLimited:
+        case OpenAILiveUsageError.rateLimited, OpenAIOrgRateLimitsError.rateLimited:
             L("OpenAI API is rate limited.")
-        case let .apiFailure(code):
+        case let OpenAILiveUsageError.apiFailure(code), let OpenAIOrgRateLimitsError.apiFailure(code):
             L("OpenAI API failed (HTTP %d).", code)
-        case .parseFailure:
+        case OpenAILiveUsageError.parseFailure, OpenAIOrgRateLimitsError.parseFailure:
             L("Could not parse the OpenAI API response.")
-        case .invalidWindow:
+        case OpenAILiveUsageError.invalidWindow:
             L("Live usage supports 15-minute, 1-hour, and 6-hour windows.")
+        default:
+            error.localizedDescription
         }
     }
 }

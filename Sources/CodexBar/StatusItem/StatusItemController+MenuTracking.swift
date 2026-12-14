@@ -39,23 +39,17 @@ extension StatusItemController {
     }
 
     #if DEBUG
-    private static var closedMenuPreparationDelayForTesting: Duration = defaultClosedMenuPreparationDelay
+    private static var closedMenuPreparationDelay = defaultClosedMenuPreparationDelay
     static func setClosedMenuPreparationDelayForTesting(_ delay: Duration) {
-        self.closedMenuPreparationDelayForTesting = delay
+        self.closedMenuPreparationDelay = delay
     }
 
     static func resetClosedMenuPreparationDelayForTesting() {
-        self.closedMenuPreparationDelayForTesting = self.defaultClosedMenuPreparationDelay
+        self.closedMenuPreparationDelay = self.defaultClosedMenuPreparationDelay
     }
+    #else
+    private static let closedMenuPreparationDelay = defaultClosedMenuPreparationDelay
     #endif
-
-    private static var closedMenuPreparationDelay: Duration {
-        #if DEBUG
-        closedMenuPreparationDelayForTesting
-        #else
-        defaultClosedMenuPreparationDelay
-        #endif
-    }
 
     func invalidateMenus(
         refreshOpenMenus: Bool = false,
@@ -82,16 +76,10 @@ extension StatusItemController {
                 deferParentRebuildDuringTracking: deferOpenParentMenuRebuild)
             return
         }
-        if allowStaleContentDuringDataRefresh {
-            if !self.cancelNonRequiredClosedMenuPreparation() {
-                self.prepareAttachedClosedMenusIfNeeded()
-            }
-            return
-        }
+        if allowStaleContentDuringDataRefresh, self.cancelNonRequiredClosedMenuPreparation() { return }
         self.prepareAttachedClosedMenusIfNeeded()
     }
 
-    @discardableResult
     private func cancelNonRequiredClosedMenuPreparation() -> Bool {
         let menus = self.attachedMenusForClosedPreparation()
         let menuIDs = menus.map(ObjectIdentifier.init)
@@ -122,15 +110,7 @@ extension StatusItemController {
                 self.menuSession.clearNextOpenDeferral(key)
                 guard self.menuSession.isRenderedVersion(key, olderThan: requiredVersion) else { continue }
             }
-            // Pre-warming the merged menu while it is closed runs a full main-thread populateMenu
-            // (incl. SwiftUI hosting-view layout) that menuWillOpen redoes synchronously on display
-            // anyway. In Merge Icons mode it is the only attached menu, so this just relocates that
-            // work into a background freeze on every store tick (#1274). Defer it until next open.
-            if menu === self.mergedMenu {
-                self.menuSession.deferUntilNextOpen(key)
-                continue
-            }
-            self.rebuildClosedMenuIfNeeded(menu)
+            self.handleClosedPersistentMenuNeedingRefresh(menu)
         }
     }
 
@@ -150,8 +130,7 @@ extension StatusItemController {
 
     func cancelMenuWork(_ key: ObjectIdentifier) {
         self.menuRefreshTasks.removeValue(forKey: key)?.cancel()
-        self.closedMenuRebuildTasks.removeValue(forKey: key)?.cancel()
-        self.closedMenuRebuildRequests.cancel(for: key)
+        self.cancelClosedMenuRebuild(key)
         self.openMenuRebuildTasks.removeValue(forKey: key)?.cancel()
         self.openMenuRebuildRequests.cancel(for: key)
         self.openMenuRebuildsClosingHostedSubviewMenus.remove(key)
@@ -229,8 +208,7 @@ extension StatusItemController {
 
     func handleClosedPersistentMenuNeedingRefresh(_ menu: NSMenu) {
         if menu === self.mergedMenu {
-            // Closing the merged menu is on the user's dismiss path. Leave stale content attached and let
-            // menuWillOpen rebuild it, while other closed-menu invalidations can still prepare in the background.
+            // menuWillOpen repopulates the merged menu. Avoid hosting-view layout on dismiss and store ticks (#1274).
             self.menuSession.deferUntilNextOpen(ObjectIdentifier(menu))
         } else {
             self.rebuildClosedMenuIfNeeded(menu)
@@ -290,13 +268,10 @@ extension StatusItemController {
     }
 
     private func attachedMenusForClosedPreparation() -> [NSMenu] {
-        var menus: [NSMenu] = []
         var seen = Set<ObjectIdentifier>()
-
+        var menus: [NSMenu] = []
         func append(_ menu: NSMenu?) {
-            guard let menu else { return }
-            let key = ObjectIdentifier(menu)
-            guard seen.insert(key).inserted else { return }
+            guard let menu, seen.insert(ObjectIdentifier(menu)).inserted else { return }
             menus.append(menu)
         }
 
@@ -383,7 +358,10 @@ extension StatusItemController {
     }
 
     func cancelClosedMenuRebuild(_ menu: NSMenu) {
-        let key = ObjectIdentifier(menu)
+        self.cancelClosedMenuRebuild(ObjectIdentifier(menu))
+    }
+
+    private func cancelClosedMenuRebuild(_ key: ObjectIdentifier) {
         self.closedMenuRebuildTasks.removeValue(forKey: key)?.cancel()
         self.closedMenuRebuildRequests.cancel(for: key)
     }
@@ -580,8 +558,6 @@ extension StatusItemController {
     }
 
     func refreshOpenMenusIfNeeded() {
-        guard self.isMenuRefreshEnabled else { return }
-        guard !self.openMenus.isEmpty else { return }
         self.refreshOpenMenusIfNeeded(allowsParentRebuild: false)
     }
 
@@ -619,14 +595,12 @@ extension StatusItemController {
     }
 
     func refreshOpenMenusAllowingParentRebuild(deferParentRebuildDuringTracking: Bool = false) {
-        guard self.isMenuRefreshEnabled else { return }
-        guard !self.openMenus.isEmpty else { return }
         self.refreshOpenMenusIfNeeded(
             allowsParentRebuild: true,
             deferParentRebuildDuringTracking: deferParentRebuildDuringTracking)
     }
 
-    func scheduleOpenMenuInvalidationRetry(deferParentRebuildDuringTracking: Bool = false) {
+    private func scheduleOpenMenuInvalidationRetry(deferParentRebuildDuringTracking: Bool) {
         self.openMenuInvalidationRetryTask?.cancel()
         self.openMenuInvalidationRetryTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -646,6 +620,7 @@ extension StatusItemController {
         duringTracking: Bool = false,
         deferParentRebuildDuringTracking: Bool = false)
     {
+        guard self.isMenuRefreshEnabled, !self.openMenus.isEmpty else { return }
         var orphanedKeys: [ObjectIdentifier] = []
         let hasOpenHostedSubviewMenu = self.hasOpenHostedSubviewMenu()
         for (key, menu) in self.openMenus {
@@ -653,44 +628,21 @@ extension StatusItemController {
                 orphanedKeys.append(key)
                 continue
             }
-            self.refreshOpenMenuIfNeeded(
-                menu,
-                allowsParentRebuild: allowsParentRebuild,
-                duringTracking: duringTracking,
-                deferParentRebuildDuringTracking: deferParentRebuildDuringTracking,
-                hasOpenHostedSubviewMenu: hasOpenHostedSubviewMenu)
+            if self.isHostedSubviewMenu(menu) {
+                self.scheduleOpenMenuRebuildIfStillVisible(menu, provider: self.menuProvider(for: menu))
+                continue
+            }
+            guard allowsParentRebuild, self.menuNeedsRefresh(menu) else { continue }
+            if deferParentRebuildDuringTracking {
+                self.menuSession.deferParentRebuild(key)
+                continue
+            }
+            self.menuSession.clearParentRebuildDeferral(key)
+            guard !hasOpenHostedSubviewMenu else { continue }
+            self.scheduleOpenMenuRebuildIfStillVisible(
+                menu, provider: self.menuProvider(for: menu), duringTracking: duringTracking)
         }
-        self.removeOrphanedOpenMenuEntries(orphanedKeys)
-    }
-
-    private func refreshOpenMenuIfNeeded(
-        _ menu: NSMenu,
-        allowsParentRebuild: Bool,
-        duringTracking: Bool,
-        deferParentRebuildDuringTracking: Bool,
-        hasOpenHostedSubviewMenu: Bool)
-    {
-        if self.isHostedSubviewMenu(menu) {
-            self.scheduleOpenMenuRebuildIfStillVisible(menu, provider: self.menuProvider(for: menu))
-            return
-        }
-        guard allowsParentRebuild else { return }
-        guard self.menuNeedsRefresh(menu) else { return }
-        let key = ObjectIdentifier(menu)
-
-        if deferParentRebuildDuringTracking {
-            self.menuSession.deferParentRebuild(key)
-            return
-        }
-        self.menuSession.clearParentRebuildDeferral(key)
-        guard !hasOpenHostedSubviewMenu else { return }
-
-        let provider = self.menuProvider(for: menu)
-        self.scheduleOpenMenuRebuildIfStillVisible(menu, provider: provider, duringTracking: duringTracking)
-    }
-
-    private func removeOrphanedOpenMenuEntries(_ keys: [ObjectIdentifier]) {
-        for key in keys {
+        for key in orphanedKeys {
             self.removeMenuLifecycleState(key)
         }
     }

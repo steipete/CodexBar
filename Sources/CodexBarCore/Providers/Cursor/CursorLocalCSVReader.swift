@@ -22,18 +22,13 @@ enum CursorLocalCSVReader {
 
     static func cacheDirectory(home: URL? = nil) -> URL {
         #if DEBUG
-        if home == nil, let cacheHomeForTesting {
-            return self.cacheDirectory(home: cacheHomeForTesting)
-        }
+        let home = home ?? self.cacheHomeForTesting
         #endif
-        return if let home {
-            home.appendingPathComponent(".config/tokscale/cursor-cache", isDirectory: true)
-        } else if let dir = ProcessInfo.processInfo.environment["TOKSCALE_CONFIG_DIR"] {
-            URL(fileURLWithPath: dir).appendingPathComponent("cursor-cache", isDirectory: true)
-        } else {
-            FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent(".config/tokscale/cursor-cache", isDirectory: true)
+        if home == nil, let dir = ProcessInfo.processInfo.environment["TOKSCALE_CONFIG_DIR"] {
+            return URL(fileURLWithPath: dir).appendingPathComponent("cursor-cache", isDirectory: true)
         }
+        return (home ?? FileManager.default.homeDirectoryForCurrentUser)
+            .appendingPathComponent(".config/tokscale/cursor-cache", isDirectory: true)
     }
 
     struct Row: Sendable {
@@ -169,8 +164,7 @@ enum CursorLocalCSVReader {
             } else { cur.append(ch) }
         }
         cols.append(cur)
-        return cols
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\"\"", with: "\"") }
+        return cols.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
     private static func parseInt(_ s: String) -> Int {
@@ -178,8 +172,10 @@ enum CursorLocalCSVReader {
     }
 
     private static func parseCost(_ t: String) -> Double {
-        if t.isEmpty || t == "-" || t.lowercased() == "included" || t.lowercased() == "nan" { return 0 }
-        return Double(t.replacingOccurrences(of: "$", with: "").replacingOccurrences(of: ",", with: "")) ?? 0
+        switch t.lowercased() {
+        case "", "-", "included", "nan": 0
+        default: Double(t.replacingOccurrences(of: "$", with: "").replacingOccurrences(of: ",", with: "")) ?? 0
+        }
     }
 
     private static func parseDate(_ t: String, calendar: Calendar) -> Date? {

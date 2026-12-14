@@ -37,6 +37,7 @@ struct ClaudeExclusiveCostTests {
                 since: day, until: day, now: day, options: options, reportContext: nil, checkCancellation: nil)
         }
         #expect(work.snapshot().transcriptParses == 0)
+        #expect(work.snapshot().groupedRowCopies == 0)
         #expect(split.daily.summary == baseline.summary)
         #expect(split.daily.hourly == baseline.hourly)
         #expect(split.daily.quotaSlices == baseline.quotaSlices)
@@ -138,11 +139,18 @@ struct ClaudeExclusiveCostTests {
         var message = try #require(unknown["message"] as? [String: Any])
         message["model"] = "example-unpriced"
         unknown["message"] = message
-        try self.write(env, root: root, rows: [self.row(env, day, id: "known", tokens: 100), unknown])
+        try self.write(env, root: root, rows: [
+            self.row(env, day, id: "known", tokens: 100), unknown, self.row(env, day, id: nil, tokens: 40),
+        ])
         var options = CostUsageScanner.Options(claudeProjectsRoots: [root], cacheRoot: env.cacheRoot)
         options.claudeCostDeclarations = [.init(accountKey: "first", configDirectories: [profile.path])]
-        let report = try CostUsageScanner.loadDailyReportCancellable(
-            provider: .claude, since: day, until: day, now: day, options: options, checkCancellation: nil)
+        let work = CostUsageScanner.ClaudeScanWorkRecorder()
+        let report = try CostUsageScanner.withClaudeScanWorkRecorderForTesting(work) {
+            try CostUsageScanner.loadDailyReportCancellable(
+                provider: .claude, since: day, until: day, now: day, options: options, checkCancellation: nil)
+        }
+        #expect(work.snapshot().accountOwnershipKeys == 0)
+        #expect(report.data.first?.claudeAccountCosts?[ClaudeCostDeclaration.unassigned]?.totalTokens == 50)
         let pi = try CostUsageDailyReport.Entry(
             date: #require(report.data.first?.date),
             inputTokens: 20,
@@ -157,7 +165,7 @@ struct ClaudeExclusiveCostTests {
         let buckets = try #require(entry.claudeAccountCosts)
         #expect(buckets["first"]?.totalTokens == 320)
         #expect(buckets["first"]?.modelBreakdowns?.first { $0.modelName == "example-unpriced" }?.costUSD == nil)
-        #expect(buckets[ClaudeCostDeclaration.unassigned]?.totalTokens == 30)
+        #expect(buckets[ClaudeCostDeclaration.unassigned]?.totalTokens == 80)
         #expect(buckets.values.compactMap(\.totalTokens).reduce(0, +) == entry.totalTokens)
         #expect(try abs(buckets.values.compactMap(\.costUSD).reduce(0, +) - #require(entry.costUSD)) < 1e-9)
         let roundTrip = try JSONDecoder().decode(CostUsageDailyReport.self, from: JSONEncoder().encode(merged))

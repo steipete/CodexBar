@@ -13,99 +13,50 @@ extension CursorStatusProbe {
         teamBudget: CursorTeamSpend.Budget? = nil) -> CursorStatusSnapshot
     {
         let teamBudget = summary.isTeamPlan ? teamBudget : nil
-        let billingCycleStart = ISO8601DateParser.parse(summary.billingCycleStart)
-        let billingCycleEnd = ISO8601DateParser.parse(summary.billingCycleEnd)
-
-        // Convert cents to USD (plan percent derives from raw values to avoid percent unit mismatches).
-        // Use plan.limit directly - breakdown.total represents total *used* credits, not the limit.
-        let planUsedRaw = Double(summary.individualUsage?.plan?.used ?? 0)
-        let planLimitRaw = Double(summary.individualUsage?.plan?.limit ?? 0)
-        func normPct(_ value: Double?) -> Double? {
-            guard let v = value else { return nil }
-            return UsagePercent(raw: v).displayClamped
+        let plan = summary.individualUsage?.plan
+        /// Plan amounts default to zero. Personal and pooled caps need both fields.
+        func cap(_ used: Int?, _ limit: Int?) -> (used: Int, limit: Int)? {
+            guard let used, let limit else { return nil }
+            return (used, limit)
         }
+        func percent(_ budget: (used: Int, limit: Int)?) -> Double? {
+            guard let budget, budget.limit > 0 else { return nil }
+            return UsagePercent(used: Double(budget.used), limit: Double(budget.limit)).displayClamped
+        }
+        let planCents = (used: plan?.used ?? 0, limit: plan?.limit ?? 0)
+        let overall = cap(summary.individualUsage?.overall?.used, summary.individualUsage?.overall?.limit)
+        let pooled = cap(summary.teamUsage?.pooled?.used, summary.teamUsage?.pooled?.limit)
 
-        // Cursor's usage-summary percent fields are already in percentage units, even when they are fractional
-        // values below 1.0 (for example 0.36 means 0.36%, which the dashboard rounds to 0%).
-        let autoPercent = teamBudget == nil ? normPct(summary.individualUsage?.plan?.autoPercentUsed) : nil
-        let apiPercent = teamBudget == nil ? normPct(summary.individualUsage?.plan?.apiPercentUsed) : nil
-
-        // Enterprise / team-member personal cap (cents). Reported under `individualUsage.overall` for accounts
-        // that don't get a `plan` block. Falls through to existing logic when absent so non-enterprise paths
-        // are untouched.
-        let overallUsedRaw = (summary.individualUsage?.overall?.used).map(Double.init)
-        let overallLimitRaw = (summary.individualUsage?.overall?.limit).map(Double.init)
-
-        // Shared team/enterprise pool (cents). Last-resort fallback when no individual data is available.
-        let pooledUsedRaw = (summary.teamUsage?.pooled?.used).map(Double.init)
-        let pooledLimitRaw = (summary.teamUsage?.pooled?.limit).map(Double.init)
-
-        // Verified member budgets take precedence; otherwise retain summary percentages and cap fallbacks.
+        // Cursor already reports percentage units, including fractions below 1%.
+        let autoPercent = teamBudget == nil ? plan?.autoPercentUsed.map { UsagePercent(raw: $0).displayClamped } : nil
+        let apiPercent = teamBudget == nil ? plan?.apiPercentUsed.map { UsagePercent(raw: $0).displayClamped } : nil
         let planPercentUsed: Double = if let teamBudget {
             UsagePercent(used: teamBudget.usedUSD, limit: teamBudget.limitUSD).displayClamped
-        } else if let totalPercentUsed = summary.individualUsage?.plan?.totalPercentUsed {
-            UsagePercent(raw: totalPercentUsed).displayClamped
-        } else if let autoUsed = autoPercent, let apiUsed = apiPercent {
-            UsagePercent(raw: (autoUsed + apiUsed) / 2).displayClamped
-        } else if let apiUsed = apiPercent {
-            UsagePercent(raw: apiUsed).displayClamped
-        } else if let autoUsed = autoPercent {
-            UsagePercent(raw: autoUsed).displayClamped
-        } else if planLimitRaw > 0 {
-            UsagePercent(used: planUsedRaw, limit: planLimitRaw).displayClamped
-        } else if let used = overallUsedRaw, let limit = overallLimitRaw, limit > 0 {
-            UsagePercent(used: used, limit: limit).displayClamped
-        } else if let used = pooledUsedRaw, let limit = pooledLimitRaw, limit > 0 {
-            UsagePercent(used: used, limit: limit).displayClamped
+        } else if let total = plan?.totalPercentUsed {
+            UsagePercent(raw: total).displayClamped
+        } else if let autoPercent, let apiPercent {
+            (autoPercent + apiPercent) / 2
         } else {
-            0
+            autoPercent ?? apiPercent ?? percent(planCents) ?? percent(overall) ?? percent(pooled) ?? 0
         }
 
-        // USD figures: prefer the source the headline ultimately came from. When `plan` is missing but
-        // `overall` or `pooled` carry the cents, surface those so the on-demand display and downstream
-        // consumers see real dollar amounts instead of zeros.
-        let planUsed: Double
-        let planLimit: Double
-        if let teamBudget {
-            planUsed = teamBudget.usedUSD
-            planLimit = teamBudget.limitUSD
-        } else if planLimitRaw > 0 || planUsedRaw > 0 {
-            planUsed = planUsedRaw / 100.0
-            planLimit = planLimitRaw / 100.0
-        } else if let usedCents = overallUsedRaw, let limitCents = overallLimitRaw {
-            planUsed = usedCents / 100.0
-            planLimit = limitCents / 100.0
-        } else if let usedCents = pooledUsedRaw, let limitCents = pooledLimitRaw {
-            planUsed = usedCents / 100.0
-            planLimit = limitCents / 100.0
-        } else {
-            planUsed = 0
-            planLimit = 0
-        }
-
-        let onDemandUsed = Double(summary.individualUsage?.onDemand?.used ?? 0) / 100.0
-        let onDemandLimit: Double? = summary.individualUsage?.onDemand?.limit.map { Double($0) / 100.0 }
-
-        let teamOnDemandUsed: Double? = summary.teamUsage?.onDemand?.used.map { Double($0) / 100.0 }
-        let teamOnDemandLimit: Double? = summary.teamUsage?.onDemand?.limit.map { Double($0) / 100.0 }
-
-        // Legacy request-based plan: maxRequestUsage being non-nil indicates a request-based plan
-        let requestsUsed: Int? = teamBudget == nil
-            ? requestUsage?.gpt4?.numRequestsTotal ?? requestUsage?.gpt4?.numRequests : nil
-        let requestsLimit: Int? = teamBudget == nil ? requestUsage?.gpt4?.maxRequestUsage : nil
-
+        // Unlike percentages, dollars can come from a cap with a zero limit.
+        let cents = planCents.limit > 0 || planCents.used > 0 ? planCents : overall ?? pooled ?? (used: 0, limit: 0)
+        let personal = summary.individualUsage?.onDemand
+        let team = summary.teamUsage?.onDemand
+        let requests = teamBudget == nil ? requestUsage?.gpt4 : nil
         return CursorStatusSnapshot(
             planPercentUsed: planPercentUsed,
             autoPercentUsed: autoPercent,
             apiPercentUsed: apiPercent,
-            planUsedUSD: planUsed,
-            planLimitUSD: planLimit,
-            onDemandUsedUSD: onDemandUsed,
-            onDemandLimitUSD: onDemandLimit,
-            teamOnDemandUsedUSD: teamOnDemandUsed,
-            teamOnDemandLimitUSD: teamOnDemandLimit,
-            billingCycleStart: billingCycleStart,
-            billingCycleEnd: billingCycleEnd,
+            planUsedUSD: teamBudget?.usedUSD ?? Double(cents.used) / 100,
+            planLimitUSD: teamBudget?.limitUSD ?? Double(cents.limit) / 100,
+            onDemandUsedUSD: Double(personal?.used ?? 0) / 100,
+            onDemandLimitUSD: personal?.limit.map { Double($0) / 100 },
+            teamOnDemandUsedUSD: team?.used.map { Double($0) / 100 },
+            teamOnDemandLimitUSD: team?.limit.map { Double($0) / 100 },
+            billingCycleStart: ISO8601DateParser.parse(summary.billingCycleStart),
+            billingCycleEnd: ISO8601DateParser.parse(summary.billingCycleEnd),
             membershipType: summary.membershipType,
             accountEmail: userInfo?.email ?? identityFallback?.email,
             accountID: userInfo?.sub ?? identityFallback?.subject,
@@ -113,8 +64,8 @@ extension CursorStatusProbe {
             rawJSON: rawJSON,
             sandUsage: sandUsage,
             unifiedUsage: summary.usesUnifiedPersonalBilling ? unifiedUsage : nil,
-            requestsUsed: requestsUsed,
-            requestsLimit: requestsLimit)
+            requestsUsed: requests?.numRequestsTotal ?? requests?.numRequests,
+            requestsLimit: requests?.maxRequestUsage)
     }
 }
 #endif

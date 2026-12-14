@@ -231,13 +231,8 @@ struct CursorCostFetchResult: Sendable {
 /// Lenient numeric decoding because Cursor serializes some numbers as strings.
 private enum CursorEventNumber {
     static func string<K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K) -> String? {
-        if let value = try? container.decode(String.self, forKey: key) {
-            return value
-        }
-        if let value = try? container.decode(Int64.self, forKey: key) {
-            return String(value)
-        }
-        return nil
+        (try? container.decode(String.self, forKey: key))
+            ?? (try? container.decode(Int64.self, forKey: key)).map(String.init)
     }
 
     static func int<K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K) -> Int {
@@ -245,30 +240,17 @@ private enum CursorEventNumber {
     }
 
     static func double<K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K) -> Double? {
-        if let value = try? container.decode(Double.self, forKey: key) {
-            return value.isFinite ? value : nil
-        }
-        if let value = try? container.decode(Int.self, forKey: key) {
-            return Double(value)
-        }
-        if let value = try? container.decode(String.self, forKey: key) {
-            guard let decoded = Double(value), decoded.isFinite else { return nil }
-            return decoded
-        }
-        return nil
+        let number = (try? container.decode(Double.self, forKey: key))
+            ?? (try? container.decode(Int.self, forKey: key)).map(Double.init)
+            ?? (try? container.decode(String.self, forKey: key)).flatMap(Double.init)
+        return number.flatMap { $0.isFinite ? $0 : nil }
     }
 
     static func int64<K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K) -> Int64? {
-        if let value = try? container.decode(Int64.self, forKey: key) {
-            return value
-        }
-        if let value = try? container.decode(Double.self, forKey: key) {
-            return Int64(exactly: value)
-        }
-        if let value = try? container.decode(String.self, forKey: key) {
-            return Int64(value) ?? Double(value).flatMap(Int64.init(exactly:))
-        }
-        return nil
+        if let value = try? container.decode(Int64.self, forKey: key) { return value }
+        if let value = try? container.decode(Double.self, forKey: key) { return Int64(exactly: value) }
+        guard let text = try? container.decode(String.self, forKey: key) else { return nil }
+        return Int64(text) ?? Double(text).flatMap(Int64.init(exactly:))
     }
 }
 
@@ -468,25 +450,28 @@ struct CursorUsageEventsFetcher: Sendable {
     /// deducts), distinct from the API-rate `tokenUsage.totalCents`. Returns `nil` when any
     /// valid event omits `chargedCents`, so callers never publish a partial lower-bound total.
     static func meteredCostUSD(from events: [CursorUsageEvent]) -> Double? {
-        var totalCents = 0.0
-        var sawValidEvent = false
-        for event in events {
-            guard event.validTimestampMS != nil else { continue }
-            sawValidEvent = true
-            guard let cents = event.chargedCents, cents >= 0 else { return nil }
-            let nextTotal = totalCents + cents
-            guard nextTotal.isFinite else { return nil }
-            totalCents = nextTotal
-        }
-        return sawValidEvent ? totalCents / 100.0 : nil
+        self.charges(in: events, matching: { _ in true })?.usd
     }
 
-    /// Grok Bot slice of `meteredCostUSD` and request count. Returns `nil` when there are no
-    /// valid Grok Bot events or any omits `chargedCents`, matching ``meteredCostUSD(from:)``.
     static func grokBotSpend(from events: [CursorUsageEvent]) -> CursorGrokBotSpend? {
-        let grokBotEvents = events.filter { $0.validTimestampMS != nil && $0.isGrokBotModel }
-        guard let chargedUSD = Self.meteredCostUSD(from: grokBotEvents) else { return nil }
-        return CursorGrokBotSpend(chargedUSD: chargedUSD, requests: grokBotEvents.count)
+        self.charges(in: events, matching: \.isGrokBotModel).map {
+            CursorGrokBotSpend(chargedUSD: $0.usd, requests: $0.count)
+        }
+    }
+
+    private static func charges(
+        in events: [CursorUsageEvent],
+        matching include: (CursorUsageEvent) -> Bool) -> (usd: Double, count: Int)?
+    {
+        var totalCents = 0.0
+        var count = 0
+        for event in events where event.validTimestampMS != nil && include(event) {
+            guard let cents = event.chargedCents, cents >= 0 else { return nil }
+            totalCents += cents
+            guard totalCents.isFinite else { return nil }
+            count += 1
+        }
+        return count == 0 ? nil : (totalCents / 100, count)
     }
 
     /// Group usage events into per-day, per-model cost entries.
@@ -522,9 +507,7 @@ struct CursorUsageEventsFetcher: Sendable {
             days[dayKey, default: [:]][model, default: ModelAccumulator()].add(usage, estimatedCents: estimatedCents)
         }
 
-        let entries = days.keys.sorted().map { dayKey in
-            Self.makeEntry(date: dayKey, models: days[dayKey] ?? [:])
-        }
+        let entries = days.sorted { $0.key < $1.key }.map { Self.makeEntry(date: $0.key, models: $0.value) }
         return CostUsageDailyReport(data: entries, summary: Self.makeSummary(from: entries))
     }
 
@@ -544,10 +527,11 @@ struct CursorUsageEventsFetcher: Sendable {
         }
 
         mutating func add(_ usage: CursorEventTokenUsage, estimatedCents: Double?) {
-            self.inputTokens = Self.checkedSum(self.inputTokens, usage.inputTokens)
-            self.outputTokens = Self.checkedSum(self.outputTokens, usage.outputTokens)
-            self.cacheReadTokens = Self.checkedSum(self.cacheReadTokens, usage.cacheReadTokens)
-            self.cacheCreationTokens = Self.checkedSum(self.cacheCreationTokens, usage.cacheWriteTokens)
+            self.addTokens(
+                input: usage.inputTokens,
+                output: usage.outputTokens,
+                read: usage.cacheReadTokens,
+                write: usage.cacheWriteTokens)
             let cents: Double
             switch usage.cost {
             case let .valid(reported):
@@ -572,6 +556,13 @@ struct CursorUsageEventsFetcher: Sendable {
             self.costUSD = self.costInvalid ? nil : sum
         }
 
+        mutating func addTokens(input: Int?, output: Int?, read: Int?, write: Int?) {
+            self.inputTokens = Self.checkedSum(self.inputTokens, input)
+            self.outputTokens = Self.checkedSum(self.outputTokens, output)
+            self.cacheReadTokens = Self.checkedSum(self.cacheReadTokens, read)
+            self.cacheCreationTokens = Self.checkedSum(self.cacheCreationTokens, write)
+        }
+
         var totalTokens: Int? {
             Self.checkedSum(
                 Self.checkedSum(self.inputTokens, self.outputTokens),
@@ -589,12 +580,11 @@ struct CursorUsageEventsFetcher: Sendable {
         var day = ModelAccumulator()
         var breakdowns: [CostUsageDailyReport.ModelBreakdown] = []
         for (model, accumulator) in models {
-            day.inputTokens = ModelAccumulator.checkedSum(day.inputTokens, accumulator.inputTokens)
-            day.outputTokens = ModelAccumulator.checkedSum(day.outputTokens, accumulator.outputTokens)
-            day.cacheReadTokens = ModelAccumulator.checkedSum(day.cacheReadTokens, accumulator.cacheReadTokens)
-            day.cacheCreationTokens = ModelAccumulator.checkedSum(
-                day.cacheCreationTokens,
-                accumulator.cacheCreationTokens)
+            day.addTokens(
+                input: accumulator.inputTokens,
+                output: accumulator.outputTokens,
+                read: accumulator.cacheReadTokens,
+                write: accumulator.cacheCreationTokens)
             day.costUSD = Self.checkedKnownUSDTotal(day.costUSD, accumulator.costUSD)
             day.pricedRequests += accumulator.pricedRequests
             day.estimatedRequests += accumulator.estimatedRequests
@@ -680,16 +670,12 @@ struct CursorUsageEventsFetcher: Sendable {
         {
             return usd * 100
         }
-        if let usd = CursorBundledListPricing.costUSD(
+        return CursorBundledListPricing.costUSD(
             model: model,
             inputTokens: usage.inputTokens,
             cacheReadTokens: usage.cacheReadTokens,
             cacheWriteTokens: usage.cacheWriteTokens,
-            outputTokens: usage.outputTokens)
-        {
-            return usd * 100
-        }
-        return nil
+            outputTokens: usage.outputTokens).map { $0 * 100 }
     }
 
     private static func cursorClaudeCatalogModel(_ model: String) -> String {
@@ -698,27 +684,23 @@ struct CursorUsageEventsFetcher: Sendable {
     }
 
     private static func makeSummary(from entries: [CostUsageDailyReport.Entry]) -> CostUsageDailyReport.Summary {
-        var totalInput: Int? = 0
-        var totalOutput: Int? = 0
-        var totalCacheRead: Int? = 0
-        var totalCacheCreation: Int? = 0
-        var totalTokens: Int? = 0
-        var totalCost: Double? = entries.isEmpty ? 0 : nil
+        var totals = ModelAccumulator()
+        totals.costUSD = entries.isEmpty ? 0 : nil
         for entry in entries {
-            totalInput = ModelAccumulator.checkedSum(totalInput, entry.inputTokens)
-            totalOutput = ModelAccumulator.checkedSum(totalOutput, entry.outputTokens)
-            totalCacheRead = ModelAccumulator.checkedSum(totalCacheRead, entry.cacheReadTokens)
-            totalCacheCreation = ModelAccumulator.checkedSum(totalCacheCreation, entry.cacheCreationTokens)
-            totalTokens = ModelAccumulator.checkedSum(totalTokens, entry.totalTokens)
-            totalCost = Self.checkedKnownUSDTotal(totalCost, entry.costUSD)
+            totals.addTokens(
+                input: entry.inputTokens,
+                output: entry.outputTokens,
+                read: entry.cacheReadTokens,
+                write: entry.cacheCreationTokens)
+            totals.costUSD = Self.checkedKnownUSDTotal(totals.costUSD, entry.costUSD)
         }
         return CostUsageDailyReport.Summary(
-            totalInputTokens: totalInput,
-            totalOutputTokens: totalOutput,
-            cacheReadTokens: totalCacheRead,
-            cacheCreationTokens: totalCacheCreation,
-            totalTokens: totalTokens,
-            totalCostUSD: totalCost)
+            totalInputTokens: totals.inputTokens,
+            totalOutputTokens: totals.outputTokens,
+            cacheReadTokens: totals.cacheReadTokens,
+            cacheCreationTokens: totals.cacheCreationTokens,
+            totalTokens: totals.totalTokens,
+            totalCostUSD: totals.costUSD)
     }
 
     private static func checkedKnownUSDTotal(_ lhs: Double?, _ rhs: Double?) -> Double? {

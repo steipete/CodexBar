@@ -441,13 +441,14 @@ public struct CursorStatusSnapshot: Sendable {
             start: self.billingCycleStart,
             end: self.billingCycleEnd)
 
+        lazy var monthlyReset = self.billingCycleEnd.map(Self.formatResetDate)
         func monthlyWindow(_ percent: Double?, description: String? = nil) -> RateWindow? {
             percent.map {
                 RateWindow(
                     usedPercent: $0,
                     windowMinutes: billingCycleWindowMinutes,
                     resetsAt: self.billingCycleEnd,
-                    resetDescription: description ?? self.billingCycleEnd.map(Self.formatResetDate))
+                    resetDescription: description ?? monthlyReset)
             }
         }
         // Primary: For usable legacy request quotas, use request usage; otherwise preserve plan percentage.
@@ -462,24 +463,22 @@ public struct CursorStatusSnapshot: Sendable {
         let monthly = self.unifiedUsage?.currentMonthlyUsage(at: now)
         let usesTeamBudget = monthly == nil && !((self.onDemandLimitUSD ?? 0) > 0)
             && (self.teamOnDemandLimitUSD ?? 0) > 0
-        let (resolvedOnDemandUsed, resolvedOnDemandLimit): (Double, Double?) = if let monthly {
+        let (used, limit): (Double, Double) = if let monthly {
             (monthly.usedCents / 100, monthly.limitCents / 100)
         } else if usesTeamBudget {
-            (self.teamOnDemandUsedUSD ?? 0, self.teamOnDemandLimitUSD)
+            (self.teamOnDemandUsedUSD ?? 0, self.teamOnDemandLimitUSD ?? 0)
         } else {
-            (self.onDemandUsedUSD, self.onDemandLimitUSD)
+            (self.onDemandUsedUSD, self.onDemandLimitUSD ?? 0)
         }
 
         // Your own on-demand spend is separate only when the displayed budget is shared.
         let personalOnDemandUsed = usesTeamBudget && self.onDemandUsedUSD > 0 ? self.onDemandUsedUSD : nil
 
         // Provider cost snapshot for on-demand usage (include budget before first spend)
-        let providerCost: ProviderCostSnapshot? = if monthly != nil || resolvedOnDemandUsed > 0
-            || (resolvedOnDemandLimit ?? 0) > 0
-        {
+        let providerCost: ProviderCostSnapshot? = if monthly != nil || used > 0 || limit > 0 {
             ProviderCostSnapshot(
-                used: resolvedOnDemandUsed,
-                limit: resolvedOnDemandLimit ?? 0,
+                used: used,
+                limit: limit,
                 currencyCode: "USD",
                 period: "Monthly",
                 resetsAt: monthly.flatMap { ISO8601DateParser.parse($0.resetsAt) } ?? self.billingCycleEnd,
@@ -518,20 +517,21 @@ public struct CursorStatusSnapshot: Sendable {
         return "Resets " + formatter.string(from: date)
     }
 
+    private static let planNames = [
+        "enterprise": "Enterprise",
+        "express": "Start",
+        "free": "Free",
+        "free_trial": "Pro Trial",
+        "hobby": "Hobby",
+        "pro": "Pro",
+        "pro_student": "Pro",
+        "pro_plus": "Pro+",
+        "team": "Team",
+        "ultra": "Ultra",
+    ]
+
     private static func formatMembershipType(_ type: String) -> String {
-        let planNames = [
-            "enterprise": "Enterprise",
-            "express": "Start",
-            "free": "Free",
-            "free_trial": "Pro Trial",
-            "hobby": "Hobby",
-            "pro": "Pro",
-            "pro_student": "Pro",
-            "pro_plus": "Pro+",
-            "team": "Team",
-            "ultra": "Ultra",
-        ]
-        return "Cursor \(planNames[type.lowercased()] ?? type)"
+        "Cursor \(self.planNames[type.lowercased()] ?? type)"
     }
 }
 

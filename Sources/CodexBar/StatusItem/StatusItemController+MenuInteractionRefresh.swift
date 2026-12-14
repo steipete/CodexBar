@@ -8,24 +8,18 @@ extension StatusItemController {
     private static let slowChartRenderThreshold: TimeInterval = 0.050
 
     #if DEBUG
-    private static var deferredMenuInteractionRefreshDelayForTesting: Duration = .milliseconds(250)
+    private static var deferredMenuInteractionRefreshDelay = defaultDeferredMenuInteractionRefreshDelay
 
     static func setDeferredMenuInteractionRefreshDelayForTesting(_ delay: Duration) {
-        self.deferredMenuInteractionRefreshDelayForTesting = delay
+        self.deferredMenuInteractionRefreshDelay = delay
     }
 
     static func resetDeferredMenuInteractionRefreshDelayForTesting() {
-        self.deferredMenuInteractionRefreshDelayForTesting = self.defaultDeferredMenuInteractionRefreshDelay
+        self.deferredMenuInteractionRefreshDelay = self.defaultDeferredMenuInteractionRefreshDelay
     }
+    #else
+    private static let deferredMenuInteractionRefreshDelay = defaultDeferredMenuInteractionRefreshDelay
     #endif
-
-    private static var deferredMenuInteractionRefreshDelay: Duration {
-        #if DEBUG
-        deferredMenuInteractionRefreshDelayForTesting
-        #else
-        defaultDeferredMenuInteractionRefreshDelay
-        #endif
-    }
 
     struct MenuOperationTrace {
         let operation: String
@@ -71,7 +65,7 @@ extension StatusItemController {
 
     func deferMenuInteractionRefreshIfNeeded(providers: [UsageProvider]) {
         guard !self.store.isRefreshing else { return }
-        self.deferredMenuInteractionRefreshProviders.formUnion(providers.map(\.instanceID))
+        self.deferredMenuInteractionRefreshProviders.formUnion(providers.lazy.map(\.instanceID))
     }
 
     func clearSatisfiedDeferredMenuInteractionRefreshes(for providers: [ProviderInstanceID]) {
@@ -111,9 +105,7 @@ extension StatusItemController {
                 return
             }
             let pendingProviders = self.deferredMenuInteractionRefreshProviders
-            let hasProviderRefreshInFlight = pendingProviders.contains {
-                self.store.refreshingProviders.contains($0)
-            }
+            let hasProviderRefreshInFlight = !pendingProviders.isDisjoint(with: self.store.refreshingProviders)
             guard !self.store.isRefreshing,
                   !self.store.hasForcedRefreshEnrichmentInFlight,
                   !hasProviderRefreshInFlight

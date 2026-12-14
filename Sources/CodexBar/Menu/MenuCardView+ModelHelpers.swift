@@ -18,7 +18,6 @@ extension UsageMenuCardView.Model {
             case .tertiary: snapshot.tertiary
             }
         }
-        guard !bindingWindows.isEmpty else { return nil }
         return RateWindow.bindingQuotaProjection(
             primary: primary,
             bindingLanes: bindingWindows,
@@ -32,21 +31,7 @@ extension UsageMenuCardView.Model {
         let paceOnTop: Bool
         /// True only for text produced by a pace calculation. Defaults to false
         /// so provider-owned text sharing the detail slot is preserved.
-        let isPaceDerived: Bool
-
-        init(
-            leftLabel: String,
-            rightLabel: String?,
-            pacePercent: Double?,
-            paceOnTop: Bool,
-            isPaceDerived: Bool = false)
-        {
-            self.leftLabel = leftLabel
-            self.rightLabel = rightLabel
-            self.pacePercent = pacePercent
-            self.paceOnTop = paceOnTop
-            self.isPaceDerived = isPaceDerived
-        }
+        var isPaceDerived = false
     }
 
     struct PrimaryMetricPresentation {
@@ -65,7 +50,7 @@ extension UsageMenuCardView.Model {
         input: Input,
         primary: RateWindow)
     {
-        let policy = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.menuCard
+        let policy = Self.menuCardPresentation(for: input.provider)
         guard let detail = self.trimmedResetDescription(primary) else { return }
         switch policy.primaryDescriptionPlacement {
         case .reset:
@@ -84,7 +69,7 @@ extension UsageMenuCardView.Model {
         input: Input,
         primary: RateWindow)
     {
-        let policy = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.menuCard
+        let policy = Self.menuCardPresentation(for: input.provider)
         if policy.showsPrimaryBalanceDescription,
            let detail = nonEmptyResetDescription(primary)
         {
@@ -92,9 +77,7 @@ extension UsageMenuCardView.Model {
         }
         switch policy.primaryDetailKind {
         case .poeBalance:
-            if let balance = Self.poeBalanceDetailText(input: input) {
-                presentation.detailText = balance
-            }
+            presentation.detailText = Self.poeBalanceDetailText(input: input) ?? presentation.detailText
         case .kiroCredits:
             if let remaining = input.snapshot?.detailRow(label: "Credits left")?.value,
                let total = input.snapshot?.detailRow(label: "Credits total")?.value,
@@ -115,7 +98,7 @@ extension UsageMenuCardView.Model {
         input: Input,
         primary: RateWindow)
     {
-        let policy = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.menuCard
+        let policy = Self.menuCardPresentation(for: input.provider)
         if policy.usesRawPrimaryResetDescription {
             presentation.resetText = primary.resetDescription
         }
@@ -129,7 +112,7 @@ extension UsageMenuCardView.Model {
         input: Input,
         primary: RateWindow)
     {
-        let policy = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.menuCard
+        let policy = Self.menuCardPresentation(for: input.provider)
         if let paceDetail = sessionPaceDetail(
             provider: input.provider,
             window: primary,
@@ -139,19 +122,16 @@ extension UsageMenuCardView.Model {
             self.apply(paceDetail, to: &presentation)
         }
         if policy.usesAbacusPace {
-            if let detail = Self.nonEmptyResetDescription(primary) {
-                presentation.detailText = detail
-            }
+            presentation.detailText = Self.nonEmptyResetDescription(primary) ?? presentation.detailText
             if primary.resetsAt == nil {
                 presentation.resetText = nil
             }
-            if let pace = input.weeklyPace,
-               let paceDetail = Self.weeklyPaceDetail(
-                   provider: input.provider,
-                   window: primary,
-                   now: input.now,
-                   pace: pace,
-                   showUsed: input.usageBarsShowUsed)
+            if let paceDetail = Self.weeklyPaceDetail(
+                provider: input.provider,
+                window: primary,
+                now: input.now,
+                pace: input.weeklyPace,
+                showUsed: input.usageBarsShowUsed)
             {
                 Self.apply(paceDetail, to: &presentation)
             }
@@ -169,7 +149,7 @@ extension UsageMenuCardView.Model {
         input: Input,
         primary: RateWindow)
     {
-        let policy = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.menuCard
+        let policy = Self.menuCardPresentation(for: input.provider)
         // Legacy request-based Cursor plans surface the raw used/limit quota on its own line.
         if case .requestQuota = policy.primaryDetailKind,
            let quota = input.snapshot?.detailRow(label: "Request quota")?.value
@@ -204,10 +184,7 @@ extension UsageMenuCardView.Model {
     }
 
     private static func nonEmptyResetDescription(_ window: RateWindow) -> String? {
-        guard let detail = window.resetDescription,
-              !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { return nil }
-        return detail
+        self.trimmedResetDescription(window) == nil ? nil : window.resetDescription
     }
 
     private static func trimmedResetDescription(_ window: RateWindow) -> String? {
@@ -217,7 +194,7 @@ extension UsageMenuCardView.Model {
         return detail
     }
 
-    static func redactedMetricDetail(_ detail: String?, provider: UsageProvider, metricID: String) -> String? {
+    private static func redactedMetricDetail(_ detail: String?, provider: UsageProvider, metricID: String) -> String? {
         guard let detail else { return nil }
         guard provider == .litellm,
               metricID == "secondary",
@@ -230,9 +207,8 @@ extension UsageMenuCardView.Model {
     }
 
     static func blockingQuotaMetrics(_ metrics: [Metric], input: Input, snapshot: UsageSnapshot) -> [Metric] {
-        guard let policy = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.menuCard
-            .blockingQuota,
-            let blocker = snapshot.extraRateWindows?.first(where: { $0.id == policy.windowID && $0.usageKnown })
+        guard let policy = menuCardPresentation(for: input.provider).blockingQuota,
+              let blocker = snapshot.extraRateWindows?.first(where: { $0.id == policy.windowID && $0.usageKnown })
         else { return metrics }
         return metrics.map { metric in
             let window: RateWindow? = switch metric.id {
@@ -333,49 +309,27 @@ extension UsageMenuCardView.Model {
             return [L("Quota from the selected dev.meta.ai browser team")] + subscriptionNotes
         }
 
-        if let notes = self.apiProviderUsageNotes(input: input) {
-            return notes + subscriptionNotes
-        }
-
-        return subscriptionNotes
+        return self.apiProviderUsageNotes(input: input) + subscriptionNotes
     }
 
     var isOverviewErrorOnly: Bool {
-        self.subtitleStyle == .error &&
-            self.metrics.isEmpty &&
-            self.usageNotes.isEmpty &&
-            self.providerDetails.isEmpty &&
-            self.openAIAPIUsage == nil &&
-            self.inlineUsageDashboard == nil &&
-            self.throughput == nil &&
-            self.limitResetCredits == nil &&
-            self.cloudCredits == nil &&
-            self.creditsRemaining == nil &&
-            self.providerCost == nil &&
-            self.tokenUsage == nil &&
-            self.placeholder == nil
+        self.subtitleStyle == .error && !self.hasUsageContent &&
+            self.creditsRemaining == nil && self.providerCost == nil && self.tokenUsage == nil
     }
 
     var hasUsageContent: Bool {
-        !self.metrics.isEmpty ||
-            !self.usageNotes.isEmpty ||
-            !self.providerDetails.isEmpty ||
-            self.openAIAPIUsage != nil ||
-            self.inlineUsageDashboard != nil ||
-            self.throughput != nil ||
-            self.limitResetCredits != nil ||
-            self.cloudCredits != nil ||
-            self.placeholder != nil
+        self.hasUsageContentAboveCloudCredits || self.openAIAPIUsage != nil ||
+            self.cloudCredits != nil || self.placeholder != nil
     }
 
     /// The cloud-credit row only needs a divider when another usage row is drawn before it.
     var hasUsageContentAboveCloudCredits: Bool {
-        !self.metrics.isEmpty ||
-            !self.usageNotes.isEmpty ||
-            !self.providerDetails.isEmpty ||
-            self.inlineUsageDashboard != nil ||
-            self.throughput != nil ||
-            self.limitResetCredits != nil
+        self.hasUsageRows || self.inlineUsageDashboard != nil
+    }
+
+    private var hasUsageRows: Bool {
+        !self.metrics.isEmpty || !self.usageNotes.isEmpty || !self.providerDetails.isEmpty ||
+            self.throughput != nil || self.limitResetCredits != nil
     }
 
     func showsOverviewSupplementalContent(compact: Bool) -> Bool {
@@ -383,16 +337,8 @@ extension UsageMenuCardView.Model {
     }
 
     var creditsOnlyInlineUsageDashboard: Bool {
-        self.creditsText != nil &&
-            self.throughput == nil &&
-            self.inlineUsageDashboard != nil &&
-            self.metrics.isEmpty &&
-            self.usageNotes.isEmpty &&
-            self.providerDetails.isEmpty &&
-            self.openAIAPIUsage == nil &&
-            self.limitResetCredits == nil &&
-            self.cloudCredits == nil &&
-            self.placeholder == nil
+        self.creditsText != nil && self.inlineUsageDashboard != nil && !self.hasUsageRows &&
+            self.openAIAPIUsage == nil && self.cloudCredits == nil && self.placeholder == nil
     }
 
     var usesStackedDetailLayout: Bool {
@@ -405,11 +351,8 @@ extension UsageMenuCardView.Model {
     }
 
     func hasCompatibleTrackedLayout(with candidate: Self) -> Bool {
-        self.hasCompatibleTrackedLayout(with: candidate, includeMetrics: true)
-    }
-
-    func hasCompatibleTrackedLayoutIgnoringMetrics(with candidate: Self) -> Bool {
-        self.hasCompatibleTrackedLayout(with: candidate, includeMetrics: false)
+        self.hasCompatibleTrackedLayoutIgnoringMetrics(with: candidate) &&
+            self.metrics.elementsEqual(candidate.metrics, by: Self.hasCompatibleMetricLayout)
     }
 
     func hasCompatibleTrackedMetricSubset(of candidate: Self) -> Bool {
@@ -423,10 +366,9 @@ extension UsageMenuCardView.Model {
         }
     }
 
-    private func hasCompatibleTrackedLayout(with candidate: Self, includeMetrics: Bool) -> Bool {
+    private func hasCompatibleTrackedLayoutIgnoringMetrics(with candidate: Self) -> Bool {
         guard self.provider == candidate.provider,
               self.accountIdentityFingerprint == candidate.accountIdentityFingerprint,
-              !includeMetrics || self.metrics.count == candidate.metrics.count,
               self.usageNotes == candidate.usageNotes,
               self.throughput?.summaryLine == candidate.throughput?.summaryLine,
               self.throughput?.presentation?.action == candidate.throughput?.presentation?.action,
@@ -434,125 +376,76 @@ extension UsageMenuCardView.Model {
               self.providerDetails == candidate.providerDetails,
               (self.openAIAPIUsage == nil) == (candidate.openAIAPIUsage == nil),
               self.creditsShowProgress == candidate.creditsShowProgress,
-              Self.hasCompatibleCreditsLayout(
-                  currentText: self.creditsText,
-                  currentRemaining: self.creditsRemaining,
-                  candidateText: candidate.creditsText,
-                  candidateRemaining: candidate.creditsRemaining),
+              self.hasCompatibleCreditsLayout(with: candidate),
               self.creditsHintText == candidate.creditsHintText,
-              Self.hasCompatibleLimitResetCreditsLayout(self.limitResetCredits, candidate.limitResetCredits),
+              // The hosted section has a fixed shape. Count and expiry strings can update in place.
+              (self.limitResetCredits == nil) == (candidate.limitResetCredits == nil),
               Self.hasCompatibleProviderCostLayout(self.cloudCredits, candidate.cloudCredits),
               self.placeholder == candidate.placeholder,
-              Self.hasCompatibleDashboardLayout(self.inlineUsageDashboard, candidate.inlineUsageDashboard),
-              Self.hasCompatibleProviderCostLayout(self.providerCost, candidate.providerCost),
-              Self.hasCompatibleTokenUsageLayout(self.tokenUsage, candidate.tokenUsage)
-        else {
-            return false
-        }
-
-        guard includeMetrics else { return true }
-        return zip(self.metrics, candidate.metrics).allSatisfy(Self.hasCompatibleMetricLayout)
-    }
-
-    private static func hasCompatibleLimitResetCreditsLayout(
-        _ current: LimitResetCreditsPresentation?,
-        _ candidate: LimitResetCreditsPresentation?) -> Bool
-    {
-        // The hosted section has a fixed shape; its count and expiry strings can update in place.
-        (current == nil) == (candidate == nil)
+              Self.hasCompatibleDashboardLayout(self.inlineUsageDashboard, candidate.inlineUsageDashboard)
+        else { return false }
+        return Self.hasCompatibleProviderCostLayout(self.providerCost, candidate.providerCost) &&
+            Self.hasCompatibleTokenUsageLayout(self.tokenUsage, candidate.tokenUsage)
     }
 
     private static func hasCompatibleMetricLayout(_ current: Metric, _ candidate: Metric) -> Bool {
-        let currentMetaText = current.linePresentation(title: current.title).metaText
-        let candidateMetaText = candidate.linePresentation(title: candidate.title).metaText
-        return current.id == candidate.id &&
+        current.id == candidate.id &&
             current.title == candidate.title &&
             current.percentStyle == candidate.percentStyle &&
             (current.statusText == nil) == (candidate.statusText == nil) &&
             (current.resetText == nil) == (candidate.resetText == nil) &&
             (current.detailText == nil) == (candidate.detailText == nil) &&
-            (candidateMetaText == nil || currentMetaText != nil) &&
-            current.cardStyle == candidate.cardStyle
+            current.cardStyle == candidate.cardStyle &&
+            (candidate.linePresentation(title: candidate.title).metaText == nil ||
+                current.linePresentation(title: current.title).metaText != nil)
     }
 
-    private static func hasCompatibleCreditsLayout(
-        currentText: String?,
-        currentRemaining: Double?,
-        candidateText: String?,
-        candidateRemaining: Double?) -> Bool
-    {
-        switch (currentText, candidateText) {
-        case (nil, nil):
-            return true
-        case let (currentText?, candidateText?):
-            guard (currentRemaining == nil) == (candidateRemaining == nil) else { return false }
-            // Numeric balances render as a fixed single line beside the full-scale label.
-            // Multiline workspace balances retain their measured text until the menu reopens.
-            return currentRemaining != nil || currentText == candidateText
-        default:
-            return false
+    private func hasCompatibleCreditsLayout(with candidate: Self) -> Bool {
+        guard let currentText = self.creditsText, let candidateText = candidate.creditsText else {
+            return self.creditsText == candidate.creditsText
         }
+        // Numeric balances render as a fixed single line beside the full-scale label.
+        // Multiline workspace balances retain their measured text until the menu reopens.
+        guard (self.creditsRemaining == nil) == (candidate.creditsRemaining == nil) else { return false }
+        return self.creditsRemaining != nil || currentText == candidateText
     }
 
     private static func hasCompatibleDashboardLayout(
         _ current: InlineUsageDashboardModel?,
         _ candidate: InlineUsageDashboardModel?) -> Bool
     {
-        switch (current, candidate) {
-        case (nil, nil):
-            true
-        case let (current?, candidate?):
-            current.valueStyle == candidate.valueStyle &&
-                current.kpis.count == candidate.kpis.count &&
-                current.points.count == candidate.points.count &&
-                current.quotaWindows.count == candidate.quotaWindows.count &&
-                current.detailLines.count == candidate.detailLines.count &&
-                zip(current.kpis, candidate.kpis).allSatisfy {
-                    $0.title == $1.title && $0.emphasis == $1.emphasis
-                } &&
-                zip(current.points, candidate.points).allSatisfy {
-                    $0.id == $1.id && $0.label == $1.label
-                } &&
-                zip(current.quotaWindows, candidate.quotaWindows).allSatisfy {
-                    $0.title == $1.title && $0.range == $1.range && $0.note == $1.note
-                }
-        default:
-            false
-        }
+        guard let current, let candidate else { return current == nil && candidate == nil }
+        return current.valueStyle == candidate.valueStyle &&
+            current.detailLines.count == candidate.detailLines.count &&
+            current.kpis.elementsEqual(candidate.kpis) {
+                $0.title == $1.title && $0.emphasis == $1.emphasis
+            } &&
+            current.points.elementsEqual(candidate.points) {
+                $0.id == $1.id && $0.label == $1.label
+            } &&
+            current.quotaWindows.elementsEqual(candidate.quotaWindows) {
+                $0.title == $1.title && $0.range == $1.range && $0.note == $1.note
+            }
     }
 
     private static func hasCompatibleProviderCostLayout(
         _ current: ProviderCostSection?,
         _ candidate: ProviderCostSection?) -> Bool
     {
-        switch (current, candidate) {
-        case (nil, nil):
-            true
-        case let (current?, candidate?):
-            current.title == candidate.title &&
-                (current.percentUsed == nil) == (candidate.percentUsed == nil) &&
-                (current.percentLine == nil) == (candidate.percentLine == nil) &&
-                (current.personalSpendLine == nil) == (candidate.personalSpendLine == nil)
-        default:
-            false
-        }
+        current?.title == candidate?.title &&
+            (current?.percentUsed == nil) == (candidate?.percentUsed == nil) &&
+            (current?.percentLine == nil) == (candidate?.percentLine == nil) &&
+            (current?.personalSpendLine == nil) == (candidate?.personalSpendLine == nil)
     }
 
     private static func hasCompatibleTokenUsageLayout(
         _ current: TokenUsageSection?,
         _ candidate: TokenUsageSection?) -> Bool
     {
-        switch (current, candidate) {
-        case (nil, nil):
-            true
-        case let (current?, candidate?):
-            current.hintLine == candidate.hintLine &&
-                current.errorLine == candidate.errorLine &&
-                (current.meteredLine == nil) == (candidate.meteredLine == nil) &&
-                current.comparisonLines.count == candidate.comparisonLines.count
-        default:
-            false
-        }
+        current?.comparisonLines.count == candidate?.comparisonLines.count &&
+            current?.hintLine == candidate?.hintLine &&
+            current?.errorLine == candidate?.errorLine &&
+            (current?.meteredLine == nil) == (candidate?.meteredLine == nil)
     }
 
     /// Bar tint for cards whose latest refresh failed and therefore show the previous measurement.
@@ -564,15 +457,15 @@ extension UsageMenuCardView.Model {
             return Color(nsColor: .labelColor)
         }
 
-        let color = ProviderAccentPalette.color(for: provider)
-        return Color(red: color.red, green: color.green, blue: color.blue)
+        return Self.inlineDashboardBarColor(for: provider)
     }
 
     static func rateWindowLabels(
         input: Input,
         snapshot: UsageSnapshot) -> (primary: String, secondary: String, tertiary: String, showsTertiary: Bool)
     {
-        let presentation = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation
+        lazy var labels = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation
+            .rateWindowLabels(metadata: input.metadata, snapshot: snapshot, now: input.now)
         if input.provider == .factory, snapshot.tertiary != nil {
             return (L("5-hour"), L("Weekly"), L("Monthly"), true)
         }
@@ -592,7 +485,7 @@ extension UsageMenuCardView.Model {
         } else if input.provider == .ollama {
             OllamaProviderDescriptor.primaryLabel(window: snapshot.primary) ?? input.metadata.sessionLabel
         } else {
-            presentation.rateWindowLabels(metadata: input.metadata, snapshot: snapshot, now: input.now).primary
+            labels.primary
         }
         let secondaryLabel = if input.provider == .amp {
             AmpProviderDescriptor.secondaryLabel(snapshot: snapshot) ?? input.metadata.weeklyLabel
@@ -601,7 +494,7 @@ extension UsageMenuCardView.Model {
         } else if input.provider == .sub2api {
             "Weekly"
         } else {
-            presentation.rateWindowLabels(metadata: input.metadata, snapshot: snapshot, now: input.now).secondary
+            labels.secondary
         }
         let tertiaryLabel = input.provider == .sub2api
             ? L("Monthly")
@@ -687,7 +580,7 @@ extension UsageMenuCardView.Model {
         // a valid local API-key ledger.
         if input.codexLocalSessionCostLedgerEnabled,
            self.hasLocalCodexTokenUsage(input),
-           self.isRemoteCodexQuotaFetchError(lastError)
+           lastError.localizedCaseInsensitiveContains("Codex usage is temporarily unavailable")
         {
             return nil
         }
@@ -708,7 +601,7 @@ extension UsageMenuCardView.Model {
         return error
     }
 
-    static func mimoUsageNotes(input: Input, subscriptionNotes: [String]) -> [String] {
+    private static func mimoUsageNotes(input: Input, subscriptionNotes: [String]) -> [String] {
         let source = input.sourceLabel?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
@@ -720,36 +613,15 @@ extension UsageMenuCardView.Model {
     }
 
     static func subscriptionMetadataNotes(snapshot: UsageSnapshot?, provider: UsageProvider) -> [String] {
-        guard let snapshot else { return [] }
-        if let renewsAt = snapshot.subscriptionRenewsAt {
-            return [String(
-                format: L("Plan renews: %@"),
-                self.subscriptionDateString(
-                    renewsAt,
-                    provider: provider,
-                    dateOnly: snapshot.subscriptionRenewsAtIsDateOnly))]
-        }
-        if let expiresAt = snapshot.subscriptionExpiresAt {
-            return [String(
-                format: L("Plan expires: %@"),
-                self.subscriptionDateString(
-                    expiresAt,
-                    provider: provider,
-                    dateOnly: snapshot.subscriptionExpiresAtIsDateOnly))]
-        }
-        return []
-    }
-
-    private static func subscriptionDateString(
-        _ date: Date,
-        provider: UsageProvider,
-        dateOnly: Bool = false) -> String
-    {
+        guard let snapshot,
+              let date = snapshot.subscriptionRenewsAt ?? snapshot.subscriptionExpiresAt else { return [] }
+        let renews = snapshot.subscriptionRenewsAt != nil
+        let dateOnly = renews ? snapshot.subscriptionRenewsAtIsDateOnly : snapshot.subscriptionExpiresAtIsDateOnly
         let formatter = DateFormatter()
         formatter.locale = Locale.current
         formatter.timeZone = dateOnly ? TimeZone(secondsFromGMT: 0) : self.subscriptionDateTimeZone(provider: provider)
         formatter.setLocalizedDateFormatFromTemplate("MMM d, yyyy")
-        return formatter.string(from: date)
+        return [String(format: renews ? L("Plan renews: %@") : L("Plan expires: %@"), formatter.string(from: date))]
     }
 
     private static func subscriptionDateTimeZone(provider: UsageProvider) -> TimeZone {
@@ -761,7 +633,7 @@ extension UsageMenuCardView.Model {
         }
     }
 
-    static func poeBalanceDetailText(input: Input) -> String? {
+    private static func poeBalanceDetailText(input: Input) -> String? {
         guard input.provider == .poe else { return nil }
         return MenuBarLayoutBalanceResolver.balance(provider: input.provider, snapshot: input.snapshot)
     }
@@ -770,10 +642,6 @@ extension UsageMenuCardView.Model {
         input.provider == .codex &&
             input.tokenCostUsageEnabled &&
             self.tokenUsageSnapshot(input: input) != nil
-    }
-
-    private static func isRemoteCodexQuotaFetchError(_ error: String) -> Bool {
-        error.localizedCaseInsensitiveContains("Codex usage is temporarily unavailable")
     }
 
     private static func shouldShowRateLimitsUnavailablePlaceholder(input: Input, lastError: String? = nil) -> Bool {
@@ -785,13 +653,12 @@ extension UsageMenuCardView.Model {
         {
             return false
         }
-        if self.hasCodexCreditOrRateMeters(input) {
-            return false
-        }
-        if input.limitsAvailability?.isUnavailable == true {
-            return true
-        }
-        return self.rateLimitsUnavailable(input: input, lastError: currentError)
+        guard !self.hasCodexCreditOrRateMeters(input) else { return false }
+        return input.limitsAvailability?.isUnavailable == true || UsageLimitsAvailability.resolve(
+            provider: input.provider,
+            snapshot: input.snapshot,
+            account: input.account,
+            lastErrorDescription: currentError).isUnavailable
     }
 
     private static func hasCodexCreditOrRateMeters(_ input: Input) -> Bool {
@@ -803,15 +670,6 @@ extension UsageMenuCardView.Model {
         }
         guard input.showOptionalCreditsAndExtraUsage else { return false }
         return input.credits?.codexCreditLimit != nil || input.uncappedMonthlyCreditsUsed != nil
-    }
-
-    private static func rateLimitsUnavailable(input: Input, lastError: String? = nil) -> Bool {
-        UsageLimitsAvailability.resolve(
-            provider: input.provider,
-            snapshot: input.snapshot,
-            account: input.account,
-            lastErrorDescription: lastError ?? input.lastError)
-            .isUnavailable
     }
 
     static func sessionPaceDetail(
@@ -852,17 +710,15 @@ extension UsageMenuCardView.Model {
     }
 
     static func standardWeeklyPace(input: Input, window: RateWindow) -> UsagePace? {
-        if let weeklyPace = input.weeklyPace {
-            return weeklyPace
-        }
-        return Self.displayableWeeklyPace(UsagePace.weekly(
+        input.weeklyPace ?? self.computedWeeklyPace(input: input, window: window)
+    }
+
+    private static func computedWeeklyPace(input: Input, window: RateWindow, pace: UsagePace? = nil) -> UsagePace? {
+        let pace = pace ?? UsagePace.weekly(
             window: window,
             now: input.now,
             defaultWindowMinutes: 10080,
-            workDays: input.workDaysPerWeek))
-    }
-
-    private static func displayableWeeklyPace(_ pace: UsagePace?) -> UsagePace? {
+            workDays: input.workDaysPerWeek)
         guard let pace else { return nil }
         return pace.expectedUsedPercent >= 3 || pace.etaSeconds == 0 ? pace : nil
     }
@@ -876,73 +732,53 @@ extension UsageMenuCardView.Model {
         guard capability.supportsResetWindowPace(window: window, now: input.now),
               window.remainingPercent > 0
         else { return nil }
-        let paceWindow = Self.resetWindowForPace(provider: input.provider, window: window)
-        // A caller-supplied pace was measured against the raw window, so reuse it only when resolution
-        // left the duration alone. Trusting it for a monthly sentinel would score the billing period as
-        // a flat 30 days and silently undo the calendar-cycle resolution one line above.
+        // Resolve the monthly sentinel to the actual calendar cycle before scoring pace.
+        let paceWindow = capability.resolvedResetWindowForPace(window)
+        // Only reuse a caller's raw-window pace when the duration is unchanged.
         let reusablePace = paceWindow.windowMinutes == window.windowMinutes ? pace : nil
-        let resolved = reusablePace ?? UsagePace.weekly(
-            window: paceWindow,
-            now: input.now,
-            defaultWindowMinutes: 10080,
-            workDays: input.workDaysPerWeek)
-        guard let resolved = Self.displayableWeeklyPace(resolved) else { return nil }
         return Self.weeklyPaceDetail(
             provider: input.provider,
             window: paceWindow,
             now: input.now,
-            pace: resolved,
+            pace: Self.computedWeeklyPace(input: input, window: paceWindow, pace: reusablePace),
             showUsed: input.usageBarsShowUsed)
-    }
-
-    private static func resetWindowForPace(provider: UsageProvider, window: RateWindow) -> RateWindow {
-        // Provider snapshots use 30 days as a monthly sentinel; use the reset date for the real calendar-cycle length.
-        ProviderDescriptorRegistry.descriptor(for: provider).pace.resolvedResetWindowForPace(window)
     }
 
     static func antigravityMetrics(input: Input, snapshot: UsageSnapshot) -> [Metric] {
         let percentStyle: PercentStyle = input.usageBarsShowUsed ? .used : .left
-        if Self.hasAntigravityQuotaSummaryWindows(snapshot) {
-            let metrics = Self.extraRateWindowMetrics(
-                snapshot: snapshot,
-                input: input,
-                percentStyle: percentStyle)
-            // The documented CLI reports enabled allowances; passive statusLine keeps compact idle filtering.
-            guard !input.showsAllUsageLanes, input.sourceLabel != "cli" else { return metrics }
+        let extra = Self.extraRateWindowMetrics(snapshot: snapshot, input: input, percentStyle: percentStyle)
+        if snapshot.extraRateWindows?
+            .contains(where: { AntigravityStatusSnapshot.isQuotaSummaryWindowID($0.id) }) == true
+        {
+            // The documented CLI reports enabled allowances. Passive statusLine keeps compact idle filtering.
+            guard !input.showsAllUsageLanes, input.sourceLabel != "cli" else { return extra }
             let idleIDs = AntigravityQuotaFamilyVisibility.idleWindowIDs(in: snapshot)
-            return idleIDs.isEmpty ? metrics : metrics.filter { !idleIDs.contains($0.id) }
+            return idleIDs.isEmpty ? extra : extra.filter { !idleIDs.contains($0.id) }
         }
 
         var metrics: [Metric] = []
-        if let primary = snapshot.primary {
-            metrics.append(Self.antigravityMetric(
-                id: "primary",
-                title: L(input.metadata.sessionLabel),
-                window: primary,
-                input: input,
-                percentStyle: percentStyle))
+        func append(_ window: RateWindow?, id: String, title: @autoclosure () -> String) {
+            guard let window else { return }
+            let pace = Self.antigravityMetricPaceDetail(window: window, input: input)
+            metrics.append(Metric(
+                id: id,
+                title: title(),
+                percent: Self.clamped(input.usageBarsShowUsed ? window.usedPercent : window.remainingPercent),
+                percentStyle: percentStyle,
+                resetText: Self.resetText(for: window, style: input.resetTimeDisplayStyle, now: input.now),
+                detailText: nil,
+                detailLeftText: pace?.leftLabel,
+                detailRightText: pace?.rightLabel,
+                pacePercent: pace?.pacePercent,
+                detailIsPaceDerived: pace?.isPaceDerived ?? false,
+                paceOnTop: pace?.paceOnTop ?? true))
         }
-        if let secondary = snapshot.secondary {
-            metrics.append(Self.antigravityMetric(
-                id: "secondary",
-                title: L(input.metadata.weeklyLabel),
-                window: secondary,
-                input: input,
-                percentStyle: percentStyle))
+        append(snapshot.primary, id: "primary", title: L(input.metadata.sessionLabel))
+        append(snapshot.secondary, id: "secondary", title: L(input.metadata.weeklyLabel))
+        if input.metadata.supportsOpus {
+            append(snapshot.tertiary, id: "tertiary", title: input.metadata.opusLabel.map(L) ?? L("Gemini Flash"))
         }
-        if input.metadata.supportsOpus, let tertiary = snapshot.tertiary {
-            metrics.append(Self.antigravityMetric(
-                id: "tertiary",
-                title: input.metadata.opusLabel.map(L) ?? L("Gemini Flash"),
-                window: tertiary,
-                input: input,
-                percentStyle: percentStyle))
-        }
-        metrics.append(contentsOf: Self.extraRateWindowMetrics(
-            snapshot: snapshot,
-            input: input,
-            percentStyle: percentStyle))
-        return metrics
+        return metrics + extra
     }
 
     static func extraRateWindowMetrics(
@@ -957,7 +793,7 @@ extension UsageMenuCardView.Model {
         {
             extraRateWindows.append(spend)
         }
-        let menuCard = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation.menuCard
+        let menuCard = Self.menuCardPresentation(for: input.provider)
         // Codex additional limits (e.g. Codex Spark) are optional extra usage and follow the
         // "optional credits and extra usage" setting. Other providers' extra windows (Antigravity
         // per-model quotas, Factory core windows, etc.) are core data and must always render.
@@ -975,21 +811,16 @@ extension UsageMenuCardView.Model {
         if input.provider == .claude,
            !input.showOptionalCreditsAndExtraUsage || !input.claudeDailyRoutinesUsageVisible
         {
-            visibleRateWindows.removeAll(where: Self.isClaudeDailyRoutinesRateWindow)
+            visibleRateWindows.removeAll { $0.id == "claude-routines" }
         }
         return visibleRateWindows.map { namedWindow in
-            let paceDetail = Self.extraRateWindowPaceDetail(
-                provider: input.provider,
-                window: namedWindow.window,
-                input: input)
+            let window = namedWindow.window
+            let paceDetail = Self.extraRateWindowPaceDetail(window: window, input: input)
             let usageKnown = namedWindow.usageKnown
-            let resolvedResetText = Self.extraRateWindowResetText(
-                namedWindow: namedWindow,
-                input: input)
             let usesResetDetail = menuCard.extraRateWindowShowsResetDescriptionAsDetail(namedWindow)
-            let resetText = usesResetDetail && namedWindow.window.resetsAt == nil
+            let resetText = usesResetDetail && window.resetsAt == nil
                 ? nil
-                : resolvedResetText
+                : Self.extraRateWindowResetText(namedWindow: namedWindow, input: input)
             let detailText: String? = if namedWindow.id == "claude-extra-usage" {
                 Self.providerCostSection(
                     cost: snapshot.providerCost,
@@ -998,7 +829,7 @@ extension UsageMenuCardView.Model {
                     [$0.spendLine, $0.balanceLine].compactMap(\.self).joined(separator: " · ")
                 }
             } else if usesResetDetail {
-                namedWindow.window.resetDescription
+                window.resetDescription
             } else {
                 nil
             }
@@ -1031,10 +862,7 @@ extension UsageMenuCardView.Model {
             var metric = Metric(
                 id: namedWindow.id,
                 title: title,
-                percent: Self.clamped(
-                    input.usageBarsShowUsed
-                        ? namedWindow.window.usedPercent
-                        : namedWindow.window.remainingPercent),
+                percent: Self.clamped(input.usageBarsShowUsed ? window.usedPercent : window.remainingPercent),
                 percentStyle: percentStyle,
                 statusText: statusText,
                 resetText: usageKnown ? resetText : nil,
@@ -1047,7 +875,7 @@ extension UsageMenuCardView.Model {
                 sessionEquivalentDetail: usageKnown
                     ? Self.sessionEquivalentDetail(
                         input: input,
-                        weeklyWindow: namedWindow.window,
+                        weeklyWindow: window,
                         weeklyWindowID: namedWindow.id)
                     : nil)
             if namedWindow.id == "claude-extra-usage", snapshot.providerCost?.resetsAt == nil {
@@ -1077,27 +905,13 @@ extension UsageMenuCardView.Model {
         return String(format: L("%@ of %@ credits left"), remaining, total)
     }
 
-    private static func isClaudeDailyRoutinesRateWindow(_ namedWindow: NamedRateWindow) -> Bool {
-        namedWindow.id == "claude-routines"
-    }
-
-    private static let antigravityQuotaSummaryWindowIDPrefix = "antigravity-quota-summary-"
-
-    private static func hasAntigravityQuotaSummaryWindows(_ snapshot: UsageSnapshot) -> Bool {
-        snapshot.extraRateWindows?.contains(where: self.isAntigravityQuotaSummaryWindow) == true
-    }
-
-    private static func isAntigravityQuotaSummaryWindow(_ namedWindow: NamedRateWindow) -> Bool {
-        namedWindow.id.hasPrefix(self.antigravityQuotaSummaryWindowIDPrefix)
-    }
-
     private static func extraRateWindowResetText(
         namedWindow: NamedRateWindow,
         input: Input) -> String?
     {
         if input.provider == .antigravity,
            namedWindow.window.resetsAt == nil,
-           self.isAntigravityQuotaSummaryWindow(namedWindow)
+           AntigravityStatusSnapshot.isQuotaSummaryWindowID(namedWindow.id)
         {
             return self.antigravityQuotaSummaryResetText(namedWindow.window.resetDescription)
         }
@@ -1125,11 +939,8 @@ extension UsageMenuCardView.Model {
         return description
     }
 
-    private static func extraRateWindowPaceDetail(
-        provider: UsageProvider,
-        window: RateWindow,
-        input: Input) -> PaceDetail?
-    {
+    private static func extraRateWindowPaceDetail(window: RateWindow, input: Input) -> PaceDetail? {
+        let provider = input.provider
         if let detail = resetWindowPaceDetail(window: window, input: input) { return detail }
         // Provider-specific by design: extra-window pacing covers Codex, Claude, Antigravity, and Cursor 7-day extras.
         if provider == .claude || provider == .cursor, window.windowMinutes != 10080 {
@@ -1146,16 +957,11 @@ extension UsageMenuCardView.Model {
                 now: input.now,
                 showUsed: input.usageBarsShowUsed)
         case 10080:
-            let pace = Self.displayableWeeklyPace(UsagePace.weekly(
-                window: window,
-                now: input.now,
-                defaultWindowMinutes: 10080,
-                workDays: input.workDaysPerWeek))
             return Self.weeklyPaceDetail(
                 provider: provider,
                 window: window,
                 now: input.now,
-                pace: pace,
+                pace: Self.computedWeeklyPace(input: input, window: window),
                 showUsed: input.usageBarsShowUsed)
         default:
             return nil
@@ -1174,71 +980,34 @@ extension UsageMenuCardView.Model {
                 now: input.now,
                 showUsed: input.usageBarsShowUsed)
         }
-        return self.extraRateWindowPaceDetail(provider: input.provider, window: window, input: input)
-    }
-
-    static func antigravityMetric(
-        id: String,
-        title: String,
-        window: RateWindow?,
-        input: Input,
-        percentStyle: PercentStyle) -> Metric
-    {
-        guard let window else {
-            let placeholderPercent = input.usageBarsShowUsed ? 100.0 : 0.0
-            return Metric(
-                id: id,
-                title: title,
-                percent: placeholderPercent,
-                percentStyle: percentStyle,
-                statusText: nil,
-                resetText: nil,
-                detailText: nil,
-                detailLeftText: nil,
-                detailRightText: nil,
-                pacePercent: nil,
-                paceOnTop: true)
-        }
-        let percent = input.usageBarsShowUsed ? window.usedPercent : window.remainingPercent
-        let paceDetail = Self.antigravityMetricPaceDetail(window: window, input: input)
-        return Metric(
-            id: id,
-            title: title,
-            percent: Self.clamped(percent),
-            percentStyle: percentStyle,
-            resetText: Self.resetText(for: window, style: input.resetTimeDisplayStyle, now: input.now),
-            detailText: nil,
-            detailLeftText: paceDetail?.leftLabel,
-            detailRightText: paceDetail?.rightLabel,
-            pacePercent: paceDetail?.pacePercent,
-            detailIsPaceDerived: paceDetail?.isPaceDerived ?? false,
-            paceOnTop: paceDetail?.paceOnTop ?? true)
+        return self.extraRateWindowPaceDetail(window: window, input: input)
     }
 
     static func syntheticRegenDetail(
-        weekly: RateWindow,
+        weekly window: RateWindow,
         cost: ProviderCostSnapshot?,
         now: Date,
         showUsed: Bool) -> (resetText: String, pace: PaceDetail)?
     {
-        if let regen = syntheticRollingRegenDetail(window: weekly, now: now, showUsed: showUsed) {
-            return regen
+        guard let resetsAt = window.resetsAt else { return nil }
+        let nextRegenPercent: Double
+        let ticksToFull: Double
+        if let percent = window.nextRegenPercent, percent > 0 {
+            nextRegenPercent = percent
+            ticksToFull = max(0, window.usedPercent) / percent
+        } else if let cost, cost.limit > 0, let amount = cost.nextRegenAmount, amount > 0 {
+            nextRegenPercent = (amount / cost.limit) * 100
+            ticksToFull = max(0, cost.used) / amount
+        } else {
+            return nil
         }
-        guard let cost,
-              cost.limit > 0,
-              let nextRegenAmount = cost.nextRegenAmount,
-              nextRegenAmount > 0,
-              let resetsAt = weekly.resetsAt
-        else { return nil }
 
         let countdown = UsageFormatter.resetCountdownDescription(from: resetsAt, now: now)
         let resetText = String(format: L("Regenerates %@"), countdown)
 
-        let nextRegenPercent = (nextRegenAmount / cost.limit) * 100
-        let afterNextRegenRemaining = min(100, weekly.remainingPercent + nextRegenPercent)
+        let afterNextRegenRemaining = min(100, window.remainingPercent + nextRegenPercent)
         let afterNextRegen = showUsed ? max(0, 100 - afterNextRegenRemaining) : afterNextRegenRemaining
         let suffix = showUsed ? L("used after next regen") : L("after next regen")
-        let ticksToFull = max(0, cost.used) / nextRegenAmount
         let left = String(format: "%.0f%% %@", afterNextRegen, suffix)
         let right = if ticksToFull <= 0.1 {
             L("Near full")
@@ -1260,34 +1029,6 @@ extension UsageMenuCardView.Model {
         now: Date,
         showUsed: Bool) -> (resetText: String, pace: PaceDetail)?
     {
-        guard let resetsAt = window.resetsAt,
-              let nextRegenPercent = window.nextRegenPercent,
-              nextRegenPercent > 0
-        else { return nil }
-
-        let countdown = UsageFormatter.resetCountdownDescription(from: resetsAt, now: now)
-        let resetText = String(format: L("Regenerates %@"), countdown)
-
-        let afterNextRegenRemaining = min(100, window.remainingPercent + nextRegenPercent)
-        let afterNextRegen = showUsed ? max(0, 100 - afterNextRegenRemaining) : afterNextRegenRemaining
-        let suffix = showUsed ? L("used after next regen") : L("after next regen")
-        let left = String(format: "%.0f%% %@", afterNextRegen, suffix)
-
-        let missingPercent = max(0, window.usedPercent)
-        let ticksToFull = missingPercent / nextRegenPercent
-        let right = if ticksToFull <= 0.1 {
-            L("Near full")
-        } else if ticksToFull < 1.5 {
-            L("Full in ~1 regen")
-        } else {
-            String(format: L("Full in ~%.0f regens"), ceil(ticksToFull))
-        }
-
-        return (resetText, PaceDetail(
-            leftLabel: left,
-            rightLabel: right,
-            pacePercent: nil,
-            paceOnTop: true,
-            isPaceDerived: true))
+        self.syntheticRegenDetail(weekly: window, cost: nil, now: now, showUsed: showUsed)
     }
 }

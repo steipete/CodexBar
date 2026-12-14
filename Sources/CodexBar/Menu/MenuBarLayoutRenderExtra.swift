@@ -27,10 +27,8 @@ struct MenuBarLayoutRenderExtra: Hashable {
 
     static func signature(tokens: [MenuBarLayoutToken], provider: UsageProvider, snapshot: UsageSnapshot?) -> Int? {
         let ids = Set(tokens.compactMap { token -> String? in
-            switch token {
-            case let .extraPercent(id), let .extraResetCountdown(id): id
-            default: nil
-            }
+            if case let .extraPercent(id) = token { return id }
+            return token.extraResetID
         })
         guard !ids.isEmpty else { return nil }
         return MenuBarLayoutNamedExtra.windows(
