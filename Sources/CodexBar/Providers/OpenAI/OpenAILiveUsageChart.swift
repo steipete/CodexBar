@@ -17,11 +17,14 @@ struct OpenAILiveUsageChart: View {
 
     var body: some View {
         if case let .model(name) = self.filter {
-            self.chart
-                .chartForegroundStyleScale(domain: self.modelSeriesNames)
+            let names = self.snapshot.modelNames
+            let top = Array(names.prefix(5))
+            let series = top.contains(name) ? name : L("Other")
+            self.chart(modelSeries: series)
+                .chartForegroundStyleScale(domain: names.count > 5 ? top + [L("Other")] : top)
                 .chartLegend { Color.clear.frame(height: 12) }
                 .chartOverlay(alignment: .bottomLeading) { proxy in
-                    let style = proxy.foregroundStyle(for: self.seriesName(name)) ?? AnyShapeStyle(Color.blue)
+                    let style = proxy.foregroundStyle(for: series) ?? AnyShapeStyle(Color.blue)
                     HStack(spacing: 12) {
                         self.legendItem(L("Uncached input"), style: style)
                         self.legendItem(L("Cached input"), style: style, opacity: 0.45)
@@ -31,13 +34,15 @@ struct OpenAILiveUsageChart: View {
                     .allowsHitTesting(false)
                 }
         } else {
-            self.chart
+            self.chart(modelSeries: nil)
         }
     }
 
-    private var chart: some View {
-        Chart {
-            if let pendingStart = self.pendingStart {
+    private func chart(modelSeries: String?) -> some View {
+        let points = self.snapshot.series(for: self.filter)
+        let showsRule = self.tpmLimit.map { OpenAILiveUsageLimitsPolicy.showsRule(limit: $0, points: points) } ?? false
+        return Chart {
+            if let pendingStart = points.first(where: \.isPending)?.start {
                 RectangleMark(
                     xStart: .value(L("Minute"), pendingStart),
                     xEnd: .value(L("Minute"), self.domain.upperBound))
@@ -50,20 +55,20 @@ struct OpenAILiveUsageChart: View {
                         Text(L("reporting…")).font(.caption2).foregroundStyle(.secondary).fixedSize().padding(4)
                     }
             }
-            ForEach(Array(self.segments.enumerated()), id: \.offset) { _, segment in
-                if case let .model(name) = self.filter {
+            ForEach(Array(self.segments(points).enumerated()), id: \.offset) { _, segment in
+                if let modelSeries {
                     if segment.label == L("Output") {
                         self.bar(segment).foregroundStyle(.orange)
                     } else {
                         self.bar(segment)
-                            .foregroundStyle(by: .value(L("Model"), self.seriesName(name)))
+                            .foregroundStyle(by: .value(L("Model"), modelSeries))
                             .opacity(segment.label == L("Cached input") ? 0.45 : 1)
                     }
                 } else {
                     self.bar(segment).foregroundStyle(by: .value(L("Model"), segment.label))
                 }
             }
-            if let limit = self.tpmLimit, self.showsLimitRule {
+            if let limit = self.tpmLimit, showsRule {
                 RuleMark(y: .value(L("Org TPM limit"), limit))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
                     .foregroundStyle(.secondary)
@@ -71,7 +76,7 @@ struct OpenAILiveUsageChart: View {
                         Text(L("Org limit %@ TPM", ProviderRateLimitNumber.format(limit))).font(.caption2)
                     }
             }
-            if let point = self.selectedPoint {
+            if let point = self.selectedPoint(in: points) {
                 RuleMark(x: .value(L("Minute"), point.start.addingTimeInterval(30)))
                     .foregroundStyle(.secondary)
                     .annotation(position: .top, overflowResolution: .init(x: .fit, y: .fit)) {
@@ -102,7 +107,7 @@ struct OpenAILiveUsageChart: View {
         .chartXSelection(value: self.$selectedMinute)
         .accessibilityLabel(L("Tokens per minute"))
         .overlay(alignment: .topLeading) {
-            if let limit = self.tpmLimit, !self.showsLimitRule {
+            if let limit = self.tpmLimit, !showsRule {
                 Text(L("Org limit %@ TPM (off scale)", ProviderRateLimitNumber.format(limit)))
                     .font(.caption2).foregroundStyle(.secondary)
                     .padding(4)
@@ -112,17 +117,12 @@ struct OpenAILiveUsageChart: View {
         }
     }
 
-    private var showsLimitRule: Bool {
-        guard let tpmLimit else { return false }
-        return OpenAILiveUsageLimitsPolicy.showsRule(limit: tpmLimit, points: self.snapshot.series(for: self.filter))
-    }
-
-    private var segments: [Segment] {
+    private func segments(_ points: [OpenAILiveUsageSnapshot.Point]) -> [Segment] {
         switch self.filter {
         case .allModels:
             let stacks = self.snapshot.stackedByModel()
             if stacks.isEmpty {
-                return self.snapshot.series(for: .allModels).filter { !$0.isPending }.map {
+                return points.filter { !$0.isPending }.map {
                     Segment(minute: $0.start, label: L("All models"), tokens: 0)
                 }
             }
@@ -133,7 +133,7 @@ struct OpenAILiveUsageChart: View {
                     tokens: $0.tokens)
             }
         case .model:
-            return self.snapshot.series(for: self.filter).filter { !$0.isPending }.flatMap { point in
+            return points.filter { !$0.isPending }.flatMap { point in
                 [
                     Segment(
                         minute: point.start,
@@ -157,7 +157,7 @@ struct OpenAILiveUsageChart: View {
     @ChartContentBuilder
     private func bar(_ segment: Segment) -> some ChartContent {
         if case .model = self.filter {
-            // Keep cached input above the limit-counted stack, independent of chart series ordering.
+            // Keep cached input on top, independent of chart series ordering.
             BarMark(
                 x: .value(L("Minute"), segment.minute, unit: .minute),
                 yStart: .value(L("Tokens"), segment.baseline),
@@ -171,24 +171,11 @@ struct OpenAILiveUsageChart: View {
         }
     }
 
-    private var modelSeriesNames: [String] {
-        let names = self.snapshot.modelNames
-        return Array(names.prefix(5)) + (names.count > 5 ? [L("Other")] : [])
-    }
-
-    private func seriesName(_ name: String) -> String {
-        self.snapshot.modelNames.prefix(5).contains(name) ? name : L("Other")
-    }
-
     private func legendItem(_ title: String, style: AnyShapeStyle, opacity: Double = 1) -> some View {
         HStack(spacing: 4) {
             Circle().fill(style).opacity(opacity).frame(width: 8, height: 8)
             Text(title).foregroundStyle(.secondary)
         }
-    }
-
-    private var pendingStart: Date? {
-        self.snapshot.series(for: .allModels).first(where: \.isPending)?.start
     }
 
     private var domain: ClosedRange<Date> {
@@ -197,9 +184,9 @@ struct OpenAILiveUsageChart: View {
         return first...end
     }
 
-    private var selectedPoint: OpenAILiveUsageSnapshot.Point? {
+    private func selectedPoint(in points: [OpenAILiveUsageSnapshot.Point]) -> OpenAILiveUsageSnapshot.Point? {
         guard let selectedMinute else { return nil }
-        return self.snapshot.series(for: self.filter).first {
+        return points.first {
             $0.start <= selectedMinute && selectedMinute < $0.start.addingTimeInterval(60)
         }
     }

@@ -41,11 +41,6 @@ public struct CopilotBudgetWebFetcher: Sendable {
             case hasNextPageSnake = "has_next_page"
         }
 
-        init(budgets: [Budget], hasNextPage: Bool? = nil) {
-            self.budgets = budgets
-            self.hasNextPage = hasNextPage
-        }
-
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             if let payload = try container.decodeIfPresent(BudgetResponse.self, forKey: .payload) {
@@ -58,35 +53,14 @@ public struct CopilotBudgetWebFetcher: Sendable {
         }
     }
 
-    struct Budget: Decodable, Equatable {
+    struct Budget: Decodable {
         let id: String?
         let name: String?
         let budgetType: String?
         let budgetProductSkus: [String]
-        let budgetScope: String?
         let budgetEntityName: String?
         let budgetAmount: Double
         let currentAmount: Double
-
-        init(
-            id: String? = nil,
-            name: String? = nil,
-            budgetType: String? = nil,
-            budgetProductSkus: [String] = [],
-            budgetScope: String? = nil,
-            budgetEntityName: String? = nil,
-            budgetAmount: Double,
-            currentAmount: Double = 0)
-        {
-            self.id = id
-            self.name = name
-            self.budgetType = budgetType
-            self.budgetProductSkus = budgetProductSkus
-            self.budgetScope = budgetScope
-            self.budgetEntityName = budgetEntityName
-            self.budgetAmount = budgetAmount
-            self.currentAmount = currentAmount
-        }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: DynamicCodingKey.self)
@@ -112,7 +86,6 @@ public struct CopilotBudgetWebFetcher: Sendable {
                     "pricing_target_id",
                     "pricingTargetId",
                 ])
-            self.budgetScope = Self.decodeString(container: container, keys: ["budget_scope", "budgetScope", "scope"])
             self.budgetEntityName = Self.decodeString(
                 container: container,
                 keys: [
@@ -166,7 +139,7 @@ public struct CopilotBudgetWebFetcher: Sendable {
             keys: [String]) -> String?
         {
             for key in keys {
-                guard let codingKey = DynamicCodingKey(key) else { continue }
+                let codingKey = DynamicCodingKey(stringValue: key)
                 if let value = try? container.decodeIfPresent(String.self, forKey: codingKey), !value.isEmpty {
                     return value
                 }
@@ -182,7 +155,7 @@ public struct CopilotBudgetWebFetcher: Sendable {
             keys: [String]) -> [String]
         {
             for key in keys {
-                guard let codingKey = DynamicCodingKey(key) else { continue }
+                let codingKey = DynamicCodingKey(stringValue: key)
                 if let values = try? container.decodeIfPresent([String].self, forKey: codingKey), !values.isEmpty {
                     return values
                 }
@@ -203,18 +176,8 @@ public struct CopilotBudgetWebFetcher: Sendable {
             keys: [String]) -> Double?
         {
             for key in keys {
-                guard let codingKey = DynamicCodingKey(key) else { continue }
-                if let value = try? container.decodeIfPresent(Double.self, forKey: codingKey) {
-                    return value
-                }
-                if let value = try? container.decodeIfPresent(Int.self, forKey: codingKey) {
-                    return Double(value)
-                }
-                if let value = try? container.decodeIfPresent(String.self, forKey: codingKey),
-                   let parsed = Self.parseAmount(value)
-                {
-                    return parsed
-                }
+                let codingKey = DynamicCodingKey(stringValue: key)
+                if let value = Self.scalarAmount(in: container, key: codingKey) { return value }
                 if let value = try? container.decodeIfPresent(AmountValue.self, forKey: codingKey) {
                     return value.amount
                 }
@@ -222,12 +185,20 @@ public struct CopilotBudgetWebFetcher: Sendable {
             return nil
         }
 
-        fileprivate static func parseAmount(_ value: String) -> Double? {
+        fileprivate static func scalarAmount(
+            in container: KeyedDecodingContainer<DynamicCodingKey>,
+            key: DynamicCodingKey,
+            cents: Bool = false) -> Double?
+        {
+            // GitHub scales numeric cents only. Strings are already formatted amounts.
+            if let value = try? container.decodeIfPresent(Double.self, forKey: key) {
+                return cents ? value / 100 : value
+            }
+            guard let value = try? container.decodeIfPresent(String.self, forKey: key) else { return nil }
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             let isNegative = trimmed.first == "-"
             guard !trimmed.dropFirst(isNegative ? 1 : 0).contains("-") else { return nil }
             let unsigned = trimmed.filter { $0.isNumber || $0 == "." }
-            guard !unsigned.isEmpty else { return nil }
             return Double(isNegative ? "-\(unsigned)" : unsigned)
         }
     }
@@ -236,35 +207,18 @@ public struct CopilotBudgetWebFetcher: Sendable {
         let id: String?
         let login: String?
 
-        init(id: String?, login: String?) {
-            let trimmedID = id?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let trimmedLogin = login?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            self.id = trimmedID.isEmpty ? nil : trimmedID
-            self.login = trimmedLogin.isEmpty ? nil : trimmedLogin
-        }
-
         var displayName: String? {
             self.login ?? self.id.map { "github:user:\($0)" }
         }
     }
 
-    private struct ProductSKU: Decodable, Equatable {
+    private struct ProductSKU: Decodable {
         let selectors: [String]
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: DynamicCodingKey.self)
-            self.selectors = [
-                "sku",
-                "name",
-                "display_name",
-                "displayName",
-                "product",
-                "product_name",
-                "productName",
-            ].compactMap { key in
-                guard let codingKey = DynamicCodingKey(key) else { return nil }
-                return try? container.decodeIfPresent(String.self, forKey: codingKey)
-            }
+            self.selectors = ["sku", "name", "display_name", "displayName", "product", "product_name", "productName"]
+                .compactMap { try? container.decodeIfPresent(String.self, forKey: DynamicCodingKey(stringValue: $0)) }
         }
     }
 
@@ -273,45 +227,23 @@ public struct CopilotBudgetWebFetcher: Sendable {
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: DynamicCodingKey.self)
-            self.amount = [
-                "amount",
-                "value",
-                "total",
-                "cents",
-                "formatted",
-            ].lazy.compactMap { key -> Double? in
-                guard let codingKey = DynamicCodingKey(key) else { return nil }
-                if let value = try? container.decodeIfPresent(Double.self, forKey: codingKey) {
-                    return key == "cents" ? value / 100 : value
-                }
-                if let value = try? container.decodeIfPresent(Int.self, forKey: codingKey) {
-                    return key == "cents" ? Double(value) / 100 : Double(value)
-                }
-                if let value = try? container.decodeIfPresent(String.self, forKey: codingKey) {
-                    return Budget.parseAmount(value)
-                }
-                return nil
+            self.amount = ["amount", "value", "total", "cents", "formatted"].lazy.compactMap { key in
+                Budget.scalarAmount(in: container, key: DynamicCodingKey(stringValue: key), cents: key == "cents")
             }.first
         }
     }
 
-    private struct DynamicCodingKey: CodingKey {
+    fileprivate struct DynamicCodingKey: CodingKey {
         let stringValue: String
-        let intValue: Int?
+        var intValue: Int? {
+            nil
+        }
 
-        init?(_ stringValue: String) {
+        init(stringValue: String) {
             self.stringValue = stringValue
-            self.intValue = nil
         }
 
-        init?(stringValue: String) {
-            self.init(stringValue)
-        }
-
-        init?(intValue: Int) {
-            self.stringValue = String(intValue)
-            self.intValue = intValue
-        }
+        init?(intValue: Int) { nil }
     }
 
     private static let copilotProductID = "copilot"
@@ -343,16 +275,16 @@ public struct CopilotBudgetWebFetcher: Sendable {
         transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
         now: @escaping @Sendable () -> Date = { Date() })
     {
-        self.cookieHeaderOverride = CookieHeaderNormalizer.normalize(cookieHeaderOverride ?? "")
-        self.expectedGitHubAccountIdentifier = Self.normalizedExpectedAccountIdentifier(
-            expectedGitHubAccountIdentifier)
+        self.cookieHeaderOverride = CookieHeaderNormalizer.normalize(cookieHeaderOverride)
+        self.expectedGitHubAccountIdentifier = CopilotAccountIdentity
+            .normalizedExternalIdentifier(expectedGitHubAccountIdentifier)
         self.browserDetection = browserDetection
         self.transport = transport
         self.now = now
     }
 
     public func fetchBudgetWindows() async throws -> [NamedRateWindow] {
-        if let cookieHeaderOverride, !cookieHeaderOverride.isEmpty {
+        if let cookieHeaderOverride {
             return try await self.fetchBudgetWindows(cookieHeader: cookieHeaderOverride)
         }
 
@@ -361,14 +293,8 @@ public struct CopilotBudgetWebFetcher: Sendable {
         {
             do {
                 return try await self.fetchBudgetWindows(cookieHeader: cached.cookieHeader)
-            } catch {
-                if case Error.notLoggedIn = error {
-                    CookieHeaderCache.clear(provider: .copilot)
-                } else if case Error.accountMismatch = error {
-                    CookieHeaderCache.clear(provider: .copilot)
-                } else {
-                    throw error
-                }
+            } catch Error.notLoggedIn, Error.accountMismatch {
+                CookieHeaderCache.clear(provider: .copilot)
             }
         }
 
@@ -381,14 +307,8 @@ public struct CopilotBudgetWebFetcher: Sendable {
                     cookieHeader: session.cookieHeader,
                     sourceLabel: session.sourceLabel)
                 return windows
-            } catch {
-                if case Error.notLoggedIn = error {
-                    continue
-                }
-                if case Error.accountMismatch = error {
-                    continue
-                }
-                throw error
+            } catch Error.notLoggedIn, Error.accountMismatch {
+                continue
             }
         }
         #endif
@@ -399,43 +319,30 @@ public struct CopilotBudgetWebFetcher: Sendable {
     func fetchBudgetWindows(cookieHeader: String) async throws -> [NamedRateWindow] {
         let nonce = try await self.boundFetchNonce(cookieHeader: cookieHeader)
         var allBudgets: [Budget] = []
-        var page = 1
         let maxPages = 20
-        var shouldContinue = true
-        while shouldContinue, page <= maxPages {
-            let response = try await self.fetchBudgetPage(
-                cookieHeader: cookieHeader,
-                nonce: nonce,
-                page: page)
+        for page in 1...maxPages {
+            let response = try await self.fetchBudgetPage(cookieHeader: cookieHeader, nonce: nonce, page: page)
             allBudgets.append(contentsOf: response.budgets)
-            shouldContinue = response.hasNextPage == true
-            page += 1
-        }
-        if shouldContinue {
-            CodexBarLog.logger(LogCategories.providers).warning(
-                "Copilot budget pagination reached page cap",
-                metadata: ["pageCap": "\(maxPages)"])
+            guard response.hasNextPage == true else { break }
+            if page == maxPages {
+                CodexBarLog.logger(LogCategories.providers).warning(
+                    "Copilot budget pagination reached page cap",
+                    metadata: ["pageCap": "\(maxPages)"])
+            }
         }
         return Self.extraRateWindows(from: allBudgets, now: self.now())
     }
 
     private func boundFetchNonce(cookieHeader: String) async throws -> String? {
-        guard self.expectedGitHubAccountIdentifier != nil else {
-            return await self.bestEffortFetchNonce(cookieHeader: cookieHeader)
+        guard let expected = self.expectedGitHubAccountIdentifier else {
+            // Without account binding GitHub may accept a request even if the nonce page failed.
+            return try? await self.fetchBudgetPageMetadata(cookieHeader: cookieHeader).nonce
         }
         let metadata = try await self.fetchBudgetPageMetadata(cookieHeader: cookieHeader)
-        try self.verifyExpectedGitHubAccount(metadata.identity)
-        return metadata.nonce
-    }
-
-    private func bestEffortFetchNonce(cookieHeader: String) async -> String? {
-        do {
-            return try await self.fetchBudgetPageMetadata(cookieHeader: cookieHeader).nonce
-        } catch {
-            // GitHub accepts some budget requests without a nonce. Keep auth failures and
-            // page-shape changes non-fatal so a valid Cookie header can still be tried.
-            return nil
+        guard Self.webIdentity(metadata.identity, matches: expected) else {
+            throw Error.accountMismatch(expected: expected, actual: metadata.identity?.displayName)
         }
+        return metadata.nonce
     }
 
     private struct BudgetPageMetadata {
@@ -453,26 +360,11 @@ public struct CopilotBudgetWebFetcher: Sendable {
         request.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
         request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
 
-        let response = try await self.transport.response(for: request)
-        switch response.statusCode {
-        case 200:
-            guard let html = String(data: response.data, encoding: .utf8) else { throw Error.invalidResponse }
-            return BudgetPageMetadata(
-                nonce: Self.extractFetchNonce(from: html),
-                identity: Self.extractGitHubWebIdentity(from: html))
-        case 401, 403:
-            throw Error.notLoggedIn
-        default:
-            throw Error.badStatus(response.statusCode)
-        }
-    }
-
-    private func verifyExpectedGitHubAccount(_ actual: GitHubWebIdentity?) throws {
-        guard let expected = self.expectedGitHubAccountIdentifier else { return }
-        guard let actual else { throw Error.accountMismatch(expected: expected, actual: nil) }
-        guard Self.webIdentity(actual, matches: expected) else {
-            throw Error.accountMismatch(expected: expected, actual: actual.displayName)
-        }
+        let data = try await self.budgetData(for: request)
+        guard let html = String(data: data, encoding: .utf8) else { throw Error.invalidResponse }
+        return BudgetPageMetadata(
+            nonce: Self.extractFetchNonce(from: html),
+            identity: Self.extractGitHubWebIdentity(from: html))
     }
 
     private func fetchBudgetPage(cookieHeader: String, nonce: String?, page: Int) async throws -> BudgetResponse {
@@ -497,18 +389,19 @@ public struct CopilotBudgetWebFetcher: Sendable {
             request.setValue(nonce, forHTTPHeaderField: "X-Fetch-Nonce")
         }
 
+        let data = try await self.budgetData(for: request)
+        guard let page = try? JSONDecoder().decode(BudgetResponse.self, from: data) else {
+            throw Error.invalidResponse
+        }
+        return page
+    }
+
+    private func budgetData(for request: URLRequest) async throws -> Data {
         let response = try await self.transport.response(for: request)
         switch response.statusCode {
-        case 200:
-            do {
-                return try JSONDecoder().decode(BudgetResponse.self, from: response.data)
-            } catch {
-                throw Error.invalidResponse
-            }
-        case 401, 403:
-            throw Error.notLoggedIn
-        default:
-            throw Error.badStatus(response.statusCode)
+        case 200: return response.data
+        case 401, 403: throw Error.notLoggedIn
+        default: throw Error.badStatus(response.statusCode)
         }
     }
 
@@ -527,25 +420,6 @@ public struct CopilotBudgetWebFetcher: Sendable {
         return nil
     }
 
-    static func extractGitHubWebIdentity(from html: String) -> GitHubWebIdentity? {
-        let id = self.extractMetaContent(
-            named: [
-                "octolytics-actor-id",
-                "analytics-user-id",
-                "user-id",
-            ],
-            from: html)
-        let login = self.extractMetaContent(
-            named: [
-                "user-login",
-                "octolytics-actor-login",
-                "analytics-user-login",
-            ],
-            from: html)
-        let identity = GitHubWebIdentity(id: id, login: login)
-        return identity.id == nil && identity.login == nil ? nil : identity
-    }
-
     private static let metaTagRegex = try? NSRegularExpression(
         pattern: #"<meta\b[^>]*>"#,
         options: [.caseInsensitive])
@@ -554,9 +428,11 @@ public struct CopilotBudgetWebFetcher: Sendable {
         pattern: #"([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(['"])(.*?)\2"#,
         options: [.caseInsensitive])
 
-    private static func extractMetaContent(named names: [String], from html: String) -> String? {
+    static func extractGitHubWebIdentity(from html: String) -> GitHubWebIdentity? {
         guard let metaTagRegex, let metaAttributeRegex else { return nil }
-        let expectedNames = Set(names.map { $0.lowercased() })
+        let idNames = ["octolytics-actor-id", "analytics-user-id", "user-id"]
+        let loginNames = ["user-login", "octolytics-actor-login", "analytics-user-login"]
+        let expectedNames = Set(idNames + loginNames)
         var contentByName: [String: String] = [:]
         let htmlRange = NSRange(html.startIndex..<html.endIndex, in: html)
         for tagMatch in metaTagRegex.matches(in: html, range: htmlRange) {
@@ -578,31 +454,19 @@ public struct CopilotBudgetWebFetcher: Sendable {
             else { continue }
             contentByName[name] = content
         }
-        for name in names {
-            if let content = contentByName[name.lowercased()] {
-                return content
-            }
-        }
-        return nil
+        let id = idNames.lazy.compactMap { contentByName[$0] }.first
+        let login = loginNames.lazy.compactMap { contentByName[$0] }.first
+        return id == nil && login == nil ? nil : GitHubWebIdentity(id: id, login: login)
     }
 
     static func webIdentity(_ identity: GitHubWebIdentity?, matches expectedIdentifier: String?) -> Bool {
-        guard let expected = self.normalizedExpectedAccountIdentifier(expectedIdentifier),
+        guard let expected = CopilotAccountIdentity.normalizedExternalIdentifier(expectedIdentifier),
               let identity
         else { return false }
         if let expectedID = self.githubUserID(from: expected) {
             return identity.id == expectedID
         }
         return identity.login?.lowercased() == expected
-    }
-
-    static func normalizedGitHubAccountIdentifier(for identity: CopilotUsageFetcher.GitHubUserIdentity) -> String {
-        "github:user:\(identity.id)"
-    }
-
-    private static func normalizedExpectedAccountIdentifier(_ identifier: String?) -> String? {
-        let trimmed = identifier?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? nil : trimmed.lowercased()
     }
 
     private static func githubUserID(from identifier: String) -> String? {
@@ -616,71 +480,38 @@ public struct CopilotBudgetWebFetcher: Sendable {
     static func extraRateWindows(from budgets: [Budget], now: Date) -> [NamedRateWindow] {
         var usedIDs = Set<String>()
         let resetDate = self.approximateNextMonthResetDate(now: now)
-        return budgets
-            .compactMap { budget in
-                let selectors = budget.normalizedSelectors
-                guard self.isCopilotBudget(budget, selectors: selectors) else { return nil }
-                let id = self.uniqueWindowID(for: budget, selectors: selectors, usedIDs: &usedIDs)
-                let usedPercent = budget.budgetAmount > 0
-                    ? min(999, max(0, budget.currentAmount / budget.budgetAmount * 100))
-                    : 0
-                let window = RateWindow(
-                    usedPercent: usedPercent,
-                    windowMinutes: nil,
-                    resetsAt: resetDate,
-                    resetDescription: resetDate.map {
-                        UsageFormatter.resetDescription(from: $0, now: now)
-                    })
-                return NamedRateWindow(
-                    id: id,
-                    title: self.windowTitle(for: budget, selectors: selectors),
-                    window: window)
-            }
+        lazy var resetDescription = resetDate.map { UsageFormatter.resetDescription(from: $0, now: now) }
+        return budgets.compactMap { budget in
+            guard budget.budgetAmount > 0 else { return nil }
+            let selectors = budget.normalizedSelectors
+            guard !selectors.isDisjoint(with: self.copilotBudgetSelectors) else { return nil }
+            let title = self.windowTitle(for: budget, selectors: selectors)
+            let id = self.uniqueWindowID(for: budget, title: title, usedIDs: &usedIDs)
+            let usedPercent = min(999, max(0, budget.currentAmount / budget.budgetAmount * 100))
+            let window = RateWindow(
+                usedPercent: usedPercent,
+                windowMinutes: nil,
+                resetsAt: resetDate,
+                resetDescription: resetDescription)
+            return NamedRateWindow(id: id, title: title, window: window)
+        }
     }
 
-    private static func isCopilotBudget(_ budget: Budget, selectors: Set<String>) -> Bool {
-        guard budget.budgetAmount > 0 else { return false }
-        return !selectors.isDisjoint(with: self.copilotBudgetSelectors)
-    }
-
-    static func normalizedBillingIdentifier(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let slug = TextParsing.slug(value)
+    static func normalizedBillingIdentifier(_ value: String) -> String? {
+        let slug = TextParsing.slug(value).replacingOccurrences(of: "-", with: "_")
         guard !slug.isEmpty else { return nil }
-        let underscored = slug.replacingOccurrences(of: "-", with: "_")
-        if underscored == self.copilotProductID {
-            return self.copilotProductID
-        }
-        if underscored == "premium_request" || underscored == "premium_requests" {
-            return self.copilotPremiumRequestSKU
-        }
-        if underscored == "coding_agent_premium_request" || underscored == "coding_agent_premium_requests" {
+        guard slug.contains("premium"), slug.contains("request") else { return slug }
+        if slug.contains("spark") { return self.sparkPremiumRequestSKU }
+        if slug.contains("agent"), slug.contains("cloud") || slug.contains("coding") {
             return self.copilotAgentPremiumRequestSKU
         }
-        if underscored.contains("spark"), underscored.contains("premium"), underscored.contains("request") {
-            return self.sparkPremiumRequestSKU
-        }
-        if underscored.contains("cloud") || underscored.contains("coding"),
-           underscored.contains("agent"),
-           underscored.contains("premium"),
-           underscored.contains("request")
-        {
-            return self.copilotAgentPremiumRequestSKU
-        }
-        if underscored.contains("bundled"), underscored.contains("premium"), underscored.contains("request") {
+        if slug.contains("bundled") || slug == "premium_request" || slug == "premium_requests" {
             return self.copilotPremiumRequestSKU
         }
-        if underscored.contains("copilot"),
-           underscored.contains("agent"),
-           underscored.contains("premium"),
-           underscored.contains("request")
-        {
-            return self.copilotAgentPremiumRequestSKU
+        if slug.contains("copilot") {
+            return slug.contains("agent") ? self.copilotAgentPremiumRequestSKU : self.copilotPremiumRequestSKU
         }
-        if underscored.contains("copilot"), underscored.contains("premium"), underscored.contains("request") {
-            return self.copilotPremiumRequestSKU
-        }
-        return underscored
+        return slug
     }
 
     private static func windowTitle(for budget: Budget, selectors: Set<String>) -> String {
@@ -704,11 +535,11 @@ public struct CopilotBudgetWebFetcher: Sendable {
 
     private static func uniqueWindowID(
         for budget: Budget,
-        selectors: Set<String>,
+        title: String,
         usedIDs: inout Set<String>) -> String
     {
         let source = budget.id ?? budget.budgetProductSkus.joined(separator: "-")
-        let slug = TextParsing.slug(source.isEmpty ? self.windowTitle(for: budget, selectors: selectors) : source)
+        let slug = TextParsing.slug(source.isEmpty ? title : source)
         let base = slug.isEmpty ? "copilot-budget" : "copilot-budget-\(slug)"
         var candidate = base
         var suffix = 2

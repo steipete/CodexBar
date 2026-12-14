@@ -45,26 +45,6 @@ enum BedrockCloudWatchUsageFetcher {
         endpointOverride: String?,
         transport: any ProviderHTTPTransport) async throws -> BedrockClaudeActivity
     {
-        let totals = try await self.fetchTotals(
-            credentials: credentials,
-            region: region,
-            now: now,
-            endpointOverride: endpointOverride,
-            transport: transport)
-
-        return BedrockClaudeActivity(
-            inputTokens: totals[.inputTokens] ?? 0,
-            outputTokens: totals[.outputTokens] ?? 0,
-            requestCount: totals[.requests] ?? 0)
-    }
-
-    private static func fetchTotals(
-        credentials: BedrockAWSSigner.Credentials,
-        region: String,
-        now: Date,
-        endpointOverride: String?,
-        transport: any ProviderHTTPTransport) async throws -> [Metric: Int]
-    {
         let context = try RequestContext(
             credentials: credentials,
             region: region,
@@ -74,11 +54,9 @@ enum BedrockCloudWatchUsageFetcher {
         var totals: [Metric: Double] = [:]
         var nextToken: String?
         var seenTokens: Set<String> = []
-        var pageCount = 0
 
         repeat {
-            pageCount += 1
-            guard pageCount <= self.maxPages else {
+            guard seenTokens.count < self.maxPages else {
                 throw BedrockUsageError.cloudWatchParseFailed("too many response pages")
             }
 
@@ -94,15 +72,16 @@ enum BedrockCloudWatchUsageFetcher {
             }
         } while nextToken != nil
 
-        var converted: [Metric: Int] = [:]
-        for metric in Metric.allCases {
-            let total = totals[metric] ?? 0
-            guard total >= 0, let count = Int(exactly: total.rounded()) else {
+        func count(_ metric: Metric) throws -> Int {
+            guard let count = Int(exactly: totals[metric, default: 0].rounded()) else {
                 throw BedrockUsageError.cloudWatchParseFailed("invalid metric total")
             }
-            converted[metric] = count
+            return count
         }
-        return converted
+        return try BedrockClaudeActivity(
+            inputTokens: count(.inputTokens),
+            outputTokens: count(.outputTokens),
+            requestCount: count(.requests))
     }
 
     private static func callPage(

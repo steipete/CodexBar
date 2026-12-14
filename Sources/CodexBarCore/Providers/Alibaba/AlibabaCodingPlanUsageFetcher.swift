@@ -61,24 +61,15 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
             throw ProviderEndpointOverrideError.alibabaCodingPlan(rejectedKey)
         }
 
-        if region != .international {
+        do {
             return try await self.fetchUsageOnce(
                 apiKey: cleanedKey,
                 region: region,
                 environment: environment,
                 now: now,
                 transport: transport)
-        }
-
-        do {
-            return try await self.fetchUsageOnce(
-                apiKey: cleanedKey,
-                region: .international,
-                environment: environment,
-                now: now,
-                transport: transport)
         } catch let error as AlibabaCodingPlanUsageError {
-            guard error.shouldRetryOnAlternateRegion else { throw error }
+            guard region == .international, error.shouldRetryOnAlternateRegion else { throw error }
             Self.log.debug("Alibaba Coding Plan request failed on intl host; retrying cn host")
             return try await self.fetchUsageOnce(
                 apiKey: cleanedKey,
@@ -151,18 +142,7 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         request.setValue(region.gatewayBaseURLString, forHTTPHeaderField: "Origin")
         request.setValue(region.dashboardURL.absoluteString, forHTTPHeaderField: "Referer")
 
-        let response = try await transport.response(for: request)
-        let data = response.data
-        guard response.statusCode == 200 else {
-            if response.statusCode == 401 || response.statusCode == 403 {
-                throw AlibabaCodingPlanUsageError.invalidCredentials
-            }
-            let body = String(data: data, encoding: .utf8) ?? ""
-            Self.log.error("Alibaba Coding Plan returned \(response.statusCode): \(body)")
-            throw AlibabaCodingPlanUsageError.apiError("HTTP \(response.statusCode)")
-        }
-
-        return try self.parseUsageSnapshot(from: data, now: now, authMode: .apiKey)
+        return try await self.fetchQuota(request, transport: transport, now: now, authMode: .apiKey)
     }
 
     static func fetchUsageOnce(
@@ -176,7 +156,7 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
             throw ProviderEndpointOverrideError.alibabaCodingPlan(rejectedKey)
         }
         let cookieHeader = cookies.api
-        let url = self.resolveConsoleQuotaURL(region: region, environment: environment)
+        let url = self.resolveQuotaURL(region: region, environment: environment, console: true)
         let secToken = try await self.resolveConsoleSECToken(
             cookies: cookies,
             region: region,
@@ -204,18 +184,27 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         request.setValue(region.gatewayBaseURLString, forHTTPHeaderField: "Origin")
         request.setValue(region.consoleRefererURL.absoluteString, forHTTPHeaderField: "Referer")
 
+        return try await self.fetchQuota(request, transport: transport, now: now, authMode: .webSession)
+    }
+
+    private static func fetchQuota(
+        _ request: URLRequest,
+        transport: any ProviderHTTPTransport,
+        now: Date,
+        authMode: AuthMode) async throws -> AlibabaCodingPlanUsageSnapshot
+    {
         let response = try await transport.response(for: request)
         let data = response.data
         guard response.statusCode == 200 else {
             if response.statusCode == 401 || response.statusCode == 403 {
-                throw AlibabaCodingPlanUsageError.loginRequired
+                throw authMode == .apiKey ? AlibabaCodingPlanUsageError.invalidCredentials : .loginRequired
             }
             let body = String(data: data, encoding: .utf8) ?? ""
             Self.log.error("Alibaba Coding Plan returned \(response.statusCode): \(body)")
             throw AlibabaCodingPlanUsageError.apiError("HTTP \(response.statusCode)")
         }
 
-        return try self.parseUsageSnapshot(from: data, now: now, authMode: .webSession)
+        return try self.parseUsageSnapshot(from: data, now: now, authMode: authMode)
     }
 
     private static func queryCodingPlanAPIRequestBody(region: AlibabaCodingPlanAPIRegion) -> Data {
@@ -274,84 +263,25 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         ])
     }
 
-    static func resolveConsoleQuotaURL(
-        region: AlibabaCodingPlanAPIRegion,
-        environment: [String: String]) -> URL
-    {
-        if let override = AlibabaCodingPlanSettingsReader.quotaURL(environment: environment) {
-            return override
-        }
-        if let host = AlibabaCodingPlanSettingsReader.hostOverride(environment: environment),
-           let hostURL = self.consoleURL(from: host, region: region)
-        {
-            return hostURL
-        }
-        return region.consoleRPCURL
-    }
-
     static func resolveQuotaURL(
         region: AlibabaCodingPlanAPIRegion,
-        environment: [String: String]) -> URL
+        environment: [String: String],
+        console: Bool = false) -> URL
     {
         if let override = AlibabaCodingPlanSettingsReader.quotaURL(environment: environment) {
             return override
         }
-        if let host = AlibabaCodingPlanSettingsReader.hostOverride(environment: environment),
-           let hostURL = self.url(from: host, region: region)
-        {
-            return hostURL
-        }
-        return region.quotaURL
+        return AlibabaConsoleURL.replacingHost(
+            of: console ? region.consoleRPCURL : region.quotaURL,
+            with: AlibabaCodingPlanSettingsReader.hostOverride(environment: environment))
     }
 
     static func resolveConsoleDashboardURL(
         region: AlibabaCodingPlanAPIRegion,
         environment: [String: String]) -> URL
     {
-        if let override = AlibabaCodingPlanSettingsReader.hostOverride(environment: environment),
-           let hostURL = self.dashboardURL(from: override, region: region)
-        {
-            return hostURL
-        }
-        return region.dashboardURL
-    }
-
-    static func url(from rawHost: String, region: AlibabaCodingPlanAPIRegion) -> URL? {
-        let cleaned = SettingsValue.cleaned(rawHost)
-        guard let cleaned else { return nil }
-
-        let base = ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: cleaned)
-        guard let base else { return nil }
-
-        var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
-        components?.path = "/data/api.json"
-        components?.queryItems = [
-            URLQueryItem(
-                name: "action",
-                value: "zeldaEasy.broadscope-bailian.codingPlan.queryCodingPlanInstanceInfoV2"),
-            URLQueryItem(name: "product", value: "broadscope-bailian"),
-            URLQueryItem(name: "api", value: "queryCodingPlanInstanceInfoV2"),
-            URLQueryItem(name: "currentRegionId", value: region.currentRegionID),
-        ]
-        return components?.url
-    }
-
-    static func consoleURL(from rawHost: String, region: AlibabaCodingPlanAPIRegion) -> URL? {
-        let cleaned = SettingsValue.cleaned(rawHost)
-        guard let cleaned else { return nil }
-
-        let base = ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: cleaned)
-        guard let base else { return nil }
-
-        var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
-        components?.path = "/data/api.json"
-        components?.queryItems = [
-            URLQueryItem(name: "action", value: region.consoleRPCAction),
-            URLQueryItem(name: "product", value: region.consoleRPCProduct),
-            URLQueryItem(name: "api", value: region.consoleQuotaAPIName),
-            URLQueryItem(name: "_v", value: "undefined"),
-        ]
-        return components?.url
+        AlibabaConsoleURL.replacingHost(
+            of: region.dashboardURL, with: AlibabaCodingPlanSettingsReader.hostOverride(environment: environment))
     }
 
     private static func resolveConsoleSECToken(
@@ -397,34 +327,15 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         throw AlibabaCodingPlanUsageError.loginRequired
     }
 
-    static func dashboardURL(from rawHost: String, region: AlibabaCodingPlanAPIRegion) -> URL? {
-        let cleaned = SettingsValue.cleaned(rawHost)
-        guard let cleaned else { return nil }
-
-        let base = ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: cleaned)
-        guard let base else { return nil }
-
-        guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false),
-              let dashboardComponents = URLComponents(
-                  url: region.dashboardURL,
-                  resolvingAgainstBaseURL: false)
-        else {
-            return nil
-        }
-
-        components.path = dashboardComponents.path
-        components.percentEncodedQuery = dashboardComponents.percentEncodedQuery
-        components.fragment = dashboardComponents.fragment
-        return components.url
-    }
-
     private static func fetchSECTokenFromUserInfo(
         cookieHeader: String?,
         region: AlibabaCodingPlanAPIRegion,
         environment: [String: String],
         transport: any ProviderHTTPTransport) async throws -> String?
     {
-        let gatewayBaseURL = self.resolveConsoleGatewayBaseURL(region: region, environment: environment)
+        let gatewayBaseURL = AlibabaCodingPlanSettingsReader.hostOverride(environment: environment)
+            .flatMap { ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: $0) }
+            ?? URL(string: region.gatewayBaseURLString)!
         let userInfoURL = gatewayBaseURL.appendingPathComponent("tool/user/info.json")
         var request = URLRequest(url: userInfoURL)
         request.httpMethod = "GET"
@@ -443,34 +354,6 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         let object = try JSONSerialization.jsonObject(with: response.data, options: [])
         let expanded = OneConsoleJSON.expandEmbeddedJSON(object)
         return self.findFirstString(forKeys: ["secToken", "sec_token"], in: expanded)
-    }
-
-    private static func resolveConsoleGatewayBaseURL(
-        region: AlibabaCodingPlanAPIRegion,
-        environment: [String: String]) -> URL
-    {
-        if let host = AlibabaCodingPlanSettingsReader.hostOverride(environment: environment),
-           let hostURL = self.baseURL(from: host)
-        {
-            return hostURL
-        }
-        return URL(string: region.gatewayBaseURLString)!
-    }
-
-    private static func baseURL(from rawHost: String) -> URL? {
-        let cleaned = SettingsValue.cleaned(rawHost)
-        guard let cleaned else { return nil }
-
-        let base = ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: cleaned)
-        guard let base else { return nil }
-
-        guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else {
-            return nil
-        }
-        components.path = ""
-        components.query = nil
-        components.fragment = nil
-        return components.url
     }
 
     static func parseUsageSnapshot(
@@ -503,189 +386,102 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
             throw AlibabaCodingPlanUsageError.apiError(message)
         }
 
-        if let codeText = self.findFirstString(forKeys: ["code", "status", "statusCode"], in: dictionary) {
-            let normalizedCode = codeText.lowercased()
-            if normalizedCode.contains("needlogin") || normalizedCode.contains("login") {
-                if authMode == .apiKey {
-                    throw AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion
-                }
-                throw AlibabaCodingPlanUsageError.loginRequired
-            }
+        let code = self.findFirstString(forKeys: ["code", "status", "statusCode"], in: dictionary)?.lowercased()
+        let message = self.findFirstString(forKeys: ["message", "msg", "statusMessage"], in: dictionary)?
+            .lowercased() ?? ""
+        if code?.contains("login") == true || message.contains("log in") || message.contains("login") {
+            throw authMode == .apiKey ? AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion : .loginRequired
         }
-        if let messageText = self.findFirstString(forKeys: ["message", "msg", "statusMessage"], in: dictionary) {
-            let normalizedMessage = messageText.lowercased()
-            if normalizedMessage.contains("log in") || normalizedMessage.contains("login") {
-                if authMode == .apiKey {
-                    throw AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion
-                }
-                throw AlibabaCodingPlanUsageError.loginRequired
-            }
-            if authMode == .apiKey,
-               normalizedMessage.contains("console session") ||
-               normalizedMessage.contains("api key mode may be unavailable")
-            {
-                throw AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion
-            }
+        if authMode == .apiKey,
+           message.contains("console session") || message.contains("api key mode may be unavailable")
+        {
+            throw AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion
         }
 
-        let instanceInfo = self.findActiveInstanceInfo(in: dictionary, now: now)
-        let instanceCount = self.findFirstArray(
-            forKeys: ["codingPlanInstanceInfos", "coding_plan_instance_infos"],
-            in: dictionary)?
-            .compactMap { $0 as? [String: Any] }
-            .count ?? 0
-        let shouldScopeQuotaToSelectedInstance =
-            instanceCount > 1 &&
-            (instanceInfo.map { self.activeSignalScore(in: $0, now: now) > 0 } ?? false)
-        let quota = if shouldScopeQuotaToSelectedInstance, let instanceInfo {
-            self.findQuotaInfo(in: instanceInfo)
-        } else {
-            self.findQuotaInfo(in: instanceInfo ?? [:]) ?? self.findQuotaInfo(in: dictionary)
-        }
-        guard let quota else {
-            if let fallback = self.parsePlanVisibleActiveFallback(
-                payload: dictionary,
-                instanceInfo: instanceInfo,
-                now: now)
+        let instances = self.instances(in: dictionary)
+        let (instanceInfo, active) = self.selectedInstance(instances, now: now)
+        // An active plan must never inherit another instance's counters.
+        let scoped = instances.count > 1 && active
+        let quotaInfo = instanceInfo.flatMap(self.findQuotaInfo(in:)) ??
+            (scoped ? nil : self.findQuotaInfo(in: dictionary))
+        let planName = instanceInfo.flatMap(self.findPlanName(in:)) ?? self.findPlanName(in: dictionary)
+        if let quota = quotaInfo {
+            let snapshot = AlibabaCodingPlanUsageSnapshot(
+                planName: planName,
+                fiveHourUsedQuota: self.anyInt(for: ["per5HourUsedQuota", "perFiveHourUsedQuota"], in: quota),
+                fiveHourTotalQuota: self.anyInt(for: ["per5HourTotalQuota", "perFiveHourTotalQuota"], in: quota),
+                fiveHourNextRefreshTime: self.anyDate(
+                    for: ["per5HourQuotaNextRefreshTime", "perFiveHourQuotaNextRefreshTime"],
+                    in: quota),
+                weeklyUsedQuota: self.anyInt(for: ["perWeekUsedQuota"], in: quota),
+                weeklyTotalQuota: self.anyInt(for: ["perWeekTotalQuota"], in: quota),
+                weeklyNextRefreshTime: self.anyDate(for: ["perWeekQuotaNextRefreshTime"], in: quota),
+                monthlyUsedQuota: self.anyInt(for: ["perBillMonthUsedQuota", "perMonthUsedQuota"], in: quota),
+                monthlyTotalQuota: self.anyInt(for: ["perBillMonthTotalQuota", "perMonthTotalQuota"], in: quota),
+                monthlyNextRefreshTime: self.anyDate(
+                    for: ["perBillMonthQuotaNextRefreshTime", "perMonthQuotaNextRefreshTime"],
+                    in: quota),
+                updatedAt: now)
+
+            if snapshot.fiveHourTotalQuota != nil ||
+                snapshot.weeklyTotalQuota != nil ||
+                snapshot.monthlyTotalQuota != nil
             {
-                return fallback
+                return snapshot
             }
-            let diagnostics = self.payloadDiagnostics(payload: dictionary)
+        }
+        if active || (instanceInfo == nil && self.activeSignalScore(in: dictionary, now: now) > 0), let planName {
+            return AlibabaCodingPlanUsageSnapshot(
+                planName: planName,
+                fiveHourUsedQuota: nil,
+                fiveHourTotalQuota: nil,
+                fiveHourNextRefreshTime: nil,
+                weeklyUsedQuota: nil,
+                weeklyTotalQuota: nil,
+                weeklyNextRefreshTime: nil,
+                monthlyUsedQuota: nil,
+                monthlyTotalQuota: nil,
+                monthlyNextRefreshTime: nil,
+                updatedAt: now)
+        }
+        let diagnostics = self.payloadDiagnostics(payload: dictionary)
+        if quotaInfo == nil {
             Self.log.error("Alibaba coding plan quota payload missing expected fields: \(diagnostics)")
             throw AlibabaCodingPlanUsageError.parseFailed("Missing coding plan quota data (\(diagnostics))")
         }
+        Self.log.error("Alibaba coding plan payload had no usable windows: \(diagnostics)")
+        throw AlibabaCodingPlanUsageError.parseFailed("No quota windows found in payload (\(diagnostics))")
+    }
 
-        let planName = self.findPlanName(in: instanceInfo ?? [:]) ?? self.findPlanName(in: dictionary)
-
-        let snapshot = AlibabaCodingPlanUsageSnapshot(
-            planName: planName,
-            fiveHourUsedQuota: self.anyInt(for: ["per5HourUsedQuota", "perFiveHourUsedQuota"], in: quota),
-            fiveHourTotalQuota: self.anyInt(for: ["per5HourTotalQuota", "perFiveHourTotalQuota"], in: quota),
-            fiveHourNextRefreshTime: self.anyDate(
-                for: ["per5HourQuotaNextRefreshTime", "perFiveHourQuotaNextRefreshTime"],
-                in: quota),
-            weeklyUsedQuota: self.anyInt(for: ["perWeekUsedQuota"], in: quota),
-            weeklyTotalQuota: self.anyInt(for: ["perWeekTotalQuota"], in: quota),
-            weeklyNextRefreshTime: self.anyDate(for: ["perWeekQuotaNextRefreshTime"], in: quota),
-            monthlyUsedQuota: self.anyInt(for: ["perBillMonthUsedQuota", "perMonthUsedQuota"], in: quota),
-            monthlyTotalQuota: self.anyInt(for: ["perBillMonthTotalQuota", "perMonthTotalQuota"], in: quota),
-            monthlyNextRefreshTime: self.anyDate(
-                for: ["perBillMonthQuotaNextRefreshTime", "perMonthQuotaNextRefreshTime"],
-                in: quota),
-            updatedAt: now)
-
-        if snapshot.fiveHourTotalQuota == nil,
-           snapshot.weeklyTotalQuota == nil,
-           snapshot.monthlyTotalQuota == nil
-        {
-            if let fallback = self.parsePlanVisibleActiveFallback(
-                payload: dictionary,
-                instanceInfo: instanceInfo,
-                now: now)
-            {
-                return fallback
-            }
-            let diagnostics = self.payloadDiagnostics(payload: dictionary)
-            Self.log.error("Alibaba coding plan payload had no usable windows: \(diagnostics)")
-            throw AlibabaCodingPlanUsageError.parseFailed("No quota windows found in payload (\(diagnostics))")
-        }
-
-        return snapshot
+    private static func instances(in payload: [String: Any]) -> [[String: Any]] {
+        let infos = OneConsoleJSON.findFirstValue(
+            forExactKeys: ["codingPlanInstanceInfos", "coding_plan_instance_infos"],
+            in: payload,
+            transform: { $0 as? [Any] })
+        return infos?.compactMap { $0 as? [String: Any] } ?? []
     }
 
     private static func findPlanName(in payload: [String: Any]) -> String? {
-        if let infos = self.findFirstArray(
-            forKeys: ["codingPlanInstanceInfos", "coding_plan_instance_infos"],
-            in: payload)
-        {
-            for item in infos {
-                guard let info = item as? [String: Any] else { continue }
-                let candidates = [
-                    self.anyString(for: ["planName", "plan_name"], in: info),
-                    self.anyString(for: ["instanceName", "instance_name"], in: info),
-                    self.anyString(for: ["packageName", "package_name"], in: info),
-                ]
-                for candidate in candidates {
-                    if let candidate, !candidate.isEmpty {
-                        return candidate
-                    }
-                }
-            }
+        let keys = ["planName", "plan_name", "instanceName", "instance_name", "packageName", "package_name"]
+        for info in self.instances(in: payload) {
+            if let name = self.anyString(for: keys, in: info) { return name }
         }
         return self.findFirstString(forKeys: ["planName", "plan_name", "packageName", "package_name"], in: payload)
     }
 
-    private static func findActiveInstanceInfo(in payload: [String: Any], now: Date = Date()) -> [String: Any]? {
-        guard let infos = self.findFirstArray(
-            forKeys: ["codingPlanInstanceInfos", "coding_plan_instance_infos"],
-            in: payload)
-        else {
-            return nil
-        }
-
-        var first: [String: Any]?
-        var best: [String: Any]?
-        var bestScore = Int.min
-        for item in infos {
-            guard let info = item as? [String: Any] else { continue }
-            first = first ?? info
+    private static func selectedInstance(
+        _ instances: [[String: Any]], now: Date) -> (info: [String: Any]?, active: Bool)
+    {
+        var best = instances.first
+        var bestScore = 0
+        for info in instances {
             let score = self.activeSignalScore(in: info, now: now)
             if score > bestScore {
                 best = info
                 bestScore = score
             }
         }
-        if bestScore > 0 {
-            return best
-        }
-        return first
-    }
-
-    private static func parsePlanVisibleActiveFallback(
-        payload: [String: Any],
-        instanceInfo: [String: Any]?,
-        now: Date) -> AlibabaCodingPlanUsageSnapshot?
-    {
-        let source = instanceInfo ?? payload
-        guard self.hasPositiveActivePlanSignal(in: source, payload: payload, now: now),
-              let planName = self.findPlanName(in: source) ?? self.findPlanName(in: payload)
-        else {
-            return nil
-        }
-
-        return AlibabaCodingPlanUsageSnapshot(
-            planName: planName,
-            fiveHourUsedQuota: nil,
-            fiveHourTotalQuota: nil,
-            fiveHourNextRefreshTime: nil,
-            weeklyUsedQuota: nil,
-            weeklyTotalQuota: nil,
-            weeklyNextRefreshTime: nil,
-            monthlyUsedQuota: nil,
-            monthlyTotalQuota: nil,
-            monthlyNextRefreshTime: nil,
-            updatedAt: now)
-    }
-
-    private static func hasPositiveActivePlanSignal(
-        in source: [String: Any],
-        payload: [String: Any],
-        now: Date) -> Bool
-    {
-        if self.containsPlanInstances(in: payload) {
-            return self.activeSignalScore(in: source, now: now) > 0
-        }
-        return self.activeSignalScore(in: source, now: now) > 0 || self.activeSignalScore(in: payload, now: now) > 0
-    }
-
-    private static func containsPlanInstances(in payload: [String: Any]) -> Bool {
-        guard let infos = self.findFirstArray(
-            forKeys: ["codingPlanInstanceInfos", "coding_plan_instance_infos"],
-            in: payload)
-        else {
-            return false
-        }
-        return infos.contains { $0 is [String: Any] }
+        return (best, bestScore > 0)
     }
 
     private static func activeSignalScore(in source: [String: Any], now: Date) -> Int {
@@ -698,7 +494,11 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
             }
         }
 
-        if let isActive = self.anyBool(for: ["isActive", "active"], in: source) {
+        if let isActive = OneConsoleJSON.firstValue(
+            forKeys: ["isActive", "active"],
+            in: source,
+            transform: self.parseBool)
+        {
             return isActive ? 3 : -1
         }
 
@@ -715,7 +515,7 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         let topKeys = payload.keys.sorted()
         let dataDict = self.findFirstDictionary(forKeys: ["data", "successResponse", "success_response"], in: payload)
         let dataKeys = dataDict?.keys.sorted() ?? []
-        let instanceInfo = self.findActiveInstanceInfo(in: payload)
+        let instanceInfo = self.selectedInstance(self.instances(in: payload), now: Date()).info
         let instanceKeys = instanceInfo?.keys.sorted() ?? []
         let hasQuota = self.findQuotaInfo(in: payload) != nil
         let planUsage =
@@ -736,8 +536,8 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         {
             return direct
         }
-        return self.findFirstDictionary(
-            matchingAnyKey: [
+        return OneConsoleJSON.findObject(
+            containingAnyOf: [
                 "per5HourUsedQuota",
                 "per5HourTotalQuota",
                 "perWeekUsedQuota",
@@ -752,14 +552,6 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         // Preserve Coding Plan's dictionary-only named-object lookup.
         OneConsoleJSON.findFirstValue(
             forExactKeys: keys, in: value, descendingIntoArrays: false, transform: { $0 as? [String: Any] })
-    }
-
-    private static func findFirstDictionary(matchingAnyKey keys: [String], in value: Any) -> [String: Any]? {
-        OneConsoleJSON.findObject(containingAnyOf: Set(keys), in: value)
-    }
-
-    private static func findFirstArray(forKeys keys: [String], in value: Any) -> [Any]? {
-        OneConsoleJSON.findFirstValue(forExactKeys: keys, in: value, transform: { $0 as? [Any] })
     }
 
     private static func findFirstInt(forKeys keys: [String], in value: Any) -> Int? {
@@ -780,10 +572,6 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
 
     private static func anyDate(for keys: [String], in dict: [String: Any]) -> Date? {
         OneConsoleJSON.firstValue(forKeys: keys, in: dict, transform: OneConsoleJSON.date)
-    }
-
-    private static func anyBool(for keys: [String], in dict: [String: Any]) -> Bool? {
-        OneConsoleJSON.firstValue(forKeys: keys, in: dict, transform: self.parseBool)
     }
 
     private static func parseBool(_ raw: Any?) -> Bool? {
@@ -848,18 +636,14 @@ public enum AlibabaCodingPlanUsageError: LocalizedError, Sendable, Equatable {
 
     var shouldRetryOnAlternateRegion: Bool {
         switch self {
-        case .loginRequired:
+        case .loginRequired, .invalidCredentials:
             true
-        case .invalidCredentials:
-            true
-        case .apiKeyUnavailableInRegion:
+        case .apiKeyUnavailableInRegion, .networkError:
             false
         case let .apiError(message):
             message.contains("HTTP 404") || message.contains("HTTP 403")
         case let .parseFailed(message):
             message.contains("Missing coding plan quota data") || message.contains("No quota windows found")
-        case .networkError:
-            false
         }
     }
 

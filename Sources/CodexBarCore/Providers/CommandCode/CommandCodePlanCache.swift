@@ -5,7 +5,6 @@ actor CommandCodePlanCache {
     struct Entry: Sendable {
         let plan: CommandCodePlanCatalog.Plan
         let periodEnd: Date
-        let storedAt: Date
     }
 
     /// Distinct credentials retained at once. A rotated session cookie yields a new fingerprint,
@@ -35,7 +34,7 @@ actor CommandCodePlanCache {
         now: Date)
     {
         let entry = periodEnd.flatMap { end in
-            end > now ? Entry(plan: plan, periodEnd: end, storedAt: now) : nil
+            end > now ? Entry(plan: plan, periodEnd: end) : nil
         }
         self.record(entry: entry, fingerprint: fingerprint, now: now)
     }
@@ -54,13 +53,10 @@ actor CommandCodePlanCache {
     /// An entry recorded after the instant being reported cannot describe that instant, so a
     /// backdated read never sees it.
     func entry(fingerprint: String, now: Date) -> Entry? {
-        guard let entry = self.observations[fingerprint]?.entry else { return nil }
-        guard entry.storedAt <= now else { return nil }
-        guard entry.periodEnd > now,
-              now.timeIntervalSince(entry.storedAt) < Self.maximumUnconfirmedAge
-        else {
-            return nil
-        }
+        guard let observation = self.observations[fingerprint], let entry = observation.entry,
+              observation.observedAt <= now, entry.periodEnd > now,
+              now.timeIntervalSince(observation.observedAt) < Self.maximumUnconfirmedAge
+        else { return nil }
         return entry
     }
 
@@ -71,12 +67,10 @@ actor CommandCodePlanCache {
         self.observations = self.observations.filter {
             now.timeIntervalSince($0.value.observedAt) < Self.maximumUnconfirmedAge
         }
-        guard self.observations.count > Self.capacity else { return }
-        let stale = self.observations
-            .sorted { $0.value.observedAt < $1.value.observedAt }
-            .prefix(self.observations.count - Self.capacity)
-        for (key, _) in stale {
-            self.observations[key] = nil
+        if self.observations.count > Self.capacity,
+           let oldest = self.observations.min(by: { $0.value.observedAt < $1.value.observedAt })
+        {
+            self.observations[oldest.key] = nil
         }
     }
 }

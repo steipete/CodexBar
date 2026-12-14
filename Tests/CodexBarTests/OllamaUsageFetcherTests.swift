@@ -155,8 +155,7 @@ struct OllamaUsageFetcherTests {
     @Test
     func `empty ollama token account does not synthesize a session cookie`() {
         let header = normalizedOllamaTokenAccountHeader(
-            " \n\t ",
-            defaultCookieName: "__Secure-session")
+            " \n\t ")
 
         #expect(header.isEmpty)
     }
@@ -165,8 +164,7 @@ struct OllamaUsageFetcherTests {
     func `ollama token account preserves unrecognized multi cookie header`() {
         let header = "theme=dark; locale=en"
         let normalized = normalizedOllamaTokenAccountHeader(
-            header,
-            defaultCookieName: "__Secure-session")
+            header)
 
         #expect(normalized == header)
     }
@@ -175,8 +173,7 @@ struct OllamaUsageFetcherTests {
     func `ollama token account normalizes explicit cookie header`() throws {
         let header = "Cookie: __Secure-session=opaque-session=="
         let normalized = normalizedOllamaTokenAccountHeader(
-            header,
-            defaultCookieName: "__Secure-session")
+            header)
 
         #expect(normalized == "__Secure-session=opaque-session==")
         let resolved = try OllamaUsageFetcher.resolveManualCookieHeader(
@@ -340,7 +337,7 @@ struct OllamaUsageFetcherTests {
         #expect(OllamaUsageFetcher.shouldRetryWithNextCookieCandidate(after: OllamaUsageError.invalidCredentials))
         #expect(OllamaUsageFetcher.shouldRetryWithNextCookieCandidate(after: OllamaUsageError.notLoggedIn))
         #expect(OllamaUsageFetcher.shouldRetryWithNextCookieCandidate(
-            after: OllamaUsageFetcher.RetryableParseFailure.missingUsageData))
+            after: OllamaUsageParser.ParseFailure.missingUsageData))
         #expect(!OllamaUsageFetcher.shouldRetryWithNextCookieCandidate(
             after: OllamaUsageError.parseFailed("Missing Ollama usage data.")))
         #expect(!OllamaUsageFetcher.shouldRetryWithNextCookieCandidate(

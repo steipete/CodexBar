@@ -54,10 +54,7 @@ public enum DoubaoProviderDescriptor {
                 cliName: "doubao",
                 defaultEnabled: false,
                 widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 debugLogUnavailableMessage: "Doubao debug log not yet implemented",
-                browserCookieOrder: nil,
                 dashboardURL: "https://console.volcengine.com/ark/region:ark+cn-beijing/openManagement?LLM=%7B%7D&advancedActiveKey=subscribe",
                 statusPageURL: nil),
             branding: ProviderBranding(
@@ -146,7 +143,7 @@ public enum DoubaoProviderDescriptor {
         }
     }
 
-    private static func hasConfiguredAPICredentials(environment: [String: String]) -> Bool {
+    fileprivate static func hasConfiguredAPICredentials(environment: [String: String]) -> Bool {
         DoubaoSettingsReader.codingPlanCredentials(environment: environment) != nil ||
             ProviderTokenResolver.token(for: .doubao, environment: environment) != nil
     }
@@ -157,14 +154,8 @@ public enum DoubaoProviderDescriptor {
 struct DoubaoCLIFetchStrategy: ProviderFetchStrategy {
     let id: String = "doubao.cli"
     let kind: ProviderFetchKind = .cli
-    private let cliUsageLoader: @Sendable ([String: String]) async throws -> DoubaoUsageSnapshot
-
-    init(
-        cliUsageLoader: @escaping @Sendable ([String: String]) async throws -> DoubaoUsageSnapshot = { environment in
-            try await DoubaoUsageFetcher.fetchCodingPlanUsage(environment: environment)
-        })
-    {
-        self.cliUsageLoader = cliUsageLoader
+    private(set) var cliUsageLoader: @Sendable ([String: String]) async throws -> DoubaoUsageSnapshot = { environment in
+        try await DoubaoUsageFetcher.fetchCodingPlanUsage(environment: environment)
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
@@ -178,63 +169,35 @@ struct DoubaoCLIFetchStrategy: ProviderFetchStrategy {
 struct DoubaoAPIFetchStrategy: ProviderFetchStrategy {
     let id: String = "doubao.api"
     let kind: ProviderFetchKind = .apiToken
-    private let signedUsageLoader: @Sendable (DoubaoCodingPlanCredentials) async throws -> DoubaoUsageSnapshot
-    private let arkUsageLoader: @Sendable (String) async throws -> DoubaoUsageSnapshot
+    private(set) var signedUsageLoader: @Sendable (DoubaoCodingPlanCredentials) async throws -> DoubaoUsageSnapshot = {
+        try await DoubaoUsageFetcher.fetchCodingPlanUsage(credentials: $0)
+    }
 
-    init(
-        signedUsageLoader: @escaping @Sendable (DoubaoCodingPlanCredentials) async throws
-            -> DoubaoUsageSnapshot = { credentials in
-                try await DoubaoUsageFetcher.fetchCodingPlanUsage(credentials: credentials)
-            },
-        arkUsageLoader: @escaping @Sendable (String) async throws -> DoubaoUsageSnapshot = { apiKey in
-            try await DoubaoUsageFetcher.fetchUsage(apiKey: apiKey)
-        })
-    {
-        self.signedUsageLoader = signedUsageLoader
-        self.arkUsageLoader = arkUsageLoader
+    private(set) var arkUsageLoader: @Sendable (String) async throws -> DoubaoUsageSnapshot = {
+        try await DoubaoUsageFetcher.fetchUsage(apiKey: $0)
     }
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        // Explicit API mode always runs so a missing key surfaces an error.
-        // Auto mode only tries API when credentials are resolvable.
-        context.sourceMode == .api ||
-            DoubaoSettingsReader.codingPlanCredentials(environment: context.env) != nil ||
-            ProviderTokenResolver.token(for: .doubao, environment: context.env) != nil
+        context.sourceMode == .api || DoubaoProviderDescriptor.hasConfiguredAPICredentials(environment: context.env)
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let apiKey = ProviderTokenResolver.token(for: .doubao, environment: context.env)
-        var signedError: Error?
-
-        // 1) Try AK/SK signed Coding Plan usage (legacy Volcengine API).
         if let credentials = DoubaoSettingsReader.codingPlanCredentials(environment: context.env) {
             do {
                 let usage = try await self.signedUsageLoader(credentials)
                 return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "api")
             } catch {
-                if Self.isCancellation(error) {
+                if apiKey == nil || error is CancellationError || (error as? URLError)?.code == .cancelled
+                    || Task.isCancelled
+                {
                     throw error
                 }
-                // Preserve the signed error so it surfaces when there is no API key to fall back to.
-                signedError = error
             }
         }
 
-        // 2) Fall back to Ark API key probe (rate-limit headers).
-        guard let apiKey else {
-            // If the signed request failed, surface that error instead of a generic "missing key".
-            throw signedError ?? DoubaoUsageError.missingCredentials
-        }
+        guard let apiKey else { throw DoubaoUsageError.missingCredentials }
         let usage = try await self.arkUsageLoader(apiKey)
         return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "api")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        // API strategy never falls back to CLI; explicit API mode stays strict.
-        false
-    }
-
-    private static func isCancellation(_ error: Error) -> Bool {
-        error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled
     }
 }

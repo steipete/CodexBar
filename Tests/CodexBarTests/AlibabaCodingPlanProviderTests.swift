@@ -41,8 +41,10 @@ struct AlibabaCodingPlanSettingsReaderTests {
     @Test
     func `quota URL infers scheme`() {
         let url = AlibabaCodingPlanSettingsReader
-            .quotaURL(environment: [AlibabaCodingPlanSettingsReader
-                    .quotaURLKey: "modelstudio.console.alibabacloud.com/data/api.json"])
+            .quotaURL(environment: [
+                AlibabaCodingPlanSettingsReader
+                    .quotaURLKey: "modelstudio.console.alibabacloud.com/data/api.json",
+            ])
         #expect(url?.absoluteString == "https://modelstudio.console.alibabacloud.com/data/api.json")
     }
 
@@ -222,6 +224,19 @@ struct AlibabaCodingPlanUsageSnapshotTests {
 }
 
 struct AlibabaCodingPlanUsageParsingTests {
+    @Test
+    func `equal activity scores keep the first plan and its quota`() throws {
+        let data = Data(#"""
+        {"codingPlanInstanceInfos":[
+          {"planName":"First","status":"ACTIVE","perWeekTotalQuota":100},
+          {"planName":"Second","isActive":true,"perWeekTotalQuota":200}
+        ]}
+        """#.utf8)
+        let snapshot = try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: data)
+        #expect(snapshot.planName == "First")
+        #expect(snapshot.weeklyTotalQuota == 100)
+    }
+
     @Test
     func `quota lookup keeps dictionary traversal precedence across arrays`() throws {
         let json = """
@@ -801,8 +816,10 @@ struct AlibabaCodingPlanRegionTests {
         {
             _ = try await AlibabaCodingPlanUsageFetcher.fetchUsage(
                 apiKey: "cpk-test",
-                environment: [AlibabaCodingPlanSettingsReader
-                    .quotaURLKey: "http://modelstudio.console.alibabacloud.com/custom/quota"])
+                environment: [
+                    AlibabaCodingPlanSettingsReader
+                        .quotaURLKey: "http://modelstudio.console.alibabacloud.com/custom/quota",
+                ])
         }
     }
 
@@ -813,8 +830,10 @@ struct AlibabaCodingPlanRegionTests {
         {
             _ = try await AlibabaCodingPlanUsageFetcher.fetchUsage(
                 cookieHeader: "login_aliyunid_ticket=ticket; login_aliyunid_pk=user",
-                environment: [AlibabaCodingPlanSettingsReader
-                    .quotaURLKey: "http://modelstudio.console.alibabacloud.com/custom/quota"])
+                environment: [
+                    AlibabaCodingPlanSettingsReader
+                        .quotaURLKey: "http://modelstudio.console.alibabacloud.com/custom/quota",
+                ])
         }
     }
 }
@@ -822,7 +841,7 @@ struct AlibabaCodingPlanRegionTests {
 @Suite(.serialized)
 struct AlibabaCodingPlanUsageFetcherRequestTests {
     @Test
-    func `api401 maps to invalid credentials`() async throws {
+    func `api401 maps to invalid credentials`() async {
         let transport = ProviderHTTPTransportHandler { request in
             guard let url = request.url else { throw URLError(.badURL) }
             let (response, data) = Self.makeResponse(
@@ -1083,40 +1102,6 @@ struct AlibabaCodingPlanUsageFetcherRequestTests {
         let object = try? JSONSerialization.jsonObject(with: data, options: [])
         return object as? [String: Any]
     }
-}
-
-final class AlibabaUsageFetcherStubURLProtocol: URLProtocol {
-    private static let _handlerBox = LockIsolated<((URLRequest) throws -> (HTTPURLResponse, Data))?>(nil)
-    static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))? {
-        get { Self._handlerBox.value }
-        set { Self._handlerBox.setValue(newValue) }
-    }
-
-    override static func canInit(with request: URLRequest) -> Bool {
-        request.url?.host == "bailian.console.aliyun.com"
-    }
-
-    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
-        request
-    }
-
-    override func startLoading() {
-        guard let handler = Self.handler else {
-            self.client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-            return
-        }
-
-        do {
-            let (response, data) = try handler(self.request)
-            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            self.client?.urlProtocol(self, didLoad: data)
-            self.client?.urlProtocolDidFinishLoading(self)
-        } catch {
-            self.client?.urlProtocol(self, didFailWithError: error)
-        }
-    }
-
-    override func stopLoading() {}
 }
 
 final class AlibabaConsoleSECTokenStubURLProtocol: URLProtocol {

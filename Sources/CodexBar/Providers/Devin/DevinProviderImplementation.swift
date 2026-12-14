@@ -15,7 +15,10 @@ struct DevinProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
-        .devin(context.settings.devinSettingsSnapshot(tokenOverride: context.tokenOverride))
+        .devin(.init(
+            cookieSource: context.settings.devinCookieSource,
+            manualBearerToken: context.settings.devinBearerToken,
+            organization: context.settings.devinOrganization))
     }
 
     @MainActor
@@ -83,12 +86,10 @@ struct DevinProviderImplementation: ProviderImplementation {
 
     private static func usageURL(organization: String?) -> URL {
         let normalized = DevinUsageFetcher.normalizedOrganization(organization)
-        let urlString: String
-        if let normalized, normalized.hasPrefix("org/") {
-            let slug = String(normalized.dropFirst(4))
-            urlString = "https://app.devin.ai/org/\(slug)/settings/usage"
+        let urlString = if let normalized, normalized.hasPrefix("org/") {
+            "https://app.devin.ai/\(normalized)/settings/usage"
         } else {
-            urlString = "https://app.devin.ai/settings/usage"
+            "https://app.devin.ai/settings/usage"
         }
         return URL(string: urlString) ?? URL(string: "https://app.devin.ai")!
     }

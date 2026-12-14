@@ -1,11 +1,6 @@
 import Foundation
 
-/// Static catalog of CommandCode subscription plans → monthly credit allowance (in USD).
-///
-/// The `/internal/billing/credits` endpoint exposes the *remaining* `monthlyCredits`,
-/// not the plan total. The plan total is published on the public pricing page
-/// (https://commandcode.ai/pricing) and is keyed by `planId` returned from
-/// `/internal/billing/subscriptions`.
+/// Fallback allowances for billing responses that omit `monthlyCreditsGranted`.
 public enum CommandCodePlanCatalog {
     public struct Plan: Sendable, Equatable {
         public let id: String

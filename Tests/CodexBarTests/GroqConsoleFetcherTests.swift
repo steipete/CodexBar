@@ -74,8 +74,8 @@ struct GroqConsoleFetcherTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
 
-        let snapshot = try GroqConsoleFetcher._makeSnapshotForTesting(
-            activityJSON: Data(json.utf8),
+        let snapshot = try GroqConsoleFetcher.parseActivity(
+            Data(json.utf8),
             historyDays: 30,
             updatedAt: Date(timeIntervalSince1970: 1_783_987_200),
             calendar: calendar)
@@ -97,6 +97,25 @@ struct GroqConsoleFetcherTests {
         let projected = snapshot.toCostUsageTokenSnapshot()
         #expect(projected.last30DaysRequests == 6)
         #expect(abs((projected.last30DaysCostUSD ?? 0) - 0.035) < 1e-9)
+
+        let today = GroqConsoleUsageSnapshot(daily: snapshot.daily, updatedAt: snapshot.updatedAt, historyDays: 1)
+        let usage = today.toUsageSnapshot()
+        #expect(usage.detailRow(label: "Requests")?.value == "1")
+        #expect(usage.detailRow(label: "Tokens")?.value == "15")
+        #expect(usage.detailRow(label: "Spend")?.value == UsageFormatter.usdString(0.005))
+        #expect(usage.detailRow(label: "Cached input")?.value == "20")
+        #expect(usage.providerCost?.used == snapshot.windowCostUSD)
+        #expect(usage.details.last?.rows.map(\.value) == ["155 tokens", "60 tokens"])
+    }
+
+    @Test
+    func `refresh failure uses only the same session's direct JWT`() async throws {
+        let session = try #require(GroqConsoleSession.environmentSession([
+            "GROQ_SESSION_TOKEN": " opaque ", "GROQ_SESSION_JWT": " direct.jwt.value ",
+        ]))
+        let transport = ProviderHTTPTransportHandler { _ in throw URLError(.timedOut) }
+        let jwt = try await GroqConsoleSession.resolveJWT(for: session, environment: [:], transport: transport)
+        #expect(jwt == "direct.jwt.value")
     }
 
     @Test

@@ -52,13 +52,9 @@ public struct QwenCloudUsageFetcher: Sendable {
     }
 
     public static func dashboardURL(environment: [String: String]) -> URL {
-        if let override = QwenCloudSettingsReader.hostOverride(environment: environment) {
-            let base = override.hasSuffix("/") ? String(override.dropLast()) : override
-            if let url = URL(string: "\(base)/billing/subscription/token-plan-individual") {
-                return url
-            }
-        }
-        return URL(string: "\(self.gatewayBaseURLString)/billing/subscription/token-plan-individual")!
+        let path = "/billing/subscription/token-plan-individual"
+        return URL(string: self.gatewayHostBase(environment: environment) + path)
+            ?? URL(string: self.gatewayBaseURLString + path)!
     }
 
     public static var defaultQuotaURL: URL {
@@ -74,14 +70,13 @@ public struct QwenCloudUsageFetcher: Sendable {
     }
 
     static func resolveAPIURL(api: String, environment: [String: String]) -> URL {
-        if let override = QwenCloudSettingsReader.quotaURL(environment: environment) {
-            return override
-        }
-        return self.defaultAPIURL(api: api, environment: environment)
+        QwenCloudSettingsReader.quotaURL(environment: environment) ?? self.defaultAPIURL(
+            api: api,
+            environment: environment)
     }
 
-    fileprivate static func defaultAPIURL(api: String, environment: [String: String]) -> URL {
-        let base = self.dataGatewayHostBase(environment: environment)
+    private static func defaultAPIURL(api: String, environment: [String: String]) -> URL {
+        let base = self.hostOverride(environment) ?? self.dataGatewayBaseURLString
         var components = URLComponents(string: "\(base)/data/api.json")!
         components.queryItems = [
             URLQueryItem(name: "action", value: self.consoleAction),
@@ -93,17 +88,12 @@ public struct QwenCloudUsageFetcher: Sendable {
     }
 
     static func gatewayHostBase(environment: [String: String]) -> String {
-        if let override = QwenCloudSettingsReader.hostOverride(environment: environment) {
-            return override.hasSuffix("/") ? String(override.dropLast()) : override
-        }
-        return self.gatewayBaseURLString
+        self.hostOverride(environment) ?? self.gatewayBaseURLString
     }
 
-    fileprivate static func dataGatewayHostBase(environment: [String: String]) -> String {
-        if let override = QwenCloudSettingsReader.hostOverride(environment: environment) {
-            return override.hasSuffix("/") ? String(override.dropLast()) : override
-        }
-        return self.dataGatewayBaseURLString
+    private static func hostOverride(_ environment: [String: String]) -> String? {
+        guard let host = QwenCloudSettingsReader.hostOverride(environment: environment) else { return nil }
+        return host.hasSuffix("/") ? String(host.dropLast()) : host
     }
 
     private static let secTokenResolver = OneConsoleSECTokenResolver(
@@ -133,12 +123,10 @@ public struct QwenCloudUsageFetcher: Sendable {
         now: Date = Date(),
         transport: (any ProviderHTTPTransport)? = nil) async throws -> QwenCloudUsageSnapshot
     {
-        let normalizedAPI = CookieHeaderNormalizer.normalize(apiCookieHeader)
-        let normalizedDashboard = CookieHeaderNormalizer.normalize(dashboardCookieHeader) ?? normalizedAPI
-        guard let cookieHeader = normalizedAPI, !cookieHeader.isEmpty else {
+        guard let cookieHeader = CookieHeaderNormalizer.normalize(apiCookieHeader) else {
             throw QwenCloudSettingsError.invalidCookie
         }
-        let dashboardHeader = normalizedDashboard ?? cookieHeader
+        let dashboardHeader = CookieHeaderNormalizer.normalize(dashboardCookieHeader) ?? cookieHeader
 
         let usageURL = self.resolveQuotaURL(environment: environment)
         guard let host = usageURL.host else {
@@ -167,7 +155,6 @@ public struct QwenCloudUsageFetcher: Sendable {
         }
         Self.log.info("Resolved Qwen Cloud sec_token from \(resolved.source.rawValue)")
 
-        let client = QwenCloudTokenPlanAPIClient(transport: activeTransport)
         let context = QwenCloudTokenPlanAPIClient.Context(
             secToken: resolved.value,
             secTokenSource: resolved.source.rawValue,
@@ -175,12 +162,10 @@ public struct QwenCloudUsageFetcher: Sendable {
             apiCookieHeader: cookieHeader,
             dashboardURL: dashboardURL)
 
+        let client = QwenCloudTokenPlanAPIClient(transport: activeTransport, context: context)
         let usageData: Data
         do {
-            usageData = try await client.fetch(
-                api: self.usageAPI,
-                dataParameters: [:],
-                context: context)
+            usageData = try await client.fetch(api: self.usageAPI)
         } catch let error as QwenCloudUsageError {
             throw error
         } catch {
@@ -189,12 +174,8 @@ public struct QwenCloudUsageFetcher: Sendable {
 
         let subscriptionData = await client.fetchOptional(
             api: self.subscriptionAPI,
-            dataParameters: ["commodityCode": self.productCode],
-            context: context)
-        let quotaConfigData = await client.fetchOptional(
-            api: self.quotaConfigAPI,
-            dataParameters: [:],
-            context: context)
+            dataParameters: ["commodityCode": self.productCode])
+        let quotaConfigData = await client.fetchOptional(api: self.quotaConfigAPI)
 
         do {
             return try QwenCloudUsageParser.parse(
@@ -244,6 +225,6 @@ public struct QwenCloudUsageFetcher: Sendable {
         from data: Data,
         now: Date = Date()) throws -> QwenCloudUsageSnapshot
     {
-        try QwenCloudUsageParser.parseUsageSnapshot(from: data, now: now)
+        try QwenCloudUsageParser.parse(from: data, subscriptionData: nil, quotaConfigData: nil, now: now)
     }
 }
