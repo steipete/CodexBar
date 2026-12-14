@@ -150,6 +150,55 @@ struct AntigravityWeeklyLayoutTests {
     }
 
     @Test
+    func `family tags show only when both families share the menu bar`() throws {
+        let fixture = MenuBarLayoutRendererTests()
+        let extras = try (self.snapshot().extraRateWindows ?? []).map(MenuBarLayoutRenderExtra.init)
+        func render(_ tokens: [MenuBarLayoutToken]) -> MenuBarLayoutRenderedTitle {
+            MenuBarLayoutRenderer().render(
+                layout: MenuBarLayout(lines: [tokens]),
+                data: fixture.data(provider: .antigravity, extraRateWindows: extras),
+                icon: nil,
+                options: fixture.options(showUsed: false))
+        }
+        let gemini = render(Array(self.tokens.prefix(2)) + [.extraPace(id: "antigravity-quota-summary-3p-weekly")])
+        #expect(gemini.attributedTitle.string.hasPrefix("5h 10%\u{2009}W 80%\u{2009}"))
+        #expect(gemini.accessibilityLabel.hasPrefix("Gemini 5-hour 10%, Gemini weekly 80%"))
+        #expect(render(Array(self.tokens.suffix(2))).attributedTitle.string == "5h 20%\u{2009}W 40%")
+        #expect(render([self.tokens[0], self.tokens[3]]).attributedTitle.string == "G 5h 10%\u{2009}C/G W 40%")
+        CodexBarLocalizationOverride.$appLanguage.withValue("it") {
+            #expect(render(Array(self.tokens.prefix(2))).attributedTitle.string == "5h 10%\u{2009}S 80%")
+        }
+    }
+
+    @Test
+    func `resolved percentages count across rows including the most constrained family`() throws {
+        let fixture = MenuBarLayoutRendererTests()
+        let data = try Self.store().menuBarLayoutRenderData(
+            provider: .antigravity,
+            snapshot: self.snapshot(),
+            iconKey: "antigravity",
+            accountLabel: nil,
+            costs: MenuBarLayoutCostValues(today: nil, last30Days: nil, todayUSD: nil, last30DaysUSD: nil),
+            now: fixture.now)
+        let renderer = MenuBarLayoutRenderer()
+        func render(_ token: MenuBarLayoutToken, conditionals: [MenuBarLayoutConditional] = []) -> String {
+            renderer.render(
+                layout: MenuBarLayout(lines: [[self.tokens[1]], [token]]),
+                data: data,
+                icon: nil,
+                options: fixture.options(showUsed: false, conditionals: conditionals)).attributedTitle.string
+        }
+        #expect(render(.percent(window: .weekly)) == "G W 80%\nW 40%")
+        #expect(render(.percent(window: .session)) == "W 80%\n5h 10%")
+        #expect(render(.lanePercent(lane: .secondary)).hasPrefix("G W 80%"))
+        var conditional = MenuBarLayoutConditional(clauses: [], thenToken: self.tokens[3], elseToken: .hidden)
+        let token = MenuBarLayoutToken.conditional(id: conditional.id)
+        #expect(render(token, conditionals: [conditional]) == "G W 80%\nC/G W 40%")
+        conditional.clauses[0].predicate.threshold = 99
+        #expect(render(token, conditionals: [conditional]) == "W 80%")
+    }
+
+    @Test
     func `named allowance labels follow the selected language`() throws {
         try CodexBarLocalizationOverride.$appLanguage.withValue("it") {
             let fixture = MenuBarLayoutRendererTests()
