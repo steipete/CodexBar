@@ -19,7 +19,7 @@ struct ClaudeCloudCreditsTests {
         let block = #"{"limit_dollars":\#(limit),"remaining_dollars":\#(limit),"locked_reason":null}"#
         let data = Self.usageData(block)
         let oauth = try ClaudeUsageFetcher._mapOAuthUsageForTesting(data, subscriptionType: plan)
-        let web = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let web = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         let credit = try #require(oauth.cloudCredits)
         #expect(credit == web.cloudCredits)
         #expect(credit.limitDollars == limit)
@@ -59,7 +59,7 @@ struct ClaudeCloudCreditsTests {
     func `malformed optional credits cannot fail normal quotas`(block: String) throws {
         let data = Self.usageData(block)
         let oauth = try ClaudeUsageFetcher._mapOAuthUsageForTesting(data)
-        let web = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let web = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         #expect(oauth.cloudCredits == nil)
         #expect(web.cloudCredits == nil)
         #expect(oauth.primary?.usedPercent == 12)
@@ -126,7 +126,7 @@ struct ClaudeCloudCreditsTests {
             try await fetcher.loadLatestUsage()
         }
         #expect(try usage.cloudCredits == (Self.parse(Self.funded)))
-        let snapshot = ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage)
+        let snapshot = ClaudeOAuthFetchStrategy.snapshot(from: usage)
         #expect(snapshot.details.first?.title == "Cloud credits")
         #expect(snapshot.providerCost?.used == 5)
     }
@@ -146,7 +146,7 @@ struct ClaudeCloudCreditsTests {
         let fresh = try ClaudeUsageFetcher._mapOAuthUsageForTesting(Self.usageData(nil))
         let other = fresh.replacingWebExtras(extraRateWindows: [], providerCost: cost)
         #expect(other.cloudCredits == nil)
-        #expect(ClaudeOAuthFetchStrategy._snapshotForTesting(from: other).details.isEmpty)
+        #expect(ClaudeOAuthFetchStrategy.snapshot(from: other).details.isEmpty)
     }
 
     @Test
@@ -178,7 +178,7 @@ struct ClaudeCloudCreditsTests {
     @Test(arguments: [true, false])
     func `optional usage controls CLI publication and menu visibility`(showOptional: Bool) throws {
         let usage = try ClaudeUsageFetcher._mapOAuthUsageForTesting(Self.usageData(Self.funded))
-        let output = ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage, includeOptionalUsage: showOptional)
+        let output = ClaudeOAuthFetchStrategy.snapshot(from: usage, includeOptionalUsage: showOptional)
         #expect(output.details.isEmpty == !showOptional)
         let model = try Self.menuModel(snapshot: Self.snapshot(), showOptional: showOptional)
         #expect(!model.providerDetails.contains { $0.title == "Cloud credits" })
@@ -295,7 +295,7 @@ struct ClaudeCloudCreditsTests {
 
     private static func snapshot(block: String = Self.funded, updatedAt: Date = Self.now) throws -> UsageSnapshot {
         let usage = try ClaudeUsageFetcher._mapOAuthUsageForTesting(Self.usageData(block))
-        return ClaudeOAuthFetchStrategy._snapshotForTesting(from: ClaudeUsageSnapshot(
+        return ClaudeOAuthFetchStrategy.snapshot(from: ClaudeUsageSnapshot(
             primary: usage.primary,
             secondary: usage.secondary,
             opus: usage.opus,

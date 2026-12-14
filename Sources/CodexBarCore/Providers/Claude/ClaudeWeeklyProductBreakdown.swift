@@ -53,10 +53,7 @@ public struct ClaudeWeeklyProductBreakdown: Decodable, Equatable, Sendable {
 
     /// Web JSON and OAuth decoding share the same validation.
     static func parse(_ value: Any?) -> Self? {
-        guard let object = value as? [String: Any],
-              JSONSerialization.isValidJSONObject(object),
-              let data = try? JSONSerialization.data(withJSONObject: object)
-        else { return nil }
+        guard let data = ClaudeWebAPIFetcher.usageBlockData(value) else { return nil }
         return try? JSONDecoder().decode(Self.self, from: data)
     }
 
@@ -71,7 +68,6 @@ public struct ClaudeWeeklyProductBreakdown: Decodable, Equatable, Sendable {
                     label: product.name,
                     value: UsageFormatter.percentString(product.sharePercent))
             }
-        guard !rows.isEmpty else { return [] }
         return [.makeSection(title: Self.detailTitle, rows: rows)]
     }
 }

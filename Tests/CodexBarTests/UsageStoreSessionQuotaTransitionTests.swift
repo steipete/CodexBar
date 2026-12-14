@@ -112,7 +112,7 @@ struct UsageStoreSessionQuotaTransitionTests {
         let claude = try ClaudeUsageFetcher._mapOAuthUsageForTesting(
             Data(json.utf8),
             subscriptionType: "enterprise")
-        let snapshot = ClaudeOAuthFetchStrategy._snapshotForTesting(from: claude)
+        let snapshot = ClaudeOAuthFetchStrategy.snapshot(from: claude)
 
         store.handleSessionQuotaTransition(provider: .claude, snapshot: snapshot)
         store.handleQuotaWarningTransitions(provider: .claude, snapshot: snapshot)
