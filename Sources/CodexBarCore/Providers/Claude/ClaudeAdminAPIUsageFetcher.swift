@@ -46,42 +46,32 @@ public enum ClaudeAdminAPIUsageFetcher {
         }
 
         let calendar = Self.utcCalendar
-        let range = Self.dailyRange(now: now, calendar: calendar)
+        let today = calendar.startOfDay(for: now)
+        let start = calendar.date(byAdding: .day, value: -(Self.maxDailyBuckets - 1), to: today) ?? today
+        let end = calendar.date(byAdding: .day, value: 1, to: today) ?? now
+        let timestamp = Self.rfc3339Formatter()
+        let range = [
+            URLQueryItem(name: "starting_at", value: timestamp.string(from: start)),
+            URLQueryItem(name: "ending_at", value: timestamp.string(from: end)),
+            URLQueryItem(name: "bucket_width", value: "1d"),
+            URLQueryItem(name: "limit", value: String(Self.maxDailyBuckets)),
+        ]
+        func url(_ base: URL, grouping: [String]) -> URL {
+            var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
+            components.queryItems = range + grouping.map { URLQueryItem(name: "group_by[]", value: $0) }
+            return components.url!
+        }
+
         let costs: ReportResponse<CostResult> = try await Self.fetchReport(
-            url: Self.url(
-                baseURL: costURL,
-                range: range,
-                queryItems: (workspaceSpendEnabled ? ["description", "workspace_id"] : ["description"])
-                    .map { URLQueryItem(name: "group_by[]", value: $0) }),
+            url: url(costURL, grouping: workspaceSpendEnabled ? ["description", "workspace_id"] : ["description"]),
             apiKey: trimmed,
             endpoint: "cost_report",
             transport: transport)
         let messages: ReportResponse<MessagesResult> = try await Self.fetchReport(
-            url: Self.url(
-                baseURL: messagesURL,
-                range: range,
-                queryItems: [URLQueryItem(name: "group_by[]", value: "model")]),
+            url: url(messagesURL, grouping: ["model"]),
             apiKey: trimmed,
             endpoint: "messages",
             transport: transport)
-
-        return Self.makeSnapshot(
-            costs: costs,
-            messages: messages,
-            now: now,
-            calendar: calendar,
-            workspaceSpendEnabled: workspaceSpendEnabled)
-    }
-
-    static func _parseSnapshotForTesting(
-        costs: Data,
-        messages: Data,
-        now: Date,
-        workspaceSpendEnabled: Bool = false,
-        calendar: Calendar = Self.utcCalendar) throws -> ClaudeAdminAPIUsageSnapshot
-    {
-        let costs: ReportResponse<CostResult> = try Self.decodeReport(costs, endpoint: "cost_report")
-        let messages: ReportResponse<MessagesResult> = try Self.decodeReport(messages, endpoint: "messages")
         return Self.makeSnapshot(
             costs: costs,
             messages: messages,
@@ -114,14 +104,8 @@ public enum ClaudeAdminAPIUsageFetcher {
         guard response.statusCode == 200 else {
             throw ClaudeAdminAPIUsageError.apiError(endpoint: endpoint, statusCode: response.statusCode)
         }
-        return try Self.decodeReport(response.data, endpoint: endpoint)
-    }
-
-    private static func decodeReport<Result: Decodable>(
-        _ data: Data, endpoint: String) throws -> ReportResponse<Result>
-    {
         do {
-            return try JSONDecoder().decode(ReportResponse<Result>.self, from: data)
+            return try JSONDecoder().decode(ReportResponse<Result>.self, from: response.data)
         } catch {
             throw ClaudeAdminAPIUsageError.parseFailed(endpoint: endpoint, message: error.localizedDescription)
         }
@@ -211,24 +195,6 @@ public enum ClaudeAdminAPIUsageFetcher {
         (Double(raw) ?? 0) / 100
     }
 
-    private static func url(baseURL: URL, range: DateRange, queryItems extraItems: [URLQueryItem]) -> URL {
-        var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
-        components.queryItems = [
-            URLQueryItem(name: "starting_at", value: Self.rfc3339String(from: range.start)),
-            URLQueryItem(name: "ending_at", value: Self.rfc3339String(from: range.end)),
-            URLQueryItem(name: "bucket_width", value: "1d"),
-            URLQueryItem(name: "limit", value: String(Self.maxDailyBuckets)),
-        ] + extraItems
-        return components.url!
-    }
-
-    private static func dailyRange(now: Date, calendar: Calendar) -> DateRange {
-        let today = calendar.startOfDay(for: now)
-        let start = calendar.date(byAdding: .day, value: -(Self.maxDailyBuckets - 1), to: today) ?? today
-        let end = calendar.date(byAdding: .day, value: 1, to: today) ?? now
-        return DateRange(start: start, end: end)
-    }
-
     private static var utcCalendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: "en_US_POSIX")
@@ -242,15 +208,6 @@ public enum ClaudeAdminAPIUsageFetcher {
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         return formatter
     }
-
-    private static func rfc3339String(from date: Date) -> String {
-        self.rfc3339Formatter().string(from: date)
-    }
-}
-
-private struct DateRange {
-    let start: Date
-    let end: Date
 }
 
 private struct DailyAccumulator {

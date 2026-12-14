@@ -25,7 +25,7 @@ struct ClaudeWebOrganizationFallbackTests {
         {"email_address":"member@example.test","memberships":[
           {"organization":{"uuid":"org-personal","rate_limit_tier":"default_claude_pro"}}]}
         """#.utf8)
-        let account = ClaudeWebAPIFetcher._parseAccountInfoForTesting(data, orgId: "org-team")
+        let account = ClaudeWebAPIFetcher.parseAccountInfo(data, orgId: "org-team")
         #expect(account?.email == "member@example.test")
         #expect(account?.loginMethod == nil)
     }

@@ -12,7 +12,7 @@ struct ClaudeWebUsageExtraWindowTests {
         ]}
         """#
         let data = Data(json.utf8)
-        let web = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let web = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         let oauth = try ClaudeUsageFetcher._mapOAuthUsageForTesting(data)
         #expect(web.extraRateWindows.isEmpty)
         #expect(oauth.extraRateWindows.isEmpty)
@@ -27,7 +27,7 @@ struct ClaudeWebUsageExtraWindowTests {
         }
         """
         let data = Data(json.utf8)
-        let parsed = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let parsed = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         #expect(parsed.opusPercentUsed == 6)
     }
 
@@ -266,7 +266,7 @@ struct ClaudeWebUsageExtraWindowTests {
         }
         """
         let data = Data(json.utf8)
-        let parsed = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let parsed = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         #expect(parsed.extraRateWindows.count == 1)
         #expect(parsed.extraRateWindows.contains { $0.id == "claude-design" } == false)
         #expect(parsed.extraRateWindows.first(where: { $0.id == "claude-routines" })?.window.usedPercent == 11)
@@ -282,7 +282,7 @@ struct ClaudeWebUsageExtraWindowTests {
         }
         """
         let data = Data(json.utf8)
-        let parsed = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let parsed = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         #expect(parsed.extraRateWindows.contains { $0.id == "claude-routines" } == false)
         #expect(parsed.extraRateWindows.contains { $0.id == "claude-design" } == false)
     }
@@ -293,7 +293,7 @@ struct ClaudeWebUsageExtraWindowTests {
         // Anthropic's Fable 5 promotional access window (up to 50% of the weekly limit).
         let data = try Self.scopedUsage(
             models: [("Fable", 5)], session: 16, weekly: 10, routines: nil, includeAggregateLimits: true)
-        let parsed = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let parsed = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         let fable = parsed.extraRateWindows.first(where: { $0.id == "claude-weekly-scoped-fable" })
         #expect(fable?.title == "Fable only")
         #expect(fable?.window.usedPercent == 5)
@@ -303,14 +303,14 @@ struct ClaudeWebUsageExtraWindowTests {
     @Test
     func `orders scoped weekly windows before daily routines`() throws {
         let data = try Self.scopedUsage(models: [("Fable", 29)])
-        let parsed = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let parsed = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         #expect(parsed.extraRateWindows.map(\.title) == ["Fable only", "Daily Routines"])
     }
 
     @Test
     func `keeps multiple scoped weekly windows in payload order before routines`() throws {
         let data = try Self.scopedUsage(models: [("Opus", 12), ("Fable", 29)])
-        let parsed = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(data)
+        let parsed = try ClaudeWebAPIFetcher.parseUsageResponse(data)
         #expect(parsed.extraRateWindows.map(\.title) == ["Opus only", "Fable only", "Daily Routines"])
     }
 

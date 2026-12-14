@@ -12,7 +12,7 @@ struct ClaudeRateLimitResetCreditsTests {
         let usage = try await Self.fetchWebUsage(cedarEmber: Self.eligibleBlock([
             Self.grant(id: "grant_secret", resetsLeft: 2, endsIn: 3 * 86400, now: now),
         ]))
-        let snapshot = ClaudeOAuthFetchStrategy._snapshotForTesting(from: usage)
+        let snapshot = ClaudeOAuthFetchStrategy.snapshot(from: usage)
 
         #expect(snapshot.primary?.usedPercent == 11)
         let row = try #require(snapshot.detailRow(label: "Limit Reset Credits"))
@@ -320,7 +320,7 @@ struct ClaudeRateLimitResetCreditsTests {
 
     private static func parseUsage(_ block: String?) throws -> ClaudeWebAPIFetcher.WebUsageData {
         let field = block.map { #", "cedar_ember": \#($0)"# } ?? ""
-        return try ClaudeWebAPIFetcher._parseUsageResponseForTesting(
+        return try ClaudeWebAPIFetcher.parseUsageResponse(
             Data(#"{"five_hour": {"utilization": 12}\#(field)}"#.utf8))
     }
 
@@ -390,7 +390,7 @@ struct ClaudeRateLimitResetCreditsTests {
         showOptionalCreditsAndExtraUsage: Bool = true) throws -> UsageMenuCardView.Model
     {
         let resetCredits = Self.parse(Self.eligibleBlock(grants))
-        let snapshot = ClaudeOAuthFetchStrategy._snapshotForTesting(from: ClaudeUsageSnapshot(
+        let snapshot = ClaudeOAuthFetchStrategy.snapshot(from: ClaudeUsageSnapshot(
             primary: RateWindow(
                 usedPercent: 12,
                 windowMinutes: 300,

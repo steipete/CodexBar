@@ -15,7 +15,7 @@ struct ClaudeEmptyQuotaAvailabilityTests {
     @Test
     func `Claude Free web payload with null quota fields yields no rate windows`() throws {
         let payload = Data(#"{"five_hour":null,"seven_day":null}"#.utf8)
-        let web = try ClaudeWebAPIFetcher._parseUsageResponseForTesting(payload)
+        let web = try ClaudeWebAPIFetcher.parseUsageResponse(payload)
 
         #expect(web.sessionPercentUsed == nil)
         #expect(web.weeklyPercentUsed == nil)

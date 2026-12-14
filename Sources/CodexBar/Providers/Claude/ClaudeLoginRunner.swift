@@ -1,5 +1,4 @@
 import CodexBarCore
-import Darwin
 import Foundation
 
 struct ClaudeLoginRunner {
@@ -22,7 +21,6 @@ struct ClaudeLoginRunner {
 
         let outcome: Outcome
         let output: String
-        let authLink: String?
     }
 
     static func run(
@@ -39,23 +37,19 @@ struct ClaudeLoginRunner {
                     binary: binary,
                     environment: environment,
                     onPhaseChange: onPhaseChange)
-                let link = self.firstLink(in: runResult.output)
-                switch runResult.completion {
-                case .processExited(status: 0):
-                    return Result(outcome: .success, output: runResult.output, authLink: link)
-                case let .processExited(status):
-                    return Result(outcome: .failed(status: status), output: runResult.output, authLink: link)
-                case .outputCondition where self.successMarkers.contains(where: runResult.output.contains):
-                    return Result(outcome: .success, output: runResult.output, authLink: link)
-                case .outputCondition, .idleTimeout, .deadlineExceeded:
-                    return Result(outcome: .timedOut, output: runResult.output, authLink: link)
+                let outcome: Result.Outcome = switch runResult.completion {
+                case .processExited(status: 0): .success
+                case let .processExited(status): .failed(status: status)
+                case .outputCondition where self.successMarkers.contains(where: runResult.text.contains): .success
+                case .outputCondition, .idleTimeout, .deadlineExceeded: .timedOut
                 }
+                return Result(outcome: outcome, output: runResult.text)
             } catch LoginError.binaryNotFound {
-                return Result(outcome: .missingBinary, output: "", authLink: nil)
+                return Result(outcome: .missingBinary, output: "")
             } catch let LoginError.timedOut(text) {
-                return Result(outcome: .timedOut, output: text, authLink: self.firstLink(in: text))
+                return Result(outcome: .timedOut, output: text)
             } catch {
-                return Result(outcome: .launchFailed(error.localizedDescription), output: "", authLink: nil)
+                return Result(outcome: .launchFailed(error.localizedDescription), output: "")
             }
         }.value
     }
@@ -68,16 +62,11 @@ struct ClaudeLoginRunner {
         case launchFailed(String)
     }
 
-    private struct PTYRunResult {
-        let output: String
-        let completion: TTYCommandRunner.Result.Completion
-    }
-
     private static func runPTY(
         timeout: TimeInterval,
         binary: String,
         environment: [String: String]?,
-        onPhaseChange: @escaping @Sendable (Phase) -> Void) throws -> PTYRunResult
+        onPhaseChange: @escaping @Sendable (Phase) -> Void) throws -> TTYCommandRunner.Result
     {
         let runner = TTYCommandRunner()
         var options = TTYCommandRunner.Options(rows: 50, cols: 160, timeout: timeout)
@@ -89,12 +78,11 @@ struct ClaudeLoginRunner {
         options.settleAfterStop = 0.35
         options.returnOnEmptyProcessExit = true
         do {
-            let result = try runner.run(
+            return try runner.run(
                 binary: binary,
                 send: "",
                 options: options,
                 onURLDetected: { onPhaseChange(.waitingBrowser) })
-            return PTYRunResult(output: result.text, completion: result.completion)
         } catch TTYCommandRunner.Error.binaryNotFound {
             throw LoginError.binaryNotFound
         } catch TTYCommandRunner.Error.timedOut {
@@ -104,20 +92,5 @@ struct ClaudeLoginRunner {
         } catch {
             throw LoginError.launchFailed(error.localizedDescription)
         }
-    }
-
-    private static func firstLink(in text: String) -> String? {
-        let pattern = #"https?://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
-        let nsRange = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: nsRange),
-              let range = Range(match.range, in: text) else { return nil }
-        var url = String(text[range])
-        while let last = url.unicodeScalars.last,
-              CharacterSet(charactersIn: ".,;:)]}>\"'").contains(last)
-        {
-            url.unicodeScalars.removeLast()
-        }
-        return url
     }
 }
