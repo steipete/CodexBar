@@ -43,6 +43,7 @@
 - Alibaba Token Plan: show the regional Bailian login command when a Personal/Solo CLI session expires (#5506, #5505). Thanks @LeoLin990405!
 - Alibaba Coding Plan: keep mainland China and International browser sessions separate and ignore lookalike cookie domains (#5513, #5512). Thanks @LeoLin990405!
 - Menu bar: fix provider-switching shortcuts sometimes needing several presses while the menu is open (#5524, #5219). Thanks @Zihao-Qi!
+- Antigravity: label the five-hour menu-bar chips "G 5h" and "C/G 5h" so Gemini and Claude/GPT five-hour quotas are distinguishable, matching the weekly chips (#5540). Thanks @ViaxCo!
 
 ## 0.87.0 — 2026-12-12
 
