@@ -6,7 +6,6 @@ import SQLite3
 import CSQLite3
 #endif
 
-// swiftlint:disable type_body_length
 /// CodexBar-owned persistence for local Workspaces attribution. This database
 /// never attaches to or writes Codex's state database; it only imports typed
 /// catalog/cache values after those sources have been read successfully.
@@ -24,32 +23,15 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         let pricingKey: String
         let contentFingerprint: String
 
-        init(
-            mtimeUnixMs: Int64,
-            size: Int64,
-            parsedBytes: Int64,
-            sessionID: String,
-            producerKey: String,
-            pricingKey: String,
-            contentFingerprint: String)
-        {
-            self.mtimeUnixMs = mtimeUnixMs
-            self.size = size
-            self.parsedBytes = parsedBytes
-            self.sessionID = sessionID
-            self.producerKey = producerKey
-            self.pricingKey = pricingKey
-            self.contentFingerprint = contentFingerprint
-        }
-
-        init(usage: CostUsageFileUsage, cache: CostUsageCache) {
-            self.mtimeUnixMs = usage.mtimeUnixMs
-            self.size = usage.size
-            self.parsedBytes = usage.parsedBytes ?? -1
-            self.sessionID = usage.codexSession?.sessionId ?? usage.sessionId ?? ""
-            self.producerKey = CostUsageStore.cacheGeneration
-            self.pricingKey = cache.codexPricingKey ?? ""
-            self.contentFingerprint = usage.codexWorkspaceUsageFingerprintValue()
+        static func from(_ usage: CostUsageFileUsage, cache: CostUsageCache) -> Self {
+            Self(
+                mtimeUnixMs: usage.mtimeUnixMs,
+                size: usage.size,
+                parsedBytes: usage.parsedBytes ?? -1,
+                sessionID: usage.codexSession?.sessionId ?? usage.sessionId ?? "",
+                producerKey: CostUsageStore.cacheGeneration,
+                pricingKey: cache.codexPricingKey ?? "",
+                contentFingerprint: usage.codexWorkspaceUsageFingerprintValue())
         }
 
         var legacyFingerprint: String {
@@ -96,17 +78,13 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         ORDER BY updated_at_ms DESC
         LIMIT 1
         """
-        guard let statement = Self.prepare(db, sql) else { return nil }
+        guard let statement = try? CostUsageStore.prepare(db, sql) else { return nil }
         defer { sqlite3_finalize(statement) }
-        Self.bind(scopeSignature, to: statement, at: 1)
+        CostUsageStore.bind(scopeSignature, to: statement, at: 1)
         sqlite3_bind_int64(statement, 2, Int64(historyDays))
         guard sqlite3_step(statement) == SQLITE_ROW,
-              let bytes = sqlite3_column_blob(statement, 0)
-        else { return nil }
-        let length = Int(sqlite3_column_bytes(statement, 0))
-        let data = Data(bytes: bytes, count: length)
-        let payloadFormatVersion = Int(sqlite3_column_int(statement, 6))
-        guard payloadFormatVersion == Self.snapshotPayloadFormatVersion,
+              sqlite3_column_int(statement, 6) == Self.snapshotPayloadFormatVersion,
+              let data = CostUsageStore.columnData(statement, at: 0),
               let snapshot = try? JSONDecoder.codexLocalProjectUsageSidecar.decode(
                   CodexLocalProjectUsageSnapshot.self,
                   from: data)
@@ -117,21 +95,17 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         // presentation payload on the next background refresh.
         guard snapshot.hasInspectorDetail, snapshot.modelsAnalytics != nil else { return nil }
         if let rootsFingerprint {
-            guard let rootsBytes = sqlite3_column_blob(statement, 1) else { return nil }
-            let rootsLength = Int(sqlite3_column_bytes(statement, 1))
-            guard let persistedRoots = try? JSONDecoder().decode(
-                [String: Int64].self,
-                from: Data(bytes: rootsBytes, count: rootsLength)),
-                persistedRoots == rootsFingerprint
+            guard let rootsData = CostUsageStore.columnData(statement, at: 1),
+                  (try? JSONDecoder().decode([String: Int64].self, from: rootsData)) == rootsFingerprint
             else { return nil }
         }
         if let cache {
-            guard Self.columnString(statement, at: 3) == CostUsageStore.cacheGeneration,
-                  Self.columnString(statement, at: 4) == cache.codexPricingKey,
-                  Self.columnString(statement, at: 5) == Self.cacheFingerprint(cache)
+            guard CostUsageStore.columnText(statement, at: 3) == CostUsageStore.cacheGeneration,
+                  CostUsageStore.columnText(statement, at: 4) == cache.codexPricingKey,
+                  CostUsageStore.columnText(statement, at: 5) == Self.cacheFingerprint(cache)
             else { return nil }
         }
-        if let catalog, Self.columnString(statement, at: 2) != catalog.fingerprint {
+        if let catalog, CostUsageStore.columnText(statement, at: 2) != catalog.fingerprint {
             return nil
         }
         return snapshot
@@ -148,32 +122,9 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         rootsFingerprint: [String: Int64]) throws
     {
         #if canImport(SQLite3) || canImport(CSQLite3)
-        guard let db = self.open(readOnly: false) else {
-            throw SidecarError.openFailed
-        }
-        defer { sqlite3_close(db) }
-        try Self.ensureSchema(db)
-        try Self.begin(db)
-        do {
-            let generation = UUID().uuidString
-            try self.upsertCatalog(catalog, generation: generation, db: db)
-            if catalogIsComplete {
-                try self.pruneCatalog(generation: generation, db: db)
-            }
-            try self.importChangedRollouts(cache, catalog: catalog, generation: generation, db: db)
-            try self.markMissingRollouts(generation: generation, db: db)
+        try self.writeSources(cache, catalog: catalog, catalogIsComplete: catalogIsComplete) { db in
             try self.storeSnapshot(snapshot, cache: cache, catalog: catalog, rootsFingerprint: rootsFingerprint, db: db)
-            try Self.commit(db)
-        } catch {
-            Self.rollback(db)
-            throw error
         }
-        #else
-        _ = snapshot
-        _ = cache
-        _ = catalog
-        _ = catalogIsComplete
-        _ = rootsFingerprint
         #endif
     }
 
@@ -185,10 +136,21 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         catalogIsComplete: Bool = true) throws
     {
         #if canImport(SQLite3) || canImport(CSQLite3)
+        try self.writeSources(cache, catalog: catalog, catalogIsComplete: catalogIsComplete)
+        #endif
+    }
+
+    #if canImport(SQLite3) || canImport(CSQLite3)
+    private func writeSources(
+        _ cache: CostUsageCache,
+        catalog: CodexThreadCatalog,
+        catalogIsComplete: Bool,
+        storeSnapshot: (OpaquePointer) throws -> Void = { _ in }) throws
+    {
         guard let db = self.open(readOnly: false) else { throw SidecarError.openFailed }
         defer { sqlite3_close(db) }
         try Self.ensureSchema(db)
-        try Self.begin(db)
+        try Self.execute(db, "BEGIN IMMEDIATE")
         do {
             let generation = UUID().uuidString
             try self.upsertCatalog(catalog, generation: generation, db: db)
@@ -197,17 +159,14 @@ struct CodexWorkspaceUsageSidecar: Sendable {
             }
             try self.importChangedRollouts(cache, catalog: catalog, generation: generation, db: db)
             try self.markMissingRollouts(generation: generation, db: db)
-            try Self.commit(db)
+            try storeSnapshot(db)
+            try Self.execute(db, "COMMIT")
         } catch {
-            Self.rollback(db)
+            try? Self.execute(db, "ROLLBACK")
             throw error
         }
-        #else
-        _ = cache
-        _ = catalog
-        _ = catalogIsComplete
-        #endif
     }
+    #endif
 
     /// Rehydrates only the attribution fields and daily usage rows needed by
     /// the existing project aggregator. The scanner remains authoritative for
@@ -241,37 +200,22 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         WHERE r.is_present = 1
         ORDER BY r.rollout_path, d.day, d.model
         """
-        guard let statement = Self.prepare(db, sql) else { throw SidecarError.statementFailed }
+        guard let statement = try? CostUsageStore.prepare(db, sql) else { throw SidecarError.statementFailed }
         defer { sqlite3_finalize(statement) }
 
         var cache = CostUsageCache()
         cache.roots = roots
         while sqlite3_step(statement) == SQLITE_ROW {
-            guard let path = Self.columnString(statement, at: 0),
-                  let day = Self.columnString(statement, at: 10),
-                  let model = Self.columnString(statement, at: 11)
+            guard let path = CostUsageStore.columnText(statement, at: 0),
+                  let day = CostUsageStore.columnText(statement, at: 10),
+                  let model = CostUsageStore.columnText(statement, at: 11)
             else { continue }
 
-            var usage = cache.files[path] ?? Self.emptyFileUsage(
-                sessionId: Self.columnString(statement, at: 1),
-                cwd: Self.columnString(statement, at: 2),
-                title: Self.columnString(statement, at: 3),
-                startedAtUnixMs: Self.columnInt64(statement, at: 4),
-                latestActivityUnixMs: Self.columnInt64(statement, at: 5),
-                lastModel: Self.columnString(statement, at: 6),
-                forkedFromId: Self.columnString(statement, at: 7),
-                projectPath: Self.columnString(statement, at: 8),
-                canonicalProjectPath: Self.columnString(statement, at: 9))
-            usage.days[day, default: [:]][model] = [
-                Int(sqlite3_column_int64(statement, 12)),
-                Int(sqlite3_column_int64(statement, 13)),
-                Int(sqlite3_column_int64(statement, 14)),
-            ]
-            // This legacy-named field carries only source-authoritative cost; estimates resolve on read.
-            Self.assign(Self.columnInt64(statement, at: 15), to: &usage.codexCostNanos, day: day, model: model)
-            Self.assign(Self.columnInt64(statement, at: 16), to: &usage.codexStandardTokens, day: day, model: model)
-            Self.assign(Self.columnInt64(statement, at: 17), to: &usage.codexPriorityTokens, day: day, model: model)
-            cache.files[path] = usage
+            Self.readDaily(
+                statement,
+                day: day,
+                model: model,
+                into: &cache.files[path, default: Self.fileUsage(statement)])
         }
         let eventSQL = """
         SELECT e.rollout_path, e.day, e.canonical_model, e.raw_model, e.turn_id, e.event_index,
@@ -283,44 +227,43 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         WHERE r.is_present = 1 AND r.event_detail_complete = 1
         ORDER BY e.rollout_path, e.event_index
         """
-        guard let eventStatement = Self.prepare(db, eventSQL) else { throw SidecarError.statementFailed }
+        guard let eventStatement = try? CostUsageStore.prepare(db, eventSQL) else { throw SidecarError.statementFailed }
         defer { sqlite3_finalize(eventStatement) }
         while sqlite3_step(eventStatement) == SQLITE_ROW {
-            guard let path = Self.columnString(eventStatement, at: 0),
-                  var usage = cache.files[path],
-                  let day = Self.columnString(eventStatement, at: 1),
-                  let canonicalModel = Self.columnString(eventStatement, at: 2)
+            guard let path = CostUsageStore.columnText(eventStatement, at: 0),
+                  let day = CostUsageStore.columnText(eventStatement, at: 1),
+                  let canonicalModel = CostUsageStore.columnText(eventStatement, at: 2)
             else { continue }
-            var rows = usage.codexRows ?? []
-            rows.append(CostUsageScanner.CodexUsageRow(
+            if cache.files[path]?.codexRows == nil {
+                cache.files[path]?.codexRows = []
+            }
+            cache.files[path]?.codexRows?.append(CostUsageScanner.CodexUsageRow(
                 day: day,
                 model: canonicalModel,
-                rawModel: Self.columnString(eventStatement, at: 3),
-                turnID: Self.columnString(eventStatement, at: 4),
-                eventIndex: Self.columnInt64(eventStatement, at: 5).map(Int.init),
-                timestampUnixMs: Self.columnInt64(eventStatement, at: 6),
+                rawModel: CostUsageStore.columnText(eventStatement, at: 3),
+                turnID: CostUsageStore.columnText(eventStatement, at: 4),
+                eventIndex: CostUsageStore.columnInt64(eventStatement, at: 5).map(Int.init),
+                timestampUnixMs: CostUsageStore.columnInt64(eventStatement, at: 6),
                 input: Int(sqlite3_column_int64(eventStatement, 7)),
                 cached: Int(sqlite3_column_int64(eventStatement, 8)),
                 output: Int(sqlite3_column_int64(eventStatement, 9)),
-                reasoning: Self.columnInt64(eventStatement, at: 14).map(Int.init),
-                knownCostNanos: Self.columnInt64(eventStatement, at: 10),
-                unpricedTokens: Self.columnInt64(eventStatement, at: 11).map(Int.init),
-                pricingModel: Self.columnString(eventStatement, at: 12),
-                pricingMode: Self.columnString(eventStatement, at: 13)))
-            usage.codexRows = rows
-            cache.files[path] = usage
+                reasoning: CostUsageStore.columnInt64(eventStatement, at: 14).map(Int.init),
+                knownCostNanos: CostUsageStore.columnInt64(eventStatement, at: 10),
+                unpricedTokens: CostUsageStore.columnInt64(eventStatement, at: 11).map(Int.init),
+                pricingModel: CostUsageStore.columnText(eventStatement, at: 12),
+                pricingMode: CostUsageStore.columnText(eventStatement, at: 13)))
         }
         return cache
         #else
-        _ = roots
         return CostUsageCache()
         #endif
     }
 
     func clear() {
-        try? FileManager.default.removeItem(at: self.databaseURL())
-        try? FileManager.default.removeItem(at: URL(fileURLWithPath: self.databaseURL().path + "-wal"))
-        try? FileManager.default.removeItem(at: URL(fileURLWithPath: self.databaseURL().path + "-shm"))
+        let url = self.databaseURL()
+        try? FileManager.default.removeItem(at: url)
+        try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path + "-wal"))
+        try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path + "-shm"))
     }
 
     private func databaseURL() -> URL {
@@ -356,8 +299,8 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         return db
     }
 
-    private static func ensureSchema(_ db: OpaquePointer?) throws {
-        let current = Self.userVersion(db)
+    private static func ensureSchema(_ db: OpaquePointer) throws {
+        let current = (try? CostUsageStore.scalarInt(db, "PRAGMA user_version")) ?? 0
         guard current == 0 || current == Self.schemaVersion else {
             throw SidecarError.incompatibleSchema
         }
@@ -471,7 +414,7 @@ struct CodexWorkspaceUsageSidecar: Sendable {
     private func upsertCatalog(
         _ catalog: CodexThreadCatalog,
         generation: String,
-        db: OpaquePointer?) throws
+        db: OpaquePointer) throws
     {
         let sql = """
         INSERT INTO catalog_threads (
@@ -492,24 +435,24 @@ struct CodexWorkspaceUsageSidecar: Sendable {
             source_fingerprint = excluded.source_fingerprint,
             last_seen_generation = excluded.last_seen_generation
         """
-        guard let statement = Self.prepare(db, sql) else { throw SidecarError.statementFailed }
+        guard let statement = try? CostUsageStore.prepare(db, sql) else { throw SidecarError.statementFailed }
         defer { sqlite3_finalize(statement) }
         for entry in catalog.entriesById.values {
             sqlite3_reset(statement)
             sqlite3_clear_bindings(statement)
-            Self.bind(entry.id, to: statement, at: 1)
-            Self.bind(entry.rolloutPath, to: statement, at: 2)
-            Self.bind(entry.cwd, to: statement, at: 3)
-            Self.bind(entry.title, to: statement, at: 4)
-            Self.bind(entry.preview, to: statement, at: 5)
-            Self.bind(entry.modelProvider, to: statement, at: 6)
-            Self.bind(entry.model, to: statement, at: 7)
-            Self.bind(entry.reasoningEffort, to: statement, at: 8)
-            Self.bind(entry.createdAtUnixMs, to: statement, at: 9)
-            Self.bind(entry.updatedAtUnixMs, to: statement, at: 10)
+            CostUsageStore.bind(entry.id, to: statement, at: 1)
+            CostUsageStore.bind(entry.rolloutPath, to: statement, at: 2)
+            CostUsageStore.bind(entry.cwd, to: statement, at: 3)
+            CostUsageStore.bind(entry.title, to: statement, at: 4)
+            CostUsageStore.bind(entry.preview, to: statement, at: 5)
+            CostUsageStore.bind(entry.modelProvider, to: statement, at: 6)
+            CostUsageStore.bind(entry.model, to: statement, at: 7)
+            CostUsageStore.bind(entry.reasoningEffort, to: statement, at: 8)
+            CostUsageStore.bind(entry.createdAtUnixMs, to: statement, at: 9)
+            CostUsageStore.bind(entry.updatedAtUnixMs, to: statement, at: 10)
             sqlite3_bind_int(statement, 11, entry.archived ? 1 : 0)
-            Self.bind(catalog.fingerprint, to: statement, at: 12)
-            Self.bind(generation, to: statement, at: 13)
+            CostUsageStore.bind(catalog.fingerprint, to: statement, at: 12)
+            CostUsageStore.bind(generation, to: statement, at: 13)
             guard sqlite3_step(statement) == SQLITE_DONE else { throw SidecarError.writeFailed }
         }
     }
@@ -517,13 +460,13 @@ struct CodexWorkspaceUsageSidecar: Sendable {
     /// A complete catalog generation is authoritative: entries absent from it
     /// must no longer override rollout-derived metadata. Unavailable reads
     /// deliberately skip this deletion so the last-good attribution remains.
-    private func pruneCatalog(generation: String, db: OpaquePointer?) throws {
-        guard let statement = Self.prepare(
+    private func pruneCatalog(generation: String, db: OpaquePointer) throws {
+        guard let statement = try? CostUsageStore.prepare(
             db,
             "DELETE FROM catalog_threads WHERE last_seen_generation != ?")
         else { throw SidecarError.statementFailed }
         defer { sqlite3_finalize(statement) }
-        Self.bind(generation, to: statement, at: 1)
+        CostUsageStore.bind(generation, to: statement, at: 1)
         guard sqlite3_step(statement) == SQLITE_DONE else { throw Self.sqliteFailure(db) }
     }
 
@@ -531,17 +474,17 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         _ cache: CostUsageCache,
         catalog: CodexThreadCatalog,
         generation: String,
-        db: OpaquePointer?) throws
+        db: OpaquePointer) throws
     {
         let existing = try Self.existingRolloutSourceIdentities(db: db)
-        guard let touchStatement = Self.prepare(
+        guard let touchStatement = try? CostUsageStore.prepare(
             db,
             "UPDATE usage_rollouts SET is_present = 1, last_seen_generation = ? WHERE rollout_path = ?")
         else { throw SidecarError.statementFailed }
         defer { sqlite3_finalize(touchStatement) }
 
         for (path, usage) in cache.files {
-            let identity = RolloutSourceIdentity(usage: usage, cache: cache)
+            let identity = RolloutSourceIdentity.from(usage, cache: cache)
             if existing[path] == identity {
                 try Self.touchRollout(path: path, generation: generation, statement: touchStatement)
                 continue
@@ -550,25 +493,29 @@ struct CodexWorkspaceUsageSidecar: Sendable {
                 sessionId: usage.codexSession?.sessionId ?? usage.sessionId,
                 rolloutPath: path)
             try Self.deleteUsage(path: path, db: db)
+            let complete = Self.hasCompleteEventDetail(usage)
             try Self.upsertRollout(
                 path: path,
                 usage: usage,
                 catalogEntry: catalogEntry,
                 identity: identity,
+                eventDetailComplete: complete,
                 generation: generation,
                 db: db)
             try Self.insertDaily(path: path, usage: usage, db: db)
-            try Self.insertEvents(path: path, usage: usage, db: db)
+            if complete, let rows = usage.codexRows {
+                try Self.insertEvents(path: path, rows: rows, db: db)
+            }
         }
     }
 
-    private func markMissingRollouts(generation: String, db: OpaquePointer?) throws {
-        guard let statement = Self.prepare(
+    private func markMissingRollouts(generation: String, db: OpaquePointer) throws {
+        guard let statement = try? CostUsageStore.prepare(
             db,
             "UPDATE usage_rollouts SET is_present = 0 WHERE last_seen_generation != ?")
         else { throw SidecarError.statementFailed }
         defer { sqlite3_finalize(statement) }
-        Self.bind(generation, to: statement, at: 1)
+        CostUsageStore.bind(generation, to: statement, at: 1)
         guard sqlite3_step(statement) == SQLITE_DONE else { throw SidecarError.writeFailed }
     }
 
@@ -577,9 +524,10 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         cache: CostUsageCache,
         catalog: CodexThreadCatalog,
         rootsFingerprint: [String: Int64],
-        db: OpaquePointer?) throws
+        db: OpaquePointer) throws
     {
         let data = try JSONEncoder.codexLocalProjectUsageSidecar.encode(snapshot)
+        let updatedAt = Int64((snapshot.updatedAt.timeIntervalSince1970 * 1000).rounded())
         let sql = """
         INSERT INTO snapshot_payloads (
             scope_signature, history_days, updated_at_ms, is_complete, payload_format_version, payload
@@ -590,13 +538,13 @@ struct CodexWorkspaceUsageSidecar: Sendable {
             payload_format_version = excluded.payload_format_version,
             payload = excluded.payload
         """
-        guard let statement = Self.prepare(db, sql) else { throw SidecarError.statementFailed }
+        guard let statement = try? CostUsageStore.prepare(db, sql) else { throw SidecarError.statementFailed }
         defer { sqlite3_finalize(statement) }
-        Self.bind(snapshot.scopeSignature, to: statement, at: 1)
+        CostUsageStore.bind(snapshot.scopeSignature, to: statement, at: 1)
         sqlite3_bind_int64(statement, 2, Int64(snapshot.historyDays))
-        sqlite3_bind_int64(statement, 3, Int64((snapshot.updatedAt.timeIntervalSince1970 * 1000).rounded()))
+        sqlite3_bind_int64(statement, 3, updatedAt)
         sqlite3_bind_int(statement, 4, Int32(Self.snapshotPayloadFormatVersion))
-        Self.bind(data, to: statement, at: 5)
+        CostUsageStore.bind(data, to: statement, at: 5)
         guard sqlite3_step(statement) == SQLITE_DONE else { throw SidecarError.writeFailed }
 
         let stateSQL = """
@@ -612,16 +560,16 @@ struct CodexWorkspaceUsageSidecar: Sendable {
             cache_fingerprint = excluded.cache_fingerprint,
             last_success_ms = excluded.last_success_ms
         """
-        guard let state = Self.prepare(db, stateSQL) else { throw SidecarError.statementFailed }
+        guard let state = try? CostUsageStore.prepare(db, stateSQL) else { throw SidecarError.statementFailed }
         defer { sqlite3_finalize(state) }
-        Self.bind(snapshot.scopeSignature, to: state, at: 1)
+        CostUsageStore.bind(snapshot.scopeSignature, to: state, at: 1)
         let rootsData = try JSONEncoder().encode(rootsFingerprint)
-        Self.bind(rootsData, to: state, at: 2)
-        Self.bind(catalog.fingerprint, to: state, at: 3)
-        Self.bind(CostUsageStore.cacheGeneration, to: state, at: 4)
-        Self.bind(cache.codexPricingKey, to: state, at: 5)
-        Self.bind(Self.cacheFingerprint(cache), to: state, at: 6)
-        sqlite3_bind_int64(state, 7, Int64((snapshot.updatedAt.timeIntervalSince1970 * 1000).rounded()))
+        CostUsageStore.bind(rootsData, to: state, at: 2)
+        CostUsageStore.bind(catalog.fingerprint, to: state, at: 3)
+        CostUsageStore.bind(CostUsageStore.cacheGeneration, to: state, at: 4)
+        CostUsageStore.bind(cache.codexPricingKey, to: state, at: 5)
+        CostUsageStore.bind(Self.cacheFingerprint(cache), to: state, at: 6)
+        sqlite3_bind_int64(state, 7, updatedAt)
         guard sqlite3_step(state) == SQLITE_DONE else { throw SidecarError.writeFailed }
     }
 
@@ -632,8 +580,9 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         usage: CostUsageFileUsage,
         catalogEntry: CodexThreadCatalogEntry?,
         identity: RolloutSourceIdentity,
+        eventDetailComplete: Bool,
         generation: String,
-        db: OpaquePointer?) throws
+        db: OpaquePointer) throws
     {
         let session = usage.codexSession
         let sql = """
@@ -665,64 +614,63 @@ struct CodexWorkspaceUsageSidecar: Sendable {
             is_present = 1,
             last_seen_generation = excluded.last_seen_generation
         """
-        guard let statement = Self.prepare(db, sql) else { throw SidecarError.statementFailed }
+        guard let statement = try? CostUsageStore.prepare(db, sql) else { throw SidecarError.statementFailed }
         defer { sqlite3_finalize(statement) }
-        Self.bind(path, to: statement, at: 1)
-        Self.bind(identity.legacyFingerprint, to: statement, at: 2)
-        Self.bind(catalogEntry?.id ?? session?.sessionId ?? usage.sessionId, to: statement, at: 3)
-        Self.bind(catalogEntry?.cwd ?? session?.cwd, to: statement, at: 4)
-        Self.bind(catalogEntry?.title ?? session?.title, to: statement, at: 5)
-        Self.bind(catalogEntry?.createdAtUnixMs ?? session?.startedAtUnixMs, to: statement, at: 6)
-        Self.bind(catalogEntry?.updatedAtUnixMs ?? session?.latestActivityUnixMs, to: statement, at: 7)
-        Self.bind(catalogEntry?.model ?? usage.lastModel, to: statement, at: 8)
-        Self.bind(usage.projectPath, to: statement, at: 9)
-        Self.bind(usage.canonicalProjectPath, to: statement, at: 10)
-        Self.bind(
+        CostUsageStore.bind(path, to: statement, at: 1)
+        CostUsageStore.bind(identity.legacyFingerprint, to: statement, at: 2)
+        CostUsageStore.bind(catalogEntry?.id ?? session?.sessionId ?? usage.sessionId, to: statement, at: 3)
+        CostUsageStore.bind(catalogEntry?.cwd ?? session?.cwd, to: statement, at: 4)
+        CostUsageStore.bind(catalogEntry?.title ?? session?.title, to: statement, at: 5)
+        CostUsageStore.bind(catalogEntry?.createdAtUnixMs ?? session?.startedAtUnixMs, to: statement, at: 6)
+        CostUsageStore.bind(catalogEntry?.updatedAtUnixMs ?? session?.latestActivityUnixMs, to: statement, at: 7)
+        CostUsageStore.bind(catalogEntry?.model ?? usage.lastModel, to: statement, at: 8)
+        CostUsageStore.bind(usage.projectPath, to: statement, at: 9)
+        CostUsageStore.bind(usage.canonicalProjectPath, to: statement, at: 10)
+        CostUsageStore.bind(
             catalogEntry == nil ? session?.forkedFromId ?? usage.forkedFromId : usage.forkedFromId,
             to: statement,
             at: 11)
         sqlite3_bind_int64(statement, 12, identity.mtimeUnixMs)
         sqlite3_bind_int64(statement, 13, identity.size)
         sqlite3_bind_int64(statement, 14, identity.parsedBytes)
-        Self.bind(identity.sessionID, to: statement, at: 15)
-        Self.bind(identity.producerKey, to: statement, at: 16)
-        Self.bind(identity.pricingKey, to: statement, at: 17)
-        Self.bind(identity.contentFingerprint, to: statement, at: 18)
-        sqlite3_bind_int(statement, 19, Self.hasCompleteEventDetail(usage) ? 1 : 0)
-        Self.bind(generation, to: statement, at: 20)
+        CostUsageStore.bind(identity.sessionID, to: statement, at: 15)
+        CostUsageStore.bind(identity.producerKey, to: statement, at: 16)
+        CostUsageStore.bind(identity.pricingKey, to: statement, at: 17)
+        CostUsageStore.bind(identity.contentFingerprint, to: statement, at: 18)
+        sqlite3_bind_int(statement, 19, eventDetailComplete ? 1 : 0)
+        CostUsageStore.bind(generation, to: statement, at: 20)
         guard sqlite3_step(statement) == SQLITE_DONE else { throw Self.sqliteFailure(db) }
     }
 
-    private static func insertDaily(path: String, usage: CostUsageFileUsage, db: OpaquePointer?) throws {
+    private static func insertDaily(path: String, usage: CostUsageFileUsage, db: OpaquePointer) throws {
         let sql = """
         INSERT INTO usage_daily (
             rollout_path, day, model, input_tokens, cached_input_tokens, output_tokens, cost_nanos,
             standard_tokens, priority_tokens
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
-        guard let statement = Self.prepare(db, sql) else { throw SidecarError.statementFailed }
+        guard let statement = try? CostUsageStore.prepare(db, sql) else { throw SidecarError.statementFailed }
         defer { sqlite3_finalize(statement) }
         for (day, models) in usage.days {
             for (model, values) in models {
                 sqlite3_reset(statement)
                 sqlite3_clear_bindings(statement)
-                Self.bind(path, to: statement, at: 1)
-                Self.bind(day, to: statement, at: 2)
-                Self.bind(model, to: statement, at: 3)
+                CostUsageStore.bind(path, to: statement, at: 1)
+                CostUsageStore.bind(day, to: statement, at: 2)
+                CostUsageStore.bind(model, to: statement, at: 3)
                 sqlite3_bind_int64(statement, 4, Int64(max(0, values[safe: 0] ?? 0)))
                 sqlite3_bind_int64(statement, 5, Int64(max(0, values[safe: 1] ?? 0)))
                 sqlite3_bind_int64(statement, 6, Int64(max(0, values[safe: 2] ?? 0)))
                 // Preserve only source-authoritative money in the sidecar.
-                Self.bind(usage.codexCostNanos?[day]?[model], to: statement, at: 7)
-                Self.bind(usage.codexStandardTokens?[day]?[model], to: statement, at: 8)
-                Self.bind(usage.codexPriorityTokens?[day]?[model], to: statement, at: 9)
+                CostUsageStore.bind(usage.codexCostNanos?[day]?[model], to: statement, at: 7)
+                CostUsageStore.bind(usage.codexStandardTokens?[day]?[model], to: statement, at: 8)
+                CostUsageStore.bind(usage.codexPriorityTokens?[day]?[model], to: statement, at: 9)
                 guard sqlite3_step(statement) == SQLITE_DONE else { throw Self.sqliteFailure(db) }
             }
         }
     }
 
-    private static func insertEvents(path: String, usage: CostUsageFileUsage, db: OpaquePointer?) throws {
-        guard self.hasCompleteEventDetail(usage), let rows = usage.codexRows else { return }
+    private static func insertEvents(path: String, rows: [CostUsageScanner.CodexUsageRow], db: OpaquePointer) throws {
         let sql = """
         INSERT INTO usage_events (
             rollout_path, event_index, timestamp_ms, day, canonical_model, raw_model, turn_id,
@@ -744,37 +692,37 @@ struct CodexWorkspaceUsageSidecar: Sendable {
             pricing_mode = excluded.pricing_mode,
             reasoning_tokens = excluded.reasoning_tokens
         """
-        guard let statement = Self.prepare(db, sql) else { throw SidecarError.statementFailed }
+        guard let statement = try? CostUsageStore.prepare(db, sql) else { throw SidecarError.statementFailed }
         defer { sqlite3_finalize(statement) }
         for row in rows {
             guard let eventIndex = row.eventIndex, let timestampUnixMs = row.timestampUnixMs else { continue }
             sqlite3_reset(statement)
             sqlite3_clear_bindings(statement)
-            Self.bind(path, to: statement, at: 1)
+            CostUsageStore.bind(path, to: statement, at: 1)
             sqlite3_bind_int64(statement, 2, Int64(eventIndex))
             sqlite3_bind_int64(statement, 3, timestampUnixMs)
-            Self.bind(row.day, to: statement, at: 4)
-            Self.bind(row.model, to: statement, at: 5)
-            Self.bind(row.rawModel, to: statement, at: 6)
-            Self.bind(row.turnID, to: statement, at: 7)
+            CostUsageStore.bind(row.day, to: statement, at: 4)
+            CostUsageStore.bind(row.model, to: statement, at: 5)
+            CostUsageStore.bind(row.rawModel, to: statement, at: 6)
+            CostUsageStore.bind(row.turnID, to: statement, at: 7)
             sqlite3_bind_int64(statement, 8, Int64(max(0, row.input)))
             sqlite3_bind_int64(statement, 9, Int64(max(0, row.cached)))
             sqlite3_bind_int64(statement, 10, Int64(max(0, row.output)))
-            Self.bind(row.knownCostNanos, to: statement, at: 11)
+            CostUsageStore.bind(row.knownCostNanos, to: statement, at: 11)
             sqlite3_bind_int64(statement, 12, Int64(max(0, row.unpricedTokens ?? 0)))
-            Self.bind(row.pricingModel, to: statement, at: 13)
-            Self.bind(row.pricingMode, to: statement, at: 14)
-            Self.bind(row.reasoning.map(Int64.init), to: statement, at: 15)
+            CostUsageStore.bind(row.pricingModel, to: statement, at: 13)
+            CostUsageStore.bind(row.pricingMode, to: statement, at: 14)
+            CostUsageStore.bind(row.reasoning.map(Int64.init), to: statement, at: 15)
             guard sqlite3_step(statement) == SQLITE_DONE else { throw Self.sqliteFailure(db) }
         }
     }
 
-    private static func deleteUsage(path: String, db: OpaquePointer?) throws {
+    private static func deleteUsage(path: String, db: OpaquePointer) throws {
         for table in ["usage_daily", "usage_events"] {
-            guard let statement = prepare(db, "DELETE FROM \(table) WHERE rollout_path = ?")
+            guard let statement = try? CostUsageStore.prepare(db, "DELETE FROM \(table) WHERE rollout_path = ?")
             else { throw SidecarError.statementFailed }
             defer { sqlite3_finalize(statement) }
-            Self.bind(path, to: statement, at: 1)
+            CostUsageStore.bind(path, to: statement, at: 1)
             guard sqlite3_step(statement) == SQLITE_DONE else { throw Self.sqliteFailure(db) }
         }
     }
@@ -784,18 +732,18 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         return rows.allSatisfy { $0.eventIndex != nil && $0.timestampUnixMs != nil }
     }
 
-    private static func touchRollout(path: String, generation: String, statement: OpaquePointer?) throws {
+    private static func touchRollout(path: String, generation: String, statement: OpaquePointer) throws {
         sqlite3_reset(statement)
         sqlite3_clear_bindings(statement)
-        self.bind(generation, to: statement, at: 1)
-        self.bind(path, to: statement, at: 2)
+        CostUsageStore.bind(generation, to: statement, at: 1)
+        CostUsageStore.bind(path, to: statement, at: 2)
         guard sqlite3_step(statement) == SQLITE_DONE else { throw SidecarError.writeFailed }
     }
 
     private static func existingRolloutSourceIdentities(
-        db: OpaquePointer?) throws -> [String: RolloutSourceIdentity]
+        db: OpaquePointer) throws -> [String: RolloutSourceIdentity]
     {
-        guard let statement = prepare(
+        guard let statement = try? CostUsageStore.prepare(
             db,
             """
             SELECT rollout_path, source_mtime_ms, source_size, source_parsed_bytes, source_session_id,
@@ -807,16 +755,16 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         defer { sqlite3_finalize(statement) }
         var identities: [String: RolloutSourceIdentity] = [:]
         while sqlite3_step(statement) == SQLITE_ROW {
-            guard let path = Self.columnString(statement, at: 0),
-                  let contentFingerprint = Self.columnString(statement, at: 7)
+            guard let path = CostUsageStore.columnText(statement, at: 0),
+                  let contentFingerprint = CostUsageStore.columnText(statement, at: 7)
             else { continue }
             identities[path] = RolloutSourceIdentity(
-                mtimeUnixMs: Self.columnInt64(statement, at: 1) ?? Int64.min,
-                size: Self.columnInt64(statement, at: 2) ?? Int64.min,
-                parsedBytes: Self.columnInt64(statement, at: 3) ?? Int64.min,
-                sessionID: Self.columnString(statement, at: 4) ?? "",
-                producerKey: Self.columnString(statement, at: 5) ?? "",
-                pricingKey: Self.columnString(statement, at: 6) ?? "",
+                mtimeUnixMs: CostUsageStore.columnInt64(statement, at: 1) ?? Int64.min,
+                size: CostUsageStore.columnInt64(statement, at: 2) ?? Int64.min,
+                parsedBytes: CostUsageStore.columnInt64(statement, at: 3) ?? Int64.min,
+                sessionID: CostUsageStore.columnText(statement, at: 4) ?? "",
+                producerKey: CostUsageStore.columnText(statement, at: 5) ?? "",
+                pricingKey: CostUsageStore.columnText(statement, at: 6) ?? "",
                 contentFingerprint: contentFingerprint)
         }
         return identities
@@ -825,7 +773,7 @@ struct CodexWorkspaceUsageSidecar: Sendable {
     private static func cacheFingerprint(_ cache: CostUsageCache) -> String {
         var hash: UInt64 = 14_695_981_039_346_656_037
         for (path, usage) in cache.files.sorted(by: { $0.key < $1.key }) {
-            let identity = RolloutSourceIdentity(usage: usage, cache: cache)
+            let identity = RolloutSourceIdentity.from(usage, cache: cache)
             for byte in "\(path)|\(identity.legacyFingerprint)\n".utf8 {
                 hash ^= UInt64(byte)
                 hash &*= 1_099_511_628_211
@@ -834,134 +782,57 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         return String(hash, radix: 16)
     }
 
-    private static func columnString(_ statement: OpaquePointer?, at index: Int32) -> String? {
-        guard let text = sqlite3_column_text(statement, index) else { return nil }
-        return String(cString: text)
-    }
-
-    private static func columnInt64(_ statement: OpaquePointer?, at index: Int32) -> Int64? {
-        sqlite3_column_type(statement, index) == SQLITE_NULL ? nil : sqlite3_column_int64(statement, index)
-    }
-
-    private static func assign<T: FixedWidthInteger>(
-        _ value: Int64?,
-        to map: inout [String: [String: T]]?,
+    private static func readDaily(
+        _ statement: OpaquePointer,
         day: String,
-        model: String)
+        model: String,
+        into usage: inout CostUsageFileUsage)
     {
-        guard let value else { return }
-        var values = map ?? [:]
-        values[day, default: [:]][model] = T(value)
-        map = values
+        usage.days[day, default: [:]][model] = [
+            Int(sqlite3_column_int64(statement, 12)),
+            Int(sqlite3_column_int64(statement, 13)),
+            Int(sqlite3_column_int64(statement, 14)),
+        ]
+        func assign<T: FixedWidthInteger>(_ column: Int32, to map: inout [String: [String: T]]?) {
+            guard let value = CostUsageStore.columnInt64(statement, at: column) else { return }
+            if map == nil { map = [:] }
+            map?[day, default: [:]][model] = T(value)
+        }
+
+        // This legacy-named field carries only source-authoritative cost; estimates resolve on read.
+        assign(15, to: &usage.codexCostNanos)
+        assign(16, to: &usage.codexStandardTokens)
+        assign(17, to: &usage.codexPriorityTokens)
     }
 
-    // A SQL row carries scanner metadata as individual columns. Keeping the
-    // parameters explicit avoids a lossy intermediate representation.
-    // swiftlint:disable:next function_parameter_count
-    private static func emptyFileUsage(
-        sessionId: String?,
-        cwd: String?,
-        title: String?,
-        startedAtUnixMs: Int64?,
-        latestActivityUnixMs: Int64?,
-        lastModel: String?,
-        forkedFromId: String?,
-        projectPath: String?,
-        canonicalProjectPath: String?) -> CostUsageFileUsage
-    {
-        CostUsageFileUsage(
+    private static func fileUsage(_ statement: OpaquePointer) -> CostUsageFileUsage {
+        let sessionId = CostUsageStore.columnText(statement, at: 1)
+        let forkedFromId = CostUsageStore.columnText(statement, at: 7)
+        return CostUsageFileUsage(
             mtimeUnixMs: 0,
             size: 0,
             days: [:],
-            parsedBytes: nil,
-            lastModel: lastModel,
-            lastTotals: nil,
-            lastCountedTotals: nil,
-            lastRawTotalsBaseline: nil,
-            hasDivergentTotals: nil,
-            lastCodexTurnID: nil,
+            lastModel: CostUsageStore.columnText(statement, at: 6),
             sessionId: sessionId,
             forkedFromId: forkedFromId,
-            projectPath: projectPath,
-            canonicalProjectPath: canonicalProjectPath,
+            projectPath: CostUsageStore.columnText(statement, at: 8),
+            canonicalProjectPath: CostUsageStore.columnText(statement, at: 9),
             codexCostCacheComplete: true,
             codexSession: CostUsageCodexSessionMetadata(
                 sessionId: sessionId,
                 forkedFromId: forkedFromId,
-                cwd: cwd,
-                title: title,
-                startedAtUnixMs: startedAtUnixMs,
-                latestActivityUnixMs: latestActivityUnixMs),
-            codexCostNanos: nil,
-            codexPrioritySurchargeNanos: nil,
-            codexStandardCostNanos: nil,
-            codexPriorityCostNanos: nil,
-            codexStandardTokens: nil,
-            codexPriorityTokens: nil,
-            codexTurnIDs: nil,
-            codexRows: nil,
-            claudeRows: nil)
+                cwd: CostUsageStore.columnText(statement, at: 2),
+                title: CostUsageStore.columnText(statement, at: 3),
+                startedAtUnixMs: CostUsageStore.columnInt64(statement, at: 4),
+                latestActivityUnixMs: CostUsageStore.columnInt64(statement, at: 5)))
     }
 
-    private static func begin(_ db: OpaquePointer?) throws {
-        try self.execute(db, "BEGIN IMMEDIATE")
-    }
-
-    private static func commit(_ db: OpaquePointer?) throws {
-        try self.execute(db, "COMMIT")
-    }
-
-    private static func rollback(_ db: OpaquePointer?) {
-        try? self.execute(db, "ROLLBACK")
-    }
-
-    private static func execute(_ db: OpaquePointer?, _ sql: String) throws {
+    private static func execute(_ db: OpaquePointer, _ sql: String) throws {
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw SidecarError.writeFailed }
     }
 
-    private static func prepare(_ db: OpaquePointer?, _ sql: String) -> OpaquePointer? {
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return nil }
-        return statement
-    }
-
-    private static func bind(_ value: String?, to statement: OpaquePointer?, at index: Int32) {
-        guard let value else {
-            sqlite3_bind_null(statement, index)
-            return
-        }
-        sqlite3_bind_text(statement, index, value, -1, Self.sqliteTransient)
-    }
-
-    private static func bind(_ value: Int64?, to statement: OpaquePointer?, at index: Int32) {
-        guard let value else {
-            sqlite3_bind_null(statement, index)
-            return
-        }
-        sqlite3_bind_int64(statement, index, value)
-    }
-
-    private static func bind(_ value: Int?, to statement: OpaquePointer?, at index: Int32) {
-        self.bind(value.map(Int64.init), to: statement, at: index)
-    }
-
-    private static func bind(_ value: Data, to statement: OpaquePointer?, at index: Int32) {
-        _ = value.withUnsafeBytes { bytes in
-            sqlite3_bind_blob(statement, index, bytes.baseAddress, Int32(value.count), Self.sqliteTransient)
-        }
-    }
-
-    private static func userVersion(_ db: OpaquePointer?) -> Int32 {
-        guard let statement = prepare(db, "PRAGMA user_version") else { return 0 }
-        defer { sqlite3_finalize(statement) }
-        guard sqlite3_step(statement) == SQLITE_ROW else { return 0 }
-        return sqlite3_column_int(statement, 0)
-    }
-
-    private static let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-
-    private static func sqliteFailure(_ db: OpaquePointer?) -> SidecarError {
-        guard let db, let message = sqlite3_errmsg(db) else { return .writeFailed }
+    private static func sqliteFailure(_ db: OpaquePointer) -> SidecarError {
+        guard let message = sqlite3_errmsg(db) else { return .writeFailed }
         return .sqlite(String(cString: message))
     }
 
@@ -990,5 +861,3 @@ extension JSONEncoder {
         return encoder
     }
 }
-
-// swiftlint:enable type_body_length

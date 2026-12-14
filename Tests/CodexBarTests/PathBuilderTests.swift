@@ -78,7 +78,7 @@ struct PathBuilderTests {
         done
         printf '__CODEXBAR_DONE__\\n'
         """
-        let data = try #require(ShellCommandLocator.test_runShellCommand(
+        let data = try #require(ShellCommandLocator.runShellCommand(
             shell: "/bin/sh",
             arguments: ["-c", script],
             timeout: 4.0))
@@ -102,7 +102,7 @@ struct PathBuilderTests {
         ) &
         printf '%s\\n' "$!"
         """
-        let data = try #require(ShellCommandLocator.test_runShellCommand(
+        let data = try #require(ShellCommandLocator.runShellCommand(
             shell: "/bin/sh",
             arguments: ["-c", script],
             timeout: 2.0))
@@ -120,6 +120,43 @@ struct PathBuilderTests {
         }
 
         #expect(kill(pid, 0) != 0)
+    }
+
+    @Test
+    func `binary lookup visits candidates in order and stops at the first allowed path`() {
+        let paths = [
+            "/override", "/login/tool", "/env/tool", "/known/tool", "/command/tool", "/alias/tool",
+            "/usr/bin/tool", "/bin/tool", "/usr/sbin/tool", "/sbin/tool",
+        ]
+        for index in 0...paths.count {
+            let expected = paths.dropFirst(index).first
+            let executables = Set(paths.dropFirst(index == 0 ? 0 : 1))
+            var checked: [String] = []
+            var probes: [String] = []
+            let resolved = BinaryLocator.resolveBinary(
+                name: "tool",
+                overrideKey: "TOOL_PATH",
+                env: ["TOOL_PATH": "/override", "PATH": ":.:/env"],
+                loginPATH: ["relative", "/login/"],
+                commandV: { _, _, _, _ in
+                    probes.append("command")
+                    return "/command/tool"
+                },
+                aliasResolver: { _, _, _, _, _ in
+                    probes.append("alias")
+                    return "/alias/tool"
+                },
+                wellKnownPaths: ["/known/tool"],
+                launchCandidateFilter: { path, _ in
+                    checked.append(path)
+                    return path == expected
+                },
+                fileManager: MockFileManager(executables: executables),
+                home: "/home/test")
+            #expect(resolved == expected)
+            #expect(checked == Array(paths.dropFirst().prefix(index)))
+            #expect(probes == (index < 4 ? [] : index == 4 ? ["command"] : ["command", "alias"]))
+        }
     }
 
     @Test

@@ -445,7 +445,10 @@ struct CodexModelsAnalyticsTests {
             row.removeValue(forKey: "associatedSessionIDs")
             return row
         }
-        object["daily"] = try (#require(object["daily"] as? [[String: Any]])).map { value in
+        let daily = try #require(object["daily"] as? [[String: Any]])
+        let first = try #require(daily.first)
+        #expect(Set(first.keys) == ["day", "interval", "tokens", "sessionIDs", "sessionReferenceIDs", "cost"])
+        object["daily"] = daily.map { value in
             var bucket = value
             bucket.removeValue(forKey: "interval")
             bucket.removeValue(forKey: "sessionReferenceIDs")
@@ -463,6 +466,10 @@ struct CodexModelsAnalyticsTests {
         #expect(decoded.daily[0].interval == nil)
         #expect(decoded.daily[0].sessionReferenceIDs == decoded.daily[0].sessionIDs)
         #expect(decoded.totalTokens == 10)
+        let reencoded = try JSONEncoder().encode(decoded.daily[0])
+        let bucket = try #require(JSONSerialization.jsonObject(with: reencoded) as? [String: Any])
+        #expect(bucket["interval"] == nil)
+        #expect(bucket["sessionReferenceIDs"] as? [String] == decoded.daily[0].sessionIDs)
     }
 
     private func build(

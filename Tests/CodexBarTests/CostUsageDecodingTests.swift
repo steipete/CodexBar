@@ -271,6 +271,24 @@ struct CostUsageDecodingTests {
     }
 
     @Test
+    func `daily cost keys skip timestamp parsing without normalizing impossible dates`() throws {
+        var attempts = 0
+        func parse(_ text: String) -> Date? {
+            CostUsageDateParser.parse(text) { value in
+                attempts += 1
+                return CostUsageDateParser.parseISO(value)
+            }
+        }
+
+        let day = try #require(parse(" 2026-02-03 "))
+        #expect(CostUsageLocalDay.key(from: day) == "2026-02-03")
+        #expect(parse("2026-02-30") == nil)
+        #expect(attempts == 0)
+        #expect(parse("2026-02-03T04:05:06.789Z") != nil)
+        #expect(attempts == 1)
+    }
+
+    @Test
     func `date parsers handle concurrent mixed formats`() async {
         let dateInputs = [
             "2026-02-03T04:05:06.789Z",

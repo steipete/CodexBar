@@ -808,7 +808,7 @@ struct BrowserDetectionTests {
     }
 
     @Test
-    func `firefox requires default profile dir`() throws {
+    func `firefox accepts a default release profile`() throws {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temp) }
@@ -930,6 +930,37 @@ struct BrowserDetectionTests {
         for order in orders {
             #expect(order.cookieImportCandidates(using: detection).contains(channel))
         }
+    }
+}
+
+extension BrowserDetectionTests {
+    @Test(arguments: [Browser.firefox, .zen])
+    func `Gecko requires a visible profile with a cookie store regardless of its name`(browser: Browser) throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let folder = try #require(browser.geckoProfilesFolder)
+        let profiles = home.appendingPathComponent("Library/Application Support/\(folder)/Profiles")
+        let detection = BrowserDetection(homeDirectory: home.path, cacheTTL: 0, fileExists: { path in
+            path == "/Applications/\(browser.appBundleName).app" || FileManager.default.fileExists(atPath: path)
+        })
+        let hidden = profiles.appendingPathComponent(".hidden.default")
+        let work = profiles.appendingPathComponent("xyz.work")
+        try FileManager.default.createDirectory(at: hidden, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        try Data().write(to: hidden.appendingPathComponent("cookies.sqlite"))
+        #expect(!detection.hasUsableProfileData(browser))
+        #expect(!detection.isCookieSourceAvailable(browser))
+
+        var archived = profiles.appendingPathComponent("archive.default")
+        try FileManager.default.moveItem(at: hidden, to: archived)
+        var flags = URLResourceValues()
+        flags.isHidden = true
+        try archived.setResourceValues(flags)
+        #expect(!detection.isCookieSourceAvailable(browser))
+
+        try Data().write(to: work.appendingPathComponent("cookies.sqlite"))
+        #expect(detection.hasUsableProfileData(browser))
+        #expect(detection.isCookieSourceAvailable(browser))
     }
 }
 
