@@ -23,7 +23,7 @@ struct ProviderSettingsContext {
     let setLastAppActiveRunAt: (String, Date?) -> Void
 
     let requestConfirmation: (ProviderSettingsConfirmation) -> Void
-    let runLoginFlow: () async -> Void
+    private(set) var runLoginFlow: () async -> Void = {}
 
     func binding<Value>(_ keyPath: ReferenceWritableKeyPath<SettingsStore, Value>) -> Binding<Value> {
         let settings = self.settings
@@ -63,28 +63,6 @@ struct ProviderSettingsContext {
     func providerConfigSecretBinding(key: String, logField: String) -> Binding<String> {
         self.settings.providerConfigSecretBinding(provider: self.provider, key: key, logField: logField)
     }
-
-    init(
-        provider: UsageProvider,
-        settings: SettingsStore,
-        store: UsageStore,
-        statusText: @escaping (String) -> String?,
-        setStatusText: @escaping (String, String?) -> Void,
-        lastAppActiveRunAt: @escaping (String) -> Date?,
-        setLastAppActiveRunAt: @escaping (String, Date?) -> Void,
-        requestConfirmation: @escaping (ProviderSettingsConfirmation) -> Void,
-        runLoginFlow: @escaping () async -> Void = {})
-    {
-        self.provider = provider
-        self.settings = settings
-        self.store = store
-        self.statusText = statusText
-        self.setStatusText = setStatusText
-        self.lastAppActiveRunAt = lastAppActiveRunAt
-        self.setLastAppActiveRunAt = setLastAppActiveRunAt
-        self.requestConfirmation = requestConfirmation
-        self.runLoginFlow = runLoginFlow
-    }
 }
 
 /// Shared confirmation alert descriptor.
@@ -113,16 +91,16 @@ struct ProviderSettingsToggleDescriptor: Identifiable {
     let actions: [ProviderSettingsActionDescriptor]
 
     /// Optional text fields shown inline under the toggle when enabled.
-    let inlineFields: [ProviderSettingsFieldDescriptor]
+    private(set) var inlineFields: [ProviderSettingsFieldDescriptor] = []
 
     /// Optional pickers shown inline under the toggle when enabled, above its inline fields.
-    let inlinePickers: [ProviderSettingsPickerDescriptor]
+    private(set) var inlinePickers: [ProviderSettingsPickerDescriptor] = []
 
     /// Optional runtime visibility gate.
     let isVisible: (() -> Bool)?
 
     /// Optional runtime enabled gate.
-    let isEnabled: (() -> Bool)?
+    private(set) var isEnabled: (() -> Bool)?
 
     /// Called whenever the toggle changes.
     let onChange: ((_ enabled: Bool) async -> Void)?
@@ -132,36 +110,6 @@ struct ProviderSettingsToggleDescriptor: Identifiable {
 
     /// Called when the view appears while the toggle is enabled.
     let onAppearWhenEnabled: (() async -> Void)?
-
-    init(
-        id: String,
-        title: String,
-        subtitle: String,
-        binding: Binding<Bool>,
-        statusText: (() -> String?)?,
-        actions: [ProviderSettingsActionDescriptor],
-        inlineFields: [ProviderSettingsFieldDescriptor] = [],
-        inlinePickers: [ProviderSettingsPickerDescriptor] = [],
-        isVisible: (() -> Bool)?,
-        isEnabled: (() -> Bool)? = nil,
-        onChange: ((_ enabled: Bool) async -> Void)?,
-        onAppDidBecomeActive: (() async -> Void)?,
-        onAppearWhenEnabled: (() async -> Void)?)
-    {
-        self.id = id
-        self.title = title
-        self.subtitle = subtitle
-        self.binding = binding
-        self.statusText = statusText
-        self.actions = actions
-        self.inlineFields = inlineFields
-        self.inlinePickers = inlinePickers
-        self.isVisible = isVisible
-        self.isEnabled = isEnabled
-        self.onChange = onChange
-        self.onAppDidBecomeActive = onAppDidBecomeActive
-        self.onAppearWhenEnabled = onAppearWhenEnabled
-    }
 }
 
 /// Shared text field descriptor rendered in the Providers settings pane.
@@ -261,28 +209,10 @@ struct ProviderSettingsOrganizationsDescriptor: Identifiable {
         let id: String
         let title: String
         let subtitle: String?
-        let localizesTitle: Bool
-        let localizesSubtitle: Bool
+        private(set) var localizesTitle: Bool = true
+        private(set) var localizesSubtitle: Bool = true
         let isEnabled: Bool
         let isLocked: Bool
-
-        init(
-            id: String,
-            title: String,
-            subtitle: String?,
-            localizesTitle: Bool = true,
-            localizesSubtitle: Bool = true,
-            isEnabled: Bool,
-            isLocked: Bool)
-        {
-            self.id = id
-            self.title = title
-            self.subtitle = subtitle
-            self.localizesTitle = localizesTitle
-            self.localizesSubtitle = localizesSubtitle
-            self.isEnabled = isEnabled
-            self.isLocked = isLocked
-        }
     }
 
     struct RefreshOutcome {
@@ -310,43 +240,15 @@ struct ProviderSettingsPickerDescriptor: Identifiable {
     let id: String
     let title: String
     let subtitle: String
-    let placement: ProviderSettingsPickerPlacement
-    let dynamicSubtitle: (() -> String?)?
+    private(set) var placement: ProviderSettingsPickerPlacement = .connection
+    private(set) var dynamicSubtitle: (() -> String?)?
     let binding: Binding<String>
     let options: [ProviderSettingsPickerOption]
     let isVisible: (() -> Bool)?
-    let isEnabled: (() -> Bool)?
+    private(set) var isEnabled: (() -> Bool)?
     let onChange: ((_ selection: String) async -> Void)?
-    let trailingText: (() -> String?)?
-    let trailingActions: [ProviderSettingsActionDescriptor]
-
-    init(
-        id: String,
-        title: String,
-        subtitle: String,
-        placement: ProviderSettingsPickerPlacement = .connection,
-        dynamicSubtitle: (() -> String?)? = nil,
-        binding: Binding<String>,
-        options: [ProviderSettingsPickerOption],
-        isVisible: (() -> Bool)?,
-        isEnabled: (() -> Bool)? = nil,
-        onChange: ((_ selection: String) async -> Void)?,
-        trailingText: (() -> String?)? = nil,
-        trailingActions: [ProviderSettingsActionDescriptor] = [])
-    {
-        self.id = id
-        self.title = title
-        self.subtitle = subtitle
-        self.placement = placement
-        self.dynamicSubtitle = dynamicSubtitle
-        self.binding = binding
-        self.options = options
-        self.isVisible = isVisible
-        self.isEnabled = isEnabled
-        self.onChange = onChange
-        self.trailingText = trailingText
-        self.trailingActions = trailingActions
-    }
+    private(set) var trailingText: (() -> String?)?
+    private(set) var trailingActions: [ProviderSettingsActionDescriptor] = []
 }
 
 struct ProviderSettingsPickerOption: Identifiable {
