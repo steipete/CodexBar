@@ -2,6 +2,20 @@ import Testing
 @testable import CodexBarCore
 
 struct KiroPlanNameTests {
+    @Test
+    func `explicit plan headers take precedence over estimated and legacy plans`() throws {
+        let output = """
+        | KIRO FREE |
+        Estimated Usage | resets on 2026-12-01 | KIRO PRO
+        Credits (10 of 100 covered in plan)
+        """
+        let probe = KiroStatusProbe()
+        #expect(try probe.parse(output: output).planName == "KIRO PRO")
+        #expect(try probe.parse(output: output + "\nPlan: KIRO PRO+").planName == "KIRO PRO+")
+        let summary = output + "\nPlan: OTHER\nPlan: KIRO PRO+ | 1 usage breakdown"
+        #expect(try probe.parse(output: summary).planName == "KIRO PRO+")
+    }
+
     @Test(arguments: [
         "| KIRO PRO+                                          |",
         "┃ | KIRO PRO+ ┃",

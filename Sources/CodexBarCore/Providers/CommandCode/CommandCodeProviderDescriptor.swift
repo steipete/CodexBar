@@ -38,14 +38,11 @@ public enum CommandCodeProviderDescriptor {
                 cliName: "commandcode",
                 defaultEnabled: false,
                 widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 debugLogUnavailableMessage: "Command Code debug log not yet implemented",
                 browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
                 dashboardURL: "https://commandcode.ai/studio",
                 subscriptionDashboardURL: "https://commandcode.ai/settings/billing",
-                statusPageURL: nil,
-                statusLinkURL: nil),
+                statusPageURL: nil),
             branding: ProviderBranding(
                 iconStyle: .init(provider: .commandcode),
                 iconResourceName: "ProviderIcon-commandcode",
@@ -120,13 +117,10 @@ struct CommandCodeWebFetchStrategy: ProviderFetchStrategy {
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         guard context.settings?.commandcode?.cookieSource != .off else { return false }
-        if Self.manualCookieHeader(from: context) != nil {
-            return true
-        }
         #if os(macOS)
         return true
         #else
-        return false
+        return Self.manualCookieHeader(from: context) != nil
         #endif
     }
 
@@ -147,8 +141,6 @@ struct CommandCodeWebFetchStrategy: ProviderFetchStrategy {
                     sourceLabel: cached.sourceLabel)
             } catch CommandCodeUsageError.invalidCredentials {
                 _ = CookieHeaderCache.clearIfCurrent(provider: .commandcode, expected: cached)
-            } catch {
-                throw error
             }
         }
 
