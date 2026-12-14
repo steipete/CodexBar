@@ -40,7 +40,7 @@ enum DeepSeekTransportTestSupport {
     }
 
     static func project(_ resolution: DeepSeekPlatformTokenImporter.Resolution) async throws -> UsageSnapshot {
-        try await DeepSeekProviderDescriptor._loadPlatformUsageForTesting(
+        try await DeepSeekProviderDescriptor.loadPlatformUsage(
             context: self.context(),
             operations: .init(
                 fetchUsage: { _, _, _ in Self.balance() },
@@ -73,7 +73,7 @@ enum DeepSeekTransportTestSupport {
             requiresExplicitSelection: requiresExplicitSelection,
             cache: cache,
             validate: { _ in
-                try await DeepSeekUsageFetcher._fetchPlatformUsageForTesting(
+                try await DeepSeekUsageFetcher.fetchWithSummary(
                     includeOptionalUsage: false,
                     fetchBalance: { throw error },
                     fetchSummary: {

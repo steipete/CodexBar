@@ -19,26 +19,19 @@ public enum AlibabaTokenPlanAPIRegion: String, CaseIterable, Sendable {
         }
     }
 
-    public var gatewayBaseURLString: String {
+    private var gateway: AlibabaCodingPlanAPIRegion {
         switch self {
-        case .international, .internationalPersonal:
-            "https://modelstudio.console.alibabacloud.com"
-        case .chinaMainland, .chinaMainlandPersonal:
-            "https://bailian.console.aliyun.com"
+        case .international, .internationalPersonal: .international
+        case .chinaMainland, .chinaMainlandPersonal: .chinaMainland
         }
     }
 
+    public var gatewayBaseURLString: String {
+        self.gateway.gatewayBaseURLString
+    }
+
     public var quotaBaseURLString: String {
-        switch self {
-        case .international:
-            self.gatewayBaseURLString
-        case .chinaMainland:
-            self.gatewayBaseURLString
-        case .internationalPersonal:
-            "https://bailian-singapore-cs.alibabacloud.com"
-        case .chinaMainlandPersonal:
-            "https://bailian-cs.console.aliyun.com"
-        }
+        self.usesPersonalTokenPlanAPI ? self.gateway.consoleRPCBaseURLString : self.gatewayBaseURLString
     }
 
     public var dashboardOriginURLString: String {
@@ -46,39 +39,17 @@ public enum AlibabaTokenPlanAPIRegion: String, CaseIterable, Sendable {
     }
 
     public var dashboardURL: URL {
-        switch self {
-        case .international:
-            URL(
-                string: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/?tab=plan#/efm/subscription/token-plan")!
-        case .chinaMainland:
-            URL(string: "https://bailian.console.aliyun.com/cn-beijing?tab=plan#/efm/subscription/token-plan")!
-        case .internationalPersonal:
-            URL(
-                string: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/" +
-                    "?tab=plan#/efm/subscription/token-plan/personal")!
-        case .chinaMainlandPersonal:
-            URL(
-                string: "https://bailian.console.aliyun.com/cn-beijing" +
-                    "?tab=plan#/efm/subscription/token-plan/personal")!
-        }
+        let path = self.currentRegionID + (self.gateway == .international ? "/" : "")
+        let suffix = self.usesPersonalTokenPlanAPI ? "/personal" : ""
+        return URL(string: "\(self.gatewayBaseURLString)/\(path)?tab=plan#/efm/subscription/token-plan\(suffix)")!
     }
 
     public var currentRegionID: String {
-        switch self {
-        case .international, .internationalPersonal:
-            "ap-southeast-1"
-        case .chinaMainland, .chinaMainlandPersonal:
-            "cn-beijing"
-        }
+        self.gateway.currentRegionID
     }
 
     public var cliConsoleSite: String {
-        switch self {
-        case .international, .internationalPersonal:
-            "international"
-        case .chinaMainland, .chinaMainlandPersonal:
-            "domestic"
-        }
+        self.gateway == .international ? "international" : "domestic"
     }
 
     public var tokenPlanProductCode: String {
@@ -104,12 +75,7 @@ public enum AlibabaTokenPlanAPIRegion: String, CaseIterable, Sendable {
     }
 
     public var personalAPIAction: String {
-        switch self {
-        case .international, .internationalPersonal:
-            "IntlBroadScopeAspnGateway"
-        case .chinaMainland, .chinaMainlandPersonal:
-            "BroadScopeAspnGateway"
-        }
+        self.gateway.consoleRPCAction
     }
 
     public var personalConsoleSite: String {

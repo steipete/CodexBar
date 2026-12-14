@@ -463,32 +463,6 @@ struct CodexOAuthTests {
     }
 
     @Test
-    func `non 401 invalid grant refresh failure is treated as revoked`() {
-        let data = Data(#"{"error":"invalid_grant"}"#.utf8)
-        let error = CodexTokenRefresher._refreshFailureErrorForTesting(statusCode: 400, data: data)
-
-        switch error {
-        case .revoked:
-            break
-        default:
-            Issue.record("Expected invalid_grant to be treated as revoked")
-        }
-    }
-
-    @Test
-    func `non auth refresh failure remains invalid response`() {
-        let data = Data(#"{"error":"invalid_request"}"#.utf8)
-        let error = CodexTokenRefresher._refreshFailureErrorForTesting(statusCode: 400, data: data)
-
-        switch error {
-        case let .invalidResponse(message):
-            #expect(message == "Status 400")
-        default:
-            Issue.record("Expected invalid_request to remain an invalid response")
-        }
-    }
-
-    @Test
     func `explicit O auth mode only falls back to CLI for native refresh recovery`() {
         let strategy = CodexOAuthFetchStrategy()
         let context = self.makeContext(sourceMode: .oauth)
@@ -552,21 +526,21 @@ struct CodexOAuthTests {
     @Test
     func `resolves chat GPT usage URL from config`() {
         let config = "chatgpt_base_url = \"https://chatgpt.com/backend-api/\"\n"
-        let url = CodexOAuthUsageFetcher._resolveUsageURLForTesting(configContents: config)
+        let url = CodexOAuthUsageFetcher.resolveUsageURL(configContents: config)
         #expect(url.absoluteString == "https://chatgpt.com/backend-api/wham/usage")
     }
 
     @Test
     func `resolves codex usage URL from config`() {
         let config = "chatgpt_base_url = \"https://api.openai.com\"\n"
-        let url = CodexOAuthUsageFetcher._resolveUsageURLForTesting(configContents: config)
+        let url = CodexOAuthUsageFetcher.resolveUsageURL(configContents: config)
         #expect(url.absoluteString == "https://api.openai.com/api/codex/usage")
     }
 
     @Test
     func `normalizes chat GPT base URL without backend API`() {
         let config = "chatgpt_base_url = \"https://chat.openai.com\"\n"
-        let url = CodexOAuthUsageFetcher._resolveUsageURLForTesting(configContents: config)
+        let url = CodexOAuthUsageFetcher.resolveUsageURL(configContents: config)
         #expect(url.absoluteString == "https://chat.openai.com/backend-api/wham/usage")
     }
 }

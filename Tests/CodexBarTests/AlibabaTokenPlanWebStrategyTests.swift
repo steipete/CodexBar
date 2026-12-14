@@ -211,7 +211,7 @@ struct AlibabaTokenPlanWebStrategyTests {
                 #expect(await strategy.isAvailable(context))
 
                 do {
-                    _ = try AlibabaTokenPlanWebFetchStrategy.resolveCookieHeader(context: context, allowCached: false)
+                    _ = try AlibabaTokenPlanWebFetchStrategy.resolveCookieHeaders(context: context, allowCached: false)
                     Issue.record("Expected cookie import failure to be surfaced")
                 } catch let error as AlibabaTokenPlanSettingsError {
                     guard case let .missingCookie(details) = error else {

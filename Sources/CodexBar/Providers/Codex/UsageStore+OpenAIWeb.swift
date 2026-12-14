@@ -662,8 +662,6 @@ extension UsageStore {
             self.lastOpenAIDashboardPageScrapeAt = nil
             self.openAIDashboardRequiresLogin = true
             self.openAIDashboardCookieImportStatus = L("Codex account changed; importing browser cookies…")
-            self.lastOpenAIDashboardCookieImportAttemptAt = nil
-            self.lastOpenAIDashboardCookieImportEmail = nil
         }
     }
 
@@ -1034,8 +1032,6 @@ extension UsageStore {
         self.openAIDashboardRequiresLogin = false
         self.openAIDashboardCookieImportStatus = nil
         self.openAIDashboardCookieImportDebugLog = nil
-        self.lastOpenAIDashboardCookieImportAttemptAt = nil
-        self.lastOpenAIDashboardCookieImportEmail = nil
         self.lastKnownLiveSystemCodexEmail = nil
     }
 

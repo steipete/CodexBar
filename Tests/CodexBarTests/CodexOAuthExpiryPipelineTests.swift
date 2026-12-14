@@ -389,7 +389,7 @@ struct CodexOAuthExpiryPipelineTests {
         }
 
         func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-            try await CodexOAuthFetchStrategy._fetchForTesting(context: context, credentials: self.credentials)
+            try await CodexOAuthFetchStrategy.fetch(context: context, credentials: self.credentials)
         }
 
         func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {

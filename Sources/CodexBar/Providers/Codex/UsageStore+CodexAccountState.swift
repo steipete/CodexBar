@@ -653,8 +653,6 @@ extension UsageStore {
         self.clearOpenAIDashboardSnapshots()
         self.lastOpenAIDashboardError = nil
         self.openAIDashboardCookieImportDebugLog = nil
-        self.lastOpenAIDashboardCookieImportAttemptAt = nil
-        self.lastOpenAIDashboardCookieImportEmail = nil
     }
 
     static func normalizeCodexAccountScopedEmail(_ email: String?) -> String? {

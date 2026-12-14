@@ -3,14 +3,10 @@ import Foundation
 
 enum GrokProductUsageDetails {
     static func sections(for products: [GrokProductUsage]) -> [ProviderDetailSection] {
-        let rows = products.enumerated()
-            .filter { $0.element.usedPercent.isFinite && $0.element.usedPercent > 0 }
-            .sorted {
-                $0.element.usedPercent == $1.element.usedPercent
-                    ? $0.offset < $1.offset
-                    : $0.element.usedPercent > $1.element.usedPercent
-            }
-            .map { _, usage in
+        let rows = products
+            .filter { $0.usedPercent.isFinite && $0.usedPercent > 0 }
+            .sorted { $0.usedPercent > $1.usedPercent }
+            .map { usage in
                 let product = usage.product.trimmingCharacters(in: .whitespacesAndNewlines)
                 let label = switch product {
                 case "GrokBuild": "Grok Build"

@@ -15,8 +15,7 @@ package enum AntigravityStatusLine {
         func usage(updatedAt: Date = Date()) throws -> UsageSnapshot {
             var groups: [String: [AntigravityQuotaSummaryBucket]] = [:]
             var amounts: [ProviderDetailSection.Row] = []
-            for id in self.quota.keys.sorted() {
-                guard let bucket = self.quota[id] else { continue }
+            for (id, bucket) in self.quota.sorted(by: { $0.key < $1.key }) {
                 let name = AntigravityStatusLine.groupName(for: id)
                 if let fraction = bucket.fraction {
                     groups[name, default: []].append(AntigravityQuotaSummaryBucket(
@@ -42,9 +41,10 @@ package enum AntigravityStatusLine {
             guard !groups.isEmpty else {
                 return UsageSnapshot(primary: nil, secondary: nil, details: details, updatedAt: updatedAt)
             }
-            let summary = AntigravityQuotaSummary(description: nil, groups: groups.keys.sorted().map { name in
-                AntigravityQuotaSummaryGroup(displayName: name, description: nil, buckets: groups[name] ?? [])
-            })
+            let sortedGroups = groups.sorted { $0.key < $1.key }.map { name, buckets in
+                AntigravityQuotaSummaryGroup(displayName: name, description: nil, buckets: buckets)
+            }
+            let summary = AntigravityQuotaSummary(description: nil, groups: sortedGroups)
             let usage = try AntigravityStatusSnapshot.usageSnapshot(
                 from: summary, accountEmail: nil, accountPlan: nil, updatedAt: updatedAt)
             return usage.replacing(details: .value(details))

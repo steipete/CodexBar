@@ -228,9 +228,7 @@ struct AlibabaCodingPlanCookieImporterTests {
             })
         let importOrder: BrowserCookieImportOrder = [.firefox, .safari, .chrome]
 
-        let candidates = AlibabaCodingPlanCookieImporter.cookieImportCandidates(
-            browserDetection: detection,
-            importOrder: importOrder)
+        let candidates = importOrder.cookieImportCandidates(using: detection)
 
         let expected: [Browser] = [.firefox, .safari]
         #expect(candidates == expected)
@@ -258,7 +256,7 @@ struct AlibabaCodingPlanCookieImporterTests {
             contents: Data())
 
         let detection = BrowserDetection(homeDirectory: temp.path, cacheTTL: 0)
-        let candidates = AlibabaCodingPlanCookieImporter.cookieImportCandidates(browserDetection: detection)
+        let candidates = AlibabaCodingPlanCookieImporter.importOrder.cookieImportCandidates(using: detection)
 
         #expect(candidates.first == .safari)
         #expect(candidates.contains(.chrome) == false)
