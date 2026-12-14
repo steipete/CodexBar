@@ -424,6 +424,12 @@ shortcuts stay local
 unless explicitly exported and imported. Import does not modify `config.json` or iCloud's remote-update suppression.
 The Weekly reset sort option stays on this Mac and is not included in portable preferences.
 
+### Warning sounds
+
+**Settings → Notifications → Play notification sound** applies to quota thresholds and predictive pace warnings.
+When enabled, CodexBar requests the default macOS notification sound. Muting sounds for CodexBar in System Settings
+or denying notification permission silences these warnings. The on-screen alert works independently.
+
 ### Menu bar controls
 
 **Settings → Menu Bar → Show all accounts in Overview** is off by default. When enabled, each selected
