@@ -204,6 +204,19 @@ struct ProviderConfigEnvironmentTests {
     }
 
     @Test
+    func `applies API key override for sakana without changing cookie auth`() {
+        let config = ProviderConfig(id: .sakana, apiKey: "Bearer fixture-key", cookieHeader: "session=abc")
+        let env = ProviderConfigEnvironment.applyProviderConfigOverrides(
+            base: [:],
+            provider: .sakana,
+            config: config)
+
+        #expect(env[SakanaSettingsReader.apiKeyKey] == "Bearer fixture-key")
+        #expect(SakanaSettingsReader.apiKey(environment: env) == "fixture-key")
+        #expect(SakanaSettingsReader.cookieHeader(environment: env) == "session=abc")
+    }
+
+    @Test
     func `applies cookie header override for longcat`() {
         let config = ProviderConfig(
             id: .longcat,

@@ -1,18 +1,97 @@
 defineProvider({
   id: "sakana",
   name: "Sakana AI",
-  endpoints: ["https://console.sakana.ai"],
-  auth: { type: "header", header: "Cookie", secret: "SAKANA_COOKIE" },
+  endpoints: ["https://api.sakana.ai", "https://console.sakana.ai"],
   capabilities: ["http-status"],
   settings: [
+    { key: "SAKANA_API_KEY", title: "API key", type: "secure" },
     { key: "SAKANA_COOKIE", title: "Cookie header", type: "secure" },
+    { key: "SOURCE_MODE", title: "Source", type: "plain" },
     { key: "OPTIONAL_USAGE", title: "Optional usage", type: "plain" },
     { key: "TIMEOUT", title: "Request timeout", type: "plain" },
   ],
   async fetchUsage(ctx) {
+    if (ctx.settings.get("SOURCE_MODE") !== "web") {
+      const sourceMode = ctx.settings.get("SOURCE_MODE");
+      const key = ctx.settings.getSecret("SAKANA_API_KEY");
+      if (!key)
+        throw ctx.fail.missingCredential(
+          sourceMode === "cli"
+            ? "Run `sakana login` to save a Sakana Code CLI credential."
+            : "Configure the Sakana API key in CodexBar Settings or set SAKANA_API_KEY.",
+        );
+      const response = await ctx.http.get("https://api.sakana.ai/v1/usage", {
+        headers: { Accept: "application/json", Authorization: `Bearer ${key}` },
+        timeoutSeconds: 15,
+      });
+      if (response.status === 401 || response.status === 403) {
+        const remedy =
+          sourceMode === "cli"
+            ? "Run `sakana login` again to refresh the saved CLI credential."
+            : "Replace the API key in CodexBar Settings or update SAKANA_API_KEY.";
+        throw ctx.fail.authenticationExpired(`Sakana API credentials were rejected. ${remedy}`);
+      }
+      if (response.status === 429) throw ctx.fail.rateLimited("Sakana usage API rate limit reached.");
+      if (response.status >= 500)
+        throw ctx.fail.providerUnavailable(`Sakana usage API is unavailable (HTTP ${response.status}).`);
+      if (response.status !== 200) throw ctx.fail.apiFailure(`Sakana usage API failed (HTTP ${response.status}).`);
+      let quota;
+      try {
+        quota = JSON.parse(response.bodyText);
+      } catch (error) {
+        void error;
+        throw ctx.fail.parseFailure("Sakana usage API returned invalid JSON.");
+      }
+      if (!quota || typeof quota !== "object" || Array.isArray(quota))
+        throw ctx.fail.parseFailure("Sakana usage API returned a non-object response.");
+      const billingMode = typeof quota.billing_mode === "string" ? quota.billing_mode : "unknown";
+      const subscribed = billingMode === "subscription" || billingMode === "subscription_then_payasyougo";
+      const plan = {
+        subscription: "Subscription",
+        subscription_then_payasyougo: "Subscription, then pay-as-you-go",
+        payasyougo: "Pay-as-you-go",
+        postpaid_invoice: "Postpaid invoice",
+      }[billingMode];
+      const window = (value, windowMinutes, label) => {
+        if (value === null || value === undefined) return undefined;
+        if (typeof value !== "object" || Array.isArray(value))
+          throw ctx.fail.parseFailure(`Sakana ${label} usage must be an object.`);
+        const usedPercent = value.usage_percent;
+        if (typeof usedPercent !== "number" || !Number.isFinite(usedPercent) || usedPercent < 0)
+          throw ctx.fail.parseFailure(`Sakana ${label} usage percentage is invalid.`);
+        return { usedPercent, windowMinutes, resetsAt: value.reset_at || undefined };
+      };
+      const details = [];
+      const payg = quota.pay_as_you_go;
+      if (ctx.settings.get("OPTIONAL_USAGE") !== "false" && payg !== null && payg !== undefined) {
+        if (typeof payg !== "object" || Array.isArray(payg))
+          throw ctx.fail.parseFailure("Sakana pay-as-you-go balance must be an object.");
+        const microUSD = payg.available_amount_micro_usd;
+        if (typeof microUSD !== "number" || !Number.isFinite(microUSD) || microUSD < 0)
+          throw ctx.fail.parseFailure("Sakana pay-as-you-go balance is invalid.");
+        const balance = microUSD / 1_000_000;
+        details.push({
+          title: "Extra usage",
+          rows: [{ label: "Balance", value: ctx.format.currency(balance, "USD"), usageValue: balance }],
+        });
+      }
+      return {
+        primary: subscribed ? window(quota.window_usage, 300, "5-hour") : undefined,
+        secondary: subscribed ? window(quota.weekly_usage, 10080, "weekly") : undefined,
+        details,
+        identity: plan ? { loginMethod: plan } : undefined,
+        empty: !plan && details.length === 0,
+      };
+    }
     const url = "https://console.sakana.ai/billing";
+    const cookie = ctx.settings.getSecret("SAKANA_COOKIE");
+    if (!cookie) throw ctx.fail.missingCredential("Sakana Cookie header is not configured.");
     const options = {
-      headers: { Accept: "text/html,application/xhtml+xml", "Accept-Language": "en-US,en;q=0.9" },
+      headers: {
+        Accept: "text/html,application/xhtml+xml",
+        "Accept-Language": "en-US,en;q=0.9",
+        Cookie: cookie,
+      },
       timeoutSeconds: Number(ctx.settings.get("TIMEOUT") || 15),
     };
     const response =

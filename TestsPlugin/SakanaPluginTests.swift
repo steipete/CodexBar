@@ -7,6 +7,119 @@ import FoundationNetworking
 
 struct SakanaPluginTests {
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `usage API maps subscription quotas balance identity and bearer auth`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let transport = SakanaScriptedTransport(statusCode: 200, body: Self.subscriptionJSON)
+        let now = Date(timeIntervalSince1970: 1_782_222_000)
+        let usage = try await Self.fetchAPI(transport, engine: engine, now: now)
+        #expect(usage.primary?.usedPercent == 10.5)
+        #expect(usage.primary?.windowMinutes == 300)
+        #expect(usage.primary?.resetsAt == Date(timeIntervalSince1970: 1_795_171_412))
+        #expect(usage.secondary?.usedPercent == 32.25)
+        #expect(usage.secondary?.windowMinutes == 10080)
+        #expect(usage.secondary?.resetsAt == Date(timeIntervalSince1970: 1_795_392_000))
+        #expect(usage.identity?.providerID == .sakana)
+        #expect(usage.identity?.loginMethod == "Subscription, then pay-as-you-go")
+        #expect(usage.detailRow(label: "Balance")?.value == "$12.35")
+        #expect(usage.detailRow(label: "Balance")?.usageValue == 12.345678)
+        #expect(usage.updatedAt == now)
+        let requests = await transport.capturedRequestsSnapshot()
+        #expect(requests.count == 1)
+        #expect(requests.first?.url == "https://api.sakana.ai/v1/usage")
+        #expect(requests.first?.method == "GET")
+        #expect(requests.first?.authorization == "Bearer fixture-api-key")
+        #expect(requests.first?.cookie == nil)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `usage API follows CLI billing and optional balance rules`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let payg = """
+        {
+          "billing_mode": "payasyougo",
+          "window_usage": {"usage_percent": 90, "reset_at": "2026-11-20T10:43:32Z"},
+          "weekly_usage": {"usage_percent": 80, "reset_at": "2026-11-23T00:00:00Z"},
+          "pay_as_you_go": {"available_amount_micro_usd": 0}
+        }
+        """
+        let transport = SakanaScriptedTransport(statusCode: 200, body: payg)
+        let usage = try await Self.fetchAPI(transport, engine: engine)
+        #expect(usage.primary == nil)
+        #expect(usage.secondary == nil)
+        #expect(usage.identity?.loginMethod == "Pay-as-you-go")
+        #expect(usage.detailRow(label: "Balance")?.value == "$0.00")
+
+        let withoutOptional = try await Self.fetchAPI(transport, engine: engine, optional: false)
+        #expect(withoutOptional.details.isEmpty)
+        #expect(withoutOptional.identity?.loginMethod == "Pay-as-you-go")
+
+        let unknown = SakanaScriptedTransport(
+            statusCode: 200,
+            body: #"{"window_usage":null,"weekly_usage":null}"#)
+        let empty = try await Self.fetchAPI(unknown, engine: engine)
+        #expect(empty.primary == nil)
+        #expect(empty.secondary == nil)
+        #expect(empty.identity == nil)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines, [401, 403])
+    func `usage API authentication failures never expose response body`(
+        engine: ProviderPluginEngineKind,
+        status: Int) async
+    {
+        await Self.expectFailure(.authenticationExpired) {
+            try await Self.fetchAPI(SakanaScriptedTransport(statusCode: status, body: "private body"), engine: engine)
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `usage API authentication remedy follows the credential source`(engine: ProviderPluginEngineKind) async {
+        for (source, expected, absent) in [
+            ("api", "CodexBar Settings", "sakana login"),
+            ("cli", "sakana login", "CodexBar Settings"),
+        ] {
+            let cases: [(any ProviderHTTPTransport, String?, ProviderFetchClassifiedError.Kind)] = [
+                (
+                    SakanaScriptedTransport(statusCode: 401, body: "private body"),
+                    "fixture-api-key",
+                    .authenticationExpired),
+                (SakanaScriptedTransport(statusCode: 200, body: "{}"), nil, .missingCredential),
+            ]
+            for (transport, key, kind) in cases {
+                do {
+                    _ = try await Self.fetchAPI(transport, engine: engine, key: key, sourceMode: source)
+                    Issue.record("Expected classified failure")
+                } catch let error as ProviderFetchClassifiedError {
+                    #expect(error.kind == kind)
+                    #expect(error.localizedDescription.contains(expected))
+                    #expect(!error.localizedDescription.contains(absent))
+                    #expect(!error.localizedDescription.contains("private body"))
+                } catch {
+                    Issue.record("Unexpected error: \(error)")
+                }
+            }
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `usage API rejects malformed quotas without exposing response body`(
+        engine: ProviderPluginEngineKind) async
+    {
+        for body in [
+            "private body",
+            "[]",
+            #"{"billing_mode":"subscription","window_usage":{"usage_percent":-1}}"#,
+            #"{"pay_as_you_go":{"available_amount_micro_usd":-1}}"#,
+        ] {
+            await Self.expectFailure(.parseFailure) {
+                try await Self.fetchAPI(SakanaScriptedTransport(statusCode: 200, body: body), engine: engine)
+            }
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `oversized optional period text cannot discard primary quotas`(engine: ProviderPluginEngineKind) async throws {
         let payg = Self.payAsYouGoHTML.replacing(
             "Jun 02, 2026<!-- --> -<!-- --> <!-- -->Jul 01, 2026",
@@ -169,7 +282,8 @@ struct SakanaPluginTests {
                 }))
         let fetch: @Sendable () async throws -> UsageSnapshot = {
             try await runtime.fetchUsage(
-                settings: ["OPTIONAL_USAGE": "true"], secrets: ["SAKANA_COOKIE": "session=fixture"])
+                settings: ["SOURCE_MODE": "web", "OPTIONAL_USAGE": "true"],
+                secrets: ["SAKANA_COOKIE": "session=fixture"])
         }
         let task = Task<UsageSnapshot?, Error> {
             let usage: UsageSnapshot?
@@ -301,10 +415,25 @@ struct SakanaPluginTests {
             transport: transport,
             contextOptions: contextOptions)
         return try await runtime.fetchUsage(
-            settings: ["OPTIONAL_USAGE": String(optional)],
+            settings: ["SOURCE_MODE": "web", "OPTIONAL_USAGE": String(optional)],
             secrets: ["SAKANA_COOKIE": "session=fixture"],
             now: now,
             timeZone: TimeZone(secondsFromGMT: 14 * 3600)!)
+    }
+
+    private static func fetchAPI(
+        _ transport: any ProviderHTTPTransport,
+        engine: ProviderPluginEngineKind,
+        optional: Bool = true,
+        key: String? = "fixture-api-key",
+        sourceMode: String = "api",
+        now: Date = Date()) async throws -> UsageSnapshot
+    {
+        let runtime = try BundledPluginTestSupport.runtime("sakana", engine: engine, transport: transport)
+        return try await runtime.fetchUsage(
+            settings: ["SOURCE_MODE": sourceMode, "OPTIONAL_USAGE": String(optional)],
+            secrets: key.map { ["SAKANA_API_KEY": $0] } ?? [:],
+            now: now)
     }
 
     private static func expectFailure(
@@ -351,12 +480,24 @@ struct SakanaPluginTests {
       <span class="text-muted-foreground text-sm">Total<!-- -->: <!-- -->$5.67</span>
     </main>
     """
+
+    private static let subscriptionJSON = """
+    {
+      "billing_mode": "subscription_then_payasyougo",
+      "plan": null,
+      "window_seconds": 18000,
+      "window_usage": {"usage_percent": 10.5, "reset_at": "2026-11-20T10:43:32Z"},
+      "weekly_usage": {"usage_percent": 32.25, "reset_at": "2026-11-23T00:00:00Z"},
+      "pay_as_you_go": {"available_amount_micro_usd": 12345678}
+    }
+    """
 }
 
 private actor SakanaScriptedTransport: ProviderHTTPTransport {
     struct CapturedRequest {
         let url: String?
         let method: String?
+        let authorization: String?
         let cookie: String?
         let acceptLanguage: String?
     }
@@ -412,6 +553,7 @@ private actor SakanaScriptedTransport: ProviderHTTPTransport {
         self.capturedRequests.append(CapturedRequest(
             url: request.url?.absoluteString,
             method: request.httpMethod,
+            authorization: request.value(forHTTPHeaderField: "Authorization"),
             cookie: request.value(forHTTPHeaderField: "Cookie"),
             acceptLanguage: request.value(forHTTPHeaderField: "Accept-Language")))
 
