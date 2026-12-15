@@ -2701,3 +2701,8 @@
 "Mistral billing budget request failed." = "คำของบประมาณการเรียกเก็บเงินของ Mistral ล้มเหลว";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
+"Daily input tokens" = "โทเค็นอินพุตรายวัน";
+"Weekly input tokens" = "โทเค็นอินพุตรายสัปดาห์";
+"NanoGPT usage is not available." = "ไม่สามารถดูการใช้งาน NanoGPT ได้";
+"NanoGPT management token or API key" = "โทเค็นการจัดการ NanoGPT หรือคีย์ API";
+"A usage-only management token reads subscription limits; an inference API key also reads balance." = "โทเค็นการจัดการเฉพาะการใช้งานจะอ่านขีดจำกัดการสมัครสมาชิก คีย์ API สำหรับการอนุมานยังอ่านยอดคงเหลือด้วย";

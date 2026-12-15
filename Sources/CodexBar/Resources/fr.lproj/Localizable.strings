@@ -2698,3 +2698,8 @@
 "Mistral billing budget request failed." = "La demande de budget de facturation Mistral a échoué.";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot : %1$@ facturés · %2$d requête (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot : %1$@ facturés · %2$d requêtes (%3$@)";
+"Daily input tokens" = "Tokens d'entrée quotidiens";
+"Weekly input tokens" = "Tokens d'entrée hebdomadaires";
+"NanoGPT usage is not available." = "L'utilisation de NanoGPT n'est pas disponible.";
+"NanoGPT management token or API key" = "Jeton de gestion NanoGPT ou clé API";
+"A usage-only management token reads subscription limits; an inference API key also reads balance." = "Un jeton de gestion en lecture seule lit les limites d'abonnement ; une clé API d'inférence lit aussi le solde.";

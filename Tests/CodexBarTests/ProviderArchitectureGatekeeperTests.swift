@@ -157,9 +157,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Higgsfield and Google AI Ultra extend the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 10_699_652_111_102_531_234)
-        #expect(burnDownFingerprint == 17_470_765_375_180_903_474)
+        // Higgsfield, Google AI Ultra and NanoGPT extend the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 15_639_919_464_194_299_050)
+        #expect(burnDownFingerprint == 16_502_664_617_758_145_793)
     }
 
     @Test

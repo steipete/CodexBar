@@ -109,3 +109,4 @@ records the production settings window with synthetic inputs. The maintained reg
 component rendering suite above; no temporary application-entrypoint overlay is shipped here.
 Menu and widget accent overrides continue to follow the existing palette policy.
 | Higgsfield (monochrome) | [Higgsfield homepage](https://higgsfield.ai/) header (`hf-logo__glyph`) | Retained the static symbol path and `currentColor` without the animated mask. The square viewBox adds one unit of padding. |
+| NanoGPT (monochrome) | [Official site logo](https://nano-gpt.com/logo.svg), verified 2026-12-15 | Kept the five facet polygon paths, replaced the gradient fills with `currentColor`, and used a square `186.88×186.88` viewBox centered on the `181.45×186.88` artwork. The app, website logo, and embedded CLI dashboard share the same bytes. |
