@@ -966,11 +966,12 @@ final class MenuBarLayoutRenderer {
         lineWindowLabel = prefix
         guard context.style.sharesRowWindowLabels else { return value }
         guard case let .extraPercent(id) = token, let prefix,
-              let cadence = self.namedExtraShortLabel(id, data: context.data, showsFamilyTag: false)
+              let label = self.namedExtraShortLabel(id, data: context.data, showsFamilyTag: false)
         else {
-            lineCadence = prefix
+            lineCadence = prefix.map { self.rowCadence(token, label: $0, data: context.data) }
             return value
         }
+        let cadence = self.rowCadence(token, label: label, data: context.data)
         defer { lineCadence = cadence }
         guard cadence == lineCadence else { return value }
         let shared = (prefix as NSString).length + 1

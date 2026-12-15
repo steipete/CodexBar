@@ -5,6 +5,21 @@ extension MenuBarLayoutRenderer {
     /// Marks a family tag (`C/G`) that a shared row window label introduced, so stacked rows can align it.
     static let familyTagKey = NSAttributedString.Key("CodexBarFamilyTag")
 
+    /// The window a value's label names, compared by length rather than by its translated label: a generic Weekly %
+    /// and a named weekly allowance can spell their prefixes differently in one language (`W` and `S`).
+    static func rowCadence(
+        _ token: MenuBarLayoutToken,
+        label: String,
+        data: MenuBarLayoutRenderData) -> String
+    {
+        let minutes: Int? = switch token {
+        case let .extraPercent(id): data.extraWindow(id)?.window?.windowMinutes
+        case let .percent(window): self.window(window, data: data)?.windowMinutes
+        default: nil
+        }
+        return minutes.map { "\($0) min" } ?? label
+    }
+
     /// Aligns one family tag per stacked row (`5h 0% C/G 1%` over `W 24% C/G 0%`) so the families read as columns.
     static func alignFamilyTags(in title: NSMutableAttributedString) {
         let text = title.string as NSString

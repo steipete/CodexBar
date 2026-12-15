@@ -235,6 +235,12 @@ struct AntigravityWeeklyLayoutTests {
         // weekly value keeps its label instead of reading as a 5-hour value.
         #expect(render([self.tokens[1], .percent(window: .automatic), self.tokens[3]])
             == "G W 80%\u{2009}5h 10%\u{2009}C/G W 40%")
+        // Cadences are compared by window, not by translated label: in French the generic weekly prefix and Gemini's
+        // weekly label are spelled differently but name the same window, so the named value still drops its prefix.
+        let french = CodexBarLocalizationOverride.$appLanguage.withValue("fr") {
+            render([.percent(window: .weekly), self.tokens[1]])
+        }
+        #expect(french.hasSuffix("\u{2009}G 80%"))
     }
 
     @Test
