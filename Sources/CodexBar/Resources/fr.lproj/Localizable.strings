@@ -2702,4 +2702,4 @@
 "Weekly input tokens" = "Tokens d'entrée hebdomadaires";
 "NanoGPT usage is not available." = "L'utilisation de NanoGPT n'est pas disponible.";
 "NanoGPT management token or API key" = "Jeton de gestion NanoGPT ou clé API";
-"A usage-only management token reads subscription limits; an inference API key also reads balance." = "Un jeton de gestion en lecture seule lit les limites d'abonnement ; une clé API d'inférence lit aussi le solde.";
+"A usage-only management token reads subscription limits; an inference key also reads balance." = "Un jeton de gestion en lecture seule lit les limites d'abonnement ; une clé API d'inférence lit aussi le solde.";

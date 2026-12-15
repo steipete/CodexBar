@@ -2704,4 +2704,4 @@
 "Weekly input tokens" = "Token đầu vào hàng tuần";
 "NanoGPT usage is not available." = "Không có dữ liệu sử dụng NanoGPT.";
 "NanoGPT management token or API key" = "Token quản lý NanoGPT hoặc khóa API";
-"A usage-only management token reads subscription limits; an inference API key also reads balance." = "Token quản lý chỉ đọc việc sử dụng sẽ đọc giới hạn gói đăng ký; khóa API suy luận cũng đọc số dư.";
+"A usage-only management token reads subscription limits; an inference key also reads balance." = "Token quản lý chỉ đọc việc sử dụng sẽ đọc giới hạn gói đăng ký; khóa API suy luận cũng đọc số dư.";

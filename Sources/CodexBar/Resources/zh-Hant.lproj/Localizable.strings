@@ -2679,4 +2679,4 @@
 "Weekly input tokens" = "每週輸入 token";
 "NanoGPT usage is not available." = "NanoGPT 用量無法使用。";
 "NanoGPT management token or API key" = "NanoGPT 管理權杖或 API 金鑰";
-"A usage-only management token reads subscription limits; an inference API key also reads balance." = "僅限用量的管理權杖會讀取訂閱限制；推論 API 金鑰也會讀取餘額。";
+"A usage-only management token reads subscription limits; an inference key also reads balance." = "僅限用量的管理權杖會讀取訂閱限制；推論 API 金鑰也會讀取餘額。";

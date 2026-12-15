@@ -2702,4 +2702,4 @@
 "Weekly input tokens" = "Veckovisa indatatokens";
 "NanoGPT usage is not available." = "NanoGPT-användning är inte tillgänglig.";
 "NanoGPT management token or API key" = "NanoGPT-hanteringstoken eller API-nyckel";
-"A usage-only management token reads subscription limits; an inference API key also reads balance." = "En hanteringstoken för enbart användning läser prenumerationsgränser; en inferens-API-nyckel läser även saldot.";
+"A usage-only management token reads subscription limits; an inference key also reads balance." = "En hanteringstoken för enbart användning läser prenumerationsgränser; en inferens-API-nyckel läser även saldot.";

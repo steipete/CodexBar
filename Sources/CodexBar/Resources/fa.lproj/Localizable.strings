@@ -2707,4 +2707,4 @@
 "Weekly input tokens" = "توکن‌های ورودی هفتگی";
 "NanoGPT usage is not available." = "استفاده از NanoGPT در دسترس نیست.";
 "NanoGPT management token or API key" = "توکن مدیریت NanoGPT یا کلید API";
-"A usage-only management token reads subscription limits; an inference API key also reads balance." = "توکن مدیریت فقط استفاده حدود اشتراک را می‌خواند؛ کلید API استنتاج موجودی را نیز می‌خواند.";
+"A usage-only management token reads subscription limits; an inference key also reads balance." = "توکن مدیریت فقط استفاده حدود اشتراک را می‌خواند؛ کلید API استنتاج موجودی را نیز می‌خواند.";

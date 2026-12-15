@@ -2707,4 +2707,4 @@
 "Weekly input tokens" = "Token di input settimanali";
 "NanoGPT usage is not available." = "L'utilizzo di NanoGPT non è disponibile.";
 "NanoGPT management token or API key" = "Token di gestione NanoGPT o chiave API";
-"A usage-only management token reads subscription limits; an inference API key also reads balance." = "Un token di gestione solo utilizzo legge i limiti dell'abbonamento; una chiave API di inferenza legge anche il saldo.";
+"A usage-only management token reads subscription limits; an inference key also reads balance." = "Un token di gestione solo utilizzo legge i limiti dell'abbonamento; una chiave API di inferenza legge anche il saldo.";

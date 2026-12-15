@@ -18,7 +18,7 @@ public enum NanoGPTProviderDescriptor {
         apiKeyField: .init(
             id: "nanogpt-api-key",
             title: "NanoGPT management token or API key",
-            subtitle: "A usage-only management token reads subscription limits; an inference API key also reads balance.",
+            subtitle: "A usage-only management token reads subscription limits; an inference key also reads balance.",
             action: ("nanogpt-api-keys", "API keys", "https://nano-gpt.com/api")),
         showsAPIDetail: true)
 }

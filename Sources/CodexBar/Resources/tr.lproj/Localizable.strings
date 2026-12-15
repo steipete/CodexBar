@@ -2706,4 +2706,4 @@
 "Weekly input tokens" = "Haftalık giriş token'ları";
 "NanoGPT usage is not available." = "NanoGPT kullanımı kullanılamıyor.";
 "NanoGPT management token or API key" = "NanoGPT yönetim token'ı veya API anahtarı";
-"A usage-only management token reads subscription limits; an inference API key also reads balance." = "Yalnızca kullanım için yönetim token'ı abonelik limitlerini okur; bir çıkarım API anahtarı bakiyeyi de okur.";
+"A usage-only management token reads subscription limits; an inference key also reads balance." = "Yalnızca kullanım için yönetim token'ı abonelik limitlerini okur; bir çıkarım API anahtarı bakiyeyi de okur.";
