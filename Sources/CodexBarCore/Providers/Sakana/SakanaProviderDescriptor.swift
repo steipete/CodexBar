@@ -131,7 +131,7 @@ public enum SakanaProviderDescriptor {
                 guard let key else { return nil }
                 return .init(
                     settings: [
-                        "SOURCE_MODE": "api",
+                        "SOURCE_MODE": source.rawValue,
                         "OPTIONAL_USAGE": String(context.includeOptionalUsage),
                     ],
                     secrets: [SakanaSettingsReader.apiKeyKey: key])

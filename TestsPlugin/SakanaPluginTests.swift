@@ -75,6 +75,35 @@ struct SakanaPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `usage API authentication remedy follows the credential source`(engine: ProviderPluginEngineKind) async {
+        for (source, expected, absent) in [
+            ("api", "CodexBar Settings", "sakana login"),
+            ("cli", "sakana login", "CodexBar Settings"),
+        ] {
+            let cases: [(any ProviderHTTPTransport, String?, ProviderFetchClassifiedError.Kind)] = [
+                (
+                    SakanaScriptedTransport(statusCode: 401, body: "private body"),
+                    "fixture-api-key",
+                    .authenticationExpired),
+                (SakanaScriptedTransport(statusCode: 200, body: "{}"), nil, .missingCredential),
+            ]
+            for (transport, key, kind) in cases {
+                do {
+                    _ = try await Self.fetchAPI(transport, engine: engine, key: key, sourceMode: source)
+                    Issue.record("Expected classified failure")
+                } catch let error as ProviderFetchClassifiedError {
+                    #expect(error.kind == kind)
+                    #expect(error.localizedDescription.contains(expected))
+                    #expect(!error.localizedDescription.contains(absent))
+                    #expect(!error.localizedDescription.contains("private body"))
+                } catch {
+                    Issue.record("Unexpected error: \(error)")
+                }
+            }
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `usage API rejects malformed quotas without exposing response body`(
         engine: ProviderPluginEngineKind) async
     {
@@ -396,12 +425,14 @@ struct SakanaPluginTests {
         _ transport: any ProviderHTTPTransport,
         engine: ProviderPluginEngineKind,
         optional: Bool = true,
+        key: String? = "fixture-api-key",
+        sourceMode: String = "api",
         now: Date = Date()) async throws -> UsageSnapshot
     {
         let runtime = try BundledPluginTestSupport.runtime("sakana", engine: engine, transport: transport)
         return try await runtime.fetchUsage(
-            settings: ["SOURCE_MODE": "api", "OPTIONAL_USAGE": String(optional)],
-            secrets: ["SAKANA_API_KEY": "fixture-api-key"],
+            settings: ["SOURCE_MODE": sourceMode, "OPTIONAL_USAGE": String(optional)],
+            secrets: key.map { ["SAKANA_API_KEY": $0] } ?? [:],
             now: now)
     }
 

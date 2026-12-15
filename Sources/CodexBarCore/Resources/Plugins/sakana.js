@@ -12,16 +12,24 @@ defineProvider({
   ],
   async fetchUsage(ctx) {
     if (ctx.settings.get("SOURCE_MODE") !== "web") {
+      const sourceMode = ctx.settings.get("SOURCE_MODE");
       const key = ctx.settings.getSecret("SAKANA_API_KEY");
-      if (!key) throw ctx.fail.missingCredential("Run `sakana login` or configure SAKANA_API_KEY.");
+      if (!key)
+        throw ctx.fail.missingCredential(
+          sourceMode === "cli"
+            ? "Run `sakana login` to save a Sakana Code CLI credential."
+            : "Configure the Sakana API key in CodexBar Settings or set SAKANA_API_KEY.",
+        );
       const response = await ctx.http.get("https://api.sakana.ai/v1/usage", {
         headers: { Accept: "application/json", Authorization: `Bearer ${key}` },
         timeoutSeconds: 15,
       });
       if (response.status === 401 || response.status === 403) {
-        throw ctx.fail.authenticationExpired(
-          "Sakana API credentials were rejected. Run `sakana login` again or update SAKANA_API_KEY.",
-        );
+        const remedy =
+          sourceMode === "cli"
+            ? "Run `sakana login` again to refresh the saved CLI credential."
+            : "Replace the API key in CodexBar Settings or update SAKANA_API_KEY.";
+        throw ctx.fail.authenticationExpired(`Sakana API credentials were rejected. ${remedy}`);
       }
       if (response.status === 429) throw ctx.fail.rateLimited("Sakana usage API rate limit reached.");
       if (response.status >= 500)
