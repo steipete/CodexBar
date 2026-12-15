@@ -547,8 +547,8 @@ provider-specific cookie validation, endpoints, login detection, and error trans
 ## Sakana AI
 - Uses the API key saved by `sakana login` in `~/.sakana/credentials.json`, `SAKANA_API_KEY`, or the API key in provider settings. Keychain-backed macOS logins use the installed CLI's `/usage` panel as a fallback.
 - Reads `GET https://api.sakana.ai/v1/usage` with bearer auth and surfaces subscription 5-hour/weekly windows and the optional pay-as-you-go balance.
-- Auto tries the configured API key, then the Sakana Code CLI credential, then an optional manual console Cookie header. Explicit `api`, `cli`, and `web` sources pin each method.
-- The CLI credential-file integration is read-only. The PTY fallback uses an isolated temporary `SAKANA_HOME` and lets the signed CLI read its own Keychain item; CodexBar never reads that item directly.
+- Auto tries the configured API key, then the Sakana Code CLI credential, then an optional manual console Cookie header. Explicit `api`, `cli`, and `web` sources pin each method, and a stored source selection is honored by the CLI and the macOS app.
+- The CLI credential-file integration is read-only. The PTY fallback uses an isolated temporary `SAKANA_HOME`, strips inherited `SAKANA_*` overrides (including API key and endpoint overrides), and lets the signed CLI read its own Keychain item and bundled official endpoint; CodexBar never reads that item directly.
 - The legacy Cookie source reads `https://console.sakana.ai/billing` and its optional PAYG tab; it is not required for API/CLI usage.
 - Status: none yet.
 - Details: `docs/sakana.md`.

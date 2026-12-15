@@ -22,8 +22,9 @@ can use the browser or a pasted key (`sakana login --manual`); the resulting cre
 On signed macOS builds, Sakana Code stores its login in its own Keychain. When no API key or credential file is
 available, CodexBar runs the installed `sakana` CLI in a bounded pseudo-terminal, sends `/usage`, and parses the
 rendered quota panel. The CLI reads its own Keychain item; CodexBar never reads that item directly. The probe uses
-a temporary `SAKANA_HOME` and working directory, disables auto-update, and does not create sessions in the user's
-Sakana data. Set `SAKANA_CLI_PATH` to override executable discovery.
+a temporary `SAKANA_HOME` and working directory, disables auto-update, strips inherited `SAKANA_*` overrides
+(including `SAKANA_API_KEY` and endpoint overrides such as `SAKANA_BASE_URL`), pins the official API base URL, and
+does not create sessions in the user's Sakana data. Set `SAKANA_CLI_PATH` to override executable discovery.
 
 Alternatively, get a key from [Sakana AI API Keys](https://console.sakana.ai/api-keys) and set `SAKANA_API_KEY` or
 enter it in **Settings → Providers → Sakana AI → API key**. The field is optional when Sakana Code is signed in.
@@ -39,6 +40,9 @@ enter it in **Settings → Providers → Sakana AI → API key**. The field is o
 - **Web** uses a manual `Cookie:` header from `console.sakana.ai` to read `https://console.sakana.ai/billing`.
   It is a compatibility fallback. To use it, get the header from a signed-in billing-page request and paste it into
   **Settings → Providers → Sakana AI → Cookie header**, or set `SAKANA_COOKIE`. No browser import is performed.
+- Stored source selection is honored by both the CLI and the macOS app. Use
+  `codexbar config set-source --provider sakana --source web` (or `api`, `cli`, `auto`) to pin a source; with
+  `web` pinned, a configured API key or CLI login does not run and the Cookie path is used alone.
 
 API keys and Cookie headers entered in CodexBar settings are stored in the
 [resolved config file](configuration.md#location), which CodexBar writes with `0600` permissions on macOS and Linux.
@@ -92,7 +96,7 @@ codexbar usage --provider sakana --source web                 # optional legacy 
 | Error | Meaning |
 |-------|---------|
 | No available fetch strategy | No configured credential is available for the selected source. |
-| `authentication-expired` | The bearer key was rejected, or the legacy web session expired. |
+| `authentication-expired` | The bearer key was rejected, or the legacy web session expired. API-source errors point at CodexBar Settings/`SAKANA_API_KEY`; CLI-source errors point at `sakana login`. |
 | `api-failure` | The usage endpoint or billing page returned a non-`200` status not otherwise classified. |
 | `parse-failure` | The usage response could not be parsed. |
 
