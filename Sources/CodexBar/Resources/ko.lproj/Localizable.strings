@@ -2667,3 +2667,8 @@
 "Mistral billing budget request failed." = "Mistral 청구 예산 요청에 실패했습니다.";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";
+"Daily input tokens" = "일일 입력 토큰";
+"Weekly input tokens" = "주간 입력 토큰";
+"NanoGPT usage is not available." = "NanoGPT 사용량을 사용할 수 없습니다.";
+"NanoGPT management token or API key" = "NanoGPT 관리 토큰 또는 API 키";
+"A usage-only management token reads subscription limits; an inference key also reads balance." = "사용 전용 관리 토큰은 구독 한도를 읽습니다. 추론 API 키는 잔액도 읽습니다.";

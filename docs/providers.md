@@ -8,7 +8,7 @@ read_when:
 
 # Providers
 
-CodexBar currently registers 119 provider IDs. Some companies expose multiple surfaces, such as Codex vs OpenAI API or
+CodexBar currently registers 120 provider IDs. Some companies expose multiple surfaces, such as Codex vs OpenAI API or
 OpenCode vs OpenCode Go, because the auth source and quota shape differ.
 
 ## Fetch strategies (current)
@@ -202,6 +202,7 @@ Additional providers, generated from each provider's documentation:
 | [Meshy](meshy.md) | API key for available account or shared team credits from the official balance endpoint. |
 | [Higgsfield](higgsfield.md) | Higgsfield CLI session for the selected workspace’s remaining credits and plan. |
 | [Google AI Ultra](googleaiultra.md) | Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent CLI. |
+| [NanoGPT](nanogpt.md) | Management token or inference API key for subscription quota windows; inference key additionally reads the pay-as-you-go balance. |
 
 <!-- End generated provider additions -->
 

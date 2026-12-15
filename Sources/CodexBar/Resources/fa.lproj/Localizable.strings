@@ -2703,3 +2703,8 @@
 "Mistral billing budget request failed." = "درخواست بودجهٔ صورتحساب Mistral ناموفق بود.";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ صورت‌حساب · %2$d درخواست (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ صورت‌حساب · %2$d درخواست (%3$@)";
+"Daily input tokens" = "توکن‌های ورودی روزانه";
+"Weekly input tokens" = "توکن‌های ورودی هفتگی";
+"NanoGPT usage is not available." = "استفاده از NanoGPT در دسترس نیست.";
+"NanoGPT management token or API key" = "توکن مدیریت NanoGPT یا کلید API";
+"A usage-only management token reads subscription limits; an inference key also reads balance." = "توکن مدیریت فقط استفاده حدود اشتراک را می‌خواند؛ کلید API استنتاج موجودی را نیز می‌خواند.";

@@ -2698,3 +2698,8 @@
 "Mistral billing budget request failed." = "Fallou a solicitude do orzamento de facturación de Mistral.";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ cobrados · %2$d solicitude (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ cobrados · %2$d solicitudes (%3$@)";
+"Daily input tokens" = "Tokens de entrada diarios";
+"Weekly input tokens" = "Tokens de entrada semanais";
+"NanoGPT usage is not available." = "O uso de NanoGPT non está dispoñible.";
+"NanoGPT management token or API key" = "Token de xestión de NanoGPT ou chave API";
+"A usage-only management token reads subscription limits; an inference key also reads balance." = "Un token de xestión só de uso le os límites da subscrición; unha chave API de inferencia tamén le o saldo.";

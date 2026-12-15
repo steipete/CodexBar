@@ -782,5 +782,19 @@
     "strategies": ["higgsfield.js"],
     "supportsTokenCost": false,
     "workspaceOrder": null
+  },
+  {
+    "availability": [true, true, true],
+    "cliResolution": {"NANOGPT": ["nanogpt"], "NANO-GPT": ["nanogpt"]},
+    "enterpriseHost": false,
+    "environmentAvailability": [[true, false], [true, true], [true, true], [true, true]],
+    "fields": ["secure"],
+    "id": "nanogpt",
+    "projectToken": "",
+    "projections": {"NANOGPT_API_KEY": "fixture-key"},
+    "sourceModes": ["api", "auto"],
+    "strategies": ["nanogpt.js"],
+    "supportsTokenCost": false,
+    "workspaceOrder": null
   }
 ]

@@ -2700,3 +2700,8 @@
 "Mistral billing budget request failed." = "Yêu cầu ngân sách thanh toán Mistral thất bại.";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";
+"Daily input tokens" = "Token đầu vào hàng ngày";
+"Weekly input tokens" = "Token đầu vào hàng tuần";
+"NanoGPT usage is not available." = "Không có dữ liệu sử dụng NanoGPT.";
+"NanoGPT management token or API key" = "Token quản lý NanoGPT hoặc khóa API";
+"A usage-only management token reads subscription limits; an inference key also reads balance." = "Token quản lý chỉ đọc việc sử dụng sẽ đọc giới hạn gói đăng ký; khóa API suy luận cũng đọc số dư.";
