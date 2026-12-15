@@ -2886,7 +2886,8 @@ struct MenuBarLayoutRendererTests {
         isHighlighted: Bool = false,
         forceStackedStyle: Bool = false,
         monospacedDigits: Bool = false,
-        showWindowLabels: Bool = true) -> MenuBarLayoutRenderOptions
+        showWindowLabels: Bool = true,
+        shareRowWindowLabels: Bool = false) -> MenuBarLayoutRenderOptions
     {
         MenuBarLayoutRenderOptions(
             size: size,
@@ -2903,7 +2904,8 @@ struct MenuBarLayoutRendererTests {
             colorByProvider: colorByProvider,
             forceStackedStyle: forceStackedStyle,
             monospacedDigits: monospacedDigits,
-            showWindowLabels: showWindowLabels)
+            showWindowLabels: showWindowLabels,
+            shareRowWindowLabels: shareRowWindowLabels)
     }
 
     private func averageBrightness(

@@ -493,6 +493,16 @@ extension SettingsStore {
         set { self.setDefault(\.menuBarLayoutShowWindowLabels, newValue, key: "menuBarLayoutShowWindowLabels") }
     }
 
+    var menuBarLayoutShareRowWindowLabels: Bool {
+        get { self.defaultsState.menuBarLayoutShareRowWindowLabels }
+        set {
+            self.setDefault(
+                \.menuBarLayoutShareRowWindowLabels,
+                newValue,
+                key: "menuBarLayoutShareRowWindowLabels")
+        }
+    }
+
     var menuBarLayoutSize: MenuBarLayoutSize {
         get { MenuBarLayoutSize(rawValue: self.defaultsState.menuBarLayoutSizeRaw) ?? .regular }
         set { self.setDefault(\.menuBarLayoutSizeRaw, newValue.rawValue, key: "menuBarLayoutSize") }

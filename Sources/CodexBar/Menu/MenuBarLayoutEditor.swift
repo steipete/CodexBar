@@ -357,7 +357,8 @@ struct MenuBarLayoutEditor: View {
                 gap: self.gapBinding,
                 verticalAdjustment: self.$settings.menuBarLayoutVerticalAdjustment,
                 monospacedDigits: self.displayToggle(\.menuBarLayoutMonospacedDigits),
-                showWindowLabels: self.displayToggle(\.menuBarLayoutShowWindowLabels))
+                showWindowLabels: self.displayToggle(\.menuBarLayoutShowWindowLabels),
+                shareRowWindowLabels: self.displayToggle(\.menuBarLayoutShareRowWindowLabels))
         }
         .padding(.vertical, 4)
         .onDeleteCommand {
@@ -908,7 +909,8 @@ struct MenuBarLayoutPreview: View {
                 colorPace: self.settings.menuBarColorPace,
                 colorByProvider: self.settings.menuBarColorByProvider,
                 monospacedDigits: self.settings.menuBarLayoutMonospacedDigits,
-                showWindowLabels: self.settings.menuBarLayoutShowWindowLabels))
+                showWindowLabels: self.settings.menuBarLayoutShowWindowLabels,
+                shareRowWindowLabels: self.settings.menuBarLayoutShareRowWindowLabels))
         MenuBarLayoutPreviewText(rendered: rendered)
     }
 
@@ -1225,6 +1227,7 @@ struct MenuBarLayoutDisplayOptions: View {
     @Binding var verticalAdjustment: Int
     @Binding var monospacedDigits: Bool
     @Binding var showWindowLabels: Bool
+    @Binding var shareRowWindowLabels: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -1285,6 +1288,8 @@ struct MenuBarLayoutDisplayOptions: View {
             Toggle(L("menu_bar_layout_monospaced_digits"), isOn: self.$monospacedDigits)
                 .toggleStyle(.checkbox)
             Toggle(L("menu_bar_layout_show_window_labels"), isOn: self.$showWindowLabels)
+                .toggleStyle(.checkbox)
+            Toggle(L("menu_bar_layout_share_row_window_labels"), isOn: self.$shareRowWindowLabels)
                 .toggleStyle(.checkbox)
         }
     }

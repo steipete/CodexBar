@@ -1179,7 +1179,9 @@ struct MenuBarLayoutTests {
         settings.setMenuBarLayout(global, for: nil)
         settings.setMenuBarLayout(provider, for: .claude)
         #expect(!settings.menuBarLayoutMonospacedDigits)
+        #expect(!settings.menuBarLayoutShareRowWindowLabels)
         settings.menuBarLayoutMonospacedDigits = true
+        settings.menuBarLayoutShareRowWindowLabels = true
         settings.menuBarLayoutSize = size
         settings.menuBarLayoutGap = .tight
 
@@ -1192,6 +1194,7 @@ struct MenuBarLayoutTests {
         #expect(reloaded.menuBarLayout(for: .claude) == provider)
         #expect(reloaded.menuBarLayoutSize == size)
         #expect(reloaded.menuBarLayoutMonospacedDigits)
+        #expect(reloaded.menuBarLayoutShareRowWindowLabels)
         #expect(reloaded.menuBarLayoutGap == .tight)
 
         reloaded.removeMenuBarLayoutOverride(for: .claude)

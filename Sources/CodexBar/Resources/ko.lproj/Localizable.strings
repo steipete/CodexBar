@@ -1186,6 +1186,7 @@
 "menu_bar_layout_size_large" = "크게";
 "menu_bar_layout_monospaced_digits" = "고정폭 숫자";
 "menu_bar_layout_show_window_labels" = "기간 레이블 표시";
+"menu_bar_layout_share_row_window_labels" = "행마다 기간 레이블 하나만 표시";
 "menu_bar_layout_gap" = "간격";
 "menu_bar_layout_gap_tight" = "좁게";
 "menu_bar_layout_gap_regular" = "보통";

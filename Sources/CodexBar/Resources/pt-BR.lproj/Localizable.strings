@@ -1217,6 +1217,7 @@
 "menu_bar_layout_size_large" = "Grande";
 "menu_bar_layout_monospaced_digits" = "Dígitos monoespaçados";
 "menu_bar_layout_show_window_labels" = "Mostrar rótulos dos períodos";
+"menu_bar_layout_share_row_window_labels" = "Um rótulo de período por linha";
 "menu_bar_layout_gap" = "Espaçamento";
 "menu_bar_layout_gap_tight" = "Apertado";
 "menu_bar_layout_gap_regular" = "Normal";

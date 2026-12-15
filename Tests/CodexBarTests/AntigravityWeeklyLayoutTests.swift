@@ -171,6 +171,45 @@ struct AntigravityWeeklyLayoutTests {
     }
 
     @Test
+    func `shared row window labels name each cadence once per row`() throws {
+        let fixture = MenuBarLayoutRendererTests()
+        let extras = try (self.snapshot().extraRateWindows ?? []).map(MenuBarLayoutRenderExtra.init)
+        func render(_ lines: [[MenuBarLayoutToken]], share: Bool = true) -> MenuBarLayoutRenderedTitle {
+            MenuBarLayoutRenderer().render(
+                layout: MenuBarLayout(lines: lines),
+                data: fixture.data(provider: .antigravity, extraRateWindows: extras),
+                icon: nil,
+                options: fixture.options(showUsed: false, shareRowWindowLabels: share))
+        }
+        let rows = [[self.tokens[0], self.tokens[2]], [self.tokens[1], self.tokens[3]]]
+        let shared = render(rows)
+        #expect(shared.attributedTitle.string == "5h 10%\u{2009}C/G 20%\nW 80%\u{2009}C/G 40%")
+        // The Claude/GPT tags start at the same offset on both rows.
+        let title = shared.attributedTitle
+        let text = title.string as NSString
+        let offsets = [text.range(of: "C/G"), text.range(of: "C/G", options: .backwards)].map { range in
+            let line = text.lineRange(for: range)
+            let leading = title.attributedSubstring(from: NSRange(
+                location: line.location,
+                length: range.location - line.location))
+            return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(leading), nil, nil, nil)
+        }
+        #expect(abs(offsets[0] - offsets[1]) < 0.5)
+        let reversed = render([[self.tokens[2], self.tokens[0]]])
+        #expect(reversed.attributedTitle.string == "5h 20%\u{2009}G 10%")
+        // A single family needs no tag.
+        #expect(render([[self.tokens[0]], [self.tokens[1]]]).attributedTitle.string == "5h 10%\nW 80%")
+        // VoiceOver still names both families.
+        #expect(shared.accessibilityLabel.hasPrefix("Gemini 5-hour 10%, Claude/GPT 5-hour 20%"))
+        #expect(shared.accessibilityLabel.hasSuffix("Gemini weekly 80%, Claude/GPT weekly 40%"))
+        #expect(render(rows, share: false).attributedTitle.string
+            == "G 5h 10%\u{2009}C/G 5h 20%\nG W 80%\u{2009}C/G W 40%")
+        // Only consecutive values of the same window share a label; other families stay tagged.
+        #expect(render([self.tokens]).attributedTitle.string
+            == "5h 10%\u{2009}W 80%\u{2009}C/G 5h 20%\u{2009}C/G W 40%")
+    }
+
+    @Test
     func `resolved percentages count across rows including the most constrained family`() throws {
         let fixture = MenuBarLayoutRendererTests()
         let data = try Self.store().menuBarLayoutRenderData(
@@ -252,6 +291,43 @@ struct AntigravityWeeklyLayoutTests {
             let png = try #require(bitmap?.representation(using: .png, properties: [:]))
             try png.write(to: URL(fileURLWithPath: directory)
                 .appendingPathComponent("antigravity-weekly-\(after ? "after" : "before").png"))
+        }
+    }
+
+    @Test
+    func `synthetic shared row window labels before and after proof`() throws {
+        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_SHARED_ROW_LABELS_PROOF_DIR"] else {
+            return
+        }
+        let extras = try (self.snapshot().extraRateWindows ?? []).map(MenuBarLayoutRenderExtra.init)
+        let fixture = MenuBarLayoutRendererTests()
+        let lines = [[self.tokens[0], self.tokens[2]], [self.tokens[1], self.tokens[3]]]
+        for after in [false, true] {
+            let rendered = MenuBarLayoutRenderer().render(
+                layout: MenuBarLayout(lines: lines),
+                data: fixture.data(provider: .antigravity, extraRateWindows: extras),
+                icon: nil,
+                options: fixture.options(showUsed: false, shareRowWindowLabels: after))
+            let image = NSImage(size: NSSize(width: 520, height: 150))
+            image.lockFocus()
+            NSColor.white.setFill()
+            NSRect(x: 0, y: 0, width: 520, height: 150).fill()
+            let caption = after ? "After: One window label per row" : "Before: family-tagged labels"
+            ("Antigravity · Synthetic data\n" + caption as NSString).draw(
+                at: NSPoint(x: 16, y: 106), withAttributes: [
+                    .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black,
+                ])
+            let transform = NSAffineTransform()
+            transform.scale(by: 2)
+            transform.concat()
+            let text = NSMutableAttributedString(attributedString: rendered.attributedTitle)
+            text.addAttribute(.foregroundColor, value: NSColor.black, range: NSRange(location: 0, length: text.length))
+            text.draw(at: NSPoint(x: 8, y: 8))
+            image.unlockFocus()
+            let bitmap = try NSBitmapImageRep(data: #require(image.tiffRepresentation))
+            let png = try #require(bitmap?.representation(using: .png, properties: [:]))
+            try png.write(to: URL(fileURLWithPath: directory)
+                .appendingPathComponent("antigravity-shared-row-labels-\(after ? "after" : "before").png"))
         }
     }
 

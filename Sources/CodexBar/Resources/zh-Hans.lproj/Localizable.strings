@@ -1222,6 +1222,7 @@
 "menu_bar_layout_size_large" = "大";
 "menu_bar_layout_monospaced_digits" = "等宽数字";
 "menu_bar_layout_show_window_labels" = "显示时段标签";
+"menu_bar_layout_share_row_window_labels" = "每行只显示一个时段标签";
 "menu_bar_layout_gap" = "间距";
 "menu_bar_layout_gap_tight" = "紧凑";
 "menu_bar_layout_gap_regular" = "常规";
