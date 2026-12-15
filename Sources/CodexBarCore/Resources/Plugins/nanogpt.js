@@ -1,4 +1,42 @@
-// NanoGPT: subscription quotas (management token or inference key) + optional balance (inference key only).
+function _nullishCoalesce(lhs, rhsFn) {
+  if (lhs != null) {
+    return lhs;
+  } else {
+    return rhsFn();
+  }
+}
+function _optionalChain(ops) {
+  let lastAccessLHS = undefined;
+  let value = ops[0];
+  let i = 1;
+  while (i < ops.length) {
+    const op = ops[i];
+    const fn = ops[i + 1];
+    i += 2;
+    if ((op === "optionalAccess" || op === "optionalCall") && value == null) {
+      return undefined;
+    }
+    if (op === "access" || op === "optionalAccess") {
+      lastAccessLHS = value;
+      value = fn(value);
+    } else if (op === "call" || op === "optionalCall") {
+      value = fn((...args) => value.call(lastAccessLHS, ...args));
+      lastAccessLHS = undefined;
+    }
+  }
+  return value;
+}
+
+function parseBodyOrNull(text) {
+  try {
+    const decoded = JSON.parse(text);
+    return decoded && typeof decoded === "object" && !Array.isArray(decoded) ? decoded : null;
+  } catch (error) {
+    void error;
+    return null;
+  }
+}
+
 defineProvider({
   id: "nanogpt",
   name: "NanoGPT",
@@ -25,36 +63,33 @@ defineProvider({
     const isManagement = secret.indexOf("sk-nano-mgmt-") === 0;
 
     const header = (res, name) => {
-      const headers = res.headers || {};
-      for (const k of Object.keys(headers)) if (k.toLowerCase() === name) return headers[k];
+      for (const key of Object.keys(res.headers)) {
+        if (key.toLowerCase() === name) return res.headers[key];
+      }
       return null;
     };
     const parseFail = () => {
       throw ctx.fail.parseFailure("NanoGPT returned an unrecognized response. Update CodexBar and try again.");
     };
-    const parseBody = (text) => {
-      try {
-        const v = JSON.parse(text);
-        return v && typeof v === "object" && !Array.isArray(v) ? v : parseFail();
-      } catch (e) {
-        void e;
-        return parseFail();
-      }
-    };
+    const parseBody = (text) => _nullishCoalesce(parseBodyOrNull(text), () => parseFail());
+    const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+    const fmt = (value) => ctx.format.number(value, { maximumFractionDigits: 0 });
+    const record = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : null);
 
     const res = await ctx.http.get(isManagement ? MGMT_URL : INFER_URL, {
       timeoutSeconds: 20,
       retryPolicy: "transientIdempotent",
     });
-    if (res.status === 401) throw ctx.fail.authenticationExpired("NanoGPT rejected the token. Check it in Settings.");
+    if (res.status === 401) {
+      throw ctx.fail.authenticationExpired("NanoGPT rejected the token. Check it in Settings.");
+    }
     if (res.status === 403) {
-      let code = "";
-      try {
-        const b = JSON.parse(res.bodyText);
-        code = (b && (b.code || (b.error && b.error.code))) || "";
-      } catch (e) {
-        void e;
-      }
+      const failure = parseBodyOrNull(res.bodyText);
+      const nested = record(_optionalChain([failure, "optionalAccess", (_) => _.error]));
+      const code =
+        typeof _optionalChain([nested, "optionalAccess", (_2) => _2.code]) === "string"
+          ? nested.code
+          : _optionalChain([failure, "optionalAccess", (_3) => _3.code]);
       throw ctx.fail.permissionDenied(
         code === "insufficient_scope"
           ? "This NanoGPT management token lacks the usage:read scope. Create a Usage-only token."
@@ -62,44 +97,42 @@ defineProvider({
       );
     }
     if (res.status === 429) {
-      const ra = Number(header(res, "retry-after"));
-      throw ctx.fail.rateLimited(
-        "NanoGPT is rate limiting requests. Try again later.",
-        Number.isFinite(ra) && ra > 0 ? { retryAfterSeconds: ra } : undefined,
-      );
+      const delay = Number(header(res, "retry-after"));
+      throw ctx.fail.rateLimited("NanoGPT is rate limiting requests. Try again later.", {
+        retryAfterSeconds: Number.isFinite(delay) && delay > 0 ? Math.min(delay, 10) : 1,
+      });
     }
     if (res.status >= 500) throw ctx.fail.providerUnavailable("NanoGPT is unavailable. Try refreshing later.");
     if (res.status !== 200) throw ctx.fail.apiFailure("NanoGPT request failed. Try refreshing later.");
+
     const body = parseBody(res.bodyText);
     const state = body.state;
+    const limits = record(body.limits);
     if (
       typeof body.active !== "boolean" ||
       (state !== "active" && state !== "grace" && state !== "inactive") ||
-      !body.limits ||
-      typeof body.limits !== "object" ||
-      Array.isArray(body.limits)
-    )
+      !limits
+    ) {
       return parseFail();
-
-    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-    const fmt = (v) => ctx.format.number(v, { maximumFractionDigits: 0 });
-    const limits = body.limits;
+    }
 
     const quota = (field) => {
-      const v = body[field];
+      const value = body[field];
       const limit = num(limits[field]);
-      if (v === undefined || v === null) {
+      if (value === undefined || value === null) {
         return { configured: false, degraded: false, pct: null, used: null, remaining: null, limit, resetsAt: null };
       }
-      if (typeof v !== "object" || Array.isArray(v)) return parseFail();
-      const used = num(v.used);
-      const remaining = num(v.remaining);
-      let pct = num(v.percentUsed) !== null ? v.percentUsed * 100 : null;
+      const entry = record(value);
+      if (!entry) return parseFail();
+      const used = num(entry.used);
+      const remaining = num(entry.remaining);
+      const reported = num(entry.percentUsed);
+      let pct = reported !== null ? reported * 100 : null;
       if (pct === null && used !== null && limit !== null && limit > 0) pct = ctx.pct(used, limit);
-      const resetMs = num(v.resetAt);
+      const resetMs = num(entry.resetAt);
       return {
         configured: true,
-        degraded: v.degraded === true || pct === null,
+        degraded: entry.degraded === true || pct === null,
         pct: pct !== null && pct >= 0 ? pct : null,
         used,
         remaining,
@@ -125,7 +158,7 @@ defineProvider({
     });
     const quotaRow = (q, label) => {
       if (!q.configured) return;
-      if (q.degraded) {
+      if (q.degraded || q.pct === null) {
         rows.push({ label, value: "Temporarily unavailable", severity: "warning" });
         return;
       }
@@ -143,18 +176,25 @@ defineProvider({
     quotaRow(images, "Daily images");
 
     let renews = null;
-    const pe = body.period && typeof body.period.currentPeriodEnd === "string" ? body.period.currentPeriodEnd : null;
-    if (pe && (state === "active" || state === "grace")) {
+    const period = record(body.period);
+    const periodEnd =
+      typeof _optionalChain([period, "optionalAccess", (_4) => _4.currentPeriodEnd]) === "string"
+        ? period.currentPeriodEnd
+        : null;
+    if (periodEnd && (state === "active" || state === "grace")) {
       try {
-        renews = ctx.date.iso(pe);
-        rows.push({ label: "Renews", value: ctx.format.monthDay(renews) });
-      } catch (e) {
-        void e;
+        const date = ctx.date.iso(periodEnd);
+        renews = date;
+        rows.push({ label: "Renews", value: ctx.format.monthDay(date) });
+      } catch (error) {
+        void error;
         renews = null;
       }
     }
-    if (!isManagement && body.routing && typeof body.routing.recommendedMode === "string")
-      rows.push({ label: "Routing", value: body.routing.recommendedMode });
+    const routing = record(body.routing);
+    if (!isManagement && typeof _optionalChain([routing, "optionalAccess", (_5) => _5.recommendedMode]) === "string") {
+      rows.push({ label: "Routing", value: routing.recommendedMode });
+    }
 
     const sections = [{ title: "Subscription", rows }];
 
@@ -167,42 +207,56 @@ defineProvider({
           timeoutSeconds: 15,
         });
         if (b.status === 200) {
-          const bal = JSON.parse(b.bodyText);
-          const usd = parseFloat(bal && bal.usd_balance);
-          const nano = parseFloat(bal && bal.nano_balance);
+          const balance = parseBodyOrNull(b.bodyText);
+          const usd = parseFloat(
+            typeof _optionalChain([balance, "optionalAccess", (_6) => _6.usd_balance]) === "string"
+              ? balance.usd_balance
+              : "",
+          );
+          const nano = parseFloat(
+            typeof _optionalChain([balance, "optionalAccess", (_7) => _7.nano_balance]) === "string"
+              ? balance.nano_balance
+              : "",
+          );
           const balRows = [];
           if (Number.isFinite(usd)) balRows.push({ label: "USD", value: ctx.format.usd(usd) });
-          if (Number.isFinite(nano))
+          if (Number.isFinite(nano)) {
             balRows.push({ label: "NANO", value: ctx.format.number(nano, { maximumFractionDigits: 4 }) });
+          }
           if (balRows.length) sections.push({ title: "Balance", rows: balRows });
         }
-      } catch (e) {
-        void e;
+      } catch (error) {
+        void error;
       }
     }
 
     const configured = [daily, weekly, images].filter((q) => q.configured);
     const allDegraded = configured.length > 0 && configured.every((q) => q.degraded);
-    const extra = images.configured
-      ? [
-          images.degraded
-            ? {
-                id: "daily-images",
-                title: "Daily images",
-                usageKnown: false,
-                usedPercent: 0,
-                windowMinutes: 1440,
-                resetsAt: images.resetsAt,
-              }
-            : {
-                id: "daily-images",
-                title: "Daily images",
-                usedPercent: images.pct,
-                windowMinutes: 1440,
-                resetsAt: images.resetsAt,
-              },
-        ]
-      : null;
+    let extra = null;
+    if (images.configured) {
+      if (images.degraded) {
+        extra = [
+          {
+            id: "daily-images",
+            title: "Daily images",
+            usageKnown: false,
+            usedPercent: 0,
+            windowMinutes: 1440,
+            resetsAt: images.resetsAt,
+          },
+        ];
+      } else if (images.pct !== null) {
+        extra = [
+          {
+            id: "daily-images",
+            title: "Daily images",
+            usedPercent: images.pct,
+            windowMinutes: 1440,
+            resetsAt: images.resetsAt,
+          },
+        ];
+      }
+    }
 
     return {
       primary: win(daily, "Daily input tokens", 1440),
