@@ -139,6 +139,24 @@ struct NanoGPTPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `degraded image quota is omitted from windows and kept as an unavailable row`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let body = #"""
+        {"active":true,"state":"active","limits":{"dailyInputTokens":1000,"weeklyInputTokens":6000,"dailyImages":10},
+         "dailyInputTokens":{"used":250,"remaining":750,"percentUsed":0.25,"resetAt":1788652800000},
+         "weeklyInputTokens":{"used":1500,"remaining":4500,"percentUsed":0.25,"resetAt":1788739200000},
+         "dailyImages":{"degraded":true,"used":null,"remaining":null,"percentUsed":null,"resetAt":null},
+         "period":{"currentPeriodEnd":null}}
+        """#
+        let snapshot = try await Self.fetch(engine: engine, secret: Self.managementKey, body: body)
+        #expect(snapshot.extraRateWindows == nil)
+        #expect(snapshot.details.first?.rows.map(\.value) == [
+            "Active", "250 / 1,000", "1,500 / 6,000", "Temporarily unavailable",
+        ])
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `overage stays above one hundred percent`(engine: ProviderPluginEngineKind) async throws {
         let body = #"""
         {"active":true,"state":"active","limits":{"dailyInputTokens":1000},
@@ -177,6 +195,19 @@ struct NanoGPTPluginTests {
         ] {
             await Self.expectFailure(body, engine: engine, kind: .parseFailure)
         }
+        for (limits, quota) in [
+            (#"{"dailyInputTokens":1000}"#, #"{"used":"250","percentUsed":0.25}"#),
+            (#"{"dailyInputTokens":"1000"}"#, #"{"used":250,"percentUsed":0.25}"#),
+            (#"{"dailyInputTokens":1000}"#, #"{"used":250,"percentUsed":"0.25"}"#),
+            (#"{"dailyInputTokens":1000}"#, #"{"used":250,"percentUsed":0.25,"degraded":"yes"}"#),
+        ] {
+            let body = #"{"active":true,"state":"active","limits":\#(limits),"dailyInputTokens":\#(quota)}"#
+            await Self.expectFailure(body, engine: engine, kind: .parseFailure)
+        }
+        await Self.expectFailure(
+            #"{"active":true,"state":"active","limits":{},"period":{"currentPeriodEnd":5}}"#,
+            engine: engine,
+            kind: .parseFailure)
     }
 
     @Test

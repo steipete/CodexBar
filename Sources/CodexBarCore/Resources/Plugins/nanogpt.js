@@ -72,12 +72,18 @@ defineProvider({
       throw ctx.fail.parseFailure("NanoGPT returned an unrecognized response. Update CodexBar and try again.");
     };
     const parseBody = (text) => _nullishCoalesce(parseBodyOrNull(text), () => parseFail());
-    const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+    // Absent and null stay unknown; a present wrong-typed number is a malformed payload.
+    const strictNum = (value) => {
+      if (value === undefined || value === null) return null;
+      if (typeof value !== "number" || !Number.isFinite(value)) return parseFail();
+      return value;
+    };
     const fmt = (value) => ctx.format.number(value, { maximumFractionDigits: 0 });
     const record = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : null);
 
+    // GET + balance POST must fit the host's 20-second fetch deadline: leave room for the optional POST.
     const res = await ctx.http.get(isManagement ? MGMT_URL : INFER_URL, {
-      timeoutSeconds: 20,
+      timeoutSeconds: 12,
       retryPolicy: "transientIdempotent",
     });
     if (res.status === 401) {
@@ -118,18 +124,21 @@ defineProvider({
 
     const quota = (field) => {
       const value = body[field];
-      const limit = num(limits[field]);
+      const limit = strictNum(limits[field]);
       if (value === undefined || value === null) {
         return { configured: false, degraded: false, pct: null, used: null, remaining: null, limit, resetsAt: null };
       }
       const entry = record(value);
       if (!entry) return parseFail();
-      const used = num(entry.used);
-      const remaining = num(entry.remaining);
-      const reported = num(entry.percentUsed);
+      if (entry.degraded !== undefined && entry.degraded !== null && typeof entry.degraded !== "boolean") {
+        return parseFail();
+      }
+      const used = strictNum(entry.used);
+      const remaining = strictNum(entry.remaining);
+      const reported = strictNum(entry.percentUsed);
       let pct = reported !== null ? reported * 100 : null;
       if (pct === null && used !== null && limit !== null && limit > 0) pct = ctx.pct(used, limit);
-      const resetMs = num(entry.resetAt);
+      const resetMs = strictNum(entry.resetAt);
       return {
         configured: true,
         degraded: entry.degraded === true || pct === null,
@@ -177,10 +186,11 @@ defineProvider({
 
     let renews = null;
     const period = record(body.period);
-    const periodEnd =
-      typeof _optionalChain([period, "optionalAccess", (_4) => _4.currentPeriodEnd]) === "string"
-        ? period.currentPeriodEnd
-        : null;
+    const periodEndValue = _optionalChain([period, "optionalAccess", (_4) => _4.currentPeriodEnd]);
+    if (periodEndValue !== undefined && periodEndValue !== null && typeof periodEndValue !== "string") {
+      return parseFail();
+    }
+    const periodEnd = typeof periodEndValue === "string" ? periodEndValue : null;
     if (periodEnd && (state === "active" || state === "grace")) {
       try {
         const date = ctx.date.iso(periodEnd);
@@ -204,7 +214,7 @@ defineProvider({
         const b = await ctx.http.post(BALANCE_URL, {
           headers: { "x-api-key": secret },
           body: {},
-          timeoutSeconds: 15,
+          timeoutSeconds: 4,
         });
         if (b.status === 200) {
           const balance = parseBodyOrNull(b.bodyText);
@@ -232,31 +242,19 @@ defineProvider({
 
     const configured = [daily, weekly, images].filter((q) => q.configured);
     const allDegraded = configured.length > 0 && configured.every((q) => q.degraded);
-    let extra = null;
-    if (images.configured) {
-      if (images.degraded) {
-        extra = [
-          {
-            id: "daily-images",
-            title: "Daily images",
-            usageKnown: false,
-            usedPercent: 0,
-            windowMinutes: 1440,
-            resetsAt: images.resetsAt,
-          },
-        ];
-      } else if (images.pct !== null) {
-        extra = [
-          {
-            id: "daily-images",
-            title: "Daily images",
-            usedPercent: images.pct,
-            windowMinutes: 1440,
-            resetsAt: images.resetsAt,
-          },
-        ];
-      }
-    }
+    // Degraded extra windows are omitted: the detail row carries the unavailable state.
+    const extra =
+      images.configured && !images.degraded && images.pct !== null
+        ? [
+            {
+              id: "daily-images",
+              title: "Daily images",
+              usedPercent: images.pct,
+              windowMinutes: 1440,
+              resetsAt: images.resetsAt,
+            },
+          ]
+        : null;
 
     return {
       primary: win(daily, "Daily input tokens", 1440),

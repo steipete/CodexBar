@@ -29,8 +29,8 @@ preserved. Null quotas are not invented. Each quota carries its own `resetAt`; `
 renewal date while the subscription is active or in its grace period. The subscription state (`active`, `grace`,
 `inactive`) is shown as a detail row.
 
-A quota object with `degraded: true` means the counters are temporarily unavailable; it is shown as unavailable rather
-than as zero usage. HTTP 401, 403, 429, 5xx and other non-200 responses are classified and never echo the response body.
+A quota object with `degraded: true` means the counters are temporarily unavailable; it is shown as an unavailable detail
+row, its rate window is omitted, and it is never presented as zero usage. HTTP 401, 403, 429, 5xx and other non-200 responses are classified and never echo the response body.
 A 403 with `insufficient_scope` explains that the management token needs the `usage:read` scope.
 
 ```sh
@@ -43,4 +43,5 @@ Sources checked December 15, 2026:
 - [Checking API key balance](https://docs.nano-gpt.com/api-reference/endpoint/check-balance) — `x-api-key` possessive balance response.
 
 Quota parsing and failure classification were exercised through synthetic fixtures on both plugin engines, and the fetch
-path was verified against a live subscription account with an inference API key.
+path was verified against a live subscription account with an inference API key. The balance request uses a shorter
+timeout than the quota request so a stalled optional balance check cannot consume the fetch deadline and drop quota data.
