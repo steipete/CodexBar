@@ -31,7 +31,8 @@ renewal date while the subscription is active or in its grace period. The subscr
 
 A quota object with `degraded: true` means the counters are temporarily unavailable; it is shown as an unavailable detail
 row, its rate window is omitted, and it is never presented as zero usage. HTTP 401, 403, 429, 5xx and other non-200 responses are classified and never echo the response body.
-A 403 with `insufficient_scope` explains that the management token needs the `usage:read` scope.
+A 403 with `insufficient_scope` explains that the management token needs the `usage:read` scope. Inference keys can
+spend account balance; prefer a Usage-only management token where only quota monitoring is needed.
 
 ```sh
 codexbar usage --provider nanogpt --source api --json
@@ -43,5 +44,5 @@ Sources checked December 15, 2026:
 - [Checking API key balance](https://docs.nano-gpt.com/api-reference/endpoint/check-balance) — `x-api-key` possessive balance response.
 
 Quota parsing and failure classification were exercised through synthetic fixtures on both plugin engines, and the fetch
-path was verified against a live subscription account with an inference API key. The balance request uses a shorter
-timeout than the quota request so a stalled optional balance check cannot consume the fetch deadline and drop quota data.
+path was verified against a live subscription account with an inference API key. The balance request is optional and only runs when enough of
+the host's 20-second fetch budget remains (up to 4 s); otherwise quota data is returned without the Balance section.

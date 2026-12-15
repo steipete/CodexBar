@@ -54,6 +54,11 @@ defineProvider({
   capabilities: ["http-status"],
   snapshotPolicy: { percent: "preserve-overage" },
   async fetchUsage(ctx) {
+    // The host enforces a 20 s whole-fetch deadline that starts before fetchUsage runs.
+    const startedAt = Date.now();
+    const HOST_DEADLINE_MS = 20000;
+    const SAFETY_MARGIN_MS = 3000;
+
     const MGMT_URL = "https://nano-gpt.com/api/management/v1/subscription/usage";
     const INFER_URL = "https://api.nano-gpt.com/api/subscription/v1/usage";
     const BALANCE_URL = "https://api.nano-gpt.com/api/check-balance";
@@ -81,7 +86,7 @@ defineProvider({
     const fmt = (value) => ctx.format.number(value, { maximumFractionDigits: 0 });
     const record = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : null);
 
-    // GET + balance POST must fit the host's 20-second fetch deadline: leave room for the optional POST.
+    // Quota GET gets most of the shared 20 s budget; the optional balance POST only runs if budget remains.
     const res = await ctx.http.get(isManagement ? MGMT_URL : INFER_URL, {
       timeoutSeconds: 12,
       retryPolicy: "transientIdempotent",
@@ -208,35 +213,40 @@ defineProvider({
 
     const sections = [{ title: "Subscription", rows }];
 
-    // Best-effort balance (inference keys only). Any failure just omits the section.
+    // Best-effort balance (inference keys only). Skipped when the remaining host budget is too small,
+    // so a slow quota GET or a stalled POST can never cost us the quota data. Any failure omits the section.
     if (!isManagement) {
-      try {
-        const b = await ctx.http.post(BALANCE_URL, {
-          headers: { "x-api-key": secret },
-          body: {},
-          timeoutSeconds: 4,
-        });
-        if (b.status === 200) {
-          const balance = parseBodyOrNull(b.bodyText);
-          const usd = parseFloat(
-            typeof _optionalChain([balance, "optionalAccess", (_6) => _6.usd_balance]) === "string"
-              ? balance.usd_balance
-              : "",
-          );
-          const nano = parseFloat(
-            typeof _optionalChain([balance, "optionalAccess", (_7) => _7.nano_balance]) === "string"
-              ? balance.nano_balance
-              : "",
-          );
-          const balRows = [];
-          if (Number.isFinite(usd)) balRows.push({ label: "USD", value: ctx.format.usd(usd) });
-          if (Number.isFinite(nano)) {
-            balRows.push({ label: "NANO", value: ctx.format.number(nano, { maximumFractionDigits: 4 }) });
+      const remainingMs = HOST_DEADLINE_MS - SAFETY_MARGIN_MS - (Date.now() - startedAt);
+      const balanceTimeout = Math.min(4, Math.floor(remainingMs / 1000));
+      if (balanceTimeout >= 2) {
+        try {
+          const b = await ctx.http.post(BALANCE_URL, {
+            headers: { "x-api-key": secret },
+            body: {},
+            timeoutSeconds: balanceTimeout,
+          });
+          if (b.status === 200) {
+            const balance = parseBodyOrNull(b.bodyText);
+            const usd = parseFloat(
+              typeof _optionalChain([balance, "optionalAccess", (_6) => _6.usd_balance]) === "string"
+                ? balance.usd_balance
+                : "",
+            );
+            const nano = parseFloat(
+              typeof _optionalChain([balance, "optionalAccess", (_7) => _7.nano_balance]) === "string"
+                ? balance.nano_balance
+                : "",
+            );
+            const balRows = [];
+            if (Number.isFinite(usd)) balRows.push({ label: "USD", value: ctx.format.usd(usd) });
+            if (Number.isFinite(nano)) {
+              balRows.push({ label: "NANO", value: ctx.format.number(nano, { maximumFractionDigits: 4 }) });
+            }
+            if (balRows.length) sections.push({ title: "Balance", rows: balRows });
           }
-          if (balRows.length) sections.push({ title: "Balance", rows: balRows });
+        } catch (error) {
+          void error;
         }
-      } catch (error) {
-        void error;
       }
     }
 
