@@ -26,3 +26,10 @@ D: Antigravity icon, Gemini weekly 80%, Session: Usage 10%, Claude/GPT weekly 40
 [3.3 after clicking the checkbox] menuBarShowsBrandIconWithPercent=1 menuBarLayoutShareRowWindowLabels=1 menuBarLayoutOverridesV8=absent menuBarLayoutV8={"lines":[[{"icon":{}},{"extraPercent":{"id":"antigravity-quota-summary-gemini-5h"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-5h"}}],[{"extraPercent":{"id":"antigravity-quota-summary-gemini-weekly"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-weekly"}}]]}
 [4 after relaunch] menuBarShowsBrandIconWithPercent=1 menuBarLayoutShareRowWindowLabels=1 menuBarLayoutOverridesV8=absent menuBarLayoutV8={"lines":[[{"icon":{}},{"extraPercent":{"id":"antigravity-quota-summary-gemini-5h"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-5h"}}],[{"extraPercent":{"id":"antigravity-quota-summary-gemini-weekly"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-weekly"}}]]}
 [5 after Remove line break on the All providers layout] menuBarShowsBrandIconWithPercent=1 menuBarLayoutShareRowWindowLabels=1 menuBarLayoutOverridesV8=absent menuBarLayoutV8={"lines":[[{"icon":{}},{"extraPercent":{"id":"antigravity-quota-summary-gemini-5h"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-5h"}},{"extraPercent":{"id":"antigravity-quota-summary-gemini-weekly"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-weekly"}}]]}
+
+== Generic Weekly % then Gemini weekly %, built from 0993ede, English and French UI ==
+en option off: Antigravity icon, Weekly 40%, Gemini weekly 80%, Debug
+en option on: Antigravity icon, Weekly 40%, Gemini weekly 80%, Debug
+fr option off: Antigravity: Icône, Hebdomadaire 40%, Gemini hebdomadaire 80%, Débogage
+fr option on: Antigravity: Icône, Hebdomadaire 40%, Gemini hebdomadaire 80%, Débogage
+Status item text: en off 'W 40% G W 80%', en on 'W 40% G 80%'; fr off 'W 40% G S 80%', fr on 'W 40% G 80%' (see antigravity-shared-row-labels-locales.png).
