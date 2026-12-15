@@ -231,6 +231,10 @@ struct AntigravityWeeklyLayoutTests {
         #expect(render([.percent(window: .session), self.tokens[2]]) == "5h 10%\u{2009}C/G 20%")
         #expect(render([.percent(window: .weekly), self.tokens[1]]) == "W 40%\u{2009}G 80%")
         #expect(render([.percent(window: .session), self.tokens[0]]) == "5h 10%\u{2009}10%")
+        // An Auto value for another window between two weekly allowances ends the shared cadence, so the last
+        // weekly value keeps its label instead of reading as a 5-hour value.
+        #expect(render([self.tokens[1], .percent(window: .automatic), self.tokens[3]])
+            == "G W 80%\u{2009}5h 10%\u{2009}C/G W 40%")
     }
 
     @Test

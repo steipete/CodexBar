@@ -530,6 +530,8 @@ final class MenuBarLayoutRenderer {
                             .map { L("%@: %@", label.full, $0) }
                         lineWindowLabel = label.short
                     }
+                    // An Auto value can select any window, so a named allowance after it states its own cadence.
+                    lineCadence = nil
                 case .space, .separatorDot: break
                 default:
                     renderedItem.value = Self.trackingRowWindowLabel(
