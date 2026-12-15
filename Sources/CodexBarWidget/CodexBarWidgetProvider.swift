@@ -23,6 +23,7 @@ enum ProviderChoice: String, AppEnum {
     case kimi
     case deepseek
     case openrouter
+    case fluence
     case pi
     case claudeplatform
 
@@ -51,6 +52,7 @@ enum ProviderChoice: String, AppEnum {
         .kimi: DisplayRepresentation(title: "Kimi Code"),
         .deepseek: DisplayRepresentation(title: "DeepSeek"),
         .openrouter: DisplayRepresentation(title: "OpenRouter"),
+        .fluence: DisplayRepresentation(title: "Fluence"),
         .pi: DisplayRepresentation(title: "Pi"),
         .claudeplatform: DisplayRepresentation(title: "Claude Platform"),
     ]

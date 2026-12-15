@@ -25,6 +25,7 @@ struct WidgetProviderChoiceTests {
         "kimi": "Kimi Code",
         "deepseek": "DeepSeek",
         "openrouter": "OpenRouter",
+        "fluence": "Fluence",
         "pi": "Pi",
         "claudeplatform": "Claude Platform",
     ]

@@ -38,6 +38,7 @@ enum ProviderImplementationManifest {
         OllamaProviderImplementation(),
         PluginAPIKeyProviderImplementation(spec: SyntheticProviderDescriptor.spec),
         OpenRouterProviderImplementation(),
+        FluenceProviderImplementation(),
         PluginAPIKeyProviderImplementation(spec: ElevenLabsProviderDescriptor.spec),
         WarpProviderImplementation(),
         WindsurfProviderImplementation(),

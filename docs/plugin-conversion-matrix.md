@@ -17,8 +17,8 @@ script. Settings-derived origins include the private-network HTTP policy for LLM
 
 `converted` means the bundled conversion is present behind `CODEXBAR_JS_PROVIDERS=1`. `cut-over` means the script is
 authoritative on its supported engines; each row states whether a Linux native core remains. Totals count only the
-70 audit rows below, excluding the separately listed plugin-first additions. The registry now contains 119 providers:
-70 audit rows, 40 additional plugin-first rows, and 9 providers not yet classified in this matrix (CodeRabbit,
+70 audit rows below, excluding the separately listed plugin-first additions. The registry now contains 120 providers:
+70 audit rows, 41 additional plugin-first rows, and 9 providers not yet classified in this matrix (CodeRabbit,
 Hugging Face, IBM Bob, Muse, Nous, Pi, Replicate, TypeSafe, and v0).
 
 `needs-cookie-import` now means **additional cookie/session capability**, not absence of cookie import. The current
@@ -57,9 +57,9 @@ Abacus, Muse, LongCat, Replicate, and TypeSafe unchanged.
 | `needs-pty/webview/native` | 9 |
 | `needs-host-extension` | 4 |
 | **Audit total** | **70** |
-| Additional plugin-first providers | 40 |
+| Additional plugin-first providers | 41 |
 | Registered providers not yet classified here | 9 |
-| **Registry total** | **119** |
+| **Registry total** | **120** |
 
 ## Matrix
 
@@ -155,6 +155,7 @@ Abacus, Muse, LongCat, Replicate, and TypeSafe unchanged.
 | Provider | Status | Engines | Scope |
 |---|---|---|---|
 | langdock | `cut-over` | QuickJS + JavaScriptCore | Host-owned selected browser profile, live session revalidation, and personal tRPC limits on both engines; no quota history or widgets. |
+| fluence | `cut-over` | QuickJS + JavaScriptCore | Bearer GET /v1/key, /v1/account, and /v1/usage/summary on the hosted or configured HTTPS API; independent source diagnostics. |
 | soniox | `cut-over` | QuickJS + JavaScriptCore | Read-only organization balance and monthly usage through the official API on both engines. |
 | xapi | `cut-over` | QuickJS + JavaScriptCore | Same-session account discovery and dollar balances through host-owned cookies and CSRF header echo on both engines. |
 | futureagi | `cut-over` | QuickJS + JavaScriptCore | Required usage-overview GET; API-key pair; no cookies or inference calls. |

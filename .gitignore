@@ -8,6 +8,7 @@ xcuserdata/
 # Build products
 .build/
 DerivedData
+WidgetExtension/Build/
 
 # Bundles / artifacts
 # Main app bundle (any variation)
