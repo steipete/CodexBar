@@ -183,7 +183,10 @@ struct AntigravityWeeklyLayoutTests {
         }
         let rows = [[self.tokens[0], self.tokens[2]], [self.tokens[1], self.tokens[3]]]
         let shared = render(rows)
-        #expect(shared.attributedTitle.string == "5h 10%\u{2009}C/G 20%\nW 80%\u{2009}C/G 40%")
+        #expect(shared.attributedTitle.string == "G 5h 10%\u{2009}C/G 20%\nG W 80%\u{2009}C/G 40%")
+        // VoiceOver still names both families.
+        #expect(shared.accessibilityLabel.hasPrefix("Gemini 5-hour 10%, Claude/GPT 5-hour 20%"))
+        #expect(shared.accessibilityLabel.hasSuffix("Gemini weekly 80%, Claude/GPT weekly 40%"))
         // The Claude/GPT tags start at the same offset on both rows.
         let title = shared.attributedTitle
         let text = title.string as NSString
@@ -195,18 +198,39 @@ struct AntigravityWeeklyLayoutTests {
             return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(leading), nil, nil, nil)
         }
         #expect(abs(offsets[0] - offsets[1]) < 0.5)
-        let reversed = render([[self.tokens[2], self.tokens[0]]])
-        #expect(reversed.attributedTitle.string == "5h 20%\u{2009}G 10%")
-        // A single family needs no tag.
-        #expect(render([[self.tokens[0]], [self.tokens[1]]]).attributedTitle.string == "5h 10%\nW 80%")
-        // VoiceOver still names both families.
-        #expect(shared.accessibilityLabel.hasPrefix("Gemini 5-hour 10%, Claude/GPT 5-hour 20%"))
-        #expect(shared.accessibilityLabel.hasSuffix("Gemini weekly 80%, Claude/GPT weekly 40%"))
         #expect(render(rows, share: false).attributedTitle.string
             == "G 5h 10%\u{2009}C/G 5h 20%\nG W 80%\u{2009}C/G W 40%")
-        // Only consecutive values of the same window share a label; other families stay tagged.
+        #expect(render([[self.tokens[2], self.tokens[0]]]).attributedTitle.string == "C/G 5h 20%\u{2009}G 10%")
+        // Families split across rows keep their tags; a single family needs none.
+        #expect(render([[self.tokens[1]], [self.tokens[3]]]).attributedTitle.string == "G W 80%\nC/G W 40%")
+        #expect(render([[self.tokens[0]], [self.tokens[1]]]).attributedTitle.string == "5h 10%\nW 80%")
+        // Only consecutive values of the same window share a cadence.
         #expect(render([self.tokens]).attributedTitle.string
-            == "5h 10%\u{2009}W 80%\u{2009}C/G 5h 20%\u{2009}C/G W 40%")
+            == "G 5h 10%\u{2009}G W 80%\u{2009}C/G 5h 20%\u{2009}C/G W 40%")
+    }
+
+    @Test
+    func `shared row labels keep the family tag after a generic percentage`() throws {
+        let fixture = MenuBarLayoutRendererTests()
+        let data = try Self.store().menuBarLayoutRenderData(
+            provider: .antigravity,
+            snapshot: self.snapshot(),
+            iconKey: "antigravity",
+            accountLabel: nil,
+            costs: MenuBarLayoutCostValues(today: nil, last30Days: nil, todayUSD: nil, last30DaysUSD: nil),
+            now: fixture.now)
+        func render(_ line: [MenuBarLayoutToken]) -> String {
+            MenuBarLayoutRenderer().render(
+                layout: MenuBarLayout(lines: [line]),
+                data: data,
+                icon: nil,
+                options: fixture.options(showUsed: false, shareRowWindowLabels: true)).attributedTitle.string
+        }
+        // Generic Session % resolves to Gemini 5-hour and generic Weekly % to Claude/GPT weekly; the named value
+        // after either keeps its family tag.
+        #expect(render([.percent(window: .session), self.tokens[2]]) == "5h 10%\u{2009}C/G 20%")
+        #expect(render([.percent(window: .weekly), self.tokens[1]]) == "W 40%\u{2009}G 80%")
+        #expect(render([.percent(window: .session), self.tokens[0]]) == "5h 10%\u{2009}10%")
     }
 
     @Test

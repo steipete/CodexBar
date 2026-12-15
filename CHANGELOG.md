@@ -11,7 +11,7 @@
 - Muse Code: estimate local token spend at Meta's published API rates, honor shared custom-pricing overrides, and mark partial histories (#5477). Thanks @zichenzheng!
 - Higgsfield: new opt-in provider showing the selected workspace's remaining plan credits from your existing Higgsfield CLI login (#5475). Thanks @Perafan18!
 - Google AI Ultra: new opt-in provider showing the shared monthly coding-agent allowance and reset by running Hermes Agent's `hermes usage` command (#5514). Thanks @trendelkamp!
-- Menu bar layout: add an opt-in **One window label per row** option so consecutive named allowances of the same window share one label, and only families other than the row's first keep their tag, for example Antigravity's `5h 10% C/G 20%` / `W 80% C/G 40%` (#5585).
+- Menu bar layout: add an opt-in **One window label per row** option so consecutive named allowances of the same window share one label, while every family keeps its tag, for example Antigravity's `G 5h 10% C/G 20%` / `G W 80% C/G 40%` (#5585).
 - Plan Usage: remember each provider's selected burndown and utilization chart tabs across menu reopens, refreshes, Overview switches and restarts (#5561, #5560). Thanks @dennech!
 
 ### Changed

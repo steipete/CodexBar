@@ -358,7 +358,8 @@ struct MenuBarLayoutEditor: View {
                 verticalAdjustment: self.$settings.menuBarLayoutVerticalAdjustment,
                 monospacedDigits: self.displayToggle(\.menuBarLayoutMonospacedDigits),
                 showWindowLabels: self.displayToggle(\.menuBarLayoutShowWindowLabels),
-                shareRowWindowLabels: self.displayToggle(\.menuBarLayoutShareRowWindowLabels))
+                // Only the preference changes; the edited layout and icon style stay as they are.
+                shareRowWindowLabels: self.$settings.menuBarLayoutShareRowWindowLabels)
         }
         .padding(.vertical, 4)
         .onDeleteCommand {
