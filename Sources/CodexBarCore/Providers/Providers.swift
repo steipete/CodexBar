@@ -52,6 +52,7 @@ public enum UsageProvider: String, CaseIterable, Sendable, Codable {
     case ollama
     case synthetic
     case openrouter
+    case fluence
     case elevenlabs
     case warp
     case windsurf

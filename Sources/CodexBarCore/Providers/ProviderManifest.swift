@@ -38,6 +38,7 @@ public enum ProviderManifest {
         OllamaProviderDescriptor.descriptor,
         SyntheticProviderDescriptor.descriptor,
         OpenRouterProviderDescriptor.descriptor,
+        FluenceProviderDescriptor.descriptor,
         ElevenLabsProviderDescriptor.descriptor,
         WarpProviderDescriptor.descriptor,
         WindsurfProviderDescriptor.descriptor,
