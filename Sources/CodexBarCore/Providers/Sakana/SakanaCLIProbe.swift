@@ -1,6 +1,8 @@
 import Foundation
 
 public struct SakanaCLIProbe: Sendable {
+    static let officialAPIBaseURL = "https://api.sakana.ai/v1"
+
     public init() {}
 
     public func fetch(
@@ -17,10 +19,16 @@ public struct SakanaCLIProbe: Sendable {
             .appendingPathComponent("codexbar-sakana-\(UUID().uuidString)", isDirectory: true)
         let sakanaHome = temporaryRoot.appendingPathComponent("home", isDirectory: true)
         let workspace = temporaryRoot.appendingPathComponent("workspace", isDirectory: true)
+        try FileManager.default.createDirectory(at: sakanaHome, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
 
-        var commandEnvironment = environment
+        // The signed CLI owns its Keychain login and uses its bundled official endpoint. Strip every
+        // SAKANA_* override from CodexBar's environment — including the API key projected from
+        // provider settings and SAKANA_BASE_URL/SAKANA_CONSOLE_URL — so another account's key or an
+        // endpoint override cannot reach the child, then pin the official API base explicitly.
+        var commandEnvironment = environment.filter { !$0.key.uppercased().hasPrefix("SAKANA_") }
         commandEnvironment["SAKANA_HOME"] = sakanaHome.path
+        commandEnvironment["SAKANA_BASE_URL"] = Self.officialAPIBaseURL
         commandEnvironment["SAKANA_DISABLE_AUTOUPDATE"] = "1"
         commandEnvironment["NO_COLOR"] = "1"
         commandEnvironment["TERM"] = "xterm-256color"
@@ -165,9 +173,13 @@ enum SakanaCLIParser {
 
     private static func window(lines: [String], label: String, minutes: Int) throws -> RateWindow? {
         guard let line = lines.first(where: { $0.hasPrefix("\(label) ") }) else { return nil }
-        guard let usedPercent = TextParsing.firstNumber(pattern: #"([0-9]+(?:\.[0-9]+)?)%"#, text: line) else {
+        guard let parsed = TextParsing.firstNumber(pattern: #"([0-9]+(?:\.[0-9]+)?)%"#, text: line) else {
             throw SakanaCLIError.parseFailed
         }
+        // Sakana Code renders `<1%` for positive quota usage below 0.5%. Keep a sub-1 value so
+        // percent formatters render `<1%` instead of publishing an exact 1%.
+        let qualified = line.range(of: #"<\s*[0-9]+(?:\.[0-9]+)?%"#, options: .regularExpression) != nil
+        let usedPercent = qualified ? min(parsed, 1) * 0.25 : parsed
         let resetDescription = line.range(of: "resets in ", options: .caseInsensitive).map {
             String(line[$0.lowerBound...])
         }

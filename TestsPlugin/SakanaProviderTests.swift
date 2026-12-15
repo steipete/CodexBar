@@ -93,6 +93,17 @@ struct SakanaProviderTests {
     }
 
     @Test
+    func `Auto PTY auth failure falls back while explicit CLI reports the error`() async throws {
+        let context = ProviderFetchContext.sakana(environment: [:])
+        let strategies = await SakanaProviderDescriptor.descriptor.fetchPlan.pipeline.resolveStrategies(context)
+        let pty = try #require(strategies.first { $0.id == "sakana.cli.pty" })
+        let missing = SakanaCLIError.missingCredentials
+        #expect(pty.shouldFallback(on: missing, context: context))
+        #expect(!pty.shouldFallback(on: CancellationError(), context: context))
+        #expect(!pty.shouldFallback(on: missing, context: .sakana(source: .cli, environment: [:])))
+    }
+
+    @Test
     func `Sakana CLI usage panel maps plan quotas reset text and balance`() throws {
         let now = Date(timeIntervalSince1970: 1_795_000_000)
         let snapshot = try SakanaCLIParser.parse(
@@ -114,6 +125,22 @@ struct SakanaProviderTests {
         #expect(snapshot.detailRow(label: "Balance")?.value == "$12.34")
         #expect(snapshot.detailRow(label: "Balance")?.usageValue == 12.34)
         #expect(snapshot.updatedAt == now)
+    }
+
+    @Test
+    func `Sakana CLI parser keeps the less-than quota qualifier`() throws {
+        let snapshot = try SakanaCLIParser.parse(
+            """
+                Plan        Subscription
+                Window      ██░░░░░░░░  <1% · resets in 2h 14m (Fri 10:43)
+                Week        ███░░░░░░░  32% · resets in 3d 4h (Mon 00:00)
+            """)
+
+        let primary = try #require(snapshot.primary)
+        #expect(primary.usedPercent > 0)
+        #expect(primary.usedPercent < 1)
+        #expect(UsageFormatter.percentString(primary.usedPercent) == "<1%")
+        #expect(snapshot.secondary?.usedPercent == 32)
     }
 
     @Test
@@ -139,6 +166,10 @@ struct SakanaProviderTests {
         let script = """
         #!/bin/sh
         printf '%s\\n' "$SAKANA_HOME" > '\(log.path)'
+        printf 'SAKANA_API_KEY=%s\\n' "${SAKANA_API_KEY-<unset>}" >> '\(log.path)'
+        printf 'SAKANA_BASE_URL=%s\\n' "${SAKANA_BASE_URL-<unset>}" >> '\(log.path)'
+        printf 'SAKANA_CONSOLE_URL=%s\\n' "${SAKANA_CONSOLE_URL-<unset>}" >> '\(log.path)'
+        printf 'SAKANA_COOKIE=%s\\n' "${SAKANA_COOKIE-<unset>}" >> '\(log.path)'
         printf '%s %s\\n' "$1" "$2" >> '\(log.path)'
         read -r command
         printf '%s\\n' \\
@@ -153,6 +184,10 @@ struct SakanaProviderTests {
         let snapshot = try await SakanaCLIProbe().fetch(environment: [
             "HOME": root.path,
             "SAKANA_CLI_PATH": executable.path,
+            "SAKANA_API_KEY": "configured-key",
+            "SAKANA_BASE_URL": "https://override.example.invalid/v1",
+            "SAKANA_CONSOLE_URL": "https://console.example.invalid",
+            "SAKANA_COOKIE": "session=cookie",
         ])
         #expect(snapshot.primary?.usedPercent == 10.5)
         #expect(snapshot.secondary?.usedPercent == 32)
@@ -161,6 +196,12 @@ struct SakanaProviderTests {
         #expect(environmentLog.contains("codexbar-sakana-"))
         #expect(!environmentLog.contains("\(root.path)/.sakana"))
         #expect(environmentLog.contains("-C "))
+        #expect(environmentLog.contains("SAKANA_API_KEY=<unset>"))
+        #expect(environmentLog.contains("SAKANA_BASE_URL=https://api.sakana.ai/v1"))
+        #expect(environmentLog.contains("SAKANA_CONSOLE_URL=<unset>"))
+        #expect(environmentLog.contains("SAKANA_COOKIE=<unset>"))
+        #expect(!environmentLog.contains("configured-key"))
+        #expect(!environmentLog.contains("override.example.invalid"))
     }
 
     @Test
