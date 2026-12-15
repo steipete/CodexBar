@@ -51,10 +51,12 @@ public enum SakanaProviderDescriptor {
                     url: "https://console.sakana.ai/billing")),
             detailLine: "api / cli / web",
             availability: {
+                // Availability is evaluated on the main actor and refreshed about once a second, so
+                // configured credentials come first and executable discovery never shells out.
                 SakanaSettingsReader.apiKey(environment: $0) != nil
                     || SakanaSettingsReader.cliAPIKey(environment: $0) != nil
-                    || SakanaCLIProbe.executable(environment: $0) != nil
                     || SakanaSettingsReader.cookieHeader(environment: $0) != nil
+                    || SakanaCLIProbe.installedExecutable(environment: $0) != nil
             }),
         apiKeyField: .init(
             id: "sakana-api-key",

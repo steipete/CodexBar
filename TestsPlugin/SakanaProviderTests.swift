@@ -163,6 +163,45 @@ struct SakanaProviderTests {
         #expect(environmentLog.contains("-C "))
     }
 
+    @Test
+    func `availability checks configured credentials without a login shell`() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let home = root.appendingPathComponent("home")
+        let sakanaHome = root.appendingPathComponent("sakana")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: sakanaHome, withIntermediateDirectories: true)
+        try Self.writeVault(to: sakanaHome.appendingPathComponent("credentials.json"), apiKey: "cli-key")
+
+        // Any interactive-login-shell discovery leaves this marker behind.
+        let shellMarker = root.appendingPathComponent("shell-ran")
+        let shell = root.appendingPathComponent("shell")
+        try Data("#!/bin/sh\nprintf 'ran\\n' >> '\(shellMarker.path)'\n".utf8).write(to: shell)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell.path)
+
+        func environment(_ extra: [String: String] = [:]) -> [String: String] {
+            [
+                "HOME": home.path,
+                "SHELL": shell.path,
+                "PATH": root.appendingPathComponent("empty-bin").path,
+            ].merging(extra) { _, value in value }
+        }
+
+        let availability = try #require(SakanaProviderDescriptor.spec.webSource?.availability)
+        #expect(availability(environment(["SAKANA_COOKIE": "session=fixture"])))
+        #expect(availability(environment(["SAKANA_API_KEY": "api-key"])))
+        #expect(availability(environment(["SAKANA_HOME": sakanaHome.path])))
+
+        let binary = home.appendingPathComponent(".local/bin/sakana")
+        try FileManager.default.createDirectory(
+            at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: binary)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
+        #expect(availability(environment()))
+
+        #expect(!FileManager.default.fileExists(atPath: shellMarker.path))
+    }
+
     private static func writeVault(to url: URL, apiKey: String) throws {
         let payload = """
         {"version":1,"credentials":{"system/api_key":"\(apiKey)"}}

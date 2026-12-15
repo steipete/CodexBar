@@ -59,6 +59,24 @@ public struct SakanaCLIProbe: Sendable {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         loginPATH: [String]? = nil) -> String?
     {
+        self.resolveExecutable(environment: environment, loginPATH: loginPATH, shellDiscovery: true)
+    }
+
+    /// Filesystem-only lookup for availability checks. `PluginCookieProviderImplementation.isAvailable`
+    /// runs on the main actor and repeats every second, so that path must never spawn an interactive
+    /// login shell; the async fetch path keeps full `command -v`/alias discovery.
+    public static func installedExecutable(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        loginPATH: [String]? = LoginShellPathCache.shared.current) -> String?
+    {
+        self.resolveExecutable(environment: environment, loginPATH: loginPATH, shellDiscovery: false)
+    }
+
+    private static func resolveExecutable(
+        environment: [String: String],
+        loginPATH: [String]?,
+        shellDiscovery: Bool) -> String?
+    {
         if environment["SAKANA_CLI_PATH"] != nil {
             guard let path = SettingsValue.cleaned(environment["SAKANA_CLI_PATH"]),
                   FileManager.default.isExecutableProgram(atPath: path) else { return nil }
@@ -72,8 +90,14 @@ public struct SakanaCLIProbe: Sendable {
             overrideKey: "SAKANA_CLI_PATH",
             env: environment,
             loginPATH: loginPATH,
-            commandV: ShellCommandLocator.commandV,
-            aliasResolver: ShellCommandLocator.resolveAlias,
+            commandV: { tool, shell, timeout, fileManager in
+                guard shellDiscovery else { return nil }
+                return ShellCommandLocator.commandV(tool, shell, timeout, fileManager)
+            },
+            aliasResolver: { tool, shell, timeout, fileManager, home in
+                guard shellDiscovery else { return nil }
+                return ShellCommandLocator.resolveAlias(tool, shell, timeout, fileManager, home)
+            },
             wellKnownPaths: [
                 "\(home)/.local/bin/sakana",
                 "/opt/homebrew/bin/sakana",
