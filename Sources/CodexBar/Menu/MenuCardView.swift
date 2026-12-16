@@ -112,6 +112,10 @@ struct UsageMenuCardView: View {
                     paceOnTop: true)
             }
 
+            var standaloneStatusText: String? {
+                self.showsBlockedBar ? nil : self.statusText
+            }
+
             var percentLabel: String {
                 UsageFormatter.percentText(self.percent, suffix: self.percentStyle.labelSuffix)
             }

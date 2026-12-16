@@ -859,12 +859,28 @@ extension MenuCardAntigravityTests {
             windows: cached, now: Date(timeIntervalSince1970: 1_797_451_200), showUsed: false)
         let session = try #require(model.metrics.first)
         #expect(session.showsBlockedBar)
+        #expect(session.standaloneStatusText == nil)
         #expect(session.percentLabel == "100% left")
         #expect(session.linePresentation(title: session.title).resetText == "Weekly limit reached")
         #expect(session.pacePercent == nil)
         #expect(model.metrics.dropFirst().allSatisfy { !$0.showsBlockedBar && $0.statusText == nil })
         #expect(model.metrics.map(\.percent) == [100, 0, 100, 100])
         try Self.renderProof(model, filename: "menu-weekly-limit.png")
+    }
+
+    @Test
+    func `a weekly block takes precedence over missing or contradictory usage flags in cached windows`() throws {
+        let window = RateWindow(usedPercent: 0, windowMinutes: 300, resetsAt: nil, resetDescription: nil)
+        let blocked = NamedRateWindow(id: "session", title: "Session", window: window, isBlockedByWeeklyLimit: true)
+        #expect(!blocked.usageKnown)
+        let legacy = #"{"id":"session","title":"Session","window":{"usedPercent":0}}"#
+        let decoder = JSONDecoder()
+        #expect(try decoder.decode(NamedRateWindow.self, from: Data(legacy.utf8)).usageKnown)
+        for flag in ["", #","usageKnown":true"#] {
+            let payload = #"\#(legacy.dropLast()),"isBlockedByWeeklyLimit":true\#(flag)}"#
+            let cached = try decoder.decode(NamedRateWindow.self, from: Data(payload.utf8))
+            #expect(!cached.usageKnown)
+        }
     }
 
     @Test

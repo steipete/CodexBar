@@ -49,7 +49,7 @@ struct AntigravityProviderImplementation: ProviderImplementation {
         case .missingCLI, .requiresUpdate:
             message = L("antigravity_cli_install")
         case .timedOut:
-            message = L("The browser login did not complete in time. Try Antigravity login again.")
+            message = L("Antigravity login timed out")
         case .failed:
             message = L("antigravity_cli_run_command", "agy login")
         case .unverified:

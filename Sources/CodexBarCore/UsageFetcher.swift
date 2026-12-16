@@ -147,7 +147,7 @@ public struct NamedRateWindow: Codable, Equatable, Sendable {
         self.id = id
         self.title = title
         self.window = window
-        self.usageKnown = usageKnown
+        self.usageKnown = usageKnown && !isBlockedByWeeklyLimit
         self.isBlockedByWeeklyLimit = isBlockedByWeeklyLimit
     }
 
@@ -161,11 +161,12 @@ public struct NamedRateWindow: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.id = try container.decode(String.self, forKey: .id)
-        self.title = try container.decode(String.self, forKey: .title)
-        self.window = try container.decode(RateWindow.self, forKey: .window)
-        self.usageKnown = try container.decodeIfPresent(Bool.self, forKey: .usageKnown) ?? true
-        self.isBlockedByWeeklyLimit = try container.decodeIfPresent(Bool.self, forKey: .isBlockedByWeeklyLimit) ?? false
+        try self.init(
+            id: container.decode(String.self, forKey: .id),
+            title: container.decode(String.self, forKey: .title),
+            window: container.decode(RateWindow.self, forKey: .window),
+            usageKnown: container.decodeIfPresent(Bool.self, forKey: .usageKnown) ?? true,
+            isBlockedByWeeklyLimit: container.decodeIfPresent(Bool.self, forKey: .isBlockedByWeeklyLimit) ?? false)
     }
 
     public func encode(to encoder: Encoder) throws {

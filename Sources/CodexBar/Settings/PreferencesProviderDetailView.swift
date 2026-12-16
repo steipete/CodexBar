@@ -542,7 +542,7 @@ private struct ProviderMetricInlineRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let statusText = self.metric.statusText {
+            if let statusText = self.metric.standaloneStatusText {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(self.title)
                         .font(.subheadline.weight(.semibold))
@@ -577,6 +577,7 @@ private struct ProviderMetricInlineRow: View {
                     warningMarkerPercents: self.metric.warningMarkerPercents,
                     workdayMarkerPercents: self.metric.workdayMarkerPercents,
                     workdayTickAppearance: self.metric.workdayTickAppearance)
+                    .opacity(self.metric.showsBlockedBar ? 0.4 : 1)
                     .frame(maxWidth: .infinity)
 
                 if let metaText = presentation.metaText {

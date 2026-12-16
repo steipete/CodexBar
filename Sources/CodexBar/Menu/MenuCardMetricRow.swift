@@ -20,7 +20,7 @@ struct MetricRow: View {
         let presentation = self.metric.linePresentation(title: self.title)
         let layoutPresentation = self.layoutMetric.linePresentation(title: self.title)
         VStack(alignment: .leading, spacing: 6) {
-            if let statusText = self.metric.statusText, !self.metric.showsBlockedBar {
+            if let statusText = self.metric.standaloneStatusText {
                 Text(self.title)
                     .font(.body)
                     .fontWeight(.medium)

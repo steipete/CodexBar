@@ -112,9 +112,10 @@ The menu, CLI, dashboard and provider widgets retain the Gemini and Claude/GPT f
 allowances supplied by the CLI. Missing quota is unavailable, never zero usage. Offline counts are labeled
 Offline and have unknown quota. The provider has no OAuth account picker or inferred app-version row.
 
-- If the CLI disables a five-hour allowance and the same model group has 0% weekly quota left, the menu
-  shows the reported five-hour percentage on a dimmed bar with **Weekly limit reached**. A full bar in
-  this state does not mean you can use the models. Without a valid percentage the row stays **Unavailable**.
+- When `agy usage --json` disables a five-hour allowance and the same model group has 0% weekly quota left,
+  the menu and provider settings show the reported percentage on a dimmed bar with **Weekly limit reached**.
+  The weekly limit still prevents use. Without a valid percentage the row stays **Unavailable**.
+  The local statusLine snapshot omits disabled readings.
   Blocked readings stay out of menu-bar percentage selection, usage history and warnings.
 - Weekly reset confetti, notifications and hooks wait for the previous reset time to pass and a new future
   reset time to appear. Crossing back below 1% within the same week does not count. When the source supplies
