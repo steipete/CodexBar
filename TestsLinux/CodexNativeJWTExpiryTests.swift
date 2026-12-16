@@ -4,7 +4,11 @@ import Testing
 
 struct CodexNativeJWTExpiryTests {
     @Test
-    func `reads access only credentials and retains expiry guards`() throws {
+    func `usage reads access only credentials while native parsing remains strict`() throws {
+        let home = FileManager.default.temporaryDirectory
+            .appendingPathComponent("codex-access-only-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
         for expiry in [1, 4_102_444_800] {
             let accessToken = Self.jwt("{\"exp\":\(expiry)}")
             for refreshToken in [nil, ""] as [String?] {
@@ -13,12 +17,20 @@ struct CodexNativeJWTExpiryTests {
                     tokens["refresh_token"] = refreshToken
                 }
                 let data = try JSONSerialization.data(withJSONObject: ["tokens": tokens])
-                let credentials = try CodexOAuthCredentialsStore.parse(data: data)
+                #expect(throws: CodexOAuthCredentialsError.self) {
+                    try CodexOAuthCredentialsStore.parse(data: data)
+                }
+                let authURL = home.appendingPathComponent("auth.json")
+                try data.write(to: authURL)
+                let credentials = try CodexCredentialFileAccess.withFixtureScope(.init(roots: [home])) {
+                    try CodexOAuthCredentialsStore.loadForUsage(env: ["CODEX_HOME": home.path])
+                }
                 #expect(credentials.accessToken == accessToken)
                 #expect(credentials.refreshToken.isEmpty)
                 #expect(credentials.accountId == "fixture-account")
                 #expect(!credentials.isAPIKey)
                 #expect(credentials.needsRefresh == (expiry == 1))
+                #expect(try Data(contentsOf: authURL) == data)
             }
         }
     }
