@@ -288,7 +288,7 @@ struct CodexOAuthNativeRefreshCLIStrategy: ProviderFetchStrategy {
                   env: context.env,
                   allowExternalSources: context.settings?.codex?.allowExternalOAuthSources == true)
         else { return false }
-        return credentials.source == .codexHome && credentials.needsRefresh
+        return credentials.source == .codexHome && !credentials.refreshToken.isEmpty && credentials.needsRefresh
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
