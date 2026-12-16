@@ -3,6 +3,26 @@ import Testing
 @testable import CodexBarCore
 
 struct CodexNativeJWTExpiryTests {
+    @Test
+    func `reads access only credentials and retains expiry guards`() throws {
+        for expiry in [1, 4_102_444_800] {
+            let accessToken = Self.jwt("{\"exp\":\(expiry)}")
+            for refreshToken in [nil, ""] as [String?] {
+                var tokens: [String: Any] = ["access_token": accessToken, "account_id": "fixture-account"]
+                if let refreshToken {
+                    tokens["refresh_token"] = refreshToken
+                }
+                let data = try JSONSerialization.data(withJSONObject: ["tokens": tokens])
+                let credentials = try CodexOAuthCredentialsStore.parse(data: data)
+                #expect(credentials.accessToken == accessToken)
+                #expect(credentials.refreshToken.isEmpty)
+                #expect(credentials.accountId == "fixture-account")
+                #expect(!credentials.isAPIKey)
+                #expect(credentials.needsRefresh == (expiry == 1))
+            }
+        }
+    }
+
     @Test(arguments: ["-8334601228800", "-1", "-0", "0", "1", "4102444800", "8210266876799"])
     func `accepts signed integer spellings within the Codex date range`(_ raw: String) throws {
         let credentials = try Self.credentials(payload: #"{"exp":\#(raw)}"#)

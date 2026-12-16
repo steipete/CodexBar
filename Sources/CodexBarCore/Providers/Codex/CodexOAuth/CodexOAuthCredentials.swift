@@ -210,15 +210,16 @@ public enum CodexOAuthCredentialsStore {
         source: CodexOAuthCredentialSource) -> CodexOAuthCredentials?
     {
         guard let tokens = json["tokens"] as? [String: Any],
-              let accessToken = self.stringValue(in: tokens, snakeCaseKey: "access_token", camelCaseKey: "accessToken"),
-              let refreshToken = self.stringValue(
-                  in: tokens,
-                  snakeCaseKey: "refresh_token",
-                  camelCaseKey: "refreshToken")
+              let accessToken = self.stringValue(in: tokens, snakeCaseKey: "access_token", camelCaseKey: "accessToken")
         else {
             return nil
         }
 
+        // Usage reads must not require copying the native owner's refresh credential.
+        let refreshToken = self.stringValue(
+            in: tokens,
+            snakeCaseKey: "refresh_token",
+            camelCaseKey: "refreshToken") ?? ""
         let idToken = Self.stringValue(in: tokens, snakeCaseKey: "id_token", camelCaseKey: "idToken")
         let accountId =
             Self.nonEmpty(
