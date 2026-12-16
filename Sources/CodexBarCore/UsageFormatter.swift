@@ -149,18 +149,29 @@ public enum UsageFormatter {
     }
 
     public static func resetDescription(from date: Date, now: Date = .init()) -> String {
-        // Human-friendly phrasing: today / tomorrow / date+time.
+        // Human-friendly phrasing: today / tomorrow / weekday+time (2-6d) / date+time.
         let calendar = Calendar.current
+        let locale = self.currentLocale()
         if calendar.isDate(date, inSameDayAs: now) {
-            return date.formatted(.dateTime.hour().minute().locale(self.currentLocale()))
+            return date.formatted(.dateTime.hour().minute().locale(locale))
         }
-        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
+        let startOfToday = calendar.startOfDay(for: now)
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday),
            calendar.isDate(date, inSameDayAs: tomorrow)
         {
-            let timeStr = date.formatted(.dateTime.hour().minute().locale(self.currentLocale()))
+            let timeStr = date.formatted(.dateTime.hour().minute().locale(locale))
             return self.localized("reset_tomorrow_format", timeStr)
         }
-        return date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(self.currentLocale()))
+        if let twoDaysAhead = calendar.date(byAdding: .day, value: 2, to: startOfToday),
+           let sevenDaysAhead = calendar.date(byAdding: .day, value: 7, to: startOfToday)
+        {
+            let startOfWindow = calendar.startOfDay(for: twoDaysAhead)
+            let endOfWindow = calendar.startOfDay(for: sevenDaysAhead)
+            if date >= startOfWindow, date < endOfWindow {
+                return date.formatted(.dateTime.weekday(.abbreviated).hour().minute().locale(locale))
+            }
+        }
+        return date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(locale))
     }
 
     public static func resetLine(
