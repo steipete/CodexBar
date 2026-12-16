@@ -393,6 +393,7 @@ extension UsageMenuCardView.Model {
             current.title == candidate.title &&
             current.percentStyle == candidate.percentStyle &&
             (current.statusText == nil) == (candidate.statusText == nil) &&
+            current.showsBlockedBar == candidate.showsBlockedBar &&
             (current.resetText == nil) == (candidate.resetText == nil) &&
             (current.detailText == nil) == (candidate.detailText == nil) &&
             current.cardStyle == candidate.cardStyle &&
@@ -878,6 +879,10 @@ extension UsageMenuCardView.Model {
                         weeklyWindow: window,
                         weeklyWindowID: namedWindow.id)
                     : nil)
+            if input.provider == .antigravity, !usageKnown, namedWindow.isBlockedByWeeklyLimit {
+                metric.statusText = L("Weekly limit reached")
+                metric.showsBlockedBar = true
+            }
             if namedWindow.id == "claude-extra-usage", snapshot.providerCost?.resetsAt == nil {
                 metric.helpText = L("cost_reset_inferred_tooltip", "Claude")
             }

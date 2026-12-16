@@ -134,11 +134,21 @@ public struct NamedRateWindow: Codable, Equatable, Sendable {
     /// exhausted quota. Missing values decode as `true` for older cached payloads.
     public let usageKnown: Bool
 
-    public init(id: String, title: String, window: RateWindow, usageKnown: Bool = true) {
+    /// A reported percentage that can be displayed with a warning but cannot be used as available quota.
+    public let isBlockedByWeeklyLimit: Bool
+
+    public init(
+        id: String,
+        title: String,
+        window: RateWindow,
+        usageKnown: Bool = true,
+        isBlockedByWeeklyLimit: Bool = false)
+    {
         self.id = id
         self.title = title
         self.window = window
         self.usageKnown = usageKnown
+        self.isBlockedByWeeklyLimit = isBlockedByWeeklyLimit
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -146,6 +156,7 @@ public struct NamedRateWindow: Codable, Equatable, Sendable {
         case title
         case window
         case usageKnown
+        case isBlockedByWeeklyLimit
     }
 
     public init(from decoder: Decoder) throws {
@@ -154,6 +165,7 @@ public struct NamedRateWindow: Codable, Equatable, Sendable {
         self.title = try container.decode(String.self, forKey: .title)
         self.window = try container.decode(RateWindow.self, forKey: .window)
         self.usageKnown = try container.decodeIfPresent(Bool.self, forKey: .usageKnown) ?? true
+        self.isBlockedByWeeklyLimit = try container.decodeIfPresent(Bool.self, forKey: .isBlockedByWeeklyLimit) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -161,6 +173,9 @@ public struct NamedRateWindow: Codable, Equatable, Sendable {
         try container.encode(self.id, forKey: .id)
         try container.encode(self.title, forKey: .title)
         try container.encode(self.window, forKey: .window)
+        if self.isBlockedByWeeklyLimit {
+            try container.encode(true, forKey: .isBlockedByWeeklyLimit)
+        }
         if !self.usageKnown {
             try container.encode(false, forKey: .usageKnown)
         }

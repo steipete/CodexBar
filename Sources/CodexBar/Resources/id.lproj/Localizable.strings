@@ -947,6 +947,11 @@
 "Access key ID" = "Access key ID";
 "Add Account" = "Tambah Akun";
 "Adding Account…" = "Menambahkan Akun…";
+"antigravity_cli_sign_in_hint" = "Menggunakan profil agy yang sama dengan terminal.";
+"Weekly limit reached" = "Batas mingguan tercapai";
+"antigravity_cli_install" = "Instal atau perbarui CLI Antigravity ke agy v1.5.22 atau yang lebih baru.";
+"antigravity_cli_run_command" = "Jalankan %@ di terminal untuk memeriksa status login.";
+"antigravity_cli_auto_hint" = "Mode otomatis mencoba agy usage --json, lalu cuplikan statusLine, kemudian riwayat percakapan lokal.";
 "Antigravity login failed" = "Login Antigravity gagal";
 "Antigravity login timed out" = "Login Antigravity kehabisan waktu";
 "Auth source" = "Sumber auth";

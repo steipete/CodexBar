@@ -36,6 +36,7 @@ struct UsageMenuCardView: View {
             var percent: Double
             let percentStyle: PercentStyle
             var statusText: String?
+            var showsBlockedBar = false
             var resetText: String?
             var detailText: String?
             var dailyTargetText: String?
@@ -130,7 +131,7 @@ struct UsageMenuCardView: View {
                 }
                 return LinePresentation(
                     titleText: "\(title) \(self.percentLabel)",
-                    resetText: self.resetText,
+                    resetText: self.showsBlockedBar ? self.statusText : self.resetText,
                     metaText: metaParts.isEmpty ? nil : metaParts.joined(separator: " · "))
             }
         }
