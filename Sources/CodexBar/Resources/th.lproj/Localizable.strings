@@ -945,6 +945,11 @@
 "Access key ID" = "รหัสคีย์การเข้าถึง";
 "Add Account" = "เพิ่มบัญชี";
 "Adding Account…" = "การเพิ่มบัญชี...";
+"antigravity_cli_sign_in_hint" = "ใช้โปรไฟล์ agy เดียวกับเทอร์มินัล";
+"Weekly limit reached" = "ถึงขีดจำกัดรายสัปดาห์แล้ว";
+"antigravity_cli_install" = "ติดตั้งหรืออัปเดต Antigravity CLI เป็น agy v1.5.22 หรือใหม่กว่า";
+"antigravity_cli_run_command" = "เรียกใช้ %@ ในเทอร์มินัลเพื่อตรวจสอบสถานะการลงชื่อเข้าใช้";
+"antigravity_cli_auto_hint" = "โหมดอัตโนมัติจะลองใช้ agy usage --json ตามด้วยสแนปช็อต statusLine แล้วจึงใช้ประวัติการสนทนาในเครื่อง";
 "Antigravity login failed" = "การเข้าสู่ระบบ Antigravity ล้มเหลว";
 "Antigravity login timed out" = "Antigravity เข้าสู่ระบบหมดเวลา";
 "Auth source" = "แหล่งที่มาของการตรวจสอบสิทธิ์";

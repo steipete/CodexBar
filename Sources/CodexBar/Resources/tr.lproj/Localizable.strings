@@ -942,6 +942,11 @@
 "Access key ID" = "Erişim anahtarı kimliği";
 "Add Account" = "Hesap ekle";
 "Adding Account…" = "Hesap ekleniyor…";
+"antigravity_cli_sign_in_hint" = "Terminalinizle aynı agy profilini kullanır.";
+"Weekly limit reached" = "Haftalık sınıra ulaşıldı";
+"antigravity_cli_install" = "Antigravity CLI için agy v1.5.22 veya üzerini yükleyin ya da bu sürüme güncelleyin.";
+"antigravity_cli_run_command" = "Oturumunuzu kontrol etmek için terminalde %@ komutunu çalıştırın.";
+"antigravity_cli_auto_hint" = "Otomatik mod sırasıyla agy usage --json komutunu, statusLine anlık görüntüsünü ve yerel konuşma geçmişini dener.";
 "Antigravity login failed" = "Antigravity girişi başarısız";
 "Antigravity login timed out" = "Antigravity girişi zaman aşımına uğradı";
 "Auth source" = "Kimlik doğrulama kaynağı";

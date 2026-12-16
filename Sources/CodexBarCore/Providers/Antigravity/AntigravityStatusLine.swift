@@ -191,6 +191,13 @@ struct AntigravityStatusLineFetchStrategy: ProviderFetchStrategy {
             usage: snapshot.usage(), sourceLabel: "statusline", observedAt: snapshot.capturedAt)
     }
 
+    func diagnostic(forPriorFailure error: Error) -> String? {
+        guard let failure = error as? AntigravityStatusProbeError, failure == .authenticationRequired else {
+            return nil
+        }
+        return "Showing the last statusLine snapshot. " + failure.localizedDescription
+    }
+
     func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
         context.sourceMode == .auto && !(error is CancellationError)
     }

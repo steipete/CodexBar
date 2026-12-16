@@ -910,6 +910,11 @@
 "Access key ID" = "访问密钥 ID";
 "Add Account" = "添加账号";
 "Adding Account…" = "正在添加账号…";
+"antigravity_cli_sign_in_hint" = "使用与终端相同的 agy 配置。";
+"Weekly limit reached" = "已达到每周限额";
+"antigravity_cli_install" = "请安装 Antigravity CLI 或将其更新至 agy v1.5.22 或更高版本。";
+"antigravity_cli_run_command" = "在终端运行 %@ 以检查登录状态。";
+"antigravity_cli_auto_hint" = "自动模式会依次尝试 agy usage --json、statusLine 快照和本地对话历史记录。";
 "Antigravity login failed" = "Antigravity 登录失败";
 "Antigravity login timed out" = "Antigravity 登录超时";
 "Auth source" = "认证来源";

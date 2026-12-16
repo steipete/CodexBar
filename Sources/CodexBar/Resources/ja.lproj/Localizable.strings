@@ -929,6 +929,11 @@
 "Access key ID" = "アクセスキー ID";
 "Add Account" = "アカウントを追加";
 "Adding Account…" = "アカウントを追加中…";
+"antigravity_cli_sign_in_hint" = "ターミナルと同じ agy プロファイルを使用します。";
+"Weekly limit reached" = "週間上限に達しました";
+"antigravity_cli_install" = "Antigravity CLI を agy v1.5.22 以降に更新するか、インストールしてください。";
+"antigravity_cli_run_command" = "ターミナルで %@ を実行してログイン状態を確認してください。";
+"antigravity_cli_auto_hint" = "自動では agy usage --json、statusLine のスナップショット、ローカルの会話履歴の順に確認します。";
 "Antigravity login failed" = "Antigravity のログインに失敗しました";
 "Antigravity login timed out" = "Antigravity のログインがタイムアウトしました";
 "Auth source" = "認証ソース";

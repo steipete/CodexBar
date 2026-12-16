@@ -20,7 +20,7 @@ struct MetricRow: View {
         let presentation = self.metric.linePresentation(title: self.title)
         let layoutPresentation = self.layoutMetric.linePresentation(title: self.title)
         VStack(alignment: .leading, spacing: 6) {
-            if let statusText = self.metric.statusText {
+            if let statusText = self.metric.standaloneStatusText {
                 Text(self.title)
                     .font(.body)
                     .fontWeight(.medium)
@@ -32,8 +32,9 @@ struct MetricRow: View {
                 MetricRowHeader(
                     title: self.title,
                     layoutTitle: self.title,
-                    resetText: self.compact ? nil : presentation.resetText,
-                    layoutResetText: self.compact ? nil : layoutPresentation.resetText,
+                    resetText: self.compact && !self.metric.showsBlockedBar ? nil : presentation.resetText,
+                    layoutResetText: self.compact && !self.layoutMetric.showsBlockedBar ? nil : layoutPresentation
+                        .resetText,
                     isHighlighted: self.isHighlighted,
                     percentText: self.metric.percentLabel,
                     layoutPercentText: self.layoutMetric.percentLabel)
@@ -46,6 +47,7 @@ struct MetricRow: View {
                     warningMarkerPercents: self.metric.warningMarkerPercents,
                     workdayMarkerPercents: self.metric.workdayMarkerPercents,
                     workdayTickAppearance: self.metric.workdayTickAppearance)
+                    .opacity(self.metric.showsBlockedBar ? 0.4 : 1)
                 if !self.compact, let layoutMetaText = layoutPresentation.metaText {
                     self.layoutPreservingText(
                         presentation.metaText,

@@ -3,6 +3,73 @@ import Foundation
 
 struct AntigravityProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .antigravity
+    let supportsLoginFlow = true
+
+    @MainActor
+    func settingsActions(context: ProviderSettingsContext) -> [ProviderSettingsActionsDescriptor] {
+        guard context.settings.antigravityUsageDataSource == .auto else { return [] }
+        let id = "antigravity-cli-login"
+        return [ProviderSettingsActionsDescriptor(
+            id: id,
+            title: "Account",
+            subtitle: context.statusText(id) ?? L("antigravity_cli_sign_in_hint"),
+            actions: [ProviderSettingsActionDescriptor(
+                id: id,
+                title: "Login with Google",
+                style: .bordered,
+                isVisible: nil,
+                perform: {
+                    guard context.statusText(id) == nil else { return }
+                    context.setStatusText(id, L("Waiting in browser…"))
+                    defer { context.setStatusText(id, nil) }
+                    await context.runLoginFlow()
+                })],
+            isVisible: nil)]
+    }
+
+    @MainActor
+    func loginMenuAction(context: ProviderMenuLoginContext) -> (label: String, action: MenuDescriptor.MenuAction)? {
+        guard context.settings.antigravityUsageDataSource == .auto else {
+            return (L("Usage source") + "…", .providerSettings(.antigravity))
+        }
+        return (L("Login with Google") + "…", .switchAccount(.antigravity))
+    }
+
+    @MainActor
+    func runLoginFlow(context: ProviderLoginContext) async -> Bool {
+        let controller = context.controller
+        controller.loginPhase = .waitingBrowser
+        let outcome = await self.signIn(store: controller.store)
+        controller.loginPhase = .idle
+        guard !Task.isCancelled else { return false }
+        let message: String
+        switch outcome {
+        case .signedIn, .cancelled:
+            return false
+        case .missingCLI, .requiresUpdate:
+            message = L("antigravity_cli_install")
+        case .timedOut:
+            message = L("Antigravity login timed out")
+        case .failed:
+            message = L("antigravity_cli_run_command", "agy login")
+        case .unverified:
+            message = L("antigravity_cli_run_command", "agy login --status")
+        }
+        controller.presentLoginAlert(title: "Antigravity login failed", message: message)
+        return false
+    }
+
+    @MainActor
+    func signIn(store: UsageStore) async -> AntigravityCLILogin.Outcome {
+        guard store.settings.antigravityUsageDataSource == .auto else { return .cancelled }
+        let environment = store.makeFetchContext(provider: .antigravity, override: nil).env
+        let outcome = await AntigravityCLILogin.run(environment: environment)
+        guard !Task.isCancelled, store.settings.antigravityUsageDataSource == .auto else { return .cancelled }
+        if outcome == .signedIn {
+            await store.refreshProvider(.antigravity, allowDisabled: true)
+        }
+        return outcome
+    }
 
     @MainActor
     func presentation(context _: ProviderPresentationContext) -> ProviderPresentation {
@@ -51,9 +118,7 @@ struct AntigravityProviderImplementation: ProviderImplementation {
                 subtitle: context.settings.antigravityUsageDataSource == .statusline ?
                     "Set agy’s statusLine command to codexbar antigravity-statusline. " +
                     "The menu shows the last quota received from the CLI." :
-                    "Auto runs agy usage --json (v1.5.22 or later), then reads a configured statusLine snapshot, " +
-                    "then counts offline conversations. Live quota follows agy’s own login; " +
-                    "saved Google accounts are no longer used.",
+                    L("antigravity_cli_auto_hint"),
                 binding: context.rawValueBinding(\.antigravityUsageDataSource, fallback: .auto),
                 options: AntigravityUsageDataSource.allCases.map {
                     ProviderSettingsPickerOption(id: $0.rawValue, title: $0.displayName)

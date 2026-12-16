@@ -16,17 +16,25 @@ Auto reads these sources in order:
 2. The local CLI statusLine snapshot, if the user has configured the callback below.
 3. The existing offline conversation count. This is history, not measured quota.
 
-Install `agy` v1.5.22 or later (`brew install --cask antigravity-cli`) and run `agy` yourself to sign in.
-CodexBar never starts a login flow. `ANTIGRAVITY_CLI_PATH` can select an executable; an invalid explicit
-path does not fall through to another installation. Older or unrecognized versions show
-“Update agy to v1.5.22 or later”; CodexBar does not fall back to `-p /usage`.
+Install `agy` v1.5.22 or later (`brew install --cask antigravity-cli`). With **Usage source → Auto**, choose
+**Settings → Providers → Antigravity → Sign in with Google** or use the same action in the Antigravity menu.
+Complete the [CLI sign-in](https://antigravity.google/docs/install/) in your browser. CodexBar runs
+`agy login` only on request, checks `agy login --status`, then refreshes Antigravity alone. Use the same action
+to reconnect if the session expires. Background refreshes and the local statusLine source never start sign-in.
+
+The CLI owns the session. Login and quota checks use the same executable selection, home and storage settings,
+including `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` when set. Signing in can change the active account in a terminal
+that uses this profile. CodexBar does not import credentials from other apps.
+For a terminal-only setup, run `agy login` in the same environment.
+`ANTIGRAVITY_CLI_PATH` can select an executable. An invalid explicit path does not fall through to another installation.
+Older or unrecognized versions show “Update agy to v1.5.22 or later”. CodexBar does not fall back to `-p /usage`.
 An offline fallback retains the CLI failure as a safe diagnostic.
 
 [Google's usage documentation](https://antigravity.google/docs/cli/commands/usage/) documents
 `agy usage --json` for scripts from v1.5.22 and says its output matches `agy -p "/usage"`.
 The command is unavailable with Gemini API-key authentication. The quota parser accepts the established
 successful `command.name: "usage"` / `command.data.groups` report and a direct `groups` payload, with
-snake-case or camel-case quota fields. Unknown or disabled allowances remain unavailable.
+snake-case or camel-case quota fields. Quota calculations exclude unknown and disabled allowances.
 Google does not document an approved third-party polling interval; CodexBar retains its existing refresh cadence.
 
 The command runs with closed stdin in a private temporary working directory, with a 90-second timeout,
@@ -37,7 +45,7 @@ No model prompts, internal RPCs, quota-server/CSRF discovery, managed agy sessio
 
 ## Upgrade from OAuth or local API sources
 
-CodexBar no longer offers Google OAuth login, saved-account live switching, scoped credential staging,
+CodexBar no longer manages its own Google OAuth login, saved-account live switching, scoped credential staging,
 or quota reads from the app, IDE, or CLI's internal servers. The Antigravity app alone no longer supplies live quota.
 These changes follow [Google's Antigravity terms](https://antigravity.google/terms), which restrict direct
 third-party use of Antigravity credentials and permit supported interfaces of the unmodified runtime.
@@ -53,7 +61,7 @@ On app launch CodexBar deletes only its own `~/.codexbar/antigravity/oauth_creds
 in its legacy `token-accounts.json`, and Antigravity token accounts in each loaded config path. Cleanup is file-only
 and retries after a failure. Redirected credential directories are left dormant rather than following symlinks.
 Cleanup uses file-only removal and leaves a directory at the credential path untouched.
-It never reads, changes, or deletes agy's or Google's credentials or settings.
+This cleanup never reads, changes, or deletes agy's or Google's credentials or settings.
 Automatic file cleanup runs when the app launches. For CLI-only installations or an old config restored after
 migration, manually remove the retired CodexBar file and only its Antigravity account records; the CLI ignores them.
 No Keychain cleanup or access is attempted. If an older installation left a CodexBar-owned Antigravity item in
@@ -104,6 +112,11 @@ The menu, CLI, dashboard and provider widgets retain the Gemini and Claude/GPT f
 allowances supplied by the CLI. Missing quota is unavailable, never zero usage. Offline counts are labeled
 Offline and have unknown quota. The provider has no OAuth account picker or inferred app-version row.
 
+- When `agy usage --json` disables a five-hour allowance and the same model group has 0% weekly quota left,
+  the menu and provider settings show the reported percentage on a dimmed bar with **Weekly limit reached**.
+  The weekly limit still prevents use. Without a valid percentage the row stays **Unavailable**.
+  The local statusLine snapshot omits disabled readings.
+  Blocked readings stay out of menu-bar percentage selection, usage history and warnings.
 - Weekly reset confetti, notifications and hooks wait for the previous reset time to pass and a new future
   reset time to appear. Crossing back below 1% within the same week does not count. When the source supplies
   no reset times, the detector still uses the drop from above 1% to 1% or less.
@@ -193,7 +206,7 @@ Local history reads only the existing recognized roots: `~/.gemini/antigravity-c
 `~/.gemini` as the primary home. **Settings → Providers → Antigravity → Additional Gemini profile homes**
 lets you opt in to other homes with a folder picker and remove them individually. Select each profile's
 Gemini directory (usually its `.gemini` directory), not its parent HOME or its `conversations` directory.
-For T3 Code, select the profile directory containing `antigravity-acp`.
+For ACP clients, select the profile directory containing `antigravity-acp`.
 The CLI reads the same `antigravityAdditionalProfileHomes` array from the Antigravity provider entry in
 `~/.codexbar/config.json` (or `CODEXBAR_CONFIG`):
 

@@ -945,6 +945,11 @@
 "Access key ID" = "معرف مفتاح الوصول";
 "Add Account" = "إضافة حساب";
 "Adding Account…" = "إضافة حساب...";
+"antigravity_cli_sign_in_hint" = "يستخدم ملف agy نفسه الذي تستخدمه الطرفية.";
+"Weekly limit reached" = "تم بلوغ الحد الأسبوعي";
+"antigravity_cli_install" = "ثبّت Antigravity CLI أو حدّثه إلى agy v1.5.22 أو أحدث.";
+"antigravity_cli_run_command" = "شغّل %@ في الطرفية للتحقق من تسجيل الدخول.";
+"antigravity_cli_auto_hint" = "يجرّب الوضع التلقائي agy usage --json ثم لقطة statusLine ثم سجل المحادثات دون اتصال.";
 "Antigravity login failed" = "فشل تسجيل الدخول Antigravity";
 "Antigravity login timed out" = "انتهى وقت تسجيل الدخول Antigravity";
 "Auth source" = "المصدر المعتمد";

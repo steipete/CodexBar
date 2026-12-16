@@ -801,6 +801,11 @@
 "Access key ID" = "ID de clau d'accés";
 "Add Account" = "Afegiu compte";
 "Adding Account…" = "S'està afegint el compte…";
+"antigravity_cli_sign_in_hint" = "Fa servir el mateix perfil d’agy que el terminal.";
+"Weekly limit reached" = "S’ha assolit el límit setmanal";
+"antigravity_cli_install" = "Instal·leu o actualitzeu l’Antigravity CLI a agy v1.5.22 o posterior.";
+"antigravity_cli_run_command" = "Executeu %@ al terminal per comprovar l’inici de sessió.";
+"antigravity_cli_auto_hint" = "El mode automàtic prova agy usage --json, després una instantània de statusLine i finalment l’historial local de converses.";
 "Antigravity login failed" = "L'inici de sessió d'Antigravity ha fallat";
 "Antigravity login timed out" = "L'inici de sessió d'Antigravity ha esgotat el temps";
 "Auth source" = "Font d'autenticació";

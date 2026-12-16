@@ -929,6 +929,11 @@
 "Access key ID" = "ID da chave de acesso";
 "Add Account" = "Adicionar conta";
 "Adding Account…" = "Adicionando conta…";
+"antigravity_cli_sign_in_hint" = "Usa o mesmo perfil do agy que o terminal.";
+"Weekly limit reached" = "Limite semanal atingido";
+"antigravity_cli_install" = "Instale ou atualize a CLI do Antigravity para agy v1.5.22 ou posterior.";
+"antigravity_cli_run_command" = "Execute %@ em um terminal para verificar seu login.";
+"antigravity_cli_auto_hint" = "O modo automático tenta agy usage --json, depois um registro de statusLine e por fim o histórico local de conversas.";
 "Antigravity login failed" = "Falha no login do Antigravity";
 "Antigravity login timed out" = "Tempo esgotado no login do Antigravity";
 "Auth source" = "Fonte de autenticação";
