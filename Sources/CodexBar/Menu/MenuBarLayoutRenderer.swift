@@ -953,7 +953,9 @@ final class MenuBarLayoutRenderer {
     }
 
     /// Records the window label a rendered value starts with. With shared row labels, a named allowance that repeats
-    /// the previous value's cadence drops the cadence but keeps its family tag (`G 5h 94% C/G 0%`).
+    /// the previous value's cadence drops the cadence but keeps its family tag (`G 5h 94% C/G 0%`). An allowance
+    /// shown without a family tag keeps its whole label, so it never loses the name that tells it apart
+    /// (`C 60% GB 42%`).
     private static func trackingRowWindowLabel(
         _ token: MenuBarLayoutToken,
         value: NSAttributedString,
@@ -973,11 +975,10 @@ final class MenuBarLayoutRenderer {
         }
         let cadence = self.rowCadence(token, label: label, data: context.data)
         defer { lineCadence = cadence }
-        guard cadence == lineCadence else { return value }
+        guard cadence == lineCadence, context.style.showsExtraFamilyTags,
+              let family = context.data.descriptor?.menuBarMetrics.namedExtraFamilyTags[id] else { return value }
         let shared = (prefix as NSString).length + 1
         let rest = value.attributedSubstring(from: NSRange(location: shared, length: value.length - shared))
-        guard context.style.showsExtraFamilyTags,
-              let family = context.data.descriptor?.menuBarMetrics.namedExtraFamilyTags[id] else { return rest }
         let tagged = NSMutableAttributedString(string: "\(family) ", attributes: context.style.attributes)
         tagged.addAttribute(self.familyTagKey, value: family, range: NSRange(location: 0, length: family.utf16.count))
         tagged.append(rest)

@@ -219,9 +219,9 @@ struct AntigravityWeeklyLayoutTests {
             accountLabel: nil,
             costs: MenuBarLayoutCostValues(today: nil, last30Days: nil, todayUSD: nil, last30DaysUSD: nil),
             now: fixture.now)
-        func render(_ line: [MenuBarLayoutToken]) -> String {
+        func render(_ lines: [MenuBarLayoutToken]...) -> String {
             MenuBarLayoutRenderer().render(
-                layout: MenuBarLayout(lines: [line]),
+                layout: MenuBarLayout(lines: lines),
                 data: data,
                 icon: nil,
                 options: fixture.options(showUsed: false, shareRowWindowLabels: true)).attributedTitle.string
@@ -230,7 +230,8 @@ struct AntigravityWeeklyLayoutTests {
         // after either keeps its family tag.
         #expect(render([.percent(window: .session), self.tokens[2]]) == "5h 10%\u{2009}C/G 20%")
         #expect(render([.percent(window: .weekly), self.tokens[1]]) == "W 40%\u{2009}G 80%")
-        #expect(render([.percent(window: .session), self.tokens[0]]) == "5h 10%\u{2009}10%")
+        // A single family shows no tags, so the named value keeps its whole label.
+        #expect(render([.percent(window: .session), self.tokens[0]]) == "5h 10%\u{2009}5h 10%")
         // An Auto value for another window between two weekly allowances ends the shared cadence, so the last
         // weekly value keeps its label instead of reading as a 5-hour value.
         #expect(render([self.tokens[1], .percent(window: .automatic), self.tokens[3]])
@@ -241,6 +242,27 @@ struct AntigravityWeeklyLayoutTests {
             render([.percent(window: .weekly), self.tokens[1]])
         }
         #expect(french.hasSuffix("\u{2009}G 80%"))
+        // A Weekly meter names the weekly window too: with both families on the bar, the Gemini weekly value after it
+        // drops only the repeated cadence and the meter keeps its own label.
+        #expect(render([.progressBar(window: .weekly), self.tokens[1]], [self.tokens[3]])
+            == "W \u{FFFC}\u{2009}G 80%\nC/G W 40%")
+        #expect(render([.progressBar(window: .weekly), self.tokens[1]]) == "W \u{FFFC}\u{2009}W 80%")
+    }
+
+    @Test
+    func `shared row labels keep the name of an allowance without a family tag`() {
+        let fixture = MenuBarLayoutRendererTests()
+        let grokBot = MenuBarLayoutRenderExtra(NamedRateWindow(
+            id: "cursor-grok-bot",
+            title: "Grok Bot",
+            window: RateWindow(usedPercent: 42, windowMinutes: 10080, resetsAt: nil, resetDescription: nil)))
+        let output = MenuBarLayoutRenderer().render(
+            layout: MenuBarLayout(lines: [[.percent(window: .weekly), .extraPercent(id: "cursor-grok-bot")]]),
+            data: fixture.data(provider: .cursor, extraRateWindows: [grokBot]),
+            icon: nil,
+            options: fixture.options(shareRowWindowLabels: true))
+        // Grok Bot's weekly window matches Weekly %, but `GB` is the allowance's name rather than a window label.
+        #expect(output.attributedTitle.string == "C 60%\u{2009}GB 42%")
     }
 
     @Test
