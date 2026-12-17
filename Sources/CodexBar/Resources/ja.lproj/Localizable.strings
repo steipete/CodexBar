@@ -2161,7 +2161,7 @@
 
 "Add folder…" = "フォルダを追加…";
 "Additional Gemini profile homes" = "追加の Gemini プロファイルのホームディレクトリ";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "任意設定です。各プロファイルの .gemini フォルダを選択すると、ローカルのトークン使用量と費用の履歴を統合できます。メインのホームディレクトリは常に含まれます。サインインや利用上限には影響しません。";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "任意設定です。各プロファイルの Gemini フォルダ（通常は .gemini、T3 Code では antigravity-acp を含むプロファイルフォルダ）を選択すると、ローカルのトークン使用量と費用の履歴を統合できます。メインのホームディレクトリは常に含まれます。サインインや利用上限には影響しません。";
 
 /* Selected browser profile */
 "Browser profile" = "ブラウザープロファイル";
