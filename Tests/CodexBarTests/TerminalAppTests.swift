@@ -25,7 +25,7 @@ struct TerminalAppTests {
         #expect(defaults.string(forKey: "terminalApp") == "iTerm")
     }
 
-    @Test(arguments: [TerminalApp.warp, .rex])
+    @Test(arguments: [TerminalApp.warp, .rex, .tern])
     @MainActor
     func `setting a terminal persists and reloads it`(terminal: TerminalApp) {
         let suite = "TerminalAppTests-\(UUID().uuidString)"
@@ -54,6 +54,16 @@ struct TerminalAppTests {
         #expect(TerminalApp.warp.rawValue == "warp")
         #expect(TerminalApp.warp.label == "Warp")
         #expect(TerminalApp.warp.bundleIdentifier == "dev.warp.Warp-Stable")
+    }
+
+    @Test
+    func `Tern is detected by the Stencil bundle identifier`() {
+        let bundleID = "so.stencil.tern"
+        let url = URL(fileURLWithPath: "/Applications/Tern.app")
+        #expect(TerminalApp.tern.rawValue == "tern")
+        #expect(TerminalApp.tern.label == "Tern")
+        #expect(TerminalApp.tern.bundleIdentifier == bundleID)
+        #expect(TerminalApp.pickerOptions(selected: .terminal) { $0 == bundleID ? url : nil } == [.terminal, .tern])
     }
 
     @Test
@@ -96,6 +106,7 @@ struct TerminalAppTests {
         #expect(TerminalApp.pickerOptions(selected: .iTerm) { _ in nil } == [.terminal, .iTerm])
         #expect(TerminalApp.pickerOptions(selected: .ghostty) { _ in nil } == [.terminal, .ghostty])
         #expect(TerminalApp.pickerOptions(selected: .rex) { _ in nil } == [.terminal, .rex])
+        #expect(TerminalApp.pickerOptions(selected: .tern) { _ in nil } == [.terminal, .tern])
         #expect(TerminalApp.pickerOptions(selected: .warp) { _ in nil } == [.terminal, .warp])
     }
 
@@ -163,6 +174,7 @@ struct TerminalAppTests {
             new session running "echo \"hello\""
         end tell
         """#)
+        #expect(TerminalApp.tern.appleScript(command: command) == nil)
         #expect(TerminalApp.warp.appleScript(command: command) == nil)
     }
 
@@ -461,6 +473,166 @@ struct TerminalAppTests {
         #expect(FileManager.default.fileExists(atPath: unrelatedURL.path))
     }
 
+    @Test
+    @MainActor
+    func `Tern launch opens a tab, runs the command, focuses it, and activates the app`() async {
+        let home = Self.temporaryHome()
+        let ternURL = URL(fileURLWithPath: "/Applications/Tern.app")
+        let recorder = ProcessCallRecorder()
+        var openedApplicationURL: URL?
+        var openConfiguration: NSWorkspace.OpenConfiguration?
+        let dependencies = TerminalLauncher.Dependencies(
+            homeDirectory: home,
+            applicationURL: { $0 == TerminalApp.tern.bundleIdentifier ? ternURL : nil },
+            identifier: { UUID() },
+            executeAppleScript: { _ in
+                Issue.record("AppleScript should not run")
+                return false
+            },
+            open: { _, _, _ in Issue.record("open URL should not run") },
+            openApplication: { applicationURL, configuration in
+                openedApplicationURL = applicationURL
+                openConfiguration = configuration
+            },
+            runProcess: { executableURL, arguments in
+                await recorder.record(executableURL: executableURL, arguments: arguments)
+                if arguments.first == "new" {
+                    return TerminalLauncher.ProcessOutput(
+                        terminationStatus: 0,
+                        stdout: Data(#"{"session":4,"tab":10,"block":42}"#.utf8))
+                }
+                return TerminalLauncher.ProcessOutput(terminationStatus: 0, stdout: Data())
+            },
+            scheduleCleanup: { _, _ in Issue.record("cleanup should not be scheduled") })
+
+        let result = await TerminalLauncher(dependencies: dependencies).launch(
+            .tern,
+            command: #"echo "hello""#)
+
+        let calls = await recorder.calls()
+        #expect(result == .selected)
+        #expect(openedApplicationURL == ternURL)
+        #expect(openConfiguration?.activates == true)
+        #expect(openConfiguration?.createsNewApplicationInstance == false)
+        #expect(openConfiguration?.allowsRunningApplicationSubstitution == false)
+        #expect(openConfiguration?.addsToRecentItems == false)
+        #expect(calls.map(\.arguments) == [
+            ["new", "tab", "--cwd", home.path, "--json"],
+            ["run", "42", "--", #"echo "hello""#],
+            ["focus", "42"],
+        ])
+    }
+
+    @Test
+    @MainActor
+    func `Tern cold launch opens the app before retrying tab creation`() async {
+        let home = Self.temporaryHome()
+        let ternURL = URL(fileURLWithPath: "/Applications/Tern.app")
+        let recorder = ProcessCallRecorder()
+        let newTabCounter = Counter()
+        let sleepCounter = Counter()
+        var openApplicationCount = 0
+        let dependencies = TerminalLauncher.Dependencies(
+            homeDirectory: home,
+            applicationURL: { $0 == TerminalApp.tern.bundleIdentifier ? ternURL : nil },
+            identifier: { UUID() },
+            executeAppleScript: { _ in
+                Issue.record("AppleScript should not run")
+                return false
+            },
+            open: { _, _, _ in Issue.record("open URL should not run") },
+            openApplication: { _, _ in openApplicationCount += 1 },
+            runProcess: { executableURL, arguments in
+                await recorder.record(executableURL: executableURL, arguments: arguments)
+                if arguments.first == "new" {
+                    let attempt = await newTabCounter.increment()
+                    if attempt < 3 {
+                        return TerminalLauncher.ProcessOutput(terminationStatus: 1, stdout: Data())
+                    }
+                    return TerminalLauncher.ProcessOutput(
+                        terminationStatus: 0,
+                        stdout: Data(#"{"session":1,"tab":2,"block":99}"#.utf8))
+                }
+                return TerminalLauncher.ProcessOutput(terminationStatus: 0, stdout: Data())
+            },
+            sleep: { _ in _ = await sleepCounter.increment() },
+            scheduleCleanup: { _, _ in Issue.record("cleanup should not be scheduled") })
+
+        let result = await TerminalLauncher(dependencies: dependencies).launch(.tern, command: "claude")
+
+        let calls = await recorder.calls()
+        #expect(result == .selected)
+        #expect(openApplicationCount == 1)
+        #expect(await sleepCounter.value() == 2)
+        #expect(calls.map(\.arguments) == [
+            ["new", "tab", "--cwd", home.path, "--json"],
+            ["new", "tab", "--cwd", home.path, "--json"],
+            ["new", "tab", "--cwd", home.path, "--json"],
+            ["run", "99", "--", "claude"],
+            ["focus", "99"],
+        ])
+    }
+
+    @Test
+    @MainActor
+    func `missing Tern falls back to Terminal without running a process`() async {
+        let recorder = ProcessCallRecorder()
+        var scripts: [String] = []
+        let dependencies = TerminalLauncher.Dependencies(
+            homeDirectory: Self.temporaryHome(),
+            applicationURL: { _ in nil },
+            identifier: { UUID() },
+            executeAppleScript: {
+                scripts.append($0)
+                return true
+            },
+            open: { _, _, _ in Issue.record("open URL should not run") },
+            openApplication: { _, _ in Issue.record("openApplication should not run") },
+            runProcess: { executableURL, arguments in
+                await recorder.record(executableURL: executableURL, arguments: arguments)
+                return TerminalLauncher.ProcessOutput(terminationStatus: 0, stdout: Data())
+            },
+            scheduleCleanup: { _, _ in Issue.record("cleanup should not be scheduled") })
+
+        let result = await TerminalLauncher(dependencies: dependencies).launch(.tern, command: "claude")
+
+        #expect(result == .fallback)
+        #expect(scripts.count == 1)
+        #expect(scripts[0].contains(#"tell application "Terminal""#))
+        #expect(await recorder.calls().isEmpty)
+    }
+
+    @Test
+    @MainActor
+    func `failed Tern run falls back to Terminal`() async {
+        let ternURL = URL(fileURLWithPath: "/Applications/Tern.app")
+        var scripts: [String] = []
+        let dependencies = TerminalLauncher.Dependencies(
+            homeDirectory: Self.temporaryHome(),
+            applicationURL: { $0 == TerminalApp.tern.bundleIdentifier ? ternURL : nil },
+            identifier: { UUID() },
+            executeAppleScript: {
+                scripts.append($0)
+                return true
+            },
+            open: { _, _, _ in Issue.record("open URL should not run") },
+            runProcess: { _, arguments in
+                if arguments.first == "new" {
+                    return TerminalLauncher.ProcessOutput(
+                        terminationStatus: 0,
+                        stdout: Data(#"{"session":1,"tab":2,"block":42}"#.utf8))
+                }
+                return TerminalLauncher.ProcessOutput(terminationStatus: 1, stdout: Data())
+            },
+            scheduleCleanup: { _, _ in Issue.record("cleanup should not be scheduled") })
+
+        let result = await TerminalLauncher(dependencies: dependencies).launch(.tern, command: "claude")
+
+        #expect(result == .fallback)
+        #expect(scripts.count == 1)
+        #expect(scripts[0].contains(#"tell application "Terminal""#))
+    }
+
     @Test(arguments: [TerminalApp.iTerm, .rex])
     @MainActor
     func `successful alternate launch does not fall back`(terminal: TerminalApp) async {
@@ -549,4 +721,34 @@ private final class UUIDSequence {
 
 private enum TestLaunchError: Error {
     case failed
+}
+
+private actor ProcessCallRecorder {
+    struct Call: Equatable, Sendable {
+        let executableURL: URL
+        let arguments: [String]
+    }
+
+    private var recorded: [Call] = []
+
+    func record(executableURL: URL, arguments: [String]) {
+        self.recorded.append(Call(executableURL: executableURL, arguments: arguments))
+    }
+
+    func calls() -> [Call] {
+        self.recorded
+    }
+}
+
+private actor Counter {
+    private var count = 0
+
+    func increment() -> Int {
+        self.count += 1
+        return self.count
+    }
+
+    func value() -> Int {
+        self.count
+    }
 }
