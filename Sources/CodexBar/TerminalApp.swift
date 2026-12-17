@@ -189,18 +189,13 @@ struct TerminalLauncher {
         case failed
     }
 
-    struct ProcessOutput: Equatable, Sendable {
-        let terminationStatus: Int32
-        let stdout: Data
-    }
-
     struct Dependencies {
         typealias ApplicationResolver = @MainActor (String) -> URL?
         typealias IdentifierGenerator = @MainActor () -> UUID
         typealias AppleScriptExecutor = @MainActor (String) -> Bool
         typealias URLOpener = @MainActor ([URL], URL, NSWorkspace.OpenConfiguration) async throws -> Void
         typealias ApplicationOpener = @MainActor (URL, NSWorkspace.OpenConfiguration) async throws -> Void
-        typealias ProcessRunner = @Sendable (URL, [String]) async -> ProcessOutput
+        typealias ProcessRunner = @Sendable (URL, [String]) async throws -> String
         typealias Sleeper = @Sendable (Duration) async -> Void
         typealias CleanupAction = @MainActor () -> Void
         typealias CleanupScheduler = @MainActor (Duration, @escaping CleanupAction) -> Void
@@ -223,7 +218,7 @@ struct TerminalLauncher {
             open: @escaping URLOpener,
             openApplication: @escaping ApplicationOpener = { _, _ in },
             runProcess: @escaping ProcessRunner = { _, _ in
-                ProcessOutput(terminationStatus: 1, stdout: Data())
+                throw SubprocessRunnerError.nonZeroExit(code: 1, stderr: "")
             },
             sleep: @escaping Sleeper = { _ in },
             scheduleCleanup: @escaping CleanupScheduler)
@@ -256,7 +251,13 @@ struct TerminalLauncher {
                         at: applicationURL,
                         configuration: configuration)
                 },
-                runProcess: TerminalLauncher.runProcess,
+                runProcess: { executableURL, arguments in
+                    try await SubprocessRunner.runToCompletion(
+                        binary: executableURL.path,
+                        arguments: arguments,
+                        environment: ProcessInfo.processInfo.environment,
+                        label: "tern-\(arguments.first ?? "cli")").stdout
+                },
                 sleep: { duration in
                     try? await Task.sleep(for: duration)
                 },
@@ -359,20 +360,16 @@ struct TerminalLauncher {
             return false
         }
 
-        let runResult = await self.dependencies.runProcess(
-            executableURL,
-            ["run", String(blockID), "--", command])
-        guard runResult.terminationStatus == 0 else {
-            CodexBarLog.logger(LogCategories.terminal).error(
-                "Failed to run command in Tern",
-                metadata: [
-                    "terminal": terminal.rawValue,
-                    "status": "\(runResult.terminationStatus)",
-                ])
+        do {
+            _ = try await self.dependencies.runProcess(
+                executableURL,
+                ["run", String(blockID), "--", command])
+        } catch {
+            Self.logLaunchError(error, terminal: terminal)
             return false
         }
 
-        _ = await self.dependencies.runProcess(executableURL, ["focus", String(blockID)])
+        _ = try? await self.dependencies.runProcess(executableURL, ["focus", String(blockID)])
         if !didLaunchApplication {
             do {
                 try await self.dependencies.openApplication(applicationURL, configuration)
@@ -384,11 +381,11 @@ struct TerminalLauncher {
     }
 
     private func createTernTab(executableURL: URL) async -> UInt64? {
-        let output = await self.dependencies.runProcess(
+        guard let stdout = try? await self.dependencies.runProcess(
             executableURL,
             ["new", "tab", "--cwd", self.dependencies.homeDirectory.path, "--json"])
-        guard output.terminationStatus == 0 else { return nil }
-        return try? JSONDecoder().decode(TernNewTabResponse.self, from: output.stdout).block
+        else { return nil }
+        return try? JSONDecoder().decode(TernNewTabResponse.self, from: Data(stdout.utf8)).block
     }
 
     private static let ternStartupAttempts = 15
@@ -396,30 +393,6 @@ struct TerminalLauncher {
 
     private struct TernNewTabResponse: Decodable {
         let block: UInt64
-    }
-
-    private nonisolated static func runProcess(_ executableURL: URL, arguments: [String]) async -> ProcessOutput {
-        await Task.detached(priority: .userInitiated) {
-            let process = Process()
-            process.executableURL = executableURL
-            process.arguments = arguments
-
-            let stdoutPipe = Pipe()
-            process.standardOutput = stdoutPipe
-            process.standardError = FileHandle.nullDevice
-
-            do {
-                try process.run()
-            } catch {
-                return ProcessOutput(terminationStatus: -1, stdout: Data())
-            }
-
-            let stdout = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            return ProcessOutput(
-                terminationStatus: process.terminationStatus,
-                stdout: stdout)
-        }.value
     }
 
     private func launchWarp(command: String, applicationURL: URL) async -> Bool {

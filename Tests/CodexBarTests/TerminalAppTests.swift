@@ -497,11 +497,9 @@ struct TerminalAppTests {
             runProcess: { executableURL, arguments in
                 await recorder.record(executableURL: executableURL, arguments: arguments)
                 if arguments.first == "new" {
-                    return TerminalLauncher.ProcessOutput(
-                        terminationStatus: 0,
-                        stdout: Data(#"{"session":4,"tab":10,"block":42}"#.utf8))
+                    return #"{"session":4,"tab":10,"block":42}"#
                 }
-                return TerminalLauncher.ProcessOutput(terminationStatus: 0, stdout: Data())
+                return ""
             },
             scheduleCleanup: { _, _ in Issue.record("cleanup should not be scheduled") })
 
@@ -547,13 +545,11 @@ struct TerminalAppTests {
                 if arguments.first == "new" {
                     let attempt = await newTabCounter.increment()
                     if attempt < 3 {
-                        return TerminalLauncher.ProcessOutput(terminationStatus: 1, stdout: Data())
+                        throw TestLaunchError.failed
                     }
-                    return TerminalLauncher.ProcessOutput(
-                        terminationStatus: 0,
-                        stdout: Data(#"{"session":1,"tab":2,"block":99}"#.utf8))
+                    return #"{"session":1,"tab":2,"block":99}"#
                 }
-                return TerminalLauncher.ProcessOutput(terminationStatus: 0, stdout: Data())
+                return ""
             },
             sleep: { _ in _ = await sleepCounter.increment() },
             scheduleCleanup: { _, _ in Issue.record("cleanup should not be scheduled") })
@@ -590,7 +586,7 @@ struct TerminalAppTests {
             openApplication: { _, _ in Issue.record("openApplication should not run") },
             runProcess: { executableURL, arguments in
                 await recorder.record(executableURL: executableURL, arguments: arguments)
-                return TerminalLauncher.ProcessOutput(terminationStatus: 0, stdout: Data())
+                return ""
             },
             scheduleCleanup: { _, _ in Issue.record("cleanup should not be scheduled") })
 
@@ -618,11 +614,9 @@ struct TerminalAppTests {
             open: { _, _, _ in Issue.record("open URL should not run") },
             runProcess: { _, arguments in
                 if arguments.first == "new" {
-                    return TerminalLauncher.ProcessOutput(
-                        terminationStatus: 0,
-                        stdout: Data(#"{"session":1,"tab":2,"block":42}"#.utf8))
+                    return #"{"session":1,"tab":2,"block":42}"#
                 }
-                return TerminalLauncher.ProcessOutput(terminationStatus: 1, stdout: Data())
+                throw TestLaunchError.failed
             },
             scheduleCleanup: { _, _ in Issue.record("cleanup should not be scheduled") })
 
