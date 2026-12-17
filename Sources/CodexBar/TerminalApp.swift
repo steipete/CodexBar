@@ -9,6 +9,7 @@ enum TerminalApp: String, CaseIterable, Identifiable {
     case iTerm
     case ghostty
     case rex
+    case tern
     /// Provider-specific by design: "warp" is a terminal app here, not the Warp usage provider.
     case warp
 
@@ -22,6 +23,7 @@ enum TerminalApp: String, CaseIterable, Identifiable {
         case .iTerm: "iTerm"
         case .ghostty: "Ghostty"
         case .rex: "Rex"
+        case .tern: "Tern"
         case .warp: "Warp"
         }
     }
@@ -32,6 +34,7 @@ enum TerminalApp: String, CaseIterable, Identifiable {
         case .iTerm: "com.googlecode.iterm2"
         case .ghostty: "com.mitchellh.ghostty"
         case .rex: "com.superlogical.rex"
+        case .tern: "so.stencil.tern"
         case .warp: "dev.warp.Warp-Stable"
         }
     }
@@ -129,6 +132,9 @@ enum TerminalApp: String, CaseIterable, Identifiable {
                 new session running "\(escaped)"
             end tell
             """
+        // Tern exposes a bundled CLI instead of AppleScript.
+        case .tern:
+            nil
         // Provider-specific by design: Warp's terminal app uses its URI scheme instead of AppleScript.
         case .warp:
             nil
@@ -188,6 +194,9 @@ struct TerminalLauncher {
         typealias IdentifierGenerator = @MainActor () -> UUID
         typealias AppleScriptExecutor = @MainActor (String) -> Bool
         typealias URLOpener = @MainActor ([URL], URL, NSWorkspace.OpenConfiguration) async throws -> Void
+        typealias ApplicationOpener = @MainActor (URL, NSWorkspace.OpenConfiguration) async throws -> Void
+        typealias ProcessRunner = @Sendable (URL, [String]) async throws -> String
+        typealias Sleeper = @Sendable (Duration) async -> Void
         typealias CleanupAction = @MainActor () -> Void
         typealias CleanupScheduler = @MainActor (Duration, @escaping CleanupAction) -> Void
 
@@ -196,7 +205,34 @@ struct TerminalLauncher {
         let identifier: IdentifierGenerator
         let executeAppleScript: AppleScriptExecutor
         let open: URLOpener
+        let openApplication: ApplicationOpener
+        let runProcess: ProcessRunner
+        let sleep: Sleeper
         let scheduleCleanup: CleanupScheduler
+
+        init(
+            homeDirectory: URL,
+            applicationURL: @escaping ApplicationResolver,
+            identifier: @escaping IdentifierGenerator,
+            executeAppleScript: @escaping AppleScriptExecutor,
+            open: @escaping URLOpener,
+            openApplication: @escaping ApplicationOpener = { _, _ in },
+            runProcess: @escaping ProcessRunner = { _, _ in
+                throw SubprocessRunnerError.nonZeroExit(code: 1, stderr: "")
+            },
+            sleep: @escaping Sleeper = { _ in },
+            scheduleCleanup: @escaping CleanupScheduler)
+        {
+            self.homeDirectory = homeDirectory
+            self.applicationURL = applicationURL
+            self.identifier = identifier
+            self.executeAppleScript = executeAppleScript
+            self.open = open
+            self.openApplication = openApplication
+            self.runProcess = runProcess
+            self.sleep = sleep
+            self.scheduleCleanup = scheduleCleanup
+        }
 
         static var live: Self {
             Self(
@@ -209,6 +245,21 @@ struct TerminalLauncher {
                         urls,
                         withApplicationAt: applicationURL,
                         configuration: configuration)
+                },
+                openApplication: { applicationURL, configuration in
+                    _ = try await NSWorkspace.shared.openApplication(
+                        at: applicationURL,
+                        configuration: configuration)
+                },
+                runProcess: { executableURL, arguments in
+                    try await SubprocessRunner.runToCompletion(
+                        binary: executableURL.path,
+                        arguments: arguments,
+                        environment: ProcessInfo.processInfo.environment,
+                        label: "tern-\(arguments.first ?? "cli")").stdout
+                },
+                sleep: { duration in
+                    try? await Task.sleep(for: duration)
                 },
                 scheduleCleanup: { delay, action in
                     Task { @MainActor in
@@ -249,6 +300,13 @@ struct TerminalLauncher {
     }
 
     private func launchOnce(_ terminal: TerminalApp, command: String) async -> Bool {
+        if terminal == .tern {
+            guard let applicationURL = self.dependencies.applicationURL(terminal.bundleIdentifier) else {
+                return false
+            }
+            return await self.launchTern(command: command, applicationURL: applicationURL)
+        }
+
         // Provider-specific by design: Warp terminal launches require app-targeted URI routing.
         if terminal == .warp {
             self.cleanUpAbandonedConfigs(includeRecent: false)
@@ -262,6 +320,79 @@ struct TerminalLauncher {
               let source = terminal.appleScript(command: command)
         else { return false }
         return self.dependencies.executeAppleScript(source)
+    }
+
+    private func launchTern(command: String, applicationURL: URL) async -> Bool {
+        let terminal = TerminalApp.tern
+        let executableURL = Bundle(url: applicationURL)?.executableURL
+            ?? applicationURL.appendingPathComponent("Contents/MacOS/tern")
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        configuration.createsNewApplicationInstance = false
+        configuration.allowsRunningApplicationSubstitution = false
+        configuration.addsToRecentItems = false
+
+        var didLaunchApplication = false
+        var blockID = await self.createTernTab(executableURL: executableURL)
+
+        if blockID == nil {
+            do {
+                try await self.dependencies.openApplication(applicationURL, configuration)
+                didLaunchApplication = true
+            } catch {
+                Self.logLaunchError(error, terminal: terminal)
+                return false
+            }
+
+            for _ in 0..<Self.ternStartupAttempts {
+                await self.dependencies.sleep(Self.ternStartupPollInterval)
+                if let createdBlockID = await self.createTernTab(executableURL: executableURL) {
+                    blockID = createdBlockID
+                    break
+                }
+            }
+        }
+
+        guard let blockID else {
+            CodexBarLog.logger(LogCategories.terminal).error(
+                "Failed to open Tern tab",
+                metadata: ["terminal": terminal.rawValue])
+            return false
+        }
+
+        do {
+            _ = try await self.dependencies.runProcess(
+                executableURL,
+                ["run", String(blockID), "--", command])
+        } catch {
+            Self.logLaunchError(error, terminal: terminal)
+            return false
+        }
+
+        _ = try? await self.dependencies.runProcess(executableURL, ["focus", String(blockID)])
+        if !didLaunchApplication {
+            do {
+                try await self.dependencies.openApplication(applicationURL, configuration)
+            } catch {
+                Self.logLaunchError(error, terminal: terminal)
+            }
+        }
+        return true
+    }
+
+    private func createTernTab(executableURL: URL) async -> UInt64? {
+        guard let stdout = try? await self.dependencies.runProcess(
+            executableURL,
+            ["new", "tab", "--cwd", self.dependencies.homeDirectory.path, "--json"])
+        else { return nil }
+        return try? JSONDecoder().decode(TernNewTabResponse.self, from: Data(stdout.utf8)).block
+    }
+
+    private static let ternStartupAttempts = 15
+    private static let ternStartupPollInterval: Duration = .milliseconds(200)
+
+    private struct TernNewTabResponse: Decodable {
+        let block: UInt64
     }
 
     private func launchWarp(command: String, applicationURL: URL) async -> Bool {
