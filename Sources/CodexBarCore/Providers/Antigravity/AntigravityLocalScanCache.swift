@@ -26,7 +26,7 @@ extension AntigravityLocalReader {
 
     private struct ScanCacheHeader: Codable {
         // Bump when parsing or timestamp-recovery semantics change. Prices are resolved after loading.
-        var version = 1
+        var version = 2
         let roots: [String]
         let limits: Limits
         // Scheduling only: completeness is always derived from current source stamps and validated results.
@@ -42,7 +42,8 @@ extension AntigravityLocalReader {
             throw CocoaError(.fileReadCorruptFile)
         }
         var header = ScanCacheHeader(
-            roots: Array(Set(context.databaseRoots.map { $0.resolvingSymlinksInPath().path })).sorted(),
+            roots: Array(Set((context.databaseRoots + context.orcaSessionRoots)
+                .map { $0.resolvingSymlinksInPath().path })).sorted(),
             limits: budget.limits)
         var cached: [String: CachedConversation] = [:]
         if let loaded, loaded.0.version == header.version,
