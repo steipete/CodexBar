@@ -128,6 +128,9 @@ struct MenuBarLayoutRenderOptions: Hashable {
     let size: MenuBarLayoutSize
     let monospacedDigits: Bool
     let showWindowLabels: Bool
+    /// Named allowances on one row share a single window label (`5h 94% 0%`) instead of each carrying
+    /// its own family-tagged label.
+    let shareRowWindowLabels: Bool
     let colorPace: Bool
     let colorByProvider: Bool
     let highContrast: Bool
@@ -166,11 +169,13 @@ struct MenuBarLayoutRenderOptions: Hashable {
         colorByProvider: Bool = false,
         forceStackedStyle: Bool = false,
         monospacedDigits: Bool = false,
-        showWindowLabels: Bool = true)
+        showWindowLabels: Bool = true,
+        shareRowWindowLabels: Bool = false)
     {
         self.size = size
         self.monospacedDigits = monospacedDigits
         self.showWindowLabels = showWindowLabels
+        self.shareRowWindowLabels = shareRowWindowLabels
         self.colorPace = colorPace
         self.colorByProvider = colorByProvider
         self.highContrast = highContrast
@@ -192,6 +197,7 @@ struct MenuBarLayoutRenderKey: Hashable {
     let size: MenuBarLayoutSize
     let monospacedDigits: Bool
     let showWindowLabels: Bool
+    let shareRowWindowLabels: Bool
     let colorPace: Bool
     let highContrast: Bool
     let showUsed: Bool
@@ -291,6 +297,7 @@ final class MenuBarLayoutRenderer {
         let foregroundColor: NSColor
         let iconHeight: CGFloat
         let showsExtraFamilyTags: Bool
+        let sharesRowWindowLabels: Bool
         let attributes: [NSAttributedString.Key: Any]
     }
 
@@ -333,6 +340,7 @@ final class MenuBarLayoutRenderer {
             size: options.size,
             monospacedDigits: options.monospacedDigits,
             showWindowLabels: options.showWindowLabels,
+            shareRowWindowLabels: options.shareRowWindowLabels,
             colorPace: options.colorPace,
             highContrast: options.highContrast,
             showUsed: options.showUsed,
@@ -483,6 +491,7 @@ final class MenuBarLayoutRenderer {
             foregroundColor: foregroundColor,
             iconHeight: Self.iconHeight(size: options.size, isStacked: isStacked),
             showsExtraFamilyTags: Self.showsExtraFamilyTags(tokens: renderedLines.joined(), data: data),
+            sharesRowWindowLabels: key.shareRowWindowLabels,
             attributes: attributes)
         let automaticLabel = Self.automaticWindowLabel(data: data)
         for (lineIndex, renderedLine) in renderedLines.enumerated() {
@@ -491,6 +500,7 @@ final class MenuBarLayoutRenderer {
             }
             var accessibilityParts: [String] = []
             var lineWindowLabel: String?
+            var lineCadence: String?
             for (tokenIndex, token) in renderedLine.enumerated() {
                 // Promoted icons are drawn beside the whole text block, through the native image
                 // or the shared high-contrast title. Keep their VoiceOver description in row one.
@@ -520,11 +530,16 @@ final class MenuBarLayoutRenderer {
                             .map { L("%@: %@", label.full, $0) }
                         lineWindowLabel = label.short
                     }
+                    // An Auto value can select any window, so a named allowance after it states its own cadence.
+                    lineCadence = nil
                 case .space, .separatorDot: break
                 default:
-                    lineWindowLabel = renderedItem.value.length > 0
-                        ? renderedItem.value
-                        .attribute(Self.windowPrefixKey, at: 0, effectiveRange: nil) as? String : nil
+                    renderedItem.value = Self.trackingRowWindowLabel(
+                        token,
+                        value: renderedItem.value,
+                        context: (data, style),
+                        lineWindowLabel: &lineWindowLabel,
+                        lineCadence: &lineCadence)
                 }
                 result.append(renderedItem.value)
                 if let accessibilityText = renderedItem.accessibilityText {
@@ -536,6 +551,7 @@ final class MenuBarLayoutRenderer {
 
         if isStacked {
             Self.alignWindowPrefixes(in: result, promotedIcon: hasPromotedIcon)
+            Self.alignFamilyTags(in: result)
         }
         if options.isDebugApp {
             result.append(NSAttributedString(string: " D", attributes: attributes))
@@ -936,6 +952,39 @@ final class MenuBarLayoutRenderer {
             attributes: style.attributes), accessibility)
     }
 
+    /// Records the window label a rendered value starts with. With shared row labels, a named allowance that repeats
+    /// the previous value's cadence drops the cadence but keeps its family tag (`G 5h 94% C/G 0%`). An allowance
+    /// shown without a family tag keeps its whole label, so it never loses the name that tells it apart
+    /// (`C 60% GB 42%`).
+    private static func trackingRowWindowLabel(
+        _ token: MenuBarLayoutToken,
+        value: NSAttributedString,
+        context: (data: MenuBarLayoutRenderData, style: TokenStyle),
+        lineWindowLabel: inout String?,
+        lineCadence: inout String?) -> NSAttributedString
+    {
+        let prefix = value.length > 0
+            ? value.attribute(self.windowPrefixKey, at: 0, effectiveRange: nil) as? String : nil
+        lineWindowLabel = prefix
+        guard context.style.sharesRowWindowLabels else { return value }
+        guard case let .extraPercent(id) = token, let prefix,
+              let label = self.namedExtraShortLabel(id, data: context.data, showsFamilyTag: false)
+        else {
+            lineCadence = prefix.map { self.rowCadence(token, label: $0, data: context.data) }
+            return value
+        }
+        let cadence = self.rowCadence(token, label: label, data: context.data)
+        defer { lineCadence = cadence }
+        guard cadence == lineCadence, context.style.showsExtraFamilyTags,
+              let family = context.data.descriptor?.menuBarMetrics.namedExtraFamilyTags[id] else { return value }
+        let shared = (prefix as NSString).length + 1
+        let rest = value.attributedSubstring(from: NSRange(location: shared, length: value.length - shared))
+        let tagged = NSMutableAttributedString(string: "\(family) ", attributes: context.style.attributes)
+        tagged.addAttribute(self.familyTagKey, value: family, range: NSRange(location: 0, length: family.utf16.count))
+        tagged.append(rest)
+        return tagged
+    }
+
     private static func prefixedValue(
         _ prefix: String,
         value: NSAttributedString,
@@ -1058,6 +1107,15 @@ final class MenuBarLayoutRenderer {
         case let .extraPercent(id):
             let title = data.extraTitle(id) ?? L("Usage")
             let value = percent(data.extraWindow(id)?.window, title: title)
+            if style.sharesRowWindowLabels,
+               let windowLabel = Self.namedExtraShortLabel(id, data: data, showsFamilyTag: style.showsExtraFamilyTags)
+            {
+                // Render the label as a row prefix so a later value of the same window can share its cadence.
+                return (self.prefixedValue(
+                    windowLabel,
+                    value: NSAttributedString(string: value.text, attributes: attributes),
+                    attributes: attributes), value.accessibility)
+            }
             let short = Self.namedExtraShortLabel(id, data: data, showsFamilyTag: style.showsExtraFamilyTags)
             return self.textToken(
                 L("%@ %@", short ?? title, value.text),

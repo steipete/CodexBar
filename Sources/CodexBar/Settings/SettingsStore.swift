@@ -649,6 +649,7 @@ extension SettingsStore {
             menuBarLayoutOverridesRaw: menuBarLayoutOverridesRaw,
             menuBarLayoutMonospacedDigits: userDefaults.bool(forKey: "menuBarLayoutMonospacedDigits"),
             menuBarLayoutShowWindowLabels: storedBool("menuBarLayoutShowWindowLabels", fallback: true),
+            menuBarLayoutShareRowWindowLabels: userDefaults.bool(forKey: "menuBarLayoutShareRowWindowLabels"),
             menuBarLayoutSizeRaw: userDefaults.string(forKey: "menuBarLayoutSize")
                 ?? MenuBarLayoutSize.regular.rawValue,
             menuBarLayoutGapRaw: userDefaults.string(forKey: "menuBarLayoutGap")

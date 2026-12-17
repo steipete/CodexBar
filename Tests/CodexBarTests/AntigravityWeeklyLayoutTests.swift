@@ -171,6 +171,101 @@ struct AntigravityWeeklyLayoutTests {
     }
 
     @Test
+    func `shared row window labels name each cadence once per row`() throws {
+        let fixture = MenuBarLayoutRendererTests()
+        let extras = try (self.snapshot().extraRateWindows ?? []).map(MenuBarLayoutRenderExtra.init)
+        func render(_ lines: [[MenuBarLayoutToken]], share: Bool = true) -> MenuBarLayoutRenderedTitle {
+            MenuBarLayoutRenderer().render(
+                layout: MenuBarLayout(lines: lines),
+                data: fixture.data(provider: .antigravity, extraRateWindows: extras),
+                icon: nil,
+                options: fixture.options(showUsed: false, shareRowWindowLabels: share))
+        }
+        let rows = [[self.tokens[0], self.tokens[2]], [self.tokens[1], self.tokens[3]]]
+        let shared = render(rows)
+        #expect(shared.attributedTitle.string == "G 5h 10%\u{2009}C/G 20%\nG W 80%\u{2009}C/G 40%")
+        // VoiceOver still names both families.
+        #expect(shared.accessibilityLabel.hasPrefix("Gemini 5-hour 10%, Claude/GPT 5-hour 20%"))
+        #expect(shared.accessibilityLabel.hasSuffix("Gemini weekly 80%, Claude/GPT weekly 40%"))
+        // The Claude/GPT tags start at the same offset on both rows.
+        let title = shared.attributedTitle
+        let text = title.string as NSString
+        let offsets = [text.range(of: "C/G"), text.range(of: "C/G", options: .backwards)].map { range in
+            let line = text.lineRange(for: range)
+            let leading = title.attributedSubstring(from: NSRange(
+                location: line.location,
+                length: range.location - line.location))
+            return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(leading), nil, nil, nil)
+        }
+        #expect(abs(offsets[0] - offsets[1]) < 0.5)
+        #expect(render(rows, share: false).attributedTitle.string
+            == "G 5h 10%\u{2009}C/G 5h 20%\nG W 80%\u{2009}C/G W 40%")
+        #expect(render([[self.tokens[2], self.tokens[0]]]).attributedTitle.string == "C/G 5h 20%\u{2009}G 10%")
+        // Families split across rows keep their tags; a single family needs none.
+        #expect(render([[self.tokens[1]], [self.tokens[3]]]).attributedTitle.string == "G W 80%\nC/G W 40%")
+        #expect(render([[self.tokens[0]], [self.tokens[1]]]).attributedTitle.string == "5h 10%\nW 80%")
+        // Only consecutive values of the same window share a cadence.
+        #expect(render([self.tokens]).attributedTitle.string
+            == "G 5h 10%\u{2009}G W 80%\u{2009}C/G 5h 20%\u{2009}C/G W 40%")
+    }
+
+    @Test
+    func `shared row labels keep the family tag after a generic percentage`() throws {
+        let fixture = MenuBarLayoutRendererTests()
+        let data = try Self.store().menuBarLayoutRenderData(
+            provider: .antigravity,
+            snapshot: self.snapshot(),
+            iconKey: "antigravity",
+            accountLabel: nil,
+            costs: MenuBarLayoutCostValues(today: nil, last30Days: nil, todayUSD: nil, last30DaysUSD: nil),
+            now: fixture.now)
+        func render(_ lines: [MenuBarLayoutToken]...) -> String {
+            MenuBarLayoutRenderer().render(
+                layout: MenuBarLayout(lines: lines),
+                data: data,
+                icon: nil,
+                options: fixture.options(showUsed: false, shareRowWindowLabels: true)).attributedTitle.string
+        }
+        // Generic Session % resolves to Gemini 5-hour and generic Weekly % to Claude/GPT weekly; the named value
+        // after either keeps its family tag.
+        #expect(render([.percent(window: .session), self.tokens[2]]) == "5h 10%\u{2009}C/G 20%")
+        #expect(render([.percent(window: .weekly), self.tokens[1]]) == "W 40%\u{2009}G 80%")
+        // A single family shows no tags, so the named value keeps its whole label.
+        #expect(render([.percent(window: .session), self.tokens[0]]) == "5h 10%\u{2009}5h 10%")
+        // An Auto value for another window between two weekly allowances ends the shared cadence, so the last
+        // weekly value keeps its label instead of reading as a 5-hour value.
+        #expect(render([self.tokens[1], .percent(window: .automatic), self.tokens[3]])
+            == "G W 80%\u{2009}5h 10%\u{2009}C/G W 40%")
+        // Cadences are compared by window, not by translated label: in French the generic weekly prefix and Gemini's
+        // weekly label are spelled differently but name the same window, so the named value still drops its prefix.
+        let french = CodexBarLocalizationOverride.$appLanguage.withValue("fr") {
+            render([.percent(window: .weekly), self.tokens[1]])
+        }
+        #expect(french.hasSuffix("\u{2009}G 80%"))
+        // A Weekly meter names the weekly window too: with both families on the bar, the Gemini weekly value after it
+        // drops only the repeated cadence and the meter keeps its own label.
+        #expect(render([.progressBar(window: .weekly), self.tokens[1]], [self.tokens[3]])
+            == "W \u{FFFC}\u{2009}G 80%\nC/G W 40%")
+        #expect(render([.progressBar(window: .weekly), self.tokens[1]]) == "W \u{FFFC}\u{2009}W 80%")
+    }
+
+    @Test
+    func `shared row labels keep the name of an allowance without a family tag`() {
+        let fixture = MenuBarLayoutRendererTests()
+        let grokBot = MenuBarLayoutRenderExtra(NamedRateWindow(
+            id: "cursor-grok-bot",
+            title: "Grok Bot",
+            window: RateWindow(usedPercent: 42, windowMinutes: 10080, resetsAt: nil, resetDescription: nil)))
+        let output = MenuBarLayoutRenderer().render(
+            layout: MenuBarLayout(lines: [[.percent(window: .weekly), .extraPercent(id: "cursor-grok-bot")]]),
+            data: fixture.data(provider: .cursor, extraRateWindows: [grokBot]),
+            icon: nil,
+            options: fixture.options(shareRowWindowLabels: true))
+        // Grok Bot's weekly window matches Weekly %, but `GB` is the allowance's name rather than a window label.
+        #expect(output.attributedTitle.string == "C 60%\u{2009}GB 42%")
+    }
+
+    @Test
     func `resolved percentages count across rows including the most constrained family`() throws {
         let fixture = MenuBarLayoutRendererTests()
         let data = try Self.store().menuBarLayoutRenderData(
@@ -252,6 +347,43 @@ struct AntigravityWeeklyLayoutTests {
             let png = try #require(bitmap?.representation(using: .png, properties: [:]))
             try png.write(to: URL(fileURLWithPath: directory)
                 .appendingPathComponent("antigravity-weekly-\(after ? "after" : "before").png"))
+        }
+    }
+
+    @Test
+    func `synthetic shared row window labels before and after proof`() throws {
+        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_SHARED_ROW_LABELS_PROOF_DIR"] else {
+            return
+        }
+        let extras = try (self.snapshot().extraRateWindows ?? []).map(MenuBarLayoutRenderExtra.init)
+        let fixture = MenuBarLayoutRendererTests()
+        let lines = [[self.tokens[0], self.tokens[2]], [self.tokens[1], self.tokens[3]]]
+        for after in [false, true] {
+            let rendered = MenuBarLayoutRenderer().render(
+                layout: MenuBarLayout(lines: lines),
+                data: fixture.data(provider: .antigravity, extraRateWindows: extras),
+                icon: nil,
+                options: fixture.options(showUsed: false, shareRowWindowLabels: after))
+            let image = NSImage(size: NSSize(width: 520, height: 150))
+            image.lockFocus()
+            NSColor.white.setFill()
+            NSRect(x: 0, y: 0, width: 520, height: 150).fill()
+            let caption = after ? "After: One window label per row" : "Before: family-tagged labels"
+            ("Antigravity · Synthetic data\n" + caption as NSString).draw(
+                at: NSPoint(x: 16, y: 106), withAttributes: [
+                    .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black,
+                ])
+            let transform = NSAffineTransform()
+            transform.scale(by: 2)
+            transform.concat()
+            let text = NSMutableAttributedString(attributedString: rendered.attributedTitle)
+            text.addAttribute(.foregroundColor, value: NSColor.black, range: NSRange(location: 0, length: text.length))
+            text.draw(at: NSPoint(x: 8, y: 8))
+            image.unlockFocus()
+            let bitmap = try NSBitmapImageRep(data: #require(image.tiffRepresentation))
+            let png = try #require(bitmap?.representation(using: .png, properties: [:]))
+            try png.write(to: URL(fileURLWithPath: directory)
+                .appendingPathComponent("antigravity-shared-row-labels-\(after ? "after" : "before").png"))
         }
     }
 

@@ -62,7 +62,8 @@ struct MergedIconSettingsLabelTests {
                             gap: .constant(.tight),
                             verticalAdjustment: .constant(0),
                             monospacedDigits: .constant(false),
-                            showWindowLabels: .constant(true))
+                            showWindowLabels: .constant(true),
+                            shareRowWindowLabels: .constant(false))
                     }
                     .toggleStyle(.switch)
                     .padding(24)

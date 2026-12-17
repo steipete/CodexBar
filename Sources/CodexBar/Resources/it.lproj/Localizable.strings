@@ -1220,6 +1220,7 @@
 "menu_bar_layout_size_large" = "Grande";
 "menu_bar_layout_monospaced_digits" = "Cifre a spaziatura fissa";
 "menu_bar_layout_show_window_labels" = "Mostra etichette dei periodi";
+"menu_bar_layout_share_row_window_labels" = "Un'etichetta del periodo per riga";
 "menu_bar_layout_gap" = "Spaziatura";
 "menu_bar_layout_gap_tight" = "Stretta";
 "menu_bar_layout_gap_regular" = "Normale";

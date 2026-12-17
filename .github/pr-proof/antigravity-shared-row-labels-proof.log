@@ -1,0 +1,35 @@
+Running-app proof for One window label per row (#5586)
+
+Build: Scripts/package_app.sh debug from 6f37a25 (bundle com.steipete.codexbar.debug, About shows v0.87.1); baseline: v0.87.0 debug build from tag v0.87.0.
+macOS 27.3 (26C5047e), English UI (-AppleLanguages (en)).
+Data: synthetic agy via ANTIGRAVITY_CLI_PATH (Gemini 5h 10%, weekly 80%; Claude/GPT 5h 20%, weekly 40%); only Antigravity enabled; debugDisableKeychainAccess=1; no account or Keychain access.
+Interaction: the checkbox, Settings menu item, sidebar row and Remove line break link were pressed through the Accessibility API (AXPress); captures are screencapture of the settings window and of the status item frame.
+VoiceOver text below is the status item's accessibility title, read through the Accessibility API.
+
+== Status item accessibility title, option on ==
+A: Antigravity icon, Gemini 5-hour 10%, Claude/GPT 5-hour 20%, Line 2, Gemini weekly 80%, Claude/GPT weekly 40%, Debug
+B: Antigravity icon, Weekly 40%, Gemini weekly 80%, Debug
+C: Antigravity icon, Gemini weekly 80%, Line 2, Claude/GPT weekly 40%, Debug
+D: Antigravity icon, Gemini weekly 80%, Session: Usage 10%, Claude/GPT weekly 40%, Debug
+
+== Status item accessibility title, option off ==
+A: Antigravity icon, Gemini 5-hour 10%, Claude/GPT 5-hour 20%, Line 2, Gemini weekly 80%, Claude/GPT weekly 40%, Debug
+B: Antigravity icon, Weekly 40%, Gemini weekly 80%, Debug
+C: Antigravity icon, Gemini weekly 80%, Line 2, Claude/GPT weekly 40%, Debug
+D: Antigravity icon, Gemini weekly 80%, Session: Usage 10%, Claude/GPT weekly 40%, Debug
+
+== Upgrade from v0.87.0: defaults after each step ==
+[1 v0.87.0 profile] menuBarShowsBrandIconWithPercent=1 menuBarLayoutShareRowWindowLabels=unset menuBarLayoutOverridesV8=absent menuBarLayoutV8={"lines":[[{"icon":{}},{"extraPercent":{"id":"antigravity-quota-summary-gemini-5h"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-5h"}}],[{"extraPercent":{"id":"antigravity-quota-summary-gemini-weekly"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-weekly"}}]]}
+[2 PR build, first launch] menuBarShowsBrandIconWithPercent=1 menuBarLayoutShareRowWindowLabels=unset menuBarLayoutOverridesV8=absent menuBarLayoutV8={"lines":[[{"icon":{}},{"extraPercent":{"id":"antigravity-quota-summary-gemini-5h"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-5h"}}],[{"extraPercent":{"id":"antigravity-quota-summary-gemini-weekly"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-weekly"}}]]}
+[3.1 after clicking the checkbox] menuBarShowsBrandIconWithPercent=1 menuBarLayoutShareRowWindowLabels=1 menuBarLayoutOverridesV8=absent menuBarLayoutV8={"lines":[[{"icon":{}},{"extraPercent":{"id":"antigravity-quota-summary-gemini-5h"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-5h"}}],[{"extraPercent":{"id":"antigravity-quota-summary-gemini-weekly"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-weekly"}}]]}
+[3.2 after clicking the checkbox] menuBarShowsBrandIconWithPercent=1 menuBarLayoutShareRowWindowLabels=0 menuBarLayoutOverridesV8=absent menuBarLayoutV8={"lines":[[{"icon":{}},{"extraPercent":{"id":"antigravity-quota-summary-gemini-5h"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-5h"}}],[{"extraPercent":{"id":"antigravity-quota-summary-gemini-weekly"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-weekly"}}]]}
+[3.3 after clicking the checkbox] menuBarShowsBrandIconWithPercent=1 menuBarLayoutShareRowWindowLabels=1 menuBarLayoutOverridesV8=absent menuBarLayoutV8={"lines":[[{"icon":{}},{"extraPercent":{"id":"antigravity-quota-summary-gemini-5h"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-5h"}}],[{"extraPercent":{"id":"antigravity-quota-summary-gemini-weekly"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-weekly"}}]]}
+[4 after relaunch] menuBarShowsBrandIconWithPercent=1 menuBarLayoutShareRowWindowLabels=1 menuBarLayoutOverridesV8=absent menuBarLayoutV8={"lines":[[{"icon":{}},{"extraPercent":{"id":"antigravity-quota-summary-gemini-5h"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-5h"}}],[{"extraPercent":{"id":"antigravity-quota-summary-gemini-weekly"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-weekly"}}]]}
+[5 after Remove line break on the All providers layout] menuBarShowsBrandIconWithPercent=1 menuBarLayoutShareRowWindowLabels=1 menuBarLayoutOverridesV8=absent menuBarLayoutV8={"lines":[[{"icon":{}},{"extraPercent":{"id":"antigravity-quota-summary-gemini-5h"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-5h"}},{"extraPercent":{"id":"antigravity-quota-summary-gemini-weekly"}},{"extraPercent":{"id":"antigravity-quota-summary-3p-weekly"}}]]}
+
+== Generic Weekly % then Gemini weekly %, built from 0993ede, English and French UI ==
+en option off: Antigravity icon, Weekly 40%, Gemini weekly 80%, Debug
+en option on: Antigravity icon, Weekly 40%, Gemini weekly 80%, Debug
+fr option off: Antigravity: Icône, Hebdomadaire 40%, Gemini hebdomadaire 80%, Débogage
+fr option on: Antigravity: Icône, Hebdomadaire 40%, Gemini hebdomadaire 80%, Débogage
+Status item text: en off 'W 40% G W 80%', en on 'W 40% G 80%'; fr off 'W 40% G S 80%', fr on 'W 40% G 80%' (see antigravity-shared-row-labels-locales.png).

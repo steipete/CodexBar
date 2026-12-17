@@ -100,6 +100,11 @@ Stacked rows with leading window labels align their values and meters after the 
   existing labels; single-window and balance output stays bare. Full window names remain in VoiceOver descriptions.
   Explicit named provider lanes, named allowances, Spend currency symbols, and progress-bar labels remain visible.
   The preference is stored separately as `menuBarLayoutShowWindowLabels`; saved layouts and V5/V6 projections are unchanged.
+- To name each window once when several named allowances share a row, turn on **One window label per row** (off by
+  default). A named allowance that repeats the previous value's window then drops the window but keeps its family tag,
+  so Antigravity's two families read `G 5h 10% C/G 20%` instead of `G 5h 10% C/G 5h 20%`; stacked rows align the tags
+  as a column. Family tags follow the existing mixed-family rules, VoiceOver keeps the full names, and the checkbox
+  changes only this preference. It is stored as `menuBarLayoutShareRowWindowLabels`.
 - For a provider-specific bare Session percentage, select Codex or Claude in Layout, remove the existing percentage,
   and add the **second Session %** chip from Usage (the provider's primary lane). This works with window labels enabled.
 - For Codex or Claude weekly usage without a `W` prefix, select that provider in Layout, remove the existing percentage,

@@ -199,7 +199,8 @@ extension StatusItemController {
             colorByProvider: self.settings.menuBarColorByProvider,
             forceStackedStyle: forceStackedStyle,
             monospacedDigits: self.settings.menuBarLayoutMonospacedDigits,
-            showWindowLabels: self.settings.menuBarLayoutShowWindowLabels)
+            showWindowLabels: self.settings.menuBarLayoutShowWindowLabels,
+            shareRowWindowLabels: self.settings.menuBarLayoutShareRowWindowLabels)
     }
 
     func menuBarLayoutRenderData(
