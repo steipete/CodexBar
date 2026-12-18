@@ -194,6 +194,11 @@ Local history reads only the existing recognized roots: `~/.gemini/antigravity-c
 lets you opt in to other homes with a folder picker and remove them individually. Select each profile's
 Gemini directory (usually its `.gemini` directory), not its parent HOME or its `conversations` directory.
 For T3 Code, select the profile directory containing `antigravity-acp`.
+Orca's `agy-sessions/<session>/conversations/*.db` is also discovered automatically under
+`~/Library/Application Support/orca` on macOS or `${XDG_CONFIG_HOME:-~/.config}/orca` on Linux
+(a relative `XDG_CONFIG_HOME` is ignored). For a custom Orca location, add its `agy-sessions` directory,
+the directory containing it, or an individual session directory to Additional Gemini profile homes.
+Only immediate session directories are inspected; hidden and symlinked sessions are skipped.
 The CLI reads the same `antigravityAdditionalProfileHomes` array from the Antigravity provider entry in
 `~/.codexbar/config.json` (or `CODEXBAR_CONFIG`):
 
