@@ -55,8 +55,9 @@ public enum AntigravityOfflineStore {
         let primary = config.appendingPathComponent("orca/agy-sessions", isDirectory: true)
         let additional = self.profileHomeDirectories(home: home, paths: additionalProfileHomes)
             .compactMap { url -> URL? in
-                if url.lastPathComponent == "agy-sessions" { return url }
-                let child = url.appendingPathComponent("agy-sessions", isDirectory: true)
+                let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
+                if resolved.lastPathComponent == "agy-sessions" { return resolved }
+                let child = resolved.appendingPathComponent("agy-sessions", isDirectory: true)
                 var isDirectory: ObjCBool = false
                 guard FileManager.default.fileExists(atPath: child.path, isDirectory: &isDirectory),
                       isDirectory.boolValue

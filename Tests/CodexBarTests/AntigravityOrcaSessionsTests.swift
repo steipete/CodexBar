@@ -109,6 +109,12 @@ struct AntigravityOrcaSessionsTests {
         #expect(overlap.coverage == .complete)
         #expect(overlap.report.summary?.totalTokens == 374)
         #expect(overlap.statistics.files == 2)
+        let alias = fixture.root.appendingPathComponent("orca-history")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: root)
+        let aliased = try self.report(fixture, homes: [alias.path])
+        #expect(aliased.coverage == .complete)
+        #expect(aliased.report.summary?.totalTokens == 374)
+        #expect(aliased.statistics.files == 2)
     }
 
     @Test
