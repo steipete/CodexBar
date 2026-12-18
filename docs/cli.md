@@ -132,7 +132,7 @@ Provider subprocesses retain the caller's environment on both platforms.
 - `codexbar` defaults to the `usage` command.
   - Multi-provider usage fetches run up to three providers concurrently. Text, JSON, and diagnostics retain selection order; a failed provider does not prevent the others from finishing. Refreshed credentials share a command-scoped writer, while externally changed credentials remain protected.
   - `--format text|json|toon` (default: text).
-  - Text output and full terminal cards include history already supplied by the selected provider, such as OpenRouter Activity spend or Grok local token totals. They preserve the source period, currency, known zero values, and reported/estimated cost labels. This live history remains separate from the ordinary usage JSON schema and the `cost` command.
+  - Text output and full terminal cards include history already supplied by the selected provider, such as OpenRouter Activity spend or Grok CLI token and cost totals. They preserve the source period, currency, known zero values, and reported/estimated cost labels. This live history remains separate from the ordinary usage JSON schema and the `cost` command.
   - For uncapped Codex accounts, `credits.codexMonthlyCreditsUsed` and, when present, `openaiDashboard.codexMonthlyCreditsUsed` report this month's usage in credits. The optional number can be zero. It is independent of remaining balances, monthly limits and local USD cost estimates.
   - Codex usage JSON can supplement a fresh measurement with an ownership-compatible cached `openaiDashboard`.
     Cached dashboards are attached only when their `updatedAt` is no more than one hour old at attachment time,
@@ -164,7 +164,8 @@ Provider subprocesses retain the caller's environment on both platforms.
     still applies. The actual winning source gains ` (claude-swap fallback)` (or ` (tcr fallback)`) in text and JSON,
     and the identity remains that of the fallback account. Another swap slot is never substituted. Pooled tcr
     adapters normally report no active slot and therefore use the labeled fallback.
-- `codexbar cost` prints token cost usage for Claude, Codex, Grok Build, Antigravity, Muse Code, and Pi.
+- `codexbar cost` prints token cost usage for Claude, Codex, Grok CLI, Grok Build, Antigravity, Muse Code, OpenCode Go, and Pi.
+  - [Grok CLI](grok.md) (`--provider grok`) reads local `usage.json` turn costs under `$GROK_HOME/sessions` (default `~/.grok/sessions`). API equivalents exclude subscription fees and quota credits. Unpriced turns and legacy signals still contribute tokens.
   - Claude and Codex are scanned from local session logs without web/CLI access.
   - [Pi](pi.md) reads supported Pi/OMP local assistant history. Selecting Pi alongside Claude/Codex keeps those providers native-only so combined totals count each source once.
   - Muse Code reads bounded local session logs and reports token history with standard API list-price estimates for known models, without credentials or provider requests. Unknown models retain tokens without an invented price; the shared custom-pricing overlay can provide a rate. Partial and unavailable history remain distinct from measured zero (see [Muse Code](muse.md)).
@@ -463,6 +464,7 @@ codexbar cost --provider claude --group-by project
 codexbar cost --provider pi --group-by session
 codexbar cost --provider claude --format json --pretty
 codexbar guard --provider codex --min-remaining 20 --window weekly --json
+codexbar cost --provider grok     # Grok CLI local API-equivalent estimate
 codexbar cost --provider cursor   # Grok Build cost (API-rate + metered when available)
 codexbar dashboard | jq '.providers[] | {id, windows, error}'
 codexbar serve --port 8080        # localhost HTTP JSON server

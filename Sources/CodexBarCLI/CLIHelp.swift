@@ -153,6 +153,7 @@ extension CodexBarCLI {
 
         Description:
           Print local token cost usage from Claude/Codex native logs plus supported pi and OMP sessions.
+          Grok reads API-equivalent costs recorded in local Grok CLI sessions.
           Antigravity and Muse Code read local token history and estimate spend for models with known rates.
           Local readers need no web or provider CLI access; Cursor uses its authenticated dashboard API.
           Use --refresh to bypass cached scan results.
@@ -177,6 +178,7 @@ extension CodexBarCLI {
           codexbar cost --provider pi --group-by session
           codexbar cost --provider claude --format json --pretty
           codexbar cost --provider antigravity --format json
+          codexbar cost --provider grok --days 30
           codexbar cost --provider muse --format json
           codexbar cost --provider codex --remote build-host --format json
           codexbar cost --provider codex --identified-only --format json --remote build-a --remote build-b

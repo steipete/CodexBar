@@ -95,6 +95,7 @@ struct GrokLocalSessionScannerTests {
 
         #expect(summary.totalTokens == 5000)
         #expect(summary.daily.map(\.sessionCount) == [1])
+        #expect(summary.daily.first?.costUSD == 2)
         #expect(Set(summary.daily.flatMap(\.models)) == ["grok-fixture-primary", "grok-fixture-secondary"])
     }
 
@@ -121,6 +122,9 @@ struct GrokLocalSessionScannerTests {
 
         #expect(summary.totalTokens == 500)
         #expect(summary.daily.map(\.totalTokens) == [300, 200])
+        let snapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 7))
+        #expect(snapshot.last30DaysCostUSD == 2)
+        #expect(snapshot.sessionCostUSD == 1)
         #expect(summary.daily.map(\.sessionCount) == [1, 1])
         #expect(!summary.daily.flatMap(\.models).contains("grok-fixture-secondary"))
     }
@@ -144,20 +148,38 @@ struct GrokLocalSessionScannerTests {
     }
 
     @Test
-    func `usage file costs stay hidden until dollars are a separate decision`() throws {
+    func `usage file costs use only turn ticks and keep zero distinct from unpriced`() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-cost-\(UUID())")
         defer { try? FileManager.default.removeItem(at: home) }
         let session = home.appendingPathComponent("sessions/project/session-a")
         try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
         let now = Date(timeIntervalSince1970: 1_787_079_600)
-        try self.writeUsage(in: session, turns: [(now, 200, "grok-fixture-primary")], modified: now)
-
+        let yesterday = try #require(Calendar.current.date(byAdding: .day, value: -1, to: now))
+        let timestamp = ISO8601DateFormatter().string(from: now)
+        let prior = ISO8601DateFormatter().string(from: yesterday)
+        let usage = """
+        {"session":{"costUsdTicks":1250000000},"turns":[
+          {"endedAt":"\(prior)","totalTokens":50,"costUsdTicks":0},
+          {"endedAt":"\(timestamp)","totalTokens":100,"costUsdTicks":1250000000,
+           "modelUsage":{"fixture":{"costUsdTicks":1250000000}}},
+          {"endedAt":"\(timestamp)","totalTokens":10,"costUsdTicks":-1},
+          {"endedAt":"\(timestamp)","totalTokens":10,"costUsdTicks":true},
+          {"endedAt":"\(timestamp)","totalTokens":10,"costUsdTicks":0.5},
+          {"endedAt":"\(timestamp)","totalTokens":10,"costUsdTicks":"1"},
+          {"endedAt":"\(timestamp)","totalTokens":10}
+        ]}
+        """
+        try Data(usage.utf8).write(to: session.appendingPathComponent("usage.json"))
         let summary = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path], lookbackDays: 7, now: now)
         let snapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 7))
 
         #expect(snapshot.last30DaysTokens == 200)
-        #expect(snapshot.last30DaysCostUSD == nil)
-        #expect(snapshot.daily.allSatisfy { $0.costUSD == nil })
+        #expect(snapshot.sessionCostUSD == 0.125)
+        #expect(snapshot.last30DaysCostUSD == 0.125)
+        #expect(snapshot.daily.map(\.costUSD) == [0, 0.125])
+        #expect(snapshot.costProvenance == .listPriceEstimate)
+        #expect(snapshot.meteredCostUSD == nil)
+        #expect(snapshot.summary(forLastDays: 7).coverage == CostUsageCoverageCounts(unpriced: 5, estimated: 2))
     }
 
     @Test(arguments: ["not json", #"{"session":{}}"#, #"{"turns":[]}"#, #"{"turns":[{"totalTokens":5}]}"#])

@@ -178,8 +178,13 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
    - Discovery stops at each session directory and reads only its direct `usage.json` and `signals.json`; artifact
      subtrees are not traversed, and nested files do not count as sessions. Quota enrichment and billing-failure
      fallback share this bounded scan.
-   - `usage.json` is preferred because it records every turn: each turn's `totalTokens` and models count on the day
-     of its `endedAt`. Its `costUsdTicks` is not read, so Grok still shows no dollars.
+   - Each completed turn in `usage.json` contributes its tokens, models and API-equivalent cost on the day
+     of its `endedAt`. CodexBar divides the turn's `costUsdTicks` by
+     [10 billion ticks per USD](https://docs.rs/xai-sdk/latest/xai_sdk/api/struct.SamplingUsage.html#structfield.cost_in_usd_ticks).
+     Session totals and nested model costs repeat the same usage and are ignored.
+   - The menu, Usage & Spend and `codexbar cost --provider grok` show the recorded API equivalent.
+     Subscription charges and credit deductions may differ. Explicit zero counts as a price. Missing or invalid
+     ticks leave tokens visible and out of the dollar subtotal. Mixed histories show a partial estimate.
    - Without a readable `usage.json`, the session falls back to `signals.json`: `totalTokensBeforeCompaction`,
      `contextTokensUsed`, `modelsUsed`, and its modification time. That figure undercounts sessions that compacted.
 
@@ -326,15 +331,15 @@ Each session directory contains `signals.json` with fields like:
 }
 ```
 
-CodexBar aggregates these into a `GrokLocalSessionSummary` containing total tokens, the scan time, and per-day
-token buckets. Daily buckets retain session counts and observed models for the shared token-history view.
+CodexBar aggregates the local records into daily buckets with tokens, available API equivalents, session counts
+and observed models. Cost coverage counts each completed turn or, for legacy signals, one unpriced session.
 
 The token-history chart lists the observed models for the selected day. These
 rows contain names only: local signals do not provide a per-model token or cost
-split, so the chart keeps the token total at the day level. The same fallback
+split, so the chart keeps totals at the day level. The same fallback
 applies to other providers whose daily history contains names without a breakdown.
 
-Those local daily token buckets also feed the shared Usage & Spend catalog so an
+Those local daily buckets also feed the shared Usage & Spend catalog so an
 enabled Grok subscription is counted instead of omitted. SuperGrok/X Premium+
 credits remain a quota window on the usage bar; they are never converted into
 dollars. Local session scans run on the dedicated background usage-scan queue;
