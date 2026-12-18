@@ -33,6 +33,24 @@ struct PreferencesDocumentTests {
         #expect(try target.exportPreferences().encoded() == source.exportPreferences().encoded())
     }
 
+    @Test(arguments: [false, true])
+    func `app and CLI exports preserve the reset choice and menu bar clock`(combined: Bool) throws {
+        let defaults = InMemoryUserDefaults()
+        let source = self.store("reset-source", defaults: defaults)
+        source.resetTimesOption = .clock
+        if combined { source.resetTimesOption = .combined }
+
+        let appDocument = try PreferencesDocument(data: source.exportPreferences().encoded())
+        let cliDocument = try PreferencesDocument(defaults: defaults)
+        for document in [appDocument, cliDocument] {
+            let target = self.store("reset-target")
+            target.resetTimesOption = combined ? .countdown : .combined
+            try target.importPreferences(document)
+            #expect(target.resetTimesOption == source.resetTimesOption)
+            #expect(target.resetTimeDisplayStyle == .absolute)
+        }
+    }
+
     @Test
     func `frontmost icon source survives app and CLI preference transfer`() throws {
         let defaults = InMemoryUserDefaults()
@@ -84,6 +102,7 @@ struct PreferencesDocumentTests {
         defaults.set(true, forKey: "mergeIconsStacked")
         let settings = self.store("migration", defaults: defaults)
         settings.unifiedIconSource = .frontmostApp
+        settings.resetTimesOption = .combined
         let document =
             try PreferencesDocument(data: Data(#"{"version":1,"preferences":{"hidePersonalInfo":true}}"#.utf8))
         try settings.importPreferences(document)
@@ -91,6 +110,7 @@ struct PreferencesDocumentTests {
         #expect(settings.mergedIconDisplayStyle == .stacked)
         #expect(settings.providerSwitcherShortcuts == ProviderSwitcherShortcuts.defaults)
         #expect(settings.hidePersonalInfo)
+        #expect(settings.resetTimesOption == .combined)
         #expect(settings.unifiedIconSource == .frontmostApp)
     }
 

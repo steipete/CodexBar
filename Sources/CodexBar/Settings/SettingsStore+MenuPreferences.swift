@@ -68,11 +68,13 @@ enum MergedOverviewLayout: String, CaseIterable {
 enum ResetTimesOption: String, CaseIterable {
     case countdown
     case clock
+    case combined
 
     var label: String {
         switch self {
         case .countdown: L("reset_times_countdown")
         case .clock: L("reset_times_clock")
+        case .combined: "\(Self.countdown.label) + \(Self.clock.label)"
         }
     }
 }
@@ -183,8 +185,15 @@ extension SettingsStore {
     }
 
     var resetTimesOption: ResetTimesOption {
-        get { self.resetTimesShowAbsolute ? .clock : .countdown }
-        set { self.resetTimesShowAbsolute = newValue == .clock }
+        get {
+            if self.resetTimesShowBoth { return .combined }
+            return self.resetTimesShowAbsolute ? .clock : .countdown
+        }
+        set {
+            self.resetTimesShowBoth = newValue == .combined
+            // Keep the previous menu bar and CLI preference when combining times in the menu.
+            if newValue != .combined { self.resetTimesShowAbsolute = newValue == .clock }
+        }
     }
 
     var confettiCelebrationOption: ConfettiCelebrationOption {
@@ -261,6 +270,10 @@ extension SettingsStore {
         let isEnabled = self.costUsageEnabled ||
             (provider == .codex && self.codexLocalSessionCostLedgerEnabled)
         return isEnabled && ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost
+    }
+
+    var menuResetTimeDisplayStyle: ResetTimeDisplayStyle {
+        self.resetTimesShowBoth ? .combined : self.resetTimeDisplayStyle
     }
 
     var resetTimeDisplayStyle: ResetTimeDisplayStyle {

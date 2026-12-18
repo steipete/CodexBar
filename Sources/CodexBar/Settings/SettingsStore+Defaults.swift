@@ -300,6 +300,11 @@ extension SettingsStore {
         set { self.setDefault(\.usageBarsShowUsed, newValue, key: "usageBarsShowUsed") }
     }
 
+    var resetTimesShowBoth: Bool {
+        get { self.defaultsState.resetTimesShowBoth }
+        set { self.setDefault(\.resetTimesShowBoth, newValue, key: "resetTimesShowBoth") }
+    }
+
     var resetTimesShowAbsolute: Bool {
         get { self.defaultsState.resetTimesShowAbsolute }
         set { self.setDefault(\.resetTimesShowAbsolute, newValue, key: "resetTimesShowAbsolute") }

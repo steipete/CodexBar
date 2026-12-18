@@ -3,6 +3,7 @@ import Foundation
 public enum ResetTimeDisplayStyle: String, Codable, Sendable {
     case countdown
     case absolute
+    case combined
 }
 
 public enum UsageFormatter {
@@ -169,12 +170,17 @@ public enum UsageFormatter {
         now: Date = .init()) -> String?
     {
         if let date = window.resetsAt, self.resetCountdownMinutes(from: date, now: now) != nil {
-            if style == .countdown {
+            if style != .absolute {
                 let duration = self.resetCountdownDuration(from: date, now: now)
                 if duration == "now" {
                     return self.localized("Resets now")
                 }
-                return self.localized("Resets in %@", duration)
+                let countdown = self.localized("Resets in %@", duration)
+                guard style == .combined else { return countdown }
+                let clock = Date.FormatStyle.dateTime.hour().minute().locale(self.currentLocale())
+                let sameDay = Calendar.current.isDate(date, inSameDayAs: now)
+                let time = date.formatted(sameDay ? clock : clock.weekday(.abbreviated))
+                return "\(countdown) (\(time))"
             }
             let text = self.resetDescription(from: date, now: now)
             return self.localized("Resets %@", text)
