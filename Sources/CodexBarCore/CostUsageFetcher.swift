@@ -626,7 +626,7 @@ public struct CostUsageFetcher: Sendable {
                 historyDays: clampedHistoryDays,
                 calendar: fallbackCalendar))
         }
-        // Provider-specific by design: Grok CLI records per-turn costs alongside local session tokens.
+        // Provider-specific by design: Grok CLI records inclusive token counts per turn.
         if provider == .grok {
             let summary = try await GrokLocalSessionScanner.summarizeOffMainThread(
                 env: environment, lookbackDays: clampedHistoryDays, now: now, calendar: fallbackCalendar)

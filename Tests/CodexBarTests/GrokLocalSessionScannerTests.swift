@@ -95,7 +95,7 @@ struct GrokLocalSessionScannerTests {
 
         #expect(summary.totalTokens == 5000)
         #expect(summary.daily.map(\.sessionCount) == [1])
-        #expect(summary.daily.first?.costUSD == 2)
+        #expect(summary.daily.first?.costUSD == nil)
         #expect(Set(summary.daily.flatMap(\.models)) == ["grok-fixture-primary", "grok-fixture-secondary"])
     }
 
@@ -123,8 +123,8 @@ struct GrokLocalSessionScannerTests {
         #expect(summary.totalTokens == 500)
         #expect(summary.daily.map(\.totalTokens) == [300, 200])
         let snapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 7))
-        #expect(snapshot.last30DaysCostUSD == 2)
-        #expect(snapshot.sessionCostUSD == 1)
+        #expect(snapshot.last30DaysCostUSD == nil)
+        #expect(snapshot.sessionCostUSD == nil)
         #expect(summary.daily.map(\.sessionCount) == [1, 1])
         #expect(!summary.daily.flatMap(\.models).contains("grok-fixture-secondary"))
     }
@@ -148,7 +148,7 @@ struct GrokLocalSessionScannerTests {
     }
 
     @Test
-    func `usage file costs use only turn ticks and keep zero distinct from unpriced`() throws {
+    func `public prices account for cache and reasoning without reusing discounted ticks`() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-cost-\(UUID())")
         defer { try? FileManager.default.removeItem(at: home) }
         let session = home.appendingPathComponent("sessions/project/session-a")
@@ -159,27 +159,60 @@ struct GrokLocalSessionScannerTests {
         let prior = ISO8601DateFormatter().string(from: yesterday)
         let usage = """
         {"session":{"costUsdTicks":1250000000},"turns":[
-          {"endedAt":"\(prior)","totalTokens":50,"costUsdTicks":0},
-          {"endedAt":"\(timestamp)","totalTokens":100,"costUsdTicks":1250000000,
-           "modelUsage":{"fixture":{"costUsdTicks":1250000000}}},
-          {"endedAt":"\(timestamp)","totalTokens":10,"costUsdTicks":-1},
-          {"endedAt":"\(timestamp)","totalTokens":10,"costUsdTicks":true},
-          {"endedAt":"\(timestamp)","totalTokens":10,"costUsdTicks":0.5},
-          {"endedAt":"\(timestamp)","totalTokens":10,"costUsdTicks":"1"},
-          {"endedAt":"\(timestamp)","totalTokens":10}
+          {"endedAt":"\(prior)","primaryModelId":"grok-4.7","totalTokens":0,
+           "inputTokens":0,"cachedReadTokens":0,"outputTokens":0},
+          {"endedAt":"\(timestamp)","totalTokens":1050000,"costUsdTicks":3400000000,
+           "inputTokens":1000000,"cachedReadTokens":900000,"outputTokens":50000,
+           "reasoningTokens":40000,"modelCalls":12,"modelUsage":{"grok-4.7-build":{"costUsdTicks":3400000000}}},
+          {"endedAt":"\(timestamp)","totalTokens":10,"primaryModelId":"grok-4.7",
+           "inputTokens":10,"cachedReadTokens":11,"outputTokens":0},
+          {"endedAt":"\(timestamp)","totalTokens":10,"primaryModelId":"grok-4.7",
+           "inputTokens":10,"cachedReadTokens":true,"outputTokens":0},
+          {"endedAt":"\(timestamp)","totalTokens":10,"primaryModelId":"grok-fixture",
+           "inputTokens":10,"cachedReadTokens":0,"outputTokens":0,"costUsdTicks":10000000000},
+          {"endedAt":"\(timestamp)","totalTokens":10,"primaryModelId":"grok-4.7","costUsdTicks":0}
         ]}
         """
         try Data(usage.utf8).write(to: session.appendingPathComponent("usage.json"))
         let summary = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path], lookbackDays: 7, now: now)
         let snapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 7))
 
-        #expect(snapshot.last30DaysTokens == 200)
-        #expect(snapshot.sessionCostUSD == 0.125)
-        #expect(snapshot.last30DaysCostUSD == 0.125)
-        #expect(snapshot.daily.map(\.costUSD) == [0, 0.125])
+        #expect(snapshot.last30DaysTokens == 1_050_040)
+        // 100k fresh input ($0.20), 900k cached ($0.45), 50k output ($0.30).
+        let cost = try #require(snapshot.sessionCostUSD)
+        #expect(abs(cost - 0.95) < 1e-9)
+        #expect(snapshot.last30DaysCostUSD == snapshot.sessionCostUSD)
+        #expect(snapshot.daily.first?.costUSD == 0)
         #expect(snapshot.costProvenance == .listPriceEstimate)
         #expect(snapshot.meteredCostUSD == nil)
-        #expect(snapshot.summary(forLastDays: 7).coverage == CostUsageCoverageCounts(unpriced: 5, estimated: 2))
+        #expect(snapshot.summary(forLastDays: 7).coverage == CostUsageCoverageCounts(unpriced: 4, estimated: 2))
+    }
+
+    @Test
+    func `mixed models apply long context only to single calls and skip incomplete splits`() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-models-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let session = home.appendingPathComponent("sessions/project/session")
+        try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
+        let now = Date()
+        let timestamp = ISO8601DateFormatter().string(from: now)
+        let usage = """
+        {"turns":[
+          {"endedAt":"\(timestamp)","totalTokens":400000,"modelUsage":{
+            "grok-4.7-build":{"inputTokens":200000,"cachedReadTokens":0,"outputTokens":0,
+              "modelCalls":1,"totalTokens":200000},
+            "grok-4.5":{"inputTokens":200000,"cachedReadTokens":200000,"outputTokens":0,
+              "modelCalls":2,"totalTokens":200000}}},
+          {"endedAt":"\(timestamp)","totalTokens":10,"modelUsage":{"grok-4.7":{},"grok-4.5":{}}}
+        ]}
+        """
+        try Data(usage.utf8).write(to: session.appendingPathComponent("usage.json"))
+        let summary = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path], now: now)
+        let snapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 30))
+        let cost = try #require(snapshot.sessionCostUSD)
+        #expect(abs(cost - 0.86) < 1e-9)
+        #expect(snapshot.sessionTokens == 400_010)
+        #expect(snapshot.daily.first?.unpricedRequestCount == 1)
     }
 
     @Test(arguments: ["not json", #"{"session":{}}"#, #"{"turns":[]}"#, #"{"turns":[{"totalTokens":5}]}"#])

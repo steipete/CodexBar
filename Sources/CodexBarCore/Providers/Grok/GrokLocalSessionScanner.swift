@@ -48,7 +48,7 @@ public struct GrokLocalSessionSummary: Sendable {
         self.calendar = calendar
     }
 
-    /// API equivalents come only from recorded turn costs. SuperGrok credits remain a separate quota.
+    /// API equivalents use public rates for the recorded tokens. SuperGrok credits remain a separate quota.
     public func toCostUsageTokenSnapshot(historyDays: Int) -> CostUsageTokenSnapshot? {
         let entries = self.daily.map { bucket in
             CostUsageDailyReport.Entry(
@@ -135,13 +135,10 @@ public enum GrokLocalSessionScanner {
     }
 
     private struct Day {
-        /// xAI SamplingUsage defines one USD as ten billion ticks.
-        static let ticksPerUSD = 10_000_000_000.0
-
         var sessions = 0
         var tokens = 0
         var models: [String: Int] = [:]
-        var ticks = 0.0
+        var costUSD = 0.0
         var estimated = 0
         var unpriced = 0
 
@@ -150,8 +147,8 @@ public enum GrokLocalSessionScanner {
             for model in turn.models {
                 self.models[model, default: 0] += 1
             }
-            if let cost = turn.costUsdTicks {
-                self.ticks += Double(cost)
+            if let cost = turn.costUSD {
+                self.costUSD += cost
                 self.estimated += 1
             } else {
                 self.unpriced += 1
@@ -164,7 +161,7 @@ public enum GrokLocalSessionScanner {
                 totalTokens: self.tokens,
                 sessionCount: self.sessions,
                 models: self.models.sorted { $0.value > $1.value }.map(\.key),
-                costUSD: self.estimated > 0 ? self.ticks / Self.ticksPerUSD : nil,
+                costUSD: self.estimated > 0 ? self.costUSD : nil,
                 estimatedCount: self.estimated,
                 unpricedCount: self.unpriced)
         }
@@ -174,7 +171,7 @@ public enum GrokLocalSessionScanner {
         let endedAt: Date
         let totalTokens: Int
         let models: [String]
-        var costUsdTicks: Int?
+        var costUSD: Double?
     }
 
     private static func signals(in session: URL, window: Range<Date>) -> [UsageTurn] {
@@ -207,27 +204,60 @@ public enum GrokLocalSessionScanner {
         let turns = records.compactMap { record -> UsageTurn? in
             guard let timestamp = record["endedAt"] as? String,
                   let endedAt = CostUsageScanner.dateFromTimestamp(timestamp),
-                  let totalTokens = record["totalTokens"] as? Int, totalTokens >= 0
+                  let totalTokens = Self.counter(record["totalTokens"])
             else { return nil }
             let usageModels = (record["modelUsage"] as? [String: Any]).map { Array($0.keys) } ?? []
             let primary = (record["primaryModelId"] as? String).map { [$0] } ?? []
             let models = (usageModels.isEmpty ? primary : usageModels)
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
-            // Session and model totals repeat these ticks. Count only the completed turn.
             return UsageTurn(
                 endedAt: endedAt,
                 totalTokens: totalTokens,
                 models: models,
-                costUsdTicks: Self.costTicks(record["costUsdTicks"]))
+                costUSD: Self.estimate(record, models: models, totalTokens: totalTokens))
         }
         return turns.isEmpty ? nil : turns
     }
 
-    private static func costTicks(_ value: Any?) -> Int? {
+    /// Grok CLI's costUsdTicks can reflect discounts. Price the tokens independently at public API rates.
+    private static func estimate(_ turn: [String: Any], models: [String], totalTokens: Int) -> Double? {
+        if models.count == 1, let model = models.first {
+            return self.estimate(model: model, usage: turn, tokens: totalTokens)
+        }
+        guard let usage = turn["modelUsage"] as? [String: [String: Any]], !usage.isEmpty else { return nil }
+        var remaining = totalTokens
+        var cost = 0.0
+        for (model, row) in usage {
+            guard let tokens = Self.counter(row["totalTokens"]), tokens <= remaining,
+                  let amount = Self.estimate(model: model, usage: row, tokens: tokens) else { return nil }
+            remaining -= tokens
+            cost += amount
+        }
+        return remaining == 0 ? cost : nil
+    }
+
+    private static func estimate(model: String, usage: [String: Any], tokens: Int) -> Double? {
+        let name = model.hasSuffix("-build") ? String(model.dropLast("-build".count)) : model
+        // A turn may span many calls. Only a single call establishes the size of its prompt.
+        guard let rates = GrokListPricing.rates(model: name, applyContextTier: Self.counter(usage["modelCalls"]) == 1),
+              let input = Self.counter(usage["inputTokens"]), input <= tokens,
+              let output = Self.counter(usage["outputTokens"]), output == tokens - input,
+              let cached = Self.counter(usage["cachedReadTokens"]), cached <= input,
+              usage["cacheCreationTokens"] == nil || Self.counter(usage["cacheCreationTokens"]) == 0
+        else { return nil }
+        // Cached reads are already in input. Reasoning tokens are already in output.
+        return CostUsagePricing.codexCostUSD(
+            pricing: rates,
+            inputTokens: input,
+            cachedInputTokens: cached,
+            outputTokens: output)
+    }
+
+    private static func counter(_ value: Any?) -> Int? {
         guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-              let ticks = number as? Int, ticks >= 0 else { return nil }
-        return ticks
+              let count = number as? Int, count >= 0 else { return nil }
+        return count
     }
 
     public static func summarizeOffMainThread(

@@ -179,12 +179,14 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
      subtrees are not traversed, and nested files do not count as sessions. Quota enrichment and billing-failure
      fallback share this bounded scan.
    - Each completed turn in `usage.json` contributes its tokens, models and API-equivalent cost on the day
-     of its `endedAt`. CodexBar divides the turn's `costUsdTicks` by
-     [10 billion ticks per USD](https://docs.rs/xai-sdk/latest/xai_sdk/api/struct.SamplingUsage.html#structfield.cost_in_usd_ticks).
-     Session totals and nested model costs repeat the same usage and are ignored.
-   - The menu, Usage & Spend and `codexbar cost --provider grok` show the recorded API equivalent.
-     Subscription charges and credit deductions may differ. Explicit zero counts as a price. Missing or invalid
-     ticks leave tokens visible and out of the dollar subtotal. Mixed histories show a partial estimate.
+     of its `endedAt`. The menu, Usage & Spend and `codexbar cost --provider grok` estimate token costs at
+     [public API rates](https://docs.grok.com/developers/pricing) for Grok 4.5, 4.6 and 4.7, including their
+     `-build` IDs. The CLI's `costUsdTicks` can reflect discounts and is excluded from this estimate.
+   - Cached reads are part of input and reasoning is part of output. Only a single model call can establish
+     the 200k prompt tier. Multi-call totals use base rates because individual prompt sizes are unavailable.
+     Long prompts, service tiers and tool fees can make the actual API cost higher.
+   - Unknown models, invalid token splits and legacy signals retain their tokens without an invented price.
+     Mixed histories show a partial estimate. Multi-model turns require a complete per-model split.
    - Without a readable `usage.json`, the session falls back to `signals.json`: `totalTokensBeforeCompaction`,
      `contextTokensUsed`, `modelsUsed`, and its modification time. That figure undercounts sessions that compacted.
 

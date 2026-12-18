@@ -14,7 +14,8 @@ struct GrokCLICostTests {
         let usage = """
         {"turns":[
           {"endedAt":"2026-08-16T14:59:00Z","totalTokens":700,"costUsdTicks":10000000000},
-          {"endedAt":"2026-08-16T15:01:00Z","totalTokens":200,"costUsdTicks":2500000000},
+          {"endedAt":"2026-08-16T15:01:00Z","totalTokens":125000,"costUsdTicks":850000000,
+           "primaryModelId":"grok-4.7-build","inputTokens":125000,"cachedReadTokens":0,"outputTokens":0},
           {"endedAt":"2026-08-16T15:02:00Z","totalTokens":100}
         ]}
         """
@@ -28,11 +29,11 @@ struct GrokCLICostTests {
         #expect(payload.source == "local")
         #expect(payload.provenance == "listPriceEstimate")
         #expect(payload.totals?.totalCostUSD == 0.25)
-        #expect(payload.totals?.totalTokens == 300)
+        #expect(payload.totals?.totalTokens == 125_100)
         #expect(payload.meteredCostUSD == nil)
         #expect(snapshot.daily.map(\.date) == ["2026-08-17"])
         let text = CodexBarCLI.renderCostText(provider: .grok, snapshot: snapshot, useColor: false)
-        #expect(text.contains("Today: $0.25 · 300 tokens"))
+        #expect(text.contains("Today: $0.25 ·"))
         #expect(text.contains("API-equivalent estimate"))
         #expect(text.contains("Partial estimate: 1 recorded request had no price."))
     }
