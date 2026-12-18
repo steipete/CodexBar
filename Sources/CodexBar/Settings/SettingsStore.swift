@@ -624,6 +624,7 @@ extension SettingsStore {
                 ?? WorkdayTickAppearance.subtle.rawValue,
             usageBarsShowUsed: storedBool("usageBarsShowUsed"),
             resetTimesShowAbsolute: storedBool("resetTimesShowAbsolute"),
+            resetTimesShowBoth: storedBool("resetTimesShowBoth"),
             providerChangelogLinksEnabled: storedBool("providerChangelogLinksEnabled"),
             highlightMenuCardsOnHover: Self.loadBoolDefault(
                 "highlightMenuCardsOnHover",
