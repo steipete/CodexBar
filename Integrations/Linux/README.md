@@ -207,7 +207,8 @@ absolute times, pace visibility, the Omarchy bar's detail, per-model caps and pr
 count, and low-quota colors. In meter mode, the tray shows one centered track
 when the first displayed provider reports one quota window, or two tracks for
 its first two windows. A window at 0% displays an empty track. With no reported
-windows the tray displays two empty tracks. A static icon is also available.
+windows the tray shows one track for a Codex or Claude monthly spend or credit limit,
+or two empty tracks when there is none. A static icon is also available.
 The tooltip identifies the displayed providers and stale data.
 Omarchy's popup shares the quota/reset preferences. Quick View tab meters and detailed quota bars both follow the selected used/remaining preference.
 Quick View Overview shows Antigravity's reported Gemini weekly and Claude/GPT weekly pools
@@ -276,12 +277,24 @@ labels, per-model caps, and a different entry count. Adapters may
 replace the tag with a local logo and count additional `entries` as `+N`; older
 backends omit this field, so adapters should fall back to `summary`.
 Each entry also carries `plan`, `status`, `statusLevel`, `updatedAt`, `credits`,
-`extraUsage` (period, currency and used/limit/balance amounts), and `resetCredits`
+`extraUsage` (period, currency, used/limit/balance amounts and `resetsAt`, empty when not
+reported), and `resetCredits`
 (available count and soonest expiry, projected by the shared CLI inventory); windows carry `paceExpected`, the expected used
 percentage for an even pace. `spending` lists today and 30-day local cost per provider
 once a scan has run. Spending is never scanned by a plain snapshot; `--with-spending`
 asks for a scan when the five-minute cache is stale, for panels that show it.
-Older CLIs without the compact reset-credit summary leave that field unavailable. Plan and status
+Older CLIs without the compact reset-credit summary leave that field unavailable.
+`credits` is the remaining credit balance as macOS shows it: a workspace balance, else what a monthly
+credit limit leaves, else a balance the CLI read; null otherwise, as for a cap-only placeholder.
+For Codex and Claude, a positive `extraUsage.limit` is a monthly spend or credit limit: the entry's
+`limit` carries it with the same display fields as a window plus `amounts` (null otherwise; `resetText` is
+empty when no reset is reported, and Claude limits reset at the end of the UTC month), the Usage card
+and Quick View show it after the quota windows in place of "No quota windows reported."; the snapshot
+keeps that `error` beside a `limit` without quota windows, for adapters that draw `windows` only. Other providers that report a budget, such as LiteLLM, already show it as a
+window. A limit is not added to
+`windows`, which notifications read. For an account without quota windows,
+the tray meter, `summary`, `barEntries` (detailed bar text names the lane `Limit`) and the Quick View tabs,
+Overview and pinned view show the limit instead; any quota window takes precedence. Plan and status
 labels redact email addresses even when account identity is enabled in the desktop window.
 The snapshot excludes account identity, CLI paths, and credential configuration.
 It includes display values and reset text for adapters. Adapters should check `schemaVersion`, tolerate
