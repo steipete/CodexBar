@@ -5,6 +5,7 @@ extension SettingsStore {
     func exportPreferences() throws -> PreferencesDocument {
         var document = PreferencesDocument()
         try document.include(self.syncedPreferences)
+        try document.set("resetTimesShowBoth", self.resetTimesShowBoth)
         try document.set("limitResetNotificationsEnabled", self.limitResetNotificationsEnabled)
         try document.set("codexResetCreditExpiryNotificationsEnabled", self.codexResetCreditExpiryNotificationsEnabled)
         try document.set("upcomingResetNotificationsEnabled", self.upcomingResetNotificationsEnabled)
@@ -31,6 +32,7 @@ extension SettingsStore {
         let consent = self.adaptiveActivityScanConsent
         self.applySyncedPreferences(synced)
         if self.adaptiveActivityScanConsent != consent { self.adaptiveActivityScanConsent = consent }
+        if let value: Bool = try document.value("resetTimesShowBoth") { self.resetTimesShowBoth = value }
         if let value: Bool = try document.value("limitResetNotificationsEnabled") {
             self.limitResetNotificationsEnabled = value
         }
