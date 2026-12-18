@@ -626,6 +626,14 @@ public struct CostUsageFetcher: Sendable {
                 historyDays: clampedHistoryDays,
                 calendar: fallbackCalendar))
         }
+        // Provider-specific by design: Grok CLI records inclusive token counts per turn.
+        if provider == .grok {
+            let summary = try await GrokLocalSessionScanner.summarizeOffMainThread(
+                env: environment, lookbackDays: clampedHistoryDays, now: now, calendar: fallbackCalendar)
+            let snapshot = summary.toCostUsageTokenSnapshot(historyDays: clampedHistoryDays)
+            return CostUsageTokenResult(snapshot: snapshot ?? Self.unavailableLocalSnapshot(
+                now: now, historyDays: clampedHistoryDays, calendar: fallbackCalendar))
+        }
         // OpenCode Go shares the app's device-local reader and recorded-cost projection.
         if provider == .opencodego {
             let home = environment["HOME"].map { URL(fileURLWithPath: $0, isDirectory: true) }

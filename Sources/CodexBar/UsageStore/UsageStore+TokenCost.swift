@@ -720,7 +720,7 @@ extension UsageStore {
     {
         let windowDays = historyDays ?? self.settings.costUsageHistoryDays
         // Provider-specific by design: snapshot-backed spend sources own their live billing
-        // projection. Grok contributes local session tokens only; xAI contributes Management API
+        // projection. Grok contributes local CLI usage; xAI contributes Management API
         // daily spend only. Neither converts a quota or prepaid balance into dollars.
         let result: CostUsageTokenSnapshot? = switch provider {
         case .openai:
