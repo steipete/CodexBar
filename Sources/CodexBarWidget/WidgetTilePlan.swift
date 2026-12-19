@@ -10,6 +10,7 @@ struct WidgetTileLane: Identifiable, Equatable {
     let remainingPercent: Double?
     var resetsAt: Date?
     var resetDescription: String?
+    var detail: String?
     var isHeadlineCandidate = true
 }
 
@@ -69,7 +70,8 @@ extension WidgetTileLane {
             title: row.title,
             remainingPercent: row.percentLeft,
             resetsAt: row.resetsAt,
-            resetDescription: row.resetDescription)
+            resetDescription: row.resetDescription,
+            detail: row.detail)
     }
 
     /// Every quota lane a tile can draw for this entry: the provider's usage rows plus the
@@ -95,6 +97,13 @@ extension WidgetTileLane {
                     lanes[0].isHeadlineCandidate = true
                 }
             }
+            // Provider-specific by design: Warp headlines follow monthly credits, then add-on credits.
+            if provider == .warp {
+                Self.applyWarpHeadlinePolicy(
+                    to: &lanes,
+                    entry: entry,
+                    presentation: ProviderDescriptorRegistry.descriptor(for: provider).presentation)
+            }
         }
         if let codeReview = entry.codeReviewRemainingPercent {
             lanes.append(WidgetTileLane(
@@ -104,6 +113,38 @@ extension WidgetTileLane {
                 isHeadlineCandidate: false))
         }
         return lanes
+    }
+
+    /// Restricts Warp headline selection to the same automatic pool the menu bar uses.
+    private static func applyWarpHeadlinePolicy(
+        to lanes: inout [WidgetTileLane],
+        entry: WidgetSnapshot.ProviderEntry,
+        presentation: ProviderUsagePresentation)
+    {
+        let snapshot = UsageSnapshot(
+            primary: entry.primary,
+            secondary: entry.secondary,
+            tertiary: entry.tertiary,
+            updatedAt: entry.updatedAt)
+        let resolution = presentation.menuBarWindow(
+            context: ProviderMenuBarWindowContext(
+                metric: .automatic,
+                snapshot: snapshot,
+                supportsAverage: false,
+                prioritizesExhaustedQuotas: false,
+                now: entry.updatedAt))
+        guard case let .resolved(window) = resolution else { return }
+        let headlineID: String? = if window == entry.primary {
+            "primary"
+        } else if window == entry.secondary {
+            "secondary"
+        } else {
+            nil
+        }
+        guard let headlineID else { return }
+        for index in lanes.indices {
+            lanes[index].isHeadlineCandidate = lanes[index].id == headlineID
+        }
     }
 }
 

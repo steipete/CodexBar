@@ -26,6 +26,7 @@ public enum WarpProviderDescriptor {
         color: ProviderColor(hex: 0x938BB4),
         confetti: [0xC7AEFF, 0x1C1A26, 0xFFFFFF],
         noDataMessage: "\(Self.displayName) cost summary is not available.",
+        widgetSelectable: true,
         presentation: ProviderUsagePresentation(
             iconDecorations: [.warp],
             treatsExhaustedSecondaryIconWindowAsMissing: true,
@@ -43,6 +44,7 @@ public enum WarpProviderDescriptor {
             },
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
+                showsSecondaryBalanceDescription: true,
                 hidesPrimaryResetWithoutDate: true),
             menu: ProviderMenuDescriptorPresentation(
                 primaryDescriptionIsDetail: { _ in true },

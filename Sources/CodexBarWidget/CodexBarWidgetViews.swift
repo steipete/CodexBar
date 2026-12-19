@@ -308,6 +308,8 @@ struct WidgetUsageRow: Identifiable, Equatable {
     let percentLeft: Double?
     var resetsAt: Date?
     var resetDescription: String?
+    /// Non-reset caption shown with the quota, such as Warp's Unlimited monthly plan.
+    var detail: String?
 
     static func smallWidgetRowLimit(for entry: WidgetSnapshot.ProviderEntry) -> Int? {
         self.widgetRowLimit(for: entry, family: .small)
@@ -377,6 +379,14 @@ struct WidgetUsageRow: Identifiable, Equatable {
             {
                 rows[index].resetDescription = nil
             }
+        }
+        // Provider-specific by design: Warp unlimited monthly plans show Unlimited as detail, not a reset.
+        if entry.provider == .warp,
+           let unlimited = entry.primary?.resetDescription,
+           unlimited == "Unlimited",
+           let index = rows.firstIndex(where: { $0.id == "primary" })
+        {
+            rows[index].detail = unlimited
         }
         guard let limit else { return rows }
         // Provider-specific by design: Antigravity medium widgets select one constrained row per model family.
