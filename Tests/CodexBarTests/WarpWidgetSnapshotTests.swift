@@ -1,6 +1,7 @@
 import CodexBarCore
 import Foundation
 import Testing
+@testable import CodexBar
 @testable import CodexBarWidget
 
 struct WarpWidgetSnapshotTests {
@@ -172,6 +173,50 @@ struct WarpWidgetSnapshotTests {
     func `metric credits left stays unavailable for Warp quota windows`() {
         let entry = Self.entry(used: 375, bonus: 770, bonusTotal: 1000, unlimited: false, shape: .usageRows)
         #expect(CompactMetricFormatter.display(for: entry, metric: .credits).value == WidgetFormat.unavailable)
+    }
+
+    struct PublicationHeadline: Sendable {
+        let used: Int
+        let bonus: Int
+        let headlineID: String
+        let remaining: Double
+    }
+
+    @Test(arguments: [
+        PublicationHeadline(used: 135, bonus: 100, headlineID: "primary", remaining: 91),
+        PublicationHeadline(used: 1500, bonus: 770, headlineID: "secondary", remaining: 77),
+    ])
+    @MainActor
+    func `published Warp snapshots keep lane IDs and monthly then add-on headlines`(
+        fixture: PublicationHeadline) async throws
+    {
+        let publication = WidgetSnapshotFixture()
+        let metadata = try #require(ProviderRegistry.shared.metadata[.warp])
+        publication.store.settings.setProviderEnabled(provider: .warp, metadata: metadata, enabled: true)
+        publication.store._setSnapshotForTesting(
+            WarpUsageSnapshot(
+                requestLimit: 1500,
+                requestsUsed: fixture.used,
+                nextRefreshTime: nil,
+                isUnlimited: false,
+                updatedAt: Date(timeIntervalSince1970: 1_800_000_000),
+                bonusCreditsRemaining: fixture.bonus,
+                bonusCreditsTotal: 1000).toUsageSnapshot(),
+            provider: .warp)
+
+        await publication.persist(reason: "warp-publication-headline-test")
+
+        let snapshot = try #require(publication.snapshots.last)
+        let entry = try #require(snapshot.entries.first { $0.provider == .warp })
+        let plan = WidgetTilePlan.make(lanes: WidgetTileLane.lanes(for: entry), maxSecondaryLanes: 5)
+
+        #expect(snapshot.enabledProviders.contains(.warp))
+        #expect(entry.usageRows?.map(\.id) == ["primary", "secondary"])
+        #expect(entry.usageRows?.map(\.title) == ["Credits", "Add-on credits"])
+        #expect(plan.hero?.id == fixture.headlineID)
+        #expect(abs((plan.hero?.remainingPercent ?? -1) - fixture.remaining) < 0.001)
+        #expect(plan.hero?.title == (fixture.headlineID == "primary" ? "Credits" : "Add-on credits"))
+        #expect(plan.lanes.map(\.id) == [fixture.headlineID == "primary" ? "secondary" : "primary"])
     }
 
     private static func entry(
