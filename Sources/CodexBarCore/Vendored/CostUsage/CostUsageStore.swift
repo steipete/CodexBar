@@ -115,7 +115,7 @@ actor CostUsageStore {
     }
 
     static let log = CodexBarLog.logger(LogCategories.tokenCost)
-    static let databaseFilename = "cost-usage.sqlite"
+    static let databaseFilename = CostUsageStoreLocation.filename
     static let baseSchemaVersion = 5
     static let schemaVersion = CostUsageStore.combinedSchemaVersion(
         base: CostUsageStore.baseSchemaVersion,
@@ -230,6 +230,7 @@ actor CostUsageStore {
     }
     #endif
 
+    private let location: CostUsageStoreLocation
     nonisolated let databaseURL: URL
     nonisolated let home: String
     private let expectedSchemaVersion: Int32
@@ -258,7 +259,9 @@ actor CostUsageStore {
         parserHash: String = CodexParserHash.value,
         busyTimeoutMilliseconds: Int32 = 5000)
     {
-        self.databaseURL = Self.databaseURL(cacheRoot: cacheRoot)
+        let location = CostUsageStoreLocation(cacheRoot: cacheRoot)
+        self.location = location
+        self.databaseURL = location.databaseURL
         self.home = home
         self.executor = StoreSerialExecutor.shared(for: self.databaseURL)
         self.expectedSchemaVersion = schemaVersion
@@ -267,10 +270,7 @@ actor CostUsageStore {
     }
 
     static func databaseURL(cacheRoot: URL?) -> URL {
-        let root = cacheRoot ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("CodexBar", isDirectory: true)
-        return root.appendingPathComponent("cost-usage", isDirectory: true)
-            .appendingPathComponent(Self.databaseFilename, isDirectory: false)
+        CostUsageStoreLocation(cacheRoot: cacheRoot).databaseURL
     }
 
     static func combinedSchemaVersion(base: Int, parserHash: String) -> Int32 {
@@ -666,6 +666,16 @@ extension CostUsageStore {
     private func openDatabase() throws -> OpaquePointer {
         let directory = self.databaseURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        #if os(macOS)
+        if self.rebuildCount == 0 {
+            do {
+                try self.location.importLegacyStoreIfNeeded()
+            } catch {
+                // Transient import failures must not trigger a destructive store rebuild.
+                throw StoreError.sqlite(SQLITE_IOERR)
+            }
+        }
+        #endif
         let existed = FileManager.default.fileExists(atPath: self.databaseURL.path)
         var opened: OpaquePointer?
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
@@ -894,7 +904,7 @@ extension CostUsageStore {
     /// Discard the legacy JSON snapshot rather than importing it. Existing SQLite history
     /// remains authoritative, including homes other than the one starting this scan.
     func removeLegacyCodexArtifactIfPresent() -> Bool {
-        let directory = self.databaseURL.deletingLastPathComponent()
+        let directory = self.location.cacheURL.deletingLastPathComponent()
         let legacyFilename = "codex-v11.json"
         let legacyURL = directory.appendingPathComponent(legacyFilename)
         guard FileManager.default.fileExists(atPath: legacyURL.path) else { return false }

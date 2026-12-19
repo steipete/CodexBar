@@ -526,7 +526,14 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
   - Native conversation rows reuse the corrected cached per-file totals and existing pricing tables. They are hidden
     when pi-compatible usage joins the aggregate because the native-only rows would not reconcile with the merged total.
 - Cache:
-  - Native session store: `~/Library/Caches/CodexBar/cost-usage/cost-usage.sqlite`
+  - On macOS, the native session database lives at
+    `~/Library/Application Support/CodexBar/cost-usage/cost-usage.sqlite`. Migration Assistant can
+    skip Caches, and compressed sessions depend on their previously indexed rows. On first open,
+    CodexBar snapshots the old database in `~/Library/Caches/CodexBar/cost-usage/` if present,
+    including committed WAL writes. The old copy stays available for earlier versions. The app
+    and CLI clear both locations when you explicitly clear cost history. Open the updated app on
+    the source Mac before migration. An upgrade on the destination alone cannot recover a missing
+    source database. Other platforms and custom cache roots keep their existing paths.
   - pi-compatible session cache: `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v9.json`
     is replaced atomically on macOS and Linux, retaining complete cached scan state across refreshes.
     Version 8 rebuilds once from transcripts to establish source scope and completeness. Enabling the standalone
