@@ -62,7 +62,7 @@ struct MenuBarLayoutRenderData: Hashable {
     var quotaIsEstimated = false
     let iconKey: String
     let providerName: String?
-    let accountLabel: String?
+    var accountLabel: String?
     let laneLabels: MenuBarLayoutLaneLabels
     let primary: MenuBarLayoutRenderWindow?
     let secondary: MenuBarLayoutRenderWindow?
@@ -137,7 +137,7 @@ struct MenuBarLayoutRenderOptions: Hashable {
     let isDebugApp: Bool
     /// Whether the provider's latest refresh failed; when true the shown snapshot is stale
     /// and rendered dimmer until a background refresh succeeds again.
-    let isStale: Bool
+    var isStale: Bool
     /// Whether the status item is currently highlighted (e.g. tracking an open menu).
     let isHighlighted: Bool
     /// Exact display clock. The cache keys on the resulting reset strings, so animation ticks that keep

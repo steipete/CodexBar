@@ -152,11 +152,20 @@ extension UsageStore {
         {
             return
         }
+        let pins = requestedAccountIDs == nil ? self.pinnedCodexAccountIDs(in: projection.visibleAccounts) : []
+        let candidates = projection.visibleAccounts.filter { account in
+            if let requestedAccountIDs { return requestedAccountIDs.contains(account.id) }
+            return pins.isEmpty || self.settings.accountWidgetsEnabled || self.settings
+                .multiAccountMenuLayout == .stacked
+                || account.id == projection.activeVisibleAccountID || pins.contains(account.id)
+        }
         let accounts = self.limitedCodexVisibleAccounts(
-            projection.visibleAccounts.filter { requestedAccountIDs?.contains($0.id) ?? true },
+            candidates,
             snapshots: self.codexAccountSnapshots,
-            activeVisibleAccountID: projection.activeVisibleAccountID)
-        guard requestedAccountIDs != nil ? !accounts.isEmpty : accounts.count > 1 else {
+            activeVisibleAccountID: projection.activeVisibleAccountID,
+            pinnedIDs: pins)
+        let allowsSingle = requestedAccountIDs != nil || !pins.isEmpty
+        guard allowsSingle ? !accounts.isEmpty : accounts.count > 1 else {
             if requestedAccountIDs != nil { return }
             self.codexAccountSnapshots = []
             return
@@ -596,13 +605,19 @@ extension UsageStore {
     func limitedCodexVisibleAccounts(
         _ accounts: [CodexVisibleAccount],
         snapshots: [CodexAccountUsageSnapshot] = [],
-        activeVisibleAccountID: String?) -> [CodexVisibleAccount]
+        activeVisibleAccountID: String?,
+        pinnedIDs: Set<String> = []) -> [CodexVisibleAccount]
     {
         let accounts = CodexAccountPresentationOrdering.orderedAccounts(
             accounts,
             snapshots: snapshots,
             activeVisibleAccountID: activeVisibleAccountID)
         let active = activeVisibleAccountID.flatMap { id in accounts.first { $0.id == id } }
+        if !pinnedIDs.isEmpty, accounts.count > Self.tokenAccountMenuSnapshotLimit {
+            let priority = accounts.filter { pinnedIDs.contains($0.id) }
+            let rest = accounts.filter { !pinnedIDs.contains($0.id) }
+            return self.limitedTokenAccounts(priority + rest, selected: active)
+        }
         return self.limitedTokenAccounts(accounts, selected: active)
     }
 

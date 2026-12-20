@@ -319,6 +319,7 @@ extension StatusItemController {
 
     @objc func refreshStatusItemContentForColorMode() {
         guard !self.hasPreparedForAppShutdown else { return }
+        self.renderCodexPins()
         let hasRichImage = ([self.statusItem] + Array(self.statusItems.values))
             .contains { $0.isVisible && $0.button?.image?.isTemplate == false }
         // Rich images capture appearance even when provider coloring is disabled.

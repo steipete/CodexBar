@@ -1,65 +1,40 @@
 ---
-summary: "Proposal for showing selected Codex OAuth accounts side by side in the macOS menu bar."
+summary: "Show weekly usage for selected Codex OAuth accounts side by side in the macOS menu bar."
 read_when:
+  - Choosing Codex accounts for the menu bar
   - Reviewing account selection and refresh ownership for Codex status items
 ---
 
 # Choose which Codex accounts appear in the menu bar
 
-**Proposal for [#5616](https://github.com/steipete/CodexBar/issues/5616).** This needs product and privacy review.
-It applies the [account icon design](claude-multi-account-and-status-items.md#per-account-status-item-behavior)
-to one case from [#4772](https://github.com/steipete/CodexBar/issues/4772).
+In **Settings → Providers → Codex**, select **OAuth API** as the source and turn off **Merge Icons**.
+With two or more eligible accounts, check up to four accounts under **Menu bar · Weekly usage**.
 
-## What the user sees
+For example, with usage set to show the percentage used, two items might read `1· 72%` and `2· 31%`.
+Each number stays with its account when the active login changes or the account list moves.
+Click either item to see that account's session and weekly percentages. The Codex submenu opens the
+usual provider controls. Inspecting the numbers leaves the active login alone.
 
-In Settings → Providers → Codex → Accounts, keep **One provider icon** as the default.
-Offer **Selected account icons** with checkboxes for up to four accounts. With A and B checked,
-the closed menu bar could show `A 72%   B 31%`. Each item uses the existing Codex layout and
-its own quota windows. Clicking B opens B's details. It never switches the active account.
+- Clearing the last checkbox restores the original Codex item and its layout.
+- Merge Icons and other sources suspend the separate items while preserving the choices.
+- Hide Personal Info replaces account names in the menu and tooltip with numbered labels.
+- A missing or ambiguous account stays unchecked or unavailable until it can be identified.
+  You can uncheck an unavailable pin. Removing a saved account in Settings clears its selection.
 
-- Replace the single Codex item while selections exist. Clearing the last selection restores it in its old position.
-- Merge Icons suspends the selection and disables the checkboxes. Turning it off restores the choices.
-- Use short aliases or ordinals. With Hide Personal Info on, use ordinals everywhere, including tooltips and
-  accessibility labels. Keep the numbers stable when the active account or sort order changes.
+## How the binding works
 
-## How a selection stays attached
+The selection uses the same local digest as a Codex account name, based on the normalized login and
+workspace. Both must be present and the combination must be unique. A different login at the same
+profile path, or a different workspace with the same email, cannot inherit the selection.
+This identifies a login and workspace pair, not an immutable person if the provider reassigns both.
+The versioned local preference stores only that digest, a display number and a random UUID for
+macOS placement. It does not store raw labels or credentials.
 
-The Codex adapter must resolve a unique, stable provider user ID and workspace ID from the same authorized
-OAuth account before offering its checkbox. A workspace can have several members. A login can have several
-workspaces. The current visible row alone cannot prove both IDs. Exposing a verified pair inside the adapter
-is a prerequisite. Leave unverified rows, ambiguous matches and ambient PAT usage ineligible.
+The regular Codex refresh includes the selected rows alongside the active one within the existing
+six-account limit. Explicit refresh requests keep their original scope. The menu bar uses cached
+account rows with matching identity and credential generation. Missing and failed readings never
+fall back to the active account. The compact items use the shared weekly percentage renderer,
+independently of the layout saved for the single provider item.
 
-Store a versioned, local list of opaque bindings, separate from the existing provider layout. Each binding holds
-a random item UUID, an ordinal and a device-local keyed digest of the namespaced, length-delimited user/workspace
-pair. Use the UUID for the macOS autosave name. Keep raw IDs, email, aliases, credentials and profile paths out
-of this preference and logs. A missing key or unknown version disables the bindings until the user reselects.
-Older builds can ignore the preference and keep using the provider item.
-
-Reconcile each binding against the fresh account list before displaying usage. Project the matched row through
-`ProviderAccountUsageSnapshot` with a Codex-specific source and the opaque binding ID. Reordering, renaming or
-rotating credentials preserves the selection only when the verified pair still matches. Never follow a slot,
-the current system login or a reused profile path.
-
-## Refresh and failure behavior
-
-Use the existing Codex refresh schedule. Resolve selected bindings to current row IDs for that cycle only.
-Deduplicate them with active and Overview requests. Keep the active account first, then rotate the remaining
-slots among pending rows within the existing batch and concurrency limits. A pin adds no timer, extra batch
-or login prompt. With the setting off, leave refresh demand unchanged.
-
-Accept a result only if its refresh generation, account guard and binding still match. Feed each item's
-existing layout renderer from that account's reconciled `CodexAccountUsageSnapshot` alone. Show a dash for
-a missing window, stale reading or expired login. Show the reason and last update when the user clicks.
-Never substitute another window or account. Keep unresolved pins removable in Settings.
-
-## Checks with synthetic accounts
-
-| Action | Expected result |
-| --- | --- |
-| Select A and B, hide the menu, then make B active | Both readings remain visible in their original positions |
-| Rename A, restart, then enable privacy mode | Same two owners, ordinal labels only |
-| Replace B's profile with C while B refreshes | B shows a dash. Neither C nor B's late response fills it |
-| Reauthenticate B in its original workspace | B recovers on a fresh matching reading |
-| Explicitly remove B, then add it again | Delete B's binding and autosave entry on removal. Adding it requires a new selection |
-| Enable Merge Icons, then turn it off | One merged item, then the selected accounts again |
-| Clear the last checkbox | Original provider item, layout and refresh behavior return |
+Related discussions: [#5616](https://github.com/steipete/CodexBar/issues/5616) and
+[account icon design](claude-multi-account-and-status-items.md#per-account-status-item-behavior).
