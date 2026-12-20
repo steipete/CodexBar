@@ -51,19 +51,28 @@ struct MenuBarProviderColorTests {
         #expect(target.menuBarColorByQuota)
     }
 
-    @Test(arguments: [false, true])
-    func `quota colors follow each remaining value independently of display direction`(showUsed: Bool) throws {
+    @Test(arguments: [false, true], ["aqua", "darkAqua"])
+    func `quota colors follow each remaining value independently of display direction`(
+        showUsed: Bool,
+        appearance: String) throws
+    {
         let renderer = MenuBarLayoutRenderer()
         let layout = MenuBarLayout(lines: [[.percent(window: .session), .percent(window: .weekly)]])
-        for remaining in [0, 20, 21, 50, 51, 100] {
-            let data = MenuBarLayoutRendererTests().data(weeklyUsedPercent: Double(100 - remaining))
+        for (remaining, displayed) in [
+            (0.0, 0), (20, 20), (20.5, 20), (20.6, 21), (21, 21),
+            (50, 50), (50.4, 50), (50.5, 50), (50.6, 51), (51, 51), (100, 100),
+        ] {
+            let data = MenuBarLayoutRendererTests().data(weeklyUsedPercent: 100 - remaining)
             let plain = renderer.render(
                 layout: layout,
                 data: data,
                 icon: nil,
-                options: self.options(showUsed: showUsed))
+                options: self.options(appearanceName: appearance, showUsed: showUsed))
             let colored = renderer.render(
-                layout: layout, data: data, icon: nil, options: self.options(colorByQuota: true, showUsed: showUsed))
+                layout: layout,
+                data: data,
+                icon: nil,
+                options: self.options(appearanceName: appearance, colorByQuota: true, showUsed: showUsed))
             let title = colored.attributedTitle
             #expect(title.string == plain.attributedTitle.string)
             #expect(colored.accessibilityLabel == plain.accessibilityLabel)
@@ -77,9 +86,11 @@ struct MenuBarProviderColorTests {
                 .foregroundColor,
                 at: title.length - 1,
                 effectiveRange: nil) as? NSColor)
-            switch remaining {
+            #expect(title.string.hasSuffix("\(showUsed ? 100 - displayed : displayed)%"))
+            switch displayed {
             case ...20: #expect(weekly.redComponent > weekly.greenComponent * 1.5)
-            case ...50: #expect(weekly.redComponent > weekly.greenComponent && weekly.greenComponent > 0.7)
+            case ...50: #expect(weekly.redComponent > weekly.greenComponent && weekly.greenComponent > weekly
+                    .blueComponent)
             default: #expect(weekly == session)
             }
         }
@@ -616,17 +627,11 @@ struct MenuBarProviderColorTests {
 
             let pngData = try #require(rep.representation(using: .png, properties: [:]))
             if let dirURL { try pngData.write(to: dirURL.appendingPathComponent("\(c.name).png")) }
-            var warmIconPixels = 0
-            var warmTextPixels = 0
-            for y in 0..<rep.pixelsHigh {
-                for x in 0..<rep.pixelsWide {
-                    guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
-                          color.redComponent > color.blueComponent + 0.15 else { continue }
-                    if x < 55 { warmIconPixels += 1 } else { warmTextPixels += 1 }
-                }
-            }
+            let (warmIconPixels, warmTextPixels, greenTextPixels) = self.colorCounts(in: rep)
             if c.quota {
                 #expect(warmTextPixels > 10)
+                #expect(greenTextPixels > 10)
+                #expect(warmIconPixels == 0)
             } else if c.colorByProvider, !c.isHighlighted, !c.isStale, !c.highContrast {
                 #expect(warmIconPixels > 10, "\(c.name): icon must retain rendered provider color")
                 #expect(warmTextPixels > 20, "\(c.name): text must retain rendered provider color")
@@ -637,6 +642,22 @@ struct MenuBarProviderColorTests {
     }
 
     // MARK: - Fixtures & Helpers
+
+    private func colorCounts(in rep: NSBitmapImageRep) -> (warmIcon: Int, warmText: Int, greenText: Int) {
+        var counts = (warmIcon: 0, warmText: 0, greenText: 0)
+        for y in 0..<rep.pixelsHigh {
+            for x in 0..<rep.pixelsWide {
+                guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if color.redComponent > color.blueComponent + 0.15 {
+                    if x < 55 { counts.warmIcon += 1 } else { counts.warmText += 1 }
+                }
+                if x >= 55, color.greenComponent > max(color.redComponent, color.blueComponent) + 0.15 {
+                    counts.greenText += 1
+                }
+            }
+        }
+        return counts
+    }
 
     private func data(provider: UsageProvider = .codex) -> MenuBarLayoutRenderData {
         MenuBarLayoutRendererTests().data(provider: provider)
