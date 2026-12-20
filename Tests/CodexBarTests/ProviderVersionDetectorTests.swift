@@ -476,6 +476,53 @@ final class ProviderVersionDetectorTests: XCTestCase {
         XCTAssertEqual(state.callCount, 1)
     }
 
+    func test_mistralVibeVersion_prefersPathLookupOverLocalBin() {
+        let home = URL(fileURLWithPath: "/tmp/codexbar-vibe-home", isDirectory: true)
+        var invoked: [String] = []
+        let version = ProviderVersionDetector.mistralVibeVersion(
+            home: home,
+            pathLookup: { "/opt/homebrew/bin/vibe" },
+            isExecutable: { _ in true },
+            runVersion: { path in
+                invoked.append(path)
+                return "vibe 3.2.7"
+            })
+
+        XCTAssertEqual(version, "vibe 3.2.7")
+        XCTAssertEqual(invoked, ["/opt/homebrew/bin/vibe"])
+    }
+
+    func test_mistralVibeVersion_fallsBackToLocalBinWhenNotOnPath() {
+        let home = URL(fileURLWithPath: "/tmp/codexbar-vibe-home", isDirectory: true)
+        let localBin = home.appendingPathComponent(".local/bin/vibe").path
+        var invoked: [String] = []
+        let version = ProviderVersionDetector.mistralVibeVersion(
+            home: home,
+            pathLookup: { nil },
+            isExecutable: { $0 == localBin },
+            runVersion: { path in
+                invoked.append(path)
+                return "vibe 3.2.7"
+            })
+
+        XCTAssertEqual(version, "vibe 3.2.7")
+        XCTAssertEqual(invoked, [localBin])
+    }
+
+    func test_mistralVibeVersion_returnsNilWhenNotInstalled() {
+        let home = URL(fileURLWithPath: "/tmp/codexbar-vibe-home", isDirectory: true)
+        let version = ProviderVersionDetector.mistralVibeVersion(
+            home: home,
+            pathLookup: { nil },
+            isExecutable: { _ in false },
+            runVersion: { _ in
+                XCTFail("Should not invoke non-executable vibe path")
+                return nil
+            })
+
+        XCTAssertNil(version)
+    }
+
     private func configureClaudeVersionHooks(state: MockDetectorState) {
         ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
         ProviderVersionDetector.claudeState.attributesHook = { _ in

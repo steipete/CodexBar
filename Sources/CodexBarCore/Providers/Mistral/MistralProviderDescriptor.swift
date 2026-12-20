@@ -106,7 +106,7 @@ public enum MistralProviderDescriptor {
             cli: ProviderCLIConfig(
                 name: "mistral",
                 aliases: ["mistral-ai"],
-                versionDetector: nil,
+                versionDetector: { _ in ProviderVersionDetector.mistralVibeVersion() },
                 browserSupportExemption: { _, _, settings in
                     // A pasted Cookie header needs no browser import, so it works on Linux too.
                     settings?.mistral?.cookieSource == .manual &&

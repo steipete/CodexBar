@@ -315,6 +315,32 @@ public enum ProviderVersionDetector {
         return nil
     }
 
+    /// Detects the Mistral Vibe CLI (`vibe`) version from PATH or `~/.local/bin/vibe`.
+    public static func mistralVibeVersion() -> String? {
+        self.mistralVibeVersion(
+            home: FileManager.default.homeDirectoryForCurrentUser,
+            pathLookup: { TTYCommandRunner.which("vibe") })
+    }
+
+    static func mistralVibeVersion(
+        home: URL,
+        pathLookup: () -> String?,
+        isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) },
+        runVersion: (String) -> String? = { Self.run(path: $0, args: ["--version"]) }) -> String?
+    {
+        let candidates = [
+            pathLookup(),
+            home.appendingPathComponent(".local/bin/vibe").path,
+        ].compactMap(\.self)
+        var seen = Set<String>()
+        for path in candidates where seen.insert(path).inserted && isExecutable(path) {
+            if let version = runVersion(path) {
+                return version
+            }
+        }
+        return nil
+    }
+
     static func run(
         path: String,
         args: [String],
