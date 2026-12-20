@@ -2244,6 +2244,7 @@
 "merged_icon_source_highest_usage" = "بیشترین استفاده";
 "merged_icon_source_frontmost_app" = "برنامه ارائه‌دهنده در پیش‌زمینه";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "رنگ‌آمیزی درصدها بر اساس سهمیهٔ باقی‌مانده";
 "Color by provider" = "رنگ بر اساس ارائه‌دهنده";
 
 

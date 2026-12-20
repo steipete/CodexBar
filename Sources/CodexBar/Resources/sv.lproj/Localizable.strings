@@ -2239,6 +2239,7 @@
 "merged_icon_source_highest_usage" = "Högsta användning";
 "merged_icon_source_frontmost_app" = "Leverantörsapp i förgrunden";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "Färglägg procenttal efter återstående kvot";
 "Color by provider" = "Färg per leverantör";
 
 

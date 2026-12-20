@@ -2243,6 +2243,7 @@
 "merged_icon_source_highest_usage" = "En yüksek kullanım";
 "merged_icon_source_frontmost_app" = "Öndeki sağlayıcı uygulaması";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "Yüzdeleri kalan kotaya göre renklendir";
 "Color by provider" = "Sağlayıcıya göre renk";
 
 

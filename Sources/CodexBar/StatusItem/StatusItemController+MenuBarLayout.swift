@@ -184,7 +184,7 @@ extension StatusItemController {
         return MenuBarLayoutRenderOptions(
             size: self.settings.menuBarLayoutSize,
             highContrast: self.shouldUseHighContrastStatusItemContent
-                || (self.settings.menuBarColorByProvider && (self.settings.menuBarHighContrastOnInactiveDisplays
+                || (self.settings.menuBarUsesColor && (self.settings.menuBarHighContrastOnInactiveDisplays
                         || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)),
             showUsed: self.settings.usageBarsShowUsed,
             conditionals: self.settings.menuBarLayoutConditionals,
@@ -197,6 +197,7 @@ extension StatusItemController {
             verticalAdjustment: self.settings.menuBarLayoutVerticalAdjustment,
             colorPace: self.settings.menuBarColorPace,
             colorByProvider: self.settings.menuBarColorByProvider,
+            colorByQuota: self.settings.menuBarColorByQuota,
             forceStackedStyle: forceStackedStyle,
             monospacedDigits: self.settings.menuBarLayoutMonospacedDigits,
             showWindowLabels: self.settings.menuBarLayoutShowWindowLabels)
@@ -322,7 +323,7 @@ extension StatusItemController {
         let hasRichImage = ([self.statusItem] + Array(self.statusItems.values))
             .contains { $0.isVisible && $0.button?.image?.isTemplate == false }
         // Rich images capture appearance even when provider coloring is disabled.
-        guard self.settings.menuBarColorByProvider || self.shouldUseHighContrastStatusItemContent || hasRichImage else {
+        guard self.settings.menuBarUsesColor || self.shouldUseHighContrastStatusItemContent || hasRichImage else {
             return
         }
 

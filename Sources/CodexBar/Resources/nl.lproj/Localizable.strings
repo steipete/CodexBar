@@ -2239,6 +2239,7 @@
 "merged_icon_source_highest_usage" = "Hoogste gebruik";
 "merged_icon_source_frontmost_app" = "Provider-app op de voorgrond";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "Percentages kleuren op basis van het resterende quotum";
 "Color by provider" = "Kleur per provider";
 
 

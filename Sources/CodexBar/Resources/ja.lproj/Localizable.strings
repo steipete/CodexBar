@@ -2240,6 +2240,7 @@
 "merged_icon_source_highest_usage" = "使用率が最も高いプロバイダー";
 "merged_icon_source_frontmost_app" = "最前面のプロバイダーアプリ";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "残りの利用枠に応じてパーセント表示を色分け";
 "Color by provider" = "プロバイダー別の色";
 
 

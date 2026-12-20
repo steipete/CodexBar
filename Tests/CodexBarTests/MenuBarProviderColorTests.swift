@@ -34,18 +34,78 @@ struct MenuBarProviderColorTests {
     }
 
     @Test
-    func `portable preferences round trip includes color by provider`() throws {
+    func `portable preferences round trip includes provider and quota colors`() throws {
         let sourceDefaults = InMemoryUserDefaults()
         let source = testSettingsStore(suiteName: "provider-color-source", userDefaults: sourceDefaults)
         source.menuBarColorByProvider = true
+        source.menuBarColorByQuota = true
 
         let targetDefaults = InMemoryUserDefaults()
         let target = testSettingsStore(suiteName: "provider-color-target", userDefaults: targetDefaults)
         #expect(!target.menuBarColorByProvider)
+        #expect(!target.menuBarColorByQuota)
 
         let document = try PreferencesDocument(data: source.exportPreferences().encoded())
         try target.importPreferences(document)
         #expect(target.menuBarColorByProvider)
+        #expect(target.menuBarColorByQuota)
+    }
+
+    @Test(arguments: [false, true])
+    func `quota colors follow each remaining value independently of display direction`(showUsed: Bool) throws {
+        let renderer = MenuBarLayoutRenderer()
+        let layout = MenuBarLayout(lines: [[.percent(window: .session), .percent(window: .weekly)]])
+        for remaining in [0, 20, 21, 50, 51, 100] {
+            let data = MenuBarLayoutRendererTests().data(weeklyUsedPercent: Double(100 - remaining))
+            let plain = renderer.render(
+                layout: layout,
+                data: data,
+                icon: nil,
+                options: self.options(showUsed: showUsed))
+            let colored = renderer.render(
+                layout: layout, data: data, icon: nil, options: self.options(colorByQuota: true, showUsed: showUsed))
+            let title = colored.attributedTitle
+            #expect(title.string == plain.attributedTitle.string)
+            #expect(colored.accessibilityLabel == plain.accessibilityLabel)
+            #expect(colored.statusImage == nil)
+            let label = title.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+            #expect(label == NSColor.controlTextColor)
+            let index = (title.string as NSString).range(of: "%").location
+            let session = try #require(title.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor)
+            #expect(session.greenComponent > session.redComponent)
+            let weekly = try #require(title.attribute(
+                .foregroundColor,
+                at: title.length - 1,
+                effectiveRange: nil) as? NSColor)
+            switch remaining {
+            case ...20: #expect(weekly.redComponent > weekly.greenComponent * 1.5)
+            case ...50: #expect(weekly.redComponent > weekly.greenComponent && weekly.greenComponent > 0.7)
+            default: #expect(weekly == session)
+            }
+        }
+    }
+
+    @Test
+    func `quota colors leave balances and protected presentation states unchanged`() {
+        let renderer = MenuBarLayoutRenderer()
+        let layout = MenuBarLayout(lines: [[.percent(window: .automatic)]])
+        let data = MenuBarLayoutRendererTests().data(automaticText: "$12")
+        for options in [
+            self.options(colorByQuota: true),
+            self.options(isStale: true, colorByQuota: true),
+            self.options(isHighlighted: true, colorByQuota: true),
+            self.options(colorByQuota: true, highContrast: true),
+        ] {
+            let rendered = renderer.render(
+                layout: layout,
+                data: options.isStale || options.isHighlighted || options.highContrast ? self.data() : data,
+                icon: nil,
+                options: options)
+            let title = rendered.attributedTitle
+            let color = title.attribute(.foregroundColor, at: title.length - 1, effectiveRange: nil) as? NSColor
+            #expect(color ==
+                (options.highContrast ? .labelColor : options.isStale ? .secondaryLabelColor : .controlTextColor))
+        }
     }
 
     // MARK: - Contrast Policy & Relative Luminance
@@ -420,6 +480,9 @@ struct MenuBarProviderColorTests {
 
         let renderer = MenuBarLayoutRenderer()
         let layout = MenuBarLayout(lines: [[.icon, .percent(window: .session), .percent(window: .weekly)]])
+        let quotaLayout = MenuBarLayout(lines: [[
+            .icon, .percent(window: .session), .percent(window: .weekly), .percent(window: .scopedWeekly),
+        ]])
         let data = self.data(provider: .claude)
         let icon = ProviderBrandIcon.image(for: .claude)
 
@@ -427,12 +490,23 @@ struct MenuBarProviderColorTests {
             let name: String
             let colorByProvider: Bool
             let isDark: Bool
-            let isHighlighted: Bool
-            let isStale: Bool
+            var isHighlighted = false
+            var isStale = false
             var highContrast = false
+            var quota = false
         }
 
         let cases: [ProofCase] = [
+            ProofCase(
+                name: "quota-dark",
+                colorByProvider: false,
+                isDark: true,
+                quota: true),
+            ProofCase(
+                name: "quota-light",
+                colorByProvider: false,
+                isDark: false,
+                quota: true),
             ProofCase(
                 name: "before-setting-off",
                 colorByProvider: false,
@@ -485,8 +559,14 @@ struct MenuBarProviderColorTests {
                 isStale: c.isStale,
                 isHighlighted: c.isHighlighted,
                 colorByProvider: c.colorByProvider,
+                colorByQuota: c.quota,
+                showUsed: !c.quota,
                 highContrast: c.highContrast)
-            let rendered = renderer.render(layout: layout, data: data, icon: icon, options: options)
+            let rendered = renderer.render(
+                layout: c.quota ? quotaLayout : layout,
+                data: data,
+                icon: icon,
+                options: options)
 
             let button = NSButton()
             button.isBordered = false
@@ -545,7 +625,9 @@ struct MenuBarProviderColorTests {
                     if x < 55 { warmIconPixels += 1 } else { warmTextPixels += 1 }
                 }
             }
-            if c.colorByProvider, !c.isHighlighted, !c.isStale, !c.highContrast {
+            if c.quota {
+                #expect(warmTextPixels > 10)
+            } else if c.colorByProvider, !c.isHighlighted, !c.isStale, !c.highContrast {
                 #expect(warmIconPixels > 10, "\(c.name): icon must retain rendered provider color")
                 #expect(warmTextPixels > 20, "\(c.name): text must retain rendered provider color")
             } else {
@@ -566,12 +648,14 @@ struct MenuBarProviderColorTests {
         isHighlighted: Bool = false,
         colorPace: Bool = false,
         colorByProvider: Bool = false,
+        colorByQuota: Bool = false,
+        showUsed: Bool = true,
         highContrast: Bool = false) -> MenuBarLayoutRenderOptions
     {
         MenuBarLayoutRenderOptions(
             size: .regular,
             highContrast: highContrast,
-            showUsed: true,
+            showUsed: showUsed,
             conditionals: [],
             appearanceName: appearanceName,
             isDebugApp: false,
@@ -581,6 +665,7 @@ struct MenuBarProviderColorTests {
             verticalAdjustment: 0,
             colorPace: colorPace,
             colorByProvider: colorByProvider,
+            colorByQuota: colorByQuota,
             forceStackedStyle: false)
     }
 }

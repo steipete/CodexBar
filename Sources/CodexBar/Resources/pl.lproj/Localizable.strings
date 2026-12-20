@@ -2243,6 +2243,7 @@
 "merged_icon_source_highest_usage" = "Najwyższe użycie";
 "merged_icon_source_frontmost_app" = "Aplikacja dostawcy na pierwszym planie";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "Koloruj wartości procentowe według pozostałego limitu";
 "Color by provider" = "Kolor według dostawcy";
 
 

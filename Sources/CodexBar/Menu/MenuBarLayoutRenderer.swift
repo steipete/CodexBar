@@ -129,6 +129,12 @@ struct MenuBarLayoutRenderOptions: Hashable {
     let monospacedDigits: Bool
     let showWindowLabels: Bool
     let colorPace: Bool
+    let colorByQuota: Bool
+    var allowsTint: Bool {
+        !self.isHighlighted && !self.isStale && !self.highContrast &&
+            !self.appearanceName.localizedCaseInsensitiveContains("accessibility")
+    }
+
     let colorByProvider: Bool
     let highContrast: Bool
     let showUsed: Bool
@@ -164,6 +170,7 @@ struct MenuBarLayoutRenderOptions: Hashable {
         verticalAdjustment: Int = 0,
         colorPace: Bool = false,
         colorByProvider: Bool = false,
+        colorByQuota: Bool = false,
         forceStackedStyle: Bool = false,
         monospacedDigits: Bool = false,
         showWindowLabels: Bool = true)
@@ -172,6 +179,7 @@ struct MenuBarLayoutRenderOptions: Hashable {
         self.monospacedDigits = monospacedDigits
         self.showWindowLabels = showWindowLabels
         self.colorPace = colorPace
+        self.colorByQuota = colorByQuota
         self.colorByProvider = colorByProvider
         self.highContrast = highContrast
         self.showUsed = showUsed
@@ -193,6 +201,7 @@ struct MenuBarLayoutRenderKey: Hashable {
     let monospacedDigits: Bool
     let showWindowLabels: Bool
     let colorPace: Bool
+    let colorByQuota: Bool
     let highContrast: Bool
     let showUsed: Bool
     let conditionals: [MenuBarLayoutConditional]
@@ -334,6 +343,7 @@ final class MenuBarLayoutRenderer {
             monospacedDigits: options.monospacedDigits,
             showWindowLabels: options.showWindowLabels,
             colorPace: options.colorPace,
+            colorByQuota: options.colorByQuota,
             highContrast: options.highContrast,
             showUsed: options.showUsed,
             conditionals: options.conditionals,
@@ -932,7 +942,11 @@ final class MenuBarLayoutRenderer {
             : L("%@ unavailable", accessibilityPrefix)
         return (self.prefixedValue(
             prefix,
-            value: NSAttributedString(string: resolvedValue.text, attributes: style.attributes),
+            value: Self.percentageText(
+                resolvedValue.text,
+                window: window == .automatic && data.automaticText != nil ? nil : rateWindow,
+                attributes: style.attributes,
+                options: options),
             attributes: style.attributes), accessibility)
     }
 
@@ -1030,14 +1044,18 @@ final class MenuBarLayoutRenderer {
         -> (value: NSAttributedString, accessibilityText: String?)
     {
         let attributes = style.attributes
-        func percent(_ window: MenuBarLayoutRenderWindow?, title: String) -> (text: String, accessibility: String) {
+        func percent(_ window: MenuBarLayoutRenderWindow?, title: String, prefix: String?)
+            -> (NSAttributedString, String?)
+        {
             let value = Self.percentValue(
                 window: .automatic,
                 rateWindow: window,
                 automaticText: nil,
                 estimated: data.quotaIsEstimated,
                 showUsed: options.showUsed)
-            return (value.text, value.isAvailable ? L("%@ %@", title, value.text) : L("%@ unavailable", title))
+            let text = NSMutableAttributedString(string: prefix.map { "\($0) " } ?? "", attributes: attributes)
+            text.append(Self.percentageText(value.text, window: window, attributes: attributes, options: options))
+            return (text, value.isAvailable ? L("%@ %@", title, value.text) : L("%@ unavailable", title))
         }
 
         switch item {
@@ -1052,17 +1070,14 @@ final class MenuBarLayoutRenderer {
                 unavailableLabel: L("Account unavailable"),
                 attributes: attributes)
         case let .lanePercent(lane):
-            let value = percent(self.laneWindow(lane, data: data), title: data.laneLabels.label(for: lane))
-            let text = self.laneShortLabel(lane, data: data).map { "\($0) \(value.text)" } ?? value.text
-            return self.textToken(text, accessibilityText: value.accessibility, attributes: attributes)
+            return percent(
+                self.laneWindow(lane, data: data),
+                title: data.laneLabels.label(for: lane),
+                prefix: self.laneShortLabel(lane, data: data))
         case let .extraPercent(id):
             let title = data.extraTitle(id) ?? L("Usage")
-            let value = percent(data.extraWindow(id)?.window, title: title)
             let short = Self.namedExtraShortLabel(id, data: data, showsFamilyTag: style.showsExtraFamilyTags)
-            return self.textToken(
-                L("%@ %@", short ?? title, value.text),
-                accessibilityText: value.accessibility,
-                attributes: attributes)
+            return percent(data.extraWindow(id)?.window, title: title, prefix: short ?? title)
         case .spendAmount, .spendBudget:
             return self.optionalTextToken(
                 item == .spendBudget ? data.spendBudget : data.spendAmount,
@@ -1113,6 +1128,28 @@ final class MenuBarLayoutRenderer {
         result.append(NSAttributedString(string: "\u{2009}", attributes: attributes))
         result.append(rendered.value)
         return (result, rendered.accessibilityText)
+    }
+
+    private static func percentageText(
+        _ text: String,
+        window: MenuBarLayoutRenderWindow?,
+        attributes: [NSAttributedString.Key: Any],
+        options: MenuBarLayoutRenderOptions) -> NSAttributedString
+    {
+        var attributes = attributes
+        if options.colorByQuota, let window, window.usedPercent.isFinite, options.allowsTint {
+            // Match the precision of the displayed percentage, even in used mode.
+            let dark = options.appearanceName.localizedCaseInsensitiveContains("dark")
+            let accent = switch window.remainingPercent.rounded(.toNearestOrEven) {
+            case ...20: ProviderColor(hex: dark ? 0xFF8078 : 0xAA1818)
+            case ...50: ProviderColor(hex: dark ? 0xFFD54A : 0x795300)
+            default: ProviderColor(hex: dark ? 0x65DF86 : 0x00672D)
+            }
+            if let color = Self.tintColor(accent, options: options) {
+                attributes[.foregroundColor] = color
+            }
+        }
+        return NSAttributedString(string: text, attributes: attributes)
     }
 
     private static func percentValue(
@@ -1247,10 +1284,11 @@ final class MenuBarLayoutRenderer {
         for provider: UsageProvider?,
         options: MenuBarLayoutRenderOptions) -> NSColor?
     {
-        guard let provider, options.colorByProvider, !options.isHighlighted, !options.isStale, !options.highContrast,
-              !options.appearanceName.localizedCaseInsensitiveContains("accessibility")
-        else { return nil }
-        let accent = ProviderAccentPalette.color(for: provider)
+        guard let provider, options.colorByProvider, options.allowsTint else { return nil }
+        return self.tintColor(ProviderAccentPalette.color(for: provider), options: options)
+    }
+
+    private static func tintColor(_ accent: ProviderColor, options: MenuBarLayoutRenderOptions) -> NSColor? {
         guard self.meetsAppearanceContrast(accent: accent, appearanceName: options.appearanceName) else { return nil }
         return NSColor(srgbRed: accent.red, green: accent.green, blue: accent.blue, alpha: 1)
     }

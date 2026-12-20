@@ -2216,6 +2216,7 @@
 "merged_icon_source_highest_usage" = "最高用量";
 "merged_icon_source_frontmost_app" = "最前景的服務提供者 App";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "依剩餘額度為百分比上色";
 "Color by provider" = "依服務商著色";
 
 

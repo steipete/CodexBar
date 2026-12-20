@@ -2241,6 +2241,7 @@
 "merged_icon_source_highest_usage" = "Mức sử dụng cao nhất";
 "merged_icon_source_frontmost_app" = "Ứng dụng nhà cung cấp ở phía trước";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "Tô màu phần trăm theo hạn mức còn lại";
 "Color by provider" = "Màu theo nhà cung cấp";
 
 

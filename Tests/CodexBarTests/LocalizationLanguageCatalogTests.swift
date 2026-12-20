@@ -131,7 +131,7 @@ struct LocalizationLanguageCatalogTests {
     }
 
     @Test
-    func `provider color menu bar controls are translated in every catalog`() throws {
+    func `menu bar color controls are translated in every catalog`() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let resources = root.appendingPathComponent("Sources/CodexBar/Resources")
@@ -143,6 +143,7 @@ struct LocalizationLanguageCatalogTests {
                 as? [String: String])
             for key in [
                 "Color by provider",
+                "Color percentages by remaining quota",
             ] {
                 let phrase = try #require(catalog[key], "Missing phrase in \(url.lastPathComponent)")
                 #expect(!phrase.isEmpty)

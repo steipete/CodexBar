@@ -2241,6 +2241,7 @@
 "merged_icon_source_highest_usage" = "Наибольшее использование";
 "merged_icon_source_frontmost_app" = "Приложение провайдера на переднем плане";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "Окрашивать проценты в зависимости от остатка лимита";
 "Color by provider" = "Цвет по провайдеру";
 
 

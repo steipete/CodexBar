@@ -340,6 +340,15 @@ extension SettingsStore {
         set { self.setDefault(\.menuBarColorByProvider, newValue, key: "menuBarColorByProvider") }
     }
 
+    var menuBarUsesColor: Bool {
+        self.menuBarColorByProvider || self.menuBarColorByQuota
+    }
+
+    var menuBarColorByQuota: Bool {
+        get { self.defaultsState.menuBarColorByQuota }
+        set { self.setDefault(\.menuBarColorByQuota, newValue, key: "menuBarColorByQuota") }
+    }
+
     var menuBarHighContrastOnInactiveDisplays: Bool {
         get { self.defaultsState.menuBarHighContrastOnInactiveDisplays }
         set { self.setDefault(

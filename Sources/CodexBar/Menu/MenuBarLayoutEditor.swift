@@ -898,7 +898,7 @@ struct MenuBarLayoutPreview: View {
             options: MenuBarLayoutRenderOptions(
                 size: self.settings.menuBarLayoutSize,
                 highContrast: self.settings.menuBarHighContrastOnInactiveDisplays
-                    || (self.settings.menuBarColorByProvider && self.colorSchemeContrast == .increased),
+                    || (self.settings.menuBarUsesColor && self.colorSchemeContrast == .increased),
                 showUsed: self.settings.usageBarsShowUsed,
                 conditionals: self.settings.menuBarLayoutConditionals,
                 appearanceName: appearanceName,
@@ -907,6 +907,7 @@ struct MenuBarLayoutPreview: View {
                 verticalAdjustment: self.settings.menuBarLayoutVerticalAdjustment,
                 colorPace: self.settings.menuBarColorPace,
                 colorByProvider: self.settings.menuBarColorByProvider,
+                colorByQuota: self.settings.menuBarColorByQuota,
                 monospacedDigits: self.settings.menuBarLayoutMonospacedDigits,
                 showWindowLabels: self.settings.menuBarLayoutShowWindowLabels))
         MenuBarLayoutPreviewText(rendered: rendered)

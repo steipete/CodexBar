@@ -29,6 +29,7 @@ public struct PreferencesDocument: Codable, Sendable {
         "showOptionalCreditsAndExtraUsage", "providerChangelogLinksEnabled", "providersSortedAlphabetically",
         "refreshAllProvidersOnMenuOpen", "mergeIcons", "mergeIconsStacked", "switcherShowsIcons",
         "menuBarColorByProvider",
+        "menuBarColorByQuota",
     ])
     private static let stringChoices: [String: [String]] = [
         "refreshFrequency": [

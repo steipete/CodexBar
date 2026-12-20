@@ -2239,6 +2239,7 @@
 "merged_icon_source_highest_usage" = "Maior uso";
 "merged_icon_source_frontmost_app" = "Aplicación do provedor en primeiro plano";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "Colorear as porcentaxes segundo a cota restante";
 "Color by provider" = "Cor por provedor";
 
 

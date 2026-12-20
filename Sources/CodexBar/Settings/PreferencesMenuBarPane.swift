@@ -62,6 +62,8 @@ struct MenuBarPane: View {
                     })
                     .disabled(!layoutEnabled)
 
+                Toggle(L("Color percentages by remaining quota"), isOn: self.$settings.menuBarColorByQuota)
+                    .disabled(!layoutEnabled)
                 Toggle(L("Color by provider"), isOn: self.$settings.menuBarColorByProvider)
             } header: {
                 Text(L("section_icon"))

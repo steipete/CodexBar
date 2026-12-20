@@ -2244,6 +2244,7 @@
 "merged_icon_source_highest_usage" = "Penggunaan tertinggi";
 "merged_icon_source_frontmost_app" = "Aplikasi penyedia di depan";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "Warnai persentase berdasarkan sisa kuota";
 "Color by provider" = "Warna menurut penyedia";
 
 

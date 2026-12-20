@@ -634,6 +634,7 @@ extension SettingsStore {
             menuBarColorPace: storedBool("menuBarColorPace", fallback: true),
             menuBarPaceReservePositive: userDefaults.bool(forKey: "menuBarPaceReservePositive"),
             menuBarColorByProvider: userDefaults.bool(forKey: "menuBarColorByProvider"),
+            menuBarColorByQuota: userDefaults.bool(forKey: "menuBarColorByQuota"),
             menuBarHighContrastOnInactiveDisplays: storedBool("menuBarHighContrastOnInactiveDisplays"),
             menuBarDisplayModeRaw: userDefaults.string(forKey: "menuBarDisplayMode")
                 ?? MenuBarDisplayMode.percent.rawValue,

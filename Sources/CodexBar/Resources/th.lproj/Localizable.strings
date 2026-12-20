@@ -2244,6 +2244,7 @@
 "merged_icon_source_highest_usage" = "การใช้งานสูงสุด";
 "merged_icon_source_frontmost_app" = "แอปผู้ให้บริการที่อยู่ด้านหน้า";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "แสดงสีเปอร์เซ็นต์ตามโควตาที่เหลือ";
 "Color by provider" = "สีตามผู้ให้บริการ";
 
 

@@ -2208,6 +2208,7 @@
 "merged_icon_source_highest_usage" = "사용량이 가장 높음";
 "merged_icon_source_frontmost_app" = "전면의 공급자 앱";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "남은 할당량에 따라 백분율 색상 변경";
 "Color by provider" = "제공업체별 색상";
 
 

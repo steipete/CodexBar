@@ -12,6 +12,7 @@ extension SettingsStore {
         try document.set("mergedIconDisplayStyle", self.mergedIconDisplayStyle.rawValue)
         try document.set("switcherShowsIcons", self.switcherShowsIcons)
         try document.set("menuBarColorByProvider", self.menuBarColorByProvider)
+        try document.set("menuBarColorByQuota", self.menuBarColorByQuota)
         try document.set("mergedOverviewLayout", self.mergedOverviewLayout.rawValue)
         if self.userDefaults.object(forKey: "mergedOverviewSelectedProviders") != nil {
             let active = self.orderedProviders().filter { self.providerEnablement[$0] ?? false }
@@ -50,6 +51,7 @@ extension SettingsStore {
         }
         if let value: Bool = try document.value("switcherShowsIcons") { self.switcherShowsIcons = value }
         if let value: Bool = try document.value("menuBarColorByProvider") { self.menuBarColorByProvider = value }
+        if let value: Bool = try document.value("menuBarColorByQuota") { self.menuBarColorByQuota = value }
         if let value: String = try document.value("mergedOverviewLayout"),
            let layout = MergedOverviewLayout(rawValue: value)
         {

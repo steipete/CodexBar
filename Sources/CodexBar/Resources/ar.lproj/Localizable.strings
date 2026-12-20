@@ -2244,6 +2244,7 @@
 "merged_icon_source_highest_usage" = "أعلى استخدام";
 "merged_icon_source_frontmost_app" = "تطبيق المزوّد في المقدمة";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "تلوين النسب المئوية حسب الحصة المتبقية";
 "Color by provider" = "تلوين حسب المزوّد";
 
 

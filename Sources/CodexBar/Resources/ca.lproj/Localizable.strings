@@ -2244,6 +2244,7 @@
 "merged_icon_source_highest_usage" = "Ús més alt";
 "merged_icon_source_frontmost_app" = "Aplicació del proveïdor en primer pla";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "Acoloreix els percentatges segons la quota restant";
 "Color by provider" = "Color per proveïdor";
 
 

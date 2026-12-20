@@ -2240,6 +2240,7 @@
 "merged_icon_source_highest_usage" = "Найбільше використання";
 "merged_icon_source_frontmost_app" = "Застосунок провайдера на передньому плані";
 /* Provider menu bar color */
+"Color percentages by remaining quota" = "Забарвлювати відсотки відповідно до залишку квоти";
 "Color by provider" = "Колір за провайдером";
 
 
