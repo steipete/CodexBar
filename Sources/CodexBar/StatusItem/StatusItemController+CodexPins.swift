@@ -82,11 +82,12 @@ extension StatusItemController {
                 includeLocalDerivedData: false,
                 now: now)
             data.accountLabel = "\(pin.number)·"
+            data.weekly = CodexMenuBarPin.currentWindow(data.weekly, now: now)
             var options = self.menuBarLayoutRenderOptions(
                 forInstanceID: UsageProvider.codex.instanceID,
                 button: button,
                 now: now)
-            options.isStale = snapshot == nil
+            options.isStale = data.weekly == nil
             let rendered = self.menuBarLayoutRenderer.render(
                 layout: MenuBarLayout(lines: [[.icon, .accountLabel, .percent(window: .weekly)]]),
                 data: data,
@@ -101,10 +102,16 @@ extension StatusItemController {
     }
 
     private func pinMetric(_ label: String, _ window: MenuBarLayoutRenderWindow?, now: Date) -> String {
-        guard let window, window.usedPercent.isFinite,
-              window.resetsAt.map({ $0 > now }) ?? true else { return "\(label) —" }
+        guard let window = CodexMenuBarPin.currentWindow(window, now: now) else { return "\(label) —" }
         let used = self.settings.usageBarsShowUsed
         let value = used ? window.usedPercent : window.remainingPercent
         return "\(label)  \(String(format: "%.0f%%", value)) \(used ? L("used") : L("left"))"
+    }
+}
+
+extension CodexMenuBarPin {
+    static func currentWindow(_ window: MenuBarLayoutRenderWindow?, now: Date) -> MenuBarLayoutRenderWindow? {
+        guard let window, window.usedPercent.isFinite, window.resetsAt.map({ $0 > now }) ?? true else { return nil }
+        return window
     }
 }

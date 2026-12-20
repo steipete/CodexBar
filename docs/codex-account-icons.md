@@ -32,8 +32,9 @@ macOS placement. It does not store raw labels or credentials.
 
 The regular Codex refresh includes the selected rows alongside the active one within the existing
 six-account limit. Explicit refresh requests keep their original scope. The menu bar uses cached
-account rows with matching identity and credential generation. Missing and failed readings never
-fall back to the active account. The compact items use the shared weekly percentage renderer,
+account rows with a matching login, workspace and account source, even after OAuth token rotation.
+The stacked menu and widgets use the same six-account selection. Expired windows show a dash.
+Missing and failed readings never fall back to the active account. The compact items use the shared weekly percentage renderer,
 independently of the layout saved for the single provider item.
 
 Related discussions: [#5616](https://github.com/steipete/CodexBar/issues/5616) and

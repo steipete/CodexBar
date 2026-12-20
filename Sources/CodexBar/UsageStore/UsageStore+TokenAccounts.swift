@@ -606,14 +606,17 @@ extension UsageStore {
         _ accounts: [CodexVisibleAccount],
         snapshots: [CodexAccountUsageSnapshot] = [],
         activeVisibleAccountID: String?,
-        pinnedIDs: Set<String> = []) -> [CodexVisibleAccount]
+        pinnedIDs: Set<String>? = nil) -> [CodexVisibleAccount]
     {
         let accounts = CodexAccountPresentationOrdering.orderedAccounts(
             accounts,
             snapshots: snapshots,
             activeVisibleAccountID: activeVisibleAccountID)
         let active = activeVisibleAccountID.flatMap { id in accounts.first { $0.id == id } }
-        if !pinnedIDs.isEmpty, accounts.count > Self.tokenAccountMenuSnapshotLimit {
+        guard accounts.count > Self.tokenAccountMenuSnapshotLimit else { return accounts }
+        // The stacked menu and widget must show the same bounded batch the regular refresh polls.
+        let pinnedIDs = pinnedIDs ?? self.pinnedCodexAccountIDs(in: accounts)
+        if !pinnedIDs.isEmpty {
             let priority = accounts.filter { pinnedIDs.contains($0.id) }
             let rest = accounts.filter { !pinnedIDs.contains($0.id) }
             return self.limitedTokenAccounts(priority + rest, selected: active)
