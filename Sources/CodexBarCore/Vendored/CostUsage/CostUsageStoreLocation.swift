@@ -1,3 +1,10 @@
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 import Foundation
 #if os(macOS)
 import SQLite3
@@ -75,14 +82,20 @@ package struct CostUsageStoreLocation: Sendable {
         return cleared
     }
 
-    /// fileExists also returns false on access errors. Never make an empty destination
-    /// authoritative just because a migration source is temporarily inaccessible.
-    static func fileType(at url: URL) throws -> FileAttributeType? {
-        do {
-            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-            return attributes[.type] as? FileAttributeType
-        } catch CocoaError.fileReadNoSuchFile {
-            return nil
+    /// Migration must leave existing links alone. Opening an SQLite database follows the
+    /// link, so a missing target still needs schema creation. Only ENOENT means absent.
+    static func fileType(at url: URL, followLinks: Bool = false) throws -> FileAttributeType? {
+        var info = stat()
+        let result = followLinks ? stat(url.path, &info) : lstat(url.path, &info)
+        guard result == 0 else {
+            let error = errno
+            if error == ENOENT { return nil }
+            throw POSIXError(POSIXErrorCode(rawValue: error) ?? .EIO)
+        }
+        switch info.st_mode & S_IFMT {
+        case S_IFREG: return .typeRegular
+        case S_IFDIR: return .typeDirectory
+        default: return .typeUnknown
         }
     }
 

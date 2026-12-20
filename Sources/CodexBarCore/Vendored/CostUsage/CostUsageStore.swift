@@ -694,7 +694,7 @@ extension CostUsageStore {
                 try self.location.importLegacyStoreIfNeeded()
             }
             #endif
-            existingType = try CostUsageStoreLocation.fileType(at: self.databaseURL)
+            existingType = try CostUsageStoreLocation.fileType(at: self.databaseURL, followLinks: true)
         } catch {
             // Preserve both stores and allow the same instance to retry a failed first open.
             throw StoreError.sqlite(SQLITE_IOERR)
