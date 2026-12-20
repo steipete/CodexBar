@@ -133,6 +133,7 @@ public enum MistralProviderDescriptor {
 
 struct MistralWebFetchStrategy: ProviderFetchStrategy {
     static let creditDetailTitle = "Credits"
+    private static let log = CodexBarLog.logger(LogCategories.provider(.mistral))
     let id: String = "mistral.web"
     let kind: ProviderFetchKind = .web
 
@@ -161,7 +162,8 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
             do {
                 sessions = try MistralCookieImporter.sessionCandidates(
                     browserDetection: context.browserDetection,
-                    excludingSourceLabels: excludedSourceLabels)
+                    excludingSourceLabels: excludedSourceLabels,
+                    logger: { Self.log.debug($0) })
             } catch MistralCookieImportError.noCookies {
                 throw MistralUsageError.invalidCredentials
             }
@@ -346,7 +348,9 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
             let csrfToken = pairs.first { $0.name == "csrftoken" }?.value
             return (cached.cookieHeader, csrfToken, cached.sourceLabel, true)
         }
-        let session = try MistralCookieImporter.importSession(browserDetection: context.browserDetection)
+        let session = try MistralCookieImporter.importSession(
+            browserDetection: context.browserDetection,
+            logger: { Self.log.debug($0) })
         CookieHeaderCache.store(
             provider: .mistral,
             cookieHeader: session.cookieHeader,

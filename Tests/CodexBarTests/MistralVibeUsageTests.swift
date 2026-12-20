@@ -4,6 +4,9 @@ import Testing
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if os(macOS)
+import SweetCookieKit
+#endif
 
 private final class MistralRequestCapture: @unchecked Sendable {
     private let lock = NSLock()
@@ -70,6 +73,103 @@ struct MistralVibeUsageTests {
             Issue.record("Expected exact Mistral cookie-domain matching")
             return
         }
+    }
+
+    @Test
+    func `cookie importer surfaces Chrome profile denial as permissionDenied`() throws {
+        let detection = BrowserDetection(
+            homeDirectory: "/tmp/codexbar-mistral-profile-denied",
+            cacheTTL: 60,
+            now: Date.init,
+            fileExists: { path in path == "/Applications/Google Chrome.app" },
+            directoryContents: { _ in nil },
+            applicationURLs: { _ in [] },
+            profileAccessIssue: { _ in .accessDenied })
+
+        do {
+            _ = try KeychainAccessGate.withTaskOverrideForTesting(false) {
+                try MistralCookieImporter.sessionCandidates(
+                    browserDetection: detection,
+                    preferredBrowsers: [.chrome],
+                    loadRecords: { _, _, _ in [] })
+            }
+            Issue.record("Expected permissionDenied error when Chrome profile access is denied")
+        } catch let error as ProviderFetchClassifiedError {
+            #expect(error.kind == .permissionDenied)
+            #expect(error.message.contains("Cannot read Chrome's profile"))
+            #expect(error.message.contains("Files & Folders"))
+        }
+    }
+
+    @Test
+    func `cookie importer surfaces Keychain access denial as permissionDenied`() throws {
+        let detection = BrowserDetection(
+            homeDirectory: "/tmp/codexbar-mistral-keychain-denied",
+            fileExists: { path in
+                path == "/Applications/Google Chrome.app"
+                    || path == "/tmp/codexbar-mistral-keychain-denied/Library/Application Support/Google/Chrome"
+                    || path == "/tmp/codexbar-mistral-keychain-denied/Library/Application Support/Google/Chrome/Default/Cookies"
+            },
+            directoryContents: { _ in ["Default"] })
+
+        do {
+            _ = try KeychainAccessGate.withTaskOverrideForTesting(false) {
+                try BrowserCookieAccessGate.withShouldAttemptOverrideForTesting(true) {
+                    try MistralCookieImporter.sessionCandidates(
+                        browserDetection: detection,
+                        preferredBrowsers: [.chrome],
+                        loadRecords: { _, _, _ in
+                            throw BrowserCookieError.accessDenied(
+                                browser: .chrome,
+                                details: "Keychain denied")
+                        })
+                }
+            }
+            Issue.record("Expected permissionDenied error when Chrome Keychain access is denied")
+        } catch let error as ProviderFetchClassifiedError {
+            #expect(error.kind == .permissionDenied)
+            #expect(error.message.contains("Chrome cookie access needs Keychain permission"))
+        }
+    }
+
+    @Test
+    func `cookie importer still succeeds when another browser has a valid session after Chrome profile denial`() throws {
+        let detection = BrowserDetection(
+            homeDirectory: "/tmp/codexbar-mistral-fallback-safari",
+            cacheTTL: 60,
+            now: Date.init,
+            fileExists: { path in path == "/Applications/Google Chrome.app" },
+            directoryContents: { _ in nil },
+            applicationURLs: { _ in [] },
+            profileAccessIssue: { _ in .accessDenied })
+
+        let record = BrowserCookieRecord(
+            domain: ".mistral.ai",
+            name: "ory_session_test",
+            path: "/",
+            value: "valid-token",
+            expires: Date(timeIntervalSinceNow: 3600),
+            isSecure: true,
+            isHTTPOnly: true)
+        let safariStore = BrowserCookieStore(
+            browser: .safari,
+            profile: BrowserProfile(id: "safari", name: "Safari"),
+            kind: .safari,
+            label: "Safari",
+            databaseURL: URL(fileURLWithPath: "/tmp/codexbar-mistral-fallback-safari/Cookies.binarycookies"))
+
+        let sessions = try KeychainAccessGate.withTaskOverrideForTesting(false) {
+            try MistralCookieImporter.sessionCandidates(
+                browserDetection: detection,
+                preferredBrowsers: [.chrome, .safari],
+                loadRecords: { browser, _, _ in
+                    guard browser == .safari else { return [] }
+                    return [BrowserCookieStoreRecords(store: safariStore, records: [record])]
+                })
+        }
+        let first = try #require(sessions.first(where: { _ in true }))
+        #expect(first.sourceLabel == "Safari")
+        #expect(first.cookieHeader.contains("ory_session_test=valid-token"))
     }
 
     @Test
