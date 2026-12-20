@@ -49,19 +49,20 @@ public enum MistralCookieImporter {
         browserDetection: BrowserDetection,
         preferredBrowsers: [Browser]? = nil,
         excludingSourceLabels: Set<String> = [],
+        accessFailures: BrowserCookieAccessGate.AccessFailureCollector? = nil,
         logger: ((String) -> Void)? = nil,
         loadRecords: @escaping (Browser, BrowserCookieQuery, ((String) -> Void)?) throws
             -> [BrowserCookieStoreRecords] = { try cookieClient.codexBarRecords(matching: $1, in: $0, logger: $2) })
         throws -> AnySequence<SessionInfo>
     {
         let log: (String) -> Void = { logger?("[mistral-cookie] \($0)") }
-        let accessFailures = BrowserCookieAccessGate.AccessFailureCollector()
-        return try BrowserCookieAccessGate.withAccessFailureObserver({ browser, profileDenied in
-            accessFailures.record(browser: browser, profileDenied: profileDenied)
+        let collector = accessFailures ?? BrowserCookieAccessGate.AccessFailureCollector()
+        let baseSessions: AnySequence<SessionInfo> = try BrowserCookieAccessGate.withAccessFailureObserver({ browser, profileDenied in
+            collector.record(browser: browser, profileDenied: profileDenied)
         }) {
             try BrowserCookieImportSupport.collectSessions(
                 from: self.resolvedImportOrder(preferredBrowsers).lazyCookieImportCandidates(using: browserDetection),
-                missingError: accessFailures.classifiedError ?? MistralCookieImportError.noCookies,
+                missingError: collector.classifiedError ?? MistralCookieImportError.noCookies,
                 logger: log,
                 load: { browser in
                     let query = self.cookieQuery()
@@ -80,6 +81,14 @@ public enum MistralCookieImporter {
                     }
                 })
         }
+        var iterator = baseSessions.makeIterator()
+        return AnySequence(AnyIterator {
+            BrowserCookieAccessGate.withAccessFailureObserver({ browser, profileDenied in
+                collector.record(browser: browser, profileDenied: profileDenied)
+            }) {
+                iterator.next()
+            }
+        })
     }
 
     static func resolvedImportOrder(_ preferredBrowsers: [Browser]?) -> [Browser] {

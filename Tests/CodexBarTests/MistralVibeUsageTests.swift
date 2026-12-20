@@ -173,6 +173,126 @@ struct MistralVibeUsageTests {
     }
 
     @Test
+    func `lazy recovery surfaces later browser profile denial after earlier session is rejected`() async throws {
+        let detection = BrowserDetection(
+            homeDirectory: "/tmp/codexbar-mistral-lazy-denied",
+            cacheTTL: 60,
+            now: Date.init,
+            fileExists: { path in path == "/Applications/Google Chrome.app" },
+            directoryContents: { _ in nil },
+            applicationURLs: { _ in [] },
+            profileAccessIssue: { _ in .accessDenied })
+
+        let staleRecord = BrowserCookieRecord(
+            domain: ".mistral.ai",
+            name: "ory_session_safari",
+            path: "/",
+            value: "expired-token",
+            expires: Date(timeIntervalSinceNow: 3600),
+            isSecure: true,
+            isHTTPOnly: true)
+        let safariStore = BrowserCookieStore(
+            browser: .safari,
+            profile: BrowserProfile(id: "safari", name: "Safari"),
+            kind: .safari,
+            label: "Safari",
+            databaseURL: URL(fileURLWithPath: "/tmp/codexbar-mistral-lazy-denied/Cookies.binarycookies"))
+
+        let transport = ProviderHTTPTransportHandler { request in
+            guard let url = request.url else { throw URLError(.badURL) }
+            return try (Data(), Self.response(url: url, statusCode: 401))
+        }
+
+        let accessFailures = BrowserCookieAccessGate.AccessFailureCollector()
+        let sessions = try KeychainAccessGate.withTaskOverrideForTesting(false) {
+            try MistralCookieImporter.sessionCandidates(
+                browserDetection: detection,
+                preferredBrowsers: [.safari, .chrome],
+                accessFailures: accessFailures,
+                loadRecords: { browser, _, _ in
+                    guard browser == .safari else { return [] }
+                    return [BrowserCookieStoreRecords(store: safariStore, records: [staleRecord])]
+                })
+        }
+
+        // Before advancing past Safari, Chrome must not have been probed yet (lazy contract).
+        #expect(accessFailures.classifiedError == nil)
+
+        do {
+            _ = try await KeychainAccessGate.withTaskOverrideForTesting(false) {
+                try await MistralWebFetchStrategy.fetchUsageFromSessions(
+                    sessions,
+                    timeout: 10,
+                    transport: transport,
+                    accessFailures: accessFailures)
+            }
+            Issue.record("Expected permissionDenied error after Safari 401 and Chrome profile denial")
+        } catch let error as ProviderFetchClassifiedError {
+            #expect(error.kind == .permissionDenied)
+            #expect(error.message.contains("Cannot read Chrome's profile"))
+            #expect(error.message.contains("Files & Folders"))
+        }
+    }
+
+    @Test
+    func `lazy recovery stops after accepted earlier session without probing later denied browser`() async throws {
+        let detection = BrowserDetection(
+            homeDirectory: "/tmp/codexbar-mistral-lazy-stop",
+            cacheTTL: 60,
+            now: Date.init,
+            fileExists: { path in path == "/Applications/Google Chrome.app" },
+            directoryContents: { _ in nil },
+            applicationURLs: { _ in [] },
+            profileAccessIssue: { _ in .accessDenied })
+
+        let validRecord = BrowserCookieRecord(
+            domain: ".mistral.ai",
+            name: "ory_session_safari",
+            path: "/",
+            value: "valid-token",
+            expires: Date(timeIntervalSinceNow: 3600),
+            isSecure: true,
+            isHTTPOnly: true)
+        let safariStore = BrowserCookieStore(
+            browser: .safari,
+            profile: BrowserProfile(id: "safari", name: "Safari"),
+            kind: .safari,
+            label: "Safari",
+            databaseURL: URL(fileURLWithPath: "/tmp/codexbar-mistral-lazy-stop/Cookies.binarycookies"))
+
+        let usageData = Data(Self.billingUsageResponseJSON.utf8)
+        let transport = ProviderHTTPTransportHandler { request in
+            guard let url = request.url else { throw URLError(.badURL) }
+            if url.host == "admin.mistral.ai", url.path == "/api/billing/v2/usage" {
+                return try (usageData, Self.response(url: url, statusCode: 200))
+            }
+            return try (Data(), Self.response(url: url, statusCode: 404))
+        }
+
+        let accessFailures = BrowserCookieAccessGate.AccessFailureCollector()
+        let sessions = try KeychainAccessGate.withTaskOverrideForTesting(false) {
+            try MistralCookieImporter.sessionCandidates(
+                browserDetection: detection,
+                preferredBrowsers: [.safari, .chrome],
+                accessFailures: accessFailures,
+                loadRecords: { browser, _, _ in
+                    guard browser == .safari else { return [] }
+                    return [BrowserCookieStoreRecords(store: safariStore, records: [validRecord])]
+                })
+        }
+
+        let (_, session) = try await KeychainAccessGate.withTaskOverrideForTesting(false) {
+            try await MistralWebFetchStrategy.fetchUsageFromSessions(
+                sessions,
+                timeout: 10,
+                transport: transport,
+                accessFailures: accessFailures)
+        }
+        #expect(session.sourceLabel == "Safari")
+        #expect(accessFailures.classifiedError == nil)
+    }
+
+    @Test
     func `tries later browser sessions after invalid credentials`() async throws {
         let headerLog = MistralCookieHeaderLog()
         let usageData = Data(Self.billingUsageResponseJSON.utf8)

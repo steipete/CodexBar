@@ -158,18 +158,21 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
             } else {
                 Set([session.sourceLabel].compactMap(\.self))
             }
+            let accessFailures = BrowserCookieAccessGate.AccessFailureCollector()
             let sessions: AnySequence<MistralCookieImporter.SessionInfo>
             do {
                 sessions = try MistralCookieImporter.sessionCandidates(
                     browserDetection: context.browserDetection,
                     excludingSourceLabels: excludedSourceLabels,
+                    accessFailures: accessFailures,
                     logger: { Self.log.debug($0) })
             } catch MistralCookieImportError.noCookies {
                 throw MistralUsageError.invalidCredentials
             }
             let (usage, session) = try await Self.fetchUsageFromSessions(
                 sessions,
-                timeout: context.webTimeout)
+                timeout: context.webTimeout,
+                accessFailures: accessFailures)
             CookieHeaderCache.store(
                 provider: .mistral,
                 cookieHeader: session.cookieHeader,
@@ -185,7 +188,8 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
     static func fetchUsageFromSessions(
         _ sessions: some Sequence<MistralCookieImporter.SessionInfo>,
         timeout: TimeInterval,
-        transport: ProviderHTTPTransport = ProviderHTTPClient.shared) async throws
+        transport: ProviderHTTPTransport = ProviderHTTPClient.shared,
+        accessFailures: BrowserCookieAccessGate.AccessFailureCollector? = nil) async throws
         -> (usage: UsageSnapshot, session: MistralCookieImporter.SessionInfo)
     {
         for session in sessions {
@@ -199,6 +203,9 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
             } catch MistralUsageError.invalidCredentials {
                 continue
             }
+        }
+        if let permissionError = accessFailures?.classifiedError {
+            throw permissionError
         }
         throw MistralUsageError.invalidCredentials
     }
