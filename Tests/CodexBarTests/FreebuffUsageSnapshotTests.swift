@@ -72,6 +72,28 @@ struct FreebuffUsageSnapshotTests {
     }
 
     @Test
+    func `detail row shows daily freebucks spent and limit`() {
+        let snapshot = FreebuffUsageSnapshot(
+            dailyLimit: 25,
+            dailySpent: 10,
+            dailyRemaining: 15,
+            accessTier: "limited")
+
+        let usage = snapshot.toUsageSnapshot()
+        let rows = usage.details.flatMap(\.rows)
+        let daily = rows.first { $0.label == "Daily Freebucks" }
+        #expect(daily?.value == "10 / 25 used")
+        let remaining = rows.first { $0.label == "Daily Freebucks remaining" }
+        #expect(remaining?.value == "15")
+    }
+
+    @Test
+    func `no detail rows without daily counts`() {
+        let snapshot = FreebuffUsageSnapshot(accessTier: "limited")
+        #expect(snapshot.toUsageSnapshot().details.isEmpty)
+    }
+
+    @Test
     func `no weekly bar is invented`() {
         let snapshot = FreebuffUsageSnapshot(
             dailyLimit: 25,

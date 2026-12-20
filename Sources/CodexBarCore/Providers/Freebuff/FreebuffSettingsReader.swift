@@ -23,8 +23,13 @@ public enum FreebuffSettingsReader {
 
     private static let defaultBaseURL = URL(string: "https://www.codebuff.com")!
 
+    private struct CachedKeychainToken {
+        let token: String
+        let profileSignature: String
+    }
+
     private static let keychainTokenCacheLock = NSLock()
-    private nonisolated(unsafe) static var keychainTokenCache: [String: String] = [:]
+    private nonisolated(unsafe) static var keychainTokenCache: [String: CachedKeychainToken] = [:]
 
     /// Returns the API token from environment if present and non-empty.
     public static func apiKey(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
@@ -76,14 +81,18 @@ public enum FreebuffSettingsReader {
                 environment: environment,
                 homeDirectory: homeDirectory)
             let account = fileURL.path
-            if let cached = Self.cachedKeychainToken(account: account) {
+            let profileSignature = Self.profileSignature(payload: payload, fileURL: fileURL)
+            if let cached = Self.cachedKeychainToken(account: account, profileSignature: profileSignature) {
                 return cached
             }
             let reader = keychainReader ?? { account in
                 Self.readKeychainToken(account: account, allowInteraction: allowKeychainInteraction)
             }
             if let token = SettingsValue.cleaned(reader(account)) {
-                Self.cacheKeychainToken(token, account: account)
+                Self.cacheKeychainToken(
+                    token,
+                    account: account,
+                    profileSignature: profileSignature)
                 return token
             }
             throw FreebuffUsageError.keychainTokenUnsupported
@@ -124,12 +133,43 @@ public enum FreebuffSettingsReader {
     }
     #endif
 
-    private static func cachedKeychainToken(account: String) -> String? {
-        self.keychainTokenCacheLock.withLock { self.keychainTokenCache[account] }
+    private static func cachedKeychainToken(account: String, profileSignature: String) -> String? {
+        self.keychainTokenCacheLock.withLock {
+            guard let cached = self.keychainTokenCache[account],
+                  cached.profileSignature == profileSignature
+            else { return nil }
+            return cached.token
+        }
     }
 
-    private static func cacheKeychainToken(_ token: String, account: String) {
-        self.keychainTokenCacheLock.withLock { self.keychainTokenCache[account] = token }
+    private static func cacheKeychainToken(
+        _ token: String,
+        account: String,
+        profileSignature: String)
+    {
+        self.keychainTokenCacheLock.withLock {
+            self.keychainTokenCache[account] = CachedKeychainToken(
+                token: token,
+                profileSignature: profileSignature)
+        }
+    }
+
+    /// Identifies the credentials profile and file state so a cached Keychain token is
+    /// read again after the profile changes account or the file is rewritten.
+    private static func profileSignature(payload: CredentialsFile, fileURL: URL) -> String {
+        let fields: [String?] = [
+            payload.default?.tokenStore,
+            payload.default?.fingerprintId,
+            payload.default?.email,
+            payload.default?.name,
+            payload.tokenStore,
+        ]
+        let profile = fields
+            .map { $0?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+            .joined(separator: "\u{1F}")
+        let modifiedAt = (try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]))?
+            .contentModificationDate?.timeIntervalSince1970 ?? 0
+        return "\(profile)\u{1F}\(modifiedAt)"
     }
 
     /// Clears the remembered Keychain token, for example after the API rejects it.

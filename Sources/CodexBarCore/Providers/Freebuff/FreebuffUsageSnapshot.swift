@@ -41,6 +41,7 @@ public struct FreebuffUsageSnapshot: Sendable {
         UsageSnapshot(
             primary: self.makeDailyWindow(),
             secondary: nil,
+            details: self.makeDetailSections(),
             updatedAt: self.updatedAt,
             identity: ProviderIdentitySnapshot(
                 providerID: .freebuff,
@@ -66,6 +67,33 @@ public struct FreebuffUsageSnapshot: Sendable {
             windowMinutes: nil,
             resetsAt: self.dailyResetAt,
             resetDescription: nil)
+    }
+
+    /// Publishes the daily Freebucks counters next to the percentage bar.
+    private func makeDetailSections() -> [ProviderDetailSection] {
+        var rows: [ProviderDetailSection.Row] = []
+        switch (self.dailySpent, self.dailyLimit) {
+        case let (spent?, limit?):
+            rows.append(.makeRow(
+                label: "Daily Freebucks",
+                value: "\(Self.compactNumber(spent)) / \(Self.compactNumber(limit)) used"))
+        case let (spent?, nil):
+            rows.append(.makeRow(
+                label: "Daily Freebucks",
+                value: "\(Self.compactNumber(spent)) used"))
+        case let (nil, limit?):
+            rows.append(.makeRow(
+                label: "Daily Freebucks",
+                value: "\(Self.compactNumber(limit)) limit"))
+        case (nil, nil):
+            break
+        }
+        if let remaining = self.dailyRemaining {
+            rows.append(.makeRow(
+                label: "Daily Freebucks remaining",
+                value: Self.compactNumber(remaining)))
+        }
+        return rows.isEmpty ? [] : [.makeSection(title: "Freebucks", rows: rows)]
     }
 
     private func makeLoginMethod() -> String? {

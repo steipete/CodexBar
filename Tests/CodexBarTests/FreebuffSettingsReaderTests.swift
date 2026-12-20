@@ -111,6 +111,37 @@ struct FreebuffSettingsReaderTests {
     }
 
     @Test
+    func `cache is invalidated when the credentials profile changes`() throws {
+        let initial = #"{"default":{"tokenStore":"keychain","email":"first@example.com","fingerprintId":"fp-1"}}"#
+        let url = try self.writeTempFile(named: "credentials.json", contents: initial)
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        var reads = 0
+        let first = try FreebuffSettingsReader.authToken(
+            authFileURL: url,
+            environment: [:],
+            keychainReader: { _ in
+                reads += 1
+                return "first-token"
+            })
+        #expect(first == "first-token")
+
+        let updated = #"{"default":{"tokenStore":"keychain","email":"second@example.com","fingerprintId":"fp-2"}}"#
+        try updated.write(to: url, atomically: true, encoding: .utf8)
+
+        let second = try FreebuffSettingsReader.authToken(
+            authFileURL: url,
+            environment: [:],
+            keychainReader: { _ in
+                reads += 1
+                return "second-token"
+            })
+        #expect(second == "second-token")
+        #expect(reads == 2)
+        FreebuffSettingsReader.clearCachedKeychainToken(authFileURL: url, environment: [:])
+    }
+
+    @Test
     func `background keychain query forbids prompts`() throws {
         let noPrompt = FreebuffSettingsReader.keychainQuery(account: "/tmp/credentials.json", allowInteraction: false)
         #expect(noPrompt[kSecUseAuthenticationUI as String] as? String == KeychainNoUIQuery.uiFailPolicyForTesting())
