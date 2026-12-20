@@ -58,7 +58,8 @@ enum MenuBarDisplayText {
         showUsed: Bool,
         resetTimeDisplayStyle: ResetTimeDisplayStyle = .countdown,
         showsResetTimeWhenExhausted: Bool = false,
-        now: Date = .init())
+        now: Date = .init(),
+        onQuota: ((String, RateWindow) -> Void)? = nil)
         -> String?
     {
         func lane(_ window: RateWindow?) -> String? {
@@ -68,7 +69,8 @@ enum MenuBarDisplayText {
                 showUsed: showUsed,
                 resetTimeDisplayStyle: resetTimeDisplayStyle,
                 showsResetTimeWhenExhausted: showsResetTimeWhenExhausted,
-                now: now)
+                now: now,
+                onQuota: onQuota)
         }
 
         var parts: [String] = []
@@ -96,8 +98,17 @@ enum MenuBarDisplayText {
         estimated: Bool = false,
         resetTimeDisplayStyle: ResetTimeDisplayStyle = .countdown,
         showsResetTimeWhenExhausted: Bool = false,
-        now: Date = .init()) -> String?
+        now: Date = .init(),
+        onQuota: ((String, RateWindow) -> Void)? = nil) -> String?
     {
+        func quota() -> String? {
+            guard let percentWindow,
+                  let text = self.percentText(window: percentWindow, showUsed: showUsed, estimated: estimated)
+            else { return nil }
+            onQuota?(text, percentWindow)
+            return text
+        }
+
         if mode != .resetTime,
            showsResetTimeWhenExhausted,
            let percentWindow,
@@ -109,18 +120,18 @@ enum MenuBarDisplayText {
             // Smart mode cannot replace an exhausted percentage unless the reset is concrete, future,
             // and schedulable. Preserve the quota signal in pace/both modes too; a pace from another
             // combined lane must not hide that this displayed lane is already exhausted.
-            return self.percentText(window: percentWindow, showUsed: showUsed, estimated: estimated)
+            return quota()
         }
         switch mode {
         case .percent:
-            return self.percentText(window: percentWindow, showUsed: showUsed, estimated: estimated)
+            return quota()
         case .pace:
             // Pace can be temporarily unavailable near a reset or when a provider omits window metadata.
             // Keep the selected quota visible instead of collapsing the status item to an icon-only state.
             return self.paceText(pace: pace, reservePositive: paceReservePositive)
-                ?? self.percentText(window: percentWindow, showUsed: showUsed, estimated: estimated)
+                ?? quota()
         case .both:
-            guard let percent = percentText(window: percentWindow, showUsed: showUsed, estimated: estimated)
+            guard let percent = quota()
             else { return nil }
             // Fall back to percent-only when pace is unavailable (e.g. Copilot)
             guard let paceText = Self.paceText(pace: pace, reservePositive: paceReservePositive) else { return percent }
@@ -128,7 +139,7 @@ enum MenuBarDisplayText {
         case .resetTime:
             guard let percentWindow else { return nil }
             return self.resetTimeText(window: percentWindow, style: resetTimeDisplayStyle, now: now)
-                ?? self.percentText(window: percentWindow, showUsed: showUsed, estimated: estimated)
+                ?? quota()
         }
     }
 

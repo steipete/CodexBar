@@ -364,7 +364,10 @@ extension StatusItemController {
         if showBrandPercent || IconRemainingResolver.usesNeutralGlyph(provider: provider, snapshot: snapshot),
            let brand = self.brandIcon(provider)
         {
-            let displayText = showBrandPercent ? self.menuBarDisplayText(for: provider, snapshot: snapshot) : nil
+            var quotas: [(String, RateWindow)] = []
+            let displayText = showBrandPercent ? self.menuBarDisplayText(for: provider, snapshot: snapshot) {
+                quotas.append(($0, $1))
+            } : nil
             let displayedImage = warningFlash ? Self.quotaWarningFlashImage(base: brand) : brand
             let signature = [
                 "mode=brandPercent",
@@ -377,6 +380,9 @@ extension StatusItemController {
             ].joined(separator: "|")
             let cached = shouldSkipRender(signature)
             self.setButtonContent(image: displayedImage, title: displayText, tint: providerTint, for: button)
+            if showBrandPercent {
+                self.applyQuotaColors(quotas, provider: provider, button: button)
+            }
             self.noteIconPerfRender(skipped: cached)
             return cached
         }
@@ -649,6 +655,31 @@ extension StatusItemController {
         }
     }
 
+    /// Preserve legacy labels, pace, credits and reset substitutions. Only style values emitted as quotas.
+    private func applyQuotaColors(_ quotas: [(String, RateWindow)], provider: UsageProvider, button: NSButton) {
+        guard !self.shouldUseHighContrastStatusItemContent else { return }
+        let original = button.attributedTitle
+        let title = NSMutableAttributedString(attributedString: original)
+        title.removeAttribute(.foregroundColor, range: NSRange(location: 0, length: title.length))
+        defer {
+            if !original.isEqual(to: title) { button.attributedTitle = title }
+        }
+        guard self.settings.menuBarColorByQuota, !quotas.isEmpty else { return }
+        let options = self.menuBarLayoutRenderOptions(forInstanceID: provider.instanceID, button: button, now: Date())
+        var start = 0
+        for (text, window) in quotas {
+            let range = (title.string as NSString).range(
+                of: text, range: NSRange(location: start, length: title.length - start))
+            guard range.location != NSNotFound else { continue }
+            title.replaceCharacters(in: range, with: MenuBarLayoutRenderer.percentageText(
+                text,
+                window: MenuBarLayoutRenderWindow(window),
+                attributes: title.attributes(at: range.location, effectiveRange: nil),
+                options: options))
+            start = NSMaxRange(range)
+        }
+    }
+
     private func setButtonContent(image: NSImage, title: String?, tint: NSColor?, for button: NSStatusBarButton) {
         if let label = self.menuBarLayoutRenderer.pluginSummary.lastAccessibilityLabel,
            button.accessibilityTitle() == label
@@ -712,7 +743,8 @@ extension StatusItemController {
     func menuBarDisplayText(
         for provider: UsageProvider,
         snapshot: UsageSnapshot?,
-        now: Date = .init()) -> String?
+        now: Date = .init(),
+        onQuota: ((String, RateWindow) -> Void)? = nil) -> String?
     {
         let mode = self.settings.menuBarDisplayMode
         let preference = self.settings.menuBarMetricPreference(for: provider, snapshot: snapshot)
@@ -732,10 +764,7 @@ extension StatusItemController {
             return balance
         }
         if provider == .kiro {
-            return self.kiroMenuBarText(
-                provider: provider,
-                snapshot: snapshot,
-                now: now)
+            return self.kiroMenuBarText(provider: provider, snapshot: snapshot, now: now, onQuota: onQuota)
         }
         if mode != .resetTime,
            preference == .extraUsage,
@@ -783,7 +812,8 @@ extension StatusItemController {
                 showUsed: self.settings.usageBarsShowUsed,
                 estimated: snapshot?.dataConfidence == .estimated,
                 resetTimeDisplayStyle: self.settings.resetTimeDisplayStyle,
-                now: now)
+                now: now,
+                onQuota: onQuota)
         }
         if mode == .percent,
            !self.settings.usageBarsShowUsed,
@@ -802,7 +832,8 @@ extension StatusItemController {
             showUsed: self.settings.usageBarsShowUsed,
             resetTimeDisplayStyle: self.settings.resetTimeDisplayStyle,
             showsResetTimeWhenExhausted: self.settings.menuBarShowsResetTimeWhenExhausted,
-            now: now)
+            now: now,
+            onQuota: onQuota)
         {
             return combinedText
         }
@@ -821,7 +852,8 @@ extension StatusItemController {
             estimated: snapshot?.dataConfidence == .estimated,
             resetTimeDisplayStyle: self.settings.resetTimeDisplayStyle,
             showsResetTimeWhenExhausted: self.settings.menuBarShowsResetTimeWhenExhausted,
-            now: now)
+            now: now,
+            onQuota: onQuota)
     }
 
     nonisolated static func menuBarLayoutAutomaticText(
@@ -853,21 +885,34 @@ extension StatusItemController {
         return UsageFormatter.currencyString(cost.used, currencyCode: cost.currencyCode)
     }
 
-    private func kiroMenuBarText(provider: UsageProvider, snapshot: UsageSnapshot?, now: Date) -> String? {
+    private func kiroMenuBarText(
+        provider: UsageProvider,
+        snapshot: UsageSnapshot?,
+        now: Date,
+        onQuota: ((String, RateWindow) -> Void)?) -> String?
+    {
         let mode = self.settings.menuBarDisplayMode
         let text = Self.kiroDisplayText(
             snapshot: snapshot,
             mode: self.settings.kiroMenuBarDisplayMode,
             showUsed: self.settings.usageBarsShowUsed)
-        guard !self.menuBarUsageSource(for: provider).isFleet,
-              mode == .pace || mode == .both, let text else { return text }
-        guard let paceText = self.store.menuBarLayoutPaceText(
-            provider: provider,
-            window: snapshot?.primary,
-            dataConfidence: snapshot?.dataConfidence ?? .unknown,
-            now: now)
-        else { return text }
-        return mode == .pace ? paceText : "\(text) · \(paceText)"
+        guard let text else { return nil }
+        let pace = !self.menuBarUsageSource(for: provider).isFleet && (mode == .pace || mode == .both)
+            ? self.store.menuBarLayoutPaceText(
+                provider: provider,
+                window: snapshot?.primary,
+                dataConfidence: snapshot?.dataConfidence ?? .unknown,
+                now: now) : nil
+        if mode == .pace, let pace { return pace }
+        if let onQuota, let window = snapshot?.primary,
+           let percent = MenuBarDisplayText.percentText(
+               window: window,
+               showUsed: self.settings.kiroMenuBarDisplayMode != .percentLeft && self.settings.usageBarsShowUsed),
+           text == percent || text.hasSuffix(" · \(percent)")
+        {
+            onQuota(percent, window)
+        }
+        return pace.map { "\(text) · \($0)" } ?? text
     }
 
     nonisolated static func kiroDisplayText(

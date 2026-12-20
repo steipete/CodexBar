@@ -210,6 +210,76 @@ struct MenuBarProviderColorTests {
         #expect(colored.accessibilityLabel.contains("25%"))
     }
 
+    private func enableClaudeAndCodex(_ settings: SettingsStore) {
+        for provider in UsageProvider.allCases {
+            if let metadata = ProviderRegistry.shared.metadata[provider] {
+                settings.setProviderEnabled(
+                    provider: provider, metadata: metadata, enabled: provider == .claude || provider == .codex)
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func `unsaved percentages change color without changing text or saving a layout`(merged: Bool) throws {
+        let settings = testSettingsStore(suiteName: "quota-default-layout", userDefaults: InMemoryUserDefaults())
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = merged
+        settings.selectedMenuProvider = .claude
+        settings.menuBarIconStyle = .iconAndPercent
+        settings.menuBarDisplayMode = .percent
+        settings.usageBarsShowUsed = false
+        settings.setMenuBarMetricPreference(.primaryAndSecondary, for: .claude)
+        self.enableClaudeAndCodex(settings)
+        let fetcher = UsageFetcher()
+        let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
+        store._setSnapshotForTesting(UsageSnapshot(
+            primary: RateWindow(usedPercent: 80, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+            secondary: RateWindow(usedPercent: 10, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
+            updatedAt: self.now), provider: .claude)
+        store._setErrorForTesting(nil, provider: .claude)
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: fetcher.loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: testStatusBar())
+        defer { controller.releaseStatusItemsForTesting() }
+        let item = try #require(merged ? controller.statusItem : controller
+            .statusItems[UsageProvider.claude.instanceID])
+        let button = try #require(item.button)
+        button.appearance = NSAppearance(named: .darkAqua)
+        func refresh() {
+            if merged { controller.applyIcon(phase: nil) } else { controller.applyIcon(for: .claude, phase: nil) }
+        }
+        refresh()
+        let plain = button.attributedTitle
+        let original = button.title
+        try #require(original.contains("20%"))
+        try #require(original.contains("90%"))
+        settings.menuBarColorByQuota = true
+        refresh()
+        #expect(button.title == original)
+        let index = (original as NSString).range(of: "20%").location
+        let weekly = (original as NSString).range(of: "90%").location
+        func color(_ index: Int) -> NSColor? {
+            button.attributedTitle.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor
+        }
+        let uncolored = NSMutableAttributedString(attributedString: button.attributedTitle)
+        uncolored.removeAttribute(.foregroundColor, range: NSRange(location: 0, length: uncolored.length))
+        #expect(uncolored.isEqual(to: plain))
+        #expect(color(index) != color(weekly))
+        #expect(color(index) != color(0))
+        #expect(color(weekly) != color(0))
+        settings.menuBarColorByQuota = false
+        refresh()
+        #expect(button.attributedTitle.isEqual(to: plain))
+        #expect(color(index) == color(0))
+        #expect(color(weekly) == color(0))
+        #expect(settings.menuBarLayoutResolution(for: .claude).usesLegacyRendering)
+    }
+
     @Test(arguments: MenuBarIconStyle.allCases, [false, true])
     func `provider colors restore immediately across menu tracking for every style`(
         style: MenuBarIconStyle, merged: Bool) throws
@@ -222,12 +292,7 @@ struct MenuBarProviderColorTests {
         settings.menuBarIconStyle = style
         settings.menuBarColorByProvider = true
         settings.menuBarLayout = MenuBarLayout(lines: [[.percent(window: .session)]])
-        for provider in UsageProvider.allCases {
-            if let metadata = ProviderRegistry.shared.metadata[provider] {
-                settings.setProviderEnabled(
-                    provider: provider, metadata: metadata, enabled: provider == .claude || provider == .codex)
-            }
-        }
+        self.enableClaudeAndCodex(settings)
         let fetcher = UsageFetcher()
         let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
         store._setSnapshotForTesting(UsageSnapshot(

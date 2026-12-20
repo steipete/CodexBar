@@ -1130,7 +1130,7 @@ final class MenuBarLayoutRenderer {
         return (result, rendered.accessibilityText)
     }
 
-    private static func percentageText(
+    static func percentageText(
         _ text: String,
         window: MenuBarLayoutRenderWindow?,
         attributes: [NSAttributedString.Key: Any],
