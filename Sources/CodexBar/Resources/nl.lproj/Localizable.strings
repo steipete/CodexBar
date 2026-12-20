@@ -616,9 +616,11 @@
 "openai_cookies_caption" = "Cookie-import + WebKit-scraping-logboeken van de laatste OpenAI-cookiepoging.";
 "no_log_yet" = "Nog geen logboek. Update OpenAI-cookies in Providers → Codex om een ​​import uit te voeren.";
 "section_caches" = "Caches";
-"caches_caption" = "Wis in het cachegeheugen opgeslagen kostenscanresultaten of caches van browsercookies.";
+"caches_caption" = "Wis de lokale kostengeschiedenis of de browsercookies in de cache.";
 "clear_cookie_cache" = "Cookie-cache wissen";
-"clear_cost_cache" = "Wis de kostencache";
+"clear_cost_cache" = "Kostengeschiedenis wissen";
+"clear_cost_cache_confirmation" = "Kostengeschiedenis van alle accounts wissen?";
+"clear_cost_cache_warning" = "De kosten van gecomprimeerde Codex-sessies kunnen niet worden hersteld.";
 "section_notifications" = "Meldingen";
 "notifications_caption" = "Activeer testmeldingen voor het sessievenster van 5 uur (opgebruikt/hersteld).";
 "post_depleted" = "Post uitgeput";

@@ -1063,7 +1063,8 @@ enum CostUsageScanner {
             self.workRecorder = workRecorder
             var indexedEntries = 0
             for (path, usage) in files {
-                guard let fileID = usage.codexScanFileId else { continue }
+                // A compressed rollout no longer owns its old inode, which another Mac may reuse.
+                guard usage.codexArchived != true, let fileID = usage.codexScanFileId else { continue }
                 self.pathsByFileID[fileID, default: []].insert(path)
                 self.fileIDByPath[path] = fileID
                 indexedEntries += 1
@@ -5991,6 +5992,17 @@ enum CostUsageScanner {
             if let sessionID = usage.sessionId, !sessionID.isEmpty {
                 self.sessionIDByPath[path] = sessionID
                 self.pathsBySessionID[sessionID, default: []].insert(path)
+            }
+        }
+
+        /// Archived rollouts skip scanCodexFile. Seed only this session's keys before accepting
+        /// newly parsed requests, leaving the active file's partial-scan checkpoints intact.
+        func rememberArchivedRows(for sessionID: String?, cache: CostUsageCache, state: inout CodexScanState) {
+            guard let sessionID, let paths = self.pathsBySessionID[sessionID] else { return }
+            for path in paths {
+                guard let usage = cache.files[path], usage.codexArchived == true,
+                      let rows = usage.codexRows else { continue }
+                CostUsageScanner.rememberCodexRows(rows, sessionId: sessionID, fileIdentity: path, state: &state)
             }
         }
 

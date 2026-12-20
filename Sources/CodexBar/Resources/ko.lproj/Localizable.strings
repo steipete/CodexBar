@@ -600,9 +600,11 @@
 "openai_cookies_caption" = "마지막 OpenAI 쿠키 시도의 쿠키 가져오기 및 WebKit 스크레이프 로그입니다.";
 "no_log_yet" = "아직 로그가 없습니다. 공급자 → Codex에서 OpenAI 쿠키를 업데이트하여 가져오기를 실행하세요.";
 "section_caches" = "캐시";
-"caches_caption" = "캐시된 비용 스캔 결과 또는 브라우저 쿠키 캐시를 지웁니다.";
+"caches_caption" = "로컬 비용 기록 또는 캐시된 브라우저 쿠키를 지웁니다.";
 "clear_cookie_cache" = "쿠키 캐시 지우기";
-"clear_cost_cache" = "비용 캐시 지우기";
+"clear_cost_cache" = "비용 기록 지우기";
+"clear_cost_cache_confirmation" = "모든 계정의 비용 기록을 지우시겠습니까?";
+"clear_cost_cache_warning" = "압축된 Codex 세션의 비용 정보는 복구할 수 없습니다.";
 "section_notifications" = "알림";
 "notifications_caption" = "5시간 세션 기간에 대한 테스트 알림을 트리거합니다(소진/복원).";
 "post_depleted" = "소진 알림 보내기";

@@ -10,6 +10,10 @@ package struct CostUsageStoreLocation: Sendable {
     let databaseURL: URL
     let cacheURL: URL
 
+    var cacheRoot: URL {
+        self.cacheURL.deletingLastPathComponent().deletingLastPathComponent()
+    }
+
     init(cacheRoot: URL?, fileManager: FileManager = .default) {
         let defaultRoot = Self.defaultCacheRoot(fileManager)
         let root = cacheRoot ?? defaultRoot
@@ -71,12 +75,23 @@ package struct CostUsageStoreLocation: Sendable {
         return cleared
     }
 
+    /// fileExists also returns false on access errors. Never make an empty destination
+    /// authoritative just because a migration source is temporarily inaccessible.
+    static func fileType(at url: URL) throws -> FileAttributeType? {
+        do {
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            return attributes[.type] as? FileAttributeType
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        }
+    }
+
     #if os(macOS)
     func importLegacyStoreIfNeeded() throws {
         let fm = FileManager.default
         guard self.databaseURL != self.cacheURL,
-              !fm.fileExists(atPath: self.databaseURL.path),
-              fm.fileExists(atPath: self.cacheURL.path) else { return }
+              try Self.fileType(at: self.databaseURL) == nil,
+              try Self.fileType(at: self.cacheURL) == .typeRegular else { return }
 
         // A live app can still have committed rows in the WAL. Publish a complete snapshot
         // with an exclusive link so a concurrent first launch never replaces the winner.

@@ -622,9 +622,11 @@
 "openai_cookies_caption" = "Son OpenAI çerez alma girişimindeki içe aktarma ve WebKit tarama günlükleri.";
 "no_log_yet" = "Henüz günlük yok. Bir içe aktarım çalıştırmak için Sağlayıcılar → Codex bölümünde OpenAI çerezlerini güncelleyin.";
 "section_caches" = "Önbellekler";
-"caches_caption" = "Önbelleğe alınmış maliyet tarama sonuçlarını veya tarayıcı çerez önbelleklerini temizleyin.";
+"caches_caption" = "Yerel maliyet geçmişini veya önbellekteki tarayıcı çerezlerini temizleyin.";
 "clear_cookie_cache" = "Çerez önbelleğini temizle";
-"clear_cost_cache" = "Maliyet önbelleğini temizle";
+"clear_cost_cache" = "Maliyet geçmişini temizle";
+"clear_cost_cache_confirmation" = "Tüm hesapların maliyet geçmişi temizlensin mi?";
+"clear_cost_cache_warning" = "Sıkıştırılmış Codex oturumlarının maliyet bilgileri geri yüklenemez.";
 "section_notifications" = "Bildirimler";
 "notifications_caption" = "5 saatlik oturum penceresi için test bildirimlerini tetikleyin (tükendi/geri yüklendi).";
 "post_depleted" = "Tükendi bildirimi gönder";

@@ -615,9 +615,11 @@
 "openai_cookies_caption" = "Loggar för cookieimport och WebKit-skrapning från senaste OpenAI-cookieförsöket.";
 "no_log_yet" = "Ingen logg än. Uppdatera OpenAI-cookies under Leverantörer → Codex för att köra en import.";
 "section_caches" = "Cachar";
-"caches_caption" = "Rensa cachade resultat från kostnadsskanningar eller webbläsarcookiecachar.";
+"caches_caption" = "Rensa lokal kostnadshistorik eller cachade webbläsarkakor.";
 "clear_cookie_cache" = "Rensa cookiecache";
-"clear_cost_cache" = "Rensa kostnadscache";
+"clear_cost_cache" = "Rensa kostnadshistorik";
+"clear_cost_cache_confirmation" = "Rensa kostnadshistoriken för alla konton?";
+"clear_cost_cache_warning" = "Kostnader för komprimerade Codex-sessioner kan inte återställas.";
 "section_notifications" = "Aviseringar";
 "notifications_caption" = "Skicka testaviseringar för femtimmarsfönstret (slut/återställt).";
 "post_depleted" = "Skicka slut";

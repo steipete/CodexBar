@@ -624,9 +624,11 @@
 "openai_cookies_caption" = "Logi importu ciasteczek + zrzutu WebKit z ostatniej próby odczytu ciasteczek OpenAI.";
 "no_log_yet" = "Brak logu. Zaktualizuj ciasteczka OpenAI w Dostawcy → Codex, aby uruchomić import.";
 "section_caches" = "Pamięci podręczne";
-"caches_caption" = "Wyczyść zapisane wyniki skanowania kosztów lub pamięci podręczne plików cookie przeglądarki.";
+"caches_caption" = "Wyczyść lokalną historię kosztów lub pliki cookie przeglądarki zapisane w pamięci podręcznej.";
 "clear_cookie_cache" = "Wyczyść pamięć podręczną cookie";
-"clear_cost_cache" = "Wyczyść pamięć podręczną kosztów";
+"clear_cost_cache" = "Wyczyść historię kosztów";
+"clear_cost_cache_confirmation" = "Wyczyścić historię kosztów wszystkich kont?";
+"clear_cost_cache_warning" = "Nie będzie można odzyskać danych o kosztach skompresowanych sesji Codex.";
 "section_notifications" = "Powiadomienia";
 "notifications_caption" = "Wyzwala testowe powiadomienia dla 5-godzinnego okna sesji (wyczerpanie/przywrócenie).";
 "post_depleted" = "Wyślij wyczerpanie";

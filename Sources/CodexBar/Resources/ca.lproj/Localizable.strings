@@ -599,9 +599,11 @@
 "openai_cookies_caption" = "Registres d'importació de galetes i extracció amb WebKit de l'últim intent de galetes d'OpenAI.";
 "no_log_yet" = "Encara no hi ha registre. Actualitzeu les galetes d'OpenAI a Proveïdors → Codex per executar una importació.";
 "section_caches" = "Memòries cau";
-"caches_caption" = "Esborreu els resultats d'anàlisi de cost a la memòria cau o les memòries cau de galetes del navegador.";
+"caches_caption" = "Esborreu l’historial de costos local o les galetes del navegador desades a la memòria cau.";
 "clear_cookie_cache" = "Esborreu la memòria cau de galetes";
-"clear_cost_cache" = "Esborreu la memòria cau de cost";
+"clear_cost_cache" = "Esborreu l’historial de costos";
+"clear_cost_cache_confirmation" = "Voleu esborrar l’historial de costos de tots els comptes?";
+"clear_cost_cache_warning" = "No es poden recuperar els costos de les sessions comprimides de Codex.";
 "section_notifications" = "Notificacions";
 "notifications_caption" = "Llanceu notificacions de prova per a la finestra de sessió de 5 hores (esgotada/restaurada).";
 "post_depleted" = "Envia esgotada";

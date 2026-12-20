@@ -613,9 +613,11 @@
 "openai_cookies_caption" = "Logs de importação de cookies + scraping WebKit da última tentativa de cookies da OpenAI.";
 "no_log_yet" = "Ainda sem log. Atualize os cookies da OpenAI em Provedores → Codex para executar uma importação.";
 "section_caches" = "Caches";
-"caches_caption" = "Limpa resultados de varredura de custo em cache ou caches de cookies do navegador.";
+"caches_caption" = "Limpe o histórico local de custos ou os cookies do navegador em cache.";
 "clear_cookie_cache" = "Limpar cache de cookies";
-"clear_cost_cache" = "Limpar cache de custos";
+"clear_cost_cache" = "Limpar histórico de custos";
+"clear_cost_cache_confirmation" = "Limpar o histórico de custos de todas as contas?";
+"clear_cost_cache_warning" = "Não será possível recuperar os custos das sessões compactadas do Codex.";
 "section_notifications" = "Notificações";
 "notifications_caption" = "Aciona notificações de teste para a janela de sessão de 5 horas (esgotada/restaurada).";
 "post_depleted" = "Notificar esgotamento";

@@ -624,9 +624,11 @@
 "openai_cookies_caption" = "Log impor cookie + scrape WebKit dari percobaan cookie OpenAI terakhir.";
 "no_log_yet" = "Belum ada log. Perbarui cookie OpenAI di Penyedia → Codex untuk menjalankan impor.";
 "section_caches" = "Cache";
-"caches_caption" = "Hapus hasil pemindaian biaya yang di-cache atau cache cookie browser.";
+"caches_caption" = "Hapus riwayat biaya lokal atau cookie browser yang tersimpan dalam cache.";
 "clear_cookie_cache" = "Hapus cache cookie";
-"clear_cost_cache" = "Hapus cache biaya";
+"clear_cost_cache" = "Hapus riwayat biaya";
+"clear_cost_cache_confirmation" = "Hapus riwayat biaya untuk semua akun?";
+"clear_cost_cache_warning" = "Data biaya sesi Codex yang dikompresi tidak dapat dipulihkan.";
 "section_notifications" = "Notifikasi";
 "notifications_caption" = "Picu notifikasi uji untuk jendela sesi 5 jam (habis/pulih).";
 "post_depleted" = "Kirim habis";

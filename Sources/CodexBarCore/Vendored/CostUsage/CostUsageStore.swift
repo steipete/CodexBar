@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "fdcd97c9a8fb5f9d", // Migrated file identities and pricing paths preserve parsed rows and reports.
         "75836f2d20628d25", // Missing-parent coverage preserves revision 16 native rows and retained reports.
         "e64dded73fdd3d8f", // 0.87.0: proxy routing preserves parser output and retained report totals.
         "08c0f6e34497a122", // Retain native history while revision 16 reparses bare usage.
@@ -215,7 +216,13 @@ actor CostUsageStore {
     ]
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
-        .subtracting(["75836f2d20628d25", "e64dded73fdd3d8f", "822b2792490a7205", "8d78f6fd21825c2c"])
+        .subtracting([
+            "fdcd97c9a8fb5f9d",
+            "75836f2d20628d25",
+            "e64dded73fdd3d8f",
+            "822b2792490a7205",
+            "8d78f6fd21825c2c",
+        ])
 
     /// Connections to one canonical database share a serial queue, preserving the single-writer
     /// contract without letting a busy database stall independent account stores.
@@ -259,7 +266,21 @@ actor CostUsageStore {
         parserHash: String = CodexParserHash.value,
         busyTimeoutMilliseconds: Int32 = 5000)
     {
-        let location = CostUsageStoreLocation(cacheRoot: cacheRoot)
+        self.init(
+            location: CostUsageStoreLocation(cacheRoot: cacheRoot),
+            home: home,
+            schemaVersion: schemaVersion,
+            parserHash: parserHash,
+            busyTimeoutMilliseconds: busyTimeoutMilliseconds)
+    }
+
+    init(
+        location: CostUsageStoreLocation,
+        home: String,
+        schemaVersion: Int32 = CostUsageStore.schemaVersion,
+        parserHash: String = CodexParserHash.value,
+        busyTimeoutMilliseconds: Int32 = 5000)
+    {
         self.location = location
         self.databaseURL = location.databaseURL
         self.home = home
@@ -665,18 +686,19 @@ extension CostUsageStore {
 
     private func openDatabase() throws -> OpaquePointer {
         let directory = self.databaseURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        #if os(macOS)
-        if self.rebuildCount == 0 {
-            do {
+        let existingType: FileAttributeType?
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            #if os(macOS)
+            if self.rebuildCount == 0 {
                 try self.location.importLegacyStoreIfNeeded()
-            } catch {
-                // Transient import failures must not trigger a destructive store rebuild.
-                throw StoreError.sqlite(SQLITE_IOERR)
             }
+            #endif
+            existingType = try CostUsageStoreLocation.fileType(at: self.databaseURL)
+        } catch {
+            // Preserve both stores and allow the same instance to retry a failed first open.
+            throw StoreError.sqlite(SQLITE_IOERR)
         }
-        #endif
-        let existed = FileManager.default.fileExists(atPath: self.databaseURL.path)
         var opened: OpaquePointer?
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
         let result = sqlite3_open_v2(self.databaseURL.path, &opened, flags, nil)
@@ -684,11 +706,14 @@ extension CostUsageStore {
             if let opened {
                 sqlite3_close_v2(opened)
             }
+            if result == SQLITE_CANTOPEN, existingType == .typeRegular {
+                throw StoreError.sqlite(SQLITE_IOERR)
+            }
             throw StoreError.sqlite(result)
         }
         do {
             try Self.configure(opened, busyTimeoutMilliseconds: self.busyTimeoutMilliseconds)
-            if existed {
+            if existingType != nil {
                 try self.validateExistingDatabase(opened)
             } else {
                 try Self.execute(opened, "PRAGMA auto_vacuum=INCREMENTAL")

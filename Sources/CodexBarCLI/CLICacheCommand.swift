@@ -104,7 +104,7 @@ struct CacheOptions: CommanderParsable {
     @Flag(name: .long("cost"), help: "Clear cost caches and stored usage history")
     var cost: Bool = false
 
-    @Flag(name: .long("all"), help: "Clear all caches")
+    @Flag(name: .long("all"), help: "Clear cookies, cost caches and stored usage history")
     var all: Bool = false
 
     @Option(name: .long("provider"), help: "Clear cache for a specific provider only")
