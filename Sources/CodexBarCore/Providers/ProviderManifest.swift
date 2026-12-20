@@ -51,6 +51,7 @@ public enum ProviderManifest {
         DeepSeekProviderDescriptor.descriptor,
         DeepInfraProviderDescriptor.descriptor,
         CodebuffProviderDescriptor.descriptor,
+        FreebuffProviderDescriptor.descriptor,
         VeniceProviderDescriptor.descriptor,
         CommandCodeProviderDescriptor.descriptor,
         QoderProviderDescriptor.descriptor,

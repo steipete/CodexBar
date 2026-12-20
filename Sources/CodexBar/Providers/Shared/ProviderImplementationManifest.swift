@@ -51,6 +51,7 @@ enum ProviderImplementationManifest {
         DeepSeekProviderImplementation(),
         DeepInfraProviderImplementation(),
         CodebuffProviderImplementation(),
+        FreebuffProviderImplementation(),
         VeniceProviderImplementation(),
         CommandCodeProviderImplementation(),
         QoderProviderImplementation(),

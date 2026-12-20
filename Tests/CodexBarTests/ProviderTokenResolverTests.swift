@@ -146,6 +146,58 @@ struct ProviderTokenResolverTests {
         #expect(resolution?.source == .environment)
     }
 
+    @Test
+    func `freebuff resolution prefers environment over credentials file`() throws {
+        let fileURL = try self.makeFreebuffCredentialsFile(
+            contents: #"{"default":{"authToken":"file-token"}}"#)
+        defer { try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent()) }
+
+        let env = [FreebuffSettingsReader.apiTokenKey: "env-token"]
+        let resolution = ProviderTokenResolver.resolution(
+            for: .freebuff,
+            environment: env,
+            authFileURL: fileURL)
+
+        #expect(resolution?.token == "env-token")
+        #expect(resolution?.source == .environment)
+    }
+
+    @Test
+    func `freebuff resolution falls back to credentials file`() throws {
+        let fileURL = try self.makeFreebuffCredentialsFile(
+            contents: #"{"default":{"authToken":"file-token","fingerprintId":"fp"}}"#)
+        defer { try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent()) }
+
+        let resolution = ProviderTokenResolver.resolution(
+            for: .freebuff,
+            environment: [:],
+            authFileURL: fileURL)
+
+        #expect(resolution?.token == "file-token")
+        #expect(resolution?.source == .authFile)
+    }
+
+    @Test
+    func `freebuff resolution returns nil when both sources are missing`() throws {
+        let fileURL = try self.makeFreebuffCredentialsFile(contents: #"{not-json}"#)
+        defer { try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent()) }
+
+        let resolution = ProviderTokenResolver.resolution(
+            for: .freebuff,
+            environment: [:],
+            authFileURL: fileURL)
+        #expect(resolution == nil)
+    }
+
+    private func makeFreebuffCredentialsFile(contents: String) throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fileURL = directory.appendingPathComponent("credentials.json", isDirectory: false)
+        try contents.write(to: fileURL, atomically: true, encoding: .utf8)
+        return fileURL
+    }
+
     private func makeCodebuffCredentialsFile(contents: String) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

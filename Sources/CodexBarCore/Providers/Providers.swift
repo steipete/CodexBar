@@ -65,6 +65,7 @@ public enum UsageProvider: String, CaseIterable, Sendable, Codable {
     case deepseek
     case deepinfra
     case codebuff
+    case freebuff
     case venice
     case commandcode
     case qoder

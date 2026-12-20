@@ -8,7 +8,7 @@ read_when:
 
 # Providers
 
-CodexBar currently registers 119 provider IDs. Some companies expose multiple surfaces, such as Codex vs OpenAI API or
+CodexBar currently registers 120 provider IDs. Some companies expose multiple surfaces, such as Codex vs OpenAI API or
 OpenCode vs OpenCode Go, because the auth source and quota shape differ.
 
 ## Fetch strategies (current)
@@ -135,6 +135,7 @@ complete when the available scan window covers fewer days.
 | DeepInfra | API key from env or token accounts → billing checklist + monthly usage endpoints (`api`). |
 | Moonshot | API key from config/env → balance endpoint (`api`). |
 | Codebuff | API token from config/env or `codebuff login` credentials → usage API (`api`). |
+| Freebuff (experimental) | API token from config/env or `freebuff login` credentials → read-only `GET /api/v1/freebuff/session` for today's Freebucks (`api`). |
 | Venice | Auto/API: API key from config/env → DIEM/USD balance (`api`). Explicit Web: browser or manual cookies → subscription credit details (`web`). |
 | Command Code | Web billing API via Command Code session cookies (`web`). |
 | Venice | Auto/API: API key from config/env → DIEM/USD balance (`api`). Explicit Web: browser or manual cookies → subscription credit details (`web`). |
@@ -608,6 +609,16 @@ provider-specific cookie validation, endpoints, login detection, and error trans
 - Override base URL with `CODEBUFF_API_URL`.
 - Status: none yet.
 - Details: `docs/codebuff.md`.
+
+## Freebuff (experimental)
+- Experimental: Freebuff's session endpoint is unofficial and can change without notice. Field reads fail soft.
+- API token from `~/.codexbar/config.json`, `FREEBUFF_API_KEY`, or `~/.config/manicode/credentials.json` created by `freebuff login`.
+- Reads daily Freebucks usage from `GET /api/v1/freebuff/session` only. The card never POSTs or DELETEs: POST starts a session and spends Freebucks.
+- Shows today's Freebucks spent/limit with the reset time, wallet balance, tier, and active session expiry when present. There is no weekly bar.
+- One Freebuff account per Mac: Freebuff and Codebuff share `~/.config/manicode/credentials.json` profile `default`.
+- Default base URL is `https://www.codebuff.com`. Override it with `FREEBUFF_API_URL`; override the config folder with an absolute `FREEBUFF_CONFIG_DIR`.
+- When the CLI keeps the token in the macOS Keychain (`freebuff-cli`), CodexBar reads it there and caches it in memory. Background refreshes never prompt: they use the cached token or a no-prompt check. Click Refresh in Freebuff menu to allow access in the Keychain prompt. If the read fails, run `freebuff login` again or set `FREEBUFF_API_KEY`.
+- Status: none yet.
 
 ## Command Code
 - Auto uses `COMMAND_CODE_API_KEY` or config `apiKey` when set, otherwise browser session cookies from automatic import or a manual `Cookie:` header.
