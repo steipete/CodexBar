@@ -149,18 +149,23 @@ public enum UsageFormatter {
     }
 
     public static func resetDescription(from date: Date, now: Date = .init()) -> String {
-        // Human-friendly phrasing: today / tomorrow / date+time.
         let calendar = Calendar.current
+        let clock = Date.FormatStyle.dateTime.hour().minute().locale(self.currentLocale())
         if calendar.isDate(date, inSameDayAs: now) {
-            return date.formatted(.dateTime.hour().minute().locale(self.currentLocale()))
+            return date.formatted(clock)
         }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
            calendar.isDate(date, inSameDayAs: tomorrow)
         {
-            let timeStr = date.formatted(.dateTime.hour().minute().locale(self.currentLocale()))
-            return self.localized("reset_tomorrow_format", timeStr)
+            return self.localized("reset_tomorrow_format", date.formatted(clock))
         }
-        return date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(self.currentLocale()))
+        // At the next occurrence of today's weekday, use the date to avoid ambiguity.
+        if date > now, let nextWeek = calendar.date(byAdding: .day, value: 7, to: now),
+           date < calendar.startOfDay(for: nextWeek)
+        {
+            return date.formatted(clock.weekday(.abbreviated))
+        }
+        return date.formatted(clock.month(.abbreviated).day())
     }
 
     public static func resetLine(

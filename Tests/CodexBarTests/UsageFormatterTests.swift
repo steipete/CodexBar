@@ -190,6 +190,29 @@ struct UsageFormatterTests {
         #expect(!output.contains("%@"))
     }
 
+    @Test(arguments: ["en_US", "zh_Hans_CN", "de_DE"])
+    func `reset clocks use localized weekdays only two through six calendar days ahead`(identifier: String) throws {
+        let locale = Locale(identifier: identifier)
+        UsageFormatter.setLocaleProvider { locale }
+        defer { UsageFormatter.clearLocaleProvider() }
+
+        let calendar = Calendar.current
+        let now = Date(timeIntervalSince1970: 1_797_465_600)
+        let today = calendar.startOfDay(for: now)
+        let twoDays = try #require(calendar.date(byAdding: .day, value: 2, to: today))
+        let nextWeek = try #require(calendar.date(byAdding: .day, value: 7, to: today))
+        let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: today))
+
+        for date in [twoDays, nextWeek.addingTimeInterval(-1)] {
+            let expected = date.formatted(.dateTime.weekday(.abbreviated).hour().minute().locale(locale))
+            #expect(UsageFormatter.resetDescription(from: date, now: now) == expected)
+        }
+        for date in [yesterday, nextWeek] {
+            let expected = date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(locale))
+            #expect(UsageFormatter.resetDescription(from: date, now: now) == expected)
+        }
+    }
+
     @Test
     func `relative updated recent`() {
         let now = Date()
