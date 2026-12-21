@@ -149,6 +149,7 @@ public enum AntigravityProviderDescriptor {
             return row.title.lowercased()
         }
         guard !thirdPartyTitles.isEmpty else { return defaultLabel }
+        // Provider-specific by design: Antigravity third-party quota titles name model families, not providers.
         let hasClaude = thirdPartyTitles.contains { $0.contains("claude") }
         let hasGPT = thirdPartyTitles.contains { $0.contains("gpt") }
         switch (hasClaude, hasGPT) {

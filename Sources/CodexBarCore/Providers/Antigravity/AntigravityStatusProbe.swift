@@ -278,6 +278,7 @@ public struct AntigravityStatusSnapshot: Sendable {
 
     private static func thirdPartyFamilyLabel(in text: String) -> String? {
         let lowercased = text.lowercased()
+        // Provider-specific by design: Antigravity quota groups name model families, not CodexBar providers.
         let hasClaude = lowercased.contains("claude")
         let hasGPT = lowercased.contains("gpt") || lowercased.contains("openai")
         switch (hasClaude, hasGPT) {
