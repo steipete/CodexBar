@@ -518,7 +518,8 @@ extension CostUsageScanner {
         let needsSessionId = cached.sessionId == nil
         let parsedBytes = cached.parsedBytes ?? cached.size
         let targetSize = cached.codexScanTargetSize ?? cached.size
-        guard cached.mtimeUnixMs == input.metadata.mtimeUnixMs,
+        guard cached.codexScanFileId == nil || cached.codexScanFileId == input.metadata.fileId,
+              cached.mtimeUnixMs == input.metadata.mtimeUnixMs,
               cached.size == input.metadata.size,
               cached.codexScanComplete != false,
               cached.codexJSONLResumeState == nil,
@@ -656,6 +657,7 @@ extension CostUsageScanner {
     {
         try context.checkCancellation?()
         guard let cached = input.cached, cached.hasCurrentCodexParser,
+              cached.codexScanFileId == nil || cached.codexScanFileId == input.metadata.fileId,
               cached.sessionId != nil, !context.forceFullScan else { return false }
         guard !context.sourceRowRecoveryPathKeys.contains(Self.codexPathKey(input.fileURL)) else { return false }
         guard !Self.cachedCodexFileNeedsPriorityRescan(cached, context: context) else { return false }
@@ -797,6 +799,7 @@ extension CostUsageScanner {
                 state: &state)
             retainedCachedRows = cachedRows
         }
+        context.resources.scanHistoryHydrator.rememberArchivedRows(for: sessionId, cache: cache, state: &state)
         let uniqueRows = Self.uniqueCodexRows(
             rows: delta.rows,
             sessionId: sessionId,
@@ -988,6 +991,7 @@ extension CostUsageScanner {
             metadata: input.metadata,
             sessionId: sessionId,
             preserveCachedRows: sourcePricing == nil)
+        context.resources.scanHistoryHydrator.rememberArchivedRows(for: sessionId, cache: cache, state: &state)
         let parsedUniqueRows = Self.uniqueCodexRows(
             rows: parsed.rows,
             sessionId: sessionId,

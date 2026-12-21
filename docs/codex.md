@@ -533,7 +533,23 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
   - Native conversation rows reuse the corrected cached per-file totals and existing pricing tables. They are hidden
     when pi-compatible usage joins the aggregate because the native-only rows would not reconcile with the merged total.
 - Cache:
-  - Native session store: `~/Library/Caches/CodexBar/cost-usage/cost-usage.sqlite`
+  - On macOS, the native session database lives at
+    `~/Library/Application Support/CodexBar/cost-usage/cost-usage.sqlite`. Migration Assistant can
+    skip Caches, and compressed sessions depend on their previously indexed rows. Quit older app and CLI
+    versions before first opening the update. Writes in progress can fail when the old files are removed.
+    On first open, CodexBar snapshots any database in `~/Library/Caches/CodexBar/cost-usage/`,
+    including committed WAL writes. Once the snapshot is in Application Support, CodexBar removes
+    the old database and its `-wal` and `-shm` files. If the old database is a symbolic link, CodexBar
+    imports its target and removes only the link. Reconnect an unavailable target to retry the import
+    on the next open. The app and CLI clear both locations when you explicitly clear cost history.
+    Clearing removes database links and leaves targets outside these directories in place.
+    Other platforms and custom cache roots keep their existing paths.
+  - Before migrating to another Mac, enable cost tracking in the updated
+    app, refresh usage and open Usage & Spend for each account you want to keep. Each database
+    migrates on first access. Wait for indexing to finish and verify the totals before quitting.
+    Transfer Application Support and the session directories together before starting CodexBar on
+    the destination. Keep the same Codex home paths, account scopes and cost reporting time zone.
+    An upgrade on the destination alone cannot recover a missing source database.
   - pi-compatible session cache: `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v9.json`
     is replaced atomically on macOS and Linux, retaining complete cached scan state across refreshes.
     Version 8 rebuilds once from transcripts to establish source scope and completeness. Enabling the standalone
@@ -657,7 +673,8 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
   can deduplicate without donating its price. Stores from 0.72.0 (`ed735dc27ffa70d9`) and the saved-pricing fix
   (`99d920977063318a`) are adopted without rebuilding. Existing unknown-price markers stay unknown during reparsing:
   they do not record whether they came from the timestamp mismatch or from invalidated evidence.
-  `codexbar cache clear --cost` rebuilds such a cache from the session logs.
+  `codexbar cache clear --cost` permanently deletes stored history for all accounts.
+  Only usage still present in readable session logs can be rebuilt.
   Thread and execution-session identities are validated separately; copied child history remains excluded by the
   existing subagent boundaries. Cached tails retain these identities across refreshes and SQLite reopen.
   Compatible caches retain stored history and matching saved prices while older parser revisions reparse in bounded

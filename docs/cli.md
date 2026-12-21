@@ -290,8 +290,11 @@ Provider subprocesses retain the caller's environment on both platforms.
 - `codexbar cache clear` clears local CodexBar caches.
   - `--cookies` removes cached browser-cookie headers from the CodexBar Keychain cache.
   - `--cookies --provider <id>` removes browser-cookie cache entries for that provider, including managed Codex account scopes.
-  - `--cost` removes local cost-usage scan caches.
-  - `--all` clears both cookies and cost caches. `--provider` is cookie-only and cannot be combined with `--cost` or `--all`.
+  - `--cost` removes local cost caches and the Codex usage database, including any remaining legacy copy.
+    Clearing it permanently loses usage retained only for compressed Codex sessions.
+    For a symlinked database, the command removes the link. A target outside CodexBar’s storage directories
+    remains on disk and may still contain history.
+  - `--all` clears cookies, cost caches and stored usage history. `--provider` is cookie-only and cannot be combined with `--cost` or `--all`.
 - `codexbar cookie refresh` ignores the provider's current cookie caches while importing a replacement through its web strategy. A failed or interrupted import leaves existing cookies intact.
   - Choose exactly one of `--provider <id>` or `--all`; provider support comes from shared browser-cookie metadata rather than a fixed CLI list.
   - Prompt-capable Chromium imports require `--allow-keychain-prompt`. Without it, the command fails before cache mutation with an interactive-retry hint.
