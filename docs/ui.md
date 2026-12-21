@@ -109,6 +109,9 @@ Stacked rows with leading window labels align their values and meters after the 
   both appear when known weekly quota-summary data is available. The separate Gemini provider reports
   Pro/Flash quotas, not these Antigravity family allowances; it does not synthesize a weekly quota.
 - Layout palette chips use their natural label widths and wrap into rows instead of squeezing longer token names into equal-width columns.
+- Clock times show the local time today, a localized tomorrow label the next day, and an abbreviated weekday
+  two to six calendar days ahead. At seven days and beyond they show the month and day. This applies to
+  menu cards and **Reset at** tokens, including named Antigravity windows.
 - Time tokens offer Session and Weekly variants of Resets in and Reset at, including in conditional branches.
   Hidden conditional reset tokens do not schedule display refreshes. Clock-based conditions still schedule their
   own updates so the reset appears when its condition changes.
