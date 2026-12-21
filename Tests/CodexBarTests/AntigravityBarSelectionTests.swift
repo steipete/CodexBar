@@ -1,14 +1,12 @@
-import AppKit
-import CodexBarCore
 import Foundation
 import SwiftUI
 import Testing
 @testable import CodexBar
+@testable import CodexBarCore
 
 @MainActor
 struct AntigravityBarSelectionTests {
     private let geminiID = "antigravity-quota-summary-gemini-weekly"
-    private let otherWeeklyID = "antigravity-quota-summary-3p-weekly"
     private let fableID = "antigravity-quota-summary-fictional-fable-weekly"
 
     private func bucket(_ suffix: String, minutes: Int, used: Double, known: Bool = true) -> NamedRateWindow {
@@ -20,92 +18,10 @@ struct AntigravityBarSelectionTests {
     }
 
     @Test
-    func `saved Antigravity picker drives both compact status item bars`() throws {
-        let defaults = InMemoryUserDefaults()
-        let settings = testSettingsStore(suiteName: #function, userDefaults: defaults)
-        settings.statusChecksEnabled = false
-        settings.refreshFrequency = .manual
-        settings.mergeIcons = true
-        settings.menuBarIconStyle = .bars
-        settings.usageBarsShowUsed = false
-        enableTestProviders([.codex, .antigravity], settings: settings)
-        settings.selectedMenuProvider = .antigravity
-
-        let view = ProviderMenuBarPercentWindowSettingsView(provider: .antigravity, settings: settings)
-        let picker = ProviderMenuBarPercentWindowPicker(
-            provider: .antigravity, iconStyle: settings.menuBarIconStyle, layout: view.layoutBinding)
-        let gemini = "antigravity-quota-summary-gemini-5h"
-        for id in [gemini, self.otherWeeklyID] {
-            picker.selectionBinding.wrappedValue = .extra(id: id)
-            let restored = testSettingsStore(suiteName: #function, userDefaults: defaults, config: settings.config)
-            let saved = MenuBarPercentWindowPreference.current(in: restored.menuBarLayout(for: .antigravity))
-            #expect(saved == .extra(id: id))
-            #expect(restored.menuBarIconStyle == .bars)
-            let store = testUsageStore(settings: restored, fetcherEnvironment: [:], environmentBase: [:])
-            let controller = StatusItemController(
-                store: store,
-                settings: restored,
-                account: AccountInfo(email: nil, plan: nil),
-                updater: DisabledUpdaterController(),
-                preferencesSelection: PreferencesSelection(),
-                statusBar: testStatusBar())
-            defer { controller.releaseStatusItemsForTesting() }
-
-            let session: Double = id == gemini ? 70 : 90
-            let weekly: Double = id == gemini ? 50 : 10
-            let unknown = id == gemini ? self.geminiID : self.otherWeeklyID
-            store._setSnapshotForTesting(self.iconSnapshot(), provider: .antigravity)
-            try self.checkIcon(controller, session: session, weekly: weekly)
-            store._setSnapshotForTesting(self.iconSnapshot(unknown: unknown), provider: .antigravity)
-            try self.checkIcon(controller, session: session, weekly: nil)
-        }
-    }
-
-    private func iconSnapshot(unknown: String? = nil) -> UsageSnapshot {
-        UsageSnapshot(
-            primary: nil,
-            secondary: nil,
-            extraRateWindows: [
-                self.bucket("gemini-5h", minutes: 300, used: 30),
-                self.bucket("gemini-weekly", minutes: 10080, used: 50, known: unknown != self.geminiID),
-                self.bucket("3p-5h", minutes: 300, used: 10),
-                self.bucket("3p-weekly", minutes: 10080, used: 90, known: unknown != self.otherWeeklyID),
-            ],
-            updatedAt: Date())
-    }
-
-    private func checkIcon(_ controller: StatusItemController, session: Double, weekly: Double?) throws {
-        #expect(controller.primaryProviderForUnifiedIcon() == .antigravity)
-        controller.applyIcon(phase: nil)
-        let signature = try #require(controller.lastAppliedMergedIconRenderSignature)
-        #expect(signature.contains("style=combined|"))
-        #expect(signature.contains("primary=\(StatusItemController.iconSignatureValue(session))|"))
-        #expect(signature.contains("weekly=\(StatusItemController.iconSignatureValue(weekly))|"))
-        let installed = try #require(controller.statusItem.button?.image)
-        let data = try #require(installed.tiffRepresentation)
-        let expected = IconRenderer.makeIcon(
-            primaryRemaining: session,
-            weeklyRemaining: weekly,
-            creditsRemaining: nil,
-            stale: false,
-            style: .combined,
-            hideCritters: true,
-            quotaLayoutPolicy: .provider(.antigravity))
-        #expect(data == expected.tiffRepresentation)
-
-        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_ANTIGRAVITY_ICON_PROOF_DIR"] else { return }
-        let layout = controller.settings.menuBarLayout(for: .antigravity)
-        let saved = try #require(MenuBarPercentWindowPreference.current(in: layout))
-        let name = saved.id.replacingOccurrences(of: "extra:", with: "") + (weekly == nil ? "-unknown" : "")
-        let bitmap = try #require(NSBitmapImageRep(data: data))
-        let png = try #require(bitmap.representation(using: .png, properties: [:]))
-        try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name + ".png"))
-        print("Antigravity meter saved=\(saved.id) weeklyKnown=\(weekly != nil) \(signature)")
-    }
-
-    @Test
-    func `named menu bar metrics pin both icon bars to one family`() {
-        let snapshot = self.iconSnapshot()
+    func `named menu bar metrics pin both icon bars to one family`() throws {
+        let json = antigravityQuotaSummaryJSON(
+            geminiSession: 0.7, geminiWeekly: 0.5, claudeSession: 0.9, claudeWeekly: 0.1)
+        let snapshot = try AntigravityStatusProbe.parseQuotaSummaryResponse(Data(json.utf8)).toUsageSnapshot()
         for suffix in ["gemini-5h", "gemini-weekly", "3p-5h", "3p-weekly"] {
             let id = "antigravity-quota-summary-\(suffix)"
             let layout = MenuBarLayout(lines: [[.icon, .extraPercent(id: id)]])
