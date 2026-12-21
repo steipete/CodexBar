@@ -12,7 +12,13 @@ public struct MoonshotSettingsReader: Sendable {
     public static func apiKey(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
     {
-        self.apiKey(for: self.region(environment: environment), environment: environment)
+        if let rawRegion = environment[self.configAPIKeyRegionEnvironmentKey],
+           let configRegion = MoonshotRegion(rawValue: cleaned(rawRegion).lowercased()),
+           let apiKey = self.regionBoundConfigAPIKey(for: configRegion, environment: environment)
+        {
+            return apiKey
+        }
+        return self.apiKey(for: self.region(environment: environment), environment: environment)
     }
 
     public static func apiKey(

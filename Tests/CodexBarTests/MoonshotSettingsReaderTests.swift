@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import CodexBar
 @testable import CodexBarCore
 
 struct MoonshotSettingsReaderTests {
@@ -175,5 +176,53 @@ struct MoonshotProviderTokenResolverTests {
         #expect(
             MoonshotProviderDescriptor.descriptor.metadata.dashboardURL
                 == "https://platform.moonshot.ai/console/account")
+    }
+
+    @Test
+    func `resolves china config key and scopes diagnostic summary by region`() throws {
+        let credentials = try #require(MoonshotProviderDescriptor.descriptor.credentials)
+        let config = ProviderConfig(
+            id: .moonshot,
+            apiKey: "china-saved-token",
+            region: MoonshotRegion.china.rawValue,
+            apiKeyRegion: MoonshotRegion.china.rawValue)
+        let applied = credentials.applyConfig(base: [:], config: config)
+
+        let resolution = ProviderTokenResolver.resolution(for: .moonshot, environment: applied)
+        #expect(resolution?.token == "china-saved-token")
+
+        let mismatched = credentials.diagnosticAuthSummary(
+            account: nil,
+            config: ProviderConfig(id: .moonshot, region: MoonshotRegion.china.rawValue),
+            environment: ["MOONSHOT_API_KEY": "intl-only-token"],
+            settings: .make(moonshot: .init(region: .china)))
+        #expect(mismatched.configured == false)
+        #expect(mismatched.modes.isEmpty)
+
+        let matched = credentials.diagnosticAuthSummary(
+            account: nil,
+            config: config,
+            environment: applied,
+            settings: .make(moonshot: .init(region: .china)))
+        #expect(matched.configured == true)
+        #expect(matched.modes == ["api"])
+    }
+
+    @Test
+    @MainActor
+    func `availability honors MOONSHOT_REGION china when config region is unset`() {
+        let suite = "MoonshotProviderTokenResolverTests-\(UUID().uuidString)"
+        let settings = testSettingsStore(
+            suiteName: suite,
+            tokenAccountStore: InMemoryTokenAccountStore())
+        let impl = MoonshotProviderImplementation()
+
+        #expect(impl.isAvailable(context: ProviderAvailabilityContext(
+            provider: .moonshot,
+            settings: settings,
+            environment: [
+                "MOONSHOT_REGION": "china",
+                "MOONSHOT_API_KEY": "china-env-token",
+            ])))
     }
 }

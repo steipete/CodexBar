@@ -21,8 +21,14 @@ public enum MoonshotProviderDescriptor {
             }
             return ProviderTokenResolution(token: token, source: .environment)
         },
-        authDetector: { environment, _ in
-            MoonshotSettingsReader.apiKey(environment: environment) == nil ? [] : ["api"]
+        authDetector: { environment, settings in
+            let region = settings?.moonshot?.region ?? MoonshotSettingsReader.region(environment: environment)
+            return MoonshotSettingsReader.apiKey(for: region, environment: environment) == nil ? [] : ["api"]
+        },
+        diagnosticSummary: { _, _, environment, settings in
+            let region = settings?.moonshot?.region ?? MoonshotSettingsReader.region(environment: environment)
+            let hasKey = MoonshotSettingsReader.apiKey(for: region, environment: environment) != nil
+            return ProviderDiagnosticAuthSummary(configured: hasKey, modes: hasKey ? ["api"] : [])
         },
         configValidator: ProviderCredentialAdapter.regionValidator(
             displayName: "Moonshot",
