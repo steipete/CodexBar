@@ -45,7 +45,7 @@ public struct GeminiStatusSnapshot: Sendable {
     /// Flash Lite (24h window) as tertiary.
     public func toUsageSnapshot() -> UsageSnapshot {
         let lower = self.modelQuotas.map { ($0.modelId.lowercased(), $0) }
-        /// A missing tier stays nil. Keep the first quota on ties, including its reset.
+        // A missing tier stays nil. Keep the first quota on ties, including its reset.
         func window(matching matches: @escaping (String) -> Bool) -> RateWindow? {
             guard let (_, quota) = lower.lazy.filter({ matches($0.0) })
                 .min(by: { $0.1.percentLeft < $1.1.percentLeft }) else { return nil }

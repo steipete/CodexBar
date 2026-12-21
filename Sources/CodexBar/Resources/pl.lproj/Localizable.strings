@@ -947,6 +947,9 @@
 "Access key ID" = "Identyfikator klucza dostępu";
 "Add Account" = "Dodaj konto";
 "Adding Account…" = "Dodawanie konta…";
+"Weekly limit reached" = "Osiągnięto limit tygodniowy";
+"antigravity_cli_install" = "Zainstaluj lub zaktualizuj CLI Antigravity do wersji agy v1.5.22 lub nowszej.";
+"antigravity_cli_run_command" = "Uruchom %@ w terminalu, a następnie odśwież dane w CodexBar.";
 "Antigravity login failed" = "Logowanie do Antigravity nie powiodło się";
 "Antigravity login timed out" = "Przekroczono limit czasu logowania do Antigravity";
 "Auth source" = "Źródło uwierzytelniania";
@@ -2164,7 +2167,7 @@
 
 "Add folder…" = "Dodaj folder…";
 "Additional Gemini profile homes" = "Dodatkowe katalogi domowe profili Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Opcjonalnie. Wybierz folder .gemini dla każdego profilu, aby połączyć lokalną historię tokenów i kosztów. Główny katalog domowy jest zawsze uwzględniony. Nie ma to wpływu na logowanie ani limity.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Opcjonalnie. Wybierz folder Gemini dla każdego profilu (zwykle .gemini; w przypadku T3 Code folder profilu zawierający antigravity-acp), aby połączyć lokalną historię tokenów i kosztów. Główny katalog domowy jest zawsze uwzględniony. Nie ma to wpływu na logowanie ani limity.";
 
 /* Selected browser profile */
 "Browser profile" = "Profil przeglądarki";

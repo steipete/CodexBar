@@ -308,6 +308,7 @@ Additional providers, generated from each provider's documentation:
 
 ## Antigravity
 - Auto: `agy usage --json` (v1.5.22+) with agy’s own login, then a configured CLI statusLine snapshot, then offline count.
+- With Auto, open `agy login` in your terminal from the menu or provider settings. Refresh after signing in.
 - OAuth, saved-account live switching, and internal app/IDE/CLI probes are retired.
 - Local cost history, quota history, and burndown charts are retained.
 - Status: Google Workspace incidents (Gemini product).
