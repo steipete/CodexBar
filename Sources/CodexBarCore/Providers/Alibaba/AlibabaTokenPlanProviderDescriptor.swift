@@ -276,6 +276,7 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
                 browserDetection: context.browserDetection,
                 region: region.gateway,
                 quotaURL: AlibabaTokenPlanUsageFetcher.resolveQuotaURL(region: region, environment: context.env),
+                dashboardURL: AlibabaTokenPlanUsageFetcher.dashboardURL(region: region, environment: context.env),
                 logger: { _ in importLogLines += 1 })
             let rawCookieNames = session.cookies.map(\.name).filter { !$0.isEmpty }.uniquedSorted()
             guard let headers = AlibabaTokenPlanCookieHeader.headers(

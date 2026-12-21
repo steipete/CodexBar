@@ -54,6 +54,13 @@ struct AlibabaTokenPlanIsolationTests {
             cookieHeader: "login_aliyunid_ticket=ticket"))
         #expect(redirectedAgain.value(forHTTPHeaderField: "Cookie") == nil)
 
+        let returned = AlibabaTokenPlanUsageFetcher.redirectedRequest(
+            original: URLRequest(url: sourceURL),
+            response: secondHop,
+            request: URLRequest(url: sourceURL),
+            cookieHeader: "login_aliyunid_ticket=ticket")
+        #expect(returned == nil)
+
         var portRedirectRequest = URLRequest(url: alternatePortURL)
         portRedirectRequest.setValue("old=cookie", forHTTPHeaderField: "Cookie")
         portRedirectRequest.setValue("csrf-secret", forHTTPHeaderField: "x-csrf-token")

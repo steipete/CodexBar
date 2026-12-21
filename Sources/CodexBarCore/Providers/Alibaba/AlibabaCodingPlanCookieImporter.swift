@@ -62,6 +62,7 @@ public enum AlibabaCodingPlanCookieImporter {
         browserDetection: BrowserDetection,
         region: AlibabaCodingPlanAPIRegion? = nil,
         quotaURL: URL? = nil,
+        dashboardURL: URL? = nil,
         logger: ((String) -> Void)? = nil) throws -> SessionInfo
     {
         let accepts: ([HTTPCookie]) -> Bool = { cookies in
@@ -72,11 +73,8 @@ public enum AlibabaCodingPlanCookieImporter {
             return try override(accepts, logger)
         }
         #endif
-        let domains = self.cookieDomains.filter { domain in
-            guard let region else { return true }
-            return self.matchesCookieDomain(region.consoleDomain, patterns: [domain]) ||
-                self.matchesCookieDomain(region.consoleRPCURL.host ?? "", patterns: [domain])
-        }
+        let domains = self.cookieDomains(for: region, quotaURL: quotaURL, dashboardURL: dashboardURL)
+        guard !domains.isEmpty else { throw AlibabaCodingPlanSettingsError.missingCookie() }
         do {
             return try AliyunOneConsoleCookieImporter.importSession(
                 browserDetection: browserDetection,
@@ -88,6 +86,18 @@ public enum AlibabaCodingPlanCookieImporter {
                 logger: logger)
         } catch let error as AliyunOneConsoleCookieImportError {
             throw AlibabaCodingPlanSettingsError.missingCookie(details: error.details)
+        }
+    }
+
+    static func cookieDomains(
+        for region: AlibabaCodingPlanAPIRegion?, quotaURL: URL?, dashboardURL: URL?) -> [String]
+    {
+        guard let region else { return self.cookieDomains }
+        let dashboard = dashboardURL?.host ?? region.consoleDomain
+        let quota = (quotaURL ?? region.consoleRPCURL).host ?? ""
+        return self.cookieDomains.filter { domain in
+            self.matchesCookieDomain(dashboard, patterns: [domain]) ||
+                self.matchesCookieDomain(quota, patterns: [domain])
         }
     }
 

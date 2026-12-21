@@ -326,6 +326,20 @@ struct AlibabaTokenPlanWebStrategyTests {
     }
 
     @Test
+    func `browser discovery follows the effective gateway without adding unlisted hosts`() {
+        let target = AlibabaTokenPlanAPIRegion.chinaMainland
+        let domains = AlibabaCodingPlanCookieImporter.cookieDomains(
+            for: .international,
+            quotaURL: AlibabaTokenPlanUsageFetcher.defaultQuotaURL(region: target),
+            dashboardURL: target.dashboardURL)
+        #expect(domains.contains("bailian.console.aliyun.com"))
+        #expect(!domains.contains("alibabacloud.com"))
+        let other = URL(string: "https://evilaliyun.com")
+        #expect(AlibabaCodingPlanCookieImporter.cookieDomains(
+            for: .international, quotaURL: other, dashboardURL: other).isEmpty)
+    }
+
+    @Test
     func `auto web strategy scopes imported cookies to environment overrides`() throws {
         try self.withIsolatedCookieCache {
             let settings = ProviderSettingsSnapshot.make(

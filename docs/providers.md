@@ -378,7 +378,8 @@ backend. They selectively reuse plumbing under
 - `OneConsoleSECTokenResolver` — dashboard HTML → cookie → user-info chain, currently used by Qwen Cloud.
 - `OneConsoleCookieRouting` — Redirect policy for Qwen Cloud and Alibaba Token Plan. It pins dashboard/API cookies
   to their matching trusted origin, strips credentials from cross-origin GET/HEAD navigation, and blocks
-  cross-origin redirects that preserve a request body.
+  cross-origin redirects that preserve a request body. Redirects from an external host back to a trusted
+  origin stop before a later hop can restore credentials.
 
 Future OneConsole-based providers can adopt the helpers that match their actual protocol while keeping
 provider-specific cookie validation, endpoints, login detection, and error translation at the provider boundary.
