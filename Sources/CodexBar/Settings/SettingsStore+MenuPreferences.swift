@@ -65,16 +65,12 @@ enum MergedOverviewLayout: String, CaseIterable {
     }
 }
 
-enum ResetTimesOption: String, CaseIterable {
-    case countdown
-    case clock
-    case combined
-
+extension ResetTimeDisplayStyle {
     var label: String {
         switch self {
         case .countdown: L("reset_times_countdown")
-        case .clock: L("reset_times_clock")
-        case .combined: "\(Self.countdown.label) + \(Self.clock.label)"
+        case .absolute: L("reset_times_clock")
+        case .combined: "\(Self.countdown.label) + \(Self.absolute.label)"
         }
     }
 }
@@ -184,18 +180,6 @@ extension SettingsStore {
         set { self.usageBarsShowUsed = newValue == .used }
     }
 
-    var resetTimesOption: ResetTimesOption {
-        get {
-            if self.resetTimesShowBoth { return .combined }
-            return self.resetTimesShowAbsolute ? .clock : .countdown
-        }
-        set {
-            self.resetTimesShowBoth = newValue == .combined
-            // Keep the previous menu bar and CLI preference when combining times in the menu.
-            if newValue != .combined { self.resetTimesShowAbsolute = newValue == .clock }
-        }
-    }
-
     var confettiCelebrationOption: ConfettiCelebrationOption {
         get {
             switch (self.confettiOnSessionLimitResetsEnabled, self.confettiOnWeeklyLimitResetsEnabled) {
@@ -273,7 +257,12 @@ extension SettingsStore {
     }
 
     var menuResetTimeDisplayStyle: ResetTimeDisplayStyle {
-        self.resetTimesShowBoth ? .combined : self.resetTimeDisplayStyle
+        get { self.resetTimesShowBoth ? .combined : self.resetTimeDisplayStyle }
+        set {
+            self.resetTimesShowBoth = newValue == .combined
+            // The menu bar and CLI keep the last single style when the menu shows both.
+            if newValue != .combined { self.resetTimesShowAbsolute = newValue == .absolute }
+        }
     }
 
     var resetTimeDisplayStyle: ResetTimeDisplayStyle {

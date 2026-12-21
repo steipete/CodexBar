@@ -69,7 +69,12 @@ public struct PreferencesDocument: Codable, Sendable {
         try self.validate()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(self)
+        // Older v1 readers reject unknown keys. A single style already tells us to turn off combined mode.
+        var document = self
+        if self.preferences["resetTimesShowAbsolute"] != nil, self.preferences["resetTimesShowBoth"] == .bool(false) {
+            document.preferences["resetTimesShowBoth"] = nil
+        }
+        return try encoder.encode(document)
     }
 
     public func value<T: Decodable>(_ key: String, as _: T.Type = T.self) throws -> T? {
@@ -80,6 +85,11 @@ public struct PreferencesDocument: Codable, Sendable {
     public mutating func set(_ key: String, _ value: some Encodable) throws {
         self.preferences[key] = try JSONDecoder().decode(
             ProviderConfigExtensionValue.self, from: JSONEncoder().encode(value))
+    }
+
+    public var resetTimesShowBoth: Bool? {
+        if case let .bool(both)? = self.preferences["resetTimesShowBoth"] { return both }
+        return self.preferences["resetTimesShowAbsolute"] == nil ? nil : false
     }
 
     public func merging(_ incoming: Self) -> Self {
@@ -97,6 +107,7 @@ public struct PreferencesDocument: Codable, Sendable {
         if values["mergedIconDisplayStyle"] == nil, case let .bool(stacked)? = values["mergeIconsStacked"] {
             values["mergedIconDisplayStyle"] = .string(stacked ? "stacked" : "switcher")
         }
+        if let both = self.resetTimesShowBoth { values["resetTimesShowBoth"] = .bool(both) }
         return values
     }
 

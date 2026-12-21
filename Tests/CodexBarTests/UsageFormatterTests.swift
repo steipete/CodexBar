@@ -280,19 +280,18 @@ struct UsageFormatterTests {
     }
 
     @Test(arguments: ["zh-Hans", "en_US"])
-    func `combined resets use the app locale and add a weekday only on another day`(language: String) throws {
-        let locale = Locale(identifier: language)
-        UsageFormatter.setLocaleProvider { locale }
+    func `combined resets use the same local clock as absolute resets`(language: String) throws {
+        UsageFormatter.setLocaleProvider { Locale(identifier: language) }
         defer { UsageFormatter.clearLocaleProvider() }
 
         let calendar = Calendar.current
         let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 1, day: 6, hour: 15, minute: 40)))
-        let clock = Date.FormatStyle.dateTime.hour().minute().locale(locale)
-        for (minutes, duration, format) in [(214, "3h 34m", clock), (6180, "4d 7h", clock.weekday(.abbreviated))] {
+        for (minutes, duration) in [(214, "3h 34m"), (500, "8h 20m"), (6180, "4d 7h"), (10080, "7d")] {
             let reset = now.addingTimeInterval(TimeInterval(minutes * 60))
             let window = RateWindow(usedPercent: 0, windowMinutes: nil, resetsAt: reset, resetDescription: nil)
+            let clock = UsageFormatter.resetDescription(from: reset, now: now)
             let text = UsageFormatter.resetLine(for: window, style: .combined, now: now)
-            #expect(text == "Resets in \(duration) (\(reset.formatted(format)))")
+            #expect(text == "Resets in \(duration) (\(clock))")
             #expect(UsageFormatter.resetLine(for: window, style: .combined, now: reset) == "Resets now")
         }
     }

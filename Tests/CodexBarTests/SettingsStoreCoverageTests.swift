@@ -11,15 +11,14 @@ struct SettingsStoreCoverageTests {
         defaults.set(absolute, forKey: "resetTimesShowAbsolute")
         let config = testConfigStore(suiteName: UUID().uuidString)
         let settings = Self.makeSettingsStore(userDefaults: defaults, configStore: config)
-        #expect(settings.resetTimesOption == (absolute ? .clock : .countdown))
-        settings.resetTimesOption = .combined
+        #expect(settings.menuResetTimeDisplayStyle == (absolute ? .absolute : .countdown))
+        settings.menuResetTimeDisplayStyle = .combined
 
         let reloaded = Self.makeSettingsStore(userDefaults: defaults, configStore: config)
-        #expect(reloaded.resetTimesOption == .combined)
         #expect(reloaded.menuResetTimeDisplayStyle == .combined)
         #expect(reloaded.resetTimeDisplayStyle == (absolute ? .absolute : .countdown))
 
-        reloaded.resetTimesOption = absolute ? .countdown : .clock
+        reloaded.menuResetTimeDisplayStyle = absolute ? .countdown : .absolute
         #expect(reloaded.menuResetTimeDisplayStyle == (absolute ? .countdown : .absolute))
     }
 

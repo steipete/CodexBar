@@ -328,7 +328,7 @@ struct UsageStoreMenuCardModelTests {
         store.snapshots[.claude] = snapshot
         let now = snapshot.updatedAt
         let original = store.menuCardModel(for: .claude, context: .settings, now: now)
-        store.settings.resetTimesOption = .combined
+        store.settings.menuResetTimeDisplayStyle = .combined
 
         let menu = store.menuCardModel(for: .claude, now: now)
         let settings = store.menuCardModel(for: .claude, context: .settings, now: now)

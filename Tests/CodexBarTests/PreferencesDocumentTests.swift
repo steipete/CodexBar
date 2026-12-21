@@ -37,18 +37,34 @@ struct PreferencesDocumentTests {
     func `app and CLI exports preserve the reset choice and menu bar clock`(combined: Bool) throws {
         let defaults = InMemoryUserDefaults()
         let source = self.store("reset-source", defaults: defaults)
-        source.resetTimesOption = .clock
-        if combined { source.resetTimesOption = .combined }
+        source.menuResetTimeDisplayStyle = .absolute
+        if combined { source.menuResetTimeDisplayStyle = .combined }
 
-        let appDocument = try PreferencesDocument(data: source.exportPreferences().encoded())
-        let cliDocument = try PreferencesDocument(defaults: defaults)
-        for document in [appDocument, cliDocument] {
+        let appData = try source.exportPreferences().encoded()
+        let cliData = try PreferencesDocument(defaults: defaults).encoded()
+        for data in [appData, cliData] {
+            let document = try PreferencesDocument(data: data)
+            let flag: Bool? = try document.value("resetTimesShowBoth")
+            #expect(flag == (combined ? true : nil))
             let target = self.store("reset-target")
-            target.resetTimesOption = combined ? .countdown : .combined
+            target.menuResetTimeDisplayStyle = combined ? .countdown : .combined
             try target.importPreferences(document)
-            #expect(target.resetTimesOption == source.resetTimesOption)
+            #expect(target.menuResetTimeDisplayStyle == source.menuResetTimeDisplayStyle)
             #expect(target.resetTimeDisplayStyle == .absolute)
         }
+    }
+
+    @Test
+    func `queued legacy countdown replaces a combined choice`() throws {
+        let defaults = InMemoryUserDefaults()
+        let settings = self.store("queued-resets", defaults: defaults)
+        settings.menuResetTimeDisplayStyle = .combined
+        try settings.exportPreferences().queueImport(in: defaults)
+        var legacy = PreferencesDocument()
+        try legacy.set("resetTimesShowAbsolute", false)
+        try legacy.queueImport(in: defaults)
+        settings.consumePendingPreferencesImport()
+        #expect(settings.menuResetTimeDisplayStyle == .countdown)
     }
 
     @Test
@@ -102,7 +118,7 @@ struct PreferencesDocumentTests {
         defaults.set(true, forKey: "mergeIconsStacked")
         let settings = self.store("migration", defaults: defaults)
         settings.unifiedIconSource = .frontmostApp
-        settings.resetTimesOption = .combined
+        settings.menuResetTimeDisplayStyle = .combined
         let document =
             try PreferencesDocument(data: Data(#"{"version":1,"preferences":{"hidePersonalInfo":true}}"#.utf8))
         try settings.importPreferences(document)
@@ -110,7 +126,7 @@ struct PreferencesDocumentTests {
         #expect(settings.mergedIconDisplayStyle == .stacked)
         #expect(settings.providerSwitcherShortcuts == ProviderSwitcherShortcuts.defaults)
         #expect(settings.hidePersonalInfo)
-        #expect(settings.resetTimesOption == .combined)
+        #expect(settings.menuResetTimeDisplayStyle == .combined)
         #expect(settings.unifiedIconSource == .frontmostApp)
     }
 

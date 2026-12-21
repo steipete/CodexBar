@@ -1,6 +1,6 @@
 import Foundation
 
-public enum ResetTimeDisplayStyle: String, Codable, Sendable {
+public enum ResetTimeDisplayStyle: String, CaseIterable, Codable, Sendable {
     case countdown
     case absolute
     case combined
@@ -177,10 +177,7 @@ public enum UsageFormatter {
                 }
                 let countdown = self.localized("Resets in %@", duration)
                 guard style == .combined else { return countdown }
-                let clock = Date.FormatStyle.dateTime.hour().minute().locale(self.currentLocale())
-                let sameDay = Calendar.current.isDate(date, inSameDayAs: now)
-                let time = date.formatted(sameDay ? clock : clock.weekday(.abbreviated))
-                return "\(countdown) (\(time))"
+                return "\(countdown) (\(self.resetDescription(from: date, now: now)))"
             }
             let text = self.resetDescription(from: date, now: now)
             return self.localized("Resets %@", text)

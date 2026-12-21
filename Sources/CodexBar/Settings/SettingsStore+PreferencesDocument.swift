@@ -32,7 +32,7 @@ extension SettingsStore {
         let consent = self.adaptiveActivityScanConsent
         self.applySyncedPreferences(synced)
         if self.adaptiveActivityScanConsent != consent { self.adaptiveActivityScanConsent = consent }
-        if let value: Bool = try document.value("resetTimesShowBoth") { self.resetTimesShowBoth = value }
+        if let value = document.resetTimesShowBoth { self.resetTimesShowBoth = value }
         if let value: Bool = try document.value("limitResetNotificationsEnabled") {
             self.limitResetNotificationsEnabled = value
         }
