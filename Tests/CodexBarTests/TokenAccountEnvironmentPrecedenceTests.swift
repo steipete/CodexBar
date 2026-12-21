@@ -330,6 +330,24 @@ struct TokenAccountEnvironmentPrecedenceTests {
     }
 
     @Test
+    func `StepFun CLI region edits cannot move a saved password to another site`() throws {
+        let json = """
+        {"id":"stepfun","stepfunRegion":"intl","apiKey":"user@example.invalid","cookieHeader":"mainland"}
+        """
+        var entry = try JSONDecoder().decode(ProviderConfig.self, from: Data(json.utf8))
+        let international = try self.stepfunSnapshot(CodexBarConfig(providers: [entry]))
+        #expect(international.region == .international)
+        #expect(international.password.isEmpty)
+        entry.stepfunRegion = .chinaMainland
+        #expect(try self.stepfunSnapshot(CodexBarConfig(providers: [entry])).password == "mainland")
+        entry.stepfunRegion = .international
+        entry.stepfunPassword = "international"
+        #expect(try self.stepfunSnapshot(CodexBarConfig(providers: [entry])).password == "international")
+        entry.stepfunRegion = .chinaMainland
+        #expect(try self.stepfunSnapshot(CodexBarConfig(providers: [entry])).password.isEmpty)
+    }
+
+    @Test
     func `StepFun retains legacy CLI manual cookies without a username`() throws {
         let config = CodexBarConfig(providers: [
             ProviderConfig(id: .stepfun, cookieHeader: "Oasis-Token=legacy", cookieSource: .manual),
