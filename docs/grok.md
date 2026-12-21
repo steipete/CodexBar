@@ -176,13 +176,33 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
      above. This keeps billing visible when
      `grok agent stdio` returns `Method not found`.
 5) **Local session signals** (informational fallback)
-   - Quota fetches scan `~/.grok/sessions/<encoded-cwd>/<session-id>/` for the last 30 local calendar days,
-     including today. Turns and files dated outside that window are excluded so daily buckets and aggregate totals agree.
-   - Discovery stops at each session directory and reads only its direct `usage.json` and `signals.json`; artifact
-     subtrees are not traversed, and nested files do not count as sessions. Quota enrichment and billing-failure
-     fallback share this bounded scan.
-   - `usage.json` is preferred because it records every turn: each turn's `totalTokens` and models count on the day
-     of its `endedAt`. Its `costUsdTicks` is not read, so Grok still shows no dollars.
+   - Quota fetches scan the last 30 local calendar days, including today, under
+     `~/.grok/agent-host/sessions/<session-id>/` and `~/.grok/sessions/<encoded-cwd>/<session-id>/`.
+     Both layouts share one scan budget. Discovery stops at each session directory and skips artifacts.
+   - The scanner reads direct `usage.json` files and supports agent-host turns with only per-model counters.
+     It counts identical turns from a migrated session once. Legacy sessions also support `signals.json`
+     and use `summary.json` to identify linked subagents. Grok folds subagent usage into the parent.
+     CodexBar estimates overlap when the next parent turn ends within 30 minutes of the linked child
+     and the models and token counts fit. This keeps midnight from splitting a single charge while
+     avoiding matches to a parent session resumed much later.
+     If only the child has a price, its estimate accompanies the parent's tokens. Possible overlaps
+     remain partial even across longer gaps because the ledger does not identify individual folds.
+   - Each completed turn in `usage.json` contributes its tokens, models and API-equivalent cost on the day
+     of its `endedAt`. The menu, Usage & Spend and `codexbar cost --provider grok` estimate token costs at
+     [public API rates](https://docs.grok.com/developers/pricing) for Grok 4.5, 4.6 and 4.7, including their
+     `-build` IDs. The CLI's `costUsdTicks` can reflect discounts and is excluded from this estimate.
+   - [Custom prices](model-pricing.md) override the shared Grok and Cursor rates. Use the recorded model
+     (bare or prefixed with `grok/`) or the base API name (bare or prefixed with `xai/`). Missing rates for
+     consumed token classes leave the turn unpriced. An explicit `cacheWrite` rate prices cache creation.
+   - Cached reads are part of input and reasoning is part of output. Only a single model call can establish
+     the 200k prompt tier. Without a custom price, an aggregate at or above that threshold stays unpriced
+     unless it represents one call. Service tiers and tool fees can make the actual API cost higher.
+   - Unknown models, invalid token splits and legacy signals retain their tokens without an invented price.
+     Mixed histories show a partial estimate. Multi-model turns require a complete per-model split.
+   - Each refresh checks file identity, size and timestamps, reusing unchanged turns in memory until prices
+     change or the cache evicts them. `--refresh` bypasses reuse. The scanner limits discovery to 20,000 entries,
+     checks a five-second budget between entries, and reads at most 8 MiB per file and 64 MiB per pass.
+     Skipped or malformed records and the CLI's `usageIsIncomplete` flag mark the history as partial.
    - Without a readable `usage.json`, the session falls back to `signals.json`: `totalTokensBeforeCompaction`,
      `contextTokensUsed`, `modelsUsed`, and its modification time. That figure undercounts sessions that compacted.
 
@@ -313,7 +333,7 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
     CLI-proxy web route. Otherwise "SuperGrok" for OIDC and the raw `auth_mode`
     for other login modes.
 
-## Local fallback (`~/.grok/sessions/`)
+## Local fallback
 
 Each session directory contains `signals.json` with fields like:
 
@@ -329,15 +349,15 @@ Each session directory contains `signals.json` with fields like:
 }
 ```
 
-CodexBar aggregates these into a `GrokLocalSessionSummary` containing total tokens, the scan time, and per-day
-token buckets. Daily buckets retain session counts and observed models for the shared token-history view.
+CodexBar aggregates the local records into daily buckets with tokens, available API equivalents, session counts
+and observed models. Cost coverage counts each completed turn or, for legacy signals, one unpriced session.
 
 The token-history chart lists the observed models for the selected day. These
 rows contain names only: local signals do not provide a per-model token or cost
-split, so the chart keeps the token total at the day level. The same fallback
+split, so the chart keeps totals at the day level. The same fallback
 applies to other providers whose daily history contains names without a breakdown.
 
-Those local daily token buckets also feed the shared Usage & Spend catalog so an
+Those local daily buckets also feed the shared Usage & Spend catalog so an
 enabled Grok subscription is counted instead of omitted. SuperGrok/X Premium+
 credits remain a quota window on the usage bar; they are never converted into
 dollars. Local session scans run on the dedicated background usage-scan queue;

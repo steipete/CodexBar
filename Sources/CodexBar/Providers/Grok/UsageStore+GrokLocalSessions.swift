@@ -13,30 +13,30 @@ extension UsageStore {
         // Wider views retain the scan's actual coverage; only narrower views need projection.
         guard days < published.historyDays else { return published }
 
-        let calendar = Calendar.current
+        let calendar = published.bucketCalendar ?? Calendar.current
         let today = calendar.startOfDay(for: published.updatedAt)
         guard let start = calendar.date(byAdding: .day, value: -(days - 1), to: today),
               let firstDay = GrokLocalSessionScanner.dayKey(for: start, calendar: calendar),
               let lastDay = GrokLocalSessionScanner.dayKey(for: today, calendar: calendar)
         else { return nil }
         let daily = published.daily.filter { $0.date >= firstDay && $0.date <= lastDay }
-        guard !daily.isEmpty else { return nil }
-        let tokens = daily.compactMap(\.totalTokens)
-        let requests = daily.compactMap(\.requestCount)
+        guard !daily.isEmpty || published.historyScanIsPartial else { return nil }
+        let summary = published.summary(forLastDays: days, calendar: calendar)
 
         return CostUsageTokenSnapshot(
             sessionTokens: published.sessionTokens,
             sessionCostUSD: published.sessionCostUSD,
             sessionRequests: published.sessionRequests,
-            last30DaysTokens: tokens.isEmpty ? nil : tokens.reduce(0, +),
-            last30DaysCostUSD: published.last30DaysCostUSD,
-            last30DaysRequests: requests.isEmpty ? nil : requests.reduce(0, +),
+            last30DaysTokens: summary.totalTokens,
+            last30DaysCostUSD: summary.totalCostUSD,
+            last30DaysRequests: summary.totalRequests,
             currencyCode: published.currencyCode,
             historyDays: days,
             historyCoverageIsEstablished: published.historyCoverageIsEstablished,
+            historyScanIsPartial: published.historyScanIsPartial,
             historyLabel: published.historyLabel,
             meteredCostUSD: published.meteredCostUSD,
-            costProvenance: published.costProvenance,
+            costProvenance: summary.provenance,
             credentialScopeFingerprint: published.credentialScopeFingerprint,
             daily: daily,
             projects: published.projects,
