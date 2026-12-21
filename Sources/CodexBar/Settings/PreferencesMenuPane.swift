@@ -40,7 +40,7 @@ struct MenuPane: View {
                 }
                 .disabled(self.settings.weeklyProgressWorkDays == nil)
 
-                SettingsMenuPicker(selection: self.$settings.resetTimesOption, optionTitle: \.label) {
+                SettingsMenuPicker(selection: self.$settings.menuResetTimeDisplayStyle, optionTitle: \.label) {
                     Text(L("reset_times_title"))
                 }
             } header: {

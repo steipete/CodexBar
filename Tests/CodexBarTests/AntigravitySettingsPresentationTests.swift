@@ -6,6 +6,18 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct AntigravitySettingsPresentationTests {
+    @Test
+    func `Antigravity login uses only the configured executable and a literal login argument`() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = directory.appendingPathComponent("User's agy $HOME").path
+        try FileManager.default.createSymbolicLink(atPath: path, withDestinationPath: "/usr/bin/true")
+        let command = await AntigravityProviderImplementation.loginCommand(environment: ["ANTIGRAVITY_CLI_PATH": path])
+        #expect(command == "'\(directory.path)/User'\\''s agy $HOME' login")
+        #expect(await AntigravityProviderImplementation.loginCommand(environment: ["ANTIGRAVITY_CLI_PATH": ""]) == nil)
+    }
+
     @Test(arguments: ["cli", "statusline", "offline"], [nil, "running"] as [String?])
     func `settings identify the successful usage source independently of process detection`(
         source: String,

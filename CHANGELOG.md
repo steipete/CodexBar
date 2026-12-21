@@ -12,6 +12,15 @@
 - Higgsfield: new opt-in provider showing the selected workspace's remaining plan credits from your existing Higgsfield CLI login (#5475). Thanks @Perafan18!
 - Google AI Ultra: new opt-in provider showing the shared monthly coding-agent allowance and reset by running Hermes Agent's `hermes usage` command (#5514). Thanks @trendelkamp!
 - Plan Usage: remember each provider's selected burndown and utilization chart tabs across menu reopens, refreshes, Overview switches and restarts (#5561, #5560). Thanks @dennech!
+- Menu: reset clocks show a localized weekday for resets two to six days away (#5592). Thanks @HyxiaoGe!
+- Menu: choose "Countdown + Clock time" in Settings → Menu to see both the countdown and the local reset time in the open menu (#5604). Thanks @Bennetodb!
+- Codex: show weekly usage for up to four selected OAuth accounts side by side in the macOS menu bar (#5617, #5616). Thanks @ruushu!
+- CLI: `codexbar dashboard --all-accounts` returns live snapshots for every account, with identities hidden by default (#5625, #5596). Thanks @joelmoss!
+- Linux: show Codex and Claude Enterprise monthly credit and spend limits, with amount used and reset date, in the Usage card and Quick View (#5609, #5608). Thanks @basil!
+- Antigravity: include Orca token and cost history when you add an `agy-sessions` folder or a single session under Additional Gemini profile homes (#5599). Thanks @ninelives233!
+- Sakana AI: show Sakana Code's five-hour and weekly quotas, reset times and optional prepaid balance with a CodexBar API key, keeping saved Web sessions (#5588). Thanks @audreyt!
+- Widgets: show Warp monthly and add-on credits in the Usage and Switcher widgets, including unlimited plans (#5614). Thanks @jlorenzetti!
+- Settings: press Command-F to reveal the sidebar and focus Search settings (#5610). Thanks @dnicolson!
 
 ### Changed
 
@@ -23,6 +32,8 @@
 - Performance: cut background cost-refresh work by skipping timestamp parsing for daily cost keys, reusing one Pi/OMP process scan per refresh, and only removing plan-history files that exist (#5559, #5562, #5563).
 - Performance: background cost refreshes skip writing unchanged token state, so the menu bar is no longer re-evaluated when a refresh has nothing new to report (#5572).
 - Performance: large Claude cost-history refreshes peak almost 40% lower in memory and use less CPU, by encoding quota events in batches, grouping rows by index, and resolving winners and account ownership in one pass (#5575, #5581).
+- Performance: release closed OpenAI dashboard and credits web views as soon as cleanup closes them on Apple silicon instead of two seconds later, so their WebKit helpers stop working sooner after refreshes (#5627, #5582). Thanks @rockIsSleeping!
+- Claude: the CLI and Auto source settings explain that background refreshes reuse a CLI reading for up to 15 minutes and that Refresh checks immediately (#5642, #5607). Thanks @ttcpip!
 
 ### Fixed
 
@@ -52,6 +63,11 @@
 - Notifications: quota and predictive pace warnings leave their sound to macOS, so the per-app notification sound switch and the alerts output device apply, and turning off either sound setting silences them (#5556, #5555). Thanks @tristdrum and @LeoLin990405!
 - Browser cookies: detect Firefox and Zen profiles with custom folder names that hold a cookie store, not only "default" profiles (#5551). Thanks @ker2xu!
 - Qoder: show the shared balance and plan reset for enterprise Teams members with an empty personal quota, without exposing the organization pool (#5579). Thanks @gushan1wood!
+- Antigravity: the profile-home picker help names the T3 Code folder to select, in every supported language (#5597, #5589). Thanks @kiranmagic7!
+- Antigravity: stop showing "now" when the CLI reports no scheduled reset, and keep countdowns for reset times with fractional seconds (#5602, #5196). Thanks @rodrigomcps!
+- Antigravity: open `agy login` in your terminal from the Auto source, and show "Weekly limit reached" instead of a usable percentage when the weekly quota blocks the five-hour allowance (#5595). Thanks @sreejithraman!
+- StepFun: choose International or China mainland under Gateway region for login, token refresh and usage, with separate sessions and international credit balances (#5642, #5619). Thanks @hg199074jin!
+- Sub2API: fill empty menu bar meters from the five-hour and seven-day rate limits when no standard quota is reported (#5603, #5601). Thanks @rodrigomcps!
 
 ## 0.87.0 — 2026-12-12
 

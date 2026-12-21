@@ -334,6 +334,162 @@ test('reset credits use the shared CLI summary and discard unrecognized fields',
     assert.equal(model.rows(JSON.stringify([{provider: 'codex', usage: {}}]))[0].resetCredits, null);
 });
 
+// Enterprise plans report a monthly limit through providerCost and no percentage quota windows.
+const enterpriseCodex = {provider: 'codex', credits: {remaining: 0, balanceReadSucceeded: false,
+    codexCreditLimit: {title: 'Monthly credit limit', used: 38.15399694442749, limit: 1000,
+        remaining: 961.8460030555725}},
+usage: {providerCost: {used: 38.15399694442749, limit: 1000, currencyCode: 'Credits',
+    period: 'Monthly credit limit', resetsAt: '2027-01-01T00:00:00Z', updatedAt: '2026-12-18T17:40:44Z'}}};
+const enterpriseClaude = {provider: 'claude',
+    usage: {providerCost: {used: 97.98, limit: 1000, currencyCode: 'USD', period: 'Spend limit'}}};
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('a reported monthly limit replaces the missing-quota message with a limit row', () => {
+    const [codex, claude] = model.rows(JSON.stringify([enterpriseCodex, enterpriseClaude]));
+    assert.equal(codex.error, '');
+    assert.equal(claude.error, '');
+    assert.equal(codex.windows.length, 0, 'the monthly limit stays out of the quota windows used for notifications');
+    assert.deepEqual(plain(codex.extraUsage), {period: 'Monthly credit limit', currency: 'Credits',
+        used: 38.15399694442749, limit: 1000, balance: null, resetsAt: '2027-01-01T00:00:00Z'});
+    assert.equal(claude.extraUsage.resetsAt, '');
+    assert.deepEqual(plain(model.cardRows(codex)), [{key: 'limit', label: 'Monthly credit limit', minutes: null,
+        lane: 'Limit', remaining: 96, resetsAt: '2027-01-01T00:00:00Z', pace: '', paceExpected: null, paceDelta: null,
+        amounts: '38.2 of 1,000 credits used'}]);
+    const [limit] = model.cardRows(claude);
+    assert.equal(limit.label, 'Spend limit');
+    assert.equal(limit.remaining, 90);
+    assert.equal(limit.resetsAt, '');
+    assert.equal(limit.amounts, '$97.98 of $1,000.00 used');
+    // Without quota windows the headline surfaces lead with the limit, as the macOS menu bar does.
+    assert.equal(model.summary([codex, claude]), 'CX 96%  ·  CL 90%');
+});
+test('a limit row follows the quota windows and needs a positive limit', () => {
+    const row = model.rows(JSON.stringify([{provider: 'claude', usage: {...scopedEntry.usage,
+        providerCost: {used: 12.5, limit: 50, currencyCode: 'USD', period: 'Monthly cap'}}}]))[0];
+    assert.deepEqual([...model.cardRows(row).map(item => item.key)],
+        ['primary', 'secondary', 'extra:claude-weekly-scoped-fable', 'limit']);
+    assert.equal(row.windows.length, 3);
+    // Several providers report a prepaid balance in `used` when no limit applies.
+    for (const cost of [{period: 'Extra usage', currencyCode: 'Credits', used: 0, limit: 0},
+        {period: 'Balance', currencyCode: 'USD', used: 42, limit: 0}, {balance: 500, used: 0},
+        {used: 5, limit: -1}, {limit: 100}]) {
+        const entry = model.rows(JSON.stringify([{provider: 'codex', usage: {providerCost: cost}}]))[0];
+        assert.equal(model.limitRow(entry.extraUsage), null, JSON.stringify(cost));
+        assert.equal(entry.error, 'No quota windows reported.', JSON.stringify(cost));
+        assert.equal(model.cardRows(entry).length, 0);
+    }
+    assert.equal(model.rows(JSON.stringify([{provider: 'codex', usage: {}}]))[0].error, 'No quota windows reported.');
+    assert.equal(model.cardRows(null).length, 0);
+});
+test('a budget another provider already draws as a window gets no second limit row', () => {
+    // LiteLLM, Bifrost, Munito and Soniox report their budget both as a window and as providerCost.
+    const budget = {used: 25, limit: 100, currencyCode: 'USD', period: 'Personal budget'};
+    const [both] = model.rows(JSON.stringify([{provider: 'litellm',
+        usage: {primary: {usedPercent: 25}, providerCost: budget}}]));
+    assert.equal(both.limit, null);
+    assert.deepEqual([...model.cardRows(both).map(item => item.key)], ['primary']);
+    const [costOnly] = model.rows(JSON.stringify([{provider: 'litellm', usage: {providerCost: budget}}]));
+    assert.equal(costOnly.error, 'No quota windows reported.');
+    assert.equal(model.cardRows(costOnly).length, 0);
+    const [codex] = model.rows(JSON.stringify([enterpriseCodex]));
+    assert.equal(codex.limit.amounts, '38.2 of 1,000 credits used');
+    assert.equal(model.cardRows(codex)[0], codex.limit);
+});
+test('card rows accept the list-like sequence QML passes for a var property', () => {
+    const [claude] = model.rows(JSON.stringify([enterpriseClaude]));
+    const session = {key: 'primary', label: 'Session', remaining: 60};
+    const sequence = {length: 1, 0: session};
+    assert.deepEqual([...model.cardRows({...claude, windows: sequence}).map(item => item.key)], ['primary', 'limit']);
+    assert.deepEqual([...model.cardRows({windows: sequence}).map(item => item.key)], ['primary']);
+});
+test('a monthly limit leads the headline only when there is no quota window', () => {
+    const [codex, claude] = model.rows(JSON.stringify([enterpriseCodex, enterpriseClaude]));
+    assert.deepEqual([...model.headlineRows(codex).map(item => item.key)], ['limit']);
+    assert.equal(model.headlineRows(claude)[0].amounts, '$97.98 of $1,000.00 used');
+    // Genuine quota windows always win, so existing accounts are unchanged everywhere.
+    const both = model.rows(JSON.stringify([{...enterpriseClaude, usage: {...enterpriseClaude.usage,
+        primary: {usedPercent: 40, windowMinutes: 300}}}]))[0];
+    assert.ok(both.limit, 'the limit still reaches the card');
+    assert.deepEqual([...model.headlineRows(both).map(item => item.key)], ['primary']);
+    assert.equal(model.summary([both], 'remaining'), 'CL 60%');
+    const session = {key: 'primary', label: 'Session', remaining: 60};
+    assert.deepEqual([...model.headlineRows({...codex, windows: {length: 1, 0: session}})], [session]);
+    assert.equal(model.headlineRows({windows: []}).length, 0);
+    assert.equal(model.headlineRows(null).length, 0);
+    // The limit stays out of `windows`, which notifications read.
+    assert.equal(codex.windows.length, 0);
+});
+test('bar text shows a limit-only account by its limit', () => {
+    const rows = model.rows(JSON.stringify([enterpriseCodex, enterpriseClaude]));
+    assert.equal(model.summary(rows, 'used'), 'CX 4%  ·  CL 10%');
+    assert.deepEqual([...model.barSegments(rows, 'remaining').map(entry => entry.text)], ['96%', '90%']);
+    // A long period title would crowd the bar, so the detailed lane is named "Limit".
+    assert.deepEqual([...detailedSegments(rows, 'remaining', {scopedCaps: true}).map(entry => entry.text)],
+        ['Limit 96%', 'Limit 90%']);
+    const none = model.rows(JSON.stringify([{provider: 'codex', usage: {}}]));
+    assert.equal(model.summary(none), 'CX —');
+});
+test('an overspent limit clamps its quota and a malformed reset date is dropped', () => {
+    const entry = model.rows(JSON.stringify([{provider: 'claude', usage: {providerCost: {
+        used: 1250, limit: 1000, currencyCode: 'EUR', period: '', resetsAt: 'next month'}}}]))[0];
+    const [limit] = model.cardRows(entry);
+    assert.equal(limit.remaining, 0);
+    assert.equal(limit.label, 'Extra usage');
+    assert.equal(limit.resetsAt, '');
+    assert.equal(limit.amounts, '1,250.00 EUR of 1,000.00 EUR used');
+});
+test('credits follow the macOS display balance and never report an unread placeholder', () => {
+    const credits = value => model.rows(JSON.stringify([{...enterpriseCodex, credits: value}]))[0].credits;
+    const cap = enterpriseCodex.credits.codexCreditLimit;
+    // A monthly cap shows what it leaves, whether the balance came back unread or as an explicit zero.
+    assert.equal(credits(enterpriseCodex.credits), 961.8460030555725);
+    assert.equal(credits({remaining: 0, balanceReadSucceeded: true, codexCreditLimit: cap}), 961.8460030555725);
+    // A shared workspace balance wins over the personal cap.
+    assert.equal(credits({remaining: 250, balanceIsWorkspace: true, codexCreditLimit: cap}), 250);
+    assert.equal(credits({remaining: 0, balanceReadSucceeded: false}), null);
+    assert.equal(credits({remaining: 0, balanceReadSucceeded: true}), 0);
+    // Older CLIs omit the flag; Core decodes that as a successful read.
+    assert.equal(credits({remaining: 12}), 12);
+    assert.equal(credits(null), null);
+});
+test('a Claude spend limit resets at the end of the UTC month it was observed in, as on macOS', () => {
+    const limit = (cost, loginMethod) => model.rows(JSON.stringify([{provider: 'claude',
+        usage: {providerCost: cost, ...(loginMethod ? {loginMethod} : {})}}]))[0].limit;
+    const cost = {...enterpriseClaude.usage.providerCost, updatedAt: '2026-12-31T23:59:59Z'};
+    assert.equal(limit(cost).resetsAt, '2027-01-01T00:00:00Z');
+    assert.equal(limit({...cost, resetsAt: '2026-12-20T00:00:00Z'}).resetsAt, '2026-12-20T00:00:00Z');
+    assert.equal(limit(cost, 'Admin API').resetsAt, '');
+    assert.equal(limit({...cost, updatedAt: 'later'}).resetsAt, '');
+    // Codex reports its own reset or none; it gets no derived month end.
+    const [codex] = model.rows(JSON.stringify([{provider: 'codex', usage: {providerCost: {
+        ...cost, currencyCode: 'Credits', period: 'Monthly credit limit'}}}]));
+    assert.equal(codex.limit.resetsAt, '');
+});
+test('a limit without a reported reset has no reset line, while a quota window still reports it missing', () => {
+    const [codex, claude] = model.rows(JSON.stringify([enterpriseCodex, enterpriseClaude]));
+    const now = Date.parse('2026-12-18T00:00:00Z');
+    assert.match(model.resetLine(codex.limit, now, 'countdown'), /^Resets in /);
+    assert.equal(model.resetLine(claude.limit, now, 'countdown'), '');
+    assert.equal(model.resetLine({key: 'primary', resetsAt: ''}, now, 'countdown'), 'Reset time unavailable');
+    assert.equal(model.resetLine(null, now, 'countdown'), 'Reset time unavailable');
+    assert.equal(model.resetText('', now, 'countdown', true), '');
+});
+test('limit amounts use the provider unit and carry rounding into the groups', () => {
+    for (const [value, unit, expected] of [
+        [97.98, 'USD', '$97.98'], [1000, 'USD', '$1,000.00'], [1234567.891, 'USD', '$1,234,567.89'],
+        [97.98, 'EUR', '97.98 EUR'], [38.15399694442749, 'Credits', '38.2 credits'],
+        [1000, 'Credits', '1,000 credits'], [999.96, 'Credits', '1,000 credits'], [999.995, 'USD', '$1,000.00'],
+        [12, 'Quota', '12 quota'], [7.25, '', '7.3'], [-0.01, 'Credits', '0 credits'], [-3.5, 'USD', '-$3.50'],
+        [97.98, 'usd', '$97.98'], [5, 'eur', '5.00 EUR'], [12, 'Pts', '12 pts'],
+        [null, 'USD', '—'], [Infinity, 'Credits', '—']])
+        assert.equal(model.amount(value, unit), expected, `${value} ${unit}`);
+    // Some providers send a currency code in lower case; it still names both amounts.
+    assert.equal(model.limitRow({used: 97.98, limit: 1000, currency: 'usd', period: 'Monthly cap'}).amounts,
+        '$97.98 of $1,000.00 used');
+    for (const [value, expected] of [[0, '0'], [999.5, '1,000'], [-1234.4, '-1,234'], [-0.4, '0'], [null, '—']])
+        assert.equal(model.count(value), expected, String(value));
+});
+
 const lanes = (windows, pace) => model.rows(JSON.stringify([{provider: 'codex', usage: windows, pace}]));
 
 const perModelOnly = {provider: 'antigravity', usage: {

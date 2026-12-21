@@ -6,10 +6,10 @@ the two apps have matching interfaces.
 | Area | Mac implementation | Linux desktop |
 | --- | --- | --- |
 | Settings | Sidebar with General, Providers, Menu, Menu Bar, and other panes (`PreferencesView.swift`) | General, Providers, Advanced tabs; fewer controls fit better in tiled windows |
-| Usage layout | Adaptive metric/reset rows (`UsageMenuCardHeaderAndUsageSectionView.swift`) | Wrapping labels, compact cards, quota, reset countdown, pace and provider details |
+| Usage layout | Adaptive metric/reset rows (`UsageMenuCardHeaderAndUsageSectionView.swift`) | Wrapping labels, compact cards, quota, reset countdown, pace, monthly spend/credit limits and provider details |
 | Refresh | Interval and refresh-on-open preferences (`PreferencesGeneralPane.swift`) | Interval and optional refresh-on-open; Usage and Spending refresh independently |
 | Provider accounts | Provider ordering and login/account actions (`PreferencesProvidersPane.swift`) | CLI-discovered provider picker and ordered custom list; account selection; Codex/Claude sign-in and confirmed sign-out through a terminal |
-| Tray | Configurable icons, layout and pace color (`PreferencesMenuBarPane.swift`) | Two quota meters for the first displayed provider, low-quota/stale styling, optional static icon, and usage tooltip; Omarchy shares display preferences |
+| Tray | Configurable icons, layout and pace color (`PreferencesMenuBarPane.swift`) | Two quota meters for the first displayed provider (its monthly spend or credit limit when it has no quota windows), low-quota/stale styling, optional static icon, and usage tooltip; Omarchy shares display preferences |
 | Display preferences | Reset format, pace visibility, warning markers (`PreferencesMenuPane.swift`) | Used/remaining quota, countdown/absolute/both reset formats, pace visibility and warning colors |
 | Local costs | Cost summaries and fetch status (`PreferencesMenuPane.swift`) | Separate Spending tab with daily history, coverage and token totals; retains stale data on failure |
 | Startup | Start-at-login toggle (`PreferencesGeneralPane.swift`) | Immediate start-at-login control backed by XDG autostart |
