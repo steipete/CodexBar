@@ -11,12 +11,14 @@ struct SettingsSidebarView: View {
     var onSelectAbout: () -> Void = {}
     var showsSortToolbar = true
     @State private var searchText = ""
+    @FocusState.Binding var searchFocused: Bool
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         if #available(macOS 26.0, *) {
             self.content
                 .searchable(text: self.$searchText, placement: .sidebar, prompt: L("Search settings"))
+                .searchFocused(self.$searchFocused)
                 .toolbar {
                     SettingsSidebarSortToolbar(
                         settings: self.settings,
@@ -29,7 +31,9 @@ struct SettingsSidebarView: View {
         } else {
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
-                    SettingsSidebarSearchField(searchText: self.$searchText)
+                    SettingsSidebarSearchField(
+                        searchText: self.$searchText,
+                        isFocused: self.$searchFocused)
                     SettingsSidebarSortToggle(
                         settings: self.settings,
                         isOn: self.sortShortcut,
@@ -394,6 +398,7 @@ private struct SettingsSidebarProviderOrderBanner: View {
 
 private struct SettingsSidebarSearchField: View {
     @Binding var searchText: String
+    @FocusState.Binding var isFocused: Bool
 
     var body: some View {
         HStack(spacing: 5) {
@@ -403,6 +408,7 @@ private struct SettingsSidebarSearchField: View {
 
             TextField(L("Search settings"), text: self.$searchText)
                 .textFieldStyle(.plain)
+                .focused(self.$isFocused)
 
             if !self.searchText.isEmpty {
                 Button {

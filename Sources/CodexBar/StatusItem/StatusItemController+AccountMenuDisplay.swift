@@ -119,6 +119,7 @@ extension StatusItemController {
 
             switch result {
             case .updated:
+                if self.renderCodexPins() { self.scheduleMenuBarCountdownRefreshIfNeeded() }
                 self.invalidateMenus(refreshOpenMenus: false)
             case .discarded, .skipped, .unchanged:
                 break

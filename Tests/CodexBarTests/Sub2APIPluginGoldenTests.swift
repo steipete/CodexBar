@@ -1,11 +1,42 @@
 import CodexBarCore
 import Foundation
+import Testing
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
 
 struct Sub2APIPluginGoldenTests {
+    @Test
+    func `icon meters fill only missing windows from known five-hour and weekly rate limits`() async throws {
+        let snapshot = try await Self.fetch("""
+        {"rate_limits": [
+          {"window":"1d","limit":10,"used":9,"remaining":1},
+          {"window":"7D","limit":200,"used":40,"remaining":160},
+          {"window":"5h","limit":20,"used":5,"remaining":15}
+        ]}
+        """)
+        let windows = Self.iconWindows(snapshot)
+        #expect(snapshot.primary == nil)
+        #expect(snapshot.secondary == nil)
+        #expect(windows.primary?.usedPercent == 25)
+        #expect(windows.primary?.remainingPercent == 75)
+        #expect(windows.secondary?.usedPercent == 20)
+        #expect(windows.secondary?.remainingPercent == 80)
+
+        let unknown = try #require(snapshot.extraRateWindows?.last)
+        let partial = try snapshot.with(extraRateWindows: [
+            NamedRateWindow(id: unknown.id, title: unknown.title, window: unknown.window, usageKnown: false),
+            #require(snapshot.extraRateWindows?.first),
+        ])
+        #expect(Self.iconWindows(partial).primary == nil)
+        #expect(Self.iconWindows(partial).secondary == nil)
+    }
+
+    private static func iconWindows(_ snapshot: UsageSnapshot) -> ProviderUsageWindowPair {
+        ProviderDescriptorRegistry.descriptor(for: .sub2api).presentation.iconWindows(
+            context: .init(snapshot: snapshot, secondaryOverrideWindowID: nil, now: snapshot.updatedAt))
+    }
+
     @Test
     func `quota limited fixture matches the production golden`() async throws {
         let snapshot = try await Self.fetch("""
@@ -31,6 +62,9 @@ struct Sub2APIPluginGoldenTests {
 
         #expect(snapshot.identity?.providerID == .sub2api)
         #expect(snapshot.primary?.usedPercent == 25)
+        let windows = Self.iconWindows(snapshot)
+        #expect(windows.primary == snapshot.primary)
+        #expect(windows.secondary?.usedPercent == 20)
         #expect(snapshot.extraRateWindows?.count == 2)
         #expect(snapshot.extraRateWindows?.first?.window.windowMinutes == 300)
         #expect(snapshot.detailRow(label: "Today requests")?.value == "4")
@@ -62,12 +96,14 @@ struct Sub2APIPluginGoldenTests {
             "monthly_limit_usd": 2800,
             "expires_at": "2026-08-15T00:00:00.123Z"
           },
+          "rate_limits": [{ "window": "7d", "limit": 200, "used": 40, "remaining": 160 }],
           "daily_usage": [{ "date": "2026-07-05", "actual_cost": 229.20 }]
         }
         """)
 
         #expect(snapshot.primary?.usedPercent == 100)
         #expect(snapshot.secondary?.usedPercent == 229.20 / 700 * 100)
+        #expect(Self.iconWindows(snapshot).secondary == snapshot.secondary)
         #expect(snapshot.tertiary?.usedPercent == 1296.23 / 2800 * 100)
         #expect(snapshot.primary?.resetDescription == "$120.23 / $120.00")
         #expect(snapshot.tertiary?.resetDescription == "$1,296.23 / $2,800.00")

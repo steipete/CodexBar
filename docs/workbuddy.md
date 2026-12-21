@@ -53,7 +53,8 @@ on systems without Chrome. For the CLI, the provider's configuration entry accep
 billing requests. It must be a single printable ASCII header value; line breaks and control characters are
 rejected before cookie access or HTTP requests.
 
-Automatic mode tries the next session when every User-Agent attempt returns HTTP 401. Permission
+Automatic mode skips Chrome profiles whose cookies do not match the billing URL, without sending a request.
+It also tries the next session when every User-Agent attempt returns HTTP 401. Permission
 failures, rate limits, service errors, non-zero API codes, and malformed payloads stop retries without rejecting the
 session.
 

@@ -111,9 +111,9 @@ struct QwenCloudWebFetchStrategy: ProviderFetchStrategy {
         } catch let error as QwenCloudUsageError
             where (error == .loginRequired || error == .invalidCredentials)
             && context.settings?.qwenCloud?.cookieSource != .manual
+            && QwenCloudSettingsReader.cookieHeader(environment: context.env) == nil
         {
             #if os(macOS)
-            CookieHeaderCache.clear(provider: .qwencloud)
             return try await fetchUsage(Self.resolveCookieHeaders(context: context, allowCached: false))
             #else
             throw error
@@ -162,6 +162,13 @@ struct QwenCloudWebFetchStrategy: ProviderFetchStrategy {
         }
 
         #if os(macOS)
+        // Cached headers no longer carry domain information.
+        guard QwenCloudSettingsReader.hostOverride(environment: context.env) == nil,
+              QwenCloudSettingsReader.quotaURL(environment: context.env) == nil
+        else { throw QwenCloudSettingsError.missingCookie() }
+        if !allowCached {
+            CookieHeaderCache.clear(provider: .qwencloud)
+        }
         if allowCached,
            let cached = CookieHeaderCache.load(provider: .qwencloud),
            let headers = QwenCloudCookieHeaders(qwenCloudCachedHeader: cached.cookieHeader)

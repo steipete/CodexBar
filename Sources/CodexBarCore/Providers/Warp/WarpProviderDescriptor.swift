@@ -11,6 +11,12 @@ public enum WarpProviderDescriptor {
                 try await WarpUsageFetcher.fetchUsage(apiKey: apiKey).toUsageSnapshot()
             }))
 
+    /// Consume monthly credits before add-ons. Keep monthly as the headline when both are empty.
+    public static func usesAddOnCredits(monthly: Double?, addOn: Double?) -> Bool {
+        guard let monthly else { return addOn != nil }
+        return monthly <= 0 && (addOn ?? 0) > 0
+    }
+
     private static let credentials = ProviderCredentialAdapter.apiKey(
         environmentKey: WarpSettingsReader.apiKeyEnvironmentKeys[0],
         resolve: WarpSettingsReader.apiKey)
@@ -26,6 +32,7 @@ public enum WarpProviderDescriptor {
         color: ProviderColor(hex: 0x938BB4),
         confetti: [0xC7AEFF, 0x1C1A26, 0xFFFFFF],
         noDataMessage: "\(Self.displayName) cost summary is not available.",
+        widgetSelectable: true,
         presentation: ProviderUsagePresentation(
             iconDecorations: [.warp],
             treatsExhaustedSecondaryIconWindowAsMissing: true,
@@ -37,12 +44,15 @@ public enum WarpProviderDescriptor {
             switcherUsesAutomaticMenuBarWindow: true,
             menuBarWindowResolver: { context in
                 guard context.metric == .automatic else { return .unhandled }
-                // Warp consumes monthly credits first, then available add-on credits.
-                let windows = [context.snapshot.primary, context.snapshot.secondary].compactMap(\.self)
-                return .resolved(windows.first { $0.remainingPercent > 0 } ?? windows.first)
+                let snapshot = context.snapshot
+                let useAddOn = Self.usesAddOnCredits(
+                    monthly: snapshot.primary?.remainingPercent,
+                    addOn: snapshot.secondary?.remainingPercent)
+                return .resolved(useAddOn ? snapshot.secondary : snapshot.primary)
             },
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
+                showsSecondaryBalanceDescription: true,
                 hidesPrimaryResetWithoutDate: true),
             menu: ProviderMenuDescriptorPresentation(
                 primaryDescriptionIsDetail: { _ in true },
