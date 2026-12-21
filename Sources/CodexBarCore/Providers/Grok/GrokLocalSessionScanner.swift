@@ -314,29 +314,48 @@ public enum GrokLocalSessionScanner {
             for (parent, rows) in children {
                 guard let ledger = sessions[parent] else { continue }
                 let turns = ledger.turns.filter { window.contains($0.endedAt) }.sorted { $0.endedAt < $1.endedAt }
+                let ordered = rows.sorted { $0.turn.endedAt < $1.turn.endedAt }
+                // Check possible later folds once, then allocate each parent's tokens in completion order.
+                if !self.partial {
+                    var remaining = turns[...]
+                    var largest: [String: Int] = [:]
+                    for (_, child) in ordered.reversed() where child.totalTokens > 0 {
+                        while let turn = remaining.last, turn.endedAt >= child.endedAt {
+                            remaining.removeLast()
+                            for model in turn.models {
+                                largest[model] = max(largest[model] ?? 0, turn.totalTokens)
+                            }
+                        }
+                        if !child.models.isEmpty,
+                           child.models.allSatisfy({ largest[$0, default: 0] >= child.totalTokens })
+                        {
+                            self.partial = true
+                            break
+                        }
+                    }
+                }
                 var index = 0
                 var consumed = 0
-                for (id, child) in rows.sorted(by: { $0.turn.endedAt < $1.turn.endedAt }) {
+                for (id, child) in ordered {
                     while index < turns.count, turns[index].endedAt < child.endedAt {
                         index += 1
                         consumed = 0
                     }
-                    if index < turns.count, child.totalTokens <= turns[index].totalTokens - consumed,
+                    if index < turns.count, !child.models.isEmpty,
+                       turns[index].endedAt.timeIntervalSince(child.endedAt) <= maximumFoldGap,
+                       child.totalTokens <= turns[index].totalTokens - consumed,
                        child.models.allSatisfy(turns[index].models.contains)
                     {
-                        self.partial = true
-                        if turns[index].endedAt.timeIntervalSince(child.endedAt) <= maximumFoldGap {
-                            consumed += child.totalTokens
-                            // The parent's aggregate contains the tokens but may lack a price for its own work.
-                            if turns[index].costUSD == nil, let cost = child.costUSD {
-                                kept[id, default: []].append(UsageTurn(
-                                    endedAt: turns[index].endedAt,
-                                    totalTokens: 0,
-                                    models: child.models,
-                                    costUSD: cost))
-                            }
-                            continue
+                        consumed += child.totalTokens
+                        // The parent's aggregate contains the tokens but may lack a price for its own work.
+                        if turns[index].costUSD == nil, let cost = child.costUSD {
+                            kept[id, default: []].append(UsageTurn(
+                                endedAt: turns[index].endedAt,
+                                totalTokens: 0,
+                                models: child.models,
+                                costUSD: cost))
                         }
+                        continue
                     }
                     kept[id, default: []].append(child)
                 }
@@ -476,7 +495,11 @@ public enum GrokLocalSessionScanner {
         guard let usage = turn["modelUsage"] as? [String: [String: Any]], !usage.isEmpty else { return nil }
         var remaining = totalTokens
         var cost = 0.0
-        for (model, row) in usage {
+        for (model, counters) in usage {
+            var row = counters
+            if usage.count == 1, row["modelCalls"] == nil {
+                row["modelCalls"] = turn["modelCalls"]
+            }
             guard let tokens = Self.modelTokens(row), tokens <= remaining,
                   let amount = Self.estimate(model: model, usage: row, tokens: tokens, pricing: pricing)
             else { return nil }
