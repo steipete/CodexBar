@@ -945,6 +945,9 @@
 "Access key ID" = "รหัสคีย์การเข้าถึง";
 "Add Account" = "เพิ่มบัญชี";
 "Adding Account…" = "การเพิ่มบัญชี...";
+"Weekly limit reached" = "ถึงขีดจำกัดรายสัปดาห์แล้ว";
+"antigravity_cli_install" = "ติดตั้งหรืออัปเดต Antigravity CLI เป็น agy v1.5.22 หรือใหม่กว่า";
+"antigravity_cli_run_command" = "เรียกใช้ %@ ในเทอร์มินัล แล้วรีเฟรช CodexBar";
 "Antigravity login failed" = "การเข้าสู่ระบบ Antigravity ล้มเหลว";
 "Antigravity login timed out" = "Antigravity เข้าสู่ระบบหมดเวลา";
 "Auth source" = "แหล่งที่มาของการตรวจสอบสิทธิ์";
@@ -2165,7 +2168,7 @@
 
 "Add folder…" = "เพิ่มโฟลเดอร์…";
 "Additional Gemini profile homes" = "ไดเรกทอรีหลักเพิ่มเติมของโปรไฟล์ Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "ไม่บังคับ เลือกโฟลเดอร์ .gemini ของแต่ละโปรไฟล์เพื่อรวมประวัติการใช้โทเค็นและค่าใช้จ่ายในเครื่อง โดยจะรวมไดเรกทอรีหลักเริ่มต้นไว้เสมอ การตั้งค่านี้ไม่เปลี่ยนการลงชื่อเข้าใช้หรือโควตา";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "ไม่บังคับ เลือกโฟลเดอร์ Gemini ของแต่ละโปรไฟล์ (ปกติคือ .gemini ส่วน T3 Code คือโฟลเดอร์โปรไฟล์ที่มี antigravity-acp) เพื่อรวมประวัติการใช้โทเค็นและค่าใช้จ่ายในเครื่อง โดยจะรวมไดเรกทอรีหลักเริ่มต้นไว้เสมอ การตั้งค่านี้ไม่เปลี่ยนการลงชื่อเข้าใช้หรือโควตา";
 
 /* Selected browser profile */
 "Browser profile" = "โปรไฟล์เบราว์เซอร์";
