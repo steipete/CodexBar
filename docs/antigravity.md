@@ -26,7 +26,9 @@ An offline fallback retains the CLI failure as a safe diagnostic.
 `agy usage --json` for scripts from v1.5.22 and says its output matches `agy -p "/usage"`.
 The command is unavailable with Gemini API-key authentication. The quota parser accepts the established
 successful `command.name: "usage"` / `command.data.groups` report and a direct `groups` payload, with
-snake-case or camel-case quota fields. Unknown or disabled allowances remain unavailable.
+snake-case or camel-case quota fields. Reset times accept ISO-8601 with or without fractional seconds.
+A zero or pre-epoch timestamp means no scheduled reset. The percentage stays visible, generic reset tokens
+show a dash, and pinned timers disappear. Unknown or disabled allowances remain unavailable.
 Google does not document an approved third-party polling interval; CodexBar retains its existing refresh cadence.
 
 The command runs with closed stdin in a private temporary working directory, with a 90-second timeout,
