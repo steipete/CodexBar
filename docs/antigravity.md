@@ -124,6 +124,9 @@ Offline and have unknown quota. The provider has no OAuth account picker or infe
   represent different cadences. Unknown or missing summary cadences remain unavailable; snapshots without summary
   rows retain the standard cadence fallback. Automatic selection, its exhausted-quota option, and explicit family
   metrics retain their existing selection policies.
+- In the two-bar menu icon, selecting a named **Menu bar metric** such as **Gemini 5-hour** or **Gemini weekly**
+  pins both bars to that family. The top bar tracks five-hour quota and the bottom bar tracks weekly quota.
+  Missing allowances stay unavailable. Automatic and generic metrics still compare families for each bar.
 - The **Menu bar metric** picker calls its generic choices **Session** and **Weekly**, matching their cadence
   selection across families. Choosing one rewrites every top-level generic percentage; it does not select a family
   or change reset tokens. Use Layout for a mixed pair.
