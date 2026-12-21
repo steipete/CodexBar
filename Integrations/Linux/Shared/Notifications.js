@@ -38,6 +38,8 @@ function summary(entries) {
     return entries.map(function(row) {
         var text = row.provider.toUpperCase();
         row.windows.forEach(function(window) { text += "\n" + window.label + ": " + window.remaining + "% remaining"; });
+        // A monthly spend or credit limit, which can be all a Codex or Claude Enterprise account reports.
+        if (row.limit) text += "\n" + row.limit.label + ": " + row.limit.amounts;
         if (row.error) text += "\n" + row.error;
         return text;
     }).join("\n\n");

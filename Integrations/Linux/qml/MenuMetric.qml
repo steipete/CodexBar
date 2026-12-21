@@ -17,6 +17,9 @@ ColumnLayout {
     property color trackColor
     readonly property int amount: Usage.quotaValue(metric.remaining, quotaDisplay)
     readonly property bool warning: warningColors && metric.remaining <= notifyThreshold
+    readonly property string percentText: amount + "% " + (quotaDisplay === "used" ? "used" : "left")
+    // A spend or credit limit leads with its amounts in the provider's own unit.
+    readonly property string valueText: (metric.amounts ? metric.amounts + " · " : "") + percentText
     spacing: 6
     Layout.fillWidth: true
 
@@ -33,7 +36,8 @@ ColumnLayout {
             textFormat: Text.PlainText
         }
         Label {
-            text: Usage.resetText(root.metric.resetsAt, clock.now, root.resetDisplay)
+            text: Usage.resetLine(root.metric, clock.now, root.resetDisplay)
+            visible: text !== ""
             color: root.secondaryText
             font.pixelSize: 12
             horizontalAlignment: Text.AlignRight
@@ -49,8 +53,7 @@ ColumnLayout {
         radius: height / 2
         color: root.trackColor
         Accessible.role: Accessible.ProgressBar
-        Accessible.name: root.metric.label + ": " + root.amount + "% " +
-            (root.quotaDisplay === "used" ? "used" : "left")
+        Accessible.name: root.metric.label + ": " + root.valueText
         Rectangle {
             width: track.width * Math.max(0, Math.min(100, root.amount)) / 100
             height: parent.height
@@ -60,9 +63,11 @@ ColumnLayout {
     }
     Label {
         Layout.fillWidth: true
-        text: root.amount + "% " + (root.quotaDisplay === "used" ? "used" : "left")
+        text: root.valueText
         color: root.primaryText
         font.pixelSize: 13
+        wrapMode: Text.Wrap
+        textFormat: Text.PlainText
     }
     Label {
         Layout.fillWidth: true

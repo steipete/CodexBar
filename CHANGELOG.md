@@ -53,6 +53,7 @@
 - Notifications: quota and predictive pace warnings leave their sound to macOS, so the per-app notification sound switch and the alerts output device apply, and turning off either sound setting silences them (#5556, #5555). Thanks @tristdrum and @LeoLin990405!
 - Browser cookies: detect Firefox and Zen profiles with custom folder names that hold a cookie store, not only "default" profiles (#5551). Thanks @ker2xu!
 - Qoder: show the shared balance and plan reset for enterprise Teams members with an empty personal quota, without exposing the organization pool (#5579). Thanks @gushan1wood!
+- Linux: show Codex and Claude Enterprise monthly credit and spend limits, with amount used, limit and reset date, in the Usage card and Quick View instead of "No quota windows reported."; accounts without quota windows also show the limit in the tray meter, bar text and Quick View tabs, Overview and pinned view (#5608). Thanks @basil!
 
 ## 0.87.0 — 2026-12-12
 
