@@ -270,6 +270,7 @@ public enum ClaudeProviderDescriptor {
     private static func resolveFallbackError(_ previous: Error?, _ current: Error) -> Error {
         if ClaudeOAuthFetchError.isCancellation(current) { return current }
         if let previous, case ClaudeOAuthCredentialsError.credentialsChanged = previous { return previous }
+        if let previous, previous is ClaudeOAuthUnreadableCredentialsError { return previous }
         return current
     }
 
@@ -644,6 +645,8 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
         } catch ClaudeOAuthCredentialsError.notFound, ClaudeOAuthCredentialsError.mcpOAuthOnlyKeychain {
             return true
         } catch ClaudeOAuthCredentialsError.credentialsChanged {
+            return true
+        } catch is ClaudeOAuthUnreadableCredentialsError {
             return true
         } catch {
             // A malformed, unreadable, or otherwise unusable direct credential remains an explicit

@@ -336,6 +336,27 @@ struct ClaudeWebRecoveryMenuTests {
         })
     }
 
+    @Test(arguments: [ClaudeUsageDataSource.auto, .oauth])
+    func `changed Claude Code credentials without read consent open Claude settings`(source: ClaudeUsageDataSource) {
+        let error = ClaudeOAuthUnreadableCredentialsError.credentialsChangedWithoutConsent(
+            updatedAt: Date(timeIntervalSince1970: 1_700_000_000)).localizedDescription
+        let actions = self.actions(error: error, source: source)
+
+        #expect(actions.contains {
+            $0.0 == "Allow reading Claude Code's credentials in Settings…" &&
+                $0.1 == .providerSettings(.claude)
+        })
+    }
+
+    @Test
+    func `readable changed Claude Code credentials do not offer the consent setting`() {
+        let error = ClaudeOAuthCredentialsError.credentialsChanged(
+            Date(timeIntervalSince1970: 1_700_000_000)).localizedDescription
+        let actions = self.actions(error: error, source: .oauth)
+
+        #expect(!actions.contains { $0.0 == "Allow reading Claude Code's credentials in Settings…" })
+    }
+
     @Test
     func `auto source Cloudflare challenge opens Claude settings`() {
         let actions = self.actions(error: Self.cloudflareChallengeMessage, source: .auto)
