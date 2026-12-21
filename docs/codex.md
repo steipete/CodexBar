@@ -18,6 +18,9 @@ configuration; they do not change authentication, workspace names, or the system
 **Hide personal info** also hides custom account names in menus and account settings. Turn it off to rename an account. Names set before a saved account’s
 workspace is known survive reauthentication. Renaming does not invalidate usage fetches or cached usage.
 
+With **OAuth API** selected and **Merge Icons** off, [choose up to four accounts](codex-account-icons.md)
+in **Settings → Providers → Codex** to compare weekly usage side by side without changing the active login.
+
 Enable **Settings → Menu Bar → Show all accounts in Overview** to include this provider’s cached account
 cards in Overview. The existing account source and provider selection remain unchanged; see
 [Overview account rows](configuration.md#menu-bar-controls).

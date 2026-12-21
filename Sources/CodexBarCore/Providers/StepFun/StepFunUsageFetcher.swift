@@ -51,6 +51,9 @@ public struct StepFunRateLimitResponse: Decodable, Sendable {
     public let weeklyUsageResetTime: StepFunFlexibleTimestamp?
     public let planFamily: StepFunFlexibleNumber?
     public let planCreditRateLimit: StepFunPlanCreditRateLimit?
+    // International credit plans can report the subscription balance directly.
+    let subscriptionCreditLeftRate: StepFunFlexibleNumber?
+    let subscriptionCreditResetTime: StepFunFlexibleTimestamp?
 
     enum CodingKeys: String, CodingKey {
         case status
@@ -63,6 +66,8 @@ public struct StepFunRateLimitResponse: Decodable, Sendable {
         case weeklyUsageResetTime = "weekly_usage_reset_time"
         case planFamily = "plan_family"
         case planCreditRateLimit = "plan_credit_rate_limit"
+        case subscriptionCreditLeftRate = "subscription_credit_left_rate"
+        case subscriptionCreditResetTime = "subscription_credit_reset_time"
     }
 
     public var isSuccess: Bool {
@@ -74,7 +79,8 @@ public struct StepFunRateLimitResponse: Decodable, Sendable {
         if (self.fiveHourUsageResetTime?.value ?? 0) > 0 || (self.weeklyUsageResetTime?.value ?? 0) > 0 {
             return false
         }
-        return self.planCreditRateLimit?.subscriptionCreditLeftRate != nil
+        return self.subscriptionCreditLeftRate != nil
+            || self.planCreditRateLimit?.subscriptionCreditLeftRate != nil
             || self.planCreditRateLimit?.topupCreditLeftRate != nil
             || self.planCreditRateLimit?.creditBuckets?.isEmpty == false
             || self.planFamily?.value == 2
@@ -271,17 +277,8 @@ public enum StepFunUsageError: LocalizedError, Sendable {
 
 public struct StepFunUsageFetcher: Sendable {
     private static let log = CodexBarLog.logger(LogCategories.provider(.stepfun, scope: "usage"))
-    private static let platformURL = URL(string: "https://platform.stepfun.com")!
-    private static let apiURL =
-        URL(string: "https://platform.stepfun.com/api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit")!
-    private static let planStatusURL =
-        URL(string: "https://platform.stepfun.com/api/step.openapi.devcenter.Dashboard/GetStepPlanStatus")!
-    private static let registerDeviceURL =
-        URL(string: "https://platform.stepfun.com/passport/proto.api.passport.v1.PassportService/RegisterDevice")!
-    private static let loginURL =
-        URL(string: "https://platform.stepfun.com/passport/proto.api.passport.v1.PassportService/SignInByPassword")!
-    private static let refreshTokenURL =
-        URL(string: "https://platform.stepfun.com/passport/proto.api.passport.v1.PassportService/RefreshToken")!
+    private static let dashboard = "api/step.openapi.devcenter.Dashboard"
+    private static let passport = "passport/proto.api.passport.v1.PassportService"
     private static let timeoutSeconds: TimeInterval = 15
 
     /// Used before registration and when neither token carries a device ID.
@@ -289,30 +286,28 @@ public struct StepFunUsageFetcher: Sendable {
 
     private static let baseHeaders: [String: String] = [
         "content-type": "application/json",
-        "oasis-appid": "10300",
         "oasis-platform": "web",
         "oasis-webid": defaultWebID,
         "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
     ]
 
-    /// Extract the `device_id` from a token's JWT payload to use as the Oasis-Webid.
-    /// The refresh-token half of the "access...refresh" pair carries a `device_id`
-    /// claim that must match the Oasis-Webid header/cookie, otherwise the server
-    /// returns "auth failed: oasis-token is embezzled".
-    private static func webID(forToken token: String) -> String {
-        // The token is either a bare JWT or an "access...refresh" pair.
-        // The device_id lives in the refresh half; fall back to the access half.
+    /// Use the refresh half's device ID first. Claims can reject a mismatched token but never select a host.
+    private static func webID(forToken token: String, region: StepFunRegion) throws -> String {
+        var deviceID: String?
         for half in token.components(separatedBy: "...").reversed() {
-            if let webid = extractDeviceID(from: half), !webid.isEmpty {
-                return webid
+            guard let claims = self.claims(from: half) else { continue }
+            if let appID = claims["app_id"], region.appID != "\(appID)" {
+                throw StepFunUsageError.apiError("The Oasis-Token does not match the selected StepFun region.")
+            }
+            if deviceID == nil {
+                deviceID = SettingsValue.cleaned(claims["device_id"] as? String)
             }
         }
-        return self.defaultWebID
+        return deviceID ?? self.defaultWebID
     }
 
-    /// Decode the JWT payload (without signature verification) and return `device_id`.
-    private static func extractDeviceID(from jwt: String) -> String? {
+    private static func claims(from jwt: String) -> [String: Any]? {
         let parts = jwt.components(separatedBy: ".")
         guard parts.count >= 2 else { return nil }
         var payload = parts[1]
@@ -325,59 +320,78 @@ public struct StepFunUsageFetcher: Sendable {
             with: "/")),
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return nil }
-        return json["device_id"] as? String
+        return json
     }
 
     // MARK: - Public API
 
-    public static func login(username: String, password: String) async throws -> String {
-        let ingress = try await self.getIngressCookie()
-        let registration = self.request(self.registerDeviceURL, ingress: ingress)
+    public static func login(
+        username: String,
+        password: String,
+        region: StepFunRegion = .chinaMainland) async throws -> String
+    {
+        let ingress = try await self.getIngressCookie(region: region)
+        let registration = try self.request(region, path: "\(self.passport)/RegisterDevice", ingress: ingress)
         let anonymous = try await self.token(
             for: registration,
+            region: region,
             responseName: "RegisterDevice",
             failure: StepFunUsageError.deviceRegistrationFailed)
 
-        var login = self.request(self.loginURL, token: anonymous, ingress: ingress)
-        login.httpBody = try? JSONSerialization.data(withJSONObject: ["username": username, "password": password])
-        return try await self.token(for: login, responseName: "login", failure: StepFunUsageError.loginFailed)
+        var login = try self.request(
+            region, path: "\(self.passport)/SignInByPassword", token: anonymous, ingress: ingress)
+        login.httpBody = try JSONSerialization.data(withJSONObject: ["username": username, "password": password])
+        return try await self.token(
+            for: login, region: region, responseName: "login", failure: StepFunUsageError.loginFailed)
     }
 
-    public static func refreshToken(token: String) async throws -> String {
+    public static func refreshToken(token: String, region: StepFunRegion = .chinaMainland) async throws -> String {
         let normalized = StepFunTokenNormalizer.normalize(token)
         guard !normalized.isEmpty else { throw StepFunUsageError.missingToken }
-        var request = self.request(self.refreshTokenURL, token: normalized)
+        var request = try self.request(region, path: "\(self.passport)/RefreshToken", token: normalized)
         request.setValue(normalized, forHTTPHeaderField: "Oasis-Token")
         return try await self.token(
             for: request,
+            region: region,
             responseName: "refresh",
             failure: StepFunUsageError.tokenRefreshFailed)
     }
 
-    /// Fetch usage data using an existing Oasis-Token (from env var or cached).
-    public static func fetchUsage(token: String) async throws -> StepFunUsageSnapshot {
-        guard !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw StepFunUsageError.missingToken
-        }
-        return try await self.queryUsage(token: token)
+    public static func fetchUsage(
+        token: String,
+        region: StepFunRegion = .chinaMainland) async throws -> StepFunUsageSnapshot
+    {
+        let normalized = StepFunTokenNormalizer.normalize(token)
+        guard !normalized.isEmpty else { throw StepFunUsageError.missingToken }
+        return try await self.queryUsage(token: normalized, region: region)
     }
 
-    /// Full login flow: username + password → token, then fetch usage.
-    public static func fetchUsage(username: String, password: String) async throws -> StepFunUsageSnapshot {
-        let token = try await self.login(username: username, password: password)
-        return try await self.queryUsage(token: token)
+    public static func fetchUsage(
+        username: String,
+        password: String,
+        region: StepFunRegion = .chinaMainland) async throws -> StepFunUsageSnapshot
+    {
+        let token = try await self.login(username: username, password: password, region: region)
+        return try await self.queryUsage(token: token, region: region)
     }
 
-    private static func request(_ url: URL, token: String? = nil, ingress: String? = nil) -> URLRequest {
+    private static func request(
+        _ region: StepFunRegion,
+        path: String = "",
+        token: String? = nil,
+        ingress: String? = nil) throws -> URLRequest
+    {
+        let url = region.platformURL.appendingPathComponent(path)
         var request = URLRequest(url: url, timeoutInterval: self.timeoutSeconds)
-        for (key, value) in self.baseHeaders {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
+        request.httpShouldHandleCookies = false
+        request.allHTTPHeaderFields = self.baseHeaders
+        request.setValue(region.appID, forHTTPHeaderField: "oasis-appid")
+        guard !path.isEmpty else { return request }
         request.httpMethod = "POST"
         request.httpBody = Data("{}".utf8)
         var cookies: [String] = []
         if let token {
-            let webID = self.webID(forToken: token)
+            let webID = try self.webID(forToken: token, region: region)
             request.setValue(webID, forHTTPHeaderField: "oasis-webid")
             cookies.append("Oasis-Token=\(token); Oasis-Webid=\(webID)")
         }
@@ -386,24 +400,14 @@ public struct StepFunUsageFetcher: Sendable {
         return request
     }
 
-    private static func getIngressCookie() async throws -> String {
-        var request = URLRequest(url: self.platformURL, timeoutInterval: self.timeoutSeconds)
-        for (key, value) in self.baseHeaders {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        let response = try await ProviderHTTPClient.shared.response(for: request)
-        var ingressCookie = ""
-        for (key, value) in response.response.allHeaderFields where (key as? String)?.lowercased() == "set-cookie" {
-            let parts = "\(value)".components(separatedBy: "INGRESSCOOKIE=")
-            if parts.count > 1 {
-                ingressCookie = parts[1].components(separatedBy: ";")[0].trimmingCharacters(in: .whitespaces)
-            }
-        }
-        if ingressCookie.isEmpty {
-            ingressCookie = HTTPCookieStorage.shared.cookies(for: self.platformURL)?
-                .first { $0.name == "INGRESSCOOKIE" }?.value ?? ""
-        }
-        guard !ingressCookie.isEmpty else {
+    private static func getIngressCookie(region: StepFunRegion) async throws -> String {
+        let response = try await ProviderHTTPClient.shared.response(for: self.request(region))
+        let cookies = HTTPCookie.cookies(
+            withResponseHeaderFields: ["Set-Cookie": response.response.value(forHTTPHeaderField: "Set-Cookie") ?? ""],
+            for: region.platformURL)
+        guard let ingressCookie = cookies.first(where: { $0.name == "INGRESSCOOKIE" })?.value,
+              !ingressCookie.isEmpty
+        else {
             throw StepFunUsageError.loginFailed("Could not obtain INGRESSCOOKIE")
         }
         return ingressCookie
@@ -411,14 +415,13 @@ public struct StepFunUsageFetcher: Sendable {
 
     private static func token(
         for request: URLRequest,
+        region: StepFunRegion,
         responseName: String,
         failure: (String) -> StepFunUsageError) async throws -> String
     {
         let operation = request.url?.lastPathComponent ?? responseName
         let response = try await ProviderHTTPClient.shared.response(for: request)
         guard response.statusCode == 200 else {
-            let body = String(data: response.data, encoding: .utf8) ?? ""
-            Self.log.error("StepFun \(operation) returned \(response.statusCode): \(body)")
             throw failure("HTTP \(response.statusCode)")
         }
 
@@ -431,33 +434,29 @@ public struct StepFunUsageFetcher: Sendable {
         guard let access = decoded.accessToken?.raw, !access.isEmpty else {
             throw failure("No access token in \(responseName) response")
         }
-        guard let refresh = decoded.refreshToken?.raw, !refresh.isEmpty else { return access }
-        return "\(access)...\(refresh)"
+        let refresh = decoded.refreshToken?.raw ?? ""
+        let token = refresh.isEmpty ? access : "\(access)...\(refresh)"
+        _ = try self.webID(forToken: token, region: region)
+        return token
     }
 
     // MARK: - Query usage
 
-    private static func queryUsage(token: String) async throws -> StepFunUsageSnapshot {
-        let request = self.request(self.apiURL, token: token)
+    private static func queryUsage(token: String, region: StepFunRegion) async throws -> StepFunUsageSnapshot {
+        let request = try self.request(region, path: "\(self.dashboard)/QueryStepPlanRateLimit", token: token)
         let response = try await ProviderHTTPClient.shared.response(for: request)
         let data = response.data
         guard response.statusCode == 200 else {
-            let body = String(data: data, encoding: .utf8) ?? ""
-            Self.log.error("StepFun API returned \(response.statusCode): \(body)")
             throw StepFunUsageError.apiError("HTTP \(response.statusCode)")
         }
 
-        if let jsonString = String(data: data, encoding: .utf8) {
-            Self.log.debug("StepFun API response: \(jsonString)")
-        }
-
         var snapshot = try self.parseSnapshot(data)
-        snapshot.planName = try? await self.queryPlanStatus(token: token)
+        snapshot.planName = try? await self.queryPlanStatus(token: token, region: region)
         return snapshot
     }
 
-    private static func queryPlanStatus(token: String) async throws -> String? {
-        let request = self.request(self.planStatusURL, token: token)
+    private static func queryPlanStatus(token: String, region: StepFunRegion) async throws -> String? {
+        let request = try self.request(region, path: "\(self.dashboard)/GetStepPlanStatus", token: token)
         let response = try await ProviderHTTPClient.shared.response(for: request)
         guard response.statusCode == 200 else {
             Self.log.debug("StepFun plan status request failed, skipping plan name")
@@ -496,7 +495,9 @@ public struct StepFunUsageFetcher: Sendable {
         else { throw StepFunUsageError.parseFailed("Missing usage rate or reset time fields") }
 
         let creditLeftRate = decoded.planCreditRateLimit?.totalCreditLeftRate
-        let creditResetTime = decoded.planCreditRateLimit?.subscriptionCreditResetTime
+            ?? decoded.subscriptionCreditLeftRate?.value
+        let creditResetTime = (decoded.planCreditRateLimit?.subscriptionCreditResetTime
+            ?? decoded.subscriptionCreditResetTime)
             .flatMap { $0.value > 0 ? Date(timeIntervalSince1970: TimeInterval($0.value)) : nil }
 
         let fiveHourReset = decoded.fiveHourUsageResetTime?.value ?? 0

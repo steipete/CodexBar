@@ -763,7 +763,7 @@ struct UsageStoreWidgetSnapshotVisibilityTests {
 }
 
 @MainActor
-private final class WidgetSnapshotFixture {
+final class WidgetSnapshotFixture {
     let store: UsageStore
     private(set) var snapshots: [WidgetSnapshot] = []
 
