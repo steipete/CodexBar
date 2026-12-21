@@ -52,8 +52,9 @@ enum MenuBarPercentWindowPreference: Hashable, Identifiable, Sendable {
         }
         let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
         if case let .extra(id) = self {
-            return descriptor.menuBarMetrics.namedExtras[id].map(L)
-                ?? MenuBarLayoutNamedExtra.dynamicTitle(id: id, provider: provider, snapshot: snapshot) ?? L("Usage")
+            return MenuBarLayoutNamedExtra.title(
+                id: id, provider: provider, reportedTitle: snapshot?.extraRateWindows?.first { $0.id == id }?.title)
+                ?? L("Usage")
         }
         guard self != .automatic else { return L("menu_bar_layout_token_auto") }
         if self == .monthlyPlan { return MenuBarMetricPreference.monthlyPlan.label }

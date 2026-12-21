@@ -1,6 +1,23 @@
 import CodexBarCore
 import Foundation
 
+extension AntigravityQuotaFamilyVisibility {
+    static func singleFamily(for title: String) -> (name: String, tag: String)? {
+        switch title {
+        case "Claude 5-hour", "Claude weekly": ("Claude", "C")
+        case "GPT 5-hour", "GPT weekly": ("GPT", "GPT")
+        default: nil
+        }
+    }
+
+    static func localizedTitle(_ title: String) -> String {
+        guard let family = self.singleFamily(for: title) else { return L(title) }
+        // All catalogs keep the model names verbatim. Reuse the localized cadence and word order.
+        let template = title.hasSuffix("weekly") ? L("Claude/GPT weekly") : L("Claude/GPT 5-hour")
+        return template.replacingOccurrences(of: "Claude/GPT", with: family.name)
+    }
+}
+
 struct AntigravityProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .antigravity
     let supportsLoginFlow = true

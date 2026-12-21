@@ -106,16 +106,12 @@ struct MenuBarLayoutRenderData: Hashable {
     }
 
     func extraTitle(_ id: String) -> String? {
-        guard let descriptor else { return self.extraRateWindows.first { $0.id == id }?.title }
-        if MenuBarLayoutNamedExtra.isDynamicAntigravityQuota(id: id, provider: self.provider.firstPartyProvider),
-           descriptor.menuBarMetrics.namedExtras[id] == nil
-        {
-            return self.extraRateWindows.first { $0.id == id }?.title
-                ?? MenuBarLayoutNamedExtra.dynamicTitle(id: id, provider: self.provider.firstPartyProvider)
+        let title = self.extraRateWindows.first { $0.id == id }?.title
+        guard let provider = self.provider.firstPartyProvider else { return title }
+        if MenuBarLayoutNamedExtra.isDynamicAntigravityQuota(id: id, provider: provider) {
+            return MenuBarLayoutNamedExtra.title(id: id, provider: provider, reportedTitle: title)
         }
-        return descriptor.menuBarMetrics.namedExtras[id].map { title in
-            L(self.extraRateWindows.first { $0.id == id }?.title ?? title)
-        }
+        return self.descriptor?.menuBarMetrics.namedExtras[id].map { L(title ?? $0) }
     }
 
     func extraWindow(_ id: String) -> MenuBarLayoutRenderExtra? {
@@ -743,7 +739,7 @@ final class MenuBarLayoutRenderer {
         guard laneMatches.isEmpty, extraMatches.count == 1, let extra = extraMatches.first,
               let title = data.extraTitle(extra.id)
         else { return nil }
-        let short = data.descriptor?.menuBarMetrics.namedExtraShortLabels[extra.id].map(L) ?? title
+        let short = self.namedExtraShortLabel(extra.id, data: data, showsFamilyTag: true) ?? title
         return (short, title)
     }
 
@@ -776,8 +772,12 @@ final class MenuBarLayoutRenderer {
     {
         let metrics = data.descriptor?.menuBarMetrics
         guard let label = metrics?.namedExtraShortLabels[id].map(L) else { return nil }
-        guard !showsFamilyTag, let tag = metrics?.namedExtraFamilyTags[id] else { return label }
-        return label.hasPrefix("\(tag) ") ? String(label.dropFirst(tag.count + 1)) : label
+        guard let tag = metrics?.namedExtraFamilyTags[id], label.hasPrefix("\(tag) ") else { return label }
+        let cadence = label.dropFirst(tag.count + 1)
+        guard showsFamilyTag else { return String(cadence) }
+        guard let title = data.extraRateWindows.first(where: { $0.id == id })?.title,
+              let short = AntigravityQuotaFamilyVisibility.singleFamily(for: title)?.tag else { return label }
+        return "\(short) \(cadence)"
     }
 
     private static func renderItem(
@@ -823,7 +823,8 @@ final class MenuBarLayoutRenderer {
             return self.paceToken(
                 extra?.pace,
                 delta: extra?.paceDelta,
-                accessibilityPrefix: item.editorLabel(provider: data.provider.firstPartyProvider),
+                accessibilityPrefix: data.extraTitle(id).map { L("%@ %@", $0, L("display_mode_pace").lowercased()) }
+                    ?? item.editorLabel(provider: data.provider.firstPartyProvider),
                 style: style,
                 options: options)
         case let .extraResetCountdown(id), let .extraResetAbsolute(id):

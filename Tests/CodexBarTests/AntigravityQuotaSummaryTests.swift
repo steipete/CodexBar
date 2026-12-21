@@ -293,34 +293,28 @@ struct AntigravityQuotaSummaryTests {
     @Test
     func `labels third party group from display name when description omits model list`() throws {
         let json = """
-        {
-          "groups": [
-            {
-              "displayName": "Claude models",
-              "buckets": [
-                {
-                  "bucketId": "3p-5h",
-                  "displayName": "Five Hour Limit",
-                  "remaining": { "remainingFraction": 0.8 }
-                }
-              ]
-            }
-          ]
-        }
+        {"groups":[{"displayName":"Claude models","buckets":[{"bucketId":"3p-5h","remainingFraction":0.8}]}]}
         """
-        let usage = try AntigravityStatusProbe.parseQuotaSummaryResponse(Data(json.utf8)).toUsageSnapshot()
-        let window = try #require(usage.extraRateWindows?.first)
-        #expect(window.title == "Claude 5-hour")
-        let descriptor = AntigravityProviderDescriptor.descriptor
-        let labels = descriptor.presentation.rateWindowLabels(metadata: descriptor.metadata, snapshot: usage)
-        #expect(labels.secondary == "Claude")
+        let usage = try AntigravityStatusProbe.parseCLIUsageReport(Data(json.utf8)).toUsageSnapshot()
+        #expect(usage.extraRateWindows?.first?.title == "Claude 5-hour")
+        #expect(AntigravityStatusSnapshot.singleThirdPartyLabel(in: usage) == "Claude")
+    }
 
-        let mixedUsage = try AntigravityStatusProbe.parseQuotaSummaryResponse(
-            Data(antigravityQuotaSummaryJSON().utf8)).toUsageSnapshot()
-        let mixedLabels = descriptor.presentation.rateWindowLabels(
-            metadata: descriptor.metadata,
-            snapshot: mixedUsage)
-        #expect(mixedLabels.secondary == "Claude and GPT")
+    @Test
+    func `only explicit and unambiguous model lists narrow a shared group`() throws {
+        let descriptor = AntigravityProviderDescriptor.descriptor
+        func labels(_ description: String) throws -> [String] {
+            let json = antigravityQuotaSummaryJSON().replacingOccurrences(
+                of: "Models within this group: Claude Opus, Claude Sonnet, GPT-OSS", with: description)
+            let usage = try AntigravityStatusProbe.parseQuotaSummaryResponse(Data(json.utf8)).toUsageSnapshot()
+            let labels = descriptor.presentation.rateWindowLabels(metadata: descriptor.metadata, snapshot: usage)
+            return try [#require(usage.extraRateWindows?.last?.title), labels.secondary]
+        }
+        let mixed = ["Claude/GPT weekly", "Claude and GPT"]
+        #expect(try labels("Usage example: Claude Opus") == mixed)
+        #expect(try labels("Models within this group: Claude Sonnet, Fictional Fable") == mixed)
+        #expect(try labels("Models within this group: Claude Opus, GPT-OSS") == mixed)
+        #expect(try labels("Models within this group: GPT-OSS") == ["GPT weekly", "GPT"])
     }
 }
 

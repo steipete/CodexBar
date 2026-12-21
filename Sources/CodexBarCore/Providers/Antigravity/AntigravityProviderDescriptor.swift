@@ -76,7 +76,12 @@ public enum AntigravityProviderDescriptor {
             history: .alwaysTracked,
             presentation: ProviderUsagePresentation(
                 rateWindowLabeler: { metadata, snapshot, _ in
-                    Self.rateWindowLabels(metadata: metadata, snapshot: snapshot)
+                    let family = AntigravityStatusSnapshot.singleThirdPartyLabel(in: snapshot)
+                    return ProviderRateWindowLabels(
+                        primary: metadata.sessionLabel,
+                        secondary: family ?? metadata.weeklyLabel,
+                        tertiary: metadata.opusLabel ?? "Sonnet",
+                        showsTertiary: metadata.supportsOpus)
                 },
                 iconWindowResolver: self.iconWindows,
                 // Provider-specific by design: Antigravity decorates its mixed-model usage with the Gemini badge.
@@ -121,45 +126,6 @@ public enum AntigravityProviderDescriptor {
                     config.source = .auto
                 }
             })
-    }
-
-    private static func rateWindowLabels(
-        metadata: ProviderMetadata,
-        snapshot: UsageSnapshot) -> ProviderRateWindowLabels
-    {
-        let secondaryLabel = Self.resolvedThirdPartySecondaryLabel(
-            defaultLabel: metadata.weeklyLabel,
-            extraRateWindows: snapshot.extraRateWindows)
-        return ProviderRateWindowLabels(
-            primary: metadata.sessionLabel,
-            secondary: secondaryLabel,
-            tertiary: metadata.opusLabel ?? "Sonnet",
-            showsTertiary: metadata.supportsOpus)
-    }
-
-    private static func resolvedThirdPartySecondaryLabel(
-        defaultLabel: String,
-        extraRateWindows: [NamedRateWindow]?) -> String
-    {
-        guard let extraRateWindows else { return defaultLabel }
-        let thirdPartyTitles = extraRateWindows.compactMap { row -> String? in
-            guard AntigravityQuotaFamilyVisibility.knownFamily(windowID: row.id, title: row.title) == .claudeGPT else {
-                return nil
-            }
-            return row.title.lowercased()
-        }
-        guard !thirdPartyTitles.isEmpty else { return defaultLabel }
-        // Provider-specific by design: Antigravity third-party quota titles name model families, not providers.
-        let hasClaude = thirdPartyTitles.contains { $0.contains("claude") }
-        let hasGPT = thirdPartyTitles.contains { $0.contains("gpt") }
-        switch (hasClaude, hasGPT) {
-        case (true, false):
-            return "Claude"
-        case (false, true):
-            return "GPT"
-        default:
-            return defaultLabel
-        }
     }
 
     static let estimateHintKey = "antigravity_cost_estimate_hint"

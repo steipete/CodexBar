@@ -7,6 +7,39 @@ import Testing
 @MainActor
 struct AntigravityWeeklyLayoutTests {
     @Test
+    func `Claude-only agy chips and pinned clocks follow the roster without changing buckets`() throws {
+        let json = """
+        {"groups":[{"name":"Gemini Models","buckets":[
+          {"id":"gemini-5h","window":"5h","remaining_fraction":0.90,"reset_time":"2026-09-12T17:00:00Z"}
+        ]},{"name":"Claude and GPT models",
+        "description":"Models within this group: Claude Opus 5.5, Claude Sonnet 5.5",
+        "buckets":[{"id":"3p-weekly","window":"weekly","remaining_fraction":0.87},
+          {"id":"3p-5h","window":"5h","remaining_fraction":0.81,"reset_time":"2026-09-12T13:00:00Z"}]}]}
+        """
+        let snapshot = try AntigravityStatusProbe.parseCLIUsageReport(Data(json.utf8)).toUsageSnapshot()
+        let fixture = MenuBarLayoutRendererTests()
+        let windows = try #require(snapshot.extraRateWindows)
+        let data = fixture.data(provider: .antigravity, extraRateWindows: windows.map(MenuBarLayoutRenderExtra.init))
+        let now = try Date("2026-09-12T12:00:00Z", strategy: .iso8601)
+        let id = "antigravity-quota-summary-3p-5h"
+        let clock = MenuBarLayoutToken.extraResetAbsolute(id: id)
+        let rendered = MenuBarLayoutRenderer().render(
+            layout: MenuBarLayout(lines: [[self.tokens[0], self.tokens[2], self.tokens[3], clock]]),
+            data: data,
+            icon: nil,
+            options: fixture.options(now: now, showUsed: false))
+        let time = UsageFormatter.resetDescription(from: now.addingTimeInterval(3600), now: now)
+        #expect(rendered.attributedTitle.string == "G 5h 90%\u{2009}C 5h 81%\u{2009}C W 87%\u{2009}\(time)")
+        #expect(rendered.accessibilityLabel.contains("Claude 5-hour: \(time)"))
+        #expect(clock.editorLabel(provider: .antigravity, snapshot: snapshot) == "Claude 5-hour: Reset at")
+        #expect(MenuBarPercentWindowPreference.extra(id: id)
+            .label(for: .antigravity, snapshot: snapshot) == "Claude 5-hour")
+        CodexBarLocalizationOverride.$appLanguage.withValue("it") {
+            #expect(self.tokens[3].editorLabel(provider: .antigravity, snapshot: snapshot) == "Claude settimanale %")
+        }
+    }
+
+    @Test
     func `CLI session hides epoch countdown and weekly keeps fractional reset`() throws {
         let report = #"""
         {"groups":[{"name":"Gemini Models","buckets":[
