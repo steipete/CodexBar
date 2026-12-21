@@ -1508,16 +1508,30 @@ public enum ClaudeOAuthCredentialsStore {
         } catch ClaudeOAuthCredentialsError.notFound {
             let now = Date()
             if let failedAt = defaults?.object(forKey: failureKey) as? Date {
-                if let changedAt = self.latestCredentialModificationDate(environment: environment),
-                   changedAt > failedAt, changedAt <= now
-                {
-                    throw ClaudeOAuthCredentialsError.credentialsChanged(changedAt)
+                if let error = self.credentialChangeError(since: failedAt, now: now, environment: environment) {
+                    throw error
                 }
             } else {
                 defaults?.set(now, forKey: failureKey)
             }
             throw ClaudeOAuthCredentialsError.notFound
         }
+    }
+
+    static func credentialChangeError(
+        since failedAt: Date,
+        now: Date,
+        environment: [String: String]) -> Error?
+    {
+        let dates = self.credentialModificationDates(environment: environment)
+        let file = dates.file.flatMap { $0 > failedAt && $0 <= now ? $0 : nil }
+        let keychain = dates.keychain.flatMap { $0 > failedAt && $0 <= now ? $0 : nil }
+        if let keychain, !self.keychainAccessAllowed {
+            // A changed file can still be retried without permission to read Claude Code's Keychain item.
+            if let file { return ClaudeOAuthCredentialsError.credentialsChanged(file) }
+            return ClaudeOAuthUnreadableCredentialsError.credentialsChangedWithoutConsent(updatedAt: keychain)
+        }
+        return [file, keychain].compactMap(\.self).max().map(ClaudeOAuthCredentialsError.credentialsChanged)
     }
 
     private static var loginFailureDefaults: UserDefaults? {
@@ -1529,18 +1543,20 @@ public enum ClaudeOAuthCredentialsStore {
         return ClaudeOAuthKeychainPromptPreference.applicationUserDefaults
     }
 
-    static func latestCredentialModificationDate(environment: [String: String]) -> Date? {
+    static func credentialModificationDates(
+        environment: [String: String]) -> (file: Date?, keychain: Date?)
+    {
         let file = self.credentialsFileURL(environment: environment)
         let fileDate = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
         #if os(macOS)
-        guard !KeychainAccessGate.isDisabled else { return fileDate }
+        guard !KeychainAccessGate.isDisabled else { return (fileDate, nil) }
         // Attributes bypass the legacy decrypt ACL; requesting data here can prompt even with UI-fail.
         let (status, result) = self.claudeKeychainMetadata(service: self.keychainServiceName(environment: environment))
-        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return fileDate }
-        return (rows.compactMap { $0[kSecAttrModificationDate as String] as? Date } + [fileDate].compactMap(\.self))
-            .max()
+        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return (fileDate, nil) }
+        let keychainDate = rows.compactMap { $0[kSecAttrModificationDate as String] as? Date }.max()
+        return (fileDate, keychainDate)
         #else
-        return fileDate
+        return (fileDate, nil)
         #endif
     }
 

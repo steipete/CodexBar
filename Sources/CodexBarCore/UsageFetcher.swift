@@ -134,11 +134,21 @@ public struct NamedRateWindow: Codable, Equatable, Sendable {
     /// exhausted quota. Missing values decode as `true` for older cached payloads.
     public let usageKnown: Bool
 
-    public init(id: String, title: String, window: RateWindow, usageKnown: Bool = true) {
+    /// A disabled allowance with a reported percentage and an exhausted weekly limit in the same group.
+    public let isBlockedByWeeklyLimit: Bool
+
+    public init(
+        id: String,
+        title: String,
+        window: RateWindow,
+        usageKnown: Bool = true,
+        isBlockedByWeeklyLimit: Bool = false)
+    {
         self.id = id
         self.title = title
         self.window = window
-        self.usageKnown = usageKnown
+        self.usageKnown = usageKnown && !isBlockedByWeeklyLimit
+        self.isBlockedByWeeklyLimit = isBlockedByWeeklyLimit
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -146,14 +156,17 @@ public struct NamedRateWindow: Codable, Equatable, Sendable {
         case title
         case window
         case usageKnown
+        case isBlockedByWeeklyLimit
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.id = try container.decode(String.self, forKey: .id)
-        self.title = try container.decode(String.self, forKey: .title)
-        self.window = try container.decode(RateWindow.self, forKey: .window)
-        self.usageKnown = try container.decodeIfPresent(Bool.self, forKey: .usageKnown) ?? true
+        try self.init(
+            id: container.decode(String.self, forKey: .id),
+            title: container.decode(String.self, forKey: .title),
+            window: container.decode(RateWindow.self, forKey: .window),
+            usageKnown: container.decodeIfPresent(Bool.self, forKey: .usageKnown) ?? true,
+            isBlockedByWeeklyLimit: container.decodeIfPresent(Bool.self, forKey: .isBlockedByWeeklyLimit) ?? false)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -161,6 +174,9 @@ public struct NamedRateWindow: Codable, Equatable, Sendable {
         try container.encode(self.id, forKey: .id)
         try container.encode(self.title, forKey: .title)
         try container.encode(self.window, forKey: .window)
+        if self.isBlockedByWeeklyLimit {
+            try container.encode(true, forKey: .isBlockedByWeeklyLimit)
+        }
         if !self.usageKnown {
             try container.encode(false, forKey: .usageKnown)
         }
@@ -1299,7 +1315,7 @@ public struct UsageFetcher: Sendable {
     }
 
     public func loadAuthBackedCodexAccount() -> CodexAuthBackedAccount {
-        guard let credentials = try? CodexOAuthCredentialsStore.load(env: self.environment) else {
+        guard let credentials = try? CodexOAuthCredentialsStore.loadForUsage(env: self.environment) else {
             return CodexAuthBackedAccount(identity: .unresolved, email: nil, plan: nil)
         }
 

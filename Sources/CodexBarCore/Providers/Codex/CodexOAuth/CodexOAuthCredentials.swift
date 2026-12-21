@@ -44,6 +44,10 @@ public struct CodexOAuthCredentials: Equatable, Sendable {
         self.isAPIKey = isAPIKey
     }
 
+    var isNativeAccessOnly: Bool {
+        self.source == .codexHome && !self.isAPIKey && self.refreshToken.isEmpty
+    }
+
     public var needsRefresh: Bool {
         if self.isAPIKey {
             return false
@@ -116,8 +120,13 @@ public enum CodexOAuthCredentialsStore {
     }
 
     public static func parse(data: Data) throws -> CodexOAuthCredentials {
+        try self.parse(data: data, requireRefreshToken: true)
+    }
+
+    private static func parse(data: Data, requireRefreshToken: Bool) throws -> CodexOAuthCredentials {
         let json = try self.decodeObject(data: data)
-        guard let credentials = self.apiKeyCredentials(in: json) ?? self.tokenCredentials(in: json, source: .codexHome)
+        guard let credentials = self.apiKeyCredentials(in: json) ?? self.tokenCredentials(
+            in: json, source: .codexHome, requireRefreshToken: requireRefreshToken)
         else { throw CodexOAuthCredentialsError.missingTokens }
         return credentials
     }
@@ -164,7 +173,8 @@ public enum CodexOAuthCredentialsStore {
             throw CodexOAuthCredentialsError.notFound
         }
         do {
-            return try self.parse(data: self.readAuthData(env: env, homeDirectory: homeDirectory))
+            return try self.parse(
+                data: self.readAuthData(env: env, homeDirectory: homeDirectory), requireRefreshToken: false)
         } catch let nativeError as CodexOAuthCredentialsError {
             // A present but invalid native file must never switch to another application's identity.
             guard allowExternalSources, case .notFound = nativeError, self.nonEmpty(env["CODEX_HOME"]) == nil
@@ -207,18 +217,20 @@ public enum CodexOAuthCredentialsStore {
 
     private static func tokenCredentials(
         in json: [String: Any],
-        source: CodexOAuthCredentialSource) -> CodexOAuthCredentials?
+        source: CodexOAuthCredentialSource,
+        requireRefreshToken: Bool = true) -> CodexOAuthCredentials?
     {
         guard let tokens = json["tokens"] as? [String: Any],
-              let accessToken = self.stringValue(in: tokens, snakeCaseKey: "access_token", camelCaseKey: "accessToken"),
-              let refreshToken = self.stringValue(
-                  in: tokens,
-                  snakeCaseKey: "refresh_token",
-                  camelCaseKey: "refreshToken")
+              let accessToken = self.stringValue(in: tokens, snakeCaseKey: "access_token", camelCaseKey: "accessToken")
         else {
             return nil
         }
 
+        let refreshToken = self.stringValue(in: tokens, snakeCaseKey: "refresh_token", camelCaseKey: "refreshToken")
+            .flatMap { self.nonEmpty($0) == nil ? nil : $0 }
+        // Native promotion copies raw auth bytes; keep its existing refresh requirement.
+        // Read-only usage may leave the refresh credential with the native owner.
+        guard !requireRefreshToken || refreshToken != nil else { return nil }
         let idToken = Self.stringValue(in: tokens, snakeCaseKey: "id_token", camelCaseKey: "idToken")
         let accountId =
             Self.nonEmpty(
@@ -229,7 +241,7 @@ public enum CodexOAuthCredentialsStore {
 
         return CodexOAuthCredentials(
             accessToken: accessToken,
-            refreshToken: refreshToken,
+            refreshToken: refreshToken ?? "",
             idToken: idToken,
             accountId: accountId,
             lastRefresh: lastRefresh,
@@ -258,6 +270,9 @@ public enum CodexOAuthCredentialsStore {
     {
         guard credentials.source == .codexHome else {
             throw CodexOAuthCredentialsError.readOnlySource
+        }
+        guard credentials.isAPIKey || self.nonEmpty(credentials.refreshToken) != nil else {
+            throw CodexOAuthCredentialsError.missingTokens
         }
         let url = self.authFilePath(env: env)
         guard CodexCredentialFileAccess.permits(url) else { throw CodexOAuthCredentialsError.notFound }

@@ -369,6 +369,7 @@
 "cost_comparison_periods_title" = "Mostra periodi di confronto più brevi";
 "cost_comparison_periods_subtitle" = "Aggiungi i totali di 7, 30 e 90 giorni quando rientrano nell'intervallo di cronologia selezionato. Questi totali riutilizzano la stessa scansione locale.";
 "cost_auto_refresh_info" = "Aggiornamento automatico: intervallo globale (minimo 5 min) · Timeout: 10 min";
+"claude_cli_refresh_caption" = "Gli aggiornamenti in background possono riutilizzare i dati della CLI per un massimo di 15 minuti, anche con un intervallo più breve. Fai clic su Aggiorna per controllare subito.";
 "refresh_interval_title" = "Intervallo di aggiornamento";
 "manual_refresh_hint" = "Aggiornamento automatico disattivato; usa il comando Aggiorna nel menu.";
 "refresh_on_open_title" = "Aggiorna all'apertura del menu";
@@ -624,9 +625,11 @@
 "openai_cookies_caption" = "Importazione cookie + log di scraping WebKit dall'ultimo tentativo cookie OpenAI.";
 "no_log_yet" = "Nessun log ancora. Aggiorna i cookie OpenAI in Provider → Codex per avviare un'importazione.";
 "section_caches" = "Cache";
-"caches_caption" = "Cancella i risultati memorizzati delle scansioni costi o le cache dei cookie del browser.";
+"caches_caption" = "Cancella la cronologia locale dei costi o i cookie del browser nella cache.";
 "clear_cookie_cache" = "Svuota cache cookie";
-"clear_cost_cache" = "Svuota cache costi";
+"clear_cost_cache" = "Cancella cronologia costi";
+"clear_cost_cache_confirmation" = "Cancellare la cronologia dei costi di tutti gli account?";
+"clear_cost_cache_warning" = "I costi delle sessioni Codex compresse non potranno essere recuperati.";
 "section_notifications" = "Notifiche";
 "notifications_caption" = "Attiva notifiche di test per la finestra di sessione di 5 ore (esaurita/ripristinata).";
 "post_depleted" = "Invia notifica esaurita";
@@ -947,6 +950,9 @@
 "Access key ID" = "ID chiave di accesso";
 "Add Account" = "Aggiungi account";
 "Adding Account…" = "Aggiunta account…";
+"Weekly limit reached" = "Limite settimanale raggiunto";
+"antigravity_cli_install" = "Installa o aggiorna la CLI di Antigravity ad agy v1.5.22 o successiva.";
+"antigravity_cli_run_command" = "Esegui %@ nel terminale, poi aggiorna i dati di CodexBar.";
 "Antigravity login failed" = "Accesso Antigravity non riuscito";
 "Antigravity login timed out" = "Timeout durante l'accesso Antigravity";
 "Auth source" = "Fonte autenticazione";
@@ -2041,7 +2047,8 @@
 "Five-hour quota" = "Cinque ore Limite";
 "Weekly tokens" = "Settimanale token";
 "Synthetic cost summary is not supported." = "Il riepilogo dei costi Synthetic non è supportato.";
-"Add-on credits" = "Componente aggiuntivo Crediti";
+"Unlimited" = "Illimitati";
+"Add-on credits" = "Crediti aggiuntivi";
 "Store multiple Replicate Cookie headers." = "Memorizza più intestazioni Replicate Cookie.";
 "Fuel Pack" = "Pacchetto carburante";
 "Daily free tokens" = "token gratuito giornaliero";
@@ -2165,7 +2172,7 @@
 
 "Add folder…" = "Aggiungi cartella…";
 "Additional Gemini profile homes" = "Cartelle home aggiuntive per i profili Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Facoltativo. Seleziona la cartella .gemini di ciascun profilo per unire la cronologia locale dei token e dei costi. La cartella home principale è sempre inclusa. Non modifica l’accesso né le quote.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Facoltativo. Seleziona la cartella Gemini di ciascun profilo (di solito .gemini; con T3 Code, la cartella del profilo che contiene antigravity-acp) per unire la cronologia locale dei token e dei costi. La cartella home principale è sempre inclusa. Non modifica l’accesso né le quote.";
 
 /* Selected browser profile */
 "Browser profile" = "Profilo del browser";
@@ -2639,6 +2646,7 @@
 "TrustedRouter request failed. Try refreshing later." = "La richiesta a TrustedRouter non è riuscita. Riprova ad aggiornare più tardi.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter ha restituito una risposta sconosciuta. Aggiorna CodexBar e riprova.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo ha restituito una risposta sconosciuta. Aggiorna CodexBar e riprova.";
+"International" = "Internazionale";
 "China mainland" = "Cina continentale";
 "Singapore" = "Singapore";
 "MiMo is rate limiting requests. Try again later." = "MiMo sta limitando la frequenza delle richieste. Riprova più tardi.";

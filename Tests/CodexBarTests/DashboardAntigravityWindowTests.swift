@@ -68,6 +68,7 @@ struct DashboardAntigravityWindowTests {
 
         #expect(windows.count == 4)
         #expect(windows.allSatisfy { $0["idle"] == nil })
+        #expect(windows.suffix(2).allSatisfy { $0["usedPercent"] is NSNull && $0["remainingPercent"] is NSNull })
     }
 
     @Test

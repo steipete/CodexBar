@@ -720,7 +720,7 @@ extension UsageStore {
     {
         let windowDays = historyDays ?? self.settings.costUsageHistoryDays
         // Provider-specific by design: snapshot-backed spend sources own their live billing
-        // projection. Grok contributes local session tokens only; xAI contributes Management API
+        // projection. Grok contributes local CLI usage; xAI contributes Management API
         // daily spend only. Neither converts a quota or prepaid balance into dollars.
         let result: CostUsageTokenSnapshot? = switch provider {
         case .openai:
@@ -764,10 +764,7 @@ extension UsageStore {
     nonisolated static func costUsageCacheDirectory(
         fileManager: FileManager = .default) -> URL
     {
-        let root = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first!
-        return root
-            .appendingPathComponent("CodexBar", isDirectory: true)
-            .appendingPathComponent("cost-usage", isDirectory: true)
+        CostUsageStoreLocation.cacheDirectory(fileManager: fileManager)
     }
 
     func clearCostUsageCache(
@@ -776,7 +773,7 @@ extension UsageStore {
         let errorMessage: String? = await Task.detached(priority: .utility) {
             let fileManager = fileManagerFactory()
             do {
-                try fileManager.removeItem(at: Self.costUsageCacheDirectory(fileManager: fileManager))
+                try CostUsageStoreLocation.clear(fileManager: fileManager)
             } catch let error as NSError {
                 if error.domain == NSCocoaErrorDomain, error.code == NSFileNoSuchFileError {
                     return nil

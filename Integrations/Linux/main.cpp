@@ -166,9 +166,7 @@ int main(int argc, char **argv) {
         tray.setToolTip("CodexBar · " + (controller.summary().isEmpty() ? "Usage unavailable" : controller.summary()) +
             " · " + controller.settings().value("quotaDisplay").toString() + (controller.stale() ? " · out of date" : ""));
         if (controller.settings().value("trayStyle") == "icon") { tray.setIcon(QIcon(":/icon.svg")); return; }
-        QVariantList windows;
-        if (!controller.entries().isEmpty()) windows = controller.entries().first().toMap().value("windows").toList();
-        tray.setIcon(QIcon(trayMeterPixmap(windows, controller.settings(), controller.stale(),
+        tray.setIcon(QIcon(trayMeterPixmap(controller.trayWindows(), controller.settings(), controller.stale(),
                                           QApplication::palette().highlight().color())));
     };
     QObject::connect(&controller, &DesktopController::changed, &tray, updateTray);

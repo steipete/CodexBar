@@ -226,11 +226,12 @@ defineProvider({
           agent = candidate;
           break;
         } catch (error) {
+          if ((error as { failureKind?: string }).failureKind === "missing-credential") break;
           if (error !== sessionExpired) throw error;
+          rejected = true;
         }
       }
       if (!summary) {
-        rejected = true;
         ctx.browser.rejectCookie(domain, session);
         if (policy === "manual") break;
         continue;

@@ -3,6 +3,54 @@ import Testing
 @testable import CodexBarCore
 
 struct CodexNativeJWTExpiryTests {
+    @Test
+    func `usage reads access only credentials while native parsing remains strict`() async throws {
+        let home = FileManager.default.temporaryDirectory
+            .appendingPathComponent("codex-access-only-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let env = ["CODEX_HOME": home.path]
+        let browser = BrowserDetection(cacheTTL: 0)
+        let context = ProviderFetchContext(
+            runtime: .cli, sourceMode: .oauth, includeCredits: false,
+            webTimeout: 1, webDebugDumpHTML: false, verbose: false,
+            env: env, settings: nil, fetcher: UsageFetcher(environment: env),
+            claudeFetcher: ClaudeUsageFetcher(browserDetection: browser), browserDetection: browser)
+        let recovery = CodexOAuthNativeRefreshCLIStrategy(binaryResolver: { _ in "/synthetic/codex" })
+        for expiry in [1, 4_102_444_800] {
+            let accessToken = Self.jwt("{\"exp\":\(expiry)}")
+            for refreshToken in [nil, "", "fixture-refresh"] as [String?] {
+                var tokens: [String: Any] = ["access_token": accessToken, "account_id": "fixture-account"]
+                if let refreshToken {
+                    tokens["refresh_token"] = refreshToken
+                }
+                let data = try JSONSerialization.data(withJSONObject: ["tokens": tokens])
+                if refreshToken == "fixture-refresh" {
+                    _ = try CodexOAuthCredentialsStore.parse(data: data)
+                } else {
+                    #expect(throws: CodexOAuthCredentialsError.self) {
+                        try CodexOAuthCredentialsStore.parse(data: data)
+                    }
+                }
+                let authURL = home.appendingPathComponent("auth.json")
+                try data.write(to: authURL)
+                let credentials = try CodexCredentialFileAccess.withFixtureScope(.init(roots: [home])) {
+                    try CodexOAuthCredentialsStore.loadForUsage(env: env)
+                }
+                #expect(credentials.accessToken == accessToken)
+                #expect(credentials.refreshToken == (refreshToken ?? ""))
+                #expect(credentials.accountId == "fixture-account")
+                #expect(!credentials.isAPIKey)
+                #expect(credentials.needsRefresh == (expiry == 1))
+                let nativeRecovery = await CodexCredentialFileAccess.withFixtureScope(.init(roots: [home])) {
+                    await recovery.isAvailable(context)
+                }
+                #expect(nativeRecovery == (expiry == 1 && refreshToken == "fixture-refresh"))
+                #expect(try Data(contentsOf: authURL) == data)
+            }
+        }
+    }
+
     @Test(arguments: ["-8334601228800", "-1", "-0", "0", "1", "4102444800", "8210266876799"])
     func `accepts signed integer spellings within the Codex date range`(_ raw: String) throws {
         let credentials = try Self.credentials(payload: #"{"exp":\#(raw)}"#)
