@@ -1,13 +1,72 @@
-import CodexBarCore
 import Foundation
 import SwiftUI
 import Testing
 @testable import CodexBar
+@testable import CodexBarCore
 
 @MainActor
 struct AntigravityBarSelectionTests {
     private let geminiID = "antigravity-quota-summary-gemini-weekly"
     private let fableID = "antigravity-quota-summary-fictional-fable-weekly"
+
+    private func bucket(_ suffix: String, minutes: Int, used: Double, known: Bool = true) -> NamedRateWindow {
+        NamedRateWindow(
+            id: "antigravity-quota-summary-\(suffix)",
+            title: "Quota",
+            window: RateWindow(usedPercent: used, windowMinutes: minutes, resetsAt: nil, resetDescription: nil),
+            usageKnown: known)
+    }
+
+    @Test
+    func `named menu bar metrics pin both icon bars to one family`() throws {
+        let json = antigravityQuotaSummaryJSON(
+            geminiSession: 0.7, geminiWeekly: 0.5, claudeSession: 0.9, claudeWeekly: 0.1)
+        let snapshot = try AntigravityStatusProbe.parseQuotaSummaryResponse(Data(json.utf8)).toUsageSnapshot()
+        for suffix in ["gemini-5h", "gemini-weekly", "3p-5h", "3p-weekly"] {
+            let id = "antigravity-quota-summary-\(suffix)"
+            let layout = MenuBarLayout(lines: [[.icon, .extraPercent(id: id)]])
+            let bars = IconRemainingResolver.resolvedPercents(
+                snapshot: snapshot,
+                style: .antigravity,
+                showUsed: false,
+                percentWindowPreference: MenuBarPercentWindowPreference.current(in: layout))
+            let gemini = suffix.hasPrefix("gemini-")
+            #expect(bars.primary == (gemini ? 70 : 90))
+            #expect(bars.secondary == (gemini ? 50 : 10))
+        }
+
+        for preference in [MenuBarPercentWindowPreference.automatic, .session, .weekly, .extra(id: "other")] {
+            let bars = IconRemainingResolver.resolvedPercents(
+                snapshot: snapshot, style: .antigravity, showUsed: false, percentWindowPreference: preference)
+            #expect(bars.primary == 70)
+            #expect(bars.secondary == 10)
+        }
+    }
+
+    @Test
+    func `a missing or unknown pinned lane never borrows another quota`() {
+        let snapshot = UsageSnapshot(
+            primary: nil,
+            secondary: nil,
+            extraRateWindows: [
+                self.bucket("gemini-5h", minutes: 300, used: 45),
+                self.bucket("gemini-fictional-weekly", minutes: 10080, used: 80),
+                self.bucket("3p-5h", minutes: 300, used: 0, known: false),
+                self.bucket("3p-weekly", minutes: 10080, used: 90),
+            ],
+            updatedAt: Date())
+        let gemini = IconRemainingResolver.resolvedPercents(
+            snapshot: snapshot, style: .antigravity, showUsed: true, percentWindowPreference: .extra(id: self.geminiID))
+        #expect(gemini.primary == 45)
+        #expect(gemini.secondary == nil)
+        let other = IconRemainingResolver.resolvedPercents(
+            snapshot: snapshot,
+            style: .antigravity,
+            showUsed: true,
+            percentWindowPreference: .extra(id: "antigravity-quota-summary-3p-weekly"))
+        #expect(other.primary == nil)
+        #expect(other.secondary == 90)
+    }
 
     @Test
     func `saved Cursor extra uses the unified weekly projection`() {

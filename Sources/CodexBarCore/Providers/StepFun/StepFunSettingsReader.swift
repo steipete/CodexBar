@@ -20,6 +20,8 @@ public struct StepFunSettingsReader: Sendable {
     public static func token(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
     {
-        SettingsValue.cleaned(environment[self.tokenEnvironmentKey])
+        guard let raw = SettingsValue.cleaned(environment[self.tokenEnvironmentKey]) else { return nil }
+        let token = StepFunTokenNormalizer.normalize(raw)
+        return token.isEmpty ? nil : token
     }
 }

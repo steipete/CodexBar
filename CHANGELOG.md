@@ -36,6 +36,8 @@
 - Performance: large Claude cost-history refreshes peak almost 40% lower in memory and use less CPU, by encoding quota events in batches, grouping rows by index, and resolving winners and account ownership in one pass (#5575, #5581).
 - Performance: release closed OpenAI dashboard and credits web views as soon as cleanup closes them on Apple silicon instead of two seconds later, so their WebKit helpers stop working sooner after refreshes (#5627, #5582). Thanks @rockIsSleeping!
 - Claude: the CLI and Auto source settings explain that background refreshes reuse a CLI reading for up to 15 minutes and that Refresh checks immediately (#5642, #5607). Thanks @ttcpip!
+- Performance: Muse Code reuses unchanged session logs across refreshes and date ranges, parsing 60% fewer log bytes in a five-query test while keeping incomplete totals marked partial (#5644). Thanks @zichenzheng!
+- Performance: background refreshes no longer re-hash unchanged Usage & Spend history on every read, cutting steady-state refresh CPU by about a fifth in a 30-provider soak (#5649).
 
 ### Fixed
 
@@ -81,6 +83,8 @@
 - MiniMax: a saved API key now wins over environment keys, and Auto mode uses the `MINIMAX_COOKIE` environment variables in the app and CLI (#5630, #5629). Thanks @LeoLin990405!
 - QwenCloud: Team usage refreshes an expired automatic session after a login redirect and ignores unrelated browser cookies (#5632, #5631). Thanks @LeoLin990405!
 - Alibaba Token Plan: scope browser sessions to the selected gateway and keep credentials from following redirects across origins; older cached sessions may need one manual refresh (#5634, #5633). Thanks @LeoLin990405!
+- Antigravity: keep both menu bar icon bars on the selected quota family, even when one allowance is unavailable (#5641). Thanks @boulevard-h!
+- StepFun: the CLI works on Linux, cookie-formatted environment tokens are accepted, and Off and selected Token Accounts are honored (#5636, #5635). Thanks @LeoLin990405!
 
 ## 0.87.0 — 2026-12-12
 

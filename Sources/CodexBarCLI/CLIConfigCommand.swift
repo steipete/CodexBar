@@ -4,38 +4,49 @@ import Foundation
 
 extension CodexBarCLI {
     static func runConfig(path: [String], values: ParsedValues) async {
-        switch path {
-        case ["config", "login"]:
-            await self.runConfigLogin(values)
-        case ["config", "preferences", "export"]:
-            self.runConfigPreferences(values, importing: false)
-        case ["config", "preferences", "import"]:
-            self.runConfigPreferences(values, importing: true)
-        case ["config", "validate"]:
-            self.runConfigValidate(values)
-        case ["config", "dump"]:
-            self.runConfigDump(values)
-        case ["config", "providers"]:
-            self.runConfigProviders(values)
-        case ["config", "enable"]:
-            self.runConfigSetProviderEnabled(values, enabled: true)
-        case ["config", "disable"]:
-            self.runConfigSetProviderEnabled(values, enabled: false)
-        case ["config", "set-source"]:
-            self.runConfigSetSource(values)
-        case ["config", "set-api-key"]:
-            self.runConfigSetAPIKey(values)
-        case ["config", "set-cookie"]:
-            self.runConfigSetCookie(values)
-        case ["config", "clear-credential"]:
-            self.runConfigClearCredential(values)
-        default:
+        do {
+            switch path {
+            case ["config", "login"]:
+                await self.runConfigLogin(values)
+            case ["config", "preferences", "export"]:
+                self.runConfigPreferences(values, importing: false)
+            case ["config", "preferences", "import"]:
+                self.runConfigPreferences(values, importing: true)
+            case ["config", "validate"]:
+                self.runConfigValidate(values)
+            case ["config", "dump"]:
+                try self.runConfigDump(values)
+            case ["config", "providers"]:
+                self.runConfigProviders(values)
+            case ["config", "enable"]:
+                try self.runConfigSetProviderEnabled(values, enabled: true)
+            case ["config", "disable"]:
+                try self.runConfigSetProviderEnabled(values, enabled: false)
+            case ["config", "set-source"]:
+                try self.runConfigSetSource(values)
+            case ["config", "set-api-key"]:
+                try self.runConfigSetAPIKey(values)
+            case ["config", "set-cookie"]:
+                try self.runConfigSetCookie(values)
+            case ["config", "clear-credential"]:
+                self.runConfigClearCredential(values)
+            default:
+                throw CLIArgumentError("Unknown command")
+            }
+        } catch {
             self.exit(
                 code: .failure,
-                message: "Unknown command",
+                message: error.localizedDescription,
                 output: CLIOutputPreferences.from(values: values),
-                kind: .args)
+                kind: error is CLIArgumentError ? .args : .config)
         }
+    }
+
+    static func configProvider(_ name: String?) throws -> (name: String, provider: UsageProvider) {
+        guard let name, let provider = ProviderDescriptorRegistry.cliNameMap[name.lowercased()] else {
+            throw CLIArgumentError("Unknown or missing provider. Use --provider <name>.")
+        }
+        return (name, provider)
     }
 
     static func runConfigValidate(_ values: ParsedValues) {
@@ -64,17 +75,13 @@ extension CodexBarCLI {
         Self.exit(code: hasErrors ? .failure : .success, output: output, kind: .config)
     }
 
-    static func runConfigDump(_ values: ParsedValues) {
+    static func runConfigDump(_ values: ParsedValues) throws {
         let output = CLIOutputPreferences.from(values: values)
         let showSecrets = values.flags.contains("showSecrets")
         let config = Self.loadConfig(output: output).sanitizedForDump(showSecrets: showSecrets)
-        do {
-            let data = try config.encodedData(pretty: output.pretty)
-            FileHandle.standardOutput.write(data)
-            FileHandle.standardOutput.write(Data("\n".utf8))
-        } catch {
-            Self.exit(code: .failure, message: error.localizedDescription, output: output, kind: .config)
-        }
+        let data = try config.encodedData(pretty: output.pretty)
+        FileHandle.standardOutput.write(data)
+        FileHandle.standardOutput.write(Data("\n".utf8))
         Self.exit(code: .success, output: output, kind: .config)
     }
 
@@ -97,27 +104,15 @@ extension CodexBarCLI {
         Self.exit(code: .success, output: output, kind: .config)
     }
 
-    static func runConfigSetProviderEnabled(_ values: ParsedValues, enabled: Bool) {
+    static func runConfigSetProviderEnabled(_ values: ParsedValues, enabled: Bool) throws {
         let output = CLIOutputPreferences.from(values: values)
-        guard let rawProvider = values.options["provider"]?.last,
-              let provider = ProviderDescriptorRegistry.cliNameMap[rawProvider.lowercased()]
-        else {
-            Self.exit(
-                code: .failure,
-                message: "Unknown or missing provider. Use --provider <name>.",
-                output: output,
-                kind: .args)
-        }
-
+        let provider = try Self.configProvider(values.options["provider"]?.last).provider
         let store = CodexBarConfigStore()
-        var config = Self.loadConfig(output: output)
-        config = Self.configSettingProviderEnabled(config, provider: provider, enabled: enabled)
-
-        do {
-            try store.save(config)
-        } catch {
-            Self.exit(code: .failure, message: error.localizedDescription, output: output, kind: .config)
-        }
+        let config = Self.configSettingProviderEnabled(
+            Self.loadConfig(output: output),
+            provider: provider,
+            enabled: enabled)
+        try store.save(config)
 
         let metadata = ProviderDescriptorRegistry.descriptor(for: provider).metadata
         let result = ConfigProviderToggleResult(
@@ -146,49 +141,25 @@ extension CodexBarCLI {
         }
     }
 
-    static func runConfigSetAPIKey(_ values: ParsedValues) {
+    static func runConfigSetAPIKey(_ values: ParsedValues) throws {
         let output = CLIOutputPreferences.from(values: values)
-
-        guard let rawProvider = values.options["provider"]?.last,
-              let provider = ProviderDescriptorRegistry.cliNameMap[rawProvider.lowercased()]
-        else {
-            Self.exit(
-                code: .failure,
-                message: "Unknown or missing provider. Use --provider <name>.",
-                output: output,
-                kind: .args)
-        }
+        let (rawProvider, provider) = try Self.configProvider(values.options["provider"]?.last)
         guard ProviderConfigEnvironment.supportsAPIKeyOverride(for: provider) else {
-            Self.exit(
-                code: .failure,
-                message: Self.unsupportedAPIKeyErrorMessage(for: provider, rawProvider: rawProvider),
-                output: output,
-                kind: .args)
+            throw CLIArgumentError(Self.unsupportedAPIKeyErrorMessage(for: provider, rawProvider: rawProvider))
         }
 
-        let apiKey: String
-        do {
-            apiKey = try Self.resolveConfigAPIKeyInput(
-                apiKey: values.options["apiKey"]?.last,
-                readFromStdin: values.flags.contains("stdin"))
-        } catch {
-            Self.exit(code: .failure, message: error.localizedDescription, output: output, kind: .args)
-        }
-
+        let apiKey = try Self.resolveConfigAPIKeyInput(
+            apiKey: values.options["apiKey"]?.last,
+            readFromStdin: values.flags.contains("stdin"))
         let enableProvider = !values.flags.contains("noEnable")
         let store = CodexBarConfigStore()
         var config = Self.loadConfig(output: output)
-        let accountOptions: ConfigAPIKeyAccountOptions?
-        do {
-            accountOptions = try Self.resolveConfigAPIKeyAccountOptions(
-                provider: provider,
-                label: values.options["label"]?.last,
-                usageScope: values.options["usageScope"]?.last,
-                organizationID: values.options["organizationId"]?.last,
-                workspaceID: values.options["workspaceId"]?.last)
-        } catch {
-            Self.exit(code: .failure, message: error.localizedDescription, output: output, kind: .args)
-        }
+        let accountOptions = try Self.resolveConfigAPIKeyAccountOptions(
+            provider: provider,
+            label: values.options["label"]?.last,
+            usageScope: values.options["usageScope"]?.last,
+            organizationID: values.options["organizationId"]?.last,
+            workspaceID: values.options["workspaceId"]?.last)
         config = Self.configSettingAPIKey(
             config,
             provider: provider,
@@ -196,13 +167,9 @@ extension CodexBarCLI {
             enableProvider: enableProvider,
             accountOptions: accountOptions)
 
-        do {
-            try store.save(config)
-        } catch {
-            Self.exit(code: .failure, message: error.localizedDescription, output: output, kind: .config)
-        }
+        try store.save(config)
 
-        let result = ConfigSetAPIKeyResult(
+        let result = ConfigCredentialResult(
             provider: provider.rawValue,
             enabled: config.providerConfig(for: provider.instanceID)?.enabled ?? false,
             configPath: store.fileURL.path)
@@ -420,7 +387,7 @@ struct ConfigProviderToggleOptions: CommanderParsable {
     var provider: String?
 }
 
-private struct ConfigSetAPIKeyResult: Encodable {
+struct ConfigCredentialResult: Encodable {
     let provider: String
     let enabled: Bool
     let configPath: String

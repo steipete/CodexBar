@@ -2,7 +2,7 @@ import Foundation
 
 /// Per-file scan cache for Muse session logs.
 ///
-/// Completed files retain their events with device/inode identity and precise modification/change
+/// Files read to EOF retain their events with device/inode identity and precise modification/change
 /// timestamps. Root and timezone changes require a fresh scan; numeric totals never imply pricing.
 struct MuseLocalUsageCache: Codable {
     struct DayTotals {
@@ -52,20 +52,32 @@ struct MuseLocalUsageCache: Codable {
         var stamp: LocalUsageFileStamp?
         var events: [Event]
         var isComplete: Bool
+        /// A nil bound means no recognized events were dropped on that side.
+        var sinceDayKey: String?
+        var untilDayKey: String?
+
+        func covers(sinceDayKey requestedSince: String?, untilDayKey requestedUntil: String?) -> Bool {
+            if let sinceDayKey {
+                guard let requestedSince, requestedSince >= sinceDayKey else { return false }
+            }
+            if let untilDayKey {
+                guard let requestedUntil, requestedUntil <= untilDayKey else { return false }
+            }
+            return true
+        }
     }
 
     var version: Int
     var timeZoneIdentifier: String?
     var calendarIdentifier: String?
     var sessionsRoot: String?
-    var sinceDayKey: String?
-    var untilDayKey: String?
+    var lineByteLimit: Int?
     var files: [String: FileEntry] = [:]
 }
 
 enum MuseLocalUsageCacheIO {
     /// Artifact schema version; bump when the parser or the stored shape changes.
-    private static let artifactVersion = 4
+    private static let artifactVersion = 5
     private static let maximumBytes = 64 * 1024 * 1024
 
     static func cacheFileURL(cacheRoot: URL) -> URL {
@@ -77,9 +89,7 @@ enum MuseLocalUsageCacheIO {
     static func load(
         sessionsRoot: URL,
         cacheRoot: URL,
-        calendar: Calendar = .current,
-        sinceDayKey: String? = nil,
-        untilDayKey: String? = nil) -> MuseLocalUsageCache
+        calendar: Calendar = .current) -> MuseLocalUsageCache
     {
         let url = self.cacheFileURL(cacheRoot: cacheRoot)
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
@@ -91,7 +101,6 @@ enum MuseLocalUsageCacheIO {
               decoded.timeZoneIdentifier == calendar.timeZone.identifier,
               decoded.calendarIdentifier == String(describing: calendar.identifier),
               decoded.sessionsRoot == sessionsRoot.standardizedFileURL.path,
-              decoded.sinceDayKey == sinceDayKey, decoded.untilDayKey == untilDayKey,
               self.fitsEncodingBudget(decoded)
         else {
             return MuseLocalUsageCache(version: Self.artifactVersion)
@@ -104,8 +113,6 @@ enum MuseLocalUsageCacheIO {
         sessionsRoot: URL,
         cacheRoot: URL,
         calendar: Calendar = .current,
-        sinceDayKey: String? = nil,
-        untilDayKey: String? = nil,
         maximumBytes: Int = maximumBytes)
     {
         let url = self.cacheFileURL(cacheRoot: cacheRoot)
@@ -116,8 +123,6 @@ enum MuseLocalUsageCacheIO {
         cache.timeZoneIdentifier = calendar.timeZone.identifier
         cache.calendarIdentifier = String(describing: calendar.identifier)
         cache.sessionsRoot = sessionsRoot.standardizedFileURL.path
-        cache.sinceDayKey = sinceDayKey
-        cache.untilDayKey = untilDayKey
         guard self.fitsEncodingBudget(cache, maximumBytes: maximumBytes),
               let data = try? JSONEncoder().encode(cache), data.count <= maximumBytes
         else { return }
@@ -139,10 +144,11 @@ enum MuseLocalUsageCacheIO {
         }
         guard charge(1024, strings: [
             cache.sessionsRoot ?? "", cache.timeZoneIdentifier ?? "", cache.calendarIdentifier ?? "",
-            cache.sinceDayKey ?? "", cache.untilDayKey ?? "",
         ]) else { return false }
         for (path, file) in cache.files {
-            guard charge(1024, strings: [path, file.stamp?.identity ?? ""]) else { return false }
+            guard charge(1024, strings: [
+                path, file.stamp?.identity ?? "", file.sinceDayKey ?? "", file.untilDayKey ?? "",
+            ]) else { return false }
             for event in file.events {
                 guard charge(512, strings: [event.id, event.day, event.model]) else { return false }
             }

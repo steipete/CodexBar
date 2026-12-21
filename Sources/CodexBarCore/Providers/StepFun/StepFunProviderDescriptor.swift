@@ -31,7 +31,7 @@ public enum StepFunProviderDescriptor {
             provider: .stepfun,
             configuredSource: config?.cookieSource ?? (token == nil ? .auto : .manual),
             configuredHeader: token,
-            selectedAccount: context.account)
+            selectedAccount: config?.cookieSource == .off ? nil : context.account)
         return StepFunProviderSettings(
             region: config?.stepfunRegion ?? .chinaMainland,
             cookieSource: cookies.cookieSource,
@@ -106,7 +106,9 @@ public enum StepFunProviderDescriptor {
             cli: ProviderCLIConfig(
                 name: "stepfun",
                 aliases: ["step-fun", "sf"],
-                versionDetector: nil))
+                versionDetector: nil,
+                // Both modes use direct HTTPS. The strategy still checks the configured credential source.
+                browserSupportExemption: { _, _, _ in true }))
     }
 }
 

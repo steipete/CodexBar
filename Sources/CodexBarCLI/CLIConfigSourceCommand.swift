@@ -3,24 +3,15 @@ import Commander
 import Foundation
 
 extension CodexBarCLI {
-    static func runConfigSetSource(_ values: ParsedValues) {
+    static func runConfigSetSource(_ values: ParsedValues) throws {
         let output = CLIOutputPreferences.from(values: values)
-        let selection: (provider: UsageProvider, source: ProviderSourceMode)
-        do {
-            selection = try Self.configSourceSelection(
-                provider: values.options["provider"]?.last,
-                source: values.options["source"]?.last)
-        } catch {
-            Self.exit(code: .failure, message: error.localizedDescription, output: output, kind: .args)
-        }
+        let selection = try Self.configSourceSelection(
+            provider: values.options["provider"]?.last,
+            source: values.options["source"]?.last)
         let store = CodexBarConfigStore()
         let config = Self.configSettingSource(
             Self.loadConfig(output: output), provider: selection.provider, source: selection.source)
-        do {
-            try store.save(config)
-        } catch {
-            Self.exit(code: .failure, message: error.localizedDescription, output: output, kind: .config)
-        }
+        try store.save(config)
         let metadata = ProviderDescriptorRegistry.descriptor(for: selection.provider).metadata
         let result = ConfigSetSourceResult(
             provider: selection.provider.rawValue,
@@ -41,9 +32,7 @@ extension CodexBarCLI {
         provider rawProvider: String?, source rawSource: String?) throws
         -> (provider: UsageProvider, source: ProviderSourceMode)
     {
-        guard let rawProvider,
-              let provider = ProviderDescriptorRegistry.cliNameMap[rawProvider.lowercased()]
-        else { throw CLIArgumentError("Unknown or missing provider. Use --provider <name>.") }
+        let provider = try Self.configProvider(rawProvider).provider
         guard let rawSource, let source = ProviderSourceMode(rawValue: rawSource.lowercased()) else {
             throw CLIArgumentError("Unknown or missing source. Use --source auto|web|cli|oauth|api|statusline.")
         }

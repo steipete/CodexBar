@@ -27,6 +27,8 @@ as `intl` alongside that password. Use a token from the selected site, including
 and environment variables. A conflicting token `app_id` stops the request before it leaves the device.
 If `STEPFUN_TOKEN` belongs to the other site, Auto stops before trying an environment password
 whose region is unknown. Replace or unset the token before using that login.
+Environment credentials apply to the selected gateway. Before switching sites, replace or unset
+`STEPFUN_USERNAME` and `STEPFUN_PASSWORD` as well. Only saved passwords carry a region binding.
 
 ## Data sources
 
@@ -39,6 +41,11 @@ whose region is unknown. Replace or unset the token before using that login.
      The token is cached in Keychain-backed `CookieHeaderCache` and reused until it expires.
    - **Manual mode**: Paste an Oasis-Token directly in Settings → Providers → StepFun.
    - **Environment variables**: `STEPFUN_USERNAME` + `STEPFUN_PASSWORD`, or `STEPFUN_TOKEN`.
+
+   The macOS and Linux CLI use direct HTTPS for both Auto and Web. No browser import is needed.
+   `STEPFUN_TOKEN` accepts a raw token or a cookie header containing `Oasis-Token`. In Auto, an empty
+   token value leaves the environment login available. Manual uses the selected Token Account or the
+   pasted token, and Off disables fetching even when a Token Account is saved.
 
    The CLI reads the same saved username and password as the app. `codexbar config set-cookie --provider stepfun`
    switches to Manual without overwriting the password. If you used an older CLI to set a token alongside a

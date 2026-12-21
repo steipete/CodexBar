@@ -3,18 +3,12 @@ import Commander
 import Foundation
 
 extension CodexBarCLI {
-    static func runConfigSetCookie(_ values: ParsedValues) {
+    static func runConfigSetCookie(_ values: ParsedValues) throws {
         let output = CLIOutputPreferences.from(values: values)
-        let provider: UsageProvider
-        let cookieHeader: String
-        do {
-            provider = try Self.configCookieProvider(values.options["provider"]?.last)
-            cookieHeader = try Self.resolveConfigCookieInput(
-                cookie: values.options["cookie"]?.last,
-                readFromStdin: values.flags.contains("stdin"))
-        } catch {
-            Self.exit(code: .failure, message: error.localizedDescription, output: output, kind: .args)
-        }
+        let provider = try Self.configCookieProvider(values.options["provider"]?.last)
+        let cookieHeader = try Self.resolveConfigCookieInput(
+            cookie: values.options["cookie"]?.last,
+            readFromStdin: values.flags.contains("stdin"))
 
         let store = CodexBarConfigStore()
         let config = Self.configSettingCookie(
@@ -22,14 +16,10 @@ extension CodexBarCLI {
             provider: provider,
             cookieHeader: cookieHeader,
             enableProvider: !values.flags.contains("noEnable"))
-        do {
-            try store.save(config)
-        } catch {
-            Self.exit(code: .failure, message: error.localizedDescription, output: output, kind: .config)
-        }
+        try store.save(config)
 
         let metadata = ProviderDescriptorRegistry.descriptor(for: provider).metadata
-        let result = ConfigSetCookieResult(
+        let result = ConfigCredentialResult(
             provider: provider.rawValue,
             enabled: config.providerConfig(for: provider.instanceID)?.enabled ?? metadata.defaultEnabled,
             configPath: store.fileURL.path)
@@ -44,11 +34,9 @@ extension CodexBarCLI {
     }
 
     static func configCookieProvider(_ rawProvider: String?) throws -> UsageProvider {
-        guard let rawProvider,
-              let provider = ProviderDescriptorRegistry.cliNameMap[rawProvider.lowercased()]
-        else { throw CLIArgumentError("Unknown or missing provider. Use --provider <name>.") }
+        let (name, provider) = try Self.configProvider(rawProvider)
         guard Self.readsConfigCookieHeader(provider) else {
-            throw CLIArgumentError("\(rawProvider) does not support config cookies.")
+            throw CLIArgumentError("\(name) does not support config cookies.")
         }
         return provider
     }
@@ -120,10 +108,4 @@ struct ConfigSetCookieOptions: CommanderParsable {
 
     @Flag(name: .long("no-enable"), help: "Store the cookie without enabling the provider")
     var noEnable: Bool = false
-}
-
-private struct ConfigSetCookieResult: Encodable {
-    let provider: String
-    let enabled: Bool
-    let configPath: String
 }

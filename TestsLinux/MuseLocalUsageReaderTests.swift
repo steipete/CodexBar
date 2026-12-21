@@ -78,7 +78,11 @@ struct MuseLocalUsageReaderTests {
         root: URL,
         sinceDayKey: String? = nil,
         cacheRoot: URL? = nil,
-        customPricing: CostUsageCustomPricing = .empty) throws -> MuseLocalUsageReader.DailyReportResult
+        customPricing: CostUsageCustomPricing = .empty,
+        untilDayKey: String? = nil,
+        forceRescan: Bool = false,
+        limits: MuseLocalUsageReader.Limits = MuseLocalUsageReader.Limits()) throws
+        -> MuseLocalUsageReader.DailyReportResult
     {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
@@ -86,9 +90,21 @@ struct MuseLocalUsageReaderTests {
             context: .init(sessionsRoot: root),
             calendar: calendar,
             sinceDayKey: sinceDayKey,
+            untilDayKey: untilDayKey,
             cacheRoot: cacheRoot ?? URL(fileURLWithPath: NSTemporaryDirectory())
                 .appendingPathComponent("muse-cache-\(UUID().uuidString)", isDirectory: true),
-            customPricing: customPricing)
+            customPricing: customPricing,
+            forceRescan: forceRescan,
+            limits: limits)
+    }
+
+    /// Cached files do not consume the file budget while parsing does, so a zero file budget can
+    /// only produce totals when the scan was served from cache. That makes reuse observable
+    /// without depending on timing.
+    private static var noParseLimits: MuseLocalUsageReader.Limits {
+        var limits = MuseLocalUsageReader.Limits()
+        limits.files = 0
+        return limits
     }
 
     // MARK: - Token semantics
@@ -483,6 +499,228 @@ struct MuseLocalUsageReaderTests {
         let warm = try Self.read(root: root, cacheRoot: cacheRoot)
         #expect(warm.report.data.first?.requestCount == 2)
         #expect(warm.report.data.first?.totalTokens == 76453)
+    }
+
+    /// An unrecognized line makes a fully read file partial, not unread. Re-reading it on every
+    /// refresh replays the same result at full scan cost, so the unchanged file must be served
+    /// from cache while coverage stays partial.
+    @Test(arguments: ["schema", "kind"])
+    func `an unchanged file with unrecognized events is reused and stays partial`(variant: String) throws {
+        let future = variant == "schema"
+            ? Self.record(id: "future")
+            .replacingOccurrences(of: "\"schema_version\":1", with: "\"schema_version\":2")
+            : Self.record(id: "future", kind: "future_inference_kind")
+        let root = try Self.makeTree([Self.record(id: "e1"), future])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cacheRoot = root.appendingPathComponent("cache")
+
+        let cold = try Self.read(root: root, cacheRoot: cacheRoot)
+        #expect(cold.coverage == .partial)
+        #expect(cold.report.summary?.totalTokens == 35122)
+
+        let warm = try Self.read(root: root, cacheRoot: cacheRoot, limits: Self.noParseLimits)
+        #expect(warm.coverage == .partial)
+        #expect(warm.report.data.first?.requestCount == 1)
+        #expect(warm.report.summary?.totalTokens == 35122)
+    }
+
+    @Test
+    func `a changed log is rescanned after a partial scan was cached`() throws {
+        let root = try Self.makeTree([
+            Self.record(id: "e1"),
+            Self.record(id: "future", kind: "future_inference_kind"),
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cacheRoot = root.appendingPathComponent("cache")
+        #expect(try Self.read(root: root, cacheRoot: cacheRoot).report.data.first?.requestCount == 1)
+
+        let log = root.appendingPathComponent("2026/08/31/sess-1/session.jsonl")
+        let appended = try String(contentsOf: log, encoding: .utf8) + "\n" + Self.record(
+            id: "e2",
+            usage: Self.cachedTurnUsage)
+        try appended.write(to: log, atomically: true, encoding: .utf8)
+
+        let warm = try Self.read(root: root, cacheRoot: cacheRoot)
+        #expect(warm.coverage == .partial)
+        #expect(warm.report.data.first?.requestCount == 2)
+        #expect(warm.report.data.first?.totalTokens == 76453)
+    }
+
+    @Test
+    func `force rescan bypasses a reusable partial scan`() throws {
+        let root = try Self.makeTree([
+            Self.record(id: "e1"),
+            Self.record(id: "future", kind: "future_inference_kind"),
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cacheRoot = root.appendingPathComponent("cache")
+        #expect(try Self.read(root: root, cacheRoot: cacheRoot).report.summary?.totalTokens == 35122)
+
+        let forced = try Self.read(
+            root: root, cacheRoot: cacheRoot, forceRescan: true, limits: Self.noParseLimits)
+        #expect(forced.report.summary?.totalTokens == nil)
+        #expect(try Self.read(root: root, cacheRoot: cacheRoot).report.summary?.totalTokens == 35122)
+    }
+
+    /// A file the scan could not read through (here: over the per-file byte limit) must not be
+    /// cached as an empty result; the next scan has to read it for real.
+    @Test
+    func `a file that was not read to completion is not served from cache`() throws {
+        let root = try Self.makeTree([Self.record(id: "e1")])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cacheRoot = root.appendingPathComponent("cache")
+        var limits = MuseLocalUsageReader.Limits()
+        limits.fileBytes = 10
+
+        let blocked = try Self.read(root: root, cacheRoot: cacheRoot, limits: limits)
+        #expect(blocked.coverage == .partial)
+        #expect(blocked.report.data.isEmpty)
+
+        let full = try Self.read(root: root, cacheRoot: cacheRoot)
+        #expect(full.coverage == .complete)
+        #expect(full.report.summary?.totalTokens == 35122)
+    }
+
+    @Test
+    func `a larger line limit can recover a skipped turn`() throws {
+        let root = try Self.makeTree([Self.record(id: "e1")])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cacheRoot = root.appendingPathComponent("cache")
+        var limits = MuseLocalUsageReader.Limits()
+        limits.lineBytes = 32
+        let skipped = try Self.read(root: root, cacheRoot: cacheRoot, limits: limits)
+        #expect(skipped.coverage == .partial)
+        #expect(skipped.report.data.isEmpty)
+
+        let recovered = try Self.read(root: root, cacheRoot: cacheRoot)
+        #expect(recovered.coverage == .complete)
+        #expect(recovered.report.summary?.totalTokens == 35122)
+    }
+
+    @Test
+    func `complete discovery prunes deleted files even when coverage stays partial`() throws {
+        let root = try Self.makeTree([
+            (day: "2026-08-31", session: "keep", lines: [Self.record(id: "e1"), "unknown"]),
+            (day: "2026-08-31", session: "drop", lines: [Self.record(id: "e2")]),
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cacheRoot = root.appendingPathComponent("cache")
+        #expect(try Self.read(root: root, cacheRoot: cacheRoot).report.summary?.totalTokens == 70244)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("2026/08/31/drop"))
+        let warm = try Self.read(root: root, cacheRoot: cacheRoot, limits: Self.noParseLimits)
+        #expect(warm.coverage == .partial)
+        #expect(warm.report.summary?.totalTokens == 35122)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let cache = MuseLocalUsageCacheIO.load(sessionsRoot: root, cacheRoot: cacheRoot, calendar: calendar)
+        #expect(cache.files.count == 1)
+    }
+
+    @Test
+    func `a budget interrupted file is not served from cache`() throws {
+        let root = try Self.makeTree([Self.record(id: "e1"), Self.record(id: "e2")])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cacheRoot = root.appendingPathComponent("cache")
+        var limits = MuseLocalUsageReader.Limits()
+        limits.retainedEventBytes = 800
+
+        let interrupted = try Self.read(root: root, cacheRoot: cacheRoot, limits: limits)
+        #expect(interrupted.coverage == .partial)
+        #expect(interrupted.report.summary?.totalTokens == nil)
+
+        let uncached = try Self.read(root: root, cacheRoot: cacheRoot, limits: Self.noParseLimits)
+        #expect(uncached.report.summary?.totalTokens == nil)
+
+        let full = try Self.read(root: root, cacheRoot: cacheRoot)
+        #expect(full.coverage == .complete)
+        #expect(full.report.summary?.totalTokens == 70244)
+    }
+
+    @Test
+    func `alternating history windows reuse the widest completed scan`() throws {
+        let old = Self.record(id: "old", recordedAt: Self.baseMicros - 35 * 86400 * 1_000_000)
+        let current = Self.record(id: "current")
+        let later = Self.record(id: "later", recordedAt: Self.baseMicros + 86400 * 1_000_000)
+        let root = try Self.makeTree([old, current, later], day: "2026-07-27", session: "long-lived")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cacheRoot = root.appendingPathComponent("cache")
+
+        let narrow = try Self.read(
+            root: root, sinceDayKey: "2026-08-31", cacheRoot: cacheRoot, untilDayKey: "2026-08-31")
+        #expect(narrow.coverage == .complete)
+        #expect(narrow.report.summary?.totalTokens == 35122)
+
+        // Expanding either boundary needs events that were dropped from the narrow scan.
+        let blockedLater = try Self.read(
+            root: root, sinceDayKey: "2026-08-31", cacheRoot: cacheRoot, limits: Self.noParseLimits)
+        #expect(blockedLater.report.summary?.totalTokens == nil)
+        let blockedWide = try Self.read(root: root, cacheRoot: cacheRoot, limits: Self.noParseLimits)
+        #expect(blockedWide.report.summary?.totalTokens == nil)
+
+        let wide = try Self.read(root: root, cacheRoot: cacheRoot)
+        #expect(wide.coverage == .complete)
+        #expect(wide.report.summary?.totalTokens == 105_366)
+
+        // The widened entry now answers both windows, including a rolled-over narrow window,
+        // without parsing again.
+        let cachedNarrow = try Self.read(
+            root: root, sinceDayKey: "2026-08-31", cacheRoot: cacheRoot,
+            untilDayKey: "2026-08-31", limits: Self.noParseLimits)
+        #expect(cachedNarrow.coverage == .complete)
+        #expect(cachedNarrow.report.summary?.totalTokens == 35122)
+        let cachedWide = try Self.read(root: root, cacheRoot: cacheRoot, limits: Self.noParseLimits)
+        #expect(cachedWide.coverage == .complete)
+        #expect(cachedWide.report.summary?.totalTokens == 105_366)
+        let rolled = try Self.read(
+            root: root, sinceDayKey: "2026-08-30", cacheRoot: cacheRoot,
+            untilDayKey: "2026-09-01", limits: Self.noParseLimits)
+        #expect(rolled.coverage == .complete)
+        #expect(rolled.report.summary?.totalTokens == 70244)
+    }
+
+    @Test
+    func `a tampered cached event is not reused`() throws {
+        let root = try Self.makeTree([
+            Self.record(id: "e1"),
+            Self.record(id: "future", kind: "future_inference_kind"),
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cacheRoot = root.appendingPathComponent("cache")
+        #expect(try Self.read(root: root, cacheRoot: cacheRoot).report.summary?.totalTokens == 35122)
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        var cache = MuseLocalUsageCacheIO.load(sessionsRoot: root, cacheRoot: cacheRoot, calendar: calendar)
+        let path = try #require(cache.files.keys.first)
+        cache.files[path]?.events[0].totalTokens += 1
+        MuseLocalUsageCacheIO.save(cache: cache, sessionsRoot: root, cacheRoot: cacheRoot, calendar: calendar)
+
+        let rejected = try Self.read(root: root, cacheRoot: cacheRoot, limits: Self.noParseLimits)
+        #expect(rejected.report.summary?.totalTokens == nil)
+        let repaired = try Self.read(root: root, cacheRoot: cacheRoot)
+        #expect(repaired.coverage == .partial)
+        #expect(repaired.report.summary?.totalTokens == 35122)
+    }
+
+    @Test
+    func `a corrupt cache file is ignored and rebuilt`() throws {
+        let root = try Self.makeTree([
+            Self.record(id: "e1"),
+            Self.record(id: "future", kind: "future_inference_kind"),
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cacheRoot = root.appendingPathComponent("cache")
+        let url = MuseLocalUsageCacheIO.cacheFileURL(cacheRoot: cacheRoot)
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not a cache".utf8).write(to: url)
+
+        let cold = try Self.read(root: root, cacheRoot: cacheRoot)
+        #expect(cold.coverage == .partial)
+        #expect(cold.report.summary?.totalTokens == 35122)
+        let warm = try Self.read(root: root, cacheRoot: cacheRoot, limits: Self.noParseLimits)
+        #expect(warm.coverage == .partial)
+        #expect(warm.report.summary?.totalTokens == 35122)
     }
 
     @Test

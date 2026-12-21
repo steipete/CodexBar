@@ -891,6 +891,24 @@ struct SpendDashboardRequestTimeTests {
 
 @MainActor
 struct SpendDashboardControllerRevisionTests {
+    @Test
+    func `independent history is hashed once per publication across configuration reads`() {
+        let (settings, store) = Self.revisionStore(suiteName: "SpendDashboardControllerTests-hash-count")
+        let counter = CostUsageTestCounter()
+        SpendDashboardSource.$observeSnapshotRevision.withValue(counter.increment) {
+            let initial = Self.configuration(snapshot: Self.completenessSnapshot(), settings: settings, store: store)
+            for _ in 0..<3 {
+                #expect(SpendDashboardSource.configuration(settings: settings, store: store) == initial)
+            }
+            #expect(counter.value == 1)
+
+            let replacement = Self.configuration(
+                snapshot: Self.completenessSnapshot(entryRequestCount: 2), settings: settings, store: store)
+            #expect(replacement.sourceRevisions != initial.sourceRevisions)
+            #expect(counter.value == 2)
+        }
+    }
+
     private struct CompletenessReloadCase {
         let name: String
         let snapshot: CostUsageTokenSnapshot
