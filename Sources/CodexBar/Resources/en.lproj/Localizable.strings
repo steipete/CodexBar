@@ -354,6 +354,7 @@
 "cost_comparison_periods_title" = "Show shorter comparison periods";
 "cost_comparison_periods_subtitle" = "Add 7, 30, and 90-day totals when they fit inside the selected history window. These totals reuse the same local scan.";
 "cost_auto_refresh_info" = "Auto-refresh: global interval (minimum 5m) · Timeout: 10m";
+"claude_cli_refresh_caption" = "Background refreshes can reuse CLI readings for up to 15 minutes, even with a shorter interval. Click Refresh to check now.";
 "refresh_interval_title" = "Refresh interval";
 "manual_refresh_hint" = "Auto-refresh is off; use the menu's Refresh command.";
 "refresh_on_open_title" = "Refresh when the menu opens";
@@ -2644,6 +2645,7 @@
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter request failed. Try refreshing later.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter returned an unrecognized response. Update CodexBar and try again.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo returned an unrecognized response. Update CodexBar and try again.";
+"International" = "International";
 "China mainland" = "China mainland";
 "Singapore" = "Singapore";
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";

@@ -380,6 +380,7 @@
 "cost_auto_refresh_info" = "自動更新: グローバル間隔（最短 5 分）· タイムアウト: 10 分";
 "cost_comparison_periods_title" = "短い比較期間を表示";
 "cost_comparison_periods_subtitle" = "選択した履歴期間に収まる場合、7日、30日、90日の合計を追加します。これらの合計には同じローカルスキャンを再利用します。";
+"claude_cli_refresh_caption" = "更新間隔を短くしても、バックグラウンド更新では最大15分間、CLIの取得結果を再利用することがあります。今すぐ確認するには「更新」をクリックしてください。";
 "refresh_interval_title" = "更新間隔";
 "manual_refresh_hint" = "自動更新はオフです。メニューの「更新」コマンドを使用してください。";
 "refresh_on_open_title" = "メニューを開いたときに更新";
@@ -2635,6 +2636,7 @@
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter へのリクエストに失敗しました。後でもう一度更新してください。";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
+"International" = "国際版";
 "China mainland" = "中国本土";
 "Singapore" = "シンガポール";
 "MiMo is rate limiting requests. Try again later." = "MiMo がリクエストの頻度を制限しています。後でもう一度お試しください。";

@@ -11,24 +11,46 @@ read_when:
 StepFun (阶跃星辰) is a web-based provider. Usage data comes from the Step Plan rate limit API,
 authenticated via an Oasis-Token obtained through a username + password login flow.
 
+## Gateway region
+
+In **Settings → Providers → StepFun → Gateway region**, select the site where you signed in.
+The app and CLI use the same StepFun config entry. Set `stepfunRegion` to `cn` for China mainland
+(`platform.stepfun.com`, the default) or `intl` for International (`platform.stepfun.ai`).
+Leave the existing `region` field alone. It holds the manual Oasis-Token.
+
+Login, token refresh, quota and plan requests use the selected host and its `oasis-appid`
+(`10300` for China mainland or `20700` for International). There is no cross-site retry.
+Each region has its own login cache. Changing the region keeps the saved password bound to its
+original site until you replace it. Older saved passwords belong to China mainland. For an international
+password, select International before entering it in Settings. The app records `stepfunPasswordRegion`
+as `intl` alongside that password. Use a token from the selected site, including for token accounts
+and environment variables. A conflicting token `app_id` stops the request before it leaves the device.
+If `STEPFUN_TOKEN` belongs to the other site, Auto stops before trying an environment password
+whose region is unknown. Replace or unset the token before using that login.
+
 ## Data sources
 
 1. **Authentication** — Three methods (in priority order):
    - **Auto mode**: Username + password entered in Settings → Providers → StepFun.
      CodexBar performs a 3-step login flow to obtain an Oasis-Token:
-       1. `GET https://platform.stepfun.com` → `INGRESSCOOKIE`
+       1. `GET /` → `INGRESSCOOKIE`
        2. `POST …/RegisterDevice` → anonymous token
        3. `POST …/SignInByPassword` → authenticated Oasis-Token
      The token is cached in Keychain-backed `CookieHeaderCache` and reused until it expires.
    - **Manual mode**: Paste an Oasis-Token directly in Settings → Providers → StepFun.
    - **Environment variables**: `STEPFUN_USERNAME` + `STEPFUN_PASSWORD`, or `STEPFUN_TOKEN`.
 
+   The macOS and Linux CLI use direct HTTPS for both Auto and Web. No browser import is needed.
+   `STEPFUN_TOKEN` accepts a raw token or a cookie header containing `Oasis-Token`. In Auto, an empty
+   token value leaves the environment login available. Manual uses the selected Token Account or the
+   pasted token, and Off disables fetching even when a Token Account is saved.
+
    The CLI reads the same saved username and password as the app. `codexbar config set-cookie --provider stepfun`
    switches to Manual without overwriting the password. If you used an older CLI to set a token alongside a
    username, set the token again. The old shared field cannot safely distinguish that token from a password.
 
 2. **Rate limit endpoint**
-   - `POST https://platform.stepfun.com/api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit`
+   - `POST /api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit`
    - Request headers: `Cookie: Oasis-Token=<token>`, `Content-Type: application/json`
    - Response fields:
      - `five_hour_usage_left_rate` — remaining fraction for the 5-hour window (e.g. `0.99781543`)
@@ -43,8 +65,10 @@ authenticated via an Oasis-Token obtained through a username + password login fl
        - `topup_credit_left_rate` — remaining top-up credit fraction
        - `credit_buckets` — array of `{ credit_total, credit_residual, expire_at, next_reset_at }`
 
+   International responses can also report `subscription_credit_left_rate` at the top level.
+
 3. **Plan status endpoint**
-   - `POST https://platform.stepfun.com/api/step.openapi.devcenter.Dashboard/GetStepPlanStatus`
+   - `POST /api/step.openapi.devcenter.Dashboard/GetStepPlanStatus`
    - Same auth headers as above
    - Response → `subscription.name` → plan name (e.g. "Plus", "Mini")
    - If this request fails, usage data is still displayed without a plan name.
