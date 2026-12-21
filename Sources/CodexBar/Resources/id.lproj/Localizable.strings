@@ -369,6 +369,7 @@
 "cost_comparison_periods_title" = "Tampilkan periode perbandingan yang lebih singkat";
 "cost_comparison_periods_subtitle" = "Tambahkan total 7, 30, dan 90 hari jika termasuk dalam rentang riwayat yang dipilih. Total ini menggunakan kembali pemindaian lokal yang sama.";
 "cost_auto_refresh_info" = "Penyegaran otomatis: interval global (minimum 5 menit) · Batas waktu: 10 menit";
+"claude_cli_refresh_caption" = "Penyegaran di latar belakang dapat menggunakan kembali data CLI hingga 15 menit, meski intervalnya lebih singkat. Klik Segarkan untuk memeriksa sekarang.";
 "refresh_interval_title" = "Interval penyegaran";
 "manual_refresh_hint" = "Penyegaran otomatis nonaktif; gunakan perintah Segarkan di menu.";
 "refresh_on_open_title" = "Segarkan saat menu dibuka";
@@ -947,6 +948,9 @@
 "Access key ID" = "Access key ID";
 "Add Account" = "Tambah Akun";
 "Adding Account…" = "Menambahkan Akun…";
+"Weekly limit reached" = "Batas mingguan tercapai";
+"antigravity_cli_install" = "Instal atau perbarui CLI Antigravity ke agy v1.5.22 atau yang lebih baru.";
+"antigravity_cli_run_command" = "Jalankan %@ di terminal, lalu segarkan CodexBar.";
 "Antigravity login failed" = "Login Antigravity gagal";
 "Antigravity login timed out" = "Login Antigravity kehabisan waktu";
 "Auth source" = "Sumber auth";
@@ -2165,7 +2169,7 @@
 
 "Add folder…" = "Tambahkan folder…";
 "Additional Gemini profile homes" = "Lokasi profil Gemini tambahan";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Opsional. Pilih folder .gemini dari setiap profil untuk menggabungkan riwayat token dan biaya lokal. Lokasi utama selalu disertakan. Tidak mengubah proses masuk atau kuota.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Opsional. Pilih folder Gemini dari setiap profil (biasanya .gemini; di T3 Code, folder profil yang berisi antigravity-acp) untuk menggabungkan riwayat token dan biaya lokal. Lokasi utama selalu disertakan. Tidak mengubah proses masuk atau kuota.";
 
 /* Selected browser profile */
 "Browser profile" = "Profil browser";
@@ -2637,6 +2641,7 @@
 "TrustedRouter request failed. Try refreshing later." = "Permintaan TrustedRouter gagal. Coba segarkan lagi nanti.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
+"International" = "Internasional";
 "China mainland" = "Tiongkok daratan";
 "Singapore" = "Singapura";
 "MiMo is rate limiting requests. Try again later." = "MiMo membatasi frekuensi permintaan. Coba lagi nanti.";

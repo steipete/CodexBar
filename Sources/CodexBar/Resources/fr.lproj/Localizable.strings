@@ -383,6 +383,7 @@
 "cost_auto_refresh_info" = "Actualisation automatique : intervalle global (minimum 5 min) · Délai d'expiration : 10 min";
 "cost_comparison_periods_title" = "Afficher des périodes de comparaison plus courtes";
 "cost_comparison_periods_subtitle" = "Ajoute les totaux sur 7, 30 et 90 jours lorsqu'ils tiennent dans la période d'historique sélectionnée. Ces totaux réutilisent la même analyse locale.";
+"claude_cli_refresh_caption" = "En arrière-plan, les données de la CLI peuvent être réutilisées pendant 15 minutes, même si l’intervalle est plus court. Cliquez sur Actualiser pour vérifier maintenant.";
 "refresh_interval_title" = "Intervalle d’actualisation";
 "manual_refresh_hint" = "L'actualisation automatique est désactivée ; utilisez la commande Actualiser du menu.";
 "refresh_on_open_title" = "Actualiser à l'ouverture du menu";
@@ -932,6 +933,9 @@
 "Access key ID" = "ID de la clé d'accès";
 "Add Account" = "Ajouter un compte";
 "Adding Account…" = "Ajout d'un compte…";
+"Weekly limit reached" = "Limite hebdomadaire atteinte";
+"antigravity_cli_install" = "Installez ou mettez à jour la CLI Antigravity vers agy v1.5.22 ou une version ultérieure.";
+"antigravity_cli_run_command" = "Exécutez %@ dans le terminal, puis actualisez CodexBar.";
 "Antigravity login failed" = "La connexion antigravité a échoué";
 "Antigravity login timed out" = "La connexion antigravité a expiré";
 "Auth source" = "Source d'authentification";
@@ -2160,7 +2164,7 @@
 
 "Add folder…" = "Ajouter un dossier…";
 "Additional Gemini profile homes" = "Répertoires personnels supplémentaires des profils Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Facultatif. Sélectionnez le dossier .gemini de chaque profil pour regrouper l’historique local des jetons et des coûts. Le répertoire personnel principal est toujours inclus. Cela ne modifie ni la connexion ni les quotas.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Facultatif. Sélectionnez le dossier Gemini de chaque profil (généralement .gemini ; avec T3 Code, le dossier du profil qui contient antigravity-acp) pour regrouper l’historique local des jetons et des coûts. Le répertoire personnel principal est toujours inclus. Cela ne modifie ni la connexion ni les quotas.";
 
 /* Selected browser profile */
 "Browser profile" = "Profil de navigateur";
@@ -2634,6 +2638,7 @@
 "TrustedRouter request failed. Try refreshing later." = "La requête TrustedRouter a échoué. Réessayez d’actualiser plus tard.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter a renvoyé une réponse inconnue. Mettez CodexBar à jour et réessayez.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo a renvoyé une réponse inconnue. Mettez CodexBar à jour et réessayez.";
+"International" = "International";
 "China mainland" = "Chine continentale";
 "Singapore" = "Singapour";
 "MiMo is rate limiting requests. Try again later." = "MiMo limite la fréquence des requêtes. Réessayez plus tard.";

@@ -367,6 +367,7 @@
 "cost_comparison_periods_title" = "แสดงช่วงเปรียบเทียบที่สั้นกว่า";
 "cost_comparison_periods_subtitle" = "เพิ่มยอดรวม 7, 30 และ 90 วันเมื่ออยู่ภายในกรอบเวลาประวัติที่เลือก โดยใช้การสแกนในเครื่องเดียวกัน";
 "cost_auto_refresh_info" = "รีเฟรชอัตโนมัติ: ช่วงเวลาส่วนกลาง (ขั้นต่ำ 5 นาที) · หมดเวลา: 10 นาที";
+"claude_cli_refresh_caption" = "การรีเฟรชเบื้องหลังอาจใช้ข้อมูล CLI เดิมนานถึง 15 นาที แม้จะตั้งช่วงเวลาไว้สั้นกว่านั้น คลิกรีเฟรชเพื่อตรวจสอบทันที";
 "refresh_interval_title" = "ช่วงเวลาการรีเฟรช";
 "manual_refresh_hint" = "การรีเฟรชอัตโนมัติปิดอยู่ ใช้คําสั่งรีเฟรชของเมนู";
 "refresh_on_open_title" = "รีเฟรชเมื่อเปิดเมนู";
@@ -945,6 +946,9 @@
 "Access key ID" = "รหัสคีย์การเข้าถึง";
 "Add Account" = "เพิ่มบัญชี";
 "Adding Account…" = "การเพิ่มบัญชี...";
+"Weekly limit reached" = "ถึงขีดจำกัดรายสัปดาห์แล้ว";
+"antigravity_cli_install" = "ติดตั้งหรืออัปเดต Antigravity CLI เป็น agy v1.5.22 หรือใหม่กว่า";
+"antigravity_cli_run_command" = "เรียกใช้ %@ ในเทอร์มินัล แล้วรีเฟรช CodexBar";
 "Antigravity login failed" = "การเข้าสู่ระบบ Antigravity ล้มเหลว";
 "Antigravity login timed out" = "Antigravity เข้าสู่ระบบหมดเวลา";
 "Auth source" = "แหล่งที่มาของการตรวจสอบสิทธิ์";
@@ -2165,7 +2169,7 @@
 
 "Add folder…" = "เพิ่มโฟลเดอร์…";
 "Additional Gemini profile homes" = "ไดเรกทอรีหลักเพิ่มเติมของโปรไฟล์ Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "ไม่บังคับ เลือกโฟลเดอร์ .gemini ของแต่ละโปรไฟล์เพื่อรวมประวัติการใช้โทเค็นและค่าใช้จ่ายในเครื่อง โดยจะรวมไดเรกทอรีหลักเริ่มต้นไว้เสมอ การตั้งค่านี้ไม่เปลี่ยนการลงชื่อเข้าใช้หรือโควตา";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "ไม่บังคับ เลือกโฟลเดอร์ Gemini ของแต่ละโปรไฟล์ (ปกติคือ .gemini ส่วน T3 Code คือโฟลเดอร์โปรไฟล์ที่มี antigravity-acp) เพื่อรวมประวัติการใช้โทเค็นและค่าใช้จ่ายในเครื่อง โดยจะรวมไดเรกทอรีหลักเริ่มต้นไว้เสมอ การตั้งค่านี้ไม่เปลี่ยนการลงชื่อเข้าใช้หรือโควตา";
 
 /* Selected browser profile */
 "Browser profile" = "โปรไฟล์เบราว์เซอร์";
@@ -2637,6 +2641,7 @@
 "TrustedRouter request failed. Try refreshing later." = "คำขอ TrustedRouter ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
+"International" = "ต่างประเทศ";
 "China mainland" = "จีนแผ่นดินใหญ่";
 "Singapore" = "สิงคโปร์";
 "MiMo is rate limiting requests. Try again later." = "MiMo กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";

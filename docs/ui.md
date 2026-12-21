@@ -110,6 +110,9 @@ Stacked rows with leading window labels align their values and meters after the 
   both appear when known weekly quota-summary data is available. The separate Gemini provider reports
   Pro/Flash quotas, not these Antigravity family allowances; it does not synthesize a weekly quota.
 - Layout palette chips use their natural label widths and wrap into rows instead of squeezing longer token names into equal-width columns.
+- Clock times show the local time today, a localized tomorrow label the next day, and an abbreviated weekday
+  two to six calendar days ahead. At seven days and beyond they show the month and day. This applies to
+  menu cards and **Reset at** tokens, including named Antigravity windows.
 - Time tokens offer Session and Weekly variants of Resets in and Reset at, including in conditional branches.
   Hidden conditional reset tokens do not schedule display refreshes. Clock-based conditions still schedule their
   own updates so the reset appears when its condition changes.
@@ -227,7 +230,12 @@ model-generic token label while the rendered menu-bar prefix and accessibility l
 ## Menu card
 - Cards with a history submenu show the active menu selection; deselecting the card clears it. Credits and other sections are separate menu items, so selecting usage does not highlight them.
 - Two-column statistics headings wrap to keep the full localized label readable, including estimated current-window tokens.
-- Provider-specific rows with resets (countdown by default; optional absolute clock display). Primary, secondary,
+- **Settings → Menu → Usage → Reset times** offers **Countdown** (default), **Clock time**, and
+  **Countdown + Clock time**. The combined option adds the same localized clock in parentheses to future
+  quota countdowns in the open menu. Expired quotas show “Resets now” and text-only resets appear once.
+  The menu bar, CLI and settings previews keep the previous single style. Explicit **Reset at** and
+  **Resets in** layout tokens keep their chosen format and quota window.
+- Provider-specific rows with resets. Primary, secondary,
   tertiary, and extra windows render when the provider snapshot has data for them.
 - Manual refresh updates the open card subtitle and persistent Refresh-row spinner in place. Repeated clicks share the
   active request, and the existing row geometry remains fixed through success or failure.
@@ -247,7 +255,7 @@ model-generic token label while the rendered menu-bar prefix and accessibility l
 - At four or more accounts, compact stacked rows show each constrained quota (up to two) with its own reset time.
   Healthy rows show the quota with the least remaining capacity. Percentages and resets stay scoped to the same
   account and window; a sooner reset on another quota does not replace the limiting quota's reset.
-- Compact rows use the existing Reset times countdown/absolute preference and shared formatter. Missing reset data
+- Compact rows use the same Reset times preference and shared formatter. Missing reset data
   leaves the quota label and percentage visible without inventing a time. Long localized details wrap, and VoiceOver
   includes the reset. Click a row to expand its full card; segmented cards keep their existing reset presentation.
 - Primary compact quotas honor the provider's menu-card reset policy: balance descriptions are not presented as

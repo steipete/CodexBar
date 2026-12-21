@@ -369,6 +369,7 @@
 "cost_auto_refresh_info" = "Actualització automàtica: interval global (mínim 5 min) · Temps d'espera: 10 min";
 "cost_comparison_periods_title" = "Mostra períodes de comparació més curts";
 "cost_comparison_periods_subtitle" = "Afegeix totals de 7, 30 i 90 dies quan càpiguen dins l'interval d'historial seleccionat. Aquests totals reutilitzen la mateixa exploració local.";
+"claude_cli_refresh_caption" = "Les actualitzacions en segon pla poden reutilitzar les lectures de la CLI fins a 15 minuts, fins i tot amb un interval més curt. Fes clic a Actualitza per comprovar-ho ara.";
 "refresh_interval_title" = "Interval d'actualització";
 "manual_refresh_hint" = "L'actualització automàtica està desactivada; feu servir l'ordre Actualitza del menú.";
 "refresh_on_open_title" = "Actualitza en obrir el menú";
@@ -801,6 +802,9 @@
 "Access key ID" = "ID de clau d'accés";
 "Add Account" = "Afegiu compte";
 "Adding Account…" = "S'està afegint el compte…";
+"Weekly limit reached" = "S’ha assolit el límit setmanal";
+"antigravity_cli_install" = "Instal·leu o actualitzeu l’Antigravity CLI a agy v1.5.22 o posterior.";
+"antigravity_cli_run_command" = "Executa %@ al terminal i actualitza CodexBar.";
 "Antigravity login failed" = "L'inici de sessió d'Antigravity ha fallat";
 "Antigravity login timed out" = "L'inici de sessió d'Antigravity ha esgotat el temps";
 "Auth source" = "Font d'autenticació";
@@ -2165,7 +2169,7 @@
 
 "Add folder…" = "Afegeix carpeta…";
 "Additional Gemini profile homes" = "Directoris d’inici addicionals dels perfils de Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Opcional. Selecciona la carpeta .gemini de cada perfil per combinar l’historial local de tokens i costos. El directori d’inici principal sempre s’inclou. No modifica l’inici de sessió ni les quotes.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Opcional. Selecciona la carpeta de Gemini de cada perfil (normalment .gemini; amb T3 Code, la carpeta del perfil que conté antigravity-acp) per combinar l’historial local de tokens i costos. El directori d’inici principal sempre s’inclou. No modifica l’inici de sessió ni les quotes.";
 
 /* Selected browser profile */
 "Browser profile" = "Perfil de navegador";
@@ -2637,6 +2641,7 @@
 "TrustedRouter request failed. Try refreshing later." = "La sol·licitud a TrustedRouter ha fallat. Torna a actualitzar més tard.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter ha retornat una resposta desconeguda. Actualitza CodexBar i torna-ho a provar.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo ha retornat una resposta desconeguda. Actualitza CodexBar i torna-ho a provar.";
+"International" = "Internacional";
 "China mainland" = "Xina continental";
 "Singapore" = "Singapur";
 "MiMo is rate limiting requests. Try again later." = "MiMo limita la freqüència de les sol·licituds. Torna-ho a provar més tard.";

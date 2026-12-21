@@ -354,6 +354,7 @@
 "cost_comparison_periods_title" = "Show shorter comparison periods";
 "cost_comparison_periods_subtitle" = "Add 7, 30, and 90-day totals when they fit inside the selected history window. These totals reuse the same local scan.";
 "cost_auto_refresh_info" = "Auto-refresh: global interval (minimum 5m) · Timeout: 10m";
+"claude_cli_refresh_caption" = "Background refreshes can reuse CLI readings for up to 15 minutes, even with a shorter interval. Click Refresh to check now.";
 "refresh_interval_title" = "Refresh interval";
 "manual_refresh_hint" = "Auto-refresh is off; use the menu's Refresh command.";
 "refresh_on_open_title" = "Refresh when the menu opens";
@@ -934,6 +935,9 @@
 "Access key ID" = "Access key ID";
 "Add Account" = "Add Account";
 "Adding Account…" = "Adding Account…";
+"Weekly limit reached" = "Weekly limit reached";
+"antigravity_cli_install" = "Install or update the Antigravity CLI to agy v1.5.22 or later.";
+"antigravity_cli_run_command" = "Run %@ in your terminal, then refresh CodexBar.";
 "Antigravity login failed" = "Antigravity login failed";
 "Antigravity login timed out" = "Antigravity login timed out";
 "Auth source" = "Auth source";
@@ -2170,7 +2174,7 @@
 
 "Add folder…" = "Add folder…";
 "Additional Gemini profile homes" = "Additional Gemini profile homes";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas.";
 
 /* Selected browser profile */
 "Browser profile" = "Browser profile";
@@ -2644,6 +2648,7 @@
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter request failed. Try refreshing later.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter returned an unrecognized response. Update CodexBar and try again.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo returned an unrecognized response. Update CodexBar and try again.";
+"International" = "International";
 "China mainland" = "China mainland";
 "Singapore" = "Singapore";
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";

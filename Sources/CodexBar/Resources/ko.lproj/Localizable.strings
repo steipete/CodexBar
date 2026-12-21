@@ -379,6 +379,7 @@
 "cost_auto_refresh_info" = "자동 새로 고침: 전역 간격(최소 5분) · 시간 초과: 10분";
 "cost_comparison_periods_title" = "더 짧은 비교 기간 표시";
 "cost_comparison_periods_subtitle" = "선택한 기록 범위에 포함되는 경우 7일, 30일, 90일 합계를 추가합니다. 이 합계에는 동일한 로컬 스캔을 재사용합니다.";
+"claude_cli_refresh_caption" = "간격을 더 짧게 설정해도 백그라운드 새로 고침 시 최대 15분 동안 기존 CLI 데이터를 다시 사용할 수 있습니다. 지금 확인하려면 새로 고침을 클릭하세요.";
 "refresh_interval_title" = "새로 고침 주기";
 "manual_refresh_hint" = "자동 새로 고침이 꺼져 있습니다. 메뉴의 새로 고침 명령을 사용하세요.";
 "refresh_on_open_title" = "메뉴를 열 때 새로 고침";
@@ -898,6 +899,9 @@
 "Access key ID" = "액세스 키 ID";
 "Add Account" = "계정 추가";
 "Adding Account…" = "계정 추가 중…";
+"Weekly limit reached" = "주간 한도 도달";
+"antigravity_cli_install" = "Antigravity CLI를 agy v1.5.22 이상으로 설치하거나 업데이트하세요.";
+"antigravity_cli_run_command" = "터미널에서 %@ 명령을 실행한 다음 CodexBar를 새로 고치세요.";
 "Antigravity login failed" = "Antigravity 로그인 실패";
 "Antigravity login timed out" = "Antigravity 로그인 시간 초과";
 "Auth source" = "인증 소스";
@@ -2129,7 +2133,7 @@
 
 "Add folder…" = "폴더 추가…";
 "Additional Gemini profile homes" = "추가 Gemini 프로필 홈 디렉터리";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "선택 사항입니다. 각 프로필의 .gemini 폴더를 선택하여 로컬 토큰 및 비용 내역을 통합할 수 있습니다. 기본 홈 디렉터리는 항상 포함됩니다. 로그인 정보나 할당량에는 영향을 미치지 않습니다.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "선택 사항입니다. 각 프로필의 Gemini 폴더(보통 .gemini, T3 Code의 경우 antigravity-acp 폴더가 있는 프로필 폴더)를 선택하여 로컬 토큰 및 비용 내역을 통합할 수 있습니다. 기본 홈 디렉터리는 항상 포함됩니다. 로그인 정보나 할당량에는 영향을 미치지 않습니다.";
 
 /* Selected browser profile */
 "Browser profile" = "브라우저 프로필";
@@ -2603,6 +2607,7 @@
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter가 알 수 없는 응답을 반환했습니다. CodexBar를 업데이트하고 다시 시도하세요.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo가 알 수 없는 응답을 반환했습니다. CodexBar를 업데이트하고 다시 시도하세요.";
+"International" = "해외";
 "China mainland" = "중국 본토";
 "Singapore" = "싱가포르";
 "MiMo is rate limiting requests. Try again later." = "MiMo가 요청 빈도를 제한하고 있습니다. 나중에 다시 시도하세요.";
