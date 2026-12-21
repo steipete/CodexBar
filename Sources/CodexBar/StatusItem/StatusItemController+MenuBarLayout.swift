@@ -178,7 +178,8 @@ extension StatusItemController {
         forInstanceID instanceID: ProviderInstanceID,
         button: NSButton?,
         now: Date,
-        forceStackedStyle: Bool = false) -> MenuBarLayoutRenderOptions
+        forceStackedStyle: Bool = false,
+        isStale: Bool? = nil) -> MenuBarLayoutRenderOptions
     {
         let appearanceName = (button?.effectiveAppearance ?? NSApp.effectiveAppearance).name.rawValue
         return MenuBarLayoutRenderOptions(
@@ -190,7 +191,7 @@ extension StatusItemController {
             conditionals: self.settings.menuBarLayoutConditionals,
             appearanceName: appearanceName,
             isDebugApp: Self.isDebugApp(bundleIdentifier: Bundle.main.bundleIdentifier),
-            isStale: instanceID.firstPartyProvider.map { self.menuBarIsStale(for: $0) }
+            isStale: isStale ?? instanceID.firstPartyProvider.map { self.menuBarIsStale(for: $0) }
                 ?? (self.store.errors[instanceID] != nil),
             isHighlighted: self.isStatusItemHighlighted(forInstanceID: instanceID, button: button),
             now: now,
@@ -319,6 +320,7 @@ extension StatusItemController {
 
     @objc func refreshStatusItemContentForColorMode() {
         guard !self.hasPreparedForAppShutdown else { return }
+        self.renderCodexPins()
         let hasRichImage = ([self.statusItem] + Array(self.statusItems.values))
             .contains { $0.isVisible && $0.button?.image?.isTemplate == false }
         // Rich images capture appearance even when provider coloring is disabled.

@@ -66,14 +66,14 @@ struct ClaudeWebOrganizationFallbackTests {
 
     @Test
     func `slow secondary usage preserves primary before the caller timeout`() async throws {
-        let (usage, _) = try await Self.load(slowEndpoint: "/usage", timeout: 1)
+        let usage = try await Self.stalledFallback("/usage")
         #expect(usage.primary == nil)
         #expect(usage.identity?.accountOrganization == "Personal")
     }
 
     @Test
     func `slow optional billing preserves recovered Team quotas`() async throws {
-        let (usage, _) = try await Self.load(slowEndpoint: "/overage_spend_limit", timeout: 1)
+        let usage = try await Self.stalledFallback("/overage_spend_limit")
         #expect(usage.primary?.usedPercent == 28)
         #expect(usage.identity?.accountOrganization == "Example Team")
     }
@@ -136,12 +136,32 @@ struct ClaudeWebOrganizationFallbackTests {
         #expect(usage.primary?.usedPercent == (active ? nil : 28))
     }
 
+    private static func stalledFallback(_ endpoint: String) async throws -> UsageSnapshot {
+        let started = HeldRequestGate()
+        defer { Task { await started.open() } }
+        // Fire the fallback timer only after its request starts. Real timers can wake in either order on a busy runner.
+        let sleep: @Sendable (Duration) async throws -> Void = { budget in
+            guard ClaudeWebHTTPTransport.fallbackDeadline != nil else {
+                try await Task.sleep(for: budget)
+                return
+            }
+            await started.wait()
+            try Task.checkCancellation()
+            #expect(budget <= .milliseconds(3750))
+        }
+        let (usage, paths) = try await BoundedTaskJoinTiming.$sleep.withValue(sleep) {
+            try await Self.load(stall: (endpoint, started), timeout: 4)
+        }
+        #expect(paths.contains("/api/organizations/org-team" + endpoint))
+        return usage
+    }
+
     static func load(
         target: String? = nil,
         primaryUsage: String = ClaudeWebOrganizationFallbackTests.empty,
         primarySpend: Bool = false,
         teamUsage: String = ClaudeWebOrganizationFallbackTests.team,
-        slowEndpoint: String? = nil,
+        stall: (endpoint: String, started: HeldRequestGate)? = nil,
         timeout: TimeInterval = 10,
         terminalEndpoint: String? = nil,
         terminalStatus: Int = 200,
@@ -156,8 +176,12 @@ struct ClaudeWebOrganizationFallbackTests {
             let body: String
             var status = 200
             var headers: [String: String] = [:]
-            if let slowEndpoint, url.path == "/api/organizations/org-team" + slowEndpoint {
-                try await Task.sleep(for: .seconds(5))
+            if let stall, url.path == "/api/organizations/org-team" + stall.endpoint {
+                let caller = try #require(ClaudeWebHTTPTransport.callerDeadline)
+                let fallback = try #require(ClaudeWebHTTPTransport.fallbackDeadline)
+                #expect(fallback <= caller.advanced(by: .milliseconds(-250)))
+                await stall.started.open()
+                try await Task.sleep(for: .seconds(30))
             }
             if let terminalEndpoint, url.path == "/api/organizations/" + terminalOrganization + terminalEndpoint {
                 body = "{}"

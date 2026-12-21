@@ -4,6 +4,28 @@ import Testing
 
 extension ProviderSettingsDescriptorTests {
     @Test
+    func `StepFun region preserves the manual token and isolates the saved password`() throws {
+        let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-stepfun-region")
+        let settings = fixture.settings
+        settings.stepfunUsername = "user@example.invalid"
+        settings.stepfunPassword = "fixture-password"
+        settings.stepfunToken = "fixture-token"
+        let context = fixture.settingsContext(provider: .stepfun)
+        let picker = try #require(StepFunProviderImplementation().settingsPickers(context: context).first {
+            $0.id == "stepfun-region"
+        })
+        #expect(picker.binding.wrappedValue == "cn")
+        picker.binding.wrappedValue = "intl"
+        #expect(settings.stepfunPassword.isEmpty)
+        let snapshot = settings.stepfunSettingsSnapshot(tokenOverride: nil)
+        #expect(snapshot.region.dashboardURL.absoluteString == "https://platform.stepfun.ai/plan-usage")
+        #expect(snapshot.manualToken == "fixture-token")
+        #expect(snapshot.password.isEmpty)
+        picker.binding.wrappedValue = "cn"
+        #expect(settings.stepfunPassword == "fixture-password")
+    }
+
+    @Test
     func `Future AGI keeps both credentials masked and projects them independently`() throws {
         let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-futureagi")
         let provider = UsageProvider.futureagi

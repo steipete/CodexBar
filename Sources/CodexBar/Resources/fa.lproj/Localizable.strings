@@ -367,6 +367,7 @@
 "cost_comparison_periods_title" = "نمایش دوره‌های مقایسه کوتاه‌تر";
 "cost_comparison_periods_subtitle" = "وقتی در پنجره تاریخچه انتخاب‌شده جا می‌گیرند، مجموع‌های ۷، ۳۰ و ۹۰ روزه را اضافه کنید. این مجموع‌ها از همان اسکن محلی استفاده می‌کنند.";
 "cost_auto_refresh_info" = "تازه‌سازی خودکار: بازه سراسری (حداقل ۵ دقیقه) · مهلت: ۱۰ دقیقه";
+"claude_cli_refresh_caption" = "حتی با فاصلهٔ زمانی کوتاه‌تر، به‌روزرسانی‌های پس‌زمینه ممکن است تا ۱۵ دقیقه از داده‌های قبلی CLI استفاده کنند. برای بررسی فوری روی «تازه سازی» کلیک کنید.";
 "refresh_interval_title" = "فاصله تازه‌سازی";
 "manual_refresh_hint" = "تازه سازی خودکار خاموش است؛ از فرمان تازه سازی منو استفاده کنید.";
 "refresh_on_open_title" = "بازخوانی هنگام باز کردن منو";
@@ -945,6 +946,9 @@
 "Access key ID" = "شناسه کلید دسترسی";
 "Add Account" = "افزودن حساب کاربری";
 "Adding Account…" = "اضافه کردن حساب...";
+"Weekly limit reached" = "به سقف هفتگی رسیده‌اید";
+"antigravity_cli_install" = "رابط خط فرمان Antigravity را به نسخهٔ agy v1.5.22 یا جدیدتر نصب یا به‌روزرسانی کنید.";
+"antigravity_cli_run_command" = "%@ را در ترمینال اجرا کنید، سپس داده‌های CodexBar را تازه‌سازی کنید.";
 "Antigravity login failed" = "ورود Antigravity ناموفق";
 "Antigravity login timed out" = "ورود Antigravity به پایان رسید";
 "Auth source" = "منبع احراز هویت";
@@ -2041,6 +2045,7 @@
 "Five-hour quota" = "پنج ساعته سهمیه";
 "Weekly tokens" = "هفتگی توکن ها";
 "Synthetic cost summary is not supported." = "خلاصه هزینه Synthetic پشتیبانی نمی شود.";
+"Unlimited" = "نامحدود";
 "Add-on credits" = "افزونه اعتبارات";
 "Store multiple Replicate Cookie headers." = "چندین هدر Replicate Cookie را ذخیره کنید.";
 "Fuel Pack" = "پک سوخت";
@@ -2165,7 +2170,7 @@
 
 "Add folder…" = "افزودن پوشه…";
 "Additional Gemini profile homes" = "پوشه‌های اصلی اضافی پروفایل‌های Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "اختیاری. پوشه .gemini هر پروفایل را برای ادغام تاریخچه محلی توکن‌ها و هزینه‌ها انتخاب کنید. پوشه اصلی همیشه گنجانده می‌شود. ورود به حساب یا سهمیه‌ها را تغییر نمی‌دهد.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "اختیاری. پوشه Gemini هر پروفایل (معمولاً .gemini؛ در T3 Code، پوشه پروفایلی که شامل antigravity-acp است) را برای ادغام تاریخچه محلی توکن‌ها و هزینه‌ها انتخاب کنید. پوشه اصلی همیشه گنجانده می‌شود. ورود به حساب یا سهمیه‌ها را تغییر نمی‌دهد.";
 
 /* Selected browser profile */
 "Browser profile" = "نمایه مرورگر";
@@ -2639,6 +2644,7 @@
 "TrustedRouter request failed. Try refreshing later." = "درخواست TrustedRouter ناموفق بود. بعداً دوباره تازه‌سازی کنید.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter پاسخی ناشناخته برگرداند. CodexBar را به‌روز کنید و دوباره امتحان کنید.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo پاسخی ناشناخته برگرداند. CodexBar را به‌روز کنید و دوباره امتحان کنید.";
+"International" = "بین‌المللی";
 "China mainland" = "سرزمین اصلی چین";
 "Singapore" = "سنگاپور";
 "MiMo is rate limiting requests. Try again later." = "MiMo تعداد درخواست‌ها را محدود کرده است. بعداً دوباره امتحان کنید.";
