@@ -78,8 +78,9 @@ enum MuseLocalUsageReader {
         var totalBytes = 2 * 1024 * 1024 * 1024
         var retainedEventBytes = 16 * 1024 * 1024
         /// The bulk of a session log is `resource_usage_sampled` telemetry rather than model turns, so a
-        /// busy tree reaches hundreds of megabytes. Completed files are cached between scans;
-        /// interrupted files restart on the next refresh rather than claiming within-file progress.
+        /// busy tree reaches hundreds of megabytes. Files read to EOF are cached between scans, even
+        /// when their coverage is partial; interrupted files restart on the next refresh rather than
+        /// claiming within-file progress.
         var duration: TimeInterval = 30
     }
 
@@ -172,10 +173,10 @@ enum MuseLocalUsageReader {
         var cache = MuseLocalUsageCacheIO.load(
             sessionsRoot: context.sessionsRoot,
             cacheRoot: cacheRoot,
-            calendar: calendar,
-            sinceDayKey: sinceDayKey,
-            untilDayKey: untilDayKey)
-        if forceRescan { cache.files = [:] }
+            calendar: calendar)
+        // A different line limit can change which records the parser sees, even at the same stamp.
+        if forceRescan || cache.lineByteLimit != limits.lineBytes { cache.files = [:] }
+        cache.lineByteLimit = limits.lineBytes
         var isComplete = true
         var scannedPaths = Set<String>()
         var seenEvents: [String: MuseLocalUsageCache.Event] = [:]
@@ -205,7 +206,15 @@ enum MuseLocalUsageReader {
             guard discovery.fileCount > 0 || !discovery.isComplete else {
                 return DailyReportResult(report: .init(data: [], summary: nil), coverage: .unavailable)
             }
-            isComplete = isComplete && discovery.isComplete
+            // Unknown records affect coverage, but a finished directory walk still tells us which
+            // files disappeared. A budget stop or discovery error must preserve unvisited paths.
+            if discovery.isComplete {
+                for path in cache.files.keys where !scannedPaths.contains(path) {
+                    cache.files.removeValue(forKey: path)
+                }
+            } else {
+                isComplete = false
+            }
         } catch ScanFailure.exhausted {
             // Keep what was aggregated before the budget ran out; discarding it would report a busy
             // tree as "no usage" rather than as incomplete usage. The cache keeps the finished files so
@@ -213,24 +222,17 @@ enum MuseLocalUsageReader {
             isComplete = false
         }
 
-        // Drop files that disappeared, but only when the scan actually completed; a budget stop leaves
-        // paths unvisited and must not evict them.
-        if isComplete {
-            for path in cache.files.keys where !scannedPaths.contains(path) {
-                cache.files.removeValue(forKey: path)
-            }
-        }
         MuseLocalUsageCacheIO.save(
             cache: cache,
             sessionsRoot: context.sessionsRoot,
             cacheRoot: cacheRoot,
-            calendar: calendar,
-            sinceDayKey: sinceDayKey,
-            untilDayKey: untilDayKey)
+            calendar: calendar)
         return self.result(days: days, isComplete: isComplete)
     }
 
-    /// Reuses only completed files whose identity and precise metadata still match.
+    /// Reuses only files read to EOF whose identity and precise metadata still match, whose
+    /// retained window covers the request, and whose cached events still validate. A reused
+    /// entry keeps its own `isComplete`, so a partial file stays partial.
     private static func fileEntry(
         url: URL,
         cache: MuseLocalUsageCache,
@@ -241,7 +243,8 @@ enum MuseLocalUsageReader {
         guard let stamp = MuseLocalUsageCache.FileStamp.read(at: url) else {
             return .init(stamp: nil, events: [], isComplete: false)
         }
-        if let cached = cache.files[url.path], cached.stamp == stamp, cached.isComplete,
+        if let cached = cache.files[url.path], cached.stamp == stamp, cached.isReusable,
+           cached.covers(sinceDayKey: range.since, untilDayKey: range.until),
            cached.events.allSatisfy(\.isValid)
         {
             return cached
@@ -420,13 +423,16 @@ enum MuseLocalUsageReader {
         var line = Data()
         var oversized = false
         var consumed = 0
+        var droppedEarlier = false
+        var droppedLater = false
         func consumeLine() throws {
             defer { line.removeAll(keepingCapacity: true); oversized = false }
             guard !oversized else { parsed.isComplete = false; return }
             guard !line.isEmpty else { return }
             switch self.parseLine(line, calendar: calendar) {
             case let .event(event):
-                guard range.contains(event.day) else { return }
+                if let since = range.since, event.day < since { droppedEarlier = true; return }
+                if let until = range.until, event.day > until { droppedLater = true; return }
                 try budget.chargeEvent(id: event.id, model: event.model)
                 parsed.events.append(event)
             case .ignored: break
@@ -456,6 +462,12 @@ enum MuseLocalUsageReader {
         }
         if !line.isEmpty || oversized { try consumeLine() }
         guard consumed == size else { return incomplete }
+        // The whole file was read against the stamp checked above, and the caller rechecks the
+        // stamp before keeping this entry, so the result — complete or partial — is reusable
+        // for exactly the window retained here.
+        parsed.isReusable = true
+        parsed.sinceDayKey = droppedEarlier ? range.since : nil
+        parsed.untilDayKey = droppedLater ? range.until : nil
         return parsed
     }
 
