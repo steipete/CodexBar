@@ -836,7 +836,7 @@ extension MenuCardAntigravityTests {
 
     @MainActor
     @Test
-    func `weekly cap preserves the disabled five hour reading only for display`() throws {
+    func `weekly cap explains an unavailable five hour reading without showing usable quota`() throws {
         let report = """
         {"groups":[
           {"name":"Gemini Models","buckets":[
@@ -858,33 +858,14 @@ extension MenuCardAntigravityTests {
         let model = try Self.quotaSummaryModel(
             windows: cached, now: Date(timeIntervalSince1970: 1_797_451_200), showUsed: false)
         let session = try #require(model.metrics.first)
-        #expect(session.showsBlockedBar)
-        #expect(session.standaloneStatusText == nil)
-        #expect(session.percentLabel == "100% left")
-        #expect(session.linePresentation(title: session.title).resetText == "Weekly limit reached")
+        #expect(session.statusText == "Weekly limit reached")
         #expect(session.pacePercent == nil)
-        #expect(model.metrics.dropFirst().allSatisfy { !$0.showsBlockedBar && $0.statusText == nil })
-        #expect(model.metrics.map(\.percent) == [100, 0, 100, 100])
+        #expect(model.metrics.dropFirst().allSatisfy { $0.statusText == nil })
         try Self.renderProof(model, filename: "menu-weekly-limit.png")
     }
 
     @Test
-    func `a weekly block takes precedence over missing or contradictory usage flags in cached windows`() throws {
-        let window = RateWindow(usedPercent: 0, windowMinutes: 300, resetsAt: nil, resetDescription: nil)
-        let blocked = NamedRateWindow(id: "session", title: "Session", window: window, isBlockedByWeeklyLimit: true)
-        #expect(!blocked.usageKnown)
-        let legacy = #"{"id":"session","title":"Session","window":{"usedPercent":0}}"#
-        let decoder = JSONDecoder()
-        #expect(try decoder.decode(NamedRateWindow.self, from: Data(legacy.utf8)).usageKnown)
-        for flag in ["", #","usageKnown":true"#] {
-            let payload = #"\#(legacy.dropLast()),"isBlockedByWeeklyLimit":true\#(flag)}"#
-            let cached = try decoder.decode(NamedRateWindow.self, from: Data(payload.utf8))
-            #expect(!cached.usageKnown)
-        }
-    }
-
-    @Test
-    func `only a measured disabled session with an exhausted weekly sibling gets a blocked bar`() throws {
+    func `only a measured disabled session with an exhausted weekly sibling explains the weekly limit`() throws {
         let report = """
         {"groups":[
           {"name":"Gemini Models","buckets":[
@@ -905,9 +886,8 @@ extension MenuCardAntigravityTests {
         """
         let snapshot = try AntigravityStatusProbe.parseCLIUsageReport(Data(report.utf8)).toUsageSnapshot()
         let model = try Self.quotaSummaryModel(windows: #require(snapshot.extraRateWindows), now: Date())
-        let blocked = model.metrics.filter(\.showsBlockedBar)
+        let blocked = model.metrics.filter { $0.statusText == "Weekly limit reached" }
         #expect(blocked.map(\.title) == ["Claude/GPT 5-hour"])
-        #expect(blocked.first?.percentLabel == "25% used")
         #expect(model.metrics.filter { $0.statusText == "Unavailable" }.count == 3)
     }
 }

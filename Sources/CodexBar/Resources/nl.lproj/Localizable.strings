@@ -932,11 +932,9 @@
 "Access key ID" = "Toegangssleutel-ID";
 "Add Account" = "Account toevoegen";
 "Adding Account…" = "Account toevoegen…";
-"antigravity_cli_sign_in_hint" = "Gebruikt hetzelfde agy-profiel als de terminal.";
 "Weekly limit reached" = "Weeklimiet bereikt";
 "antigravity_cli_install" = "Installeer de Antigravity CLI of werk deze bij naar agy v1.5.22 of hoger.";
-"antigravity_cli_run_command" = "Voer %@ uit in een terminal om je aanmelding te controleren.";
-"antigravity_cli_auto_hint" = "Automatisch probeert eerst agy usage --json, dan een statusLine-momentopname en tot slot de lokale gespreksgeschiedenis.";
+"antigravity_cli_run_command" = "Voer %@ uit in de terminal en vernieuw daarna CodexBar.";
 "Antigravity login failed" = "Antigravity-aanmelding mislukt";
 "Antigravity login timed out" = "Er is een time-out opgetreden bij het inloggen op anti-zwaartekracht";
 "Auth source" = "Authenticatiebron";

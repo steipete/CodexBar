@@ -4,7 +4,6 @@
 
 ### Added
 
-- Antigravity: sign in with Google from provider settings or the menu. CodexBar verifies the CLI session and refreshes live quota. Background refreshes never start sign-in.
 - Network: add an opt-in HTTP/HTTPS/SOCKS5 proxy for CodexBar's own requests (Settings → General, applied after restart). Local destinations stay direct, and the CLI honors the standard proxy environment variables (#5472, #5248). Thanks @placenameday!
 - CLI: set, rotate, and remove user-plugin secrets with `codexbar plugin secret set|unset <plugin> <key>`, reading values from stdin and never overwriting concurrent config edits (#5464, #5245). Thanks @KLIEBHAN!
 - Claude: show weekly Duet credit and expiry from Web usage as its own allowance, kept with its owning organization (#5470, #5199). Thanks @davisonio!
@@ -27,7 +26,6 @@
 
 ### Fixed
 
-- Antigravity shows the reported five-hour percentage on a dimmed progress bar labeled “Weekly limit reached” when a model group has exhausted its weekly quota.
 - Codex: stop repeatedly decoding large cost histories during catch-up scans, which kept a CPU core busy, while preserving recovery behavior; the Linux server also releases idle scan memory (#5476). Thanks @oldcai!
 - Antigravity: add family-pinned menu bar "Resets in" countdowns and matching "Reset at" clocks for Gemini and Claude/GPT five-hour and weekly quotas, hiding a timer when no reset is reported (#5485, #5196, #5568, #5565). Thanks @gudecraft!
 - Antigravity: price Claude Sonnet 5.5 medium/high and Opus 5.5 high usage at base rates when no exact price exists (#5491, #5490). Thanks @metaxylen!

@@ -898,11 +898,9 @@
 "Access key ID" = "액세스 키 ID";
 "Add Account" = "계정 추가";
 "Adding Account…" = "계정 추가 중…";
-"antigravity_cli_sign_in_hint" = "터미널과 동일한 agy 프로필을 사용합니다.";
 "Weekly limit reached" = "주간 한도 도달";
 "antigravity_cli_install" = "Antigravity CLI를 agy v1.5.22 이상으로 설치하거나 업데이트하세요.";
-"antigravity_cli_run_command" = "터미널에서 %@ 명령을 실행해 로그인 상태를 확인하세요.";
-"antigravity_cli_auto_hint" = "자동 모드는 agy usage --json, statusLine 스냅샷, 로컬 대화 기록 순으로 확인합니다.";
+"antigravity_cli_run_command" = "터미널에서 %@ 명령을 실행한 다음 CodexBar를 새로 고치세요.";
 "Antigravity login failed" = "Antigravity 로그인 실패";
 "Antigravity login timed out" = "Antigravity 로그인 시간 초과";
 "Auth source" = "인증 소스";

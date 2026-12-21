@@ -68,19 +68,7 @@ struct DashboardAntigravityWindowTests {
 
         #expect(windows.count == 4)
         #expect(windows.allSatisfy { $0["idle"] == nil })
-    }
-
-    @Test
-    func `dashboard never presents a blocked Antigravity session as spendable`() throws {
-        let windows = try self.antigravityWindows(
-            geminiSessionPercent: 0,
-            geminiWeeklyPercent: 100,
-            geminiSessionBlocked: true)
-
-        try #require(windows.count == 4)
-        #expect(windows[0]["usedPercent"] is NSNull)
-        #expect(windows[0]["remainingPercent"] is NSNull)
-        #expect(windows[1]["remainingPercent"] as? Double == 0)
+        #expect(windows.suffix(2).allSatisfy { $0["usedPercent"] is NSNull && $0["remainingPercent"] is NSNull })
     }
 
     @Test
@@ -105,7 +93,6 @@ struct DashboardAntigravityWindowTests {
     private func antigravityWindows(
         geminiSessionPercent: Double,
         geminiWeeklyPercent: Double,
-        geminiSessionBlocked: Bool = false,
         thirdPartySessionPercent: Double = 0,
         thirdPartyWeeklyPercent: Double = 0,
         thirdPartyUsageKnown: Bool = true) throws -> [[String: Any]]
@@ -136,7 +123,7 @@ struct DashboardAntigravityWindowTests {
                 id: "antigravity-quota-summary-gemini-5h",
                 title: "Gemini 5-hour",
                 window: geminiSession,
-                isBlockedByWeeklyLimit: geminiSessionBlocked),
+                usageKnown: true),
             NamedRateWindow(
                 id: "antigravity-quota-summary-gemini-weekly",
                 title: "Gemini weekly",

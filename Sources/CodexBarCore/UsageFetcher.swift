@@ -134,7 +134,7 @@ public struct NamedRateWindow: Codable, Equatable, Sendable {
     /// exhausted quota. Missing values decode as `true` for older cached payloads.
     public let usageKnown: Bool
 
-    /// A reported percentage that can be displayed with a warning but cannot be used as available quota.
+    /// A disabled allowance with a reported percentage and an exhausted weekly limit in the same group.
     public let isBlockedByWeeklyLimit: Bool
 
     public init(

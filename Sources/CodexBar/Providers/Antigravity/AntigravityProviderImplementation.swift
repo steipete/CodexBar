@@ -11,17 +11,15 @@ struct AntigravityProviderImplementation: ProviderImplementation {
         let id = "antigravity-cli-login"
         return [ProviderSettingsActionsDescriptor(
             id: id,
-            title: "Account",
-            subtitle: context.statusText(id) ?? L("antigravity_cli_sign_in_hint"),
+            title: "Login with Google",
+            subtitle: L("antigravity_cli_run_command", "agy login"),
             actions: [ProviderSettingsActionDescriptor(
                 id: id,
-                title: "Login with Google",
+                title: "Open Terminal",
                 style: .bordered,
                 isVisible: nil,
                 perform: {
-                    guard context.statusText(id) == nil else { return }
-                    context.setStatusText(id, L("Waiting in browser…"))
-                    defer { context.setStatusText(id, nil) }
+                    guard context.settings.antigravityUsageDataSource == .auto else { return }
                     await context.runLoginFlow()
                 })],
             isVisible: nil)]
@@ -32,43 +30,33 @@ struct AntigravityProviderImplementation: ProviderImplementation {
         guard context.settings.antigravityUsageDataSource == .auto else {
             return (L("Usage source") + "…", .providerSettings(.antigravity))
         }
-        return (L("Login with Google") + "…", .switchAccount(.antigravity))
+        return (L("Login with Google") + " (agy login)…", .switchAccount(.antigravity))
     }
 
     @MainActor
     func runLoginFlow(context: ProviderLoginContext) async -> Bool {
         let controller = context.controller
-        controller.loginPhase = .waitingBrowser
-        let outcome = await self.signIn(store: controller.store)
-        controller.loginPhase = .idle
-        guard !Task.isCancelled else { return false }
-        let message: String
-        switch outcome {
-        case .signedIn, .cancelled:
+        defer { controller.loginPhase = .idle }
+        guard controller.settings.antigravityUsageDataSource == .auto else { return false }
+        let command = await Self.loginCommand(environment: controller.store.environmentBase)
+        guard !Task.isCancelled, controller.settings.antigravityUsageDataSource == .auto else { return false }
+        guard let command else {
+            controller.presentLoginAlert(title: "Login failed", message: "antigravity_cli_install")
             return false
-        case .missingCLI, .requiresUpdate:
-            message = L("antigravity_cli_install")
-        case .timedOut:
-            message = L("Antigravity login timed out")
-        case .failed:
-            message = L("antigravity_cli_run_command", "agy login")
-        case .unverified:
-            message = L("antigravity_cli_run_command", "agy login --status")
         }
-        controller.presentLoginAlert(title: "Antigravity login failed", message: message)
+        if await TerminalLauncher().launch(controller.settings.terminalApp, command: command) == .failed {
+            controller.presentLoginAlert(title: "Login failed", message: L("antigravity_cli_run_command", "agy login"))
+        }
+        // The terminal owns sign-in. Only a subsequent usage refresh can confirm success.
         return false
     }
 
-    @MainActor
-    func signIn(store: UsageStore) async -> AntigravityCLILogin.Outcome {
-        guard store.settings.antigravityUsageDataSource == .auto else { return .cancelled }
-        let environment = store.makeFetchContext(provider: .antigravity, override: nil).env
-        let outcome = await AntigravityCLILogin.run(environment: environment)
-        guard !Task.isCancelled, store.settings.antigravityUsageDataSource == .auto else { return .cancelled }
-        if outcome == .signedIn {
-            await store.refreshProvider(.antigravity, allowDisabled: true)
-        }
-        return outcome
+    @concurrent
+    static func loginCommand(environment: [String: String]) async -> String? {
+        guard let path = BinaryLocator.resolveAntigravityBinary(env: environment),
+              path.hasPrefix("/"), path.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        let quoted = path.replacingOccurrences(of: "'", with: "'\\''")
+        return "'\(quoted)' login"
     }
 
     @MainActor
@@ -118,7 +106,9 @@ struct AntigravityProviderImplementation: ProviderImplementation {
                 subtitle: context.settings.antigravityUsageDataSource == .statusline ?
                     "Set agy’s statusLine command to codexbar antigravity-statusline. " +
                     "The menu shows the last quota received from the CLI." :
-                    L("antigravity_cli_auto_hint"),
+                    "Auto runs agy usage --json (v1.5.22 or later), then reads a configured statusLine snapshot, " +
+                    "then counts offline conversations. Live quota follows agy’s own login; " +
+                    "saved Google accounts are no longer used.",
                 binding: context.rawValueBinding(\.antigravityUsageDataSource, fallback: .auto),
                 options: AntigravityUsageDataSource.allCases.map {
                     ProviderSettingsPickerOption(id: $0.rawValue, title: $0.displayName)

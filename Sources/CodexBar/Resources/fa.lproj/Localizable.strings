@@ -945,11 +945,9 @@
 "Access key ID" = "شناسه کلید دسترسی";
 "Add Account" = "افزودن حساب کاربری";
 "Adding Account…" = "اضافه کردن حساب...";
-"antigravity_cli_sign_in_hint" = "از همان نمایهٔ agy ترمینال استفاده می‌کند.";
 "Weekly limit reached" = "به سقف هفتگی رسیده‌اید";
 "antigravity_cli_install" = "رابط خط فرمان Antigravity را به نسخهٔ agy v1.5.22 یا جدیدتر نصب یا به‌روزرسانی کنید.";
-"antigravity_cli_run_command" = "برای بررسی وضعیت ورود، %@ را در ترمینال اجرا کنید.";
-"antigravity_cli_auto_hint" = "حالت خودکار ابتدا agy usage --json، سپس تصویر لحظه‌ای statusLine و در پایان تاریخچهٔ محلی گفتگوها را بررسی می‌کند.";
+"antigravity_cli_run_command" = "%@ را در ترمینال اجرا کنید، سپس داده‌های CodexBar را تازه‌سازی کنید.";
 "Antigravity login failed" = "ورود Antigravity ناموفق";
 "Antigravity login timed out" = "ورود Antigravity به پایان رسید";
 "Auth source" = "منبع احراز هویت";

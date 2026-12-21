@@ -281,28 +281,18 @@ struct AntigravityCLIUsageFetchStrategy: ProviderFetchStrategy {
                 label: "agy-usage",
                 timeout: timeout)
             { directory in
-                try await Self.requireSupportedVersion(
+                let version = try await Self.agyVersion(
                     binary: binary,
                     environment: environment,
                     directory: directory,
                     timeout: min(timeout, 3))
+                guard let version, version >= (1, 5, 22) else { throw AntigravityStatusProbeError.requiresUpdate }
             }
             let snapshot = try AntigravityStatusProbe.parseCLIUsageReport(data)
             return try self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "cli")
         } catch let error as SubprocessRunnerError {
             throw AntigravityCLIPrintFailure.error(for: error)
         }
-    }
-
-    static func requireSupportedVersion(
-        binary: String,
-        environment: [String: String],
-        directory: URL,
-        timeout: TimeInterval = 3) async throws
-    {
-        let version = try await self.agyVersion(
-            binary: binary, environment: environment, directory: directory, timeout: timeout)
-        guard let version, version >= (1, 5, 22) else { throw AntigravityStatusProbeError.requiresUpdate }
     }
 
     /// Parses `agy --version`; anything but a plain `major.minor.patch` is unknown.

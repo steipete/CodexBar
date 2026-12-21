@@ -790,7 +790,7 @@
 "%@: %@" = "%@: %@";
 "No providers selected for Overview." = "No providers selected for Overview.";
 "No overview data available." = "No overview data available.";
-"Login with Google" = "Sign in with Google";
+"Login with Google" = "Login with Google";
 
 /* Popup panels */
 "No usage configured." = "No usage configured.";
@@ -934,11 +934,9 @@
 "Access key ID" = "Access key ID";
 "Add Account" = "Add Account";
 "Adding Account…" = "Adding Account…";
-"antigravity_cli_sign_in_hint" = "Uses the same agy profile as your terminal.";
 "Weekly limit reached" = "Weekly limit reached";
 "antigravity_cli_install" = "Install or update the Antigravity CLI to agy v1.5.22 or later.";
-"antigravity_cli_run_command" = "Run %@ in a terminal to check your sign-in.";
-"antigravity_cli_auto_hint" = "Auto tries agy usage --json, then a statusLine snapshot, then offline conversation history.";
+"antigravity_cli_run_command" = "Run %@ in your terminal, then refresh CodexBar.";
 "Antigravity login failed" = "Antigravity login failed";
 "Antigravity login timed out" = "Antigravity login timed out";
 "Auth source" = "Auth source";

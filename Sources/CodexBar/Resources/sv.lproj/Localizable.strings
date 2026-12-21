@@ -945,11 +945,9 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Alfabetiskt sorterade (aktiverade först) — klicka för att använda din anpassade ordning";
 "Automatically imports browser cookies." = "Importerar webbläsarcookies automatiskt.";
 "Open Volcengine Ark Console" = "Öppna Volcengine Ark-konsol";
-"antigravity_cli_sign_in_hint" = "Använder samma agy-profil som terminalen.";
 "Weekly limit reached" = "Veckogränsen har nåtts";
 "antigravity_cli_install" = "Installera eller uppdatera Antigravity CLI till agy v1.5.22 eller senare.";
-"antigravity_cli_run_command" = "Kör %@ i en terminal för att kontrollera inloggningen.";
-"antigravity_cli_auto_hint" = "Automatiskt läge provar agy usage --json, sedan en statusLine-ögonblicksbild och sist lokal konversationshistorik.";
+"antigravity_cli_run_command" = "Kör %@ i terminalen och uppdatera sedan uppgifterna i CodexBar.";
 "Antigravity login failed" = "Antigravity-inloggning misslyckades";
 "Keychain access is disabled in Advanced, so browser cookie import is unavailable." = "Åtkomst till Nyckelring är inaktiverad under Avancerat, så import av webbläsarcookies är inte tillgänglig.";
 "Browser cookies" = "Webbläsarcookies";

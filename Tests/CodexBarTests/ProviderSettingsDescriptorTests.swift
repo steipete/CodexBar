@@ -505,26 +505,26 @@ struct ProviderSettingsDescriptorTests {
         #expect(provider.supportsLoginFlow)
         let row = try #require(provider.settingsActions(context: context).first)
         let action = try #require(row.actions.first)
-        #expect(action.title == "Login with Google")
+        #expect(action.title == "Open Terminal")
+        #expect(row.subtitle.contains("agy login"))
+        let menu = ProviderMenuLoginContext(
+            provider: .antigravity,
+            store: fixture.store,
+            settings: fixture.settings,
+            account: AccountInfo(email: nil, plan: nil),
+            hasAccount: false)
+        #expect(provider.loginMenuAction(context: menu)?.action == .switchAccount(.antigravity))
         #expect(logins == 0)
         await action.perform()
         #expect(logins == 1)
-        #expect(context.statusText(action.id) == nil)
         fixture.settings.antigravityUsageDataSource = .statusline
         #expect(provider.settingsActions(context: context).isEmpty)
+        #expect(provider.loginMenuAction(context: menu)?.action == .providerSettings(.antigravity))
+        await action.perform()
+        #expect(logins == 1)
         fixture.settings.antigravityUsageDataSource = .auto
         if let directory = ProcessInfo.processInfo.environment["CODEXBAR_ANTIGRAVITY_GUIDANCE_PROOF_DIR"] {
-            let previous = ProviderSettingsPickerDescriptor(
-                id: usagePicker.id,
-                title: usagePicker.title,
-                subtitle: "Auto runs agy usage --json (v1.5.22 or later), then reads a configured statusLine " +
-                    "snapshot, then counts offline conversations. Live quota follows agy’s own login; " +
-                    "saved Google accounts are no longer used.",
-                binding: usagePicker.binding,
-                options: usagePicker.options,
-                isVisible: nil,
-                onChange: nil)
-            try self.captureAntigravitySourcePicker(previous, directory: directory + "/before")
+            try self.captureAntigravitySourcePicker(usagePicker, directory: directory + "/before")
             try self.captureAntigravitySourcePicker(usagePicker, account: row, directory: directory + "/after")
         }
     }
@@ -541,13 +541,12 @@ struct ProviderSettingsDescriptorTests {
         precondition(environment["CODEXBAR_ALLOW_TEST_KEYCHAIN_ACCESS"] != "1")
         let output = URL(fileURLWithPath: directory, isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-        let view = NSHostingView(rootView:
-            Form {
-                Section("Antigravity · synthetic settings") {
-                    ProviderSettingsPickerRowView(picker: picker)
-                    if let account { ProviderSettingsActionsRowView(descriptor: account) }
-                }
-            }.formStyle(.grouped).frame(width: 740, height: 270))
+        let view = NSHostingView(rootView: Form {
+            Section("Antigravity · synthetic settings") {
+                ProviderSettingsPickerRowView(picker: picker)
+                if let account { ProviderSettingsActionsRowView(descriptor: account) }
+            }
+        }.formStyle(.grouped).frame(width: 740, height: 270))
         view.frame = NSRect(x: 0, y: 0, width: 740, height: 270)
         view.layoutSubtreeIfNeeded()
         let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))

@@ -637,7 +637,7 @@ public enum AntigravityStatusProbeError: LocalizedError, Sendable, Equatable {
         case .timedOut:
             "Antigravity quota request timed out."
         case .authenticationRequired:
-            "Antigravity CLI is signed out. Sign in with Google in CodexBar’s Antigravity settings or run agy login."
+            "Antigravity CLI is signed out. Run agy login in a terminal, then refresh."
         case .requiresUpdate:
             "Update agy to v1.5.22 or later to read Antigravity quota."
         }
