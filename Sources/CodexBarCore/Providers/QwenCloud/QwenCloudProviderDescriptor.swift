@@ -111,6 +111,7 @@ struct QwenCloudWebFetchStrategy: ProviderFetchStrategy {
         } catch let error as QwenCloudUsageError
             where (error == .loginRequired || error == .invalidCredentials)
             && context.settings?.qwenCloud?.cookieSource != .manual
+            && QwenCloudSettingsReader.cookieHeader(environment: context.env) == nil
         {
             #if os(macOS)
             CookieHeaderCache.clear(provider: .qwencloud)

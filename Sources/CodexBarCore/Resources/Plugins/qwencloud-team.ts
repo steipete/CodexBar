@@ -24,7 +24,7 @@ defineProvider({
         : fail("credit count");
     };
     const json = (response: CodexBarHTTPTextResponse): Record<string, unknown> => {
-      if (response.status === 401 || response.status === 403)
+      if (response.status === 401 || response.status === 403 || (response.status >= 300 && response.status < 400))
         throw ctx.fail.authenticationExpired("Qwen Cloud Team session expired. Sign in again.");
       if (response.status === 429) throw ctx.fail.rateLimited("Qwen Cloud Team rate limit reached.");
       if (response.status !== 200) throw ctx.fail.apiFailure(`Qwen Cloud Team returned HTTP ${response.status}.`);

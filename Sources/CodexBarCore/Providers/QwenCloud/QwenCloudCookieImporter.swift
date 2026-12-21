@@ -5,8 +5,8 @@ import FoundationNetworking
 #endif
 import SweetCookieKit
 
-/// Qwen Cloud (home.qwencloud.com) shares the Aliyun one-console auth backend, so its
-/// session cookies live on `qwencloud.com` plus the alibabacloud/aliyun passport domains.
+/// Qwen Cloud (`home.qwencloud.com` / `cs-data.qwencloud.com`) uses Aliyun one-console
+/// session cookies scoped to `qwencloud.com` domains.
 public enum QwenCloudCookieImport {
     static let cookieDomains: [String] = [
         "qwencloud.com",
@@ -14,10 +14,6 @@ public enum QwenCloudCookieImport {
         "account.qwencloud.com",
         "signin.qwencloud.com",
         "www.qwencloud.com",
-        "alibabacloud.com",
-        "account.alibabacloud.com",
-        "aliyun.com",
-        "console.aliyun.com",
     ]
 
     /// Cookie names that prove an authenticated Qwen Cloud session. Locale
@@ -41,15 +37,25 @@ public enum QwenCloudCookieImport {
         try AliyunOneConsoleCookieImporter.importSession(
             browserDetection: browserDetection,
             domains: self.cookieDomains,
-            isAuthenticatedSession: self.isAuthenticatedSession(cookies:),
+            isAuthenticatedSession: { self.isAuthenticatedSession(cookies: $0) },
             logPrefix: "qwen-cloud-cookie",
             sessionLabel: "Qwen Cloud",
             importOrder: importOrder,
             logger: logger)
     }
 
-    static func isAuthenticatedSession(cookies: [HTTPCookie]) -> Bool {
-        cookies.contains { self.authTicketCookies.contains($0.name) }
+    static func isAuthenticatedSession(cookies: [HTTPCookie], now: Date = Date()) -> Bool {
+        let targets = [
+            QwenCloudUsageFetcher.dashboardURL(environment: [:]),
+            QwenCloudUsageFetcher.resolveQuotaURL(environment: [:]),
+        ]
+        return cookies.contains { cookie in
+            guard self.authTicketCookies.contains(cookie.name),
+                  !cookie.value.isEmpty,
+                  cookie.expiresDate ?? .distantFuture > now
+            else { return false }
+            return targets.contains { OneConsoleCookieHeaderBuilder.matchesRequestURL(cookie: cookie, url: $0) }
+        }
     }
 }
 #endif

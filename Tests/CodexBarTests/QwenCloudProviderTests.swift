@@ -734,11 +734,36 @@ struct QwenCloudFetchTests {
 struct QwenCloudCookieImportValidationTests {
     #if os(macOS)
     @Test
-    func `accepts passport ticket sessions`() {
+    func `accepts passport ticket sessions on qwencloud`() {
         let cookies = [
-            self.cookie(name: "login_aliyunid_ticket", value: "ticket", domain: ".alibabacloud.com"),
+            self.cookie(name: "login_aliyunid_ticket", value: "ticket", domain: ".qwencloud.com"),
         ]
         #expect(QwenCloudCookieImport.isAuthenticatedSession(cookies: cookies))
+        #expect(QwenCloudCookieHeader.headers(from: cookies) != nil)
+    }
+
+    @Test
+    func `rejects aliyun alibabacloud expired and empty tickets that cannot match qwencloud`() {
+        let alibabaCloud = [
+            self.cookie(name: "login_aliyunid_ticket", value: "ticket", domain: ".alibabacloud.com"),
+        ]
+        let aliyun = [
+            self.cookie(name: "login_aliyunid_ticket", value: "ticket", domain: ".aliyun.com"),
+        ]
+        let expired = [
+            self.cookie(
+                name: "login_qwencloud_ticket",
+                value: "ticket",
+                domain: ".qwencloud.com",
+                expires: Date(timeIntervalSinceNow: -60)),
+        ]
+        let empty = [
+            self.cookie(name: "login_qwencloud_ticket", value: "", domain: ".qwencloud.com"),
+        ]
+        for cookies in [alibabaCloud, aliyun, expired, empty] {
+            #expect(!QwenCloudCookieImport.isAuthenticatedSession(cookies: cookies))
+            #expect(QwenCloudCookieHeader.headers(from: cookies) == nil)
+        }
     }
 
     @Test
