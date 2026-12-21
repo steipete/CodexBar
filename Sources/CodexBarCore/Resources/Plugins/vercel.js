@@ -45,42 +45,24 @@ defineProvider({
       return amount;
     }
     function timestamp(value) {
-      if (typeof value !== "string" || !value.trim()) return fail();
+      if (
+        typeof value !== "string" ||
+        !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value)
+      ) {
+        return fail();
+      }
       try {
-        const date = ctx.date.iso(value);
-        if (!Number.isFinite(date.getTime())) return fail();
-        return date;
-      } catch (error) {
-        void error;
+        // Date can roll February 30 into March. Check the calendar day before applying the offset.
+        const day = value.slice(0, 10);
+        const midnight = ctx.date.iso(day + "T00:00:00Z");
+        if (midnight.toISOString().slice(0, 10) !== day) return fail();
+        return ctx.date.iso(value);
+      } catch {
         return fail();
       }
     }
     const balance = money(data.balance);
-    const spent = money(data.total_used);
-    if (spent < 0) return fail();
-
-    // Token Pass is a separate monthly allowance from AI Gateway credits. An absent or null
-    // token_pass means the team has no active pass, so the existing balance view stays unchanged.
-    let tokenPass;
-    if (data.token_pass !== undefined && data.token_pass !== null) {
-      const pass = data.token_pass;
-      if (!record(pass)) return fail();
-      const remaining = pass.remaining === null || pass.remaining === undefined ? null : credit(pass.remaining);
-      const resetsAt = timestamp(pass.resets_at);
-      let window = null;
-      if (pass.window !== null && pass.window !== undefined) {
-        const raw = pass.window;
-        if (!record(raw)) return fail();
-        const limit = credit(raw.limit);
-        const used = credit(raw.used);
-        // The 5-hour cadence is fixed; validate the documented timestamps without deriving it.
-        if (raw.started_at !== null && raw.started_at !== undefined) timestamp(raw.started_at);
-        const windowResetsAt = raw.resets_at === null || raw.resets_at === undefined ? null : timestamp(raw.resets_at);
-        window = { limit, used, resetsAt: windowResetsAt };
-      }
-      tokenPass = { remaining, resetsAt, window };
-    }
-
+    const spent = credit(data.total_used);
     const details = [
       {
         title: "Team credits",
@@ -90,37 +72,37 @@ defineProvider({
         ],
       },
     ];
-    let primary;
-    if (tokenPass) {
-      const rows = [
-        {
-          label: "Remaining credit",
-          value: tokenPass.remaining === null ? "Unavailable" : ctx.format.usd(tokenPass.remaining),
-        },
-        { label: "Monthly reset", value: ctx.format.monthDay(tokenPass.resetsAt) },
-      ];
-      if (tokenPass.window) {
-        const window = tokenPass.window;
-        const amounts = `${ctx.format.usd(window.used)} / ${ctx.format.usd(window.limit)}`;
-        rows.push({ label: "5-hour window", value: amounts });
-        if (window.limit > 0) {
-          primary = {
-            title: "Token Pass 5-hour",
-            usedPercent: ctx.pct(window.used, window.limit),
-            windowMinutes: 300,
-            resetsAt: window.resetsAt === null ? undefined : window.resetsAt,
-            resetDescription: window.resetsAt === null ? undefined : amounts,
-          };
-        }
-      }
-      details.push({ title: "Token Pass", rows });
+    const snapshot = { details, identity: { loginMethod: "API" }, dataConfidence: "exact" };
+    const pass = data.token_pass;
+    if (pass == null) return snapshot;
+    if (!record(pass)) return fail();
+    const rows = [
+      {
+        label: "Remaining credit",
+        value: pass.remaining == null ? "Unavailable" : ctx.format.usd(credit(pass.remaining)),
+      },
+      { label: "Monthly reset", value: ctx.format.monthDay(timestamp(pass.resets_at)) },
+    ];
+    details.push({ title: "Token Pass", rows });
+
+    const window = pass.window;
+    if (window == null) return snapshot;
+    if (!record(window)) return fail();
+    const limit = credit(window.limit);
+    const used = credit(window.used);
+    if (window.started_at != null) timestamp(window.started_at);
+    const resetsAt = window.resets_at == null ? undefined : timestamp(window.resets_at);
+    const amounts = `${ctx.format.usd(used)} / ${ctx.format.usd(limit)}`;
+    rows.push({ label: "5-hour window", value: amounts });
+    if (limit > 0) {
+      snapshot.primary = {
+        title: "Token Pass 5-hour",
+        usedPercent: ctx.pct(used, limit),
+        windowMinutes: 300,
+        resetsAt,
+        resetDescription: resetsAt ? amounts : undefined,
+      };
     }
-    const snapshot = {
-      details,
-      identity: { loginMethod: "API" },
-      dataConfidence: "exact",
-    };
-    if (primary) snapshot.primary = primary;
     return snapshot;
   },
 });

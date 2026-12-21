@@ -31,9 +31,9 @@ response's `token_pass` object adds a separate **Token Pass** detail section wit
 monthly reset date, and, when present, the fixed 5-hour window's used / limit amounts. The 5-hour window is also
 reported as the primary quota window: its percentage comes from `window.used` / `window.limit`, its cadence is 300
 minutes, and its reset comes from `window.resets_at`. Token Pass Plus, legacy plans, and teams without a pass report no
-5-hour window; an unreadable `remaining` value stays unavailable instead of becoming zero. Token Pass-scoped API keys
-cannot read `/v1/credits` (HTTP 403), so use a team AI Gateway key to see both views. Malformed `token_pass` values fail
-the refresh, while an absent or null `token_pass` leaves the team-credits view unchanged.
+5-hour window. A null `remaining` value displays as unavailable. An idle window can show zero usage without a
+reset time. An absent or null `token_pass` leaves team credits unchanged. Malformed amounts and invalid calendar
+dates fail the refresh. If `/v1/credits` returns HTTP 403, check that you are using a team AI Gateway key.
 
 AI Gateway credits have no spending limit or reset date, so the credits view shows amounts without a percentage bar,
 reset countdown, or billing-period estimate. Select the appropriate team's API key to change scope.
