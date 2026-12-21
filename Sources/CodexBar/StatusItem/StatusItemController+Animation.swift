@@ -529,6 +529,8 @@ extension StatusItemController {
             snapshot: snapshot,
             style: style,
             showUsed: showUsed,
+            percentWindowPreference: provider == .antigravity
+                ? MenuBarPercentWindowPreference.current(in: self.settings.menuBarLayout(for: provider)) : nil,
             secondaryOverrideWindowID: self.settings.copilotIconSecondaryWindowOverrideID(snapshot: snapshot))
     }
 

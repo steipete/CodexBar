@@ -34,6 +34,7 @@ struct SettingsDefaultsState {
     var workdayTickAppearanceRaw: String
     var usageBarsShowUsed: Bool
     var resetTimesShowAbsolute: Bool
+    var resetTimesShowBoth: Bool
     var providerChangelogLinksEnabled: Bool
     var highlightMenuCardsOnHover: Bool
     var menuBarShowsBrandIconWithPercent: Bool

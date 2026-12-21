@@ -3,6 +3,146 @@ import Testing
 @testable import CodexBarCore
 
 struct GrokLocalSessionScannerTests {
+    @Test
+    func `agent host model rows include distinct legacy history and ignore migrated copies`() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-host-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let modern = home.appendingPathComponent("agent-host/sessions/example")
+        let old = home.appendingPathComponent("sessions/project/example")
+        try FileManager.default.createDirectory(at: modern, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        let now = Date()
+        let timestamp = ISO8601DateFormatter().string(from: now)
+        let usage = """
+        {"turns":[{"endedAt":"\(timestamp)","totalTokens":5,"primaryModelId":"grok-4.7"},
+          {"endedAt":"\(timestamp)","modelUsage":{
+            "grok-4.7":{"inputTokens":125000,"cachedReadTokens":0,"outputTokens":0}}}]}
+        """
+        try Data(usage.utf8).write(to: modern.appendingPathComponent("usage.json"))
+        let legacy = """
+        {"turns":[{"endedAt":"\(timestamp)","totalTokens":5,"primaryModelId":"grok-4.7",
+          "inputTokens":5,"outputTokens":0,"cachedReadTokens":0},{"endedAt":"\(timestamp)","totalTokens":10}]}
+        """
+        try Data(legacy.utf8).write(to: old.appendingPathComponent("usage.json"))
+        let summary = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path], now: now)
+        #expect(summary.totalTokens == 125_015)
+        let cost = try #require(summary.daily.first?.costUSD)
+        #expect(abs(cost - 0.25001) < 1e-9)
+        #expect(!summary.isPartial)
+    }
+
+    @Test
+    func `linked subagent work already folded into a parent is counted once`() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-child-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let parent = home.appendingPathComponent("sessions/project/parent")
+        let child = home.appendingPathComponent("sessions/project/child")
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let now = Date(timeIntervalSince1970: 1_787_097_600) // Midnight UTC.
+        let link = #"{"session_kind":"subagent_fork","parent_session_id":"parent"}"#
+        try Data(link.utf8).write(to: child.appendingPathComponent("summary.json"))
+        try self.writeUsage(in: parent, turns: [(now, 400, "grok-4.7")], modified: now)
+        let usage = """
+        {"turns":[
+          {"endedAt":"2026-08-18T23:59:50Z","totalTokens":100,"primaryModelId":"grok-4.7",
+           "inputTokens":100,"cachedReadTokens":0,"outputTokens":0},
+          {"endedAt":"2026-08-19T00:00:10Z","totalTokens":20,"primaryModelId":"grok-4.7"}
+        ]}
+        """
+        try Data(usage.utf8).write(to: child.appendingPathComponent("usage.json"))
+        let env = ["GROK_HOME": home.path]
+        let summary = GrokLocalSessionScanner.summarize(env: env, now: now, calendar: calendar)
+        #expect(summary.totalTokens == 420)
+        #expect(summary.isPartial)
+        let childCost = try #require(summary.daily.first?.costUSD)
+        #expect(abs(childCost - 0.0002) < 1e-9)
+        let today = GrokLocalSessionScanner.summarize(env: env, lookbackDays: 1, now: now, calendar: calendar)
+        #expect(today.daily == summary.daily)
+        let tomorrow = now.addingTimeInterval(86400)
+        try self.writeUsage(in: parent, turns: [(tomorrow, 400, "grok-4.7")], modified: tomorrow)
+        let resumed = GrokLocalSessionScanner.summarize(env: env, now: tomorrow, calendar: calendar)
+        #expect(resumed.daily.map(\.totalTokens) == [100, 20, 400])
+        try self.writeUsage(in: parent, turns: [(now, 20, "grok-4.7")], modified: now)
+        let separate = GrokLocalSessionScanner.summarize(env: env, now: now)
+        #expect(separate.totalTokens == 140)
+        #expect(!separate.isPartial)
+        try self.writeUsage(
+            in: parent,
+            turns: [(now, 20, "grok-4.7"), (now.addingTimeInterval(2), 400, "grok-4.7")],
+            modified: now)
+        #expect(GrokLocalSessionScanner.summarize(env: env, now: now).isPartial)
+        let later = now.addingTimeInterval(30)
+        try self.writeUsage(in: parent, turns: [(later, 100, "grok-4.5")], modified: later)
+        #expect(!GrokLocalSessionScanner.summarize(env: env, now: now).isPartial)
+        try self.writeUsage(in: parent, turns: [(later, 100, "grok-4.7")], modified: later)
+        #expect(GrokLocalSessionScanner.summarize(env: env, now: now).totalTokens == 120)
+        try FileManager.default.removeItem(at: parent.appendingPathComponent("usage.json"))
+        try self.writeSignals(
+            at: parent.appendingPathComponent("signals.json"),
+            tokens: 50,
+            model: "grok-4.7",
+            date: now.addingTimeInterval(30))
+        #expect(GrokLocalSessionScanner.summarize(env: env, now: now).totalTokens == 170)
+        try FileManager.default.removeItem(at: parent)
+        #expect(GrokLocalSessionScanner.summarize(env: env, now: now).totalTokens == 120)
+    }
+
+    @Test
+    func `unchanged turns reuse the scan budget and pricing changes invalidate cached costs`() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-cache-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let session = home.appendingPathComponent("sessions/project/session")
+        try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
+        let env = ["GROK_HOME": home.path]
+        let url = session.appendingPathComponent("usage.json")
+        let timestamp = ISO8601DateFormatter().string(from: Date())
+        let turn = """
+        {"endedAt":"\(timestamp)","primaryModelId":"grok-4.7-build","totalTokens":1000000,
+         "inputTokens":1000000,"cachedReadTokens":400000,"outputTokens":0,"modelCalls":1}
+        """
+        try Data("{\"turns\":[\(turn)]}".utf8).write(to: url)
+        let standard = GrokLocalSessionScanner.summarize(env: env)
+        #expect(standard.daily.first?.costUSD == 2.8)
+        let cached = GrokLocalSessionScanner.scan(env: env, budget: .init(pricing: .empty, remainingBytes: 0))
+        #expect(cached.daily == standard.daily)
+        let prices = CostUsageCustomPricing.parse(Data(#"{"xai/grok-4.7":{"input":2,"cacheRead":0.5}}"#.utf8))
+        let repriced = GrokLocalSessionScanner.scan(env: env, budget: .init(pricing: prices))
+        #expect(repriced.daily.first?.costUSD == 1.4)
+        try Data("{\"turns\":[\(turn),\(turn)]}".utf8).write(to: url, options: .atomic)
+        try self.writeSignals(
+            at: session.appendingPathComponent("signals.json"), tokens: 800, model: "grok-4.7", date: Date())
+        let changed = GrokLocalSessionScanner.scan(env: env, budget: .init(pricing: prices, remainingBytes: 150))
+        #expect(changed.isPartial)
+        #expect(changed.daily.isEmpty)
+        let skipped = try #require(changed.toCostUsageTokenSnapshot(historyDays: 30))
+        #expect(skipped.historyScanIsPartial)
+        #expect(skipped.last30DaysTokens == nil)
+        #expect(skipped.last30DaysCostUSD == nil)
+        #expect(GrokLocalSessionScanner.summarize(env: env).totalTokens == 2_000_000)
+    }
+
+    @Test
+    func `incomplete CLI usage marks priced totals as a lower bound`() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-partial-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let session = home.appendingPathComponent("sessions/project/session")
+        try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
+        let timestamp = ISO8601DateFormatter().string(from: Date())
+        let usage = """
+        {"turns":[{"endedAt":"\(timestamp)","usageIsIncomplete":true,"primaryModelId":"grok-4.7",
+          "totalTokens":125000,"inputTokens":125000,"cachedReadTokens":0,"outputTokens":0}]}
+        """
+        try Data(usage.utf8).write(to: session.appendingPathComponent("usage.json"))
+        let summary = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path])
+        let snapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 30))
+        #expect(snapshot.historyScanIsPartial)
+        #expect(!snapshot.historyCoverageIsEstablished)
+        #expect(snapshot.last30DaysCostUSD == 0.25)
+    }
+
     @Test(arguments: [1, 7, 30])
     func `scan totals cover only the advertised local calendar days`(days: Int) throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-window-\(UUID())")
@@ -95,6 +235,7 @@ struct GrokLocalSessionScannerTests {
 
         #expect(summary.totalTokens == 5000)
         #expect(summary.daily.map(\.sessionCount) == [1])
+        #expect(summary.daily.first?.costUSD == nil)
         #expect(Set(summary.daily.flatMap(\.models)) == ["grok-fixture-primary", "grok-fixture-secondary"])
     }
 
@@ -121,6 +262,9 @@ struct GrokLocalSessionScannerTests {
 
         #expect(summary.totalTokens == 500)
         #expect(summary.daily.map(\.totalTokens) == [300, 200])
+        let snapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 7))
+        #expect(snapshot.last30DaysCostUSD == nil)
+        #expect(snapshot.sessionCostUSD == nil)
         #expect(summary.daily.map(\.sessionCount) == [1, 1])
         #expect(!summary.daily.flatMap(\.models).contains("grok-fixture-secondary"))
     }
@@ -144,20 +288,78 @@ struct GrokLocalSessionScannerTests {
     }
 
     @Test
-    func `usage file costs stay hidden until dollars are a separate decision`() throws {
+    func `public prices account for cache and reasoning without reusing discounted ticks`() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-cost-\(UUID())")
         defer { try? FileManager.default.removeItem(at: home) }
         let session = home.appendingPathComponent("sessions/project/session-a")
         try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
         let now = Date(timeIntervalSince1970: 1_787_079_600)
-        try self.writeUsage(in: session, turns: [(now, 200, "grok-fixture-primary")], modified: now)
-
+        let yesterday = try #require(Calendar.current.date(byAdding: .day, value: -1, to: now))
+        let timestamp = ISO8601DateFormatter().string(from: now)
+        let prior = ISO8601DateFormatter().string(from: yesterday)
+        let usage = """
+        {"session":{"costUsdTicks":1250000000},"turns":[
+          {"endedAt":"\(prior)","primaryModelId":"grok-4.7","totalTokens":0,
+           "inputTokens":0,"cachedReadTokens":0,"outputTokens":0},
+          {"endedAt":"\(timestamp)","totalTokens":1050000,"costUsdTicks":3400000000,
+           "inputTokens":1000000,"cachedReadTokens":900000,"outputTokens":50000,
+           "reasoningTokens":40000,"modelCalls":1,"modelUsage":{"grok-4.7-build":{"costUsdTicks":3400000000}}},
+          {"endedAt":"\(timestamp)","totalTokens":10,"primaryModelId":"grok-4.7",
+           "inputTokens":10,"cachedReadTokens":11,"outputTokens":0},
+          {"endedAt":"\(timestamp)","totalTokens":10,"primaryModelId":"grok-4.7",
+           "inputTokens":10,"cachedReadTokens":true,"outputTokens":0},
+          {"endedAt":"\(timestamp)","totalTokens":10,"primaryModelId":"grok-fixture",
+           "inputTokens":10,"cachedReadTokens":0,"outputTokens":0,"costUsdTicks":10000000000},
+          {"endedAt":"\(timestamp)","totalTokens":10,"primaryModelId":"grok-4.7","costUsdTicks":0}
+        ]}
+        """
+        try Data(usage.utf8).write(to: session.appendingPathComponent("usage.json"))
         let summary = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path], lookbackDays: 7, now: now)
         let snapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 7))
 
-        #expect(snapshot.last30DaysTokens == 200)
-        #expect(snapshot.last30DaysCostUSD == nil)
-        #expect(snapshot.daily.allSatisfy { $0.costUSD == nil })
+        #expect(snapshot.last30DaysTokens == 1_050_040)
+        // Long context: 100k fresh input ($0.40), 900k cached ($0.90), 50k output ($0.60).
+        let cost = try #require(snapshot.sessionCostUSD)
+        #expect(abs(cost - 1.90) < 1e-9)
+        #expect(snapshot.last30DaysCostUSD == snapshot.sessionCostUSD)
+        #expect(snapshot.daily.first?.costUSD == 0)
+        #expect(snapshot.costProvenance == .listPriceEstimate)
+        #expect(snapshot.meteredCostUSD == nil)
+        #expect(snapshot.summary(forLastDays: 7).coverage == CostUsageCoverageCounts(unpriced: 4, estimated: 2))
+    }
+
+    @Test
+    func `mixed models apply long context only to single calls and skip incomplete splits`() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-models-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let session = home.appendingPathComponent("sessions/project/session")
+        try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
+        let now = Date()
+        let timestamp = ISO8601DateFormatter().string(from: now)
+        let usage = """
+        {"turns":[
+          {"endedAt":"\(timestamp)","totalTokens":400000,"modelUsage":{
+            "grok-4.7-build":{"inputTokens":200000,"cachedReadTokens":0,"outputTokens":0,
+              "modelCalls":1,"totalTokens":200000},
+            "grok-4.5":{"inputTokens":200000,"cachedReadTokens":200000,"outputTokens":0,
+              "modelCalls":1,"totalTokens":200000}}},
+          {"endedAt":"\(timestamp)","totalTokens":200000,"inputTokens":200000,"outputTokens":0,
+           "cachedReadTokens":0,"modelUsage":{"grok-4.7":{"inputTokens":200000,"cachedReadTokens":0,
+             "outputTokens":0,"modelCalls":1}}},
+          {"endedAt":"\(timestamp)","modelCalls":1,"modelUsage":{
+            "grok-4.7":{"inputTokens":200000,"cachedReadTokens":0,"outputTokens":0}}},
+          {"endedAt":"\(timestamp)","totalTokens":200000,"primaryModelId":"grok-4.7",
+           "inputTokens":200000,"cachedReadTokens":0,"outputTokens":0,"modelCalls":2},
+          {"endedAt":"\(timestamp)","totalTokens":10,"modelUsage":{"grok-4.7":{},"grok-4.5":{}}}
+        ]}
+        """
+        try Data(usage.utf8).write(to: session.appendingPathComponent("usage.json"))
+        let summary = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path], now: now)
+        let snapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 30))
+        let cost = try #require(snapshot.sessionCostUSD)
+        #expect(abs(cost - 2.52) < 1e-9)
+        #expect(snapshot.sessionTokens == 1_000_010)
+        #expect(snapshot.daily.first?.unpricedRequestCount == 2)
     }
 
     @Test(arguments: ["not json", #"{"session":{}}"#, #"{"turns":[]}"#, #"{"turns":[{"totalTokens":5}]}"#])
@@ -177,6 +379,7 @@ struct GrokLocalSessionScannerTests {
         let summary = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path], lookbackDays: 7, now: now)
 
         #expect(summary.totalTokens == 100)
+        #expect(summary.isPartial == (contents != #"{"turns":[]}"#))
     }
 
     /// Mirrors a real grok CLI `usage.json`, including its microsecond `endedAt` format.

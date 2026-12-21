@@ -545,6 +545,46 @@ struct WorkBuddyPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `host only parent cookies do not block a later WorkBuddy session`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let cookie = try #require(HTTPCookie(properties: [
+            .name: "landing", .value: "synthetic", .domain: "workbuddy.cn", .path: "/",
+        ]))
+        let record = ProviderPluginCookieRecord(cookie: cookie)
+        #expect(record.hostOnly)
+        let unmatched = ProviderPluginCookieSession(
+            header: "", source: "Chrome Default", origin: "https://www.workbuddy.cn", records: [record])
+        let sessions = SessionTrace(headers: [Self.fixtureCookie], preceding: [unmatched])
+        let runtime = try BundledPluginTestSupport.runtime(
+            "workbuddy", engine: engine, wallClock: Self.now,
+            transport: ProviderHTTPTransportHandler { request in
+                #expect(request.value(forHTTPHeaderField: "Cookie") == Self.fixtureCookie)
+                sessions.request(request.url?.path ?? "")
+                return try BundledPluginTestSupport.response(request, body: Self.route(request.url?.path ?? "").1)
+            })
+        let accepted = PathTrace()
+        let usage = try await runtime.fetchUsage(
+            settings: ["chromeMajorVersion": "154"], now: Self.now,
+            cookieSessionResolver: { _, _ in sessions.next() },
+            cookieSessionInvalidator: { _, id in sessions.reject(id) },
+            cookieSessionValidator: { _, id in accepted.append(id) })
+        #expect(usage.primary?.usedPercent == 10)
+        #expect(sessions.rejected == [unmatched.id])
+        #expect(accepted.values == [sessions.candidates[1].id])
+
+        let onlyUnmatched = SessionTrace(headers: [], preceding: [unmatched])
+        await Self.expectFailure(.missingCredential) {
+            _ = try await runtime.fetchUsage(
+                now: Self.now,
+                cookieSessionResolver: { _, _ in onlyUnmatched.next() },
+                cookieSessionInvalidator: { _, id in onlyUnmatched.reject(id) })
+        }
+        #expect(onlyUnmatched.rejected == [unmatched.id])
+        #expect(sessions.requested == [Self.summaryPath, Self.paidPath, Self.freePath])
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `rejected candidates advance within the same refresh`(engine: ProviderPluginEngineKind) async throws {
         let sessions = SessionTrace(headers: ["session=rejected-fixture", Self.fixtureCookie])
         let runtime = try BundledPluginTestSupport.runtime(
@@ -778,8 +818,8 @@ struct WorkBuddyPluginTests {
         private var requests: [String] = []
         private var rejections: [String] = []
 
-        init(headers: [String]) {
-            self.candidates = headers.map {
+        init(headers: [String], preceding: [ProviderPluginCookieSession] = []) {
+            self.candidates = preceding + headers.map {
                 ProviderPluginCookieSession(header: $0, source: "Fixture", origin: "https://www.workbuddy.cn")
             }
         }

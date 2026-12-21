@@ -16,8 +16,8 @@ falls back across the provider's supported web requests when needed.
 1) **Coding Plan API token**
    - Set in Preferences → Providers → MiniMax (stored in `~/.codexbar/config.json`), `MINIMAX_CODING_API_KEY`,
      or `MINIMAX_API_KEY`.
-   - When both environment variables are present, `MINIMAX_CODING_API_KEY` wins so a standard `sk-api-*` key does
-     not mask a coding-plan `sk-cp-*` key.
+   - A saved API key takes precedence over both environment variables. Without a saved key,
+     `MINIMAX_CODING_API_KEY` wins over `MINIMAX_API_KEY` so a standard key cannot mask a coding-plan key.
    - Auto mode can fall back to the web/cookie path when API-token credentials are rejected or the global endpoint
      returns 404.
 
@@ -38,7 +38,9 @@ falls back across the provider's supported web requests when needed.
 4) **Manual session cookie header** (optional web-path override)
    - Stored in `~/.codexbar/config.json` via Preferences → Providers → MiniMax (Cookie source → Manual).
    - Accepts a raw `Cookie:` header or a full "Copy as cURL" string.
-   - Low-level no-settings runtime can read `MINIMAX_COOKIE` or `MINIMAX_COOKIE_HEADER`.
+   - In Auto, the app and CLI use `MINIMAX_COOKIE` or `MINIMAX_COOKIE_HEADER` before the browser cache.
+     An expired environment cookie must be updated or unset to resume browser recovery. Manual uses only the saved
+     header and Off ignores both variables. Supplied cookies also work on Linux without a browser.
 
 ## Requests
 - Web sessions use the global host or China mainland host. China session discovery includes both `minimax.cn` and legacy `minimaxi.com` browser data; the current quota endpoint is tried before legacy endpoints. Cookie queries match the listed provider hosts exactly before Safe Storage access, excluding lookalike domains. Browser-storage diagnostics omit raw keys and values.

@@ -19,8 +19,20 @@ public struct ClaudeOAuthUnreadableCredentialsError: LocalizedError, Equatable, 
     /// provider-card call to action after the error crossed an untyped boundary).
     public static let descriptionPrefix = "Claude OAuth credentials expired and CodexBar cannot read them back"
 
+    /// Lead-in for Keychain-only credential changes detected while direct-read consent is off (#5112).
+    static let changedWithoutConsentDescriptionPrefix = "Claude Code credentials changed."
+
+    static func credentialsChangedWithoutConsent(updatedAt: Date) -> Self {
+        Self(
+            message: "\(self.changedWithoutConsentDescriptionPrefix) "
+                + "Allow access in CodexBar Settings → Providers → Claude. "
+                + UsageFormatter.updatedString(from: updatedAt))
+    }
+
     public static func matches(description: String?) -> Bool {
-        description?.hasPrefix(self.descriptionPrefix) ?? false
+        guard let description else { return false }
+        return description.hasPrefix(self.descriptionPrefix)
+            || description.hasPrefix(self.changedWithoutConsentDescriptionPrefix)
     }
 }
 

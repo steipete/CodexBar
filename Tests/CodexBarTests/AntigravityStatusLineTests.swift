@@ -3,6 +3,14 @@ import Testing
 @testable import CodexBarCore
 
 struct AntigravityStatusLineTests {
+    @Test
+    func `cached quota retains only safe CLI sign-in guidance`() {
+        let strategy = AntigravityStatusLineFetchStrategy()
+        let message = strategy.diagnostic(forPriorFailure: AntigravityStatusProbeError.authenticationRequired)
+        #expect(message?.contains("agy login") == true)
+        #expect(strategy.diagnostic(forPriorFailure: AntigravityStatusProbeError.apiError("private")) == nil)
+    }
+
     @Test(arguments: [true, false])
     func `fetch time stays separate from captured quota time`(percentages: Bool) throws {
         let captured = Date(timeIntervalSince1970: 1_800_000_000)

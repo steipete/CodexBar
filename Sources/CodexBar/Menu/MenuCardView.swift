@@ -1347,13 +1347,6 @@ extension UsageMenuCardView.Model {
         let presentation = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation
         var weeklyResetText = Self.resetText(for: weekly, style: input.resetTimeDisplayStyle, now: input.now)
         var weeklyDetailText: String?
-        if input.provider == .warp,
-           let detail = weekly.resetDescription,
-           !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            weeklyResetText = nil
-            weeklyDetailText = detail
-        }
         if presentation.menuCard.showsSecondaryBalanceDescription,
            let detail = weekly.resetDescription,
            !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

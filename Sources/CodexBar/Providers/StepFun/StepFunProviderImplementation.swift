@@ -11,10 +11,13 @@ struct StepFunProviderImplementation: ProviderImplementation {
 
     @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
-        let settings = context.settings
-        return (!settings.stepfunUsername.isEmpty && !settings.stepfunPassword.isEmpty)
-            || (settings.stepfunCookieSource == .manual && !settings.stepfunToken.isEmpty)
-            || CookieHeaderCache.load(provider: .stepfun) != nil
+        let settings = context.settings.stepfunSettingsSnapshot(tokenOverride: nil)
+        guard settings.cookieSource != .off else { return false }
+        if settings.cookieSource == .manual {
+            return !StepFunTokenNormalizer.normalize(settings.manualToken).isEmpty
+        }
+        return (!settings.username.isEmpty && !settings.password.isEmpty)
+            || CookieHeaderCache.load(provider: .stepfun, scope: settings.region.cookieCacheScope) != nil
             || (StepFunSettingsReader.username(environment: context.environment) != nil
                 && StepFunSettingsReader.password(environment: context.environment) != nil)
             || StepFunSettingsReader.token(environment: context.environment) != nil
@@ -44,6 +47,18 @@ struct StepFunProviderImplementation: ProviderImplementation {
     @MainActor
     func settingsPickers(context: ProviderSettingsContext) -> [ProviderSettingsPickerDescriptor] {
         [
+            ProviderSettingsPickerDescriptor(
+                id: "stepfun-region",
+                title: "Gateway region",
+                subtitle: "Use international or China mainland console gateways for quota fetches.",
+                binding: context.rawValueBinding(\.stepfunRegion, fallback: .chinaMainland),
+                options: StepFunRegion.allCases.map {
+                    let name = $0 == .international ? L("International") : L("China mainland")
+                    return ProviderSettingsPickerOption(
+                        id: $0.rawValue, title: "\(name) (\($0.host))", localizesTitle: false)
+                },
+                isVisible: nil,
+                onChange: nil),
             ProviderCookieSourceUI.picker(
                 id: "stepfun-cookie-source",
                 context: context,
@@ -57,7 +72,8 @@ struct StepFunProviderImplementation: ProviderImplementation {
                 },
                 title: "Auth source",
                 trailingText: {
-                    ProviderCookieSourceUI.cachedTrailingText(provider: .stepfun)
+                    ProviderCookieSourceUI.cachedTrailingText(
+                        provider: .stepfun, scope: context.settings.stepfunRegion.cookieCacheScope)
                 }),
         ]
     }
@@ -88,7 +104,7 @@ struct StepFunProviderImplementation: ProviderImplementation {
             ProviderSettingsFieldDescriptor(
                 id: "stepfun-token",
                 title: "Oasis-Token",
-                subtitle: "Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com.",
+                subtitle: L("Paste the %@ value or a full Cookie header.", "Oasis-Token"),
                 kind: .secure,
                 placeholder: "Oasis-Token=…",
                 binding: context.binding(\.stepfunToken),
@@ -96,7 +112,7 @@ struct StepFunProviderImplementation: ProviderImplementation {
                     ProviderSettingsActionDescriptor.openURL(
                         id: "stepfun-open-platform",
                         title: "Open StepFun Platform",
-                        url: URL(string: "https://platform.stepfun.com/plan-usage")),
+                        url: context.settings.stepfunRegion.dashboardURL),
                 ],
                 isVisible: { context.settings.stepfunCookieSource == .manual }),
         ]
