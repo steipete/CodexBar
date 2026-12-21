@@ -105,12 +105,15 @@ public enum BrowserCookieAccessGate {
         self.accessFailureObserver?(browser, profileDenied)
     }
 
-    /// Collects browser cookie access failures (profile TCC denials or Keychain denials) observed during a
-    /// cookie import pass and formats them into a user-actionable `.permissionDenied` error.
-    final class AccessFailureCollector: @unchecked Sendable {
+    /// One import can encounter several blocked browsers before finding a valid session.
+    final class AccessFailureCollector: Sendable {
         private let lock = OSAllocatedUnfairLock<[(browser: Browser, profileDenied: Bool)]>(initialState: [])
 
-        func record(browser: Browser, profileDenied: Bool) {
+        func observe<T>(_ operation: () throws -> T) rethrows -> T {
+            try BrowserCookieAccessGate.withAccessFailureObserver(self.record, operation: operation)
+        }
+
+        private func record(browser: Browser, profileDenied: Bool) {
             self.lock.withLock { failures in
                 if let index = failures.firstIndex(where: { $0.browser == browser }) {
                     // A decryption denial supersedes a skipped profile only for the same browser.

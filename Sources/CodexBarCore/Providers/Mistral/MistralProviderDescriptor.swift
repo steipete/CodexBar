@@ -133,7 +133,6 @@ public enum MistralProviderDescriptor {
 
 struct MistralWebFetchStrategy: ProviderFetchStrategy {
     static let creditDetailTitle = "Credits"
-    private static let log = CodexBarLog.logger(LogCategories.provider(.mistral))
     let id: String = "mistral.web"
     let kind: ProviderFetchKind = .web
 
@@ -164,8 +163,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
                 sessions = try MistralCookieImporter.sessionCandidates(
                     browserDetection: context.browserDetection,
                     excludingSourceLabels: excludedSourceLabels,
-                    accessFailures: accessFailures,
-                    logger: { Self.log.debug($0) })
+                    accessFailures: accessFailures)
             } catch MistralCookieImportError.noCookies {
                 throw MistralUsageError.invalidCredentials
             }
@@ -189,10 +187,12 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
         _ sessions: some Sequence<MistralCookieImporter.SessionInfo>,
         timeout: TimeInterval,
         transport: ProviderHTTPTransport = ProviderHTTPClient.shared,
-        accessFailures: BrowserCookieAccessGate.AccessFailureCollector? = nil) async throws
+        accessFailures: BrowserCookieAccessGate.AccessFailureCollector = .init()) async throws
         -> (usage: UsageSnapshot, session: MistralCookieImporter.SessionInfo)
     {
-        for session in sessions {
+        var iterator = sessions.makeIterator()
+        // Each advance can try another browser after a rejected session.
+        while let session = accessFailures.observe({ iterator.next() }) {
             do {
                 let usage = try await Self.fetchUsageWithVibe(
                     cookieHeader: session.cookieHeader,
@@ -204,7 +204,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
                 continue
             }
         }
-        if let permissionError = accessFailures?.classifiedError {
+        if let permissionError = accessFailures.classifiedError {
             throw permissionError
         }
         throw MistralUsageError.invalidCredentials
@@ -355,9 +355,7 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
             let csrfToken = pairs.first { $0.name == "csrftoken" }?.value
             return (cached.cookieHeader, csrfToken, cached.sourceLabel, true)
         }
-        let session = try MistralCookieImporter.importSession(
-            browserDetection: context.browserDetection,
-            logger: { Self.log.debug($0) })
+        let session = try MistralCookieImporter.importSession(browserDetection: context.browserDetection)
         CookieHeaderCache.store(
             provider: .mistral,
             cookieHeader: session.cookieHeader,
