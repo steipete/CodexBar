@@ -44,7 +44,7 @@ jobs:
             asset-platform: linux-musl
             asset-arch: x86_64
             static-swift-stdlib: false
-            swift-sdk: swift-6.3.3-RELEASE_static-linux-0.1.0
+            swift-sdk: swift-6.4.4-RELEASE_static-linux-0.1.0
             swift-sdk-triple: x86_64-swift-linux-musl
             swift-sdk-arch: x86_64
             file-arch-pattern: x86-64
@@ -53,20 +53,20 @@ jobs:
             asset-platform: linux-musl
             asset-arch: aarch64
             static-swift-stdlib: false
-            swift-sdk: swift-6.3.3-RELEASE_static-linux-0.1.0
+            swift-sdk: swift-6.4.4-RELEASE_static-linux-0.1.0
             swift-sdk-triple: aarch64-swift-linux-musl
             swift-sdk-arch: aarch64
             file-arch-pattern: aarch64
     runs-on: ${{ matrix.runs-on }}
     env:
       RELEASE_TAG: ${{ inputs.tag }}
-      SWIFT_VERSION: 6.3.3
-      SWIFTLY_VERSION: 1.1.3
+      SWIFT_VERSION: 6.4.4
+      SWIFTLY_VERSION: 1.2.0
       SWIFTLY_SIGNING_FINGERPRINT: E813C892820A6FA13755B268F167DF1ACF9CE069
-      SWIFT_STATIC_LINUX_SDK_URL: https://download.swift.org/swift-6.3.3-release/static-sdk/swift-6.3.3-RELEASE/swift-6.3.3-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz
-      SWIFT_STATIC_LINUX_SDK_CHECKSUM: 87c3eaf908e67c0e13a84367119e12273cec1d2cd3d81f7d74bb36722d6b607b
-      SQLITE_AMALGAMATION_VERSION: "3540100"
-      SQLITE_AMALGAMATION_SHA3_256: 92281c86e2957f9b9305890f9ac04204caa7b677cc868dc326d942689df28e30
+      SWIFT_STATIC_LINUX_SDK_URL: https://download.swift.org/swift-6.4.4-release/static-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz
+      SWIFT_STATIC_LINUX_SDK_CHECKSUM: 3360d7f1266fa76c74dd5ab91faab000486d536b3fcebea7166e36580c398e2c
+      SQLITE_AMALGAMATION_VERSION: "3550000"
+      SQLITE_AMALGAMATION_SHA3_256: d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
