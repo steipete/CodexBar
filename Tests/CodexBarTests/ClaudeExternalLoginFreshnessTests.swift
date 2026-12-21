@@ -56,7 +56,9 @@ struct ClaudeExternalLoginFreshnessTests {
                     since: Self.failureDate,
                     now: Self.loginDate.addingTimeInterval(120),
                     environment: environment)
-                guard case let ClaudeOAuthCredentialsError.credentialsChanged(changedAt) = error else {
+                guard let credentialsError = error as? ClaudeOAuthCredentialsError,
+                      case let .credentialsChanged(changedAt) = credentialsError
+                else {
                     Issue.record("A newer credentials file does not need Keychain consent")
                     return
                 }
