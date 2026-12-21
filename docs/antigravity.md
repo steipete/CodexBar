@@ -190,12 +190,20 @@ Recognized Gemini 3.1 Pro product and effort aliases use the catalog’s preview
 recorded breakdown names. Recorded Claude Sonnet 5.5 medium/high and Opus 5.5 high turns fall back to the
 corresponding base model’s rates. See [model pricing](model-pricing.md) for the supported aliases.
 
-Local history reads only the existing recognized roots: `~/.gemini/antigravity-cli/conversations/*.db`,
+By default, local history reads only these Gemini roots: `~/.gemini/antigravity-cli/conversations/*.db`,
 `~/.gemini/antigravity-acp/conversations/*.db`, `~/.gemini/antigravity/*.db`, and `~/.gemini/antigravity/conversations/*.db`. `GEMINI_CLI_HOME` replaces
 `~/.gemini` as the primary home. **Settings → Providers → Antigravity → Additional Gemini profile homes**
 lets you opt in to other homes with a folder picker and remove them individually. Select each profile's
 Gemini directory (usually its `.gemini` directory), not its parent HOME or its `conversations` directory.
 For T3 Code, select the profile directory containing `antigravity-acp`.
+
+For Orca, select `~/Library/Application Support/orca/agy-sessions` on macOS, the corresponding
+`orca/agy-sessions` directory under your Linux config home, or a single session folder inside it.
+Orca history is opt-in. CodexBar reads only `<session>/conversations/*.db` under the selected session root,
+skips hidden and symlinked session directories, and treats a linked conversations directory as incomplete.
+The same scan limits and duplicate checks apply across Gemini and Orca. This selection affects local history
+only and leaves the offline conversation count unchanged.
+
 The CLI reads the same `antigravityAdditionalProfileHomes` array from the Antigravity provider entry in
 `~/.codexbar/config.json` (or `CODEXBAR_CONFIG`):
 
@@ -211,7 +219,7 @@ The CLI reads the same `antigravityAdditionalProfileHomes` array from the Antigr
 ```
 
 Use absolute paths or `~/…` relative to the refresh environment's HOME. An empty or omitted list keeps
-single-home behavior. Each selected home contributes the same recognized directories; CodexBar never
+single-home behavior. Each selected Gemini home contributes the same recognized directories. CodexBar never
 discovers additional homes from running processes or by traversing unrelated directories. Duplicate paths
 (including symlink aliases) are scanned once. Copied databases retaining their conversation filename are
 deduplicated by conversation and row/request identity; distinct conversations remain separate. Conflicting
