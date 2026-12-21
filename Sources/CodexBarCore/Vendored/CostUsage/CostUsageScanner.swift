@@ -1063,7 +1063,8 @@ enum CostUsageScanner {
             self.workRecorder = workRecorder
             var indexedEntries = 0
             for (path, usage) in files {
-                guard let fileID = usage.codexScanFileId else { continue }
+                // A compressed rollout no longer owns its old inode, which another Mac may reuse.
+                guard usage.codexArchived != true, let fileID = usage.codexScanFileId else { continue }
                 self.pathsByFileID[fileID, default: []].insert(path)
                 self.fileIDByPath[path] = fileID
                 indexedEntries += 1
@@ -1186,7 +1187,7 @@ enum CostUsageScanner {
         private func isPrivacyProtected(_ path: String) -> Bool {
             let roots = ["Desktop", "Documents", "Downloads", "Library/Mobile Documents", "Library/CloudStorage"]
                 .map { self.homeDirectory + "/" + $0 } + ["/Volumes"]
-            /// macOS commonly uses case-insensitive volumes. Comparing strings must not probe those volumes.
+            // macOS commonly uses case-insensitive volumes. Comparing strings must not probe those volumes.
             func comparisonPath(_ value: String) -> String {
                 let value = value.lowercased()
                 let dataVolume = "/system/volumes/data"
@@ -4441,8 +4442,8 @@ enum CostUsageScanner {
             return near
         }
 
-        /// An older parser saved this mirrored token_count observation as its own row. Keep its key on the
-        /// ledger row that owns the request so a parser upgrade can recover that row's saved pricing.
+        // An older parser saved this mirrored token_count observation as its own row. Keep its key on the
+        // ledger row that owns the request so a parser upgrade can recover that row's saved pricing.
         func rememberMirroredLegacyPricingKey(
             responseID: String,
             legacyRow: CodexUsageRow,
@@ -4533,10 +4534,10 @@ enum CostUsageScanner {
             return Int64((date.timeIntervalSince1970 * 1000).rounded())
         }
 
-        /// Counts one-shot codex exec / headless rollout rows whose usage object is not wrapped in the
-        /// interactive event_msg/token_count envelope. Tokscale parity: accept OpenAI and completion-style
-        /// aliases, keep cached input as a subset of input, and fall back to the last accepted timestamp
-        /// so timestamp-less responses remain attributable to the active day.
+        // Counts one-shot codex exec / headless rollout rows whose usage object is not wrapped in the
+        // interactive event_msg/token_count envelope. Tokscale parity: accept OpenAI and completion-style
+        // aliases, keep cached input as a subset of input, and fall back to the last accepted timestamp
+        // so timestamp-less responses remain attributable to the active day.
         func handleBareUsage(
             totals: CostUsageCodexTotals,
             modelEvidence: String?,
@@ -4616,11 +4617,11 @@ enum CostUsageScanner {
                 forkedAt: forkTimestamp ?? "")
         }
 
-        /// Codex Desktop paginated rollouts keep the original `forked_from_id` while continuing the
-        /// same cumulative counter in a new file. The ancestor snapshot is then far below the first
-        /// `total - last` gap (the previous page's last total), and totals-only fork accounting bills
-        /// the whole thread to the new page. Raise the inherited baseline to that local proof only
-        /// when `history_base.thread_id` is not the fork parent already subtracted by #1164.
+        // Codex Desktop paginated rollouts keep the original `forked_from_id` while continuing the
+        // same cumulative counter in a new file. The ancestor snapshot is then far below the first
+        // `total - last` gap (the previous page's last total), and totals-only fork accounting bills
+        // the whole thread to the new page. Raise the inherited baseline to that local proof only
+        // when `history_base.thread_id` is not the fork parent already subtracted by #1164.
         func raiseInheritedBaselineIfContinuedCounter(
             total: CostUsageCodexTotals,
             last: CostUsageCodexTotals)
@@ -5991,6 +5992,17 @@ enum CostUsageScanner {
             if let sessionID = usage.sessionId, !sessionID.isEmpty {
                 self.sessionIDByPath[path] = sessionID
                 self.pathsBySessionID[sessionID, default: []].insert(path)
+            }
+        }
+
+        /// Archived rollouts skip scanCodexFile. Seed only this session's keys before accepting
+        /// newly parsed requests, leaving the active file's partial-scan checkpoints intact.
+        func rememberArchivedRows(for sessionID: String?, cache: CostUsageCache, state: inout CodexScanState) {
+            guard let sessionID, let paths = self.pathsBySessionID[sessionID] else { return }
+            for path in paths {
+                guard let usage = cache.files[path], usage.codexArchived == true,
+                      let rows = usage.codexRows else { continue }
+                CostUsageScanner.rememberCodexRows(rows, sessionId: sessionID, fileIdentity: path, state: &state)
             }
         }
 

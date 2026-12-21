@@ -132,6 +132,41 @@ struct CostUsageCodexRequestLedgerTests {
         #expect(reopened.usageRows == saved.usageRows)
     }
 
+    @Test(arguments: [false, true])
+    func `resuming an archived session counts only new responses`(append: Bool) throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try #require(ISO8601DateFormatter().date(from: Self.timestampA))
+        var options = CostUsageScanner.Options(
+            codexSessionsRoot: env.codexSessionsRoot,
+            cacheRoot: env.cacheRoot,
+            codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
+        options.refreshMinIntervalSeconds = 0
+        func tokens() -> Int? {
+            CostUsageScanner.loadDailyReport(provider: .codex, since: day, until: day, now: day, options: options)
+                .summary?.totalTokens
+        }
+        let old = Self.record(id: "one", usage: [100, 20, 10, 4], total: [100, 20, 10, 4])
+        let new = Self.record(id: "two", usage: [100, 20, 10, 4], total: [200, 40, 20, 8])
+        let file = try env.writeCodexSessionFile(
+            day: day, filename: "old.jsonl", contents: env.jsonl(Self.header() + [old]))
+        #expect(tokens() == 110)
+        try FileManager.default.moveItem(at: file, to: file.appendingPathExtension("zst"))
+        let resumed = try env.writeCodexSessionFile(
+            day: day, filename: "resumed.jsonl", contents: env.jsonl(Self.header() + (append ? [new] : [old, new])))
+        if append {
+            #expect(tokens() == 220)
+            let handle = try FileHandle(forWritingTo: resumed)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(env.jsonl([old]).utf8))
+        }
+        #expect(tokens() == 220)
+        #expect(tokens() == 220)
+        options.forceRescan = true
+        #expect(tokens() == 220)
+    }
+
     @Test
     func `request identity suppresses replay even when replayed counters change`() throws {
         let env = try CostUsageTestEnvironment()

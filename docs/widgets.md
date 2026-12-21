@@ -106,11 +106,17 @@ JSON compatibility does not prove installed WidgetKit upgrade/rollback behavior.
 ## Provider picker support
 The configurable provider widgets currently expose:
 Codex, Claude, Gemini, Alibaba, Alibaba Token Plan, Qwen Cloud, Antigravity, Cursor, z.ai / GLM,
-Copilot, Devin, MiniMax, Kilo, OpenCode, OpenCode Go, Mistral, Kimi Code, DeepSeek, OpenRouter, and Pi.
+Copilot, Devin, MiniMax, Kilo, OpenCode, OpenCode Go, Mistral, Kimi Code, DeepSeek, OpenRouter, Pi,
+Claude Platform, and Warp.
 
 DeepSeek shows its credit balance without a quota bar because it reports no quota denominator.
 OpenRouter shows its remaining credits alongside a configured API-key limit, or as the headline when
 the key is uncapped. The Metric widget's **Credits left** choice shows the same balance for both providers.
+Warp supports Usage and Switcher widgets. It keeps monthly **Credits** and **Add-on credits** as
+separate lanes. The headline follows Warp's consumption order: monthly credits while any remain,
+then available add-on credits. Widgets omit credit counts and add-on expiry. Unlimited monthly
+plans stay on the Credits lane at a full remaining bar and show **Unlimited** as detail text.
+History and Metric widgets do not currently provide Warp data.
 
 Providers without a `ProviderChoice` case can still be present in the app snapshot, but they are not selectable from the widget configuration UI yet.
 

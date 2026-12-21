@@ -6,6 +6,38 @@ import Testing
 struct CodexOAuthExpiryPipelineTests {
     private typealias Reader = @Sendable (CodexCredentialFileAccess.Operation, URL) throws -> Data
 
+    @Test(arguments: [ProviderSourceMode.auto, .oauth])
+    func `access only profiles stay read only even on expiry or rejection`(mode: ProviderSourceMode) async throws {
+        for scenario in ["fresh", "expired", "rejected"] {
+            let fixture = try Self.fixture(
+                expiration: scenario == "expired" ? 1 : 4_102_444_800,
+                lastRefresh: "2000-01-01T00:00:00Z",
+                refreshToken: mode == .auto ? nil : "")
+            let context = Self.context(mode: mode, managed: false, home: fixture.home)
+            let transport = ProviderHTTPTransportStub { request in
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(fixture.token)")
+                return try Self.response(request, code: scenario == "rejected" ? 401 : 200, body: Self.usageBody)
+            }
+            let outcome = await CodexAuthenticatedHTTPTransport.$overrideForTesting.withValue(transport) {
+                await Self.pipeline.fetch(context: context, provider: .codex)
+            }
+            #expect(outcome.attempts.filter(\.wasAvailable).map(\.strategyID) == ["codex.oauth"])
+            #expect(await transport.requests().count == (scenario == "expired" ? 0 : 1))
+            if scenario == "fresh" {
+                #expect(try outcome.result.get().usage.primary?.usedPercent == 22)
+            } else if case let .failure(error) = outcome.result {
+                #expect(error.localizedDescription.contains("codex login"))
+            } else {
+                Issue.record("An expired or rejected token must require sign-in")
+            }
+            let credentials = try CodexOAuthCredentialsStore.loadForUsage(env: context.env)
+            #expect(throws: CodexOAuthCredentialsError.self) {
+                try CodexOAuthCredentialsStore.save(credentials, env: context.env)
+            }
+            try fixture.expectUnchanged()
+        }
+    }
+
     @Test(arguments: ["missing", "partial", "incomplete", "expired", "near-expiry"])
     func `OAuth fetch retries an owner publication in progress`(publication: String) async throws {
         let fresh = try Self.fixture(expiration: 4_102_444_800, lastRefresh: "2000-01-01T00:00:00Z")
@@ -445,7 +477,9 @@ struct CodexOAuthExpiryPipelineTests {
         }
     }
 
-    private static func fixture(expiration: Int64, lastRefresh: String) throws -> Fixture {
+    private static func fixture(
+        expiration: Int64, lastRefresh: String, refreshToken: String? = "fixture-refresh") throws -> Fixture
+    {
         let home = CodexCredentialFixtures.root.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         let payload = Data(#"{"exp":\#(expiration)}"#.utf8).base64EncodedString()
@@ -453,8 +487,10 @@ struct CodexOAuthExpiryPipelineTests {
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
         let token = "fixture.\(payload).signature"
+        var tokens = ["access_token": token, "account_id": "fixture-account"]
+        tokens["refresh_token"] = refreshToken
         let data = try JSONSerialization.data(withJSONObject: [
-            "tokens": ["access_token": token, "refresh_token": "fixture-refresh", "account_id": "fixture-account"],
+            "tokens": tokens,
             "last_refresh": lastRefresh,
         ])
         let url = home.appendingPathComponent("auth.json")

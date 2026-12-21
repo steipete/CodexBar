@@ -115,13 +115,16 @@ actor CostUsageStore {
     }
 
     static let log = CodexBarLog.logger(LogCategories.tokenCost)
-    static let databaseFilename = "cost-usage.sqlite"
+    static let databaseFilename = CostUsageStoreLocation.filename
     static let baseSchemaVersion = 5
     static let schemaVersion = CostUsageStore.combinedSchemaVersion(
         base: CostUsageStore.baseSchemaVersion,
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "119fd7ab8773d0c9", // The main branch before ledger relocation used the same parsed rows.
+        "f3b3b3fcfc6a655f", // The original migration build differs only in scanner comments.
+        "fdcd97c9a8fb5f9d", // Migrated file identities and pricing paths preserve parsed rows and reports.
         "75836f2d20628d25", // Missing-parent coverage preserves revision 16 native rows and retained reports.
         "e64dded73fdd3d8f", // 0.87.0: proxy routing preserves parser output and retained report totals.
         "08c0f6e34497a122", // Retain native history while revision 16 reparses bare usage.
@@ -215,7 +218,15 @@ actor CostUsageStore {
     ]
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
-        .subtracting(["75836f2d20628d25", "e64dded73fdd3d8f", "822b2792490a7205", "8d78f6fd21825c2c"])
+        .subtracting([
+            "119fd7ab8773d0c9",
+            "f3b3b3fcfc6a655f",
+            "fdcd97c9a8fb5f9d",
+            "75836f2d20628d25",
+            "e64dded73fdd3d8f",
+            "822b2792490a7205",
+            "8d78f6fd21825c2c",
+        ])
 
     /// Connections to one canonical database share a serial queue, preserving the single-writer
     /// contract without letting a busy database stall independent account stores.
@@ -230,6 +241,7 @@ actor CostUsageStore {
     }
     #endif
 
+    private let location: CostUsageStoreLocation
     nonisolated let databaseURL: URL
     nonisolated let home: String
     private let expectedSchemaVersion: Int32
@@ -258,7 +270,23 @@ actor CostUsageStore {
         parserHash: String = CodexParserHash.value,
         busyTimeoutMilliseconds: Int32 = 5000)
     {
-        self.databaseURL = Self.databaseURL(cacheRoot: cacheRoot)
+        self.init(
+            location: CostUsageStoreLocation(cacheRoot: cacheRoot),
+            home: home,
+            schemaVersion: schemaVersion,
+            parserHash: parserHash,
+            busyTimeoutMilliseconds: busyTimeoutMilliseconds)
+    }
+
+    init(
+        location: CostUsageStoreLocation,
+        home: String,
+        schemaVersion: Int32 = CostUsageStore.schemaVersion,
+        parserHash: String = CodexParserHash.value,
+        busyTimeoutMilliseconds: Int32 = 5000)
+    {
+        self.location = location
+        self.databaseURL = location.databaseURL
         self.home = home
         self.executor = StoreSerialExecutor.shared(for: self.databaseURL)
         self.expectedSchemaVersion = schemaVersion
@@ -267,10 +295,7 @@ actor CostUsageStore {
     }
 
     static func databaseURL(cacheRoot: URL?) -> URL {
-        let root = cacheRoot ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("CodexBar", isDirectory: true)
-        return root.appendingPathComponent("cost-usage", isDirectory: true)
-            .appendingPathComponent(Self.databaseFilename, isDirectory: false)
+        CostUsageStoreLocation(cacheRoot: cacheRoot).databaseURL
     }
 
     static func combinedSchemaVersion(base: Int, parserHash: String) -> Int32 {
@@ -665,8 +690,19 @@ extension CostUsageStore {
 
     private func openDatabase() throws -> OpaquePointer {
         let directory = self.databaseURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let existed = FileManager.default.fileExists(atPath: self.databaseURL.path)
+        let existingType: FileAttributeType?
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            #if os(macOS)
+            if self.rebuildCount == 0 {
+                try self.location.importLegacyStoreIfNeeded()
+            }
+            #endif
+            existingType = try CostUsageStoreLocation.fileType(at: self.databaseURL, followLinks: true)
+        } catch {
+            // Preserve both stores and allow the same instance to retry a failed first open.
+            throw StoreError.sqlite(SQLITE_IOERR)
+        }
         var opened: OpaquePointer?
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
         let result = sqlite3_open_v2(self.databaseURL.path, &opened, flags, nil)
@@ -674,11 +710,14 @@ extension CostUsageStore {
             if let opened {
                 sqlite3_close_v2(opened)
             }
+            if result == SQLITE_CANTOPEN, existingType == .typeRegular {
+                throw StoreError.sqlite(SQLITE_IOERR)
+            }
             throw StoreError.sqlite(result)
         }
         do {
             try Self.configure(opened, busyTimeoutMilliseconds: self.busyTimeoutMilliseconds)
-            if existed {
+            if existingType != nil {
                 try self.validateExistingDatabase(opened)
             } else {
                 try Self.execute(opened, "PRAGMA auto_vacuum=INCREMENTAL")
@@ -894,7 +933,7 @@ extension CostUsageStore {
     /// Discard the legacy JSON snapshot rather than importing it. Existing SQLite history
     /// remains authoritative, including homes other than the one starting this scan.
     func removeLegacyCodexArtifactIfPresent() -> Bool {
-        let directory = self.databaseURL.deletingLastPathComponent()
+        let directory = self.location.cacheURL.deletingLastPathComponent()
         let legacyFilename = "codex-v11.json"
         let legacyURL = directory.appendingPathComponent(legacyFilename)
         guard FileManager.default.fileExists(atPath: legacyURL.path) else { return false }

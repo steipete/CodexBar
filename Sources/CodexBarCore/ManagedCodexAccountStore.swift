@@ -150,7 +150,7 @@ public struct FileManagedCodexAccountStore: ManagedCodexAccountStoring, @uncheck
     }
 
     private func hydrateProviderAccountID(for account: ManagedCodexAccount) -> String? {
-        guard let credentials = try? CodexOAuthCredentialsStore.load(
+        guard let credentials = try? CodexOAuthCredentialsStore.loadForUsage(
             env: ["CODEX_HOME": account.managedHomePath])
         else {
             return nil

@@ -152,7 +152,8 @@ extension UsageStore {
             dashboardRefreshFailed: isLive && self.lastOpenAIDashboardError != nil,
             limitsAvailability: isSettings && !isLive ? nil : self.knownLimitsAvailability(for: provider),
             usageBarsShowUsed: self.settings.usageBarsShowUsed,
-            resetTimeDisplayStyle: self.settings.resetTimeDisplayStyle,
+            resetTimeDisplayStyle: isSettings
+                ? self.settings.resetTimeDisplayStyle : self.settings.menuResetTimeDisplayStyle,
             tokenCostUsageEnabled: self.settings.isCostUsageEffectivelyEnabled(for: provider),
             tokenCostIsRefreshing: !isSettings && self.tokenCostRefreshIsActive(for: provider),
             codexLocalSessionCostLedgerEnabled: self.settings.codexLocalSessionCostLedgerEnabled,

@@ -86,7 +86,7 @@
         "text": "The Apache License, Version 2.0 (Apache-2.0)\n\nCopyright 2015-2020 the fiat-crypto authors (see the AUTHORS file)\n\nLicensed under the Apache License, Version 2.0 (the \"License\");\nyou may not use this file except in compliance with the License.\nYou may obtain a copy of the License at\n\n    http://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, software\ndistributed under the License is distributed on an \"AS IS\" BASIS,\nWITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\nSee the License for the specific language governing permissions and\nlimitations under the License.\n"
       }
     ],
-    "revision": "0226f30467f540a3f62ef48d453f93927da199b6"
+    "revision": "d6467d0883ec51ec0a1f91736b0fb45c7ae7268f"
   },
   {
     "name": "Commander",
@@ -238,7 +238,7 @@
       }
     ],
     "identity": "sparkle",
-    "revision": "ab7d71291238df6e0492143b120c9b696a35f603"
+    "revision": "bef2743ccad93e1c04e70c44cd80252d90d2637f"
   },
   {
     "name": "Sucrase",
@@ -272,7 +272,7 @@
       }
     ],
     "identity": "sweetcookiekit",
-    "revision": "5b09b844b656713a8fb8fdaa89c94566938e8c7f"
+    "revision": "f06b9da261d02cb68d3d1726a19b78777117d8ac"
   },
   {
     "name": "swift-asn1",
@@ -294,7 +294,7 @@
       }
     ],
     "identity": "swift-asn1",
-    "revision": "811e7af3a1829600a9bc34e03ff70d2e849c28c7"
+    "revision": "298eca20ac3bff311aea140d21ee221f1cc04460"
   },
   {
     "name": "swift-crypto",
@@ -316,7 +316,7 @@
       }
     ],
     "identity": "swift-crypto",
-    "revision": "b0b1963823fe828065ef49c09c8c9489f43cf7be"
+    "revision": "df01f95c89b1e93435419ed15ffd51c9d98293db"
   },
   {
     "name": "swift-log",
@@ -419,6 +419,6 @@
         "text": "/*\n ---------------------------------------------------------------------------\n Copyright (c) 1998-2008, Brian Gladman, Worcester, UK. All rights reserved.\n\n LICENSE TERMS\n\n The redistribution and use of this software (with or without changes)\n is allowed without the payment of fees or royalties provided that:\n\n  1. source code distributions include the above copyright notice, this\n     list of conditions and the following disclaimer;\n\n  2. binary distributions include the above copyright notice, this list\n     of conditions and the following disclaimer in their documentation;\n\n  3. the name of the copyright holder is not used to endorse products\n     built using this software without specific written permission.\n\n DISCLAIMER\n\n This software is provided 'as is' with no explicit or implied warranties\n in respect of its properties, including, but not limited to, correctness\n and/or fitness for purpose.\n ---------------------------------------------------------------------------\n Issue Date: 20/12/2007\n Changes for ARM 9/9/2010\n*/"
       }
     ],
-    "revision": "b0b1963823fe828065ef49c09c8c9489f43cf7be"
+    "revision": "df01f95c89b1e93435419ed15ffd51c9d98293db"
   }
 ]

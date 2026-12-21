@@ -105,6 +105,51 @@ public enum BrowserCookieAccessGate {
         self.accessFailureObserver?(browser, profileDenied)
     }
 
+    /// One import can encounter several blocked browsers before finding a valid session.
+    final class AccessFailureCollector: Sendable {
+        private let lock = OSAllocatedUnfairLock<[(browser: Browser, profileDenied: Bool)]>(initialState: [])
+
+        func observe<T>(_ operation: () throws -> T) rethrows -> T {
+            try BrowserCookieAccessGate.withAccessFailureObserver(self.record, operation: operation)
+        }
+
+        private func record(browser: Browser, profileDenied: Bool) {
+            self.lock.withLock { failures in
+                if let index = failures.firstIndex(where: { $0.browser == browser }) {
+                    // A decryption denial supersedes a skipped profile only for the same browser.
+                    failures[index].profileDenied = failures[index].profileDenied && profileDenied
+                } else {
+                    failures.append((browser: browser, profileDenied: profileDenied))
+                }
+            }
+        }
+
+        var classifiedError: ProviderFetchClassifiedError? {
+            let failures = self.lock.withLock { $0 }
+            guard !failures.isEmpty else { return nil }
+            let message = failures
+                .sorted { $0.profileDenied && !$1.profileDenied }
+                .map { failure in
+                    if failure.browser == .safari {
+                        return "Safari cookies need Full Disk Access for CodexBar in System Settings → "
+                            + "Privacy & Security → Full Disk Access, then refresh."
+                    }
+                    if failure.profileDenied {
+                        return "Cannot read \(failure.browser.displayName)'s profile. In System Settings → "
+                            + "Privacy & Security → Files & Folders, turn on \(failure.browser.displayName) "
+                            + "under CodexBar, then refresh."
+                    }
+                    let permission = failure.browser.usesKeychainForCookieDecryption
+                        ? "Keychain permission" : "browser permission"
+                    return "\(failure.browser.displayName) cookie access needs \(permission) — "
+                        + "use Refresh beside Cookie source or Refresh in the provider menu to allow it, "
+                        + "or paste a Cookie header in Manual mode."
+                }
+                .joined(separator: " ")
+            return ProviderFetchClassifiedError(kind: .permissionDenied, message: message)
+        }
+    }
+
     private static func shouldAttemptWithPolicy(_ browser: Browser, now: Date) -> Bool {
         #if DEBUG
         if let shouldAttemptOverrideForTesting {
