@@ -134,6 +134,9 @@ struct ProvidersPane: View {
                         renameAccount: { account, name in
                             self.settings.renameCodexAccount(account, to: name)
                         })
+                    CodexMenuBarPinPicker(state: state, settings: self.settings) {
+                        Task { await self.store.refreshProvider(self.provider, coalesceIfRefreshing: true) }
+                    }
                 }
             })
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -328,7 +331,11 @@ struct ProvidersPane: View {
     func removeManagedCodexAccount(id: UUID) async {
         self.codexAccountsNotice = nil
         do {
+            let account = self.settings.codexVisibleAccounts.first { $0.storedAccountID == id }
             try await self.managedCodexAccountCoordinator.removeManagedAccount(id: id)
+            if let account, let owner = CodexMenuBarPin.key(account) {
+                self.settings.setCodexMenuBarPin(owner, enabled: false)
+            }
             await self.refreshCodexProvider()
         } catch {
             self.codexAccountsNotice = self.codexAccountsNotice(for: error)
