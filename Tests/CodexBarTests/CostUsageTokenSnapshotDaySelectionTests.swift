@@ -4,6 +4,33 @@ import Testing
 
 struct CostUsageTokenSnapshotDaySelectionTests {
     @Test
+    func `today lookup skips parsing local day keys and preserves the first mixed format match`() throws {
+        let now = try Self.localNoon(year: 2026, month: 5, day: 18)
+        let entries = [
+            Self.entry(" 2026-05-16 ", tokens: 1, cost: nil),
+            Self.entry("2026-05-17", tokens: 2, cost: nil),
+            Self.entry("May 18, 2026", tokens: 3, cost: nil),
+            Self.entry("2026-05-18", tokens: 4, cost: nil),
+        ]
+        var parsed: [String] = []
+        let match = CostUsageTokenSnapshot.entry(in: entries, forLocalDayContaining: now, calendar: .current) {
+            parsed.append($0)
+            return CostUsageDateParser.parse($0)
+        }
+        #expect(match?.totalTokens == 3)
+        #expect(parsed == ["May 18, 2026"])
+    }
+
+    @Test
+    func `today lookup still converts midnight when the reporting zone differs`() throws {
+        let midnight = try #require(CostUsageDateParser.parse("2026-05-18"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: -12 * 3600))
+        let entry = Self.entry("2026-05-18", tokens: 1, cost: nil)
+        #expect(CostUsageTokenSnapshot.entry(in: [entry], forLocalDayContaining: midnight, calendar: calendar) == entry)
+    }
+
+    @Test
     func `token snapshot reports zero today when latest history row is stale`() throws {
         let now = try Self.localNoon(year: 2026, month: 5, day: 18)
         let report = CostUsageDailyReport(

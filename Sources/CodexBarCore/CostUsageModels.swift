@@ -375,13 +375,23 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         forLocalDayContaining date: Date,
         calendar: Calendar = .current) -> CostUsageDailyReport.Entry?
     {
+        self.entry(in: entries, forLocalDayContaining: date, calendar: calendar, parse: CostUsageDateParser.parse)
+    }
+
+    static func entry(
+        in entries: [CostUsageDailyReport.Entry],
+        forLocalDayContaining date: Date,
+        calendar: Calendar,
+        parse: (String) -> Date?) -> CostUsageDailyReport.Entry?
+    {
         let dayKey = CostUsageLocalDay.key(from: date, calendar: calendar)
+        // Date-only strings parse at system midnight, which can fall on a different reporting day.
+        let localZone = calendar.timeZone == .current
         return entries.first { entry in
             let rawDate = entry.date.trimmingCharacters(in: .whitespacesAndNewlines)
-            if rawDate == dayKey {
-                return true
-            }
-            guard let parsed = CostUsageDateParser.parse(rawDate) else { return false }
+            if rawDate == dayKey { return true }
+            if localZone, CostUsageLocalDay.hasDayKeyShape(rawDate) { return false }
+            guard let parsed = parse(rawDate) else { return false }
             return CostUsageLocalDay.key(from: parsed, calendar: calendar) == dayKey
         }
     }
@@ -1411,6 +1421,13 @@ enum CostUsageLocalDay {
             return "\(sign)\(zeros)\(digits)"
         }
         return "\(padded(year, width: 4))-\(padded(month, width: 2))-\(padded(day, width: 2))"
+    }
+
+    static func hasDayKeyShape(_ text: String) -> Bool {
+        guard text.utf8.count == 10 else { return false }
+        return text.utf8.enumerated().allSatisfy { index, byte in
+            index == 4 || index == 7 ? byte == UInt8(ascii: "-") : (48...57).contains(byte)
+        }
     }
 
     static func date(fromKey key: String, calendar: Calendar = .current) -> Date? {
