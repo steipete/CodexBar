@@ -7,7 +7,12 @@ struct TestProcessSafetyTests {
         #expect(TestProcessSafety.isRunning)
     }
 
-    @Test(arguments: [["/tmp/Suite.xctest"], ["swift-testing"], ["/tmp/XCTestRunner"]])
+    @Test(arguments: [
+        ["/tmp/Suite.xctest"],
+        ["swift-testing"],
+        ["/tmp/XCTestRunner"],
+        ["/build/Debug-linux-x86_64/CodexBarLinuxTests-test-runner"],
+    ])
     func `recognizes runner executable arguments`(arguments: [String]) {
         #expect(TestProcessSafety.isRunningUnderTests(
             processName: "runner",
@@ -22,6 +27,7 @@ struct TestProcessSafetyTests {
         ["/tmp/swift-testing/codexbar", "usage"],
         ["/tmp/Example.xctest/codexbar", "usage"],
         ["/tmp/XCTestRunnerTools/codexbar", "usage"],
+        ["/tmp/CodexBarLinuxTests-test-runner/codexbar", "--account", "CodexBarLinuxTests-test-runner"],
     ])
     func `ordinary argument values and installation paths retain production behavior`(arguments: [String]) {
         #expect(!TestProcessSafety.isRunningUnderTests(
@@ -34,6 +40,7 @@ struct TestProcessSafetyTests {
         ("swiftpm-testing-helper", [:]),
         ("CodexBarPackageTests", [:]),
         ("CodexBarPackageTests.xctest", [:]),
+        ("CodexBarPluginTests-test-runner", [:]),
         ("CodexBar", ["XCTestConfigurationFilePath": "fixture"]),
         ("CodexBar", ["XCTestBundlePath": "fixture"]),
         ("CodexBar", ["XCTestSessionIdentifier": "fixture"]),
