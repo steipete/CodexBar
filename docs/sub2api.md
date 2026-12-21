@@ -40,6 +40,10 @@ The response mode determines what CodexBar shows:
 - Wallet group: current wallet balance.
 - All modes: today and total key-scoped requests, tokens, and actual cost when sub2api returns them.
 
+The menu bar meters prefer the key quota or subscription limits. If a meter has no standard limit,
+the upper meter uses the 5-hour rate limit and the lower meter uses the 7-day rate limit when available.
+These fallbacks leave the card and CLI windows unchanged.
+
 Usage totals are scoped to the authenticated key. Wallet balance is scoped to the owning user, so CodexBar keeps it
 on each account card and does not sum it across keys.
 
