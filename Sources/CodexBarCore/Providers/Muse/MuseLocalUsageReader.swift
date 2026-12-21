@@ -243,7 +243,7 @@ enum MuseLocalUsageReader {
         guard let stamp = MuseLocalUsageCache.FileStamp.read(at: url) else {
             return .init(stamp: nil, events: [], isComplete: false)
         }
-        if let cached = cache.files[url.path], cached.stamp == stamp, cached.isReusable,
+        if let cached = cache.files[url.path], cached.stamp == stamp,
            cached.covers(sinceDayKey: range.since, untilDayKey: range.until),
            cached.events.allSatisfy(\.isValid)
         {
@@ -407,7 +407,8 @@ enum MuseLocalUsageReader {
         calendar: Calendar,
         range: DayRange) throws -> MuseLocalUsageCache.FileEntry
     {
-        let incomplete = MuseLocalUsageCache.FileEntry(stamp: stamp, events: [], isComplete: false)
+        // Only a stable read through EOF gets a reusable stamp, even when token coverage is partial.
+        let incomplete = MuseLocalUsageCache.FileEntry(stamp: nil, events: [], isComplete: false)
         guard stamp.size <= budget.limits.fileBytes, let size = Int(exactly: stamp.size) else {
             return incomplete
         }
@@ -423,16 +424,14 @@ enum MuseLocalUsageReader {
         var line = Data()
         var oversized = false
         var consumed = 0
-        var droppedEarlier = false
-        var droppedLater = false
         func consumeLine() throws {
             defer { line.removeAll(keepingCapacity: true); oversized = false }
             guard !oversized else { parsed.isComplete = false; return }
             guard !line.isEmpty else { return }
             switch self.parseLine(line, calendar: calendar) {
             case let .event(event):
-                if let since = range.since, event.day < since { droppedEarlier = true; return }
-                if let until = range.until, event.day > until { droppedLater = true; return }
+                if let since = range.since, event.day < since { parsed.sinceDayKey = since; return }
+                if let until = range.until, event.day > until { parsed.untilDayKey = until; return }
                 try budget.chargeEvent(id: event.id, model: event.model)
                 parsed.events.append(event)
             case .ignored: break
@@ -462,12 +461,6 @@ enum MuseLocalUsageReader {
         }
         if !line.isEmpty || oversized { try consumeLine() }
         guard consumed == size else { return incomplete }
-        // The whole file was read against the stamp checked above, and the caller rechecks the
-        // stamp before keeping this entry, so the result — complete or partial — is reusable
-        // for exactly the window retained here.
-        parsed.isReusable = true
-        parsed.sinceDayKey = droppedEarlier ? range.since : nil
-        parsed.untilDayKey = droppedLater ? range.until : nil
         return parsed
     }
 

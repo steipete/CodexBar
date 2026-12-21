@@ -98,22 +98,18 @@ struct MuseLocalUsageCache: Codable {
         var stamp: FileStamp?
         var events: [Event]
         var isComplete: Bool
-        /// Set only after the file was read to EOF against a stable stamp. Such an entry may be
-        /// reused while the stamp still matches even when `isComplete` is false, because reparsing
-        /// the unchanged file could only reproduce the same partial result. Failed, interrupted,
-        /// or unstable reads never set it.
-        var isReusable: Bool = false
-        /// Inclusive bounds of the days retained in `events`; nil means that side is unbounded
-        /// because the scan dropped no event there, so every recognized event in the file is kept
-        /// on that side. A wider retained window can therefore serve narrower requests, while a
-        /// narrower one is never reused for a wider request.
+        /// A nil bound means no recognized events were dropped on that side.
         var sinceDayKey: String?
         var untilDayKey: String?
 
         func covers(sinceDayKey requestedSince: String?, untilDayKey requestedUntil: String?) -> Bool {
-            let lower = self.sinceDayKey.map { retained in requestedSince.map { retained <= $0 } ?? false } ?? true
-            let upper = self.untilDayKey.map { retained in requestedUntil.map { retained >= $0 } ?? false } ?? true
-            return lower && upper
+            if let sinceDayKey {
+                guard let requestedSince, requestedSince >= sinceDayKey else { return false }
+            }
+            if let untilDayKey {
+                guard let requestedUntil, requestedUntil <= untilDayKey else { return false }
+            }
+            return true
         }
     }
 
