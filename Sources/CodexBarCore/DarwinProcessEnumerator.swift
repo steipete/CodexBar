@@ -113,23 +113,11 @@ extension DarwinProcessEnumerator {
         self.procArgs2Data(pid: pid).flatMap(self.parseProcArgs2Arguments)
     }
 
-    static func argumentsWithPiSelectorEnvironment(pid: Int32) -> (
-        arguments: [String], piSelectorEnvironment: [String: String]?)?
-    {
-        guard let data = self.procArgs2Data(pid: pid),
-              let layout = self.parseProcArgs2Layout(data)
-        else { return nil }
-        let environment = AgentPSOutputParser.piDialect(arguments: layout.arguments) == nil
-            ? nil
-            : self.parseProcArgs2Environment(data)
-        return (layout.arguments, environment)
-    }
-
     static func environment(pid: Int32, names: Set<String>) -> [String: String]? {
         self.procArgs2Data(pid: pid).flatMap { self.parseProcArgs2Environment($0, names: names) }
     }
 
-    private static func procArgs2Data(pid: Int32) -> Data? {
+    static func procArgs2Data(pid: Int32) -> Data? {
         var mib = [CTL_KERN, KERN_PROCARGS2, pid]
         var byteCount = 0
         guard sysctl(&mib, u_int(mib.count), nil, &byteCount, nil, 0) == 0,
