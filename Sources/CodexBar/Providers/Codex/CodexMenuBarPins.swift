@@ -5,6 +5,8 @@ import Foundation
 struct CodexMenuBarPin: Codable, Equatable, Identifiable {
     static let defaultsKey = "codexMenuBarPinsV1"
     static let limit = 4
+    static let provider = UsageProvider.codex
+    static let layout = MenuBarLayout(lines: [[.icon, .accountLabel, .percent(window: .weekly)]])
 
     let id: UUID
     let owner: String
@@ -50,15 +52,19 @@ struct CodexMenuBarPin: Codable, Equatable, Identifiable {
         account: CodexVisibleAccount?,
         records: [CodexAccountUsageSnapshot]) -> UsageSnapshot?
     {
-        guard let account, Self.key(account) == self.owner else { return nil }
+        guard let account, account.authenticationHealthLabel == nil, Self.key(account) == self.owner else { return nil }
         let matches = records.filter { $0.id == account.id }
         guard matches.count == 1, let row = matches.first, row.error == nil,
-              Self.key(row.account) == self.owner,
               // A managed OAuth refresh can rotate credentials before saved metadata catches up.
               row.account.selectionSource == account.selectionSource,
               row.account.authenticationHealthLabel == nil,
               UsageStore.codexPriorSnapshotAccountMatches(row.account, account: account)
         else { return nil }
+        if let identity = row.snapshot?.identity {
+            guard identity.providerID == Self.provider.instanceID else { return nil }
+            if let email = CodexIdentityResolver.normalizeEmail(identity.accountEmail),
+               email != CodexIdentityResolver.normalizeEmail(account.email) { return nil }
+        }
         return row.snapshot
     }
 }

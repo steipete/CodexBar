@@ -8,7 +8,7 @@ struct CodexMenuBarPinTests {
     private func account(
         _ id: String,
         workspace: String? = "personal",
-        fingerprint: String = "current",
+        fingerprint: String? = "current",
         source: CodexActiveSource = .liveSystem)
         -> CodexVisibleAccount
     {
@@ -82,6 +82,22 @@ struct CodexMenuBarPinTests {
     }
 
     @Test
+    func `a saved reading cannot outlive missing managed auth or cross account identities`() throws {
+        let source = CodexActiveSource.managedAccount(id: UUID())
+        let account = self.account("a", source: source)
+        let key = try #require(CodexMenuBarPin.key(account))
+        let pin = try #require(CodexMenuBarPin.adding(key, to: []).first)
+        let old = self.record(account, used: 72)
+        let missing = self.account("a", fingerprint: nil, source: source)
+        #expect(pin.reading(account: missing, records: [old]) == nil)
+        let other = ProviderIdentitySnapshot(
+            providerID: .codex, accountEmail: "b@example.org", accountOrganization: nil, loginMethod: nil)
+        let mismatch = CodexAccountUsageSnapshot(
+            account: account, snapshot: old.snapshot?.withIdentity(other), error: nil, sourceLabel: "oauth")
+        #expect(pin.reading(account: account, records: [mismatch]) == nil)
+    }
+
+    @Test
     func `a weekly percentage expires at its reset time`() {
         let now = Date()
         let weekly = MenuBarLayoutRenderWindow(RateWindow(
@@ -89,6 +105,25 @@ struct CodexMenuBarPinTests {
         #expect(CodexMenuBarPin.currentWindow(weekly, now: now.addingTimeInterval(-1))?.usedPercent == 100)
         #expect(CodexMenuBarPin.currentWindow(weekly, now: now) == nil)
         #expect(CodexMenuBarPin.currentWindow(weekly, now: now.addingTimeInterval(1)) == nil)
+    }
+
+    @Test
+    func `pin display ignores publication timestamps and expires without another fetch`() {
+        let now = Date()
+        let reset = now.addingTimeInterval(60)
+        let options = MenuBarLayoutRendererTests().options(now: .distantPast)
+        func display(at time: Date) -> CodexMenuBarPin.Display {
+            let weekly = RateWindow(usedPercent: 31, windowMinutes: 10080, resetsAt: reset, resetDescription: nil)
+            let snapshot = UsageSnapshot(primary: nil, secondary: weekly, updatedAt: time)
+            return CodexMenuBarPin.Display(
+                snapshot: snapshot, title: "Account 2", options: options, gap: .regular, now: time)
+        }
+        let first = display(at: now)
+        #expect(first.nextReset == reset)
+        #expect(first == display(at: now.addingTimeInterval(10)))
+        #expect(first != display(at: reset))
+        #expect(display(at: reset).weekly == nil)
+        #expect(display(at: reset).nextReset == nil)
     }
 
     @Test
@@ -118,9 +153,7 @@ struct CodexMenuBarPinTests {
 
     @Test
     func `local preferences are bounded and contain no display names`() throws {
-        let suite = "CodexMenuBarPinTests-\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let keys = (0...4).compactMap { CodexMenuBarPin.key(self.account(String($0))) }
         var pins = keys.reduce([CodexMenuBarPin]()) { CodexMenuBarPin.adding($1, to: $0) }
         #expect(pins.count == 4)

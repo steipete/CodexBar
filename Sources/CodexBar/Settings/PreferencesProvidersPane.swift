@@ -135,7 +135,7 @@ struct ProvidersPane: View {
                             self.settings.renameCodexAccount(account, to: name)
                         })
                     CodexMenuBarPinPicker(state: state, settings: self.settings) {
-                        Task { await self.store.refreshProvider(.codex, coalesceIfRefreshing: true) }
+                        Task { await self.store.refreshProvider(self.provider, coalesceIfRefreshing: true) }
                     }
                 }
             })

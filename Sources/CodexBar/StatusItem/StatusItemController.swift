@@ -137,6 +137,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     var statusItem: NSStatusItem
     var statusItems: [ProviderInstanceID: NSStatusItem] = [:]
     var codexPinItems: [UUID: NSStatusItem] = [:]
+    var codexPinDisplays: [UUID: CodexMenuBarPin.Display] = [:]
     /// App intent survives Tahoe changing `NSStatusItem.isVisible` after Control Center rejects its scene.
     var expectedVisibleStatusItemAutosaveNames: Set<String> = []
     var lastMenuProvider: ProviderInstanceID?
@@ -492,7 +493,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     func handleObservedStoreMenuChange() {
         self.observeStoreChanges()
         self.updatePersistentRefreshItemsEnabled()
-        self.renderCodexPins()
+        if self.renderCodexPins() { self.scheduleMenuBarCountdownRefreshIfNeeded() }
         let rootOpenHandledReadiness = self.consumeRootOpenHandledMenuObservationIfNeeded()
         // `refreshOpenMenus` is only consulted when a menu is currently open.
         // Computing the readiness signature serializes every enabled provider's
@@ -646,6 +647,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
         guard !self.isReleasedForTesting else { return }
         #endif
         MainThreadActivityBreadcrumb.push("updateIcons")
+        self.renderCodexPins()
         self.scheduleMenuBarCountdownRefreshIfNeeded()
         self.lastObservedStoreIconWorkSignature = precomputedStoreIconSignature ?? self.storeIconObservationSignature()
         self.beginIconPerfUpdatePass()
@@ -669,7 +671,6 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
             }
         } else {
             UsageProvider.allCases.forEach { self.applyIcon(for: $0, phase: phase) }
-            self.renderCodexPins()
             self.attachMenus(fallback: self.fallbackProvider)
         }
         self.updateAnimationState()
@@ -709,7 +710,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
         let anyEnabled = !self.store.enabledProvidersForDisplay().isEmpty
         let force = self.store.debugForceAnimation
         let mergeIcons = self.shouldMergeIcons
-        let pins = self.store.isEnabled(.codex) ? self.settings.activeCodexMenuBarPins : []
+        let pins = self.store.isEnabled(CodexMenuBarPin.provider) ? self.settings.activeCodexMenuBarPins : []
         self.syncCodexPins(pins)
         var expectedVisibleAutosaveNames: Set<String> = Set(self.codexPinItems.values.compactMap(\.autosaveName))
         if mergeIcons {
@@ -728,7 +729,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
             for provider in self.settings.orderedFirstPartyProviders() {
                 let isEnabled = self.isEnabled(provider)
                 let shouldBeVisible = (isEnabled || fallback == provider || force) &&
-                    (provider != .codex || pins.isEmpty)
+                    (provider != CodexMenuBarPin.provider || pins.isEmpty)
                 if shouldBeVisible {
                     let item = self.lazyStatusItem(for: provider)
                     self.setStatusItemVisiblePreservingPlacement(item, true)
@@ -771,7 +772,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
         for provider in UsageProvider.allCases {
             // Only access/create the status item if it's actually needed
             let shouldHaveItem = (self.isEnabled(provider) || fallback == provider) &&
-                (provider != .codex || self.codexPinItems.isEmpty)
+                (provider != CodexMenuBarPin.provider || self.codexPinItems.isEmpty)
 
             if shouldHaveItem {
                 let item = self.lazyStatusItem(for: provider)

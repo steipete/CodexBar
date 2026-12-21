@@ -35,6 +35,8 @@ struct CodexMenuBarPinPicker: View {
         let pins = self.settings.codexMenuBarPins
         let pin = pins.first { $0.owner == key }
         let title = pin.map { "\($0.number) · \(label)" } ?? label
+        let canAdd = !self.settings.mergeIcons && self.settings.codexUsageDataSource == .oauth &&
+            pins.count < CodexMenuBarPin.limit
         return Toggle(isOn: Binding(
             get: { self.settings.codexMenuBarPins.contains { $0.owner == key } },
             set: { selected in
@@ -44,7 +46,6 @@ struct CodexMenuBarPinPicker: View {
                 Text(verbatim: title).lineLimit(1)
             }
             .toggleStyle(.checkbox)
-                .disabled(pin == nil && (self.settings.mergeIcons || self.settings.codexUsageDataSource != .oauth ||
-                        pins.count >= CodexMenuBarPin.limit))
+                .disabled(pin == nil && !canAdd)
     }
 }

@@ -153,11 +153,11 @@ extension UsageStore {
             return
         }
         let pins = requestedAccountIDs == nil ? self.pinnedCodexAccountIDs(in: projection.visibleAccounts) : []
+        let includeAll = pins.isEmpty || self.settings.accountWidgetsEnabled ||
+            self.settings.multiAccountMenuLayout == .stacked
         let candidates = projection.visibleAccounts.filter { account in
             if let requestedAccountIDs { return requestedAccountIDs.contains(account.id) }
-            return pins.isEmpty || self.settings.accountWidgetsEnabled || self.settings
-                .multiAccountMenuLayout == .stacked
-                || account.id == projection.activeVisibleAccountID || pins.contains(account.id)
+            return includeAll || account.id == projection.activeVisibleAccountID || pins.contains(account.id)
         }
         let accounts = self.limitedCodexVisibleAccounts(
             candidates,
