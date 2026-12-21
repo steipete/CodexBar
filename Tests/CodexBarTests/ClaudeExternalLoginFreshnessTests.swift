@@ -17,7 +17,7 @@ struct ClaudeExternalLoginFreshnessTests {
             ClaudeOAuthDefaultsFixtures.defaults.set(Self.failureDate, forKey: key)
             self.withMetadata(Self.loginDate) {
                 for _ in 0..<2 {
-                    let error = self.loadCredentialsError(environment)
+                    let error = self.loadError(environment)
                     #expect(error.localizedDescription.contains("Claude Code credentials changed"))
                     #expect(error.localizedDescription.contains("Refresh"))
                     #expect(!error.localizedDescription.contains("Run `claude`"))
@@ -32,12 +32,14 @@ struct ClaudeExternalLoginFreshnessTests {
         try self.withFixture(directKeychainReadConsent: false) { _, environment, key in
             ClaudeOAuthDefaultsFixtures.defaults.set(Self.failureDate, forKey: key)
             self.withMetadata(Self.loginDate) {
-                for _ in 0..<2 {
-                    let error = self.loadAnyError(environment) as? ClaudeOAuthUnreadableCredentialsError
+                for interaction in [ProviderInteraction.background, .userInitiated, .background] {
+                    let error = ProviderInteractionContext.$current.withValue(interaction) {
+                        self.loadError(environment) as? ClaudeOAuthUnreadableCredentialsError
+                    }
                     #expect(error != nil)
                     let message = error?.localizedDescription ?? ""
                     #expect(ClaudeOAuthUnreadableCredentialsError.matches(description: message))
-                    #expect(message.contains("Enable in Claude Settings."))
+                    #expect(message.contains("CodexBar Settings → Providers → Claude"))
                     #expect(!message.contains("Refresh"))
                     #expect(!message.contains("Run `claude`"))
                     #expect(ClaudeOAuthDefaultsFixtures.defaults.object(forKey: key) as? Date == Self.failureDate)
@@ -72,7 +74,7 @@ struct ClaudeExternalLoginFreshnessTests {
         try self.withFixture { _, environment, key in
             ClaudeOAuthDefaultsFixtures.defaults.set(Self.failureDate, forKey: key)
             self.withMetadata(date) {
-                guard case .notFound = self.loadCredentialsError(environment) else {
+                guard case ClaudeOAuthCredentialsError.notFound = self.loadError(environment) else {
                     Issue.record("Only a newer observed timestamp may replace the missing-credential error")
                     return
                 }
@@ -83,7 +85,7 @@ struct ClaudeExternalLoginFreshnessTests {
     @Test
     func `first failure records a baseline and readable credentials clear it`() throws {
         try self.withFixture { file, environment, key in
-            _ = self.loadCredentialsError(environment)
+            _ = self.loadError(environment)
             #expect(ClaudeOAuthDefaultsFixtures.defaults.object(forKey: key) is Date)
             try Data("""
             {"claudeAiOauth":{"accessToken":"synthetic-external-login",
@@ -99,7 +101,7 @@ struct ClaudeExternalLoginFreshnessTests {
         try self.withFixture { _, environment, key in
             ClaudeOAuthDefaultsFixtures.defaults.set(Self.failureDate, forKey: key)
             self.withMetadata(Self.loginDate, queryStatus: queryStatus) {
-                guard case .notFound = self.loadCredentialsError(environment) else {
+                guard case ClaudeOAuthCredentialsError.notFound = self.loadError(environment) else {
                     Issue.record("Failed metadata queries must not assert that a login happened")
                     return
                 }
@@ -123,7 +125,7 @@ struct ClaudeExternalLoginFreshnessTests {
             }
             KeychainAccessGate.withTaskOverrideForTesting(!customProfile) {
                 ClaudeOAuthKeychainQueryTiming.$copyMatchingOverride.withValue(metadataQuery) {
-                    #expect(ClaudeOAuthCredentialsStore.latestCredentialModificationDate(environment: environment)
+                    #expect(ClaudeOAuthCredentialsStore.credentialModificationDates(environment: environment).file
                         == Self.loginDate)
                 }
             }
@@ -132,18 +134,26 @@ struct ClaudeExternalLoginFreshnessTests {
 
     @Test
     func `freshness compares the file and every matching item without requiring a persistent reference`() throws {
-        try self.withFixture { file, environment, _ in
+        try self.withFixture(directKeychainReadConsent: true) { file, environment, _ in
             try Data("metadata only".utf8).write(to: file)
             try FileManager.default.setAttributes([.modificationDate: Self.failureDate], ofItemAtPath: file.path)
             self.withMetadata(Self.loginDate) {
-                #expect(ClaudeOAuthCredentialsStore.latestCredentialModificationDate(environment: environment)
-                    == Self.loginDate)
+                let dates = ClaudeOAuthCredentialsStore.credentialModificationDates(environment: environment)
+                #expect(dates.file == Self.failureDate)
+                #expect(dates.keychain == Self.loginDate)
             }
             try FileManager.default.setAttributes(
                 [.modificationDate: Self.loginDate.addingTimeInterval(1)], ofItemAtPath: file.path)
             self.withMetadata(Self.loginDate) {
-                #expect(ClaudeOAuthCredentialsStore.latestCredentialModificationDate(environment: environment)
-                    == Self.loginDate.addingTimeInterval(1))
+                let error = ClaudeOAuthCredentialsStore.credentialChangeError(
+                    since: Self.failureDate, now: Date(), environment: environment)
+                guard let credentials = error as? ClaudeOAuthCredentialsError,
+                      case let .credentialsChanged(date) = credentials
+                else {
+                    Issue.record("Expected the newest credential date")
+                    return
+                }
+                #expect(date == Self.loginDate.addingTimeInterval(1))
             }
         }
     }
@@ -192,23 +202,14 @@ struct ClaudeExternalLoginFreshnessTests {
         }
     }
 
-    private func loadAnyError(_ environment: [String: String]) -> any Error {
+    private func loadError(_ environment: [String: String]) -> any Error {
         do {
             _ = try ClaudeOAuthCredentialsStore.loadRecord(environment: environment, allowKeychainPrompt: false)
-            Issue.record("Missing credentials must remain a failure until explicit Refresh")
+            Issue.record("Expected missing credentials in the isolated profile")
         } catch {
             return error
         }
         return ClaudeOAuthCredentialsError.notFound
-    }
-
-    private func loadCredentialsError(_ environment: [String: String]) -> ClaudeOAuthCredentialsError {
-        let error = self.loadAnyError(environment)
-        guard let credentialsError = error as? ClaudeOAuthCredentialsError else {
-            Issue.record("Unexpected credential failure type: \(error)")
-            return .notFound
-        }
-        return credentialsError
     }
 
     private func withMetadata(_ date: Date?, queryStatus: OSStatus = errSecSuccess, operation: () -> Void) {

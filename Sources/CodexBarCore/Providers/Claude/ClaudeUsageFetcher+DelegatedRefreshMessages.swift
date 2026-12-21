@@ -20,14 +20,13 @@ public struct ClaudeOAuthUnreadableCredentialsError: LocalizedError, Equatable, 
     public static let descriptionPrefix = "Claude OAuth credentials expired and CodexBar cannot read them back"
 
     /// Lead-in for Keychain-only credential changes detected while direct-read consent is off (#5112).
-    public static let changedWithoutConsentDescriptionPrefix =
-        "Claude Code credentials changed and CodexBar cannot read them"
+    static let changedWithoutConsentDescriptionPrefix = "Claude Code credentials changed."
 
-    public static func credentialsChangedWithoutConsent(updatedAt: Date) -> Self {
+    static func credentialsChangedWithoutConsent(updatedAt: Date) -> Self {
         Self(
             message: "\(self.changedWithoutConsentDescriptionPrefix) "
-                + "(\(UsageFormatter.updatedString(from: updatedAt))). "
-                + "Enable in Claude Settings.")
+                + "Allow access in CodexBar Settings → Providers → Claude. "
+                + UsageFormatter.updatedString(from: updatedAt))
     }
 
     public static func matches(description: String?) -> Bool {

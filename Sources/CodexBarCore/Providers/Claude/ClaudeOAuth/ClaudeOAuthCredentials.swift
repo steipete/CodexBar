@@ -1508,11 +1508,7 @@ public enum ClaudeOAuthCredentialsStore {
         } catch ClaudeOAuthCredentialsError.notFound {
             let now = Date()
             if let failedAt = defaults?.object(forKey: failureKey) as? Date {
-                if let error = self.credentialChangeError(
-                    since: failedAt,
-                    now: now,
-                    environment: environment)
-                {
+                if let error = self.credentialChangeError(since: failedAt, now: now, environment: environment) {
                     throw error
                 }
             } else {
@@ -1527,20 +1523,15 @@ public enum ClaudeOAuthCredentialsStore {
         now: Date,
         environment: [String: String]) -> Error?
     {
-        let dates = self.latestCredentialModificationDates(environment: environment)
-        let fileDate = dates.file.flatMap { $0 > failedAt && $0 <= now ? $0 : nil }
-        let keychainDate = dates.keychain.flatMap { $0 > failedAt && $0 <= now ? $0 : nil }
-        if self.keychainAccessAllowed {
-            guard let changedAt = [fileDate, keychainDate].compactMap(\.self).max() else { return nil }
-            return ClaudeOAuthCredentialsError.credentialsChanged(changedAt)
+        let dates = self.credentialModificationDates(environment: environment)
+        let file = dates.file.flatMap { $0 > failedAt && $0 <= now ? $0 : nil }
+        let keychain = dates.keychain.flatMap { $0 > failedAt && $0 <= now ? $0 : nil }
+        if let keychain, !self.keychainAccessAllowed {
+            // A changed file can still be retried without permission to read Claude Code's Keychain item.
+            if let file { return ClaudeOAuthCredentialsError.credentialsChanged(file) }
+            return ClaudeOAuthUnreadableCredentialsError.credentialsChangedWithoutConsent(updatedAt: keychain)
         }
-        if let fileDate {
-            return ClaudeOAuthCredentialsError.credentialsChanged(fileDate)
-        }
-        if let keychainDate {
-            return ClaudeOAuthUnreadableCredentialsError.credentialsChangedWithoutConsent(updatedAt: keychainDate)
-        }
-        return nil
+        return [file, keychain].compactMap(\.self).max().map(ClaudeOAuthCredentialsError.credentialsChanged)
     }
 
     private static var loginFailureDefaults: UserDefaults? {
@@ -1552,12 +1543,7 @@ public enum ClaudeOAuthCredentialsStore {
         return ClaudeOAuthKeychainPromptPreference.applicationUserDefaults
     }
 
-    static func latestCredentialModificationDate(environment: [String: String]) -> Date? {
-        let dates = self.latestCredentialModificationDates(environment: environment)
-        return [dates.file, dates.keychain].compactMap(\.self).max()
-    }
-
-    private static func latestCredentialModificationDates(
+    static func credentialModificationDates(
         environment: [String: String]) -> (file: Date?, keychain: Date?)
     {
         let file = self.credentialsFileURL(environment: environment)
