@@ -87,7 +87,7 @@ public enum GrokProviderDescriptor {
             tokenCost: ProviderTokenCostConfig(
                 supportsTokenCost: true,
                 noDataMessage: {
-                    "No readable Grok CLI usage found in ~/.grok/sessions."
+                    "No readable usage found in local Grok CLI sessions."
                 },
                 menuHintLines: [.estimate],
                 supportsTokenSnapshot: true,

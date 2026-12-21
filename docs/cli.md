@@ -165,7 +165,7 @@ Provider subprocesses retain the caller's environment on both platforms.
     and the identity remains that of the fallback account. Another swap slot is never substituted. Pooled tcr
     adapters normally report no active slot and therefore use the labeled fallback.
 - `codexbar cost` prints token cost usage for Claude, Codex, Grok CLI, Grok Build, Antigravity, Muse Code, OpenCode Go, and Pi.
-  - [Grok CLI](grok.md) (`--provider grok`) estimates public API costs from local `usage.json` token counts under `$GROK_HOME/sessions` (default `~/.grok/sessions`). API equivalents exclude subscription fees and quota credits. Unpriced turns and legacy signals still contribute tokens.
+  - [Grok CLI](grok.md) (`--provider grok`) estimates public API costs from local `usage.json` token counts in `agent-host/sessions` and `sessions` under `$GROK_HOME` (default `~/.grok`). API equivalents exclude subscription fees and quota credits. Unpriced turns and legacy signals still contribute tokens.
   - Claude and Codex are scanned from local session logs without web/CLI access.
   - [Pi](pi.md) reads supported Pi/OMP local assistant history. Selecting Pi alongside Claude/Codex keeps those providers native-only so combined totals count each source once.
   - Muse Code reads bounded local session logs and reports token history with standard API list-price estimates for known models, without credentials or provider requests. Unknown models retain tokens without an invented price; the shared custom-pricing overlay can provide a rate. Partial and unavailable history remain distinct from measured zero (see [Muse Code](muse.md)).

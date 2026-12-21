@@ -21,7 +21,7 @@ enum CursorBundledListPricing {
         outputTokens: Int) -> Double?
     {
         guard cacheWriteTokens <= 0,
-              let pricing = GrokListPricing.rates(model: model, applyContextTier: true) ?? composer[model]
+              let pricing = GrokListPricing.rates(model: model) ?? composer[model]
         else { return nil }
         let (inclusiveInput, overflow) = max(0, inputTokens).addingReportingOverflow(max(0, cacheReadTokens))
         guard !overflow else { return nil }

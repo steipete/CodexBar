@@ -20,7 +20,7 @@ extension UsageStore {
               let lastDay = GrokLocalSessionScanner.dayKey(for: today, calendar: calendar)
         else { return nil }
         let daily = published.daily.filter { $0.date >= firstDay && $0.date <= lastDay }
-        guard !daily.isEmpty else { return nil }
+        guard !daily.isEmpty || published.historyScanIsPartial else { return nil }
         let summary = published.summary(forLastDays: days, calendar: calendar)
 
         return CostUsageTokenSnapshot(
@@ -33,6 +33,7 @@ extension UsageStore {
             currencyCode: published.currencyCode,
             historyDays: days,
             historyCoverageIsEstablished: published.historyCoverageIsEstablished,
+            historyScanIsPartial: published.historyScanIsPartial,
             historyLabel: published.historyLabel,
             meteredCostUSD: published.meteredCostUSD,
             costProvenance: summary.provenance,

@@ -3067,7 +3067,7 @@ struct ProviderArchitectureGatekeeperTests {
             anchor: "if provider == .grok {",
             expectedProviderIDs: ["grok", "opencodego"],
             expectedReferenceCount: 2,
-            expectedReferenceFingerprint: ["grok@0", "opencodego@8"],
+            expectedReferenceFingerprint: ["grok@0", "opencodego@12"],
             reason: "The CLI cost adapter reuses the Grok and OpenCode Go local history readers."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCore/CostUsageFetcher.swift",
