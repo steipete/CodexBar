@@ -325,6 +325,14 @@ public enum GrokLocalSessionScanner {
                         self.partial = true
                         if turns[index].endedAt.timeIntervalSince(child.endedAt) <= maximumFoldGap {
                             consumed += child.totalTokens
+                            // The parent's aggregate contains the tokens but may lack a price for its own work.
+                            if turns[index].costUSD == nil, let cost = child.costUSD {
+                                kept[id, default: []].append(UsageTurn(
+                                    endedAt: turns[index].endedAt,
+                                    totalTokens: 0,
+                                    models: child.models,
+                                    costUSD: cost))
+                            }
                             continue
                         }
                     }

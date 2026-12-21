@@ -45,17 +45,20 @@ struct GrokLocalSessionScannerTests {
         let link = #"{"session_kind":"subagent_fork","parent_session_id":"parent"}"#
         try Data(link.utf8).write(to: child.appendingPathComponent("summary.json"))
         try self.writeUsage(in: parent, turns: [(now, 400, "grok-4.7")], modified: now)
-        try self.writeUsage(
-            in: child,
-            turns: [
-                (now.addingTimeInterval(-10), 100, "grok-4.7"),
-                (now.addingTimeInterval(10), 20, "grok-4.7"),
-            ],
-            modified: now)
+        let usage = """
+        {"turns":[
+          {"endedAt":"2026-08-18T23:59:50Z","totalTokens":100,"primaryModelId":"grok-4.7",
+           "inputTokens":100,"cachedReadTokens":0,"outputTokens":0},
+          {"endedAt":"2026-08-19T00:00:10Z","totalTokens":20,"primaryModelId":"grok-4.7"}
+        ]}
+        """
+        try Data(usage.utf8).write(to: child.appendingPathComponent("usage.json"))
         let env = ["GROK_HOME": home.path]
         let summary = GrokLocalSessionScanner.summarize(env: env, now: now, calendar: calendar)
         #expect(summary.totalTokens == 420)
         #expect(summary.isPartial)
+        let childCost = try #require(summary.daily.first?.costUSD)
+        #expect(abs(childCost - 0.0002) < 1e-9)
         let tomorrow = now.addingTimeInterval(86400)
         try self.writeUsage(in: parent, turns: [(tomorrow, 400, "grok-4.7")], modified: tomorrow)
         let resumed = GrokLocalSessionScanner.summarize(env: env, now: tomorrow, calendar: calendar)
