@@ -297,8 +297,9 @@ public enum GrokLocalSessionScanner {
             return result
         }
 
-        /// Grok folds child tokens into the active parent turn. A signals timestamp is never a turn.
+        /// Grok persists session deltas, including child tokens. Long gaps can indicate a resumed session.
         fileprivate mutating func reconcileChildren(in sessions: inout [String: Session], window: Range<Date>) {
+            let maximumFoldGap: TimeInterval = 30 * 60
             var kept: [String: [UsageTurn]] = [:]
             var children: [String: [(id: String, turn: UsageTurn)]] = [:]
             for (id, session) in sessions {
@@ -321,11 +322,13 @@ public enum GrokLocalSessionScanner {
                     if index < turns.count, child.totalTokens <= turns[index].totalTokens - consumed,
                        child.models.allSatisfy(turns[index].models.contains)
                     {
-                        consumed += child.totalTokens
                         self.partial = true
-                    } else {
-                        kept[id, default: []].append(child)
+                        if turns[index].endedAt.timeIntervalSince(child.endedAt) <= maximumFoldGap {
+                            consumed += child.totalTokens
+                            continue
+                        }
                     }
+                    kept[id, default: []].append(child)
                 }
             }
             for (id, turns) in kept {
@@ -455,8 +458,10 @@ public enum GrokLocalSessionScanner {
         if let rows = turn["modelUsage"] {
             guard let usage = rows as? [String: Any], usage.isEmpty || usage.count == models.count else { return nil }
         }
-        if models.count == 1, let model = models.first, turn["inputTokens"] != nil {
-            return self.estimate(model: model, usage: turn, tokens: totalTokens, pricing: pricing)
+        if models.count == 1, let model = models.first,
+           let cost = self.estimate(model: model, usage: turn, tokens: totalTokens, pricing: pricing)
+        {
+            return cost
         }
         guard let usage = turn["modelUsage"] as? [String: [String: Any]], !usage.isEmpty else { return nil }
         var remaining = totalTokens

@@ -179,7 +179,9 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
    - The scanner reads direct `usage.json` files and supports agent-host turns with only per-model counters.
      It counts identical turns from a migrated session once. Legacy sessions also support `signals.json`
      and use `summary.json` to identify linked subagents. Grok folds subagent usage into the parent.
-     CodexBar counts a linked child turn through the next parent turn only when its models and tokens fit.
+     CodexBar estimates overlap when the next parent turn ends within 30 minutes of the linked child
+     and the models and token counts fit. This keeps midnight from splitting a single charge while
+     avoiding matches to a parent session resumed much later.
      Overlapping histories are partial because individual folds cannot be verified. Child turns without
      matching parent usage still count.
    - Each completed turn in `usage.json` contributes its tokens, models and API-equivalent cost on the day
