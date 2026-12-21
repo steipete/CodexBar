@@ -7,32 +7,6 @@ import FoundationNetworking
 
 struct QoderTeamsOrgBalanceTests {
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `Qoder mode enterprise members use the presented package without querying the organization`(
-        engine: ProviderPluginEngineKind) async throws
-    {
-        let requests = RequestLog()
-        let presentation = """
-        {"displayMode":"qoder","qoderUsage":{
-          "userType":"enterprise","expiresAt":1798732800000,"userQuota":null,"addOnQuota":null,
-          "dedicatedResourcePackages":[],"orgResourcePackage":{
-            "total":6000,"used":2500,"remaining":3500,"percentage":42,"unit":"credits","available":true,"cap":6000
-          }
-        }}
-        """
-        let runtime = try Self.runtime(engine: engine, presentation: Self.reply(presentation), requests: requests)
-        let usage = try await Self.fetch(runtime, invalidations: Counter())
-
-        #expect(usage.primary?.usedPercent == 100)
-        #expect(usage.primary?.resetsAt == Date(timeIntervalSince1970: 1_798_732_800))
-        #expect(usage.secondary?.resetDescription == "2,500 / 6,000 credits")
-        let remaining = try #require(usage.secondary?.remainingPercent)
-        #expect(abs(remaining - 3500.0 / 6000 * 100) < 0.001)
-        #expect(requests.value.map(\.url?.path) == [
-            "/api/v2/me/usages/big_model_credits", "/sash/api/v2/me/usage",
-        ])
-    }
-
-    @Test(arguments: BundledPluginTestSupport.engines)
     func `Teams empty member exposes the organization balance`(
         engine: ProviderPluginEngineKind) async throws
     {
@@ -233,9 +207,7 @@ struct QoderTeamsOrgBalanceTests {
             requests: requests)
         let origin = "https://qoder.com.cn"
         let usage = try await runtime.fetchUsage(
-            settings: ["REQUEST_TIMEOUT": "1"],
-            now: Self.now,
-            cookieSource: .manual,
+            settings: ["REQUEST_TIMEOUT": "1"], now: Self.now, cookieSource: .manual,
             cookieSessionResolver: { domain, cachedOnly in
                 guard !cachedOnly, domain == "qoder.com.cn" else { return nil }
                 return .init(header: "session=fixture", source: "manual", origin: origin)
@@ -316,10 +288,7 @@ struct QoderTeamsOrgBalanceTests {
         ] {
             let requests = RequestLog()
             let runtime = try Self.runtime(
-                engine: engine,
-                presentation: Self.enterprise,
-                shared: Self.shared,
-                clockOffsets: offsets,
+                engine: engine, presentation: Self.enterprise, shared: Self.shared, clockOffsets: offsets,
                 requests: requests)
             let usage = try await Self.fetch(runtime, invalidations: Counter())
 

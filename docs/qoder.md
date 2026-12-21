@@ -39,8 +39,7 @@ When the merged member quota is empty (the captured Teams shape), CodexBar also 
 - `GET https://qoder.com/sash/api/v2/me/usage`
 - `GET https://qoder.com.cn/sash/api/v2/me/usage`
 
-With `displayMode: "qoder"`, both `teams` and `enterprise` users supply `orgResourcePackage` directly.
-For `displayMode: "enterprise"`, CodexBar reads only
+Standard Teams accounts supply `orgResourcePackage` directly. For `displayMode: "enterprise"`, CodexBar reads only
 `shared_quota.quota_summary` from `/api/v1/me/organization-shared-usages/big_model_credits` on the same site. It never
 shows `organization_pool`. If a balance is available, `/api/v1/me/userplan` supplies `next_refresh_date` or `end_date`.
 Optional failures keep the member summary and any balance already found.
@@ -54,7 +53,7 @@ for the source label and usage-dashboard action.
 ## Display
 
 - Shows used credits, total credits, and usage percentage.
-- Shows a Teams or enterprise resource package for an empty member quota as the secondary `Balance` window.
+- Shows an empty-member Teams organization resource package as the secondary `Balance` window.
 - When a Teams organization balance is available, marks the empty plan as exhausted; a positive organization balance wins over stale used/capacity counters.
 - `isQuotaExceeded` marks the organization balance exhausted only when no remaining counter is available or it is zero.
 - Merges `totalQuota` with `sharedQuota` when Qoder returns both.
