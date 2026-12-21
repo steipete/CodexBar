@@ -2155,7 +2155,7 @@
 
 "Add folder…" = "添加文件夹…";
 "Additional Gemini profile homes" = "额外的 Gemini 配置主目录";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "可选。选择各配置的 .gemini 文件夹，合并本地 Token 用量和费用历史。默认主目录始终包含在内，不影响登录或配额。";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "可选。选择各配置的 Gemini 文件夹（通常为 .gemini；T3 Code 则选择包含 antigravity-acp 的配置目录），合并本地 Token 用量和费用历史。默认主目录始终包含在内，不影响登录或配额。";
 
 /* Selected browser profile */
 "Browser profile" = "浏览器配置文件";

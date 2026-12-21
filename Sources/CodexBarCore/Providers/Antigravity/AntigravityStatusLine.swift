@@ -22,7 +22,7 @@ package enum AntigravityStatusLine {
                         bucketId: id,
                         displayName: id,
                         remainingFraction: fraction,
-                        resetTime: bucket.reset.flatMap(AntigravityStatusLine.knownReset),
+                        resetTime: bucket.reset.flatMap(AntigravityStatusProbe.knownReset),
                         resetDescription: nil,
                         disabled: false,
                         window: nil))
@@ -69,8 +69,8 @@ package enum AntigravityStatusLine {
             guard fraction != nil || amount != nil else { return nil }
             let absoluteReset = self.resetTime.flatMap { try? Date($0, strategy: .iso8601) } ??
                 self.resetTime.flatMap { try? Date($0, strategy: .iso8601.time(includingFractionalSeconds: true)) }
-            let reset = absoluteReset.flatMap(AntigravityStatusLine.knownReset) ??
-                self.resetInSeconds.flatMap { $0 > 0 ? observedAt.addingTimeInterval($0) : nil }
+            let reset = absoluteReset.flatMap(AntigravityStatusProbe.knownReset) ??
+                self.resetInSeconds.flatMap { $0.isFinite && $0 > 0 ? observedAt.addingTimeInterval($0) : nil }
             return Bucket(fraction: fraction, amount: amount, reset: reset)
         }
     }
@@ -160,11 +160,6 @@ package enum AntigravityStatusLine {
             guard data.count <= limit else { throw StatusLineError.invalidData }
         }
         return data
-    }
-
-    /// agy uses the Unix epoch for an untouched quota with no reset scheduled.
-    private static func knownReset(_ date: Date) -> Date? {
-        date.timeIntervalSince1970 > 0 ? date : nil
     }
 
     private static func groupName(for id: String) -> String {

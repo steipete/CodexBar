@@ -2163,7 +2163,7 @@
 
 "Add folder…" = "Map toevoegen…";
 "Additional Gemini profile homes" = "Extra Gemini-profielmappen";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Optioneel. Selecteer de .gemini-map van elk profiel om de lokale token- en kostenhistorie te combineren. De primaire map wordt altijd meegenomen. Dit heeft geen invloed op het inloggen of de quota’s.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Optioneel. Selecteer de Gemini-map van elk profiel (meestal .gemini; bij T3 Code de profielmap die antigravity-acp bevat) om de lokale token- en kostenhistorie te combineren. De primaire map wordt altijd meegenomen. Dit heeft geen invloed op het inloggen of de quota’s.";
 
 /* Selected browser profile */
 "Browser profile" = "Browserprofiel";

@@ -15,7 +15,14 @@ struct AntigravityProfileHomesTests {
             at: original, to: additional.deletingLastPathComponent().appendingPathComponent(original.lastPathComponent))
         let configURL = primary.root.appendingPathComponent("config.json")
         let profileHome = profile.root.appendingPathComponent(".gemini").path
-        for (homes, expected) in [([], 187), ([profileHome], 374), ([profileHome, profileHome], 374), ([], 187)] {
+        let orca = profile.root.appendingPathComponent("agy-sessions")
+        let conversations = orca.appendingPathComponent("session/conversations")
+        try FileManager.default.createDirectory(at: conversations, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: additional, to: conversations.appendingPathComponent("orca.db"))
+        for (homes, expected) in [
+            ([], 187), ([profileHome], 374), ([profileHome, profileHome], 374),
+            ([orca.path], 374), ([profileHome, orca.path], 561), ([], 187),
+        ] {
             let config: [String: Any] = ["version": 1, "providers": [[
                 "id": "antigravity", "enabled": true, "antigravityAdditionalProfileHomes": homes,
             ]]]

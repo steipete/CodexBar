@@ -2168,7 +2168,7 @@
 
 "Add folder…" = "إضافة مجلد…";
 "Additional Gemini profile homes" = "مجلدات رئيسية إضافية لملفات تعريف Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "اختياري. حدد مجلد .gemini الخاص بكل ملف تعريف لدمج سجل استخدام الرموز والتكاليف المحلية. يتم تضمين المجلد الرئيسي دائمًا. لا يؤثر ذلك على تسجيل الدخول أو الحصص.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "اختياري. حدد مجلد Gemini الخاص بكل ملف تعريف (عادةً .gemini؛ وفي T3 Code مجلد ملف التعريف الذي يحتوي على antigravity-acp) لدمج سجل استخدام الرموز والتكاليف المحلية. يتم تضمين المجلد الرئيسي دائمًا. لا يؤثر ذلك على تسجيل الدخول أو الحصص.";
 
 /* Selected browser profile */
 "Browser profile" = "ملف تعريف المتصفح";

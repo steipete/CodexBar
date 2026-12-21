@@ -128,7 +128,8 @@ struct AntigravityProviderImplementation: ProviderImplementation {
         [ProviderSettingsDirectoryListDescriptor(
             id: "antigravity-profile-homes",
             title: "Additional Gemini profile homes",
-            subtitle: "Optional. Select each profile's .gemini folder to combine local token and cost history. " +
+            subtitle: "Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, " +
+                "the profile folder containing antigravity-acp) to combine local token and cost history. " +
                 "The primary home is always included. Does not change sign-in or quotas.",
             binding: context.binding(\.antigravityAdditionalProfileHomes))]
     }

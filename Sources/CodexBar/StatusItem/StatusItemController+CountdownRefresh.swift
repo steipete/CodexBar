@@ -42,7 +42,7 @@ extension StatusItemController {
             guard refreshLegacyResets, let builtIn = provider.firstPartyProvider else { continue }
             let resetDates = self.menuBarDisplayedResetDates(for: builtIn, now: now)
             switch self.settings.resetTimeDisplayStyle {
-            case .countdown:
+            case .countdown, .combined:
                 countdownResetDates.append(contentsOf: resetDates)
             case .absolute:
                 absoluteResetDates.append(contentsOf: resetDates)

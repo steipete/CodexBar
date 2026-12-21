@@ -2167,7 +2167,7 @@
 
 "Add folder…" = "Dodaj folder…";
 "Additional Gemini profile homes" = "Dodatkowe katalogi domowe profili Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Opcjonalnie. Wybierz folder .gemini dla każdego profilu, aby połączyć lokalną historię tokenów i kosztów. Główny katalog domowy jest zawsze uwzględniony. Nie ma to wpływu na logowanie ani limity.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Opcjonalnie. Wybierz folder Gemini dla każdego profilu (zwykle .gemini; w przypadku T3 Code folder profilu zawierający antigravity-acp), aby połączyć lokalną historię tokenów i kosztów. Główny katalog domowy jest zawsze uwzględniony. Nie ma to wpływu na logowanie ani limity.";
 
 /* Selected browser profile */
 "Browser profile" = "Profil przeglądarki";

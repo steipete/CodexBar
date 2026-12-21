@@ -2167,7 +2167,7 @@
 
 "Add folder…" = "Klasör ekle…";
 "Additional Gemini profile homes" = "Ek Gemini profil ana dizinleri";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "İsteğe bağlı. Yerel token ve maliyet geçmişini birleştirmek için her profilin .gemini klasörünü seçin. Birincil ana dizin her zaman dahil edilir. Oturum açma bilgilerini veya kotaları değiştirmez.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "İsteğe bağlı. Yerel token ve maliyet geçmişini birleştirmek için her profilin Gemini klasörünü (genellikle .gemini; T3 Code'da antigravity-acp içeren profil klasörünü) seçin. Birincil ana dizin her zaman dahil edilir. Oturum açma bilgilerini veya kotaları değiştirmez.";
 
 /* Selected browser profile */
 "Browser profile" = "Tarayıcı profili";

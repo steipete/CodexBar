@@ -686,12 +686,20 @@ public enum AntigravityStatusProbe {
             resetDescription: nil)
     }
 
+    /// agy uses the Unix epoch (or zero time) for an untouched quota with no reset scheduled.
+    static func knownReset(_ date: Date) -> Date? {
+        let timestamp = date.timeIntervalSince1970
+        return timestamp.isFinite && timestamp > 0 ? date : nil
+    }
+
     static func parseDate(_ value: String) -> Date? {
-        if let date = ISO8601DateFormatter().date(from: value) {
-            return date
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let date = ISO8601DateParser.parse(trimmed) {
+            return Self.knownReset(date)
         }
-        if let seconds = Double(value) {
-            return Date(timeIntervalSince1970: seconds)
+        if let seconds = Double(trimmed), seconds.isFinite {
+            return Self.knownReset(Date(timeIntervalSince1970: seconds))
         }
         return nil
     }
