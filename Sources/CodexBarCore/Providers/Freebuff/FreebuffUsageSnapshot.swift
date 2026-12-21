@@ -69,31 +69,40 @@ public struct FreebuffUsageSnapshot: Sendable {
             resetDescription: nil)
     }
 
-    /// Publishes the daily Freebucks counters next to the percentage bar.
+    /// The session API reports the balance in Freebucks. Freebuff now shows those values in
+    /// hours, where 5 Freebucks equal 1 hour.
+    static let freebucksPerHour: Double = 5
+
+    static func hours(fromFreebucks value: Double) -> Double {
+        value / Self.freebucksPerHour
+    }
+
+    /// Publishes the daily counters in hours next to the percentage bar.
     private func makeDetailSections() -> [ProviderDetailSection] {
         var rows: [ProviderDetailSection.Row] = []
         switch (self.dailySpent, self.dailyLimit) {
         case let (spent?, limit?):
             rows.append(.makeRow(
-                label: "Daily Freebucks",
-                value: "\(Self.compactNumber(spent)) / \(Self.compactNumber(limit)) used"))
+                label: "Daily hours",
+                value: "\(Self.compactNumber(Self.hours(fromFreebucks: spent))) / " +
+                    "\(Self.compactNumber(Self.hours(fromFreebucks: limit))) hrs used"))
         case let (spent?, nil):
             rows.append(.makeRow(
-                label: "Daily Freebucks",
-                value: "\(Self.compactNumber(spent)) used"))
+                label: "Daily hours",
+                value: "\(Self.compactNumber(Self.hours(fromFreebucks: spent))) hrs used"))
         case let (nil, limit?):
             rows.append(.makeRow(
-                label: "Daily Freebucks",
-                value: "\(Self.compactNumber(limit)) limit"))
+                label: "Daily hours",
+                value: "\(Self.compactNumber(Self.hours(fromFreebucks: limit))) hrs limit"))
         case (nil, nil):
             break
         }
         if let remaining = self.dailyRemaining {
             rows.append(.makeRow(
-                label: "Daily Freebucks remaining",
-                value: Self.compactNumber(remaining)))
+                label: "Daily hours remaining",
+                value: "\(Self.compactNumber(Self.hours(fromFreebucks: remaining))) hrs"))
         }
-        return rows.isEmpty ? [] : [.makeSection(title: "Freebucks", rows: rows)]
+        return rows.isEmpty ? [] : [.makeSection(title: "Hours", rows: rows)]
     }
 
     private func makeLoginMethod() -> String? {
@@ -102,7 +111,7 @@ public struct FreebuffUsageSnapshot: Sendable {
             parts.append(tier.capitalized)
         }
         if let wallet = self.walletBalance {
-            parts.append("\(Self.compactNumber(wallet)) in wallet")
+            parts.append("\(Self.compactNumber(Self.hours(fromFreebucks: wallet))) hrs in wallet")
         }
         if self.isSessionActive, let expiresAt = self.sessionExpiresAt {
             parts.append("session until \(Self.timeString(expiresAt))")

@@ -33,10 +33,10 @@ public enum FreebuffProviderDescriptor {
     private static let spec = PluginProviderSpec(
         id: .freebuff,
         displayName: "Freebuff",
-        sessionLabel: "Freebucks",
+        sessionLabel: "Daily hours",
         weeklyLabel: "Wallet",
         supportsCredits: true,
-        creditsHint: "Daily Freebucks from the Freebuff API",
+        creditsHint: "Daily usage from the Freebuff API",
         dashboardURL: "https://www.freebuff.com",
         color: ProviderColor(hex: 0xE8B44A),
         confetti: [0xE8B44A, 0xFFFFFF],

@@ -4,7 +4,7 @@ import Testing
 
 struct FreebuffUsageSnapshotTests {
     @Test
-    func `primary row is daily freebucks`() {
+    func `primary row is daily hours`() {
         let snapshot = FreebuffUsageSnapshot(
             dailyLimit: 20,
             dailySpent: 5,
@@ -26,7 +26,7 @@ struct FreebuffUsageSnapshotTests {
     }
 
     @Test
-    func `wallet shows in login method only`() {
+    func `wallet shows hours in login method only`() {
         let snapshot = FreebuffUsageSnapshot(
             dailyLimit: 25,
             dailySpent: 5,
@@ -36,7 +36,7 @@ struct FreebuffUsageSnapshotTests {
 
         let usage = snapshot.toUsageSnapshot()
         #expect(usage.secondary == nil)
-        #expect(usage.identity?.loginMethod?.contains("50 in wallet") == true)
+        #expect(usage.identity?.loginMethod?.contains("10 hrs in wallet") == true)
     }
 
     @Test
@@ -72,7 +72,7 @@ struct FreebuffUsageSnapshotTests {
     }
 
     @Test
-    func `detail row shows daily freebucks spent and limit`() {
+    func `detail rows show daily hours converted from freebucks`() {
         let snapshot = FreebuffUsageSnapshot(
             dailyLimit: 25,
             dailySpent: 10,
@@ -81,10 +81,19 @@ struct FreebuffUsageSnapshotTests {
 
         let usage = snapshot.toUsageSnapshot()
         let rows = usage.details.flatMap(\.rows)
-        let daily = rows.first { $0.label == "Daily Freebucks" }
-        #expect(daily?.value == "10 / 25 used")
-        let remaining = rows.first { $0.label == "Daily Freebucks remaining" }
-        #expect(remaining?.value == "15")
+        #expect(usage.details.first?.title == "Hours")
+        let daily = rows.first { $0.label == "Daily hours" }
+        #expect(daily?.value == "2 / 5 hrs used")
+        let remaining = rows.first { $0.label == "Daily hours remaining" }
+        #expect(remaining?.value == "3 hrs")
+    }
+
+    @Test
+    func `fractional hours are rounded to one decimal`() {
+        let snapshot = FreebuffUsageSnapshot(dailyLimit: 200, dailySpent: 3, dailyRemaining: 197)
+        let rows = snapshot.toUsageSnapshot().details.flatMap(\.rows)
+        #expect(rows.first?.value == "0.6 / 40 hrs used")
+        #expect(rows.last?.value == "39.4 hrs")
     }
 
     @Test
