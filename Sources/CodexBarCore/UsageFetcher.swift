@@ -1315,7 +1315,7 @@ public struct UsageFetcher: Sendable {
     }
 
     public func loadAuthBackedCodexAccount() -> CodexAuthBackedAccount {
-        guard let credentials = try? CodexOAuthCredentialsStore.load(env: self.environment) else {
+        guard let credentials = try? CodexOAuthCredentialsStore.loadForUsage(env: self.environment) else {
             return CodexAuthBackedAccount(identity: .unresolved, email: nil, plan: nil)
         }
 
