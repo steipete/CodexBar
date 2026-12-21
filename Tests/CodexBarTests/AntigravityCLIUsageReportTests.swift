@@ -316,6 +316,8 @@ struct AntigravityCLIUsageReportTests {
         (
             "Eligibility check failed: account does not support Google ToS",
             AntigravityStatusProbeError.cliReportFailed(.exited(code: 1, reason: .ineligible))),
+        ("invalid_grant", AntigravityStatusProbeError.authenticationRequired),
+        ("Token has been expired or revoked", AntigravityStatusProbeError.authenticationRequired),
         (
             "You are not logged into Antigravity",
             AntigravityStatusProbeError.authenticationRequired),

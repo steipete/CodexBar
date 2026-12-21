@@ -10,6 +10,7 @@ struct WidgetTileLane: Identifiable, Equatable {
     let remainingPercent: Double?
     var resetsAt: Date?
     var resetDescription: String?
+    var detail: String?
     var isHeadlineCandidate = true
 }
 
@@ -69,7 +70,8 @@ extension WidgetTileLane {
             title: row.title,
             remainingPercent: row.percentLeft,
             resetsAt: row.resetsAt,
-            resetDescription: row.resetDescription)
+            resetDescription: row.resetDescription,
+            detail: row.detail)
     }
 
     /// Every quota lane a tile can draw for this entry: the provider's usage rows plus the
@@ -93,6 +95,15 @@ extension WidgetTileLane {
                 // Provider-specific by design: Claude can replace its quota slots with the extra-usage balance.
                 if provider == .claude, lanes.count == 1, lanes[0].id == "extraUsage" {
                     lanes[0].isHeadlineCandidate = true
+                }
+            }
+            // Provider-specific by design: Warp headlines follow monthly credits, then add-on credits.
+            if provider == .warp {
+                let useAddOn = WarpProviderDescriptor.usesAddOnCredits(
+                    monthly: lanes.first { $0.id == "primary" }?.remainingPercent,
+                    addOn: lanes.first { $0.id == "secondary" }?.remainingPercent)
+                for index in lanes.indices {
+                    lanes[index].isHeadlineCandidate = lanes[index].id == (useAddOn ? "secondary" : "primary")
                 }
             }
         }

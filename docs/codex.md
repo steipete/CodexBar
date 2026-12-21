@@ -18,6 +18,9 @@ configuration; they do not change authentication, workspace names, or the system
 **Hide personal info** also hides custom account names in menus and account settings. Turn it off to rename an account. Names set before a saved account’s
 workspace is known survive reauthentication. Renaming does not invalidate usage fetches or cached usage.
 
+With **OAuth API** selected and **Merge Icons** off, [choose up to four accounts](codex-account-icons.md)
+in **Settings → Providers → Codex** to compare weekly usage side by side without changing the active login.
+
 Enable **Settings → Menu Bar → Show all accounts in Overview** to include this provider’s cached account
 cards in Overview. The existing account source and provider selection remain unchanged; see
 [Overview account rows](configuration.md#menu-bar-controls).
@@ -55,7 +58,11 @@ Usage source picker:
 - OAuth availability and usage reads retry a missing, unreadable, or partially published credential file twice,
   50 milliseconds apart. Usage also rereads a native token due for renewal before reporting that it needs refresh.
   A successful retry retains the selected workspace; unchanged stale credentials still require their owner's renewal.
-- CodexBar never publishes refreshed native tokens into `auth.json`; when native credentials are stale,
+- Native profiles can omit the refresh token or leave it empty for read-only usage and account discovery.
+  The usual freshness checks apply. If the access token expires or the service rejects it, sign in again
+  with the app that supplied it or run `codex login` in the same home. Auto and OAuth skip CLI recovery
+  for these profiles. CodexBar cannot save or promote them to replace native authentication.
+- CodexBar never publishes refreshed native tokens into `auth.json`. For stale profiles with a refresh token,
   the explicit OAuth path delegates recovery to the Codex CLI, which owns that file. If the CLI is unavailable,
   the OAuth error is surfaced instead of mutating the shared file.
 - Calls `GET https://chatgpt.com/backend-api/wham/usage` (default) with `Authorization: Bearer <token>`.

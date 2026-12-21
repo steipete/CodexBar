@@ -74,10 +74,15 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
     private var importBatches: [String: Int] = [:]
     private var exhaustedImports = Set<String>()
     private let lock = NSLock()
-    private let accessFailureLock = NSLock()
-    private var cookieAccessFailure: ProviderFetchClassifiedError?
     #if os(macOS)
-    private var browserAccessFailures: [(browser: Browser, profileDenied: Bool)] = []
+    private let browserAccessFailures = BrowserCookieAccessGate.AccessFailureCollector()
+    private var cookieAccessFailure: ProviderFetchClassifiedError? {
+        self.browserAccessFailures.classifiedError
+    }
+    #else
+    private var cookieAccessFailure: ProviderFetchClassifiedError? {
+        nil
+    }
     #endif
     private var observed: [String: Issued] = [:]
     private var issuedSessions: [String: Issued] = [:]
@@ -200,7 +205,7 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
             }
             if let issued = self.observed[domain] { return issued.session.header }
             guard let session = try self.advance(domain: domain) else {
-                if let failure = self.accessFailureLock.withLock({ self.cookieAccessFailure }) { throw failure }
+                if let failure = self.cookieAccessFailure { throw failure }
                 throw ProviderPluginError.secretAccess("no session cookies were found for this domain")
             }
             return session.header
@@ -244,14 +249,12 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
         guard let classified = error as? ProviderFetchClassifiedError,
               classified.kind == .missingCredential || classified.kind == .authenticationExpired
         else { return error }
-        return self.accessFailureLock.withLock { self.cookieAccessFailure as Error? } ?? error
+        return self.cookieAccessFailure ?? error
     }
 
     private func importCandidates<Candidate>(_ operation: () throws -> [Candidate]?) throws -> [Candidate]? {
         #if os(macOS)
-        try BrowserCookieAccessGate.withAccessFailureObserver {
-            self.recordAccessFailure(for: $0, profileDenied: $1)
-        } operation: {
+        try self.browserAccessFailures.observe {
             do {
                 return try operation()
             } catch let error as BrowserCookieError {
@@ -264,40 +267,6 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
         try operation()
         #endif
     }
-
-    #if os(macOS)
-    private func recordAccessFailure(for browser: Browser, profileDenied: Bool) {
-        self.accessFailureLock.withLock {
-            if let index = self.browserAccessFailures.firstIndex(where: { $0.browser == browser }) {
-                // A decryption denial supersedes a skipped profile only for the same browser.
-                self.browserAccessFailures[index].profileDenied =
-                    self.browserAccessFailures[index].profileDenied && profileDenied
-            } else {
-                self.browserAccessFailures.append((browser: browser, profileDenied: profileDenied))
-            }
-            let message = self.browserAccessFailures
-                .sorted { $0.profileDenied && !$1.profileDenied }
-                .map { failure in
-                    if failure.browser == .safari {
-                        return "Safari cookies need Full Disk Access for CodexBar in System Settings → "
-                            + "Privacy & Security → Full Disk Access, then refresh."
-                    }
-                    if failure.profileDenied {
-                        return "Cannot read \(failure.browser.displayName)'s profile. In System Settings → "
-                            + "Privacy & Security → Files & Folders, turn on \(failure.browser.displayName) "
-                            + "under CodexBar, then refresh."
-                    }
-                    let permission = failure.browser.usesKeychainForCookieDecryption
-                        ? "Keychain permission" : "browser permission"
-                    return "\(failure.browser.displayName) cookie access needs \(permission) — "
-                        + "use Refresh beside Cookie source or Refresh in the provider menu to allow it, "
-                        + "or paste a Cookie header in Manual mode."
-                }
-                .joined(separator: " ")
-            self.cookieAccessFailure = ProviderFetchClassifiedError(kind: .permissionDenied, message: message)
-        }
-    }
-    #endif
 
     private func validate(_ domain: String) throws {
         guard self.domains.contains(domain) else {

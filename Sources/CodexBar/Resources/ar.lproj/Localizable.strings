@@ -367,6 +367,7 @@
 "cost_comparison_periods_title" = "إظهار فترات مقارنة أقصر";
 "cost_comparison_periods_subtitle" = "أضف إجماليات 7 و30 و90 يومًا عندما تقع ضمن نافذة التاريخ المحددة. تعيد هذه الإجماليات استخدام الفحص المحلي نفسه.";
 "cost_auto_refresh_info" = "تحديث تلقائي: الفاصل الزمني العام (الحد الأدنى 5 دقائق) · المهلة: 10 دقائق";
+"claude_cli_refresh_caption" = "قد تستخدم التحديثات في الخلفية قراءات CLI السابقة لمدة تصل إلى 15 دقيقة، حتى عند اختيار فترة أقصر. انقر على «تحديث» للتحقق الآن.";
 "refresh_interval_title" = "فاصل التحديث";
 "manual_refresh_hint" = "التحديث التلقائي مغلق؛ استخدم أمر التحديث في القائمة.";
 "refresh_on_open_title" = "التحديث عند فتح القائمة";
@@ -947,6 +948,9 @@
 "Access key ID" = "معرف مفتاح الوصول";
 "Add Account" = "إضافة حساب";
 "Adding Account…" = "إضافة حساب...";
+"Weekly limit reached" = "تم بلوغ الحد الأسبوعي";
+"antigravity_cli_install" = "ثبّت Antigravity CLI أو حدّثه إلى agy v1.5.22 أو أحدث.";
+"antigravity_cli_run_command" = "شغّل %@ في الطرفية، ثم حدّث بيانات CodexBar.";
 "Antigravity login failed" = "فشل تسجيل الدخول Antigravity";
 "Antigravity login timed out" = "انتهى وقت تسجيل الدخول Antigravity";
 "Auth source" = "المصدر المعتمد";
@@ -2043,6 +2047,7 @@
 "Five-hour quota" = "خمس ساعات الحصة";
 "Weekly tokens" = "أسبوعي الرموز";
 "Synthetic cost summary is not supported." = "ملخص تكلفة Synthetic غير مدعوم.";
+"Unlimited" = "غير محدود";
 "Add-on credits" = "الوظيفة الإضافية الاعتمادات";
 "Store multiple Replicate Cookie headers." = "قم بتخزين عدة رؤوس Replicate Cookie.";
 "Fuel Pack" = "حزمة الوقود";
@@ -2167,7 +2172,7 @@
 
 "Add folder…" = "إضافة مجلد…";
 "Additional Gemini profile homes" = "مجلدات رئيسية إضافية لملفات تعريف Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "اختياري. حدد مجلد .gemini الخاص بكل ملف تعريف لدمج سجل استخدام الرموز والتكاليف المحلية. يتم تضمين المجلد الرئيسي دائمًا. لا يؤثر ذلك على تسجيل الدخول أو الحصص.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "اختياري. حدد مجلد Gemini الخاص بكل ملف تعريف (عادةً .gemini؛ وفي T3 Code مجلد ملف التعريف الذي يحتوي على antigravity-acp) لدمج سجل استخدام الرموز والتكاليف المحلية. يتم تضمين المجلد الرئيسي دائمًا. لا يؤثر ذلك على تسجيل الدخول أو الحصص.";
 
 /* Selected browser profile */
 "Browser profile" = "ملف تعريف المتصفح";
@@ -2641,6 +2646,7 @@
 "TrustedRouter request failed. Try refreshing later." = "فشل طلب TrustedRouter. حاول التحديث لاحقًا.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "أعاد TrustedRouter استجابة غير معروفة. حدّث CodexBar وحاول مجددًا.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "أعاد MiMo استجابة غير معروفة. حدّث CodexBar وحاول مجددًا.";
+"International" = "دولي";
 "China mainland" = "بر الصين الرئيسي";
 "Singapore" = "سنغافورة";
 "MiMo is rate limiting requests. Try again later." = "يفرض MiMo حدًا على عدد الطلبات. حاول لاحقًا.";

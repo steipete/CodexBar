@@ -211,7 +211,7 @@ extension CodexBarCLI {
         CodexBar \(version)
 
         Usage:
-          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>] [--no-cost]
+          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>] [--no-cost] [--all-accounts]
                              [--identity <redacted|full>]
                              [--json-output] [--log-level <trace|verbose|debug|info|warning|error|critical>]
                              [-v|--verbose]
@@ -221,6 +221,8 @@ extension CodexBarCLI {
           in stable order and keeps provider failures as row-level errors without
           dropping healthy rows. Account identity defaults to full emails;
           --identity redacted hides email local parts.
+          --all-accounts fetches visible Codex profiles and configured token accounts.
+          Expanded snapshots hide identity and use numbered labels unless --identity is set.
           Stdout contains only the JSON document; diagnostics are written to stderr.
           --timeout accepts 0...86400 seconds and defaults to 30; 0 disables the deadline.
           --no-cost: \(UsageFormatter.localized("Skip cost refresh")).
@@ -238,6 +240,7 @@ extension CodexBarCLI {
         Examples:
           codexbar dashboard
           codexbar dashboard --pretty
+          codexbar dashboard --all-accounts --no-cost
           codexbar dashboard --timeout 60
           codexbar dashboard --output /var/www/dashboard/snapshot.json
         """
@@ -553,7 +556,7 @@ extension CodexBarCLI {
           codexbar sessions [--json|--json-v2] [--pretty]
           codexbar sessions focus <id>
           codexbar codex-accounts <list|promote> [--json] [--pretty]
-          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>]
+          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>] [--all-accounts] [--no-cost]
           codexbar serve [--host <host>] [--port <port>] [--refresh-interval <seconds>]
                        [--request-timeout <seconds>]
                        [--dashboard-token <token>] [--allow-plain-http]

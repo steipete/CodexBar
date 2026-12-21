@@ -2,6 +2,11 @@ import CodexBarCore
 import Foundation
 
 extension SettingsStore {
+    var stepfunRegion: StepFunRegion {
+        get { self.providerConfig(for: .stepfun)?.stepfunRegion ?? .chinaMainland }
+        set { self.updateProviderConfig(provider: .stepfun) { $0.stepfunRegion = newValue } }
+    }
+
     /// Username for StepFun login — stored in the apiKey config field.
     var stepfunUsername: String {
         get { self.configSnapshot.providerConfig(for: .stepfun)?.sanitizedAPIKey ?? "" }
@@ -18,10 +23,10 @@ extension SettingsStore {
 
     /// Password for StepFun login — stored in the cookieHeader config field (secure storage).
     var stepfunPassword: String {
-        get { self.configSnapshot.providerConfig(for: .stepfun)?.sanitizedCookieHeader ?? "" }
+        get { self.configSnapshot.providerConfig(for: .stepfun)?.stepfunPassword ?? "" }
         set {
             self.updateProviderConfig(provider: .stepfun) { entry in
-                entry.cookieHeader = self.normalizedConfigValue(newValue)
+                entry.stepfunPassword = self.normalizedConfigValue(newValue)
             }
             self.logSecretUpdate(provider: .stepfun, field: "password", value: newValue)
         }

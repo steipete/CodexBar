@@ -5,8 +5,8 @@ import Testing
 @testable import CodexBarCLI
 
 struct DashboardManagedCodexCollectionTests {
-    @Test
-    func `dashboard CLI emits redacted managed accounts from an isolated home`() throws {
+    @Test(arguments: [false, true])
+    func `dashboard CLI separates saved readings from private live account failures`(live: Bool) throws {
         let fixture = try ManagedDashboardFixture()
         defer { fixture.remove() }
         let appDirectory = fixture.root.appendingPathComponent("Library/Application Support/CodexBar")
@@ -18,7 +18,8 @@ struct DashboardManagedCodexCollectionTests {
         try CodexBarConfigStore(fileURL: configURL).save(fixture.config)
         let process = Process()
         process.executableURL = TestBuildProducts.executableURL(named: "CodexBarCLI")
-        process.arguments = ["dashboard", "--identity", "redacted", "--timeout", "10"]
+        process.arguments = ["dashboard", "--timeout", "10"] +
+            (live ? ["--all-accounts", "--no-cost"] : ["--identity", "redacted"])
         process.environment = try CodexCredentialFileAccess.FixtureScope(roots: [fixture.root]).childEnvironment(base: [
             "HOME": fixture.root.path,
             "CFFIXED_USER_HOME": fixture.root.path,
@@ -41,11 +42,21 @@ struct DashboardManagedCodexCollectionTests {
         #expect(json["schemaVersion"] as? Int == 1)
         let provider = try #require((json["providers"] as? [[String: Any]])?.first)
         let accounts = try #require(provider["accounts"] as? [[String: Any]])
-        #expect(accounts.count == 2)
+        try #require(accounts.count == 2)
         #expect(accounts[0]["id"] as? String == "codex-managed:\(fixture.accounts[0].id.uuidString.lowercased())")
         #expect(accounts[0]["active"] as? Bool == true)
-        #expect((accounts[0]["identity"] as? [String: Any])?["accountEmail"] as? String == "redacted@example.com")
-        #expect((accounts[0]["windows"] as? [[String: Any]])?.first?["usedPercent"] as? Double == 42)
+        if live {
+            // No credentials in either synthetic home. Never substitute the saved 42% reading.
+            #expect(accounts[1]["id"] as? String == "codex-managed:\(fixture.accounts[1].id.uuidString.lowercased())")
+            #expect(accounts.compactMap { $0["label"] as? String } == ["Account 1", "Account 2"])
+            #expect(accounts.allSatisfy { ($0["windows"] as? [Any])?.isEmpty == true })
+            #expect(accounts.allSatisfy { $0["error"] as? String == "Account usage unavailable" })
+            let jsonText = try #require(String(data: bytes, encoding: .utf8))
+            #expect(!jsonText.contains("@"))
+        } else {
+            #expect((accounts[0]["identity"] as? [String: Any])?["accountEmail"] as? String == "redacted@example.com")
+            #expect((accounts[0]["windows"] as? [[String: Any]])?.first?["usedPercent"] as? Double == 42)
+        }
         let encodedAccounts = try JSONSerialization.data(withJSONObject: accounts)
         let text = try #require(String(data: encodedAccounts, encoding: .utf8))
         #expect(!text.contains("first@"))

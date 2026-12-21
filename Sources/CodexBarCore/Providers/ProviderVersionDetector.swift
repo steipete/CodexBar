@@ -315,6 +315,18 @@ public enum ProviderVersionDetector {
         return nil
     }
 
+    static func mistralVibeVersion(
+        path: String = PathBuilder.effectivePATH(purposes: [.tty]),
+        home: String = NSHomeDirectory()) -> String?
+    {
+        let directories = path.split(separator: ":").map(String.init) + ["\(home)/.local/bin"]
+        guard let binary = BinaryLocator.find("vibe", in: directories, fileManager: .default),
+              let version = self.run(path: binary, args: ["--version"]),
+              version.range(of: #"^vibe [0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil
+        else { return nil }
+        return version
+    }
+
     static func run(
         path: String,
         args: [String],
