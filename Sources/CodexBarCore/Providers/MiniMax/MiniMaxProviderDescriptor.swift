@@ -6,6 +6,15 @@ public enum MiniMaxProviderDescriptor {
         supportsAPIKeyOverride: true,
         usesRegion: true,
         environmentProjections: [.apiKey(MiniMaxAPISettingsReader.apiTokenKey)],
+        environmentOverride: { base, config in
+            guard let apiKey = config?.sanitizedAPIKey else { return base }
+            var environment = base
+            for key in MiniMaxAPISettingsReader.apiTokenEnvironmentKeys {
+                environment.removeValue(forKey: key)
+            }
+            environment[MiniMaxAPISettingsReader.apiTokenKey] = apiKey
+            return environment
+        },
         tokenResolver: { kind, environment, _ in
             let token: String? = switch kind {
             case .primary: MiniMaxAPISettingsReader.apiToken(environment: environment)
@@ -24,8 +33,14 @@ public enum MiniMaxProviderDescriptor {
             cookieName: nil),
         diagnosticSummary: { _, _, environment, settings in
             let apiToken = MiniMaxAPISettingsReader.apiToken(environment: environment)
-            let cookie = MiniMaxSettingsReader.cookieHeader(environment: environment)
-                ?? CookieHeaderNormalizer.normalize(settings?.minimax?.manualCookieHeader)
+            let cookie: String? = switch settings?.minimax?.cookieSource {
+            case .off:
+                nil
+            case .manual:
+                CookieHeaderNormalizer.normalize(settings?.minimax?.manualCookieHeader)
+            case .auto, nil:
+                MiniMaxSettingsReader.cookieHeader(environment: environment)
+            }
             let mode = MiniMaxAuthMode.resolve(apiToken: apiToken, cookieHeader: cookie)
             return ProviderDiagnosticAuthSummary(
                 configured: mode != .none,
@@ -118,7 +133,15 @@ public enum MiniMaxProviderDescriptor {
                 name: "minimax",
                 aliases: ["mini-max"],
                 versionDetector: nil,
-                browserSupportExemption: { sourceMode, environment, _ in
+                browserSupportExemption: { sourceMode, environment, settings in
+                    if settings?.minimax?.cookieSource == .manual { return true }
+                    if settings?.minimax?.cookieSource != .off,
+                       let environment,
+                       let raw = MiniMaxSettingsReader.cookieHeader(environment: environment),
+                       MiniMaxCookieHeader.override(from: raw) != nil
+                    {
+                        return true
+                    }
                     // Standard sk-api keys select the Coding Plan web strategy; other tokens use HTTPS directly.
                     guard sourceMode == .auto, let environment,
                           let token = MiniMaxAPISettingsReader.apiToken(environment: environment) else { return false }
@@ -295,8 +318,10 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
 
     private static func resolveCookieOverride(context: ProviderFetchContext) -> MiniMaxCookieOverride? {
         if let settings = context.settings?.minimax {
-            guard settings.cookieSource == .manual else { return nil }
-            return MiniMaxCookieHeader.override(from: settings.manualCookieHeader)
+            if settings.cookieSource == .off { return nil }
+            if settings.cookieSource == .manual {
+                return MiniMaxCookieHeader.override(from: settings.manualCookieHeader)
+            }
         }
         guard let raw = ProviderTokenResolver.token(for: .minimax, kind: .secondary, environment: context.env) else {
             return nil
