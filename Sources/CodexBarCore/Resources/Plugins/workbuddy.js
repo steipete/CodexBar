@@ -217,17 +217,22 @@ defineProvider({
     for await (const session of ctx.browser.sessions(domain)) {
       let summary;
       let agent;
+      let unmatched = false;
       for (const candidate of userAgents) {
         try {
           summary = await post(session, candidate, "/billing/meter/get-user-resource-summary", {});
           agent = candidate;
           break;
         } catch (error) {
+          if (error.failureKind === "missing-credential") {
+            unmatched = true;
+            break;
+          }
           if (error !== sessionExpired) throw error;
         }
       }
       if (!summary) {
-        rejected = true;
+        if (!unmatched) rejected = true;
         ctx.browser.rejectCookie(domain, session);
         if (policy === "manual") break;
         continue;
