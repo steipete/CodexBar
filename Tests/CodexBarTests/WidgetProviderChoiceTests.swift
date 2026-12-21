@@ -27,6 +27,7 @@ struct WidgetProviderChoiceTests {
         "openrouter": "OpenRouter",
         "pi": "Pi",
         "claudeplatform": "Claude Platform",
+        "warp": "Warp",
     ]
 
     @Test
