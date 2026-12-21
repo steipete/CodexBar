@@ -5,24 +5,25 @@ public enum MoonshotProviderDescriptor {
     private static let credentials = ProviderCredentialAdapter(
         supportsAPIKeyOverride: true,
         usesRegion: true,
-        environmentOverride: { base, config in
-            guard let config,
-                  let apiKey = config.sanitizedAPIKey,
-                  let region = config.sanitizedAPIKeyRegion
-            else { return base }
-            var environment = base
-            environment[MoonshotSettingsReader.configAPIKeyEnvironmentKey] = apiKey
-            environment[MoonshotSettingsReader.configAPIKeyRegionEnvironmentKey] = region
-            return environment
-        },
+        environmentProjections: [
+            .region(MoonshotSettingsReader.configRegionEnvironmentKey),
+            .init(key: MoonshotSettingsReader.configAPIKeyEnvironmentKey, value: {
+                $0.sanitizedAPIKeyRegion == nil ? nil : $0.sanitizedAPIKey
+            }),
+            .init(key: MoonshotSettingsReader.configAPIKeyRegionEnvironmentKey, value: {
+                $0.sanitizedAPIKey == nil ? nil : $0.sanitizedAPIKeyRegion
+            }),
+        ],
         tokenResolver: { kind, environment, _ in
             guard kind == .primary, let token = MoonshotSettingsReader.apiKey(environment: environment) else {
                 return nil
             }
             return ProviderTokenResolution(token: token, source: .environment)
         },
-        authDetector: { environment, _ in
-            MoonshotSettingsReader.apiKey(environment: environment) == nil ? [] : ["api"]
+        diagnosticSummary: { _, _, environment, settings in
+            let region = settings?.moonshot?.region ?? MoonshotSettingsReader.region(environment: environment)
+            let hasKey = MoonshotSettingsReader.apiKey(for: region, environment: environment) != nil
+            return ProviderDiagnosticAuthSummary(configured: hasKey, modes: hasKey ? ["api"] : [])
         },
         configValidator: ProviderCredentialAdapter.regionValidator(
             displayName: "Moonshot",

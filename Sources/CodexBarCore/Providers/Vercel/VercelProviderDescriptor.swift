@@ -31,7 +31,15 @@ public enum VercelProviderDescriptor {
         },
         additionalProjections: [.init(key: Self.tokenKey, value: { $0.pluginSecrets?[Self.tokenKey] })],
         config: ProviderConfigCapabilities(workspaceIDValidationOrder: 9),
-        presentation: ProviderUsagePresentation(menuBarBalanceDetailLabels: ["Available balance"]),
+        presentation: ProviderUsagePresentation(
+            rateWindowLabeler: { metadata, snapshot, _ in
+                ProviderRateWindowLabels(
+                    primary: snapshot.primary?.title ?? metadata.sessionLabel,
+                    secondary: metadata.weeklyLabel,
+                    tertiary: metadata.opusLabel ?? "Sonnet",
+                    showsTertiary: metadata.supportsOpus)
+            },
+            menuBarBalanceDetailLabels: ["Available balance"]),
         apiKeyField: .init(
             id: "vercel-api-key",
             title: "Vercel AI Gateway API key",

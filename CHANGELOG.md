@@ -21,6 +21,8 @@
 - Sakana AI: show Sakana Code's five-hour and weekly quotas, reset times and optional prepaid balance with a CodexBar API key, keeping saved Web sessions (#5588). Thanks @audreyt!
 - Widgets: show Warp monthly and add-on credits in the Usage and Switcher widgets, including unlimited plans (#5614). Thanks @jlorenzetti!
 - Settings: press Command-F to reveal the sidebar and focus Search settings (#5610). Thanks @dnicolson!
+- Grok: estimate API-equivalent costs from local Grok CLI sessions in the menu, Usage & Spend and `codexbar cost`, with custom pricing and partial-history marking (#5605). Thanks @MadanChaollaPark!
+- Vercel AI Gateway: show Token Pass credit, monthly reset and five-hour usage alongside team credits (#5620). Thanks @huaxel!
 
 ### Changed
 
@@ -34,6 +36,7 @@
 - Performance: large Claude cost-history refreshes peak almost 40% lower in memory and use less CPU, by encoding quota events in batches, grouping rows by index, and resolving winners and account ownership in one pass (#5575, #5581).
 - Performance: release closed OpenAI dashboard and credits web views as soon as cleanup closes them on Apple silicon instead of two seconds later, so their WebKit helpers stop working sooner after refreshes (#5627, #5582). Thanks @rockIsSleeping!
 - Claude: the CLI and Auto source settings explain that background refreshes reuse a CLI reading for up to 15 minutes and that Refresh checks immediately (#5642, #5607). Thanks @ttcpip!
+- Performance: Muse Code reuses unchanged session logs across refreshes and date ranges, parsing 60% fewer log bytes in a five-query test while keeping incomplete totals marked partial (#5644). Thanks @zichenzheng!
 
 ### Fixed
 
@@ -68,6 +71,19 @@
 - Antigravity: open `agy login` in your terminal from the Auto source, and show "Weekly limit reached" instead of a usable percentage when the weekly quota blocks the five-hour allowance (#5595). Thanks @sreejithraman!
 - StepFun: choose International or China mainland under Gateway region for login, token refresh and usage, with separate sessions and international credit balances (#5642, #5619). Thanks @hg199074jin!
 - Sub2API: fill empty menu bar meters from the five-hour and seven-day rate limits when no standard quota is reported (#5603, #5601). Thanks @rodrigomcps!
+- Codex: read fresh access-only OAuth profiles for usage and account discovery, and ask to sign in again when the token expires (#5591, #5590). Thanks @akshat-khare!
+- Codex: keep indexed cost history for compressed sessions when moving to a new Mac by storing the cost ledger in Application Support, removing the old cache copy after import (#5643, #5613). Thanks @zichenzheng!
+- Qoder: show the organization balance for enterprise members in Qoder display mode instead of 0/0 credits (#5624, #5622). Thanks @ktwu1997!
+- Grok: explain how to see SuperGrok weekly usage when the CLI reports only a model endpoint (#5628, #5611). Thanks @deanxizian!
+- Mistral: show browser permission guidance when no imported session works, and detect the installed Vibe CLI version (#5618). Thanks @wilfriedtrinkl!
+- Claude: when only Claude Code's Keychain credentials changed and direct reads are off, point to Claude's settings instead of suggesting Refresh (#5626, #5112). Thanks @LeoLin990405!
+- Moonshot: show API errors when balance data is missing, and use the selected region for availability and diagnostics (#5638, #5637). Thanks @LeoLin990405!
+- WorkBuddy: skip Chrome profiles whose cookies don't match the billing site, so a later signed-in profile can supply credits (#5640, #5639). Thanks @LeoLin990405!
+- MiniMax: a saved API key now wins over environment keys, and Auto mode uses the `MINIMAX_COOKIE` environment variables in the app and CLI (#5630, #5629). Thanks @LeoLin990405!
+- QwenCloud: Team usage refreshes an expired automatic session after a login redirect and ignores unrelated browser cookies (#5632, #5631). Thanks @LeoLin990405!
+- Alibaba Token Plan: scope browser sessions to the selected gateway and keep credentials from following redirects across origins; older cached sessions may need one manual refresh (#5634, #5633). Thanks @LeoLin990405!
+- Antigravity: keep both menu bar icon bars on the selected quota family, even when one allowance is unavailable (#5641). Thanks @boulevard-h!
+- StepFun: the CLI works on Linux, cookie-formatted environment tokens are accepted, and Off and selected Token Accounts are honored (#5636, #5635). Thanks @LeoLin990405!
 
 ## 0.87.0 — 2026-12-12
 

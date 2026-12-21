@@ -166,7 +166,28 @@ struct CLIConfigSourceCommandTests {
         }
     }
 
-    private static func run(root: URL, arguments: [String]) async throws -> String {
+    @Test(arguments: [("unknown", "args"), ("claude", "config")])
+    func `source JSON distinguishes invalid providers from failed writes`(provider: String, kind: String) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        // A directory at the lock path allows reads but makes the write fail even as root.
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("config.json.lock"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let output = try await Self.run(
+            root: root,
+            arguments: ["--provider", provider, "--source", "cli", "--json"],
+            acceptsNonZeroExit: true)
+        let payload = try #require(JSONSerialization.jsonObject(with: Data(output.utf8)) as? [[String: Any]])
+        let error = try #require(payload.first?["error"] as? [String: Any])
+        #expect(error["kind"] as? String == kind)
+        #expect(error["code"] as? Int == 1)
+    }
+
+    private static func run(
+        root: URL,
+        arguments: [String],
+        acceptsNonZeroExit: Bool = false) async throws -> String
+    {
         let environment = [
             "CODEXBAR_CONFIG": root.appendingPathComponent("config.json").path,
             "HOME": root.path,
@@ -179,6 +200,7 @@ struct CLIConfigSourceCommandTests {
             arguments: ["config", "set-source"] + arguments,
             environment: environment,
             timeout: .infinity,
+            acceptsNonZeroExit: acceptsNonZeroExit,
             label: "synthetic config set source")
         return result.stdout
     }

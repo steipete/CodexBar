@@ -6,6 +6,7 @@ public struct MoonshotSettingsReader: Sendable {
         "MOONSHOT_KEY",
     ]
     public static let regionEnvironmentKey = "MOONSHOT_REGION"
+    static let configRegionEnvironmentKey = "CODEXBAR_MOONSHOT_REGION"
     public static let configAPIKeyEnvironmentKey = "CODEXBAR_MOONSHOT_API_KEY"
     public static let configAPIKeyRegionEnvironmentKey = "CODEXBAR_MOONSHOT_API_KEY_REGION"
 
@@ -19,29 +20,26 @@ public struct MoonshotSettingsReader: Sendable {
         for region: MoonshotRegion,
         environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
     {
-        if let apiKey = self.regionBoundConfigAPIKey(for: region, environment: environment) {
-            return apiKey
+        if let bound = environment[self.configAPIKeyRegionEnvironmentKey],
+           MoonshotRegion(rawValue: self.cleaned(bound).lowercased()) == region,
+           let key = environment[self.configAPIKeyEnvironmentKey].map(self.cleaned), !key.isEmpty
+        {
+            return key
         }
 
-        guard self.region(environment: environment) == region else { return nil }
+        // A region selected in Settings must never rebind a shell key to another host.
+        guard self.environmentKeyRegion(environment) == region else { return nil }
         return SettingsValue.first(in: environment, keys: self.apiKeyEnvironmentKeys)
-    }
-
-    private static func regionBoundConfigAPIKey(
-        for region: MoonshotRegion,
-        environment: [String: String]) -> String?
-    {
-        guard let rawRegion = environment[self.configAPIKeyRegionEnvironmentKey],
-              MoonshotRegion(rawValue: cleaned(rawRegion).lowercased()) == region,
-              let rawKey = environment[self.configAPIKeyEnvironmentKey]
-        else { return nil }
-        let key = Self.cleaned(rawKey)
-        return key.isEmpty ? nil : key
     }
 
     public static func region(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> MoonshotRegion
     {
+        environment[self.configRegionEnvironmentKey].flatMap(MoonshotRegion.init(rawValue:))
+            ?? self.environmentKeyRegion(environment)
+    }
+
+    private static func environmentKeyRegion(_ environment: [String: String]) -> MoonshotRegion {
         guard let raw = environment[self.regionEnvironmentKey] else {
             return .international
         }
