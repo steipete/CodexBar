@@ -30,6 +30,7 @@ enum IconRemainingResolver {
         guard let provider = UsageProvider(rawValue: style.rawValue) else {
             return (primary: snapshot.primary, secondary: snapshot.secondary)
         }
+        // Provider-specific by design: a named Antigravity quota selects the model family for both icon bars.
         if provider == .antigravity, case let .extra(id) = percentWindowPreference,
            AntigravityStatusSnapshot.isQuotaSummaryWindowID(id)
         {
