@@ -3,6 +3,61 @@ import Foundation
 
 struct AntigravityProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .antigravity
+    let supportsLoginFlow = true
+
+    @MainActor
+    func settingsActions(context: ProviderSettingsContext) -> [ProviderSettingsActionsDescriptor] {
+        guard context.settings.antigravityUsageDataSource == .auto else { return [] }
+        let id = "antigravity-cli-login"
+        return [ProviderSettingsActionsDescriptor(
+            id: id,
+            title: "Login with Google",
+            subtitle: L("antigravity_cli_run_command", "agy login"),
+            actions: [ProviderSettingsActionDescriptor(
+                id: id,
+                title: "Open Terminal",
+                style: .bordered,
+                isVisible: nil,
+                perform: {
+                    guard context.settings.antigravityUsageDataSource == .auto else { return }
+                    await context.runLoginFlow()
+                })],
+            isVisible: nil)]
+    }
+
+    @MainActor
+    func loginMenuAction(context: ProviderMenuLoginContext) -> (label: String, action: MenuDescriptor.MenuAction)? {
+        guard context.settings.antigravityUsageDataSource == .auto else {
+            return (L("Usage source") + "…", .providerSettings(.antigravity))
+        }
+        return (L("Login with Google") + " (agy login)…", .switchAccount(.antigravity))
+    }
+
+    @MainActor
+    func runLoginFlow(context: ProviderLoginContext) async -> Bool {
+        let controller = context.controller
+        defer { controller.loginPhase = .idle }
+        guard controller.settings.antigravityUsageDataSource == .auto else { return false }
+        let command = await Self.loginCommand(environment: controller.store.environmentBase)
+        guard !Task.isCancelled, controller.settings.antigravityUsageDataSource == .auto else { return false }
+        guard let command else {
+            controller.presentLoginAlert(title: "Login failed", message: "antigravity_cli_install")
+            return false
+        }
+        if await TerminalLauncher().launch(controller.settings.terminalApp, command: command) == .failed {
+            controller.presentLoginAlert(title: "Login failed", message: L("antigravity_cli_run_command", "agy login"))
+        }
+        // The terminal owns sign-in. Only a subsequent usage refresh can confirm success.
+        return false
+    }
+
+    @concurrent
+    static func loginCommand(environment: [String: String]) async -> String? {
+        guard let path = BinaryLocator.resolveAntigravityBinary(env: environment),
+              path.hasPrefix("/"), path.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        let quoted = path.replacingOccurrences(of: "'", with: "'\\''")
+        return "'\(quoted)' login"
+    }
 
     @MainActor
     func presentation(context _: ProviderPresentationContext) -> ProviderPresentation {
@@ -73,7 +128,8 @@ struct AntigravityProviderImplementation: ProviderImplementation {
         [ProviderSettingsDirectoryListDescriptor(
             id: "antigravity-profile-homes",
             title: "Additional Gemini profile homes",
-            subtitle: "Optional. Select each profile's .gemini folder to combine local token and cost history. " +
+            subtitle: "Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, " +
+                "the profile folder containing antigravity-acp) to combine local token and cost history. " +
                 "The primary home is always included. Does not change sign-in or quotas.",
             binding: context.binding(\.antigravityAdditionalProfileHomes))]
     }

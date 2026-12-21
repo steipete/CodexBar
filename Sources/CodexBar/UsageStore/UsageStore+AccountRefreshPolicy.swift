@@ -68,7 +68,15 @@ extension UsageStore {
         // every row and then reject its whoami identity against other accounts.
         guard !self.shouldUseAmbientCodexPATForUsage() else { return false }
         let projection = self.freshCodexVisibleAccountProjectionForAccountRefresh()
-        return (self.settings.multiAccountMenuLayout == .stacked || self.settings.accountWidgetsEnabled)
-            && projection.visibleAccounts.count > 1
+        let needsRows = self.settings.multiAccountMenuLayout == .stacked || self.settings.accountWidgetsEnabled
+        if needsRows, projection.visibleAccounts.count > 1 { return true }
+        return !self.pinnedCodexAccountIDs(in: projection.visibleAccounts).isEmpty
+    }
+
+    func pinnedCodexAccountIDs(in accounts: [CodexVisibleAccount]) -> Set<String> {
+        let pins = self.settings.activeCodexMenuBarPins
+        guard !pins.isEmpty else { return [] }
+        let unique = CodexMenuBarPin.uniqueAccounts(accounts)
+        return Set(pins.compactMap { unique[$0.owner]?.id })
     }
 }

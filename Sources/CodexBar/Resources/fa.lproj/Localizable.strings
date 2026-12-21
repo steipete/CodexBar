@@ -946,6 +946,9 @@
 "Access key ID" = "شناسه کلید دسترسی";
 "Add Account" = "افزودن حساب کاربری";
 "Adding Account…" = "اضافه کردن حساب...";
+"Weekly limit reached" = "به سقف هفتگی رسیده‌اید";
+"antigravity_cli_install" = "رابط خط فرمان Antigravity را به نسخهٔ agy v1.5.22 یا جدیدتر نصب یا به‌روزرسانی کنید.";
+"antigravity_cli_run_command" = "%@ را در ترمینال اجرا کنید، سپس داده‌های CodexBar را تازه‌سازی کنید.";
 "Antigravity login failed" = "ورود Antigravity ناموفق";
 "Antigravity login timed out" = "ورود Antigravity به پایان رسید";
 "Auth source" = "منبع احراز هویت";
@@ -2166,7 +2169,7 @@
 
 "Add folder…" = "افزودن پوشه…";
 "Additional Gemini profile homes" = "پوشه‌های اصلی اضافی پروفایل‌های Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "اختیاری. پوشه .gemini هر پروفایل را برای ادغام تاریخچه محلی توکن‌ها و هزینه‌ها انتخاب کنید. پوشه اصلی همیشه گنجانده می‌شود. ورود به حساب یا سهمیه‌ها را تغییر نمی‌دهد.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "اختیاری. پوشه Gemini هر پروفایل (معمولاً .gemini؛ در T3 Code، پوشه پروفایلی که شامل antigravity-acp است) را برای ادغام تاریخچه محلی توکن‌ها و هزینه‌ها انتخاب کنید. پوشه اصلی همیشه گنجانده می‌شود. ورود به حساب یا سهمیه‌ها را تغییر نمی‌دهد.";
 
 /* Selected browser profile */
 "Browser profile" = "نمایه مرورگر";

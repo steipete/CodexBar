@@ -930,6 +930,9 @@
 "Access key ID" = "アクセスキー ID";
 "Add Account" = "アカウントを追加";
 "Adding Account…" = "アカウントを追加中…";
+"Weekly limit reached" = "週間上限に達しました";
+"antigravity_cli_install" = "Antigravity CLI を agy v1.5.22 以降に更新するか、インストールしてください。";
+"antigravity_cli_run_command" = "ターミナルで %@ を実行してから、CodexBar の表示を更新してください。";
 "Antigravity login failed" = "Antigravity のログインに失敗しました";
 "Antigravity login timed out" = "Antigravity のログインがタイムアウトしました";
 "Auth source" = "認証ソース";
@@ -2162,7 +2165,7 @@
 
 "Add folder…" = "フォルダを追加…";
 "Additional Gemini profile homes" = "追加の Gemini プロファイルのホームディレクトリ";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "任意設定です。各プロファイルの .gemini フォルダを選択すると、ローカルのトークン使用量と費用の履歴を統合できます。メインのホームディレクトリは常に含まれます。サインインや利用上限には影響しません。";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "任意設定です。各プロファイルの Gemini フォルダ（通常は .gemini、T3 Code では antigravity-acp を含むプロファイルフォルダ）を選択すると、ローカルのトークン使用量と費用の履歴を統合できます。メインのホームディレクトリは常に含まれます。サインインや利用上限には影響しません。";
 
 /* Selected browser profile */
 "Browser profile" = "ブラウザープロファイル";

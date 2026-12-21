@@ -929,6 +929,9 @@
 "Access key ID" = "ID khóa truy cập";
 "Add Account" = "Thêm tài khoản";
 "Adding Account…" = "Đang thêm tài khoản…";
+"Weekly limit reached" = "Đã đạt giới hạn hằng tuần";
+"antigravity_cli_install" = "Cài đặt hoặc cập nhật Antigravity CLI lên agy v1.5.22 trở lên.";
+"antigravity_cli_run_command" = "Chạy %@ trong cửa sổ dòng lệnh, sau đó làm mới CodexBar.";
 "Antigravity login failed" = "Đăng nhập chống trọng lực không thành công";
 "Antigravity login timed out" = "Đã hết thời gian đăng nhập chống trọng lực";
 "Auth source" = "Nguồn xác thực";
@@ -2163,7 +2166,7 @@
 
 "Add folder…" = "Thêm thư mục…";
 "Additional Gemini profile homes" = "Thư mục chính bổ sung cho các hồ sơ Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Tùy chọn. Chọn thư mục .gemini của từng hồ sơ để kết hợp lịch sử token và chi phí cục bộ. Thư mục chính luôn được bao gồm. Tính năng này không ảnh hưởng đến thông tin đăng nhập hoặc hạn mức.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Tùy chọn. Chọn thư mục Gemini của từng hồ sơ (thường là .gemini; với T3 Code là thư mục hồ sơ chứa antigravity-acp) để kết hợp lịch sử token và chi phí cục bộ. Thư mục chính luôn được bao gồm. Tính năng này không ảnh hưởng đến thông tin đăng nhập hoặc hạn mức.";
 
 /* Selected browser profile */
 "Browser profile" = "Hồ sơ trình duyệt";
