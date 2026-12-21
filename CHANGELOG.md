@@ -23,6 +23,7 @@
 - Performance: cut background cost-refresh work by skipping timestamp parsing for daily cost keys, reusing one Pi/OMP process scan per refresh, and only removing plan-history files that exist (#5559, #5562, #5563).
 - Performance: background cost refreshes skip writing unchanged token state, so the menu bar is no longer re-evaluated when a refresh has nothing new to report (#5572).
 - Performance: large Claude cost-history refreshes peak almost 40% lower in memory and use less CPU, by encoding quota events in batches, grouping rows by index, and resolving winners and account ownership in one pass (#5575, #5581).
+- Performance: release closed OpenAI dashboard and credits web views as soon as cleanup closes them on Apple silicon instead of two seconds later, so their WebKit helpers stop working sooner after refreshes (#5627, #5582). Thanks @rockIsSleeping!
 
 ### Fixed
 
