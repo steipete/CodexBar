@@ -129,8 +129,13 @@ public enum GrokProviderDescriptor {
     }
 
     static func resolveFallbackError(_ previous: Error?, _ error: Error) -> Error {
-        // A last-resort CLI retry must not replace the existing sign-in or billing diagnostic.
-        error is GrokRPCError ? previous ?? error : error
+        // The CLI can explain a missing login, but must not hide a more specific billing failure.
+        if case GrokRPCError.modelEndpoint = error, let previous,
+           case GrokWebBillingError.missingCredentials = previous
+        {
+            return error
+        }
+        return error is GrokRPCError ? previous ?? error : error
     }
 
     private static func resolveStrategies(context: ProviderFetchContext) async

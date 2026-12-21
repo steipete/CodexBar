@@ -132,16 +132,17 @@ extension CostUsageScanner {
             }
             return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
         }
-        let databaseURL = CostUsageStore.databaseURL(cacheRoot: modelsDevCacheRoot)
+        let location = CostUsageStoreLocation(cacheRoot: modelsDevCacheRoot)
         let sessions = latestSessions.compactMap { id, file -> CostUsageSessionBreakdown? in
             let performanceSamples = Self.codexTurnPerformanceSamples(usage: file.usage, range: range)
             // A turn can complete after midnight with all billed requests on the previous day.
             guard !file.report.data.isEmpty || !performanceSamples.isEmpty else { return nil }
             return Self.codexSessionBreakdown(
                 detailSource: CostUsageSessionDetailSource(
-                    databaseURL: databaseURL,
+                    databaseURL: location.databaseURL,
                     sessionSource: SessionToolActivitySource(fileURL: URL(fileURLWithPath: file.path), sessionID: id),
-                    parsedBytes: file.usage.parsedBytes),
+                    parsedBytes: file.usage.parsedBytes,
+                    modelsDevCacheRoot: location.cacheRoot),
                 usage: file.usage,
                 report: file.report,
                 projectPathResolver: projectPathResolver,

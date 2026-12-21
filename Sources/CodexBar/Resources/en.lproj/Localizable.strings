@@ -354,6 +354,7 @@
 "cost_comparison_periods_title" = "Show shorter comparison periods";
 "cost_comparison_periods_subtitle" = "Add 7, 30, and 90-day totals when they fit inside the selected history window. These totals reuse the same local scan.";
 "cost_auto_refresh_info" = "Auto-refresh: global interval (minimum 5m) · Timeout: 10m";
+"claude_cli_refresh_caption" = "Background refreshes can reuse CLI readings for up to 15 minutes, even with a shorter interval. Click Refresh to check now.";
 "refresh_interval_title" = "Refresh interval";
 "manual_refresh_hint" = "Auto-refresh is off; use the menu's Refresh command.";
 "refresh_on_open_title" = "Refresh when the menu opens";
@@ -611,9 +612,11 @@
 "openai_cookies_caption" = "Cookie import + WebKit scrape logs from the last OpenAI cookies attempt.";
 "no_log_yet" = "No log yet. Update OpenAI cookies in Providers → Codex to run an import.";
 "section_caches" = "Caches";
-"caches_caption" = "Clear cached cost scan results or browser cookie caches.";
+"caches_caption" = "Clear local cost history or cached browser cookies.";
 "clear_cookie_cache" = "Clear cookie cache";
-"clear_cost_cache" = "Clear cost cache";
+"clear_cost_cache" = "Clear cost history";
+"clear_cost_cache_confirmation" = "Clear cost history for all accounts?";
+"clear_cost_cache_warning" = "Costs for compressed Codex sessions can’t be recovered.";
 "section_notifications" = "Notifications";
 "notifications_caption" = "Trigger test notifications for the 5-hour session window (depleted/restored).";
 "post_depleted" = "Post depleted";
@@ -934,6 +937,9 @@
 "Access key ID" = "Access key ID";
 "Add Account" = "Add Account";
 "Adding Account…" = "Adding Account…";
+"Weekly limit reached" = "Weekly limit reached";
+"antigravity_cli_install" = "Install or update the Antigravity CLI to agy v1.5.22 or later.";
+"antigravity_cli_run_command" = "Run %@ in your terminal, then refresh CodexBar.";
 "Antigravity login failed" = "Antigravity login failed";
 "Antigravity login timed out" = "Antigravity login timed out";
 "Auth source" = "Auth source";
@@ -2046,6 +2052,7 @@
 "Five-hour quota" = "Five-hour quota";
 "Weekly tokens" = "Weekly tokens";
 "Synthetic cost summary is not supported." = "Synthetic cost summary is not supported.";
+"Unlimited" = "Unlimited";
 "Add-on credits" = "Add-on credits";
 "Store multiple Replicate Cookie headers." = "Store multiple Replicate Cookie headers.";
 "Fuel Pack" = "Fuel Pack";
@@ -2170,7 +2177,7 @@
 
 "Add folder…" = "Add folder…";
 "Additional Gemini profile homes" = "Additional Gemini profile homes";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas.";
 
 /* Selected browser profile */
 "Browser profile" = "Browser profile";
@@ -2644,6 +2651,7 @@
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter request failed. Try refreshing later.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter returned an unrecognized response. Update CodexBar and try again.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo returned an unrecognized response. Update CodexBar and try again.";
+"International" = "International";
 "China mainland" = "China mainland";
 "Singapore" = "Singapore";
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";

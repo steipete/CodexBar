@@ -52,6 +52,11 @@ public enum Sub2APIProviderDescriptor {
                     tertiary: metadata.opusLabel ?? "Sonnet",
                     showsTertiary: metadata.supportsOpus)
             },
+            iconWindowResolver: { context in
+                ProviderUsageWindowPair(
+                    primary: context.snapshot.primary ?? Self.extraRateWindow(in: context.snapshot, id: "5h"),
+                    secondary: context.snapshot.secondary ?? Self.extraRateWindow(in: context.snapshot, id: "7d"))
+            },
             menuCard: ProviderMenuCardPresentation(
                 extraRateWindowUsesResetDescriptionAsDetail: { _ in true },
                 usesRawPrimaryResetDescription: true),
@@ -80,5 +85,11 @@ public enum Sub2APIProviderDescriptor {
 
     public static func primaryLabel(snapshot: UsageSnapshot) -> String? {
         snapshot.secondary != nil ? "Daily quota" : nil
+    }
+
+    private static func extraRateWindow(in snapshot: UsageSnapshot, id: String) -> RateWindow? {
+        snapshot.extraRateWindows?
+            .first(where: { $0.usageKnown && $0.id.caseInsensitiveCompare(id) == .orderedSame })?
+            .window
     }
 }

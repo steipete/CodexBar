@@ -835,6 +835,8 @@ extension UsageMenuCardView.Model {
             }
             let statusText: String? = if usageKnown {
                 nil
+            } else if namedWindow.isBlockedByWeeklyLimit {
+                L("Weekly limit reached")
             } else if let resetText {
                 "\(L("Unavailable")) - \(resetText)"
             } else {

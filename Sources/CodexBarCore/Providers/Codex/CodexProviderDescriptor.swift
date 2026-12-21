@@ -288,7 +288,7 @@ struct CodexOAuthNativeRefreshCLIStrategy: ProviderFetchStrategy {
                   env: context.env,
                   allowExternalSources: context.settings?.codex?.allowExternalOAuthSources == true)
         else { return false }
-        return credentials.source == .codexHome && credentials.needsRefresh
+        return credentials.source == .codexHome && !credentials.refreshToken.isEmpty && credentials.needsRefresh
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
@@ -353,10 +353,15 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
                 isAPIKey: credentials.isAPIKey)
         }
 
-        let usage = try await CodexOAuthUsageFetcher.fetchUsage(
-            accessToken: credentials.accessToken,
-            accountId: credentials.accountId,
-            env: context.env)
+        let usage: CodexUsageResponse
+        do {
+            usage = try await CodexOAuthUsageFetcher.fetchUsage(
+                accessToken: credentials.accessToken,
+                accountId: credentials.accountId,
+                env: context.env)
+        } catch CodexOAuthFetchError.unauthorized where credentials.isNativeAccessOnly {
+            throw self.accessOnlySignInRequired
+        }
         let resetCreditsAttempted = Self.shouldFetchResetCredits(context)
         let resetCredits = try await Self.fetchResetCreditsIfRequested(
             context: context,
@@ -382,15 +387,21 @@ struct CodexOAuthFetchStrategy: ProviderFetchStrategy {
         if context.runtime == .cli {
             try Self.requireUsage(spendControlsResult)
         }
+        guard !credentials.isNativeAccessOnly else { return spendControlsResult }
         return try await Self.replacingWithCLIMonthlyLimitIfAvailable(
             oauthResult: spendControlsResult,
             context: context)
     }
 
+    private static let accessOnlySignInRequired = ProviderFetchClassifiedError(
+        kind: .authenticationExpired,
+        message: "Renew this access token in its app or run `codex login` in the same Codex home.")
+
     static func prepareCredentialsForUsage(
         _ credentials: CodexOAuthCredentials) throws -> CodexOAuthCredentials
     {
         guard credentials.needsRefresh else { return credentials }
+        if credentials.isNativeAccessOnly { throw self.accessOnlySignInRequired }
         // Native Codex CLI and external applications own their refresh tokens. Redeeming a
         // shared token without publishing the rotated response strands its owner with the old
         // token. No source has a safe writer handoff from the usage path.
