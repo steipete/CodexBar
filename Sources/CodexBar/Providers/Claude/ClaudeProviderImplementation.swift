@@ -287,6 +287,13 @@ struct ClaudeProviderImplementation: ProviderImplementation {
                 id: "claude-usage-source",
                 title: "Usage source",
                 subtitle: "Auto falls back to the next source if the preferred one fails.",
+                dynamicSubtitle: {
+                    let source = context.settings.claudeUsageDataSource
+                    guard source == .auto || source == .cli else { return nil }
+                    let caption = L("claude_cli_refresh_caption")
+                    guard source == .auto else { return caption }
+                    return L("Auto falls back to the next source if the preferred one fails.") + " " + caption
+                },
                 binding: usageBinding,
                 options: usageOptions,
                 isVisible: nil,

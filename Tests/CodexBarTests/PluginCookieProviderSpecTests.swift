@@ -99,8 +99,8 @@ struct PluginCookieProviderSpecTests {
             #expect(strategy.kind == (source == .web ? .web : .apiToken))
             #expect(await strategy.isAvailable(context))
         }
-        // SiliconFlow keeps Auto/API on the configured key; SiliconFlowProviderTests covers its routing.
-        for provider in Self.providers where ![UsageProvider.hyper, .siliconflow].contains(provider) {
+        // Hyper, SiliconFlow, and Sakana support additional sources; their dedicated suites cover routing.
+        for provider in Self.providers where ![UsageProvider.hyper, .siliconflow, .sakana].contains(provider) {
             #expect(ProviderDescriptorRegistry.descriptor(for: provider).fetchPlan.sourceModes == [.auto, .web])
         }
     }

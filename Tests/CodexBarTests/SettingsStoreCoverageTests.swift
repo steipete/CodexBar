@@ -5,6 +5,23 @@ import Testing
 
 @MainActor
 struct SettingsStoreCoverageTests {
+    @Test(arguments: [false, true])
+    func `combined menu resets persist without changing the menu bar clock`(absolute: Bool) {
+        let defaults = InMemoryUserDefaults()
+        defaults.set(absolute, forKey: "resetTimesShowAbsolute")
+        let config = testConfigStore(suiteName: UUID().uuidString)
+        let settings = Self.makeSettingsStore(userDefaults: defaults, configStore: config)
+        #expect(settings.menuResetTimeDisplayStyle == (absolute ? .absolute : .countdown))
+        settings.menuResetTimeDisplayStyle = .combined
+
+        let reloaded = Self.makeSettingsStore(userDefaults: defaults, configStore: config)
+        #expect(reloaded.menuResetTimeDisplayStyle == .combined)
+        #expect(reloaded.resetTimeDisplayStyle == (absolute ? .absolute : .countdown))
+
+        reloaded.menuResetTimeDisplayStyle = absolute ? .countdown : .absolute
+        #expect(reloaded.menuResetTimeDisplayStyle == (absolute ? .countdown : .absolute))
+    }
+
     @Test
     func `settings fixtures with the same label keep independent persisted values`() {
         let first = Self.makeSettingsStore(suiteName: #function)

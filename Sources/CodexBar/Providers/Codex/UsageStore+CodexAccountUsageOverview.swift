@@ -99,7 +99,8 @@ extension UsageStore {
             let batch = self.limitedCodexVisibleAccounts(
                 remaining,
                 snapshots: self.codexAccountSnapshots,
-                activeVisibleAccountID: projection.activeVisibleAccountID)
+                activeVisibleAccountID: projection.activeVisibleAccountID,
+                pinnedIDs: [])
             let batchIDs = Set(batch.map(\.id))
             await self.refreshProvider(
                 .codex, allowDisabled: allowDisabled, codexAccountIDs: batchIDs, codexAccountBatch: refresh)

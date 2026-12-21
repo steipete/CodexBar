@@ -14,6 +14,7 @@ struct DebugPane: View {
     @State private var currentFetchProvider: UsageProvider = .codex
     @State private var isLoadingLog = false
     @State private var logText: String = ""
+    @State private var isConfirmingClearCostCache = false
     @State private var isClearingCostCache = false
     @State private var costCacheStatus: String?
     @State private var cookieCacheStatus: String?
@@ -197,17 +198,22 @@ struct DebugPane: View {
                     title: L("section_caches"),
                     caption: L("caches_caption"))
                 {
-                    // Provider-specific by design: cache activity currently tracks the Codex/Claude scanners.
-                    let isTokenRefreshActive = self.store.isTokenRefreshInFlight(for: .codex)
-                        || self.store.isTokenRefreshInFlight(for: .claude)
-
                     HStack(spacing: 12) {
                         Button {
-                            Task { await self.clearCostCache() }
+                            self.isConfirmingClearCostCache = true
                         } label: {
                             Label(L("clear_cost_cache"), systemImage: "trash")
                         }
-                        .disabled(self.isClearingCostCache || isTokenRefreshActive)
+                        .disabled(!self.canClearCostCache)
+                        .alert(L("clear_cost_cache_confirmation"), isPresented: self.$isConfirmingClearCostCache) {
+                            Button(L("clear_cost_cache"), role: .destructive) {
+                                Task { await self.clearCostCache() }
+                            }
+                            .disabled(!self.canClearCostCache)
+                            Button(L("cancel"), role: .cancel) {}
+                        } message: {
+                            Text(L("clear_cost_cache_warning"))
+                        }
 
                         if let status = self.costCacheStatus {
                             Text(status)
@@ -470,8 +476,16 @@ struct DebugPane: View {
         SessionQuotaNotifier().post(transition: transition, provider: provider, badge: 1)
     }
 
+    private var canClearCostCache: Bool {
+        !self.isClearingCostCache
+            && self.store.tokenRefreshInFlight.isEmpty
+            && self.store.spendDashboardTokenRefreshInFlight.isEmpty
+            && self.store.codexCostCatchUpActivity?.phase != .indexing
+            && self.store.spendDashboardCodexCostCatchUpActivity?.phase != .indexing
+    }
+
     private func clearCostCache() async {
-        guard !self.isClearingCostCache else { return }
+        guard self.canClearCostCache else { return }
         self.isClearingCostCache = true
         self.costCacheStatus = nil
         defer { self.isClearingCostCache = false }

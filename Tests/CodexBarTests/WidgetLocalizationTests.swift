@@ -52,6 +52,7 @@ struct WidgetLocalizationTests {
                     "Choose an account",
                     "Enable a provider in CodexBar → Settings → Providers.",
                     "Credits left",
+                    "Unlimited",
                     "No data",
                 ] {
                     #expect(W(key) == app[key])

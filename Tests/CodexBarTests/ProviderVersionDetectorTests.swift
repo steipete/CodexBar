@@ -476,6 +476,27 @@ final class ProviderVersionDetectorTests: XCTestCase {
         XCTAssertEqual(state.callCount, 1)
     }
 
+    func test_mistralVibeVersion_usesPathThenLocalBinAndRejectsUnrelatedOutput() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let bin = home.appendingPathComponent(".local/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        func detect() -> String? {
+            ProviderVersionDetector.mistralVibeVersion(path: home.path, home: home.path)
+        }
+        XCTAssertNil(detect())
+        try FakeExecutable.install(
+            #"[ "$1" = "--version" ] && echo 'vibe 3.2.7'"#,
+            at: bin.appendingPathComponent("vibe"))
+        XCTAssertEqual(detect(), "vibe 3.2.7")
+        let first = home.appendingPathComponent("vibe")
+        try FakeExecutable.install("echo 'vibe 3.2.8'", at: first)
+        XCTAssertEqual(detect(), "vibe 3.2.8")
+        try FileManager.default.removeItem(at: first)
+        try FakeExecutable.install("echo 'other tool 3.2.7'", at: first)
+        XCTAssertNil(detect())
+    }
+
     private func configureClaudeVersionHooks(state: MockDetectorState) {
         ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
         ProviderVersionDetector.claudeState.attributesHook = { _ in

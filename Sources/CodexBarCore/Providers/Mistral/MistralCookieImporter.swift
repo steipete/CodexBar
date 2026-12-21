@@ -49,32 +49,35 @@ public enum MistralCookieImporter {
         browserDetection: BrowserDetection,
         preferredBrowsers: [Browser]? = nil,
         excludingSourceLabels: Set<String> = [],
+        accessFailures: BrowserCookieAccessGate.AccessFailureCollector = .init(),
         logger: ((String) -> Void)? = nil,
         loadRecords: @escaping (Browser, BrowserCookieQuery, ((String) -> Void)?) throws
             -> [BrowserCookieStoreRecords] = { try cookieClient.codexBarRecords(matching: $1, in: $0, logger: $2) })
         throws -> AnySequence<SessionInfo>
     {
         let log: (String) -> Void = { logger?("[mistral-cookie] \($0)") }
-        return try BrowserCookieImportSupport.collectSessions(
-            from: self.resolvedImportOrder(preferredBrowsers).lazyCookieImportCandidates(using: browserDetection),
-            missingError: MistralCookieImportError.noCookies,
-            logger: log,
-            load: { browser in
-                let query = self.cookieQuery()
-                return try loadRecords(browser, query, log).compactMap { source in
-                    guard !excludingSourceLabels.contains(source.label) else {
-                        log("Skipping rejected cookie source \(source.label)")
-                        return nil
+        return try accessFailures.observe {
+            try BrowserCookieImportSupport.collectSessions(
+                from: self.resolvedImportOrder(preferredBrowsers).lazyCookieImportCandidates(using: browserDetection),
+                missingError: accessFailures.classifiedError ?? MistralCookieImportError.noCookies,
+                logger: log,
+                load: { browser in
+                    let query = self.cookieQuery()
+                    return try loadRecords(browser, query, log).compactMap { source in
+                        guard !excludingSourceLabels.contains(source.label) else {
+                            log("Skipping rejected cookie source \(source.label)")
+                            return nil
+                        }
+                        let cookies = BrowserCookieClient.makeHTTPCookies(source.records, origin: query.origin)
+                        guard Self.hasSessionCookie(cookies) else {
+                            log("Skipping \(source.label) cookies: missing ory_session_* cookie")
+                            return nil
+                        }
+                        log("Found \(cookies.count) Mistral cookies in \(source.label)")
+                        return SessionInfo(cookies: cookies, sourceLabel: source.label)
                     }
-                    let cookies = BrowserCookieClient.makeHTTPCookies(source.records, origin: query.origin)
-                    guard Self.hasSessionCookie(cookies) else {
-                        log("Skipping \(source.label) cookies: missing ory_session_* cookie")
-                        return nil
-                    }
-                    log("Found \(cookies.count) Mistral cookies in \(source.label)")
-                    return SessionInfo(cookies: cookies, sourceLabel: source.label)
-                }
-            })
+                })
+        }
     }
 
     static func resolvedImportOrder(_ preferredBrowsers: [Browser]?) -> [Browser] {
