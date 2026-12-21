@@ -109,7 +109,8 @@ struct FreebuffUsageFetcherTests {
     @Test
     func `status codes map to errors`() {
         #expect(FreebuffUsageFetcher.statusError(for: 401) == .unauthorized)
-        #expect(FreebuffUsageFetcher.statusError(for: 403) == .unauthorized)
+        #expect(FreebuffUsageFetcher.statusError(for: 403) == .apiError(403))
+        #expect(FreebuffUsageFetcher.statusError(for: 403)?.isAuthRelated == false)
         #expect(FreebuffUsageFetcher.statusError(for: 404) == .endpointNotFound)
         #expect(FreebuffUsageFetcher.statusError(for: 429) == .rateLimited)
         guard case .serviceUnavailable(500) = FreebuffUsageFetcher.statusError(for: 500) else {
@@ -118,6 +119,57 @@ struct FreebuffUsageFetcherTests {
         }
         #expect(FreebuffUsageFetcher.statusError(for: 418) == .apiError(418))
         #expect(FreebuffUsageFetcher.statusError(for: 200) == nil)
+    }
+
+    @Test
+    func `typed 403 banned body maps to suspended error`() async throws {
+        let transport = Self.staticTransport(body: #"{"status":"banned"}"#, statusCode: 403)
+        await #expect(throws: FreebuffUsageError.accountSuspended) {
+            try await FreebuffUsageFetcher.fetchUsage(
+                apiKey: "fb-token",
+                environment: [:],
+                transport: transport)
+        }
+    }
+
+    @Test
+    func `typed 403 country block reports the region and keeps credentials`() async throws {
+        let transport = Self.staticTransport(
+            body: #"{"status":"country_blocked","countryCode":"KP","message":"Not available here."}"#,
+            statusCode: 403)
+        do {
+            _ = try await FreebuffUsageFetcher.fetchUsage(
+                apiKey: "fb-token",
+                environment: [:],
+                transport: transport)
+            Issue.record("Expected countryBlocked error")
+        } catch let error as FreebuffUsageError {
+            #expect(error == .countryBlocked(countryCode: "KP", message: "Not available here."))
+            #expect(!error.isAuthRelated)
+            #expect(error.errorDescription?.contains("KP") == true)
+            #expect(error.errorDescription?.contains("Not available here.") == true)
+        }
+    }
+
+    @Test
+    func `plain 403 is an API error and does not invalidate credentials`() async throws {
+        let transport = Self.staticTransport(body: "{}", statusCode: 403)
+        await #expect(throws: FreebuffUsageError.apiError(403)) {
+            try await FreebuffUsageFetcher.fetchUsage(
+                apiKey: "fb-token",
+                environment: [:],
+                transport: transport)
+        }
+    }
+
+    @Test
+    func `typed blocked status in a 200 body is handled`() throws {
+        #expect(throws: FreebuffUsageError.accountSuspended) {
+            _ = try FreebuffUsageFetcher.parseSessionPayload(Data(#"{"status":"banned"}"#.utf8))
+        }
+        #expect(throws: FreebuffUsageError.countryBlocked(countryCode: "KP", message: nil)) {
+            _ = try FreebuffUsageFetcher.parseSessionPayload(Data(#"{"status":"country_blocked","countryCode":"KP"}"#.utf8))
+        }
     }
 
     @Test
@@ -205,9 +257,15 @@ struct FreebuffUsageFetcherTests {
 
     // MARK: - Helpers
 
-    private static func staticTransport(body: String) -> ProviderHTTPTransportHandler {
+    private static func staticTransport(
+        body: String,
+        statusCode: Int = 200) -> ProviderHTTPTransportHandler
+    {
         ProviderHTTPTransportHandler { request in
-            let response = try Self.makeResponse(url: try #require(request.url), body: body)
+            let response = try Self.makeResponse(
+                url: try #require(request.url),
+                body: body,
+                statusCode: statusCode)
             return (response.1, response.0)
         }
     }

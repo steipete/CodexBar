@@ -10,6 +10,7 @@ public struct KeychainPromptContext: Sendable {
     public enum Kind: Sendable {
         case claudeOAuth
         case museToken
+        case freebuffToken
         case codexCookie
         case claudeCookie
         case cursorCookie

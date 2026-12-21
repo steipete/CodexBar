@@ -59,9 +59,7 @@ public enum FreebuffSettingsReader {
     public static func authToken(
         authFileURL: URL? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
-        allowKeychainInteraction: Bool = false,
-        keychainReader: ((String) -> String?)? = nil) throws -> String?
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) throws -> String?
     {
         guard let payload = self.readCredentials(
             authFileURL: authFileURL,
@@ -85,17 +83,12 @@ public enum FreebuffSettingsReader {
             if let cached = Self.cachedKeychainToken(account: account, profileSignature: profileSignature) {
                 return cached
             }
-            let reader = keychainReader ?? { account in
-                Self.readKeychainToken(account: account, allowInteraction: allowKeychainInteraction)
-            }
-            if let token = SettingsValue.cleaned(reader(account)) {
-                Self.cacheKeychainToken(
-                    token,
-                    account: account,
-                    profileSignature: profileSignature)
-                return token
-            }
-            throw FreebuffUsageError.keychainTokenUnsupported
+            let token = try Self.readKeychainTokenForProfile(account: account)
+            Self.cacheKeychainToken(
+                token,
+                account: account,
+                profileSignature: profileSignature)
+            return token
         }
         return nil
     }
@@ -103,17 +96,82 @@ public enum FreebuffSettingsReader {
     /// Reads the CLI token from the login Keychain. The CLI stores one generic password per
     /// credentials file: service `freebuff-cli`, account = absolute path of credentials.json.
     ///
-    /// With `allowInteraction == false` the query never shows a Keychain prompt, so background
-    /// refreshes cannot hang. Interactive reads happen only on a user-initiated refresh.
-    static func readKeychainToken(account: String, allowInteraction: Bool = false) -> String? {
+    /// Uses the shared foreign-Keychain policy: a no-UI preflight inspects the item first.
+    /// Trusted items are read without UI. Untrusted items are read interactively only for a
+    /// user-initiated refresh in the app, with an explanation alert and one shared allowance.
+    /// A denied prompt records a cooldown. Background refreshes never prompt.
+    private static func readKeychainTokenForProfile(account: String) throws -> String {
         #if os(macOS)
-        let query = Self.keychainQuery(account: account, allowInteraction: allowInteraction)
-        var result: CFTypeRef?
-        let status = KeychainSecurity.copyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        guard !KeychainAccessGate.isDisabled else {
+            throw FreebuffUsageError.keychainTokenUnsupported
+        }
+        switch KeychainAccessPreflight.checkGenericPassword(
+            service: Self.keychainService,
+            account: account,
+            requirePartition: true)
+        {
+        case .notFound:
+            throw FreebuffUsageError.keychainTokenUnsupported
+        case .allowed:
+            return try Self.readKeychainItem(account: account, allowPrompt: false)
+        case .interactionRequired:
+            guard KeychainPromptHandler.isInstalled,
+                  BrowserCookieAccessGate.claimCredentialRead(service: Self.keychainService),
+                  KeychainPromptHandler.notifyIfHandled(
+                      KeychainPromptContext(
+                          kind: .freebuffToken,
+                          service: Self.keychainService,
+                          account: account))
+            else {
+                throw FreebuffUsageError.keychainTokenUnsupported
+            }
+            return try Self.readKeychainItem(account: account, allowPrompt: true)
+        case .temporarilyUnavailable, .failure:
+            throw FreebuffUsageError.keychainTokenUnsupported
+        }
         #else
-        return nil
+        throw FreebuffUsageError.keychainTokenUnsupported
+        #endif
+    }
+
+    #if os(macOS) && DEBUG
+    @TaskLocal static var keychainReadOverrideForTesting: (@Sendable ([String: Any]) -> (OSStatus, Data?))?
+    #endif
+
+    private static func readKeychainItem(account: String, allowPrompt: Bool) throws -> String {
+        #if os(macOS)
+        let query = Self.keychainQuery(account: account, allowInteraction: allowPrompt)
+        let status: OSStatus
+        let data: Data?
+        #if DEBUG
+        if let override = self.keychainReadOverrideForTesting {
+            (status, data) = override(query)
+        } else {
+            var result: CFTypeRef?
+            status = KeychainSecurity.copyMatching(query as CFDictionary, &result)
+            data = result as? Data
+        }
+        #else
+        var result: CFTypeRef?
+        status = KeychainSecurity.copyMatching(query as CFDictionary, &result)
+        data = result as? Data
+        #endif
+        switch status {
+        case errSecSuccess:
+            guard let data,
+                  let token = SettingsValue.cleaned(String(data: data, encoding: .utf8))
+            else { throw FreebuffUsageError.keychainTokenUnsupported }
+            return token
+        case errSecUserCanceled, errSecAuthFailed, errSecNoAccessForItem:
+            if allowPrompt {
+                BrowserCookieAccessGate.recordCredentialDenial(service: Self.keychainService)
+            }
+            throw FreebuffUsageError.keychainTokenUnsupported
+        default:
+            throw FreebuffUsageError.keychainTokenUnsupported
+        }
+        #else
+        throw FreebuffUsageError.keychainTokenUnsupported
         #endif
     }
 

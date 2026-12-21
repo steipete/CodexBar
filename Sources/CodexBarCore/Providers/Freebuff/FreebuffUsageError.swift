@@ -5,6 +5,7 @@ public enum FreebuffUsageError: LocalizedError, Sendable, Equatable {
     case keychainTokenUnsupported
     case unauthorized
     case accountSuspended
+    case countryBlocked(countryCode: String?, message: String?)
     case endpointNotFound
     case rateLimited
     case serviceUnavailable(Int)
@@ -28,6 +29,18 @@ public enum FreebuffUsageError: LocalizedError, Sendable, Equatable {
                 "the shared ~/.config/manicode/credentials.json token was rejected for Freebuff only."
         case .accountSuspended:
             "Freebuff account is suspended or blocked. Check the Freebuff account state before retrying."
+        case let .countryBlocked(countryCode, message):
+            {
+                var text = "Freebuff is not available in your region"
+                if let countryCode, !countryCode.isEmpty {
+                    text += " (\(countryCode))"
+                }
+                text += "."
+                if let message, !message.isEmpty {
+                    text += " \(message)"
+                }
+                return text
+            }()
         case .endpointNotFound:
             "Freebuff usage endpoint not found."
         case .rateLimited:

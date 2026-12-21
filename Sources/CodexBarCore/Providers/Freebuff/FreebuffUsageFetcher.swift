@@ -35,7 +35,10 @@ public enum FreebuffUsageFetcher {
 
     static func statusError(for statusCode: Int) -> FreebuffUsageError? {
         switch statusCode {
-        case 401, 403: .unauthorized
+        case 401: .unauthorized
+        // A 403 is not a bad token by itself. Typed blocked bodies are decoded before this
+        // mapping; any other 403 must not clear the cached credential.
+        case 403: .apiError(403)
         case 404: .endpointNotFound
         case 429: .rateLimited
         case 500...599: .serviceUnavailable(statusCode)
@@ -74,6 +77,16 @@ public enum FreebuffUsageFetcher {
         if (root["banned"] as? Bool) == true || self.string(from: root["error"]) != nil {
             throw FreebuffUsageError.accountSuspended
         }
+        switch self.string(from: root["status"])?.lowercased() {
+        case "banned":
+            throw FreebuffUsageError.accountSuspended
+        case "country_blocked":
+            throw FreebuffUsageError.countryBlocked(
+                countryCode: self.string(from: root["countryCode"]),
+                message: self.string(from: root["message"]))
+        default:
+            break
+        }
 
         // The server sends `freebucks` only to accounts in the rollout audience.
         // A missing block means "no data", not an error.
@@ -104,12 +117,35 @@ public enum FreebuffUsageFetcher {
 
     // MARK: - Networking
 
+    /// HTTP 403 bodies with a typed status describe a blocked account, not a bad token.
+    /// Keep the credentials in that case and return an actionable error.
+    static func blockedAccountError(from data: Data) -> FreebuffUsageError? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let status = self.string(from: root["status"])?.lowercased()
+        else { return nil }
+        switch status {
+        case "banned":
+            return .accountSuspended
+        case "country_blocked":
+            return .countryBlocked(
+                countryCode: self.string(from: root["countryCode"]),
+                message: self.string(from: root["message"]))
+        default:
+            return nil
+        }
+    }
+
     private static func send(
         _ request: URLRequest,
         transport: any ProviderHTTPTransport) async throws -> Data
     {
         do {
             let response = try await transport.response(for: request)
+            if response.statusCode == 403,
+               let blocked = self.blockedAccountError(from: response.data)
+            {
+                throw blocked
+            }
             guard response.statusCode == 200 else {
                 throw self.statusError(for: response.statusCode)
                     ?? FreebuffUsageError.apiError(response.statusCode)

@@ -17,6 +17,9 @@ private enum KeychainPromptMessage {
     static let museToken =
         "CodexBar will ask macOS Keychain for the Muse Code login token " +
         "so it can fetch your Muse Code subscription usage. Click OK to continue."
+    static let freebuffToken =
+        "CodexBar will ask macOS Keychain for the Freebuff login token " +
+        "so it can fetch your Freebuff usage. Click OK to continue."
     static let codexCookie =
         "CodexBar will ask macOS Keychain for your OpenAI cookie header " +
         "so it can fetch Codex dashboard extras. Click OK to continue."
@@ -123,6 +126,8 @@ enum KeychainPromptCoordinator {
             L(KeychainPromptMessage.claudeOAuth)
         case .museToken:
             L(KeychainPromptMessage.museToken)
+        case .freebuffToken:
+            L(KeychainPromptMessage.freebuffToken)
         case .codexCookie:
             L(KeychainPromptMessage.codexCookie)
         case .claudeCookie:

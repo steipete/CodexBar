@@ -22,8 +22,7 @@ public enum FreebuffProviderDescriptor {
             }
             let storedToken = (try? FreebuffSettingsReader.authToken(
                 authFileURL: authFileURL,
-                environment: environment,
-                allowKeychainInteraction: ProviderInteractionContext.current == .userInitiated)) ?? nil
+                environment: environment)) ?? nil
             guard let token = storedToken else { return nil }
             return ProviderTokenResolution(token: token, source: .authFile)
         },

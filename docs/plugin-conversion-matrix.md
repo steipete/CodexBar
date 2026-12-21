@@ -19,7 +19,7 @@ script. Settings-derived origins include the private-network HTTP policy for LLM
 authoritative on its supported engines; each row states whether a Linux native core remains. Totals count only the
 70 audit rows below, excluding the separately listed plugin-first additions. The registry now contains 120 providers:
 70 audit rows, 40 additional plugin-first rows, and 10 providers not yet classified in this matrix (CodeRabbit,
-Hugging Face, IBM Bob, Muse, Nous, Pi, Replicate, TypeSafe, and v0).
+Freebuff, Hugging Face, IBM Bob, Muse, Nous, Pi, Replicate, TypeSafe, and v0).
 
 `needs-cookie-import` now means **additional cookie/session capability**, not absence of cookie import. The current
 broker imports declared domains, caches each domain separately (#3815), and offers policy-only
