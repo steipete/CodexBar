@@ -50,7 +50,10 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
      the command response does not establish ownership of team quota.
      **Auto** keeps the existing ACP, OAuth, and browser source order so working accounts retain their source.
      Only after those sources fail does a final CLI retry recheck ACP and allow command recovery. If that retry
-     also fails, the prior billing or sign-in diagnostic remains authoritative.
+     also fails, the prior billing diagnostic remains authoritative. A `{"status":"modelEndpoint"}` response
+     has no quota. In CLI mode or after a missing-credentials error in Auto, CodexBar explains how to use
+     SuperGrok OAuth with an explicit token or Browser cookies. It does not assume a separate subscription
+     token file belongs to the selected CLI account. Grok still owns renewal and sign-out.
      The command's JSON object is used only when `status` is `ok`, `usedPercent` is a finite number between 0 and 100,
      and `partialFailure` is JSON null. `period: weekly` sets a 10080-minute window; any other
      period keeps a reported `resetsAt` and does not invent a duration or reset. The command has
