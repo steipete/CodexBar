@@ -252,15 +252,50 @@ public struct AntigravityStatusSnapshot: Sendable {
             return "Gemini"
         }
         if lowercasedTitle.contains("claude") || lowercasedTitle.contains("gpt") {
+            if let description = group.description,
+               let modelList = Self.modelListText(from: description),
+               let descriptionLabel = Self.thirdPartyFamilyLabel(in: modelList)
+            {
+                return descriptionLabel
+            }
+            if let titleLabel = Self.thirdPartyFamilyLabel(in: title) {
+                return titleLabel
+            }
             return "Claude/GPT"
         }
         return title.isEmpty ? "Quota" : title
     }
 
+    private static func modelListText(from description: String) -> String? {
+        let trimmed = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let colon = trimmed.firstIndex(of: ":") {
+            let afterColon = trimmed[trimmed.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
+            return afterColon.isEmpty ? nil : afterColon
+        }
+        return trimmed
+    }
+
+    private static func thirdPartyFamilyLabel(in text: String) -> String? {
+        let lowercased = text.lowercased()
+        let hasClaude = lowercased.contains("claude")
+        let hasGPT = lowercased.contains("gpt") || lowercased.contains("openai")
+        switch (hasClaude, hasGPT) {
+        case (true, true):
+            return "Claude/GPT"
+        case (true, false):
+            return "Claude"
+        case (false, true):
+            return "GPT"
+        case (false, false):
+            return nil
+        }
+    }
+
     private static func quotaGroupSortRank(_ group: AntigravityQuotaSummaryGroup) -> Int {
         switch self.displayTitle(forQuotaGroup: group) {
         case "Gemini": 0
-        case "Claude/GPT": 1
+        case "Claude/GPT", "Claude", "GPT": 1
         default: 2
         }
     }

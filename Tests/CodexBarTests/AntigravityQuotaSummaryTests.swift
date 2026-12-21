@@ -259,6 +259,69 @@ struct AntigravityQuotaSummaryTests {
         #expect(window.title == "Gemini Session History")
         #expect(window.window.windowMinutes == nil)
     }
+
+    @Test
+    func `labels third party group as Claude when group description lists only Claude models`() throws {
+        let json = antigravityQuotaSummaryJSON()
+            .replacingOccurrences(
+                of: "Models within this group: Claude Opus, Claude Sonnet, GPT-OSS",
+                with: "Models within this group: Claude Opus 5.5, Claude Sonnet 5.5")
+        let usage = try AntigravityStatusProbe.parseQuotaSummaryResponse(Data(json.utf8)).toUsageSnapshot()
+        let windows = try #require(usage.extraRateWindows)
+
+        #expect(windows.map(\.id) == [
+            "antigravity-quota-summary-gemini-5h",
+            "antigravity-quota-summary-gemini-weekly",
+            "antigravity-quota-summary-3p-5h",
+            "antigravity-quota-summary-3p-weekly",
+        ])
+        #expect(windows.map(\.title) == [
+            "Gemini 5-hour",
+            "Gemini weekly",
+            "Claude 5-hour",
+            "Claude weekly",
+        ])
+        #expect(AntigravityQuotaFamilyVisibility.knownFamily(
+            windowID: windows[2].id,
+            title: windows[2].title) == .claudeGPT)
+        let descriptor = AntigravityProviderDescriptor.descriptor
+        let labels = descriptor.presentation.rateWindowLabels(metadata: descriptor.metadata, snapshot: usage)
+        #expect(labels.primary == "Gemini Models")
+        #expect(labels.secondary == "Claude")
+    }
+
+    @Test
+    func `labels third party group from display name when description omits model list`() throws {
+        let json = """
+        {
+          "groups": [
+            {
+              "displayName": "Claude models",
+              "buckets": [
+                {
+                  "bucketId": "3p-5h",
+                  "displayName": "Five Hour Limit",
+                  "remaining": { "remainingFraction": 0.8 }
+                }
+              ]
+            }
+          ]
+        }
+        """
+        let usage = try AntigravityStatusProbe.parseQuotaSummaryResponse(Data(json.utf8)).toUsageSnapshot()
+        let window = try #require(usage.extraRateWindows?.first)
+        #expect(window.title == "Claude 5-hour")
+        let descriptor = AntigravityProviderDescriptor.descriptor
+        let labels = descriptor.presentation.rateWindowLabels(metadata: descriptor.metadata, snapshot: usage)
+        #expect(labels.secondary == "Claude")
+
+        let mixedUsage = try AntigravityStatusProbe.parseQuotaSummaryResponse(
+            Data(antigravityQuotaSummaryJSON().utf8)).toUsageSnapshot()
+        let mixedLabels = descriptor.presentation.rateWindowLabels(
+            metadata: descriptor.metadata,
+            snapshot: mixedUsage)
+        #expect(mixedLabels.secondary == "Claude and GPT")
+    }
 }
 
 func antigravityQuotaSummaryJSON(
