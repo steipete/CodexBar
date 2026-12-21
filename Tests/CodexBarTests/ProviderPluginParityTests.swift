@@ -24,6 +24,7 @@ struct ProviderPluginParityTests {
             (.neuralwatt, "NEURALWATT_API_KEY"),
             (.sub2api, "SUB2API_API_KEY"),
             (.synthetic, "SYNTHETIC_API_KEY"),
+            (.sakana, "SAKANA_COOKIE"),
             (.xai, "XAI_MANAGEMENT_API_KEY"),
             (.zai, "Z_AI_API_KEY"),
             (.perplexity, "PERPLEXITY_SESSION_TOKEN"),
@@ -45,13 +46,15 @@ struct ProviderPluginParityTests {
             if provider == .xai {
                 environment[XAISettingsReader.teamIDEnvironmentKey] = "team-1234"
             }
-            let context = Self.context(environment: environment)
+            let source: ProviderSourceMode = provider == .sakana ? .web : .api
+            let context = Self.context(environment: environment, source: source)
             let strategies = await descriptor.fetchPlan.pipeline.resolveStrategies(context)
 
             #expect(strategies.map(\.id) == ["\(provider.rawValue).js"])
             #expect(await strategies[0].isAvailable(context))
             environment[ProviderPluginPrototype.environmentKey] = "1"
-            let flagged = await descriptor.fetchPlan.pipeline.resolveStrategies(Self.context(environment: environment))
+            let flaggedContext = Self.context(environment: environment, source: source)
+            let flagged = await descriptor.fetchPlan.pipeline.resolveStrategies(flaggedContext)
             #expect(flagged.map(\.id) == ["\(provider.rawValue).js"])
         }
     }
@@ -308,10 +311,13 @@ struct ProviderPluginParityTests {
             contextOptions: ProviderPluginContextOptions(optionalRequestTimeoutSeconds: 15))
     }
 
-    private static func context(environment: [String: String]) -> ProviderFetchContext {
+    private static func context(
+        environment: [String: String],
+        source: ProviderSourceMode = .api) -> ProviderFetchContext
+    {
         ProviderFetchContext(
             runtime: .app,
-            sourceMode: .api,
+            sourceMode: source,
             includeCredits: false,
             webTimeout: 1,
             webDebugDumpHTML: false,

@@ -55,7 +55,7 @@ private func sakanaMenuSnapshot(now: Date) throws -> UsageSnapshot {
 @MainActor
 @Suite(.serialized)
 struct SakanaAppSourceTests {
-    @Test(arguments: [ProviderSourceMode.auto, .api, .cli, .web])
+    @Test(arguments: [ProviderSourceMode.auto, .api, .web])
     func `app honors configured source when other credentials exist`(source: ProviderSourceMode) async throws {
         let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(
             suite: "SakanaAppSourceTests-\(source.rawValue)")
@@ -75,12 +75,8 @@ struct SakanaAppSourceTests {
         switch source {
         case .api:
             #expect(strategies.map(\.id) == ["sakana.api"])
-        case .cli:
-            #expect(strategies.map(\.id) == ["sakana.cli", "sakana.cli.pty"])
-        case .web:
+        case .auto, .web:
             #expect(strategies.map(\.id) == ["sakana.js"])
-        case .auto:
-            #expect(strategies.map(\.id) == ["sakana.api", "sakana.cli", "sakana.cli.pty", "sakana.js"])
         default:
             Issue.record("Unexpected Sakana source \(source.rawValue)")
         }

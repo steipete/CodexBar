@@ -131,7 +131,7 @@ See [CLI configuration](docs/cli-configuration.md) for the full flow.
 - [Perplexity](docs/perplexity.md) — Account usage credits from Perplexity usage data.
 - [Xiaomi MiMo](docs/mimo.md) — Token Plan API keys for quota, or browser cookies for console balance and usage.
 - [Doubao](docs/doubao.md) — API key for Volcengine Ark request-limit probes.
-- [Sakana AI](docs/sakana.md) — Sakana Code CLI/API key or optional legacy Cookie header for quota windows.
+- [Sakana AI](docs/sakana.md) — Sakana Code’s 5-hour and weekly quotas via API key or manual Cookie.
 - [Abacus AI](docs/abacus.md) — Browser cookie auth for ChatLLM/RouteLLM compute credit tracking.
 - [Mistral](docs/mistral.md) — Browser cookies for API spend, credit balance, and monthly-plan usage.
 - [DeepSeek](docs/deepseek.md) — API key for credit balance tracking (paid vs. granted breakdown).

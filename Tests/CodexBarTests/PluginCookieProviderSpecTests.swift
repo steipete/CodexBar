@@ -99,7 +99,7 @@ struct PluginCookieProviderSpecTests {
             #expect(strategy.kind == (source == .web ? .web : .apiToken))
             #expect(await strategy.isAvailable(context))
         }
-        // Hyper, SiliconFlow, and Sakana add API/CLI sources; their dedicated suites cover routing.
+        // Hyper, SiliconFlow, and Sakana support additional sources; their dedicated suites cover routing.
         for provider in Self.providers where ![UsageProvider.hyper, .siliconflow, .sakana].contains(provider) {
             #expect(ProviderDescriptorRegistry.descriptor(for: provider).fetchPlan.sourceModes == [.auto, .web])
         }

@@ -75,35 +75,6 @@ struct SakanaPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `usage API authentication remedy follows the credential source`(engine: ProviderPluginEngineKind) async {
-        for (source, expected, absent) in [
-            ("api", "CodexBar Settings", "sakana login"),
-            ("cli", "sakana login", "CodexBar Settings"),
-        ] {
-            let cases: [(any ProviderHTTPTransport, String?, ProviderFetchClassifiedError.Kind)] = [
-                (
-                    SakanaScriptedTransport(statusCode: 401, body: "private body"),
-                    "fixture-api-key",
-                    .authenticationExpired),
-                (SakanaScriptedTransport(statusCode: 200, body: "{}"), nil, .missingCredential),
-            ]
-            for (transport, key, kind) in cases {
-                do {
-                    _ = try await Self.fetchAPI(transport, engine: engine, key: key, sourceMode: source)
-                    Issue.record("Expected classified failure")
-                } catch let error as ProviderFetchClassifiedError {
-                    #expect(error.kind == kind)
-                    #expect(error.localizedDescription.contains(expected))
-                    #expect(!error.localizedDescription.contains(absent))
-                    #expect(!error.localizedDescription.contains("private body"))
-                } catch {
-                    Issue.record("Unexpected error: \(error)")
-                }
-            }
-        }
-    }
-
-    @Test(arguments: BundledPluginTestSupport.engines)
     func `usage API rejects malformed quotas without exposing response body`(
         engine: ProviderPluginEngineKind) async
     {
@@ -282,8 +253,7 @@ struct SakanaPluginTests {
                 }))
         let fetch: @Sendable () async throws -> UsageSnapshot = {
             try await runtime.fetchUsage(
-                settings: ["SOURCE_MODE": "web", "OPTIONAL_USAGE": "true"],
-                secrets: ["SAKANA_COOKIE": "session=fixture"])
+                settings: ["OPTIONAL_USAGE": "true"], secrets: ["SAKANA_COOKIE": "session=fixture"])
         }
         let task = Task<UsageSnapshot?, Error> {
             let usage: UsageSnapshot?
@@ -415,7 +385,7 @@ struct SakanaPluginTests {
             transport: transport,
             contextOptions: contextOptions)
         return try await runtime.fetchUsage(
-            settings: ["SOURCE_MODE": "web", "OPTIONAL_USAGE": String(optional)],
+            settings: ["OPTIONAL_USAGE": String(optional)],
             secrets: ["SAKANA_COOKIE": "session=fixture"],
             now: now,
             timeZone: TimeZone(secondsFromGMT: 14 * 3600)!)
@@ -425,14 +395,12 @@ struct SakanaPluginTests {
         _ transport: any ProviderHTTPTransport,
         engine: ProviderPluginEngineKind,
         optional: Bool = true,
-        key: String? = "fixture-api-key",
-        sourceMode: String = "api",
         now: Date = Date()) async throws -> UsageSnapshot
     {
-        let runtime = try BundledPluginTestSupport.runtime("sakana", engine: engine, transport: transport)
+        let runtime = try BundledPluginTestSupport.runtime("sakana-api", engine: engine, transport: transport)
         return try await runtime.fetchUsage(
-            settings: ["SOURCE_MODE": sourceMode, "OPTIONAL_USAGE": String(optional)],
-            secrets: key.map { ["SAKANA_API_KEY": $0] } ?? [:],
+            settings: ["OPTIONAL_USAGE": String(optional)],
+            secrets: ["CODEXBAR_SAKANA_API_KEY": "fixture-api-key"],
             now: now)
     }
 
@@ -481,6 +449,7 @@ struct SakanaPluginTests {
     </main>
     """
 
+    /// Sakana Code core/src/providers.rs, Quota and quota_comes_from_the_usage_endpoint_of_the_bundled_provider.
     private static let subscriptionJSON = """
     {
       "billing_mode": "subscription_then_payasyougo",

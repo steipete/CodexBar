@@ -427,9 +427,9 @@
     "fields": ["secure", "secure"],
     "id": "sakana",
     "projectToken": "",
-    "projections": {"SAKANA_API_KEY": "fixture-key"},
-    "sourceModes": ["api", "auto", "cli", "web"],
-    "strategies": ["sakana.api", "sakana.cli", "sakana.cli.pty", "sakana.js"],
+    "projections": {"CODEXBAR_SAKANA_API_KEY": "fixture-key"},
+    "sourceModes": ["api", "auto", "web"],
+    "strategies": ["sakana.api"],
     "supportsTokenCost": false,
     "workspaceOrder": null
   },

@@ -30,8 +30,6 @@ struct PluginProviderSpecTests {
     private static let isolatedEnvironment = [
         "HF_HOME": "/__codexbar_plugin_glue_b4_fixture__/hf",
         "HERMES_HOME": "/__codexbar_plugin_glue_b4_fixture__/hermes",
-        "SAKANA_HOME": "/__codexbar_plugin_glue_b4_fixture__/sakana",
-        "SAKANA_CLI_PATH": "/__codexbar_plugin_glue_b4_fixture__/missing-sakana",
     ]
 
     private struct DerivedProvider: Decodable, Equatable {

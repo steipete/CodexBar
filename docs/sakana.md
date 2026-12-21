@@ -1,5 +1,5 @@
 ---
-summary: "Sakana AI provider: Sakana Code CLI/API-key authentication, 5-hour/weekly quota windows, and optional legacy Cookie support."
+summary: "Sakana AI provider: Sakana Code usage via API key, 5-hour/weekly quota windows, and optional legacy Cookie support."
 read_when:
   - Adding or modifying the Sakana AI provider
   - Debugging Sakana AI cookie import or quota parsing
@@ -15,34 +15,25 @@ pay-as-you-go credit balance.
 
 ## Setup without cookies
 
-Run `sakana login` on Linux or an unsigned macOS Sakana Code build. CodexBar reads the API key from
-`$SAKANA_HOME/credentials.json` (default `~/.sakana/credentials.json`) without modifying or copying it. `sakana login`
-can use the browser or a pasted key (`sakana login --manual`); the resulting credential is an API key, not OAuth.
+Enable **Sakana AI** in Settings → Providers. Get a key from [Sakana AI API Keys](https://console.sakana.ai/api-keys)
+and set `CODEXBAR_SAKANA_API_KEY` or paste it into **Sakana AI → API key**.
 
-On signed macOS builds, Sakana Code stores its login in its own Keychain. When no API key or credential file is
-available, CodexBar runs the installed `sakana` CLI in a bounded pseudo-terminal, sends `/usage`, and parses the
-rendered quota panel. The CLI reads its own Keychain item; CodexBar never reads that item directly. The probe uses
-a temporary `SAKANA_HOME` and working directory, disables auto-update, strips inherited `SAKANA_*` overrides
-(including `SAKANA_API_KEY` and endpoint overrides such as `SAKANA_BASE_URL`), pins the official API base URL, and
-does not create sessions in the user's Sakana data. Set `SAKANA_CLI_PATH` to override executable discovery.
-
-Alternatively, get a key from [Sakana AI API Keys](https://console.sakana.ai/api-keys) and set `SAKANA_API_KEY` or
-enter it in **Settings → Providers → Sakana AI → API key**. The field is optional when Sakana Code is signed in.
+CodexBar never launches Sakana Code or reads its login file, Keychain item, or `SAKANA_API_KEY`.
+Sakana Code can [save a custom provider’s key in the same slot](https://github.com/sakanaai/sakanacode/blob/40bd341bf70123ab376785fd4d17ac3bad3cbf61/core/src/login.rs#L88-L110).
+Use a separate Sakana AI key in CodexBar even if you use a different provider in Sakana Code.
 
 ## Data sources
 
-- **Auto** tries the configured API key (`api`), then the Sakana Code credential file (`cli`), then the CLI's own
-  `/usage` panel when needed (`cli`), and finally a configured manual Cookie header (`web`). Missing or rejected
-  credentials can fall through; other fetch errors are reported.
-- **API** uses the key in CodexBar settings or `SAKANA_API_KEY`. **CLI** uses the key saved by `sakana login` or
-  invokes the installed CLI for Keychain-backed logins. The direct API calls `GET https://api.sakana.ai/v1/usage`
-  with bearer auth; neither path sends a browser cookie or starts a model conversation.
+- **Auto** keeps an existing manual Cookie on Web. Without a Cookie, it uses the configured API key.
+  A rejected credential stops the refresh to avoid switching accounts.
+- **API** uses only the configured key. It calls `GET https://api.sakana.ai/v1/usage` with bearer auth, matching
+  [Sakana Code's quota request](https://github.com/sakanaai/sakanacode/blob/40bd341bf70123ab376785fd4d17ac3bad3cbf61/core/src/providers.rs#L706-L727).
 - **Web** uses a manual `Cookie:` header from `console.sakana.ai` to read `https://console.sakana.ai/billing`.
-  It is a compatibility fallback. To use it, get the header from a signed-in billing-page request and paste it into
-  **Settings → Providers → Sakana AI → Cookie header**, or set `SAKANA_COOKIE`. No browser import is performed.
-- Stored source selection is honored by both the CLI and the macOS app. Use
-  `codexbar config set-source --provider sakana --source web` (or `api`, `cli`, `auto`) to pin a source; with
-  `web` pinned, a configured API key or CLI login does not run and the Cookie path is used alone.
+  Copy the header from a signed-in billing request into **Settings → Providers → Sakana AI → Cookie header**,
+  or set `SAKANA_COOKIE`. There is no automatic browser import.
+
+To pin a source for both the CLI and app, run `codexbar config set-source --provider sakana --source web`
+(or use `api` or `auto`).
 
 API keys and Cookie headers entered in CodexBar settings are stored in the
 [resolved config file](configuration.md#location), which CodexBar writes with `0600` permissions on macOS and Linux.
@@ -83,8 +74,7 @@ The **Extra usage** card shows `Balance: $X.XX` and optional `Usage: $X.XX` alon
 
 ```
 codexbar usage --provider sakana
-codexbar usage --provider sakana --source cli --format json   # saved Sakana Code key
-codexbar usage --provider sakana --source api --format json   # configured API key / SAKANA_API_KEY
+codexbar usage --provider sakana --source api --format json   # configured API key / CODEXBAR_SAKANA_API_KEY
 codexbar usage --provider sakana --source web                 # optional legacy Cookie header
 ```
 
@@ -96,7 +86,7 @@ codexbar usage --provider sakana --source web                 # optional legacy 
 | Error | Meaning |
 |-------|---------|
 | No available fetch strategy | No configured credential is available for the selected source. |
-| `authentication-expired` | The bearer key was rejected, or the legacy web session expired. API-source errors point at CodexBar Settings/`SAKANA_API_KEY`; CLI-source errors point at `sakana login`. |
+| `authentication-expired` | The bearer key was rejected, or the legacy web session expired. API-source errors point at CodexBar Settings/`CODEXBAR_SAKANA_API_KEY`. |
 | `api-failure` | The usage endpoint or billing page returned a non-`200` status not otherwise classified. |
 | `parse-failure` | The usage response could not be parsed. |
 
@@ -104,8 +94,9 @@ codexbar usage --provider sakana --source web                 # optional legacy 
 
 - `Sources/CodexBarCore/Providers/Sakana/`
   - `SakanaProviderDescriptor.swift` — provider metadata, fetch plan, CLI config
-  - `SakanaSettingsReader.swift` — API key, CLI credential file, and Cookie header resolution
-- `Sources/CodexBarCore/Resources/Plugins/sakana.js` — quota API and legacy billing parsing into generic usage/details
+  - `SakanaSettingsReader.swift` — API key and Cookie header resolution
+- `Sources/CodexBarCore/Resources/Plugins/sakana-api.js` — Sakana Code quota API parsing
+- `Sources/CodexBarCore/Resources/Plugins/sakana.js` — Web billing and PAYG parsing
 - `Sources/CodexBarCore/Plugins/ProviderPluginHTTPResponse.swift` — bounded optional GET collection
 - `Sources/CodexBar/Providers/Shared/PluginCookieProviderImplementation.swift` — shared cookie field and availability
 - `Sources/CodexBar/Menu/MenuCardView+Costs.swift` — live menu-card balance and usage section

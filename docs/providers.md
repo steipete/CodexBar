@@ -126,7 +126,7 @@ complete when the available scan window covers fewer days.
 | Perplexity | Browser cookies/manual cookie/env session token → credits API (`web`). |
 | Xiaomi MiMo | Token Plan API key (`api`), or browser cookies → balance/token plan endpoints (`web`). |
 | Doubao | API key from config/env → Volcengine Ark chat-completions probe (`api`). |
-| Sakana AI | Sakana Code CLI credentials or API key → `/v1/usage` quota API; optional manual Cookie header → billing-page fallback (`cli`, `api`, `web`). |
+| Sakana AI | Sakana Code subscription limits and optional balance via a manual Cookie or API key (`web`, `api`). |
 | Abacus AI | Browser cookies → compute points + billing API (`web`). |
 | Mistral | Console billing, credit balance, and Vibe subscription usage via browser cookies (`web`). |
 | DeepSeek | API key from env or token accounts → balance endpoint (`api`). |
@@ -545,12 +545,9 @@ provider-specific cookie validation, endpoints, login detection, and error trans
 - Details: `docs/doubao.md`.
 
 ## Sakana AI
-- Uses the API key saved by `sakana login` in `~/.sakana/credentials.json`, `SAKANA_API_KEY`, or the API key in provider settings. Keychain-backed macOS logins use the installed CLI's `/usage` panel as a fallback.
-- Reads `GET https://api.sakana.ai/v1/usage` with bearer auth and surfaces subscription 5-hour/weekly windows and the optional pay-as-you-go balance.
-- Auto tries the configured API key, then the Sakana Code CLI credential, then an optional manual console Cookie header. Explicit `api`, `cli`, and `web` sources pin each method, and a stored source selection is honored by the CLI and the macOS app.
-- The CLI credential-file integration is read-only. The PTY fallback uses an isolated temporary `SAKANA_HOME`, strips inherited `SAKANA_*` overrides (including API key and endpoint overrides), and lets the signed CLI read its own Keychain item and bundled official endpoint; CodexBar never reads that item directly.
-- The legacy Cookie source reads `https://console.sakana.ai/billing` and its optional PAYG tab; it is not required for API/CLI usage.
-- Status: none yet.
+- Auto keeps a configured manual Cookie on the console billing page, including its optional pay-as-you-go tab.
+- Without a Cookie, Auto uses the key in CodexBar settings or `CODEXBAR_SAKANA_API_KEY` to call Sakana Code’s `GET https://api.sakana.ai/v1/usage` endpoint.
+- Explicit `web` and `api` sources each use only their own credential. CodexBar never imports a Sakana Code login.
 - Details: `docs/sakana.md`.
 
 ## Abacus AI
