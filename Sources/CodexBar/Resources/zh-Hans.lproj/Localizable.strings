@@ -2625,6 +2625,7 @@
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter 请求失败。请稍后尝试刷新。";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter 返回了无法识别的响应。请更新 CodexBar 后重试。";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo 返回了无法识别的响应。请更新 CodexBar 后重试。";
+"International" = "国际版";
 "China mainland" = "中国大陆";
 "Singapore" = "新加坡";
 "MiMo is rate limiting requests. Try again later." = "MiMo 正在限制请求频率。请稍后重试。";

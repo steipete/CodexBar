@@ -2634,6 +2634,7 @@
 "TrustedRouter request failed. Try refreshing later." = "La requête TrustedRouter a échoué. Réessayez d’actualiser plus tard.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter a renvoyé une réponse inconnue. Mettez CodexBar à jour et réessayez.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo a renvoyé une réponse inconnue. Mettez CodexBar à jour et réessayez.";
+"International" = "International";
 "China mainland" = "Chine continentale";
 "Singapore" = "Singapour";
 "MiMo is rate limiting requests. Try again later." = "MiMo limite la fréquence des requêtes. Réessayez plus tard.";

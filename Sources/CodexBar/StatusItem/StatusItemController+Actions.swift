@@ -368,6 +368,9 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         if provider == .alibaba {
             return self.settings.alibabaCodingPlanAPIRegion.dashboardURL
         }
+        if provider == .stepfun {
+            return self.settings.stepfunRegion.dashboardURL
+        }
         if provider == .alibabatokenplan {
             return AlibabaTokenPlanUsageFetcher.dashboardURL(
                 region: self.settings.alibabaTokenPlanAPIRegion,
