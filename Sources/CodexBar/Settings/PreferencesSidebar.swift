@@ -11,50 +11,43 @@ struct SettingsSidebarView: View {
     var onSelectAbout: () -> Void = {}
     var showsSortToolbar = true
     @State private var searchText = ""
-    @FocusState private var searchFocused: Bool
+    @FocusState.Binding var searchFocused: Bool
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        Group {
-            if #available(macOS 26.0, *) {
-                self.content
-                    .searchable(text: self.$searchText, placement: .sidebar, prompt: L("Search settings"))
-                    .searchFocused(self.$searchFocused)
-                    .toolbar {
-                        SettingsSidebarSortToolbar(
-                            settings: self.settings,
-                            isOn: self.sortShortcut,
-                            title: self.sortShortcutTitle,
-                            help: self.sortShortcutHelp,
-                            onRestore: self.restoreProviderOrder)
-                            .hidden(!self.showsSortToolbar)
-                    }
-            } else {
-                VStack(spacing: 0) {
-                    HStack(spacing: 6) {
-                        SettingsSidebarSearchField(
-                            searchText: self.$searchText,
-                            isFocused: self.$searchFocused)
-                        SettingsSidebarSortToggle(
-                            settings: self.settings,
-                            isOn: self.sortShortcut,
-                            title: self.sortShortcutTitle,
-                            help: self.sortShortcutHelp,
-                            onRestore: self.restoreProviderOrder)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.top, 16)
-                    .padding(.bottom, 8)
-
-                    self.content
+        if #available(macOS 26.0, *) {
+            self.content
+                .searchable(text: self.$searchText, placement: .sidebar, prompt: L("Search settings"))
+                .searchFocused(self.$searchFocused)
+                .toolbar {
+                    SettingsSidebarSortToolbar(
+                        settings: self.settings,
+                        isOn: self.sortShortcut,
+                        title: self.sortShortcutTitle,
+                        help: self.sortShortcutHelp,
+                        onRestore: self.restoreProviderOrder)
+                        .hidden(!self.showsSortToolbar)
+                }
+        } else {
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    SettingsSidebarSearchField(
+                        searchText: self.$searchText,
+                        isFocused: self.$searchFocused)
+                    SettingsSidebarSortToggle(
+                        settings: self.settings,
+                        isOn: self.sortShortcut,
+                        title: self.sortShortcutTitle,
+                        help: self.sortShortcutHelp,
+                        onRestore: self.restoreProviderOrder)
                 }
                 .padding(.horizontal, 8)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+
+                self.content
             }
-        }
-        .background {
-            Button(L("Search settings")) { self.searchFocused = true }
-                .keyboardShortcut("f", modifiers: .command)
-                .hidden()
+            .padding(.horizontal, 8)
         }
     }
 
