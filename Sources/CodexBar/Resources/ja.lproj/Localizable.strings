@@ -380,6 +380,7 @@
 "cost_auto_refresh_info" = "自動更新: グローバル間隔（最短 5 分）· タイムアウト: 10 分";
 "cost_comparison_periods_title" = "短い比較期間を表示";
 "cost_comparison_periods_subtitle" = "選択した履歴期間に収まる場合、7日、30日、90日の合計を追加します。これらの合計には同じローカルスキャンを再利用します。";
+"claude_cli_refresh_caption" = "更新間隔を短くしても、バックグラウンド更新では最大15分間、CLIの取得結果を再利用することがあります。今すぐ確認するには「更新」をクリックしてください。";
 "refresh_interval_title" = "更新間隔";
 "manual_refresh_hint" = "自動更新はオフです。メニューの「更新」コマンドを使用してください。";
 "refresh_on_open_title" = "メニューを開いたときに更新";
@@ -929,6 +930,9 @@
 "Access key ID" = "アクセスキー ID";
 "Add Account" = "アカウントを追加";
 "Adding Account…" = "アカウントを追加中…";
+"Weekly limit reached" = "週間上限に達しました";
+"antigravity_cli_install" = "Antigravity CLI を agy v1.5.22 以降に更新するか、インストールしてください。";
+"antigravity_cli_run_command" = "ターミナルで %@ を実行してから、CodexBar の表示を更新してください。";
 "Antigravity login failed" = "Antigravity のログインに失敗しました";
 "Antigravity login timed out" = "Antigravity のログインがタイムアウトしました";
 "Auth source" = "認証ソース";
@@ -2037,6 +2041,7 @@
 "Five-hour quota" = "5時間 クォータ";
 "Weekly tokens" = "週刊 トークン";
 "Synthetic cost summary is not supported." = "Synthetic コスト概要はサポートされていません。";
+"Unlimited" = "無制限";
 "Add-on credits" = "アドオン クレジット";
 "Store multiple Replicate Cookie headers." = "複数の Replicate Cookie ヘッダーを保存します。";
 "Fuel Pack" = "燃料パック";
@@ -2161,7 +2166,7 @@
 
 "Add folder…" = "フォルダを追加…";
 "Additional Gemini profile homes" = "追加の Gemini プロファイルのホームディレクトリ";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "任意設定です。各プロファイルの .gemini フォルダを選択すると、ローカルのトークン使用量と費用の履歴を統合できます。メインのホームディレクトリは常に含まれます。サインインや利用上限には影響しません。";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "任意設定です。各プロファイルの Gemini フォルダ（通常は .gemini、T3 Code では antigravity-acp を含むプロファイルフォルダ）を選択すると、ローカルのトークン使用量と費用の履歴を統合できます。メインのホームディレクトリは常に含まれます。サインインや利用上限には影響しません。";
 
 /* Selected browser profile */
 "Browser profile" = "ブラウザープロファイル";
@@ -2635,6 +2640,7 @@
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter へのリクエストに失敗しました。後でもう一度更新してください。";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo から認識できない応答が返されました。CodexBar を更新して、もう一度お試しください。";
+"International" = "国際版";
 "China mainland" = "中国本土";
 "Singapore" = "シンガポール";
 "MiMo is rate limiting requests. Try again later." = "MiMo がリクエストの頻度を制限しています。後でもう一度お試しください。";

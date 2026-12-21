@@ -417,6 +417,10 @@ to the receiving Mac's active providers, including an empty selection. `weeklyPr
 restores the seven-day default. Missing keys leave the receiving Mac's settings unchanged. Unknown preference keys,
 unsupported versions, invalid types and invalid shortcut mappings are rejected before applying changes.
 
+**Countdown + Clock time** adds `resetTimesShowBoth` to portable preferences and keeps the previous
+single style in `resetTimesShowAbsolute`. Older releases reject the new key. Choose **Countdown** or
+**Clock time** before exporting to an older release. Importing either single style also clears combined mode.
+
 Credentials, accounts, hooks, launch at login, global hotkeys, local paths, device identity, iCloud switches,
 debug settings, and consent are excluded. Import does not enable activity-scan consent. Only the existing
 iCloud projection syncs onward; reset and upcoming-reset notifications, the additional menu settings, and switcher

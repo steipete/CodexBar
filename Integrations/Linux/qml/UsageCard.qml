@@ -36,7 +36,8 @@ Frame {
         Label { text: root.entry.status || ""; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap; opacity: 0.7 }
         Label { text: root.entry.error || ""; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
         Repeater {
-            model: root.entry.windows
+            // Quota windows, then any monthly spend or credit limit the provider reports.
+            model: Usage.cardRows(root.entry)
             ColumnLayout {
                 required property var modelData
                 Layout.fillWidth: true
@@ -47,11 +48,12 @@ Frame {
                     Label { text: Usage.quotaValue(modelData.remaining, desktop.settings.quotaDisplay) + "% " + (desktop.settings.quotaDisplay === "used" ? "used" : "left"); font.bold: true }
                 }
                 ProgressBar { Layout.fillWidth: true; from: 0; to: 100; value: Usage.quotaValue(modelData.remaining, desktop.settings.quotaDisplay); palette.highlight: desktop.settings.warningColors && modelData.remaining <= desktop.settings.notifyThreshold ? "#d97732" : root.accent }
-                Label { text: Usage.resetText(modelData.resetsAt, clock.now, desktop.settings.resetDisplay); opacity: 0.65; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                Label { text: modelData.amounts || ""; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                Label { text: Usage.resetLine(modelData, clock.now, desktop.settings.resetDisplay); visible: text !== ""; opacity: 0.65; Layout.fillWidth: true; wrapMode: Text.Wrap }
                 Label { text: modelData.pace || ""; visible: desktop.settings.showPace && text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap; opacity: 0.7 }
             }
         }
-        Label { text: "Credits: " + root.entry.credits; visible: root.entry.credits !== null && root.entry.credits !== undefined }
+        Label { text: "Credits: " + Usage.amount(root.entry.credits, ""); visible: root.entry.credits !== null && root.entry.credits !== undefined }
         Repeater {
             model: root.entry.details || []
             ColumnLayout {

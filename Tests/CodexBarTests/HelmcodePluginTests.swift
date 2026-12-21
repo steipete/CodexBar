@@ -316,11 +316,8 @@ struct HelmcodePluginTests {
         var db: OpaquePointer?
         #expect(sqlite3_open(database.path, &db) == SQLITE_OK)
         let schema = """
-        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
-        INSERT INTO meta VALUES ('version', '24');
-        CREATE TABLE cookies (host_key TEXT, name TEXT, path TEXT, expires_utc INTEGER,
-          is_secure INTEGER, is_httponly INTEGER, value TEXT, encrypted_value BLOB);
-        INSERT INTO cookies VALUES
+        \(ChromiumCookieFixture.schema)
+        \(ChromiumCookieFixture.insert)
           ('\(domain)', 'session', '/', 0, 1, 1, 'fixture-cloud-session', X'');
         """
         #expect(sqlite3_exec(db, schema, nil, nil, nil) == SQLITE_OK)

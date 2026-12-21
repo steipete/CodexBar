@@ -308,6 +308,8 @@ struct WidgetUsageRow: Identifiable, Equatable {
     let percentLeft: Double?
     var resetsAt: Date?
     var resetDescription: String?
+    /// Non-reset caption shown with the quota, such as Warp's Unlimited monthly plan.
+    var detail: String?
 
     static func smallWidgetRowLimit(for entry: WidgetSnapshot.ProviderEntry) -> Int? {
         self.widgetRowLimit(for: entry, family: .small)
@@ -375,6 +377,10 @@ struct WidgetUsageRow: Identifiable, Equatable {
                 (rows[index].id == "primary" && presentation.showsPrimaryBalanceDescription) ||
                 (rows[index].id == "secondary" && presentation.showsSecondaryBalanceDescription)
             {
+                // Provider-specific by design: Warp's unlimited allowance is a caption, not a reset.
+                if provider == .warp, rows[index].id == "primary", rows[index].resetDescription == "Unlimited" {
+                    rows[index].detail = W("Unlimited")
+                }
                 rows[index].resetDescription = nil
             }
         }

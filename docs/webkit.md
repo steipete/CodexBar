@@ -50,7 +50,8 @@ Use `WebKitTeardown` whenever a `WKWebView` + `NSWindow` should be torn down or 
 It centralizes Intel-friendly cleanup:
 - Stops loading and clears delegates.
 - Delays teardown so WebKit can unwind callbacks.
-- Keeps owners retained briefly on x86_64 to avoid autorelease crashes.
+- Releases the owner as soon as deferred cleanup closes the window on Apple silicon.
+- On Intel, hides the window and retains the owner for two to eight more seconds to avoid autorelease crashes.
 
 ## When to use
 

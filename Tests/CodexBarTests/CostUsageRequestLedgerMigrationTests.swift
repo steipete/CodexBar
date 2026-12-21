@@ -431,8 +431,8 @@ struct CostUsageRequestLedgerMigrationTests {
         func tokens(_ input: Int, _ output: Int) -> [String: Int] {
             ["input_tokens": input, "cached_input_tokens": 0, "output_tokens": output]
         }
-        /// With turnTracking, a resumed session's token_count totals follow the turn, each ledger record shares its
-        /// mirror's timestamp, and the replay's mirror total equals the original record's thread total.
+        // With turnTracking, a resumed session's token_count totals follow the turn, each ledger record shares its
+        // mirror's timestamp, and the replay's mirror total equals the original record's thread total.
         func ledger(at date: Date, total: Int) -> [String: Any] {
             var payload: [String: Any] = [
                 "thread_id": "replay-thread", "session_id": "replay-execution", "response_id": "replay-response",

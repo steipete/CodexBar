@@ -391,6 +391,7 @@
 "cost_auto_refresh_info" = "自动刷新：全局间隔（最短 5 分钟）· 超时：10 分钟";
 "cost_comparison_periods_title" = "显示更短的对比周期";
 "cost_comparison_periods_subtitle" = "当 7 天、30 天和 90 天处于所选历史窗口内时，添加相应汇总。这些汇总复用同一次本地扫描。";
+"claude_cli_refresh_caption" = "即使设置了更短的刷新间隔，后台刷新也可能在 15 分钟内重复使用 CLI 的读数。点按“刷新”可立即查看最新用量。";
 "refresh_interval_title" = "刷新间隔";
 "manual_refresh_hint" = "自动刷新已关闭；请使用菜单中的“刷新”命令。";
 "refresh_on_open_title" = "打开菜单时刷新";
@@ -910,6 +911,9 @@
 "Access key ID" = "访问密钥 ID";
 "Add Account" = "添加账号";
 "Adding Account…" = "正在添加账号…";
+"Weekly limit reached" = "已达到每周限额";
+"antigravity_cli_install" = "请安装 Antigravity CLI 或将其更新至 agy v1.5.22 或更高版本。";
+"antigravity_cli_run_command" = "在终端中运行 %@，然后刷新 CodexBar。";
 "Antigravity login failed" = "Antigravity 登录失败";
 "Antigravity login timed out" = "Antigravity 登录超时";
 "Auth source" = "认证来源";
@@ -2030,6 +2034,7 @@
 "Five-hour quota" = "5 小时额度";
 "Weekly tokens" = "每周 token";
 "Synthetic cost summary is not supported." = "暂不支持 Synthetic 费用汇总。";
+"Unlimited" = "无限制";
 "Add-on credits" = "额外购买的额度";
 "Store multiple Replicate Cookie headers." = "保存多个 Replicate Cookie 请求头。";
 "Fuel Pack" = "燃料包";
@@ -2152,7 +2157,7 @@
 
 "Add folder…" = "添加文件夹…";
 "Additional Gemini profile homes" = "额外的 Gemini 配置主目录";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "可选。选择各配置的 .gemini 文件夹，合并本地 Token 用量和费用历史。默认主目录始终包含在内，不影响登录或配额。";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "可选。选择各配置的 Gemini 文件夹（通常为 .gemini；T3 Code 则选择包含 antigravity-acp 的配置目录），合并本地 Token 用量和费用历史。默认主目录始终包含在内，不影响登录或配额。";
 
 /* Selected browser profile */
 "Browser profile" = "浏览器配置文件";
@@ -2625,6 +2630,7 @@
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter 请求失败。请稍后尝试刷新。";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter 返回了无法识别的响应。请更新 CodexBar 后重试。";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo 返回了无法识别的响应。请更新 CodexBar 后重试。";
+"International" = "国际版";
 "China mainland" = "中国大陆";
 "Singapore" = "新加坡";
 "MiMo is rate limiting requests. Try again later." = "MiMo 正在限制请求频率。请稍后重试。";
