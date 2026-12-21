@@ -105,7 +105,8 @@ public enum StepFunProviderDescriptor {
             cli: ProviderCLIConfig(
                 name: "stepfun",
                 aliases: ["step-fun", "sf"],
-                versionDetector: nil))
+                versionDetector: nil,
+                browserSupportExemption: { _, _, _ in true }))
     }
 }
 
@@ -128,16 +129,16 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
         return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
     }
 
-    private enum TokenSource {
+    enum TokenSource: Equatable {
         case manual
         case cached
         case login
         case environmentToken
     }
 
-    private typealias ResolvedToken = (token: String, source: TokenSource)
+    typealias ResolvedToken = (token: String, source: TokenSource)
 
-    private static func resolveToken(_ context: ProviderFetchContext) async throws -> ResolvedToken {
+    static func resolveToken(_ context: ProviderFetchContext) async throws -> ResolvedToken {
         if let settings = context.settings?.stepfun, settings.cookieSource == .manual {
             guard !settings.manualToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw StepFunUsageError.missingToken
@@ -154,7 +155,7 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
     }
 
     /// Saved credentials take precedence over the environment. A final login skips rejected tokens.
-    private static func configuredToken(
+    static func configuredToken(
         _ context: ProviderFetchContext,
         loginOnly: Bool = false) async throws -> ResolvedToken?
     {
@@ -164,7 +165,11 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
             username = settings.username
             password = settings.password
         } else if !loginOnly, let token = StepFunSettingsReader.token(environment: context.env) {
-            return (token, .environmentToken)
+            let normalized = StepFunTokenNormalizer.normalize(token)
+            if !normalized.isEmpty {
+                return (normalized, .environmentToken)
+            }
+            return nil
         } else if let user = StepFunSettingsReader.username(environment: context.env),
                   let secret = StepFunSettingsReader.password(environment: context.env)
         {
