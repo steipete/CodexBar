@@ -181,11 +181,11 @@ struct MoonshotProviderTokenResolverTests {
     @Test
     func `resolves china config key and scopes diagnostic summary by region`() throws {
         let credentials = try #require(MoonshotProviderDescriptor.descriptor.credentials)
-        let config = ProviderConfig(
+        var config = ProviderConfig(
             id: .moonshot,
             apiKey: "china-saved-token",
-            region: MoonshotRegion.china.rawValue,
-            apiKeyRegion: MoonshotRegion.china.rawValue)
+            region: MoonshotRegion.china.rawValue)
+        config.apiKeyRegion = MoonshotRegion.china.rawValue
         let applied = credentials.applyConfig(base: [:], config: config)
 
         let resolution = ProviderTokenResolver.resolution(for: .moonshot, environment: applied)
@@ -206,23 +206,38 @@ struct MoonshotProviderTokenResolverTests {
             settings: .make(moonshot: .init(region: .china)))
         #expect(matched.configured == true)
         #expect(matched.modes == ["api"])
+
+        config.region = MoonshotRegion.international.rawValue
+        let switched = credentials.applyConfig(base: [:], config: config)
+        #expect(ProviderTokenResolver.resolution(for: .moonshot, environment: switched) == nil)
+        #expect(!credentials.diagnosticAuthSummary(
+            account: nil,
+            config: config,
+            environment: switched,
+            settings: .make(moonshot: .init(region: .international))).configured)
+
+        config.region = nil
+        let fallback = credentials.applyConfig(
+            base: ["MOONSHOT_REGION": "international", "MOONSHOT_API_KEY": "intl-only-token"], config: config)
+        #expect(ProviderTokenResolver.token(for: .moonshot, environment: fallback) == "intl-only-token")
     }
 
     @Test
     @MainActor
-    func `availability honors MOONSHOT_REGION china when config region is unset`() {
-        let suite = "MoonshotProviderTokenResolverTests-\(UUID().uuidString)"
-        let settings = testSettingsStore(
-            suiteName: suite,
-            tokenAccountStore: InMemoryTokenAccountStore())
-        let impl = MoonshotProviderImplementation()
+    func `availability uses the same regional environment as a fetch`() {
+        let settings = testSettingsStore(suiteName: "MoonshotProviderTokenResolverTests")
+        func available(_ base: [String: String]) -> Bool {
+            let environment = ProviderRegistry.makeEnvironment(
+                base: base, provider: .moonshot, settings: settings, tokenOverride: nil)
+            return MoonshotProviderImplementation().isAvailable(context: ProviderAvailabilityContext(
+                provider: .moonshot, settings: settings, environment: environment))
+        }
 
-        #expect(impl.isAvailable(context: ProviderAvailabilityContext(
-            provider: .moonshot,
-            settings: settings,
-            environment: [
-                "MOONSHOT_REGION": "china",
-                "MOONSHOT_API_KEY": "china-env-token",
-            ])))
+        #expect(available(["MOONSHOT_REGION": "china", "MOONSHOT_API_KEY": "china-env-token"]))
+        settings.moonshotRegion = .china
+        settings.moonshotAPIToken = "china-saved-token"
+        #expect(available([:]))
+        settings.moonshotRegion = .international
+        #expect(!available([:]))
     }
 }

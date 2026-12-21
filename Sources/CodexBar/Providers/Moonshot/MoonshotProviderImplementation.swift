@@ -21,7 +21,6 @@ struct MoonshotProviderImplementation: ProviderImplementation {
         let region = context.settings.configuredMoonshotRegion
             ?? MoonshotSettingsReader.region(environment: context.environment)
         return MoonshotSettingsReader.apiKey(for: region, environment: context.environment) != nil
-            || !context.settings.moonshotAPIToken.isEmpty
     }
 
     @MainActor
