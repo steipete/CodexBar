@@ -32,9 +32,6 @@ struct QwenCloudTeamFetchStrategy: ProviderFetchStrategy {
             && QwenCloudSettingsReader.cookieHeader(environment: context.env) == nil
         {
             try Task.checkCancellation()
-            #if os(macOS)
-            CookieHeaderCache.clear(provider: .qwencloud)
-            #endif
             return try await self.fetch(context, headers: self.cookieResolver(context, false))
         }
     }

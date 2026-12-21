@@ -11,9 +11,7 @@ public enum QwenCloudCookieImport {
     static let cookieDomains: [String] = [
         "qwencloud.com",
         "home.qwencloud.com",
-        "account.qwencloud.com",
-        "signin.qwencloud.com",
-        "www.qwencloud.com",
+        "cs-data.qwencloud.com",
     ]
 
     /// Cookie names that prove an authenticated Qwen Cloud session. Locale
@@ -37,25 +35,16 @@ public enum QwenCloudCookieImport {
         try AliyunOneConsoleCookieImporter.importSession(
             browserDetection: browserDetection,
             domains: self.cookieDomains,
-            isAuthenticatedSession: { self.isAuthenticatedSession(cookies: $0) },
+            isAuthenticatedSession: self.isAuthenticatedSession(cookies:),
             logPrefix: "qwen-cloud-cookie",
             sessionLabel: "Qwen Cloud",
             importOrder: importOrder,
             logger: logger)
     }
 
-    static func isAuthenticatedSession(cookies: [HTTPCookie], now: Date = Date()) -> Bool {
-        let targets = [
-            QwenCloudUsageFetcher.dashboardURL(environment: [:]),
-            QwenCloudUsageFetcher.resolveQuotaURL(environment: [:]),
-        ]
-        return cookies.contains { cookie in
-            guard self.authTicketCookies.contains(cookie.name),
-                  !cookie.value.isEmpty,
-                  cookie.expiresDate ?? .distantFuture > now
-            else { return false }
-            return targets.contains { OneConsoleCookieHeaderBuilder.matchesRequestURL(cookie: cookie, url: $0) }
-        }
+    static func isAuthenticatedSession(cookies: [HTTPCookie]) -> Bool {
+        guard let headers = QwenCloudCookieHeader.headers(from: cookies, environment: [:]) else { return false }
+        return self.authTicketCookies.contains { headers.hasCookie(named: $0) }
     }
 }
 #endif
