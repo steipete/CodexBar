@@ -27,10 +27,12 @@ public enum AlibabaCodingPlanCookieImporter {
     ]
 
     #if DEBUG
-    final class ImportSessionOverrideStore: @unchecked Sendable {
-        let importSession: (BrowserDetection, ((String) -> Void)?) throws -> SessionInfo
+    typealias SessionOverride = (([HTTPCookie]) -> Bool, ((String) -> Void)?) throws -> SessionInfo
 
-        init(importSession: @escaping (BrowserDetection, ((String) -> Void)?) throws -> SessionInfo) {
+    final class ImportSessionOverrideStore: @unchecked Sendable {
+        let importSession: SessionOverride
+
+        init(importSession: @escaping SessionOverride) {
             self.importSession = importSession
         }
     }
@@ -38,7 +40,7 @@ public enum AlibabaCodingPlanCookieImporter {
     @TaskLocal private static var taskImportSessionOverrideStore: ImportSessionOverrideStore?
 
     static func withImportSessionOverrideForTesting<T>(
-        _ override: ((BrowserDetection, ((String) -> Void)?) throws -> SessionInfo)?,
+        _ override: SessionOverride?,
         operation: () throws -> T) rethrows -> T
     {
         try self.$taskImportSessionOverrideStore.withValue(override.map(ImportSessionOverrideStore.init)) {
@@ -47,7 +49,7 @@ public enum AlibabaCodingPlanCookieImporter {
     }
 
     static func withImportSessionOverrideForTesting<T>(
-        _ override: ((BrowserDetection, ((String) -> Void)?) throws -> SessionInfo)?,
+        _ override: SessionOverride?,
         operation: () async throws -> T) async rethrows -> T
     {
         try await self.$taskImportSessionOverrideStore.withValue(override.map(ImportSessionOverrideStore.init)) {
@@ -59,23 +61,25 @@ public enum AlibabaCodingPlanCookieImporter {
     public static func importSession(
         browserDetection: BrowserDetection,
         region: AlibabaCodingPlanAPIRegion? = nil,
+        quotaURL: URL? = nil,
+        dashboardURL: URL? = nil,
         logger: ((String) -> Void)? = nil) throws -> SessionInfo
     {
+        let accepts: ([HTTPCookie]) -> Bool = { cookies in
+            self.isAuthenticatedSession(cookies: cookies, region: region, quotaURL: quotaURL)
+        }
         #if DEBUG
         if let override = self.taskImportSessionOverrideStore?.importSession {
-            return try override(browserDetection, logger)
+            return try override(accepts, logger)
         }
         #endif
-        let domains = self.cookieDomains.filter { domain in
-            guard let region else { return true }
-            return self.matchesCookieDomain(region.consoleDomain, patterns: [domain]) ||
-                self.matchesCookieDomain(region.consoleRPCURL.host ?? "", patterns: [domain])
-        }
+        let domains = self.cookieDomains(for: region, quotaURL: quotaURL, dashboardURL: dashboardURL)
+        guard !domains.isEmpty else { throw AlibabaCodingPlanSettingsError.missingCookie() }
         do {
             return try AliyunOneConsoleCookieImporter.importSession(
                 browserDetection: browserDetection,
                 domains: domains,
-                isAuthenticatedSession: { self.isAuthenticatedSession(cookies: $0, region: region) },
+                isAuthenticatedSession: accepts,
                 logPrefix: "alibaba-cookie",
                 sessionLabel: "Alibaba",
                 importOrder: self.importOrder,
@@ -85,10 +89,22 @@ public enum AlibabaCodingPlanCookieImporter {
         }
     }
 
-    static func isAuthenticatedSession(
-        cookies: [HTTPCookie], region: AlibabaCodingPlanAPIRegion? = nil) -> Bool
+    static func cookieDomains(
+        for region: AlibabaCodingPlanAPIRegion?, quotaURL: URL?, dashboardURL: URL?) -> [String]
     {
-        let target = region?.consoleRPCURL
+        guard let region else { return self.cookieDomains }
+        let dashboard = dashboardURL?.host ?? region.consoleDomain
+        let quota = (quotaURL ?? region.consoleRPCURL).host ?? ""
+        return self.cookieDomains.filter { domain in
+            self.matchesCookieDomain(dashboard, patterns: [domain]) ||
+                self.matchesCookieDomain(quota, patterns: [domain])
+        }
+    }
+
+    static func isAuthenticatedSession(
+        cookies: [HTTPCookie], region: AlibabaCodingPlanAPIRegion? = nil, quotaURL: URL? = nil) -> Bool
+    {
+        let target = quotaURL ?? region?.consoleRPCURL
         let names = Set(cookies.compactMap { cookie -> String? in
             if let target, !OneConsoleCookieHeaderBuilder.matchesRequestURL(cookie: cookie, url: target) { return nil }
             guard !cookie.value.isEmpty, cookie.expiresDate ?? .distantFuture > Date() else { return nil }

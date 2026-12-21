@@ -34,12 +34,13 @@ CodexBar requests:
 - `GET https://qoder.com/api/v2/me/usages/big_model_credits`
 - `GET https://qoder.com.cn/api/v2/me/usages/big_model_credits`
 
-When the merged member quota is empty (the captured Teams shape), CodexBar also requests:
+When the merged member quota is empty, CodexBar also requests:
 
 - `GET https://qoder.com/sash/api/v2/me/usage`
 - `GET https://qoder.com.cn/sash/api/v2/me/usage`
 
-Standard Teams accounts supply `orgResourcePackage` directly. For `displayMode: "enterprise"`, CodexBar reads only
+For `displayMode: "qoder"`, both Teams and enterprise accounts can supply `orgResourcePackage` directly.
+For `displayMode: "enterprise"`, CodexBar reads only
 `shared_quota.quota_summary` from `/api/v1/me/organization-shared-usages/big_model_credits` on the same site. It never
 shows `organization_pool`. If a balance is available, `/api/v1/me/userplan` supplies `next_refresh_date` or `end_date`.
 Optional failures keep the member summary and any balance already found.
@@ -53,11 +54,11 @@ for the source label and usage-dashboard action.
 ## Display
 
 - Shows used credits, total credits, and usage percentage.
-- Shows an empty-member Teams organization resource package as the secondary `Balance` window.
-- When a Teams organization balance is available, marks the empty plan as exhausted; a positive organization balance wins over stale used/capacity counters.
+- Shows the organization resource package as the secondary `Balance` window when member credits are empty.
+- When an organization balance is available, marks the empty plan as exhausted. A positive balance wins over stale used/capacity counters.
 - `isQuotaExceeded` marks the organization balance exhausted only when no remaining counter is available or it is zero.
 - Merges `totalQuota` with `sharedQuota` when Qoder returns both.
-- Uses `refreshAt` / `expiresAt` for standard Teams or the enterprise plan date, falling back to `nextResetAt`.
+- Uses `refreshAt` / `expiresAt` in Qoder display mode or the plan date in enterprise display mode, falling back to `nextResetAt`.
 - Token-cost history is not supported.
 
 ## CLI Usage

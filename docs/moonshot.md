@@ -34,10 +34,12 @@ third-party Kimi relays.
    - International: `https://api.moonshot.ai/v1/users/me/balance`
    - China mainland: `https://api.moonshot.cn/v1/users/me/balance`
    - Configure with Settings → Providers → Moonshot → API region or `MOONSHOT_REGION`.
+   - Availability and `diagnose` use the same regional key as balance requests.
    - Environment keys default to International. Set `MOONSHOT_REGION=china` alongside a China-issued key.
 3. **Balance endpoint**
    - Request headers: `Authorization: Bearer <api key>`, `Accept: application/json`
-   - Response contains `available_balance`, `voucher_balance`, and `cash_balance`.
+   - An unsuccessful response reports the API code and scode even when balance data is missing or null.
+   - A successful response contains `available_balance`, `voucher_balance`, and `cash_balance`.
 
 ## Usage details
 

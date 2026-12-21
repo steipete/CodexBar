@@ -617,8 +617,12 @@ struct AlibabaCodingPlanFallbackTests {
         let session = AlibabaCodingPlanCookieImporter.SessionInfo(cookies: cookies, sourceLabel: "Synthetic")
         try KeychainCacheStore.withServiceOverrideForTesting("coding-plan-\(UUID().uuidString)") {
             try KeychainCacheStore.withImplicitTestStoreForTesting {
-                CookieHeaderCache.store(
-                    provider: .alibaba, cookieHeader: "login_aliyunid_ticket=mixed", sourceLabel: "Old")
+                let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                defer { try? FileManager.default.removeItem(at: base) }
+                CookieHeaderCache.withLegacyBaseURLOverrideForTesting(base) {
+                    CookieHeaderCache.store(
+                        provider: .alibaba, cookieHeader: "login_aliyunid_ticket=mixed", sourceLabel: "Old")
+                }
                 for region in AlibabaCodingPlanAPIRegion.allCases {
                     let settings = ProviderSettingsSnapshot.make(alibaba: .init(
                         cookieSource: .auto, manualCookieHeader: nil, apiRegion: region))

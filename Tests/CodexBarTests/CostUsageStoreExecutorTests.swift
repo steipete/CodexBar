@@ -118,6 +118,7 @@ extension CostUsageStoreExecutorTests {
         let sameExecutor = ObjectIdentifier(alias.executorForTesting) == ObjectIdentifier(original.executorForTesting)
         #expect(sameExecutor == (!uppercaseTarget || !caseSensitive))
         #expect(await alias.configuration() != nil)
+        #expect(await alias.rebuildCount == 0)
         #expect(await original.configuration() != nil)
         #expect(ObjectIdentifier(CostUsageStore(cacheRoot: aliasRoot).executorForTesting)
             == ObjectIdentifier(alias.executorForTesting))

@@ -5,7 +5,7 @@ public enum MiniMaxProviderDescriptor {
     private static let credentials = ProviderCredentialAdapter(
         supportsAPIKeyOverride: true,
         usesRegion: true,
-        environmentProjections: [.apiKey(MiniMaxAPISettingsReader.apiTokenKey)],
+        environmentProjections: MiniMaxAPISettingsReader.apiTokenEnvironmentKeys.map { .apiKey($0) },
         tokenResolver: { kind, environment, _ in
             let token: String? = switch kind {
             case .primary: MiniMaxAPISettingsReader.apiToken(environment: environment)
@@ -24,8 +24,7 @@ public enum MiniMaxProviderDescriptor {
             cookieName: nil),
         diagnosticSummary: { _, _, environment, settings in
             let apiToken = MiniMaxAPISettingsReader.apiToken(environment: environment)
-            let cookie = MiniMaxSettingsReader.cookieHeader(environment: environment)
-                ?? CookieHeaderNormalizer.normalize(settings?.minimax?.manualCookieHeader)
+            let cookie = Self.cookieOverride(environment: environment, settings: settings?.minimax)?.cookieHeader
             let mode = MiniMaxAuthMode.resolve(apiToken: apiToken, cookieHeader: cookie)
             return ProviderDiagnosticAuthSummary(
                 configured: mode != .none,
@@ -118,12 +117,26 @@ public enum MiniMaxProviderDescriptor {
                 name: "minimax",
                 aliases: ["mini-max"],
                 versionDetector: nil,
-                browserSupportExemption: { sourceMode, environment, _ in
+                browserSupportExemption: { sourceMode, environment, settings in
+                    if Self.cookieOverride(environment: environment ?? [:], settings: settings?.minimax) != nil {
+                        return true
+                    }
                     // Standard sk-api keys select the Coding Plan web strategy; other tokens use HTTPS directly.
                     guard sourceMode == .auto, let environment,
                           let token = MiniMaxAPISettingsReader.apiToken(environment: environment) else { return false }
                     return MiniMaxAPISettingsReader.apiKeyKind(token: token) != .standard
                 }))
+    }
+
+    static func cookieOverride(
+        environment: [String: String],
+        settings: MiniMaxProviderSettings?) -> MiniMaxCookieOverride?
+    {
+        switch settings?.cookieSource ?? .auto {
+        case .off: nil
+        case .manual: MiniMaxCookieHeader.override(from: settings?.manualCookieHeader)
+        case .auto: MiniMaxCookieHeader.override(from: MiniMaxSettingsReader.cookieHeader(environment: environment))
+        }
     }
 
     private static func resolveStrategies(context: ProviderFetchContext) async -> [any ProviderFetchStrategy] {
@@ -187,7 +200,9 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
     private static let log = CodexBarLog.logger(LogCategories.provider(.minimax, scope: "web"))
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        if Self.resolveCookieOverride(context: context) != nil {
+        if MiniMaxProviderDescriptor
+            .cookieOverride(environment: context.env, settings: context.settings?.minimax) != nil
+        {
             return true
         }
         guard (context.settings?.minimax?.cookieSource ?? .auto) == .auto else { return false }
@@ -211,7 +226,10 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
             region: context.settings?.minimax?.apiRegion ?? .global,
             environment: context.env,
             includeBillingHistory: context.includeOptionalUsage)
-        if let override = Self.resolveCookieOverride(context: context) {
+        if let override = MiniMaxProviderDescriptor.cookieOverride(
+            environment: context.env,
+            settings: context.settings?.minimax)
+        {
             Self.log.debug("Using MiniMax cookie header from settings/env")
             let snapshot = try await MiniMaxUsageFetcher.fetchUsage(
                 cookieHeader: override.cookieHeader,
@@ -291,17 +309,6 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
         let region: MiniMaxAPIRegion
         @ProcessEnvironment private(set) var environment: [String: String]
         let includeBillingHistory: Bool
-    }
-
-    private static func resolveCookieOverride(context: ProviderFetchContext) -> MiniMaxCookieOverride? {
-        if let settings = context.settings?.minimax {
-            guard settings.cookieSource == .manual else { return nil }
-            return MiniMaxCookieHeader.override(from: settings.manualCookieHeader)
-        }
-        guard let raw = ProviderTokenResolver.token(for: .minimax, kind: .secondary, environment: context.env) else {
-            return nil
-        }
-        return MiniMaxCookieHeader.override(from: raw)
     }
 
     private static func normalizeStorageLabel(_ label: String) -> String {

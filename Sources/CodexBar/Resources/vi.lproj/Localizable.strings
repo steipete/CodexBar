@@ -613,9 +613,11 @@
 "openai_cookies_caption" = "Nhập cookie + nhật ký trích xuất WebKit từ lần thử cookie OpenAI gần đây nhất.";
 "no_log_yet" = "Chưa có nhật ký nào. Cập nhật cookie OpenAI trong Nhà cung cấp → Codex để chạy quá trình nhập.";
 "section_caches" = "Bộ nhớ đệm";
-"caches_caption" = "Xóa kết quả quét chi phí được lưu trong bộ nhớ đệm hoặc bộ nhớ đệm cookie của trình duyệt.";
+"caches_caption" = "Xóa lịch sử chi phí cục bộ hoặc cookie trình duyệt trong bộ nhớ đệm.";
 "clear_cookie_cache" = "Xóa bộ nhớ đệm cookie";
-"clear_cost_cache" = "Xóa bộ nhớ đệm chi phí";
+"clear_cost_cache" = "Xóa lịch sử chi phí";
+"clear_cost_cache_confirmation" = "Xóa lịch sử chi phí của tất cả tài khoản?";
+"clear_cost_cache_warning" = "Không thể khôi phục dữ liệu chi phí của các phiên Codex đã nén.";
 "section_notifications" = "Thông báo";
 "notifications_caption" = "Kích hoạt thông báo kiểm tra cho khoảng thời gian phiên 5 giờ (đã cạn/được khôi phục).";
 "post_depleted" = "Đã hết bài đăng";

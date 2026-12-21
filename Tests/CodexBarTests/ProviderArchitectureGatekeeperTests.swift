@@ -208,13 +208,13 @@ struct ProviderArchitectureGatekeeperTests {
             .googledeveloper, .trustedrouter, .morse,
         ])
         #if os(macOS)
-        // Antigravity and Muse use bounded local usage readers.
+        // Antigravity, Grok and Muse use bounded local usage readers.
         #expect(Set(descriptors.filter(\.tokenCost.supportsTokenSnapshot).map(\.id)) == [
-            .codex, .claude, .cursor, .vertexai, .bedrock, .antigravity, .muse, .pi, .opencodego,
+            .codex, .claude, .cursor, .vertexai, .bedrock, .antigravity, .grok, .muse, .pi, .opencodego,
         ])
         #else
         #expect(Set(descriptors.filter(\.tokenCost.supportsTokenSnapshot).map(\.id)) == [
-            .codex, .claude, .vertexai, .bedrock, .antigravity, .muse, .pi, .opencodego,
+            .codex, .claude, .vertexai, .bedrock, .antigravity, .grok, .muse, .pi, .opencodego,
         ])
         #endif
         #expect(Set(descriptors.filter { $0.cli.binaryLocator != nil }.map(\.id)) == [
@@ -3064,11 +3064,11 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "This exact shared construct dispatches a provider-owned capability at the generic integration boundary."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCore/CostUsageFetcher.swift",
-            anchor: "if provider == .opencodego {",
-            expectedProviderIDs: ["opencodego"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["opencodego@0"],
-            reason: "The CLI cost adapter reuses OpenCode Go's existing device-local recorded history reader."),
+            anchor: "if provider == .grok {",
+            expectedProviderIDs: ["grok", "opencodego"],
+            expectedReferenceCount: 2,
+            expectedReferenceFingerprint: ["grok@0", "opencodego@12"],
+            reason: "The CLI cost adapter reuses the Grok and OpenCode Go local history readers."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCore/CostUsageFetcher.swift",
             anchor: "var historyCoverageIsEstablished = provider != .codex",

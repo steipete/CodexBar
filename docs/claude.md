@@ -184,8 +184,10 @@ state can follow a read suppressed by the selected policy. Refresh retries withi
   noninteractive, including with `Always allow prompts`. They inspect both the decrypt ACL and the signing-team
   partition before reading the credential payload; rejected or inconclusive checks leave it unread.
 - After a missing-credentials failure, a newer Claude Code credential timestamp replaces the stale error with
-  **Claude Code credentials changed** and a **Refresh** instruction in the menu and OAuth CLI output. Click the
-  existing menu **Refresh** action to retry; direct-read consent and the prompt policy still control access.
+  **Claude Code credentials changed** in the menu and OAuth CLI output. If only the Keychain item changed
+  and direct reads are off, the menu links to **Settings → Providers → Claude**. Enable **Allow reading
+  Claude Code's credentials** there if you want CodexBar to read that item. Refresh alone cannot grant
+  consent. With consent or a newer credentials file, use **Refresh** to retry under the existing prompt policy.
   The freshness probe reads only Keychain attributes with UI disabled and the credentials file's modification
   time. It never requests the Keychain credential payload, launches Claude, or grants access in the background.
   A changed timestamp can mean a login or token rotation; it does not prove the credential is valid. Custom

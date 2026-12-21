@@ -126,8 +126,8 @@ struct QwenCloudTeamPluginTests {
             .primary == "Team")
     }
 
-    @Test
-    func `expired automatic Team cookies refresh before giving up Team precedence`() async throws {
+    @Test(arguments: [401, 302])
+    func `expired automatic Team cookies refresh before giving up Team precedence`(status: Int) async throws {
         let attempts = CookieAttempts()
         let fresh = Self.transport(summary: Self.summary)
         let strategy = QwenCloudTeamFetchStrategy(
@@ -136,7 +136,7 @@ struct QwenCloudTeamPluginTests {
                     let url = try #require(request.url)
                     return try (
                         Data(),
-                        #require(HTTPURLResponse(url: url, statusCode: 401, httpVersion: nil, headerFields: nil)))
+                        #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
                 }
                 return try await fresh.data(for: request)
             },
@@ -174,8 +174,29 @@ struct QwenCloudTeamPluginTests {
         #expect(error?.kind == .authenticationExpired)
     }
 
-    @Test
-    func `rejected manual cookies never trigger automatic recovery`() async {
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `login redirect responses classify as expired authentication`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let runtime = try BundledPluginTestSupport.runtime(
+            "qwencloud-team", engine: engine, transport: ProviderHTTPTransportHandler { request in
+                let url = try #require(request.url)
+                return try (
+                    Data(),
+                    #require(HTTPURLResponse(
+                        url: url,
+                        statusCode: 302,
+                        httpVersion: nil,
+                        headerFields: ["Location": "https://signin.qwencloud.com/login"])))
+            })
+        let error = await #expect(throws: ProviderFetchClassifiedError.self) {
+            try await runtime.fetchUsage(cookieResolver: { _, _ in "session=synthetic" })
+        }
+        #expect(error?.kind == .authenticationExpired)
+    }
+
+    @Test(arguments: [false, true])
+    func `rejected explicit cookies never trigger automatic recovery`(environment: Bool) async {
         let attempts = CookieAttempts()
         let strategy = QwenCloudTeamFetchStrategy(
             transport: ProviderHTTPTransportHandler { request in
@@ -187,7 +208,9 @@ struct QwenCloudTeamPluginTests {
                 return .init(singleHeader: "session=fixture-stale-cookie")!
             })
         await #expect(throws: ProviderFetchClassifiedError.self) {
-            try await strategy.fetch(Self.context())
+            try await strategy.fetch(environment
+                ? Self.context(environment: ["QWEN_CLOUD_COOKIE": "session=stale"], cookieSource: .auto)
+                : Self.context())
         }
         #expect(attempts.values == [true])
     }
