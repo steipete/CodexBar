@@ -930,6 +930,9 @@
 "Access key ID" = "ID da chave de acesso";
 "Add Account" = "Adicionar conta";
 "Adding Account…" = "Adicionando conta…";
+"Weekly limit reached" = "Limite semanal atingido";
+"antigravity_cli_install" = "Instale ou atualize a CLI do Antigravity para agy v1.5.22 ou posterior.";
+"antigravity_cli_run_command" = "Execute %@ no terminal e atualize os dados do CodexBar.";
 "Antigravity login failed" = "Falha no login do Antigravity";
 "Antigravity login timed out" = "Tempo esgotado no login do Antigravity";
 "Auth source" = "Fonte de autenticação";
@@ -2038,6 +2041,7 @@
 "Five-hour quota" = "Cota de cinco horas";
 "Weekly tokens" = "tokens semanal";
 "Synthetic cost summary is not supported." = "O resumo de custos Synthetic não é suportado.";
+"Unlimited" = "Sem limite";
 "Add-on credits" = "Complemento Créditos";
 "Store multiple Replicate Cookie headers." = "Armazene vários cabeçalhos Replicate Cookie.";
 "Fuel Pack" = "Pacote de combustível";
@@ -2162,7 +2166,7 @@
 
 "Add folder…" = "Adicionar pasta…";
 "Additional Gemini profile homes" = "Diretórios pessoais adicionais dos perfis Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Opcional. Selecione a pasta .gemini de cada perfil para combinar o histórico local de tokens e custos. O diretório pessoal principal é sempre incluído. Isso não altera o login nem as cotas.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Opcional. Selecione a pasta do Gemini de cada perfil (geralmente .gemini; no T3 Code, a pasta do perfil que contém antigravity-acp) para combinar o histórico local de tokens e custos. O diretório pessoal principal é sempre incluído. Isso não altera o login nem as cotas.";
 
 /* Selected browser profile */
 "Browser profile" = "Perfil do navegador";

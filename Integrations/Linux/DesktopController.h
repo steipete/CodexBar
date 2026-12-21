@@ -42,6 +42,8 @@ public:
     QString costError() const { return m_costError; }
     QString configError() const { return m_configError; }
     QString summary() const { return m_summary; }
+    // Rows the tray meter draws for the first provider; see headlineRows in Shared/Usage.js.
+    QVariantList trayWindows() const { return m_trayWindows; }
     bool busy() const { return m_usageBatch || m_usage.state() != QProcess::NotRunning; }
     bool costBusy() const { return m_cost.state() != QProcess::NotRunning; }
     bool costRetryPending() const { return m_costRetry.isActive(); }
@@ -79,6 +81,7 @@ private:
     QVariantMap m_settings;
     QVariantList m_entries, m_spending;
     QJsonArray m_barEntries;
+    QVariantList m_trayWindows;
     QString m_configPath, m_error, m_costError, m_configError, m_summary;
     qint64 m_updated = 0, m_costUpdated = 0, m_costRequested = 0;
     int m_generation = 0;

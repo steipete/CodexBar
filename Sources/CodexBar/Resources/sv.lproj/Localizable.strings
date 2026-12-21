@@ -946,6 +946,9 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Alfabetiskt sorterade (aktiverade först) — klicka för att använda din anpassade ordning";
 "Automatically imports browser cookies." = "Importerar webbläsarcookies automatiskt.";
 "Open Volcengine Ark Console" = "Öppna Volcengine Ark-konsol";
+"Weekly limit reached" = "Veckogränsen har nåtts";
+"antigravity_cli_install" = "Installera eller uppdatera Antigravity CLI till agy v1.5.22 eller senare.";
+"antigravity_cli_run_command" = "Kör %@ i terminalen och uppdatera sedan uppgifterna i CodexBar.";
 "Antigravity login failed" = "Antigravity-inloggning misslyckades";
 "Keychain access is disabled in Advanced, so browser cookie import is unavailable." = "Åtkomst till Nyckelring är inaktiverad under Avancerat, så import av webbläsarcookies är inte tillgänglig.";
 "Browser cookies" = "Webbläsarcookies";
@@ -2037,6 +2040,7 @@
 "Five-hour quota" = "Fem timmars Kvot";
 "Weekly tokens" = "Veckovis token";
 "Synthetic cost summary is not supported." = "Synthetic kostnadsöversikt stöds inte.";
+"Unlimited" = "Obegränsat";
 "Add-on credits" = "Tillägg Krediter";
 "Store multiple Replicate Cookie headers." = "Lagra flera Replicate Cookie rubriker.";
 "Fuel Pack" = "Bränslepaket";
@@ -2161,7 +2165,7 @@
 
 "Add folder…" = "Lägg till mapp…";
 "Additional Gemini profile homes" = "Ytterligare hemkataloger för Gemini-profiler";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Valfritt. Välj varje profils .gemini-mapp för att slå samman lokal token- och kostnadshistorik. Den primära hemkatalogen ingår alltid. Detta påverkar inte inloggning eller kvoter.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Valfritt. Välj varje profils Gemini-mapp (oftast .gemini; med T3 Code, profilmappen som innehåller antigravity-acp) för att slå samman lokal token- och kostnadshistorik. Den primära hemkatalogen ingår alltid. Detta påverkar inte inloggning eller kvoter.";
 
 /* Selected browser profile */
 "Browser profile" = "Webbläsarprofil";

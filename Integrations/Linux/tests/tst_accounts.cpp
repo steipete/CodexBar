@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -44,6 +45,54 @@ private slots:
         QVERIFY(controller.accountAction("codex", "logout"));
         QTRY_COMPARE(logged(), QByteArray("--hold\n--\n") + temporary.filePath("codex").toUtf8() + "\nlogout\n");
         qputenv("PATH", originalPath);
+    }
+
+    // The tray meter draws the first provider's quota windows, or its monthly spend or credit limit
+    // when it reports none, as the macOS menu bar does. Genuine quota windows always win.
+    void trayMeterFallsBackToMonthlyLimitWithoutQuotaWindows() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        // Restore the environment even when a check returns early, so later slots keep the real home.
+        const auto restore = [](const char *name) {
+            const bool wasSet = qEnvironmentVariableIsSet(name);
+            const auto value = qgetenv(name);
+            return qScopeGuard([=] { wasSet ? qputenv(name, value) : qunsetenv(name); });
+        };
+        const auto home = restore("HOME");
+        const auto config = restore("XDG_CONFIG_HOME");
+        const auto fake = restore("FAKE_USAGE");
+        qputenv("HOME", temporary.path().toUtf8());
+        qputenv("XDG_CONFIG_HOME", (temporary.path() + "/config").toUtf8());
+        const auto usage = temporary.filePath("usage.json");
+        qputenv("FAKE_USAGE", usage.toUtf8());
+        const auto write = [](const QString &path, const QByteArray &content) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+        };
+        // Synthetic Enterprise response: a monthly credit limit and no percentage quota windows.
+        const QByteArray limitOnly = R"([{"provider":"codex","usage":{"providerCost":{"used":38.15399694442749,)"
+            R"("limit":1000,"currencyCode":"Credits","period":"Monthly credit limit"}}}])";
+        QVERIFY(write(usage, limitOnly));
+        QVERIFY(write(temporary.filePath("fake-cli"), "#!/bin/sh\ncat \"$FAKE_USAGE\"\n"));
+        QVERIFY(QFile::setPermissions(temporary.filePath("fake-cli"),
+            QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        DesktopController controller(temporary.filePath("fake-cli"));
+        const auto first = [&] {
+            const auto windows = controller.trayWindows();
+            return windows.isEmpty() ? QVariantMap() : windows.first().toMap();
+        };
+        controller.refresh();
+        QTRY_COMPARE_WITH_TIMEOUT(first().value("key").toString(), QString("limit"), 15000);
+        QCOMPARE(controller.trayWindows().size(), 1);
+        QCOMPARE(first().value("remaining").toInt(), 96);
+        QCOMPARE(controller.entries().first().toMap().value("windows").toList().size(), 0);
+
+        QVERIFY(write(usage, R"([{"provider":"codex","usage":{"primary":{"usedPercent":40,"windowMinutes":300},)"
+            R"("providerCost":{"used":38.15,"limit":1000,"currencyCode":"Credits","period":"Monthly credit limit"}}}])"));
+        controller.refresh();
+        QTRY_COMPARE_WITH_TIMEOUT(first().value("key").toString(), QString("primary"), 15000);
+        QCOMPARE(controller.trayWindows().size(), 1);
+        QCOMPARE(first().value("remaining").toInt(), 60);
     }
 };
 

@@ -218,7 +218,8 @@ struct UsageTile<Header: View>: View {
     }
 
     private func resetText(_ lane: WidgetTileLane) -> Text? {
-        switch WidgetLaneCopy.reset(resetsAt: lane.resetsAt, resetDescription: lane.resetDescription) {
+        if let detail = lane.detail { return Text(detail) }
+        return switch WidgetLaneCopy.reset(resetsAt: lane.resetsAt, resetDescription: lane.resetDescription) {
         case let .date(reset): WidgetDateText.reset(reset)
         case let .text(value): Text(value)
         case nil: nil

@@ -948,6 +948,9 @@
 "Access key ID" = "ID chiave di accesso";
 "Add Account" = "Aggiungi account";
 "Adding Account…" = "Aggiunta account…";
+"Weekly limit reached" = "Limite settimanale raggiunto";
+"antigravity_cli_install" = "Installa o aggiorna la CLI di Antigravity ad agy v1.5.22 o successiva.";
+"antigravity_cli_run_command" = "Esegui %@ nel terminale, poi aggiorna i dati di CodexBar.";
 "Antigravity login failed" = "Accesso Antigravity non riuscito";
 "Antigravity login timed out" = "Timeout durante l'accesso Antigravity";
 "Auth source" = "Fonte autenticazione";
@@ -2042,7 +2045,8 @@
 "Five-hour quota" = "Cinque ore Limite";
 "Weekly tokens" = "Settimanale token";
 "Synthetic cost summary is not supported." = "Il riepilogo dei costi Synthetic non è supportato.";
-"Add-on credits" = "Componente aggiuntivo Crediti";
+"Unlimited" = "Illimitati";
+"Add-on credits" = "Crediti aggiuntivi";
 "Store multiple Replicate Cookie headers." = "Memorizza più intestazioni Replicate Cookie.";
 "Fuel Pack" = "Pacchetto carburante";
 "Daily free tokens" = "token gratuito giornaliero";
@@ -2166,7 +2170,7 @@
 
 "Add folder…" = "Aggiungi cartella…";
 "Additional Gemini profile homes" = "Cartelle home aggiuntive per i profili Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Facoltativo. Seleziona la cartella .gemini di ciascun profilo per unire la cronologia locale dei token e dei costi. La cartella home principale è sempre inclusa. Non modifica l’accesso né le quote.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Facoltativo. Seleziona la cartella Gemini di ciascun profilo (di solito .gemini; con T3 Code, la cartella del profilo che contiene antigravity-acp) per unire la cronologia locale dei token e dei costi. La cartella home principale è sempre inclusa. Non modifica l’accesso né le quote.";
 
 /* Selected browser profile */
 "Browser profile" = "Profilo del browser";

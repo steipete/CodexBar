@@ -43,7 +43,8 @@ void stop(QProcess &process) {
 }
 
 DesktopController::DesktopController(const QString &cliOverride, QObject *parent) : QObject(parent) {
-    m_usageModel = module(m_engine, ":/Shared/Usage.js", "rows:rows, costs:costs, command:command, summary:summary, barSegments:barSegments, resetText:resetText");
+    m_usageModel = module(m_engine, ":/Shared/Usage.js", "rows:rows, costs:costs, command:command, summary:summary, barSegments:barSegments, resetText:resetText, "
+        "headlineRows:headlineRows");
     m_noticeModel = module(m_engine, ":/Shared/Notifications.js", "transition:transition, summary:summary");
     m_noticeState = m_engine.newObject();
     loadSettings(cliOverride);
@@ -357,6 +358,9 @@ void DesktopController::updateLabels() {
     const auto rows = m_engine.toScriptValue(m_entries);
     const auto mode = m_settings.value("quotaDisplay").toString();
     m_summary = call(m_usageModel, "summary", {rows, mode}).toString();
+    // The tray meter follows the bar text: quota windows, or a monthly limit when there are none.
+    m_trayWindows = m_entries.isEmpty() ? QVariantList{} :
+        call(m_usageModel, "headlineRows", {rows.property(0)}).toVariant().toList();
     // The bar keeps its single leading percentage until these are switched on, so an upgrade
     // changes nothing; the limit is display only and never stops a provider being polled.
     auto options = m_engine.newObject();
@@ -371,6 +375,22 @@ void DesktopController::updateLabels() {
 QJsonObject DesktopController::snapshot() const {
     static const auto extraKeySalt = QUuid::createUuid().toRfc4122();
     QJsonArray compact;
+    // This model contains no identity; display fields keep adapters consistent with native windows.
+    const auto used = m_settings.value("quotaDisplay") == "used";
+    const auto warningColors = m_settings.value("warningColors").toBool();
+    const auto threshold = m_settings.value("notifyThreshold").toInt();
+    const auto resetDisplay = m_settings.value("resetDisplay").toString();
+    const auto now = double(QDateTime::currentMSecsSinceEpoch());
+    const auto display = [&](QVariantMap window) {
+        const auto remaining = window.value("remaining").toDouble();
+        window["displayValue"] = used ? 100 - remaining : remaining;
+        window["displaySuffix"] = used ? "used" : "left";
+        window["warning"] = warningColors && remaining <= threshold;
+        // Empty for a limit without a reported reset, as Usage.resetLine gives the app's own views.
+        window["resetText"] = call(m_usageModel, "resetText", {window.value("resetsAt").toString(), now, resetDisplay,
+            window.value("key") == "limit"}).toString();
+        return QJsonObject::fromVariantMap(window);
+    };
     for (const auto &entry : m_entries) {
         auto row = entry.toMap();
         QJsonArray windows;
@@ -383,19 +403,16 @@ QJsonObject DesktopController::snapshot() const {
                 window["key"] = "extra:" + QString::fromLatin1(
                     QCryptographicHash::hash(extraKeySalt + identity.toUtf8(), QCryptographicHash::Sha256).toHex());
             }
-            const auto remaining = window.value("remaining").toDouble();
-            window["displayValue"] = m_settings.value("quotaDisplay") == "used" ? 100 - remaining : remaining;
-            window["displaySuffix"] = m_settings.value("quotaDisplay") == "used" ? "used" : "left";
-            window["warning"] = m_settings.value("warningColors").toBool() && remaining <= m_settings.value("notifyThreshold").toInt();
-            // This model contains no identity; display fields keep adapters consistent with native windows.
-            window["resetText"] = call(m_usageModel, "resetText",
-                {window.value("resetsAt").toString(), double(QDateTime::currentMSecsSinceEpoch()), m_settings.value("resetDisplay").toString()}).toString();
-            windows.append(QJsonObject::fromVariantMap(window));
+            windows.append(display(window));
         }
+        // A monthly spend or credit limit stays out of `windows`, which hold percentage quotas only.
+        const auto limit = row.value("limit").toMap();
         // Plan, status and balances carry no account identity; accountLabel stays out of IPC.
         compact.append(QJsonObject{{"provider", row.value("provider").toString()},
             {"windows", windows},
-            {"error", row.value("error").toString()},
+            {"limit", limit.isEmpty() ? QJsonValue() : QJsonValue(display(limit))},
+            // Adapters that draw `windows` only, as Omarchy's popup does, keep the message for a limit-only entry.
+            {"error", windows.isEmpty() && !limit.isEmpty() ? "No quota windows reported." : row.value("error").toString()},
             {"plan", row.value("plan").toString()},
             {"status", row.value("status").toString()},
             {"statusLevel", row.value("statusLevel").toString()},

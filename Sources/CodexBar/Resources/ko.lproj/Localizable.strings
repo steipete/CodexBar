@@ -899,6 +899,9 @@
 "Access key ID" = "액세스 키 ID";
 "Add Account" = "계정 추가";
 "Adding Account…" = "계정 추가 중…";
+"Weekly limit reached" = "주간 한도 도달";
+"antigravity_cli_install" = "Antigravity CLI를 agy v1.5.22 이상으로 설치하거나 업데이트하세요.";
+"antigravity_cli_run_command" = "터미널에서 %@ 명령을 실행한 다음 CodexBar를 새로 고치세요.";
 "Antigravity login failed" = "Antigravity 로그인 실패";
 "Antigravity login timed out" = "Antigravity 로그인 시간 초과";
 "Auth source" = "인증 소스";
@@ -2006,6 +2009,7 @@
 "Five-hour quota" = "5시간 할당량";
 "Weekly tokens" = "주간 토큰";
 "Synthetic cost summary is not supported." = "Synthetic 비용 요약은 지원되지 않습니다.";
+"Unlimited" = "무제한";
 "Add-on credits" = "애드온 크레딧";
 "Store multiple Replicate Cookie headers." = "여러 개의 Replicate Cookie 헤더를 저장합니다.";
 "Fuel Pack" = "연료 팩";
@@ -2130,7 +2134,7 @@
 
 "Add folder…" = "폴더 추가…";
 "Additional Gemini profile homes" = "추가 Gemini 프로필 홈 디렉터리";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "선택 사항입니다. 각 프로필의 .gemini 폴더를 선택하여 로컬 토큰 및 비용 내역을 통합할 수 있습니다. 기본 홈 디렉터리는 항상 포함됩니다. 로그인 정보나 할당량에는 영향을 미치지 않습니다.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "선택 사항입니다. 각 프로필의 Gemini 폴더(보통 .gemini, T3 Code의 경우 antigravity-acp 폴더가 있는 프로필 폴더)를 선택하여 로컬 토큰 및 비용 내역을 통합할 수 있습니다. 기본 홈 디렉터리는 항상 포함됩니다. 로그인 정보나 할당량에는 영향을 미치지 않습니다.";
 
 /* Selected browser profile */
 "Browser profile" = "브라우저 프로필";
