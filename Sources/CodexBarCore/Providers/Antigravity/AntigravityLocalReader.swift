@@ -166,11 +166,7 @@ enum AntigravityLocalReader {
             resolver: .init(now: Date(), cacheRoot: pricingCacheRoot),
             custom: customPricing ?? .load()) : nil
         do {
-            let databases = try self.discover(
-                roots: context.databaseRoots,
-                orcaSessionRoots: context.orcaSessionRoots,
-                extension: "db",
-                budget: budget)
+            let databases = try self.discover(roots: context.databaseRoots, extension: "db", budget: budget)
             // A discovery error is not absence and never authorizes a cache replacement.
             if !databases.paths.isEmpty || !databases.isComplete {
                 var source = try self.readDatabasesIncrementally(databases.paths, context: context, budget: budget)

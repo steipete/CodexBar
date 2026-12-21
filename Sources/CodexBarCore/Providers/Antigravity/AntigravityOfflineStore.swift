@@ -24,15 +24,7 @@ public enum AntigravityOfflineStore {
     {
         let primary = self.geminiHomeDirectory(home: home, env: env)
         guard !additionalProfileHomes.isEmpty else { return [primary] }
-        let additional = self.profileHomeDirectories(home: home, paths: additionalProfileHomes)
-        var seen = Set<String>()
-        return ([primary] + additional).filter {
-            seen.insert($0.standardizedFileURL.resolvingSymlinksInPath().path).inserted
-        }
-    }
-
-    private static func profileHomeDirectories(home: URL, paths: [String]) -> [URL] {
-        paths.compactMap { raw -> URL? in
+        let additional = additionalProfileHomes.compactMap { raw -> URL? in
             let path = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !path.contains("\0") else { return nil }
             if path == "~" { return home }
@@ -40,41 +32,10 @@ public enum AntigravityOfflineStore {
             guard path.hasPrefix("/") else { return nil }
             return URL(fileURLWithPath: path, isDirectory: true)
         }
-    }
-
-    public static func orcaSessionsDirectories(
-        home: URL,
-        env: [String: String],
-        additionalProfileHomes: [String] = []) -> [URL]
-    {
-        #if os(macOS)
-        let config = home.appendingPathComponent("Library/Application Support", isDirectory: true)
-        #else
-        let config = self.orcaConfigDirectory(home: home, env: env)
-        #endif
-        let primary = config.appendingPathComponent("orca/agy-sessions", isDirectory: true)
-        let additional = self.profileHomeDirectories(home: home, paths: additionalProfileHomes)
-            .compactMap { url -> URL? in
-                let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
-                if resolved.lastPathComponent == "agy-sessions" { return resolved }
-                let child = resolved.appendingPathComponent("agy-sessions", isDirectory: true)
-                var isDirectory: ObjCBool = false
-                guard FileManager.default.fileExists(atPath: child.path, isDirectory: &isDirectory),
-                      isDirectory.boolValue
-                else { return nil }
-                return child
-            }
         var seen = Set<String>()
         return ([primary] + additional).filter {
             seen.insert($0.standardizedFileURL.resolvingSymlinksInPath().path).inserted
         }
-    }
-
-    static func orcaConfigDirectory(home: URL, env: [String: String]) -> URL {
-        if let path = env["XDG_CONFIG_HOME"], !path.isEmpty, path.hasPrefix("/"), !path.contains("\0") {
-            return URL(fileURLWithPath: path, isDirectory: true)
-        }
-        return home.appendingPathComponent(".config", isDirectory: true)
     }
 
     public static func conversationsDirectory(home: URL, env: [String: String] = [:]) -> URL {
@@ -108,21 +69,7 @@ public enum AntigravityOfflineStore {
         let primaryCount = self.countFiles(in: primary, extension: "db", fileManager: fileManager)
         let appDataCount = self.countFiles(in: appData, extension: "db", fileManager: fileManager)
         let appDataConvCount = self.countFiles(in: appDataConversations, extension: "db", fileManager: fileManager)
-        let orcaCount = self.orcaSessionsDirectories(home: home, env: env).reduce(0) { total, root in
-            guard let sessions = try? fileManager.contentsOfDirectory(
-                at: root,
-                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-                options: [.skipsHiddenFiles]) else { return total }
-            return total + sessions.reduce(0) { count, session in
-                guard let values = try? session.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-                      values.isDirectory == true, values.isSymbolicLink != true else { return count }
-                let conversations = session.appendingPathComponent("conversations", isDirectory: true)
-                guard let directory = try? conversations.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-                      directory.isDirectory == true, directory.isSymbolicLink != true else { return count }
-                return count + self.countFiles(in: conversations, extension: "db", fileManager: fileManager)
-            }
-        }
-        let totalDB = primaryCount + appDataCount + appDataConvCount + orcaCount
+        let totalDB = primaryCount + appDataCount + appDataConvCount
         if totalDB > 0 { return totalDB }
         // Fallback to tokscale JSONL cache (also counts as offline availability)
         let cache = self.tokscaleCacheDirectory(home: home)
@@ -142,11 +89,6 @@ public enum AntigravityOfflineStore {
             at: directory,
             includingPropertiesForKeys: [.isRegularFileKey],
             options: [.skipsHiddenFiles]) else { return 0 }
-        return contents.count { url in
-            guard url.pathExtension.lowercased() == suffix,
-                  let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey])
-            else { return false }
-            return values.isRegularFile == true
-        }
+        return contents.count(where: { $0.pathExtension.lowercased() == suffix })
     }
 }

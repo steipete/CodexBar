@@ -5,20 +5,17 @@ import Testing
 struct AntigravityOrcaSessionsTests {
     private typealias Fixture = AntigravityLocalFixture
 
-    @discardableResult
     private func addDatabase(
         _ fixture: Fixture,
         root: URL,
         session: String,
-        name: String,
-        input: UInt64 = 100) throws -> URL
+        name: String) throws
     {
-        let source = try fixture.database(name, blobs: [Fixture.blob(model: "gemini-2.5-pro", input: input)])
+        let source = try fixture.database(name, blobs: [Fixture.blob()])
         let directory = root.appendingPathComponent("\(session)/conversations", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = directory.appendingPathComponent("\(name).db")
         try FileManager.default.moveItem(at: source, to: destination)
-        return destination
     }
 
     private func report(_ fixture: Fixture, homes: [String] = []) throws -> AntigravityLocalReader.DailyReportResult {
@@ -29,129 +26,62 @@ struct AntigravityOrcaSessionsTests {
     }
 
     @Test
-    func `default Orca sessions aggregate with Gemini history and offline count`() throws {
+    func `Orca history requires selection and reuses cached conversations across sessions`() throws {
         let fixture = try Fixture()
-        let root = try #require(fixture.context.orcaSessionRoots.first)
-        try self.addDatabase(fixture, root: root, session: "one", name: "orca")
-        try fixture.database("gemini", blobs: [Fixture.blob(model: "gemini-2.5-pro")])
-        let report = try self.report(fixture)
-        #expect(report.coverage == .complete)
-        #expect(report.report.summary?.totalTokens == 374)
-        #expect(AntigravityOfflineStore.countConversations(home: fixture.root, env: fixture.environment) == 2)
-    }
-
-    @Test
-    func `copies deduplicate and conflicting copies contradict evidence`() throws {
-        let fixture = try Fixture()
-        let root = try #require(fixture.context.orcaSessionRoots.first)
-        let copy = try self.addDatabase(fixture, root: root, session: "one", name: "same")
-        let primary = fixture.context.databaseRoots[0].appendingPathComponent("same.db")
-        try FileManager.default.copyItem(at: copy, to: primary)
-        let matching = try self.report(fixture)
-        #expect(matching.coverage == .complete)
-        #expect(matching.report.summary?.totalTokens == 187)
-        try FileManager.default.removeItem(at: primary)
-        try fixture.database("same", blobs: [Fixture.blob(model: "gemini-2.5-pro", input: 200)])
-        let conflicting = try self.report(fixture)
-        #expect(conflicting.coverage == .partial)
-        #expect(conflicting.evidenceIsContradicted)
-    }
-
-    @Test
-    func `missing roots and conversations and linked sessions do not reduce coverage`() throws {
-        let fixture = try Fixture()
-        try fixture.database("primary", blobs: [Fixture.blob(model: "gemini-2.5-pro")])
-        #expect(try self.report(fixture).coverage == .complete)
-        let root = try #require(fixture.context.orcaSessionRoots.first)
-        let other = fixture.root.appendingPathComponent("other")
-        try self.addDatabase(fixture, root: other, session: "real", name: "excluded")
-        try FileManager.default.createDirectory(
-            at: root.appendingPathComponent("empty"), withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(
-            at: root.appendingPathComponent("linked"), withDestinationURL: other.appendingPathComponent("real"))
-        let report = try self.report(fixture)
-        #expect(report.coverage == .complete)
-        #expect(report.report.summary?.totalTokens == 187)
-        #expect(AntigravityOfflineStore.countConversations(home: fixture.root, env: fixture.environment) == 1)
-    }
-
-    @Test
-    func `new Orca session retains cached conversations`() throws {
-        let fixture = try Fixture()
-        let root = try #require(fixture.context.orcaSessionRoots.first)
+        let root = fixture.root.appendingPathComponent("Library/Application Support/orca/agy-sessions")
+        try fixture.database("primary", blobs: [Fixture.blob()])
         try self.addDatabase(fixture, root: root, session: "one", name: "first")
-        let first = try self.report(fixture)
-        #expect(first.coverage == .complete)
-        #expect(first.statistics.sqliteHandlesOpened == 1)
-        try self.addDatabase(fixture, root: root, session: "two", name: "second")
-        let second = try self.report(fixture)
-        #expect(second.coverage == .complete)
-        #expect(second.report.summary?.totalTokens == 374)
-        #expect(second.statistics.sqliteHandlesOpened == 1)
-    }
-
-    @Test
-    func `custom Orca root parent and individual session homes are supported`() throws {
-        let fixture = try Fixture()
-        let parent = fixture.root.appendingPathComponent("custom")
-        let root = parent.appendingPathComponent("agy-sessions")
-        try self.addDatabase(fixture, root: root, session: "one", name: "first")
-        try self.addDatabase(fixture, root: root, session: "two", name: "second")
-        for path in [root.path, parent.path] {
-            let report = try self.report(fixture, homes: [path])
-            #expect(report.coverage == .complete)
-            #expect(report.report.summary?.totalTokens == 374)
-        }
-        let session = try self.report(fixture, homes: [root.appendingPathComponent("one").path])
-        #expect(session.coverage == .complete)
-        #expect(session.report.summary?.totalTokens == 187)
-        let overlap = try self.report(fixture, homes: [root.path, root.appendingPathComponent("one").path])
-        #expect(overlap.coverage == .complete)
-        #expect(overlap.report.summary?.totalTokens == 374)
-        #expect(overlap.statistics.files == 2)
+        #expect(try self.report(fixture).report.summary?.totalTokens == 187)
         let alias = fixture.root.appendingPathComponent("orca-history")
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: root)
-        let aliased = try self.report(fixture, homes: [alias.path])
-        #expect(aliased.coverage == .complete)
-        #expect(aliased.report.summary?.totalTokens == 374)
-        #expect(aliased.statistics.files == 2)
+        let selected = try self.report(fixture, homes: [alias.path])
+        #expect(selected.coverage == .complete)
+        #expect(selected.report.summary?.totalTokens == 374)
+        try self.addDatabase(fixture, root: root, session: "two", name: "second")
+        let updated = try self.report(fixture, homes: [root.path, alias.path])
+        #expect(updated.report.summary?.totalTokens == 561)
+        #expect(updated.statistics.sqliteHandlesOpened == 1)
+        let session = root.appendingPathComponent("one")
+        #expect(try self.report(fixture, homes: [session.path]).report.summary?.totalTokens == 374)
+        #expect(try self.report(fixture).report.summary?.totalTokens == 187)
     }
 
     @Test
-    func `linked conversations directory makes discovery incomplete`() throws {
+    func `Orca sessions share discovery limits and exclude hidden and linked directories`() throws {
         let fixture = try Fixture()
-        try fixture.database("primary", blobs: [Fixture.blob(model: "gemini-2.5-pro")])
-        let root = try #require(fixture.context.orcaSessionRoots.first)
-        let session = root.appendingPathComponent("linked")
-        try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(
-            at: session.appendingPathComponent("conversations"),
-            withDestinationURL: fixture.context.databaseRoots[0])
-        #expect(try self.report(fixture).coverage == .partial)
-        #expect(AntigravityOfflineStore.countConversations(home: fixture.root, env: fixture.environment) == 1)
-    }
-
-    @Test
-    func `Orca session entries consume the shared discovery budget`() throws {
-        let fixture = try Fixture()
-        let root = try #require(fixture.context.orcaSessionRoots.first)
+        let root = fixture.root.appendingPathComponent("agy-sessions")
+        let storage = fixture.root.appendingPathComponent("external")
+        try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: root, withDestinationURL: storage)
         try self.addDatabase(fixture, root: root, session: "one", name: "first")
         var limits = AntigravityLocalReader.Limits()
         limits.directoryEntries = 1
+        let context = AntigravityLocalReader.Context(
+            environment: fixture.environment,
+            additionalProfileHomes: [root.path])
         let budget = AntigravityLocalReader.Budget(limits: limits, clock: { 0 }, cancellation: {})
         #expect(throws: AntigravityLocalReader.ScanFailure.self) {
-            try AntigravityLocalReader.discover(roots: [], orcaSessionRoots: [root], extension: "db", budget: budget)
+            try AntigravityLocalReader.discover(roots: context.databaseRoots, extension: "db", budget: budget)
         }
-    }
 
-    @Test
-    func `XDG config requires an absolute nonempty path`() throws {
-        let fixture = try Fixture()
-        let fallback = fixture.root.appendingPathComponent(".config")
-        #expect(AntigravityOfflineStore.orcaConfigDirectory(home: fixture.root, env: [:]).path == fallback.path)
-        #expect(AntigravityOfflineStore.orcaConfigDirectory(
-            home: fixture.root, env: ["XDG_CONFIG_HOME": "relative"]).path == fallback.path)
-        #expect(AntigravityOfflineStore.orcaConfigDirectory(
-            home: fixture.root, env: ["XDG_CONFIG_HOME": "/tmp/custom"]).path == "/tmp/custom")
+        try self.addDatabase(fixture, root: root, session: ".hidden", name: "excluded")
+        let manager = FileManager.default
+        let hidden = root.appendingPathComponent(".hidden")
+        let alias = root.appendingPathComponent("alias")
+        try manager.createSymbolicLink(at: alias, withDestinationURL: root.appendingPathComponent("one"))
+        #expect(try self.report(fixture, homes: [alias.path, hidden.path]).coverage == .unavailable)
+        let report = try self.report(fixture, homes: [root.path])
+        #expect(report.coverage == .complete)
+        #expect(report.report.summary?.totalTokens == 187)
+
+        let linked = root.appendingPathComponent("linked")
+        try manager.createDirectory(at: linked, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(
+            at: linked.appendingPathComponent("conversations"),
+            withDestinationURL: hidden.appendingPathComponent("conversations"))
+        let incomplete = try self.report(fixture, homes: [root.path])
+        #expect(incomplete.coverage == .partial)
+        #expect(incomplete.report.summary?.totalTokens == 187)
+        #expect(try self.report(fixture, homes: [linked.path]).coverage == .partial)
     }
 }
