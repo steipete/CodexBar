@@ -54,8 +54,8 @@ struct CostUsageStoreLocationTests {
         }
     }
 
-    @Test
-    func `checkpointed WAL stores import without sidecars`() throws {
+    @Test(arguments: [false, true])
+    func `checkpointed WAL stores import without sidecars`(linked: Bool) throws {
         let fm = CostUsageTemporaryHome()
         defer { try? fm.removeItem(at: fm.root) }
         let location = CostUsageStoreLocation(cacheRoot: nil, fileManager: fm)
@@ -67,12 +67,27 @@ struct CostUsageStoreLocationTests {
             try #require(sqlite3_wal_checkpoint_v2(db, nil, SQLITE_CHECKPOINT_TRUNCATE, nil, nil) == SQLITE_OK)
         }
         // macOS can retain empty sidecars after close. Copy only the checkpointed database.
-        try fm.copyItem(at: original, to: location.cacheURL)
+        let checkpoint = linked ? fm.root.appendingPathComponent("linked.sqlite") : location.cacheURL
+        if linked {
+            try fm.createSymbolicLink(at: location.cacheURL, withDestinationURL: checkpoint)
+            #expect(throws: CocoaError.self) { try location.importLegacyStoreIfNeeded() }
+            #expect(!fm.fileExists(atPath: location.databaseURL.path))
+        }
+        try fm.copyItem(at: original, to: checkpoint)
         #expect(!fm.fileExists(atPath: location.cacheURL.path + "-wal"))
         #expect(!fm.fileExists(atPath: location.cacheURL.path + "-shm"))
         try location.importLegacyStoreIfNeeded()
+        try #require(fm.fileExists(atPath: location.databaseURL.path))
+        if linked {
+            #expect(try fm.destinationOfSymbolicLink(atPath: location.cacheURL.path) == checkpoint.path)
+        }
         try self.withDatabase(location.databaseURL) { db in
             try #require(sqlite3_exec(db, "SELECT tokens FROM daily", nil, nil, nil) == SQLITE_OK)
+        }
+        if linked {
+            #expect(try CostUsageStoreLocation.clear(fileManager: fm))
+            #expect(!fm.fileExists(atPath: location.cacheURL.path))
+            #expect(fm.fileExists(atPath: checkpoint.path))
         }
     }
 

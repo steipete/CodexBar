@@ -82,8 +82,8 @@ package struct CostUsageStoreLocation: Sendable {
         return cleared
     }
 
-    /// Migration must leave existing links alone. Opening an SQLite database follows the
-    /// link, so a missing target still needs schema creation. Only ENOENT means absent.
+    /// Never replace a destination link. Follow source links just as SQLite did before migration.
+    /// Only ENOENT means absent.
     static func fileType(at url: URL, followLinks: Bool = false) throws -> FileAttributeType? {
         var info = stat()
         let result = followLinks ? stat(url.path, &info) : lstat(url.path, &info)
@@ -94,6 +94,7 @@ package struct CostUsageStoreLocation: Sendable {
         }
         switch info.st_mode & S_IFMT {
         case S_IFREG: return .typeRegular
+        case S_IFLNK: return .typeSymbolicLink
         case S_IFDIR: return .typeDirectory
         default: return .typeUnknown
         }
@@ -104,7 +105,15 @@ package struct CostUsageStoreLocation: Sendable {
         let fm = FileManager.default
         guard self.databaseURL != self.cacheURL,
               try Self.fileType(at: self.databaseURL) == nil,
-              try Self.fileType(at: self.cacheURL) == .typeRegular else { return }
+              let source = try Self.fileType(at: self.cacheURL) else { return }
+        if source == .typeSymbolicLink {
+            // An offline target must not be masked by creating an empty replacement.
+            guard try Self.fileType(at: self.cacheURL, followLinks: true) == .typeRegular else {
+                throw CocoaError(.fileReadUnknown)
+            }
+        } else if source != .typeRegular {
+            return
+        }
 
         // A live app can still have committed rows in the WAL. Publish a complete snapshot
         // with an exclusive link so a concurrent first launch never replaces the winner.

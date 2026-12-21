@@ -393,6 +393,7 @@ extension CodexBarCLI {
           Clear cached data. Use --cookies to clear browser cookie caches (stored in Keychain),
           --cost to clear cost caches and stored usage history, or --all for both.
           Clearing costs permanently removes usage retained only for compressed Codex sessions.
+          For linked databases, clearing removes the link and leaves external targets in place.
           Optionally specify --provider with --cookies to clear cookies for a single provider only.
 
         Examples:

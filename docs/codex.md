@@ -530,8 +530,11 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     `~/Library/Application Support/CodexBar/cost-usage/cost-usage.sqlite`. Migration Assistant can
     skip Caches, and compressed sessions depend on their previously indexed rows. On first open,
     CodexBar snapshots the old database in `~/Library/Caches/CodexBar/cost-usage/` if present,
-    including committed WAL writes. The old copy stays available for earlier versions. The app
-    and CLI clear both locations when you explicitly clear cost history. Other platforms and
+    including committed WAL writes. If the old database is a symbolic link, CodexBar imports
+    its target and leaves the link in place. Reconnect an unavailable target to retry the import
+    on the next open. The old copy stays available for earlier versions. The app
+    and CLI clear both locations when you explicitly clear cost history. Clearing removes database
+    links and leaves targets outside these directories in place. Other platforms and
     custom cache roots keep their existing paths.
   - Before migrating, quit older versions on the source Mac. Enable cost tracking in the updated
     app, refresh usage and open Usage & Spend for each account you want to keep. Each database
