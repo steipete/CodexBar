@@ -84,6 +84,12 @@ struct MoonshotPluginTests {
         await Self.expectFailure(.apiFailure, prefix: "Moonshot API error: code 0, scode 0x0") {
             try await Self.fetch(Self.body().replacingOccurrences(of: "true", with: "false"), engine: engine)
         }
+        await Self.expectFailure(.apiFailure, prefix: "Moonshot API error: code 10001, scode 0x1") {
+            try await Self.fetch(#"{"code":10001,"scode":"0x1","status":false,"data":null}"#, engine: engine)
+        }
+        await Self.expectFailure(.apiFailure, prefix: "Moonshot API error: code 10002, scode 0x2") {
+            try await Self.fetch(#"{"code":10002,"scode":"0x2","status":false}"#, engine: engine)
+        }
     }
 
     @Test(arguments: [201, 401, 403, 429, 500], ProviderPluginTransportTests.engines)
