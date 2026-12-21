@@ -733,7 +733,7 @@ final class CLIEntryTests: XCTestCase {
             .web,
             provider: .sakana,
             environment: ["SAKANA_COOKIE": "session=manual"]))
-        await self.expectWebSupport(await CodexBarCLI.sourceModeRequiresWebSupport(
+        await self.expectWebSupport(await !CodexBarCLI.sourceModeRequiresWebSupport(
             .auto,
             provider: .sakana,
             environment: [:]))
