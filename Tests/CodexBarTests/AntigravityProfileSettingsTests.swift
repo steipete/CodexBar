@@ -11,6 +11,12 @@ extension ProviderSettingsDescriptorTests {
         let implementation = AntigravityProviderImplementation()
         let descriptor = try #require(implementation.settingsDirectoryLists(context: context).first)
         #expect(descriptor.title == "Additional Gemini profile homes")
+        for language in AppLanguage.allCases where language != .system {
+            let help = L(descriptor.subtitle, language: language.rawValue)
+            #expect(help.contains(".gemini"), "\(language.rawValue)")
+            #expect(help.contains("T3 Code"), "\(language.rawValue)")
+            #expect(help.contains("antigravity-acp"), "\(language.rawValue)")
+        }
         #expect(descriptor.binding.wrappedValue.isEmpty)
         #expect(fixture.settings.providerConfig(for: .antigravity)?.antigravityAdditionalProfileHomes == nil)
         let homes = ["/Synthetic/Profiles/Work/.gemini", "/Synthetic/Profiles/Personal/.gemini"]
