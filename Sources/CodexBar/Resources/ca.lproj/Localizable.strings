@@ -369,6 +369,7 @@
 "cost_auto_refresh_info" = "Actualització automàtica: interval global (mínim 5 min) · Temps d'espera: 10 min";
 "cost_comparison_periods_title" = "Mostra períodes de comparació més curts";
 "cost_comparison_periods_subtitle" = "Afegeix totals de 7, 30 i 90 dies quan càpiguen dins l'interval d'historial seleccionat. Aquests totals reutilitzen la mateixa exploració local.";
+"claude_cli_refresh_caption" = "Les actualitzacions en segon pla poden reutilitzar les lectures de la CLI fins a 15 minuts, fins i tot amb un interval més curt. Fes clic a Actualitza per comprovar-ho ara.";
 "refresh_interval_title" = "Interval d'actualització";
 "manual_refresh_hint" = "L'actualització automàtica està desactivada; feu servir l'ordre Actualitza del menú.";
 "refresh_on_open_title" = "Actualitza en obrir el menú";
@@ -2640,6 +2641,7 @@
 "TrustedRouter request failed. Try refreshing later." = "La sol·licitud a TrustedRouter ha fallat. Torna a actualitzar més tard.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter ha retornat una resposta desconeguda. Actualitza CodexBar i torna-ho a provar.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo ha retornat una resposta desconeguda. Actualitza CodexBar i torna-ho a provar.";
+"International" = "Internacional";
 "China mainland" = "Xina continental";
 "Singapore" = "Singapur";
 "MiMo is rate limiting requests. Try again later." = "MiMo limita la freqüència de les sol·licituds. Torna-ho a provar més tard.";

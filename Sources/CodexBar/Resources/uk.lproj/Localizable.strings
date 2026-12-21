@@ -383,6 +383,7 @@
 "cost_auto_refresh_info" = "Автооновлення: загальний інтервал (щонайменше 5 хв) · Тайм-аут: 10 хв";
 "cost_comparison_periods_title" = "Показувати коротші періоди порівняння";
 "cost_comparison_periods_subtitle" = "Додає підсумки за 7, 30 і 90 днів, якщо вони входять у вибране вікно історії. Для цих підсумків використовується те саме локальне сканування.";
+"claude_cli_refresh_caption" = "Під час фонового оновлення дані CLI можуть використовуватися повторно до 15 хвилин навіть за коротшого інтервалу. Натисніть «Оновити», щоб перевірити зараз.";
 "refresh_interval_title" = "Інтервал оновлення";
 "manual_refresh_hint" = "Автооновлення вимкнено; скористайтеся командою меню «Оновити».";
 "refresh_on_open_title" = "Оновлювати під час відкриття меню";
@@ -2638,6 +2639,7 @@
 "TrustedRouter request failed. Try refreshing later." = "Запит до TrustedRouter не виконано. Спробуйте оновити пізніше.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
+"International" = "Міжнародний";
 "China mainland" = "Материковий Китай";
 "Singapore" = "Сінгапур";
 "MiMo is rate limiting requests. Try again later." = "MiMo обмежує частоту запитів. Спробуйте пізніше.";

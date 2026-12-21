@@ -2150,10 +2150,17 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/StatusItem/StatusItemController+Actions.swift",
-            anchor: "if provider == .qoder {",
-            expectedProviderIDs: ["claude", "helmcode", "qoder", "siliconflow"],
-            expectedReferenceCount: 5,
-            expectedReferenceFingerprint: ["qoder@0", "qoder@3", "siliconflow@6", "helmcode@13", "claude@18"],
+            anchor: "if provider == .zai {",
+            expectedProviderIDs: ["claude", "helmcode", "qoder", "siliconflow", "zai"],
+            expectedReferenceCount: 6,
+            expectedReferenceFingerprint: [
+                "zai@0",
+                "qoder@7",
+                "qoder@10",
+                "siliconflow@13",
+                "helmcode@20",
+                "claude@25",
+            ],
             reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/StatusItem/StatusItemController+Actions.swift",

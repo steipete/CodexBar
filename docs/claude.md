@@ -58,6 +58,12 @@ Completed requests for models without a known price keep their token usage and r
 - A lower-level direct Claude fetcher still contains a separate `.auto` order. That inconsistency is tracked in
   [docs/refactor/claude-current-baseline.md](refactor/claude-current-baseline.md).
 
+**Refresh interval** controls when CodexBar checks for usage. With **CLI** selected, or when **Auto**
+falls back to CLI, background checks can reuse a successful reading for up to 15 minutes to avoid
+relaunching Claude Code on every check. A one-minute interval can therefore show the same timestamp
+until the first eligible check after 15 minutes. A quota reset invalidates the reading sooner.
+Click **Refresh** to bypass this cache immediately. Opening the menu uses the background policy.
+
 With **Disable Keychain access** on, a failed background Auto CLI fetch retries after 15 minutes.
 Consecutive failures double the delay up to four hours; a successful fetch resets it. Explicit authentication
 failures still wait for a successful manual refresh. Keychain-enabled background access keeps its existing policy.

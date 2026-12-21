@@ -748,7 +748,7 @@ JavaScriptCore is the macOS rollback engine. The committed `.js` is generated fr
 
 ## StepFun
 - Username/password login or manual Oasis-Token.
-- Reads Step Plan 5-hour and weekly rate-limit windows from `platform.stepfun.com`.
+- Reads Step Plan quota windows or credits from China mainland (`platform.stepfun.com`, default) or International (`platform.stepfun.ai`).
 - Shows subscription plan name when the Step Plan status API returns one.
 - Status: none yet.
 - Details: `docs/stepfun.md`.

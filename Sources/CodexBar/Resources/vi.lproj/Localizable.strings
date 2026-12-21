@@ -379,6 +379,7 @@
 "cost_auto_refresh_info" = "Tự động làm mới: khoảng thời gian chung (tối thiểu 5 phút) · Thời gian chờ: 10 phút";
 "cost_comparison_periods_title" = "Hiển thị các khoảng so sánh ngắn hơn";
 "cost_comparison_periods_subtitle" = "Thêm tổng 7, 30 và 90 ngày khi nằm trong cửa sổ lịch sử đã chọn. Các tổng này dùng lại cùng một lần quét cục bộ.";
+"claude_cli_refresh_caption" = "Khi làm mới trong nền, ứng dụng có thể dùng lại dữ liệu CLI trong tối đa 15 phút, ngay cả khi bạn chọn khoảng thời gian ngắn hơn. Nhấp vào Làm mới để kiểm tra ngay.";
 "refresh_interval_title" = "Khoảng thời gian làm mới";
 "manual_refresh_hint" = "Tính năng tự động làm mới bị tắt; sử dụng lệnh Làm mới của menu.";
 "refresh_on_open_title" = "Làm mới khi mở menu";
@@ -2639,6 +2640,7 @@
 "TrustedRouter request failed. Try refreshing later." = "Yêu cầu TrustedRouter không thành công. Hãy thử làm mới sau.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+"International" = "Quốc tế";
 "China mainland" = "Trung Quốc đại lục";
 "Singapore" = "Singapore";
 "MiMo is rate limiting requests. Try again later." = "MiMo đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
