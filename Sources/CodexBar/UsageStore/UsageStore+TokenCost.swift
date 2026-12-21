@@ -1,13 +1,6 @@
 import CodexBarCore
 import Foundation
 
-struct CurrentProviderConfigTokenPublication: Sendable, Equatable {
-    let snapshot: CostUsageTokenSnapshot?
-    let publicationRevision: UInt64
-    let accounting: PiSnapshotAccounting?
-    var isUnavailable = false
-}
-
 struct TokenSnapshotPublication: Sendable, Equatable {
     let snapshot: CostUsageTokenSnapshot?
     let publicationRevision: UInt64
@@ -16,13 +9,8 @@ struct TokenSnapshotPublication: Sendable, Equatable {
     let accounting: PiSnapshotAccounting?
     var isUnavailable = false
 
-    var currentConfigPublication: CurrentProviderConfigTokenPublication {
-        CurrentProviderConfigTokenPublication(
-            snapshot: self.snapshot,
-            publicationRevision: self.publicationRevision,
-            accounting: self.accounting,
-            isUnavailable: self.isUnavailable)
-    }
+    /// Only independent dashboard history has fixed content across configuration reads.
+    var dashboardRevision: String?
 }
 
 extension UsageStore {
@@ -251,13 +239,13 @@ extension UsageStore {
     }
 
     func tokenSnapshotPublicationForCurrentProviderConfig(
-        for provider: UsageProvider) -> CurrentProviderConfigTokenPublication?
+        for provider: UsageProvider) -> TokenSnapshotPublication?
     {
         guard let publication = self.tokenSnapshotPublications[provider.instanceID],
               publication.providerConfigRevision == self.settings.providerConfigRevision(for: provider),
               publication.scopeSignature == self.tokenSnapshotScopeSignature(for: provider)
         else { return nil }
-        return publication.currentConfigPublication
+        return publication
     }
 
     func tokenSnapshotPublicationRevision(for provider: UsageProvider) -> UInt64 {

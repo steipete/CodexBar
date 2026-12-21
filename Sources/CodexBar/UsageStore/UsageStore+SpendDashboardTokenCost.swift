@@ -17,13 +17,13 @@ extension UsageStore {
     }
 
     func spendDashboardTokenSnapshotPublicationForCurrentConfig(
-        for provider: UsageProvider) -> CurrentProviderConfigTokenPublication?
+        for provider: UsageProvider) -> TokenSnapshotPublication?
     {
         guard let publication = self.spendDashboardTokenPublications[provider.instanceID],
               publication.providerConfigRevision == self.settings.providerConfigRevision(for: provider),
               publication.scopeSignature == self.spendDashboardTokenSnapshotScopeSignature(for: provider)
         else { return nil }
-        return publication.currentConfigPublication
+        return publication
     }
 
     func spendDashboardTokenSnapshotPublicationRevision(for provider: UsageProvider) -> UInt64 {
@@ -215,7 +215,8 @@ extension UsageStore {
             publicationRevision: self.spendDashboardTokenSnapshotPublicationRevision(for: provider),
             providerConfigRevision: self.settings.providerConfigRevision(for: provider),
             scopeSignature: self.spendDashboardTokenSnapshotScopeSignature(for: provider),
-            accounting: accounting)
+            accounting: accounting,
+            dashboardRevision: snapshot.map { SpendDashboardSource.snapshotRevision($0) })
         self.synchronizeSharedSpendDashboardAfterTokenPublication(for: provider)
     }
 
