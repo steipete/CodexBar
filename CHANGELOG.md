@@ -37,6 +37,7 @@
 - Performance: release closed OpenAI dashboard and credits web views as soon as cleanup closes them on Apple silicon instead of two seconds later, so their WebKit helpers stop working sooner after refreshes (#5627, #5582). Thanks @rockIsSleeping!
 - Claude: the CLI and Auto source settings explain that background refreshes reuse a CLI reading for up to 15 minutes and that Refresh checks immediately (#5642, #5607). Thanks @ttcpip!
 - Performance: Muse Code reuses unchanged session logs across refreshes and date ranges, parsing 60% fewer log bytes in a five-query test while keeping incomplete totals marked partial (#5644). Thanks @zichenzheng!
+- Performance: background refreshes no longer re-hash unchanged Usage & Spend history on every read, cutting steady-state refresh CPU by about a fifth in a 30-provider soak (#5649).
 
 ### Fixed
 
