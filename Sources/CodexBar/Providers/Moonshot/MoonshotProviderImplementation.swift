@@ -18,8 +18,9 @@ struct MoonshotProviderImplementation: ProviderImplementation {
 
     @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
-        MoonshotSettingsReader.apiKey(for: context.settings.moonshotRegion, environment: context.environment) != nil
-            || !context.settings.moonshotAPIToken.isEmpty
+        let region = context.settings.configuredMoonshotRegion
+            ?? MoonshotSettingsReader.region(environment: context.environment)
+        return MoonshotSettingsReader.apiKey(for: region, environment: context.environment) != nil
     }
 
     @MainActor

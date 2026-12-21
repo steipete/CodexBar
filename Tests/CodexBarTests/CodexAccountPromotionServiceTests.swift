@@ -600,6 +600,42 @@ struct CodexAccountPromotionServiceTests {
         #expect(container.settings.codexActiveSource == .managedAccount(id: target.id))
     }
 
+    @Test(arguments: [false, true])
+    func `access only usage profile cannot replace native authentication`(emptyRefresh: Bool) async throws {
+        let container = try CodexAccountPromotionTestContainer(suiteName: "promotion-access-only")
+        defer { container.tearDown() }
+        let target = try container.createManagedAccount(persistedEmail: "beta@example.com", authAccountID: "acct-beta")
+        try container.persistAccounts([target])
+        container.settings.codexActiveSource = .managedAccount(id: target.id)
+        let liveData = try container.writeLiveOAuthAuthFile(email: "alpha@example.com", accountID: "acct-alpha")
+        let storeData = try Data(contentsOf: container.managedStoreURL)
+        let targetURL = URL(fileURLWithPath: target.managedHomePath).appendingPathComponent("auth.json")
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: targetURL)) as? [String: Any])
+        var tokens = try #require(json["tokens"] as? [String: Any])
+        tokens.removeValue(forKey: "refreshToken")
+        if emptyRefresh {
+            tokens["refresh_token"] = ""
+        }
+        let payload = Data(#"{"exp":4102444800}"#.utf8).base64EncodedString()
+            .replacingOccurrences(of: "=", with: "")
+        tokens["access_token"] = "synthetic.\(payload).signature"
+        tokens.removeValue(forKey: "accessToken")
+        json["tokens"] = tokens
+        let accessOnlyData = try JSONSerialization.data(withJSONObject: json)
+        try accessOnlyData.write(to: targetURL)
+        let swapper = RecordingCodexLiveAuthSwapper()
+
+        await #expect(throws: CodexAccountPromotionError.targetManagedAccountAuthUnreadable) {
+            try await container.makeService(liveAuthSwapper: swapper).promoteManagedAccount(id: target.id)
+        }
+
+        #expect(swapper.swapCallCount == 0)
+        #expect(try container.liveAuthData() == liveData)
+        #expect(try Data(contentsOf: targetURL) == accessOnlyData)
+        #expect(try Data(contentsOf: container.managedStoreURL) == storeData)
+        #expect(container.settings.codexActiveSource == .managedAccount(id: target.id))
+    }
+
     @Test
     func `target managed auth without email is rejected before swap`() async throws {
         let container = try CodexAccountPromotionTestContainer(

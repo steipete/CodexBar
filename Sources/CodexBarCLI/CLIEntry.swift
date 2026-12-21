@@ -236,7 +236,7 @@ enum CodexBarCLI {
                     subcommands: [
                         Self.commandDescriptor(
                             "clear",
-                            "Clear cached data (cookies, cost, or all)",
+                            "Clear cookies, cost caches and stored usage history",
                             options: CacheOptions()),
                     ],
                     defaultSubcommandName: "clear")

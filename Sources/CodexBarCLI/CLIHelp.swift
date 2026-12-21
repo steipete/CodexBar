@@ -153,6 +153,7 @@ extension CodexBarCLI {
 
         Description:
           Print local token cost usage from Claude/Codex native logs plus supported pi and OMP sessions.
+          Grok estimates API costs from local Grok CLI token counts at public rates.
           Antigravity and Muse Code read local token history and estimate spend for models with known rates.
           Local readers need no web or provider CLI access; Cursor uses its authenticated dashboard API.
           Use --refresh to bypass cached scan results.
@@ -177,6 +178,7 @@ extension CodexBarCLI {
           codexbar cost --provider pi --group-by session
           codexbar cost --provider claude --format json --pretty
           codexbar cost --provider antigravity --format json
+          codexbar cost --provider grok --days 30
           codexbar cost --provider muse --format json
           codexbar cost --provider codex --remote build-host --format json
           codexbar cost --provider codex --identified-only --format json --remote build-a --remote build-b
@@ -211,7 +213,7 @@ extension CodexBarCLI {
         CodexBar \(version)
 
         Usage:
-          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>] [--no-cost]
+          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>] [--no-cost] [--all-accounts]
                              [--identity <redacted|full>]
                              [--json-output] [--log-level <trace|verbose|debug|info|warning|error|critical>]
                              [-v|--verbose]
@@ -221,6 +223,8 @@ extension CodexBarCLI {
           in stable order and keeps provider failures as row-level errors without
           dropping healthy rows. Account identity defaults to full emails;
           --identity redacted hides email local parts.
+          --all-accounts fetches visible Codex profiles and configured token accounts.
+          Expanded snapshots hide identity and use numbered labels unless --identity is set.
           Stdout contains only the JSON document; diagnostics are written to stderr.
           --timeout accepts 0...86400 seconds and defaults to 30; 0 disables the deadline.
           --no-cost: \(UsageFormatter.localized("Skip cost refresh")).
@@ -238,6 +242,7 @@ extension CodexBarCLI {
         Examples:
           codexbar dashboard
           codexbar dashboard --pretty
+          codexbar dashboard --all-accounts --no-cost
           codexbar dashboard --timeout 60
           codexbar dashboard --output /var/www/dashboard/snapshot.json
         """
@@ -391,7 +396,9 @@ extension CodexBarCLI {
 
         Description:
           Clear cached data. Use --cookies to clear browser cookie caches (stored in Keychain),
-          --cost to clear cost usage scan caches, or --all for both.
+          --cost to clear cost caches and stored usage history, or --all for both.
+          Clearing costs permanently removes usage retained only for compressed Codex sessions.
+          For linked databases, clearing removes the link and leaves external targets in place.
           Optionally specify --provider with --cookies to clear cookies for a single provider only.
 
         Examples:
@@ -551,7 +558,7 @@ extension CodexBarCLI {
           codexbar sessions [--json|--json-v2] [--pretty]
           codexbar sessions focus <id>
           codexbar codex-accounts <list|promote> [--json] [--pretty]
-          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>]
+          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>] [--all-accounts] [--no-cost]
           codexbar serve [--host <host>] [--port <port>] [--refresh-interval <seconds>]
                        [--request-timeout <seconds>]
                        [--dashboard-token <token>] [--allow-plain-http]

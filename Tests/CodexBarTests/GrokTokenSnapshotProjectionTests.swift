@@ -56,9 +56,9 @@ struct GrokTokenSnapshotProjectionTests {
         let older = try #require(calendar.date(byAdding: .day, value: -12, to: now))
         let published = Self.snapshot(
             daily: [
-                Self.entry(date: Self.dayKey(older, calendar: calendar), tokens: 90),
-                Self.entry(date: Self.dayKey(recent, calendar: calendar), tokens: 40),
-                Self.entry(date: Self.dayKey(now, calendar: calendar), tokens: 10),
+                Self.entry(date: Self.dayKey(older, calendar: calendar), tokens: 90, cost: 9),
+                Self.entry(date: Self.dayKey(recent, calendar: calendar), tokens: 40, cost: 0.4),
+                Self.entry(date: Self.dayKey(now, calendar: calendar), tokens: 10, cost: 0.1),
             ],
             updatedAt: now)
         let store = Self.makeStore(environment: [:])
@@ -75,6 +75,18 @@ struct GrokTokenSnapshotProjectionTests {
 
         #expect(projected.historyDays == 7)
         #expect(projected.last30DaysTokens == 50)
+        #expect(projected.last30DaysCostUSD == 0.5)
+        #expect(projected.sessionCostUSD == 0.1)
+        #expect(projected.costProvenance == .listPriceEstimate)
+        let section = try #require(UsageMenuCardView.Model.tokenUsageSection(
+            provider: .grok, enabled: true, comparisonPeriodsEnabled: false, snapshot: projected, error: nil))
+        #expect(section.sessionLine.contains("$0.10"))
+        #expect(section.monthLine.contains("$0.50"))
+        #expect(section.hintLine?.contains("API-equivalent") == true)
+        #expect(section.meteredLine == nil)
+        let dashboard = SpendDashboardModel.build(
+            inputs: [.init(provider: .grok, displayName: "Grok", snapshot: projected)], requestedDays: 7, now: now)
+        #expect(dashboard.groups.first?.providers.first?.totalCost == 0.5)
         #expect(projected.last30DaysRequests == 2)
         #expect(projected.daily.map(\.totalTokens) == [40, 10])
         #expect(projected.historyCoverageIsEstablished)
@@ -180,24 +192,27 @@ struct GrokTokenSnapshotProjectionTests {
         daily: [CostUsageDailyReport.Entry],
         updatedAt: Date) -> CostUsageTokenSnapshot
     {
-        CostUsageTokenSnapshot(
+        let costs = daily.compactMap(\.costUSD)
+        let cost = costs.isEmpty ? nil : costs.reduce(0, +)
+        return CostUsageTokenSnapshot(
             sessionTokens: daily.last?.totalTokens,
-            sessionCostUSD: nil,
+            sessionCostUSD: daily.last?.costUSD,
             last30DaysTokens: daily.compactMap(\.totalTokens).reduce(0, +),
-            last30DaysCostUSD: nil,
+            last30DaysCostUSD: cost,
             historyDays: 30,
+            costProvenance: cost == nil ? .unknown : .listPriceEstimate,
             daily: daily,
             updatedAt: updatedAt)
     }
 
-    private static func entry(date: String, tokens: Int) -> CostUsageDailyReport.Entry {
+    private static func entry(date: String, tokens: Int, cost: Double? = nil) -> CostUsageDailyReport.Entry {
         CostUsageDailyReport.Entry(
             date: date,
             inputTokens: nil,
             outputTokens: nil,
             totalTokens: tokens,
             requestCount: 1,
-            costUSD: nil,
+            costUSD: cost,
             modelsUsed: ["grok-4.6"],
             modelBreakdowns: nil)
     }

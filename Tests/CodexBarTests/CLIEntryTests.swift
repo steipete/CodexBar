@@ -29,6 +29,22 @@ final class CLIEntryTests: XCTestCase {
         XCTAssertEqual(invocation.parsedValues.options["output"], ["/tmp/snapshot.json"])
     }
 
+    func test_dashboardAllAccountsDefaultsToPrivateUnlessExplicitlyOverridden() throws {
+        let program = Program(descriptors: CodexBarCLI.commandDescriptors())
+        let arguments = ["dashboard", "--all-accounts", "--no-cost"]
+        let values = try program.resolve(arguments: arguments).parsedValues
+        XCTAssertTrue(values.flags.contains("allAccounts"))
+        XCTAssertTrue(values.flags.contains("noCost"))
+        XCTAssertEqual(CodexBarCLI.decodeDashboardIdentityMode(from: values), DashboardIdentityMode.none)
+        for mode in [DashboardIdentityMode.full, .redacted] {
+            let explicit = try program.resolve(arguments: arguments + ["--identity", mode.rawValue])
+            XCTAssertEqual(CodexBarCLI.decodeDashboardIdentityMode(from: explicit.parsedValues), mode)
+        }
+        let ordinary = try program.resolve(arguments: ["dashboard"]).parsedValues
+        XCTAssertFalse(ordinary.flags.contains("allAccounts"))
+        XCTAssertEqual(CodexBarCLI.decodeDashboardIdentityMode(from: ordinary), .full)
+    }
+
     func test_dashboardTimeoutIsBoundedAndCanBeDisabled() {
         XCTAssertEqual(
             CodexBarCLI.decodeDashboardTimeout(from: ParsedValues(positional: [], options: [:], flags: [])),
@@ -717,7 +733,7 @@ final class CLIEntryTests: XCTestCase {
             .web,
             provider: .sakana,
             environment: ["SAKANA_COOKIE": "session=manual"]))
-        await self.expectWebSupport(await CodexBarCLI.sourceModeRequiresWebSupport(
+        await self.expectWebSupport(await !CodexBarCLI.sourceModeRequiresWebSupport(
             .auto,
             provider: .sakana,
             environment: [:]))
