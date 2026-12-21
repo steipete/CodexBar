@@ -38,11 +38,18 @@ struct CostUsageStoreLocationTests {
             try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
             #expect(fm.fileExists(atPath: location.cacheURL.path + "-wal"))
             try location.importLegacyStoreIfNeeded()
-            try #require(sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK)
+            for suffix in ["", "-wal", "-shm"] {
+                #expect(!fm.fileExists(atPath: location.cacheURL.path + suffix))
+            }
         }
 
-        // A second open must not overwrite the imported ledger with a later legacy write.
+        // An older version can recreate the cache after migration. A second open must leave both stores alone.
+        try self.withDatabase(location.cacheURL) { db in
+            let sql = "CREATE TABLE daily(tokens INTEGER); INSERT INTO daily VALUES (123);"
+            try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        }
         try location.importLegacyStoreIfNeeded()
+        #expect(fm.fileExists(atPath: location.cacheURL.path))
         try fm.removeItem(at: cache)
         #expect(fm.fileExists(atPath: location.databaseURL.path))
         try self.withDatabase(location.databaseURL) { db in
@@ -78,8 +85,9 @@ struct CostUsageStoreLocationTests {
         #expect(!fm.fileExists(atPath: location.cacheURL.path + "-shm"))
         try location.importLegacyStoreIfNeeded()
         try #require(fm.fileExists(atPath: location.databaseURL.path))
+        #expect(try CostUsageStoreLocation.fileType(at: location.cacheURL) == nil)
         if linked {
-            #expect(try fm.destinationOfSymbolicLink(atPath: location.cacheURL.path) == checkpoint.path)
+            #expect(try Data(contentsOf: checkpoint) == Data(contentsOf: original))
         }
         try self.withDatabase(location.databaseURL) { db in
             try #require(sqlite3_exec(db, "SELECT tokens FROM daily", nil, nil, nil) == SQLITE_OK)
@@ -89,6 +97,42 @@ struct CostUsageStoreLocationTests {
             #expect(!fm.fileExists(atPath: location.cacheURL.path))
             #expect(fm.fileExists(atPath: checkpoint.path))
         }
+    }
+
+    @Test(arguments: [false, true])
+    func `a concurrent first open permits cleanup only for a regular destination`(linked: Bool) throws {
+        final class ConcurrentPublisher: FileManager, @unchecked Sendable {
+            let linked: Bool
+
+            init(linked: Bool) {
+                self.linked = linked
+            }
+
+            override func linkItem(at srcURL: URL, to dstURL: URL) throws {
+                if self.linked {
+                    try self.createSymbolicLink(at: dstURL, withDestinationURL: srcURL)
+                } else {
+                    try self.copyItem(at: srcURL, to: dstURL)
+                }
+                try super.linkItem(at: srcURL, to: dstURL)
+            }
+        }
+        let fm = CostUsageTemporaryHome()
+        defer { try? fm.removeItem(at: fm.root) }
+        let account = CostUsageStoreLocation.cacheDirectory(fileManager: fm).appendingPathComponent("accounts/one")
+        let location = CostUsageStoreLocation(cacheRoot: account, fileManager: fm)
+        try fm.createDirectory(at: location.cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try self.withDatabase(location.cacheURL) { db in
+            try #require(sqlite3_exec(db, "CREATE TABLE daily(tokens INTEGER)", nil, nil, nil) == SQLITE_OK)
+        }
+        // An unexpected directory must survive a failed sidecar unlink without failing the import.
+        let sidecar = URL(fileURLWithPath: location.cacheURL.path + "-shm")
+        try fm.createDirectory(at: sidecar, withIntermediateDirectories: false)
+        try location.importLegacyStoreIfNeeded(fileManager: ConcurrentPublisher(linked: linked))
+        #expect(fm.fileExists(atPath: location.cacheURL.path) == linked)
+        #expect(try CostUsageStoreLocation.fileType(at: sidecar) == .typeDirectory)
+        #expect(try CostUsageStoreLocation
+            .fileType(at: location.databaseURL) == (linked ? .typeSymbolicLink : .typeRegular))
     }
 
     @Test

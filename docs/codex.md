@@ -528,15 +528,16 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
 - Cache:
   - On macOS, the native session database lives at
     `~/Library/Application Support/CodexBar/cost-usage/cost-usage.sqlite`. Migration Assistant can
-    skip Caches, and compressed sessions depend on their previously indexed rows. On first open,
-    CodexBar snapshots the old database in `~/Library/Caches/CodexBar/cost-usage/` if present,
-    including committed WAL writes. If the old database is a symbolic link, CodexBar imports
-    its target and leaves the link in place. Reconnect an unavailable target to retry the import
-    on the next open. The old copy stays available for earlier versions. The app
-    and CLI clear both locations when you explicitly clear cost history. Clearing removes database
-    links and leaves targets outside these directories in place. Other platforms and
-    custom cache roots keep their existing paths.
-  - Before migrating, quit older versions on the source Mac. Enable cost tracking in the updated
+    skip Caches, and compressed sessions depend on their previously indexed rows. Quit older app and CLI
+    versions before first opening the update. Writes in progress can fail when the old files are removed.
+    On first open, CodexBar snapshots any database in `~/Library/Caches/CodexBar/cost-usage/`,
+    including committed WAL writes. Once the snapshot is in Application Support, CodexBar removes
+    the old database and its `-wal` and `-shm` files. If the old database is a symbolic link, CodexBar
+    imports its target and removes only the link. Reconnect an unavailable target to retry the import
+    on the next open. The app and CLI clear both locations when you explicitly clear cost history.
+    Clearing removes database links and leaves targets outside these directories in place.
+    Other platforms and custom cache roots keep their existing paths.
+  - Before migrating to another Mac, enable cost tracking in the updated
     app, refresh usage and open Usage & Spend for each account you want to keep. Each database
     migrates on first access. Wait for indexing to finish and verify the totals before quitting.
     Transfer Application Support and the session directories together before starting CodexBar on

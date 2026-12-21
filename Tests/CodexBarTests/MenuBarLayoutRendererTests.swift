@@ -3182,7 +3182,7 @@ extension MenuBarLayoutRendererTests {
         }
         let pair = try Self.statusBitmap(image: image(count: 2), scale: 2)
         let grid = try Self.statusBitmap(image: image(count: 4), scale: 2)
-        /// Compare the actual ink row by row, including the baseline adjustment and empty margins.
+        // Compare the actual ink row by row, including the baseline adjustment and empty margins.
         func inkRows(_ bitmap: NSBitmapImageRep, xOffset: Int) -> [Int] {
             (0..<bitmap.pixelsHigh).filter { y in
                 (0..<pair.pixelsWide).contains { x in

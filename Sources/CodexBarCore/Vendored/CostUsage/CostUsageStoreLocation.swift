@@ -101,8 +101,7 @@ package struct CostUsageStoreLocation: Sendable {
     }
 
     #if os(macOS)
-    func importLegacyStoreIfNeeded() throws {
-        let fm = FileManager.default
+    func importLegacyStoreIfNeeded(fileManager fm: FileManager = .default) throws {
         guard self.databaseURL != self.cacheURL,
               try Self.fileType(at: self.databaseURL) == nil,
               let source = try Self.fileType(at: self.cacheURL) else { return }
@@ -127,7 +126,23 @@ package struct CostUsageStoreLocation: Sendable {
         do {
             try fm.linkItem(at: snapshot, to: self.databaseURL)
         } catch CocoaError.fileWriteFileExists {
+            // Another first launch published its snapshot first.
+        }
+        guard (try? Self.fileType(at: self.databaseURL)) == .typeRegular else {
+            CostUsageStore.log.debug("Skipping legacy ledger cleanup without a regular destination")
             return
+        }
+
+        // unlink never follows a database link or recursively removes a directory.
+        let suffixes = source == .typeSymbolicLink ? [""] : ["", "-wal", "-shm"]
+        for suffix in suffixes {
+            guard unlink(self.cacheURL.path + suffix) != 0 else { continue }
+            let code = errno
+            if code != ENOENT {
+                CostUsageStore.log.debug("Could not remove legacy \(Self.filename)\(suffix) (errno \(code))")
+            }
+            // Keep the WAL with the original if the database could not be removed.
+            if suffix.isEmpty { break }
         }
     }
 

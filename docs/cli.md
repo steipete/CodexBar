@@ -289,7 +289,7 @@ Provider subprocesses retain the caller's environment on both platforms.
 - `codexbar cache clear` clears local CodexBar caches.
   - `--cookies` removes cached browser-cookie headers from the CodexBar Keychain cache.
   - `--cookies --provider <id>` removes browser-cookie cache entries for that provider, including managed Codex account scopes.
-  - `--cost` removes local cost caches and the Codex usage database, including its legacy copy.
+  - `--cost` removes local cost caches and the Codex usage database, including any remaining legacy copy.
     Clearing it permanently loses usage retained only for compressed Codex sessions.
     For a symlinked database, the command removes the link. A target outside CodexBar’s storage directories
     remains on disk and may still contain history.

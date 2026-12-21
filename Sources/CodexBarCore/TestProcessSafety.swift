@@ -38,6 +38,7 @@ package enum TestProcessSafety {
         let name = (path as NSString).lastPathComponent.lowercased()
         return ["xctest", "xctestrunner", "swift-testing", "swiftpm-testing-helper"].contains(name)
             || name.hasSuffix("packagetests")
+            || name.hasSuffix("tests-test-runner") // SwiftPM 6.4 builds a Linux runner per test target.
             || name.hasSuffix(".xctest")
     }
 }
