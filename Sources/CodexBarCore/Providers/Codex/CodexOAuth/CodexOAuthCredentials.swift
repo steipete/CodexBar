@@ -44,6 +44,10 @@ public struct CodexOAuthCredentials: Equatable, Sendable {
         self.isAPIKey = isAPIKey
     }
 
+    var isNativeAccessOnly: Bool {
+        self.source == .codexHome && !self.isAPIKey && self.refreshToken.isEmpty
+    }
+
     public var needsRefresh: Bool {
         if self.isAPIKey {
             return false
@@ -222,10 +226,8 @@ public enum CodexOAuthCredentialsStore {
             return nil
         }
 
-        let refreshToken = self.stringValue(
-            in: tokens,
-            snakeCaseKey: "refresh_token",
-            camelCaseKey: "refreshToken")
+        let refreshToken = self.stringValue(in: tokens, snakeCaseKey: "refresh_token", camelCaseKey: "refreshToken")
+            .flatMap { self.nonEmpty($0) == nil ? nil : $0 }
         // Native promotion copies raw auth bytes; keep its existing refresh requirement.
         // Read-only usage may leave the refresh credential with the native owner.
         guard !requireRefreshToken || refreshToken != nil else { return nil }
@@ -268,6 +270,9 @@ public enum CodexOAuthCredentialsStore {
     {
         guard credentials.source == .codexHome else {
             throw CodexOAuthCredentialsError.readOnlySource
+        }
+        guard credentials.isAPIKey || self.nonEmpty(credentials.refreshToken) != nil else {
+            throw CodexOAuthCredentialsError.missingTokens
         }
         let url = self.authFilePath(env: env)
         guard CodexCredentialFileAccess.permits(url) else { throw CodexOAuthCredentialsError.notFound }
