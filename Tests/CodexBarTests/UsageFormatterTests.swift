@@ -190,65 +190,26 @@ struct UsageFormatterTests {
         #expect(!output.contains("%@"))
     }
 
-    @Test
-    func `upcoming week reset description uses localized weekday for two to six days ahead`() throws {
-        defer {
-            UsageFormatter.clearLocalizationProvider()
-            UsageFormatter.clearLocaleProvider()
-        }
-
-        let calendar = Calendar.current
-        let startOfToday = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_797_465_600))
-        let now = try #require(calendar.date(byAdding: .hour, value: 14, to: startOfToday))
-        let twoDays = try #require(calendar.date(byAdding: .day, value: 2, to: startOfToday))
-        let twoDaysStart = calendar.startOfDay(for: twoDays)
-        let fourDays = try #require(calendar.date(byAdding: .day, value: 4, to: startOfToday))
-        let fourDaysReset = try #require(calendar.date(byAdding: .minute, value: 9 * 60 + 40, to: fourDays))
-        let sevenDays = try #require(calendar.date(byAdding: .day, value: 7, to: startOfToday))
-        let sixDaysEnd = try #require(
-            calendar.date(byAdding: .second, value: -1, to: calendar.startOfDay(for: sevenDays)))
-
-        for identifier in ["en_US", "zh_Hans_CN", "de_DE"] {
-            let locale = Locale(identifier: identifier)
-            UsageFormatter.setLocaleProvider { locale }
-
-            for target in [twoDaysStart, fourDaysReset, sixDaysEnd] {
-                let output = UsageFormatter.resetDescription(from: target, now: now)
-                let expected = target.formatted(.dateTime.weekday(.abbreviated).hour().minute().locale(locale))
-                let expectedWeekday = target.formatted(.dateTime.weekday(.abbreviated).locale(locale))
-                let abbreviatedMonth = target.formatted(.dateTime.month(.abbreviated).locale(locale))
-
-                #expect(output == expected)
-                #expect(output.contains(expectedWeekday))
-                #expect(!output.contains(abbreviatedMonth))
-            }
-        }
-    }
-
-    @Test
-    func `reset description falls back to month and day at seven days ahead and for past dates`() throws {
-        let locale = Locale(identifier: "en_US")
+    @Test(arguments: ["en_US", "zh_Hans_CN", "de_DE"])
+    func `reset clocks use localized weekdays only two through six calendar days ahead`(identifier: String) throws {
+        let locale = Locale(identifier: identifier)
         UsageFormatter.setLocaleProvider { locale }
-        defer {
-            UsageFormatter.clearLocalizationProvider()
-            UsageFormatter.clearLocaleProvider()
-        }
+        defer { UsageFormatter.clearLocaleProvider() }
 
         let calendar = Calendar.current
-        let startOfToday = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_797_465_600))
-        let now = try #require(calendar.date(byAdding: .hour, value: 14, to: startOfToday))
-        let sevenDays = try #require(calendar.date(byAdding: .day, value: 7, to: startOfToday))
-        let sevenDaysStart = calendar.startOfDay(for: sevenDays)
-        let monthlyReset = try #require(calendar.date(byAdding: .day, value: 16, to: now))
-        let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: now))
+        let now = Date(timeIntervalSince1970: 1_797_465_600)
+        let today = calendar.startOfDay(for: now)
+        let twoDays = try #require(calendar.date(byAdding: .day, value: 2, to: today))
+        let nextWeek = try #require(calendar.date(byAdding: .day, value: 7, to: today))
+        let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: today))
 
-        for target in [sevenDaysStart, monthlyReset, yesterday] {
-            let output = UsageFormatter.resetDescription(from: target, now: now)
-            let expected = target.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(locale))
-            let abbreviatedMonth = target.formatted(.dateTime.month(.abbreviated).locale(locale))
-
-            #expect(output == expected)
-            #expect(output.contains(abbreviatedMonth))
+        for date in [twoDays, nextWeek.addingTimeInterval(-1)] {
+            let expected = date.formatted(.dateTime.weekday(.abbreviated).hour().minute().locale(locale))
+            #expect(UsageFormatter.resetDescription(from: date, now: now) == expected)
+        }
+        for date in [yesterday, nextWeek] {
+            let expected = date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(locale))
+            #expect(UsageFormatter.resetDescription(from: date, now: now) == expected)
         }
     }
 

@@ -149,29 +149,23 @@ public enum UsageFormatter {
     }
 
     public static func resetDescription(from date: Date, now: Date = .init()) -> String {
-        // Human-friendly phrasing: today / tomorrow / weekday+time (2-6d) / date+time.
         let calendar = Calendar.current
-        let locale = self.currentLocale()
+        let clock = Date.FormatStyle.dateTime.hour().minute().locale(self.currentLocale())
         if calendar.isDate(date, inSameDayAs: now) {
-            return date.formatted(.dateTime.hour().minute().locale(locale))
+            return date.formatted(clock)
         }
-        let startOfToday = calendar.startOfDay(for: now)
-        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday),
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
            calendar.isDate(date, inSameDayAs: tomorrow)
         {
-            let timeStr = date.formatted(.dateTime.hour().minute().locale(locale))
-            return self.localized("reset_tomorrow_format", timeStr)
+            return self.localized("reset_tomorrow_format", date.formatted(clock))
         }
-        if let twoDaysAhead = calendar.date(byAdding: .day, value: 2, to: startOfToday),
-           let sevenDaysAhead = calendar.date(byAdding: .day, value: 7, to: startOfToday)
+        // At the next occurrence of today's weekday, use the date to avoid ambiguity.
+        if date > now, let nextWeek = calendar.date(byAdding: .day, value: 7, to: now),
+           date < calendar.startOfDay(for: nextWeek)
         {
-            let startOfWindow = calendar.startOfDay(for: twoDaysAhead)
-            let endOfWindow = calendar.startOfDay(for: sevenDaysAhead)
-            if date >= startOfWindow, date < endOfWindow {
-                return date.formatted(.dateTime.weekday(.abbreviated).hour().minute().locale(locale))
-            }
+            return date.formatted(clock.weekday(.abbreviated))
         }
-        return date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(locale))
+        return date.formatted(clock.month(.abbreviated).day())
     }
 
     public static func resetLine(
