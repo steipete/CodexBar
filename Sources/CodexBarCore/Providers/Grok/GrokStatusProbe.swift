@@ -276,8 +276,10 @@ public struct GrokStatusProbe: Sendable {
             label: "grok-usage")
         try Task.checkCancellation()
         guard let data = result?.stdout.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              (json["status"] as? String) == "ok",
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        if json["status"] as? String == "modelEndpoint" { throw GrokRPCError.modelEndpoint }
+        guard json["status"] as? String == "ok",
               let partialFailure = json["partialFailure"], partialFailure is NSNull,
               let number = json["usedPercent"] as? NSNumber,
               CFGetTypeID(number) != CFBooleanGetTypeID(),

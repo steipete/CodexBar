@@ -1,12 +1,5 @@
 import CoreFoundation
 import Foundation
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#elseif canImport(Musl)
-import Musl
-#endif
 
 /// Reads Muse token usage from the durable session logs the CLI writes locally.
 ///
@@ -240,7 +233,7 @@ enum MuseLocalUsageReader {
         budget: Budget,
         range: DayRange) throws -> MuseLocalUsageCache.FileEntry
     {
-        guard let stamp = MuseLocalUsageCache.FileStamp.read(at: url) else {
+        guard let stamp = LocalUsageFileStamp.read(at: url) else {
             return .init(stamp: nil, events: [], isComplete: false)
         }
         if let cached = cache.files[url.path], cached.stamp == stamp,
@@ -256,7 +249,7 @@ enum MuseLocalUsageReader {
             budget: budget,
             calendar: calendar,
             range: range)
-        guard MuseLocalUsageCache.FileStamp.read(at: url) == stamp else {
+        guard LocalUsageFileStamp.read(at: url) == stamp else {
             return .init(stamp: nil, events: [], isComplete: false)
         }
         return parsed
@@ -402,7 +395,7 @@ enum MuseLocalUsageReader {
 
     private static func parseSessionLog(
         url: URL,
-        stamp: MuseLocalUsageCache.FileStamp,
+        stamp: LocalUsageFileStamp,
         budget: Budget,
         calendar: Calendar,
         range: DayRange) throws -> MuseLocalUsageCache.FileEntry
@@ -413,13 +406,8 @@ enum MuseLocalUsageReader {
             return incomplete
         }
         try budget.chargeFile(size)
-        let descriptor = url.path.withCString { open($0, O_RDONLY | O_NONBLOCK | O_NOFOLLOW) }
-        guard descriptor >= 0 else { return incomplete }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        guard let handle = stamp.openForReading(url) else { return incomplete }
         defer { try? handle.close() }
-        guard MuseLocalUsageCache.FileStamp.read(descriptor: descriptor) == stamp else {
-            return incomplete
-        }
         var parsed = MuseLocalUsageCache.FileEntry(stamp: stamp, events: [], isComplete: true)
         var line = Data()
         var oversized = false

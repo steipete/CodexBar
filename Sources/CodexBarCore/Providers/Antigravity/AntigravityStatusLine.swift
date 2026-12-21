@@ -22,7 +22,7 @@ package enum AntigravityStatusLine {
                         bucketId: id,
                         displayName: id,
                         remainingFraction: fraction,
-                        resetTime: bucket.reset.flatMap(AntigravityStatusLine.knownReset),
+                        resetTime: bucket.reset.flatMap(AntigravityStatusProbe.knownReset),
                         resetDescription: nil,
                         disabled: false,
                         window: nil))
@@ -69,8 +69,8 @@ package enum AntigravityStatusLine {
             guard fraction != nil || amount != nil else { return nil }
             let absoluteReset = self.resetTime.flatMap { try? Date($0, strategy: .iso8601) } ??
                 self.resetTime.flatMap { try? Date($0, strategy: .iso8601.time(includingFractionalSeconds: true)) }
-            let reset = absoluteReset.flatMap(AntigravityStatusLine.knownReset) ??
-                self.resetInSeconds.flatMap { $0 > 0 ? observedAt.addingTimeInterval($0) : nil }
+            let reset = absoluteReset.flatMap(AntigravityStatusProbe.knownReset) ??
+                self.resetInSeconds.flatMap { $0.isFinite && $0 > 0 ? observedAt.addingTimeInterval($0) : nil }
             return Bucket(fraction: fraction, amount: amount, reset: reset)
         }
     }
@@ -162,11 +162,6 @@ package enum AntigravityStatusLine {
         return data
     }
 
-    /// agy uses the Unix epoch for an untouched quota with no reset scheduled.
-    private static func knownReset(_ date: Date) -> Date? {
-        date.timeIntervalSince1970 > 0 ? date : nil
-    }
-
     private static func groupName(for id: String) -> String {
         let normalized = id.lowercased().replacingOccurrences(of: "_", with: "-")
         let suffix = ["-five-hour", "-5-hour", "-5h", "-session", "-weekly"].first { normalized.hasSuffix($0) }
@@ -189,6 +184,13 @@ struct AntigravityStatusLineFetchStrategy: ProviderFetchStrategy {
         let snapshot = try AntigravityStatusLine.read(from: AntigravityStatusLine.fileURL(home: home))
         return try self.makeResult(
             usage: snapshot.usage(), sourceLabel: "statusline", observedAt: snapshot.capturedAt)
+    }
+
+    func diagnostic(forPriorFailure error: Error) -> String? {
+        guard let failure = error as? AntigravityStatusProbeError, failure == .authenticationRequired else {
+            return nil
+        }
+        return "Showing the last statusLine snapshot. " + failure.localizedDescription
     }
 
     func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {

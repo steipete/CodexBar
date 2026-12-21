@@ -54,10 +54,10 @@ The UI does not change the transport threat model: `codexbar serve` is plain HTT
 
 - `codexbar dashboard` reads enabled providers from CodexBar config, emits them in stable order, and carries configured
   ordering through each row's `display.sortKey`.
-- Identity defaults to full account emails. Pass `--identity redacted` to hide email local parts. Provider failures stay
-  in their rows without discarding healthy rows.
+- Without `--all-accounts`, identity defaults to full account emails. Pass `--identity redacted` to hide email local parts.
+  Provider failures stay in their rows without discarding healthy rows.
 - `codexbar serve` differs on one point: without `--identity` it follows the app's "Hide personal information" setting
-  per request, so the web UI matches the menu UI. `codexbar dashboard` always defaults to full identity.
+  per request for ordinary snapshots. Both transports hide identity by default with `--all-accounts`.
 - A valid full, partial, empty, or all-error snapshot exits `0`. Command-wide setup or encoding failure writes a
   diagnostic to stderr and exits non-zero without writing a substitute document to stdout.
 - Stdout contains exactly one JSON document plus a trailing newline. `--pretty` changes formatting only;
@@ -69,10 +69,11 @@ The UI does not change the transport threat model: `codexbar serve` is plain HTT
 
 ## Optional live multi-account snapshots
 
-`codexbar serve --all-accounts` fetches visible Codex accounts/profile homes and configured token accounts into
-`providers[].accounts[]`. Without this flag, managed Codex entries still come from saved metadata and usage as
-specified below. One-shot `codexbar dashboard` keeps that saved-account behavior. Claude-swap remains authoritative
-when enabled, including empty results and whole-adapter failures; unused Claude token accounts are not fetched.
+`codexbar dashboard --all-accounts` and `codexbar serve --all-accounts` fetch visible Codex accounts/profile homes
+and configured token accounts into `providers[].accounts[]`. Without this flag, managed Codex entries still come
+from saved metadata and usage. Use `codexbar dashboard --all-accounts --no-cost` for live usage without cost scans.
+Claude-swap remains authoritative when enabled, including empty results and whole-adapter failures.
+Unused Claude token accounts are not fetched.
 
 Expanded snapshots default to no identity, neutral numbered account labels, and generic account/provider/adapter
 errors, independently of the app privacy setting. This includes the selected provider row. `--identity full`
@@ -95,7 +96,7 @@ Unreadable inventory or missing configured token accounts produces the generic `
 while retaining available rows. A represented failure or timeout is not missing inventory. Whole-adapter failure
 omits `accounts`; a successful empty adapter response keeps `accounts: []`, with no token-account fallback.
 
-The flag is startup-only, with separate response-cache keys and provider-operation fingerprints. Ordinary snapshots
+For `serve`, the flag is startup-only, with separate response-cache keys and provider-operation fingerprints. Ordinary snapshots
 keep their existing identity policy. `/usage` retains its existing Codex enumeration; `/cost`, authentication and
 transport behavior are unchanged. No account creation, selection or credential-storage policy is added.
 

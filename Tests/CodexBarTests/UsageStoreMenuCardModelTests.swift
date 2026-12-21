@@ -322,6 +322,24 @@ struct UsageStoreMenuCardModelTests {
     }
 
     @Test
+    func `combined reset times are limited to the open menu`() {
+        let store = self.makeStore()
+        let snapshot = self.snapshot()
+        store.snapshots[.claude] = snapshot
+        let now = snapshot.updatedAt
+        let original = store.menuCardModel(for: .claude, context: .settings, now: now)
+        store.settings.menuResetTimeDisplayStyle = .combined
+
+        let menu = store.menuCardModel(for: .claude, now: now)
+        let settings = store.menuCardModel(for: .claude, context: .settings, now: now)
+        let expected = [snapshot.primary, snapshot.secondary].compactMap(\.self).map {
+            UsageFormatter.resetLine(for: $0, style: .combined, now: now)
+        }
+        #expect(menu.metrics.map(\.resetText) == expected)
+        #expect(settings.metrics.map(\.resetText) == original.metrics.map(\.resetText))
+    }
+
+    @Test
     func `menu and settings share live quota presentation preferences`() {
         let store = self.makeStore()
         store.snapshots[.claude] = self.snapshot()

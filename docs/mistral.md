@@ -29,7 +29,11 @@ without cookies, use the explicit API source below.
 
 Automatic import follows the shared supported-browser order. Safari requires Full Disk Access.
 The shared access gate bounds Keychain prompts. Automatic import reads only unexpired cookies from
-the documented Mistral domains.
+the documented Mistral domains. If no session works, CodexBar reports blocked browsers and the
+permissions they need. A working session takes precedence over permission errors.
+
+When Mistral is enabled, the app checks for `vibe` on PATH and then in `~/.local/bin` during version detection.
+It runs `vibe --version` once per detection pass. Usage refreshes in the app do not run Vibe.
 
 ## Data Sources
 

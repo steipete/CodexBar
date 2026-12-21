@@ -43,6 +43,9 @@ defineProvider({
     if (typeof root.code !== "number" || !Number.isInteger(root.code)) return fail("code");
     if (typeof root.scode !== "string") return fail("scode");
     if (typeof root.status !== "boolean") return fail("status");
+    if (root.code !== 0 || !root.status) {
+      throw ctx.fail.apiFailure(`Moonshot API error: code ${root.code}, scode ${root.scode}`);
+    }
     const data = object(root.data, "data");
     const number = (key) => {
       const value = data[key];
@@ -52,9 +55,6 @@ defineProvider({
     const balance = number("available_balance");
     const cash = number("cash_balance");
     number("voucher_balance");
-    if (root.code !== 0 || !root.status) {
-      throw ctx.fail.apiFailure(`Moonshot API error: code ${root.code}, scode ${root.scode}`);
-    }
     const currency = origin === "https://api.moonshot.cn" ? "CNY" : "USD";
     const deficit = cash < 0 ? ` · ${ctx.format.currency(Math.abs(cash), currency)} in deficit` : "";
     return { identity: { loginMethod: `Balance: ${ctx.format.currency(balance, currency)}${deficit}` } };

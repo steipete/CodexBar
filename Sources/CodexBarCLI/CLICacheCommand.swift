@@ -53,17 +53,12 @@ extension CodexBarCLI {
         }
 
         if clearCost {
-            let fm = FileManager.default
-            let cacheDir = Self.costUsageCacheDirectory(fileManager: fm)
             var cleared = 0
             var costError: String?
-            if fm.fileExists(atPath: cacheDir.path) {
-                do {
-                    try fm.removeItem(at: cacheDir)
-                    cleared = 1
-                } catch {
-                    costError = error.localizedDescription
-                }
+            do {
+                cleared = try CostUsageStoreLocation.clear(fileManager: .default) ? 1 : 0
+            } catch {
+                costError = error.localizedDescription
             }
             results.append(CacheClearResult(cache: "cost", provider: nil, cleared: cleared, error: costError))
         }
@@ -106,10 +101,10 @@ struct CacheOptions: CommanderParsable {
     @Flag(name: .long("cookies"), help: "Clear browser cookie caches")
     var cookies: Bool = false
 
-    @Flag(name: .long("cost"), help: "Clear cost usage caches")
+    @Flag(name: .long("cost"), help: "Clear cost caches and stored usage history")
     var cost: Bool = false
 
-    @Flag(name: .long("all"), help: "Clear all caches")
+    @Flag(name: .long("all"), help: "Clear cookies, cost caches and stored usage history")
     var all: Bool = false
 
     @Option(name: .long("provider"), help: "Clear cache for a specific provider only")
@@ -121,14 +116,4 @@ private struct CacheClearResult: Encodable {
     let provider: String?
     let cleared: Int
     var error: String?
-}
-
-extension CodexBarCLI {
-    /// Mirrors the cost usage cache directory used by the app (UsageStore.costUsageCacheDirectory).
-    static func costUsageCacheDirectory(fileManager: FileManager = .default) -> URL {
-        let root = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first!
-        return root
-            .appendingPathComponent("CodexBar", isDirectory: true)
-            .appendingPathComponent("cost-usage", isDirectory: true)
-    }
 }

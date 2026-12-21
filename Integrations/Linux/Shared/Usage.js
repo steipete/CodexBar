@@ -91,6 +91,14 @@ function rows(text, showIdentity) {
                 remaining: remaining(scopedWindow), resetsAt: scopedWindow.resetsAt || "", pace: "",
                 paceExpected: null, paceDelta: null, scoped: true});
         });
+        var extraUsage = providerCost(usage.providerCost);
+        var loginMethod = String(identity.loginMethod || usage.loginMethod || "");
+        // Codex and Claude report a monthly credit or spend limit apart from their quota windows. Other
+        // providers, such as LiteLLM, Bifrost, Munito and Soniox, already draw that budget as a window.
+        var limit = entry.provider === "codex" || entry.provider === "claude" ? limitRow(extraUsage) : null;
+        if (limit && !limit.resetsAt && entry.provider === "claude" && loginMethod !== "Admin API")
+            limit.resetsAt = monthEnd(usage.providerCost.updatedAt);
+        var credits = creditsRemaining(entry.credits);
         return {
             provider: entry.provider,
             failed: !!entry.error,
@@ -108,11 +116,13 @@ function rows(text, showIdentity) {
             source: entry.source || "",
             windows: windows,
             updatedAt: usage.updatedAt || "",
-            credits: entry.credits && typeof entry.credits.remaining === "number" ? entry.credits.remaining : null,
-            extraUsage: providerCost(usage.providerCost),
+            credits: credits,
+            extraUsage: extraUsage,
+            // Enterprise plans can report a monthly spend or credit limit and no quota windows.
+            limit: limit,
             resetCredits: resetCredits(entry.resetCredits),
             error: entry.error ? "Usage unavailable. Check this provider’s CodexBar login/configuration." :
-                windows.length ? "" : "No quota windows reported."
+                windows.length || limit ? "" : "No quota windows reported."
         };
     });
 }
@@ -157,8 +167,83 @@ function resetCredits(value) {
 function providerCost(value) {
     if (!value || typeof value !== "object") return null;
     var result = {period: displayText(value.period, false).trim(), currency: displayText(value.currencyCode, false).trim(),
-        used: number(value.used), limit: number(value.limit), balance: number(value.balance)};
+        used: number(value.used), limit: number(value.limit), balance: number(value.balance),
+        resetsAt: typeof value.resetsAt === "string" && isFinite(Date.parse(value.resetsAt)) ? value.resetsAt : ""};
     return result.used === null && result.limit === null && result.balance === null ? null : result;
+}
+
+// A reported spend or credit limit drawn like a quota window. Only a positive limit qualifies:
+// several providers report a prepaid balance in `used` when there is no limit, as macOS does.
+function limitRow(cost) {
+    if (!cost || number(cost.limit) === null || cost.limit <= 0 || number(cost.used) === null) return null;
+    return {key: "limit", label: cost.period || "Extra usage", minutes: null,
+        // A monthly limit has no cadence; its period title is too long for the bar.
+        lane: "Limit",
+        remaining: remaining({usedPercent: cost.used / cost.limit * 100}),
+        resetsAt: cost.resetsAt || "", pace: "", paceExpected: null, paceDelta: null,
+        // A currency names both amounts; a unit such as credits reads once, after the limit.
+        amounts: amount(cost.used, currencyCode(cost.currency)) + " of " + amount(cost.limit, cost.currency) + " used"};
+}
+
+// Claude reports no reset for a monthly cap; macOS presents the end of the UTC month it was observed in.
+function monthEnd(timestamp) {
+    var time = typeof timestamp === "string" ? Date.parse(timestamp) : NaN;
+    if (!isFinite(time)) return "";
+    var observed = new Date(time);
+    return new Date(Date.UTC(observed.getUTCFullYear(), observed.getUTCMonth() + 1, 1)).toISOString()
+        .replace(".000Z", "Z");
+}
+
+// Mirrors Core's CreditsSnapshot.displayRemaining: a workspace balance, else what the monthly cap
+// leaves, else a balance that was read. A cap-only response's placeholder zero is unread.
+function creditsRemaining(credits) {
+    if (!credits || typeof credits !== "object") return null;
+    var balance = credits.balanceReadSucceeded !== false ? number(credits.remaining) : null;
+    if (credits.balanceIsWorkspace === true && balance !== null) return balance;
+    var cap = credits.codexCreditLimit ? number(credits.codexCreditLimit.remaining) : null;
+    return cap !== null ? cap : balance;
+}
+
+// QML hands a list held in a `var` property over as a sequence, not an Array: copy by index.
+function listOf(value) {
+    var result = [];
+    if (!value || typeof value.length !== "number") return result;
+    for (var i = 0; i < value.length; ++i) result.push(value[i]);
+    return result;
+}
+
+// Quota windows plus any reported limit, for the Usage card and Quick View detail. Notifications keep
+// reading `windows`, which holds percentage quotas only, so a spend limit never raises a quota alert.
+function cardRows(entry) {
+    var result = listOf(entry && entry.windows);
+    if (entry && entry.limit) result.push(entry.limit);
+    return result;
+}
+
+// The quota a provider leads with on the tray meter, bar text, Quick View tabs, Overview and capsule.
+// Mirrors macOS: a monthly spend or credit limit stands in only when there is no real quota window.
+function headlineRows(entry) {
+    var windows = listOf(entry && entry.windows);
+    if (windows.length) return windows;
+    return entry && entry.limit ? [entry.limit] : [];
+}
+
+// A three-letter ISO 4217 code in one case; providers do not all upper-case it. Empty otherwise.
+function currencyCode(unit) {
+    var code = String(unit || "").trim();
+    return /^([A-Z]{3}|[a-z]{3})$/.test(code) ? code.toUpperCase() : "";
+}
+
+// An amount in the provider's own unit: USD as dollars, another currency by its code, and
+// anything else (credits, quota) to one decimal with the unit after it.
+function amount(value, unit) {
+    if (number(value) === null) return "—";
+    var code = String(unit || "").trim();
+    var currency = currencyCode(code);
+    if (currency === "USD") return grouped(value, 2, "$");
+    if (currency) return grouped(value, 2, "") + " " + currency;
+    var text = grouped(value, 1, "").replace(/\.0$/, "");
+    return code ? text + " " + code.toLowerCase() : text;
 }
 
 function number(value) { return typeof value === "number" && isFinite(value) ? value : null; }
@@ -166,18 +251,23 @@ function number(value) { return typeof value === "number" && isFinite(value) ? v
 function money(value) { return number(value) === null ? "Unavailable" : "$" + value.toFixed(2); }
 
 function count(value) {
-    if (number(value) === null) return "—";
-    var rounded = Math.round(value);
-    var digits = Math.abs(rounded).toString();
-    if (digits.indexOf("e") !== -1) return rounded.toString();
-    var groups = [];
+    return number(value) === null ? "—" : grouped(Math.round(value), 0, "");
+}
+
+// Digits grouped in threes after rounding to `decimals` places, so a carry lands in the groups.
+function grouped(value, decimals, prefix) {
+    var fixed = Math.abs(value).toFixed(decimals);
+    if (/e/i.test(fixed)) return value.toString();
+    var parts = fixed.split("."), digits = parts[0], groups = [];
     // Qt 6.4's JS engine can replace a zero-width regex match twice. Group explicitly.
     while (digits.length > 3) {
         groups.unshift(digits.slice(-3));
         digits = digits.slice(0, -3);
     }
     groups.unshift(digits);
-    return (rounded < 0 ? "-" : "") + groups.join(",");
+    // A value that rounds to zero has no sign.
+    var sign = value < 0 && /[1-9]/.test(fixed) ? "-" : "";
+    return sign + prefix + groups.join(",") + (parts.length > 1 ? "." + parts[1] : "");
 }
 
 function provenance(value) {
@@ -314,7 +404,7 @@ function bindingScope(item, session, weekly, windows) {
 // always drawn, so an upgrade changes nothing until the preference is switched on.
 function laneSegments(entry, mode, options) {
     var settings = options || {};
-    var windows = entry.windows || [];
+    var windows = headlineRows(entry);
     var session = sessionWindow(windows);
     var weekly = weeklyWindow(windows);
     var segments = [], rendered = [];
@@ -330,7 +420,8 @@ function laneSegments(entry, mode, options) {
         // weekly allowance, so every cadence it reports itself gets a lane.
         var extra = otherCadences(windows, [session, weekly]);
         extra.forEach(function(item) {
-            segments.push((laneLabel(item.minutes) || item.label) + " " + quotaValue(item.remaining, mode) + "%");
+            segments.push((laneLabel(item.minutes) || item.lane || item.label) + " " +
+                quotaValue(item.remaining, mode) + "%");
         });
         rendered = [session, weekly].concat(extra);
     }
@@ -386,9 +477,16 @@ function providerName(id) {
 
 function quotaValue(remaining, mode) { return mode === "used" ? 100 - remaining : remaining; }
 
-function resetText(timestamp, now, mode) {
+// The reset line for a quota window or limit row. A spend limit without a reported reset date has
+// no reset line at all, while a quota window still says its reset time is unavailable.
+function resetLine(row, now, mode) {
+    return resetText(row ? row.resetsAt : "", now, mode, !!row && row.key === "limit");
+}
+
+// `optional` drops the line, rather than reporting it unavailable, when there is no reset.
+function resetText(timestamp, now, mode, optional) {
     var date = new Date(timestamp);
-    if (!timestamp || !isFinite(date.getTime())) return "Reset time unavailable";
+    if (!timestamp || !isFinite(date.getTime())) return optional ? "" : "Reset time unavailable";
     var absolute = date.toLocaleString();
     if (mode === "absolute") return "Resets " + absolute;
     if (mode === "both") return resetLabel(timestamp, now) + " · " + absolute;

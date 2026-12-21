@@ -282,6 +282,8 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
                 throw error
             } catch let error as ClaudeUsageError {
                 throw error
+            } catch let error as ClaudeOAuthUnreadableCredentialsError {
+                throw error
             } catch let error as ClaudeOAuthCredentialsError {
                 if case .refreshDelegatedToClaudeCLI = error {
                     return try await self.loadAfterDelegatedRefresh()

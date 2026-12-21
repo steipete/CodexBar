@@ -27,7 +27,9 @@ struct QwenCloudTeamFetchStrategy: ProviderFetchStrategy {
         do {
             return try await self.fetch(context, headers: self.cookieResolver(context, true))
         } catch let error as ProviderFetchClassifiedError
-            where error.kind == .authenticationExpired && context.settings?.qwenCloud?.cookieSource != .manual
+            where error.kind == .authenticationExpired
+            && context.settings?.qwenCloud?.cookieSource != .manual
+            && QwenCloudSettingsReader.cookieHeader(environment: context.env) == nil
         {
             try Task.checkCancellation()
             return try await self.fetch(context, headers: self.cookieResolver(context, false))

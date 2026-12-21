@@ -101,7 +101,12 @@ struct ClaudeCLIUsageSpawnThrottleTests {
             try await ClaudeCLIUsageSpawnThrottle.withNowOverrideForTesting(clock.now) {
                 try await ClaudeStatusProbe.$fetchOverride.withValue(self.successfulFetchOverride(attempts: attempts)) {
                     let first = try await self.fetch(strategy, context: context, interaction: .background)
-                    clock.advance(by: ClaudeCLIUsageSpawnThrottle.minimumBackgroundSpawnInterval + 1)
+                    clock.advance(by: 60)
+                    let minute = try await self.fetch(strategy, context: context, interaction: .background)
+                    #expect(minute.usage.updatedAt == first.usage.updatedAt)
+                    #expect(await attempts.snapshot() == 1)
+
+                    clock.advance(by: ClaudeCLIUsageSpawnThrottle.minimumBackgroundSpawnInterval - 60)
                     let second = try await self.fetch(strategy, context: context, interaction: .background)
 
                     #expect(await attempts.snapshot() == 2)
