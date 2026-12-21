@@ -194,6 +194,7 @@ public enum GrokRPCError: LocalizedError, Sendable {
     case timeout(method: String)
     case malformed(String)
     case notAuthenticated
+    case modelEndpoint
 
     public var errorDescription: String? {
         switch self {
@@ -213,6 +214,8 @@ public enum GrokRPCError: LocalizedError, Sendable {
             return "Grok RPC timed out on `\(method)`."
         case let .malformed(message):
             return "Malformed Grok RPC response: \(message)"
+        case .modelEndpoint:
+            return "Grok CLI returned modelEndpoint without quota. Use a SuperGrok OAuth token or Browser cookies."
         case .notAuthenticated:
             return "Not authenticated to Grok. Run `grok login`."
         }
