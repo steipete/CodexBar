@@ -298,13 +298,12 @@ public struct LocalAgentSessionScanner: Sendable {
     public func piSessionProcessContexts(
         environment: [String: String] = ProcessInfo.processInfo.environment) async -> [PiSessionProcessContext]
     {
-        let allProcesses = await self.processRecords(environment: environment)
+        let allProcesses = await self.processRecords(environment: environment, piOnly: true)
         // Provider-specific by design: only Pi processes provide project roots for Pi history resolution.
         // Keep every process through context resolution first so duplicate processes do not consume the
         // process budget before an older process with a distinct session root is considered.
         let processes = AgentSessionCorrelation.newestProcessesFirst(
-            AgentPSOutputParser.agentProcesses(from: allProcesses)
-                .filter { AgentPSOutputParser.provider(for: $0) == .pi })
+            allProcesses.filter { AgentPSOutputParser.provider(for: $0) == .pi })
         guard !processes.isEmpty, self.config.maxProcessCount > 0 else { return [] }
 
         let cwdByPID = await self.cwdByPID(processes.map(\.pid), environment: environment)
@@ -468,7 +467,7 @@ public struct LocalAgentSessionScanner: Sendable {
             .filter { seen.insert("\($0.host):\($0.id)").inserted }
     }
 
-    private func processRecords(environment: [String: String]) async -> [AgentProcessRecord] {
+    private func processRecords(environment: [String: String], piOnly: Bool = false) async -> [AgentProcessRecord] {
         if let processOutputProvider = self.processOutputProvider {
             let records = await AgentPSOutputParser.parse(processOutputProvider(environment))
             guard let processEnvironmentProvider = self.processEnvironmentProvider else { return records }
@@ -482,7 +481,7 @@ public struct LocalAgentSessionScanner: Sendable {
         }
         #if canImport(Darwin)
         return DarwinProcessEnumerator.allPIDs().compactMap { pid in
-            Self.darwinProcessRecord(pid: pid)
+            Self.darwinProcessRecord(pid: pid, piOnly: piOnly)
         }
         #else
         let records = await AgentPSOutputParser.parse(self.processOutput(environment: environment))
@@ -503,14 +502,17 @@ public struct LocalAgentSessionScanner: Sendable {
     /// and the executable path is only the fallback command when argv is unavailable.
     static func darwinProcessRecord(
         pid: Int32,
+        piOnly: Bool = false,
         bsdInfo: (Int32) -> (ppid: Int32, startTime: Date)? = DarwinProcessEnumerator.bsdInfo,
-        processArguments: (Int32) -> (arguments: [String], piSelectorEnvironment: [String: String]?)? =
-            DarwinProcessEnumerator.argumentsWithPiSelectorEnvironment,
+        processArguments: (Int32) -> Data? = DarwinProcessEnumerator.procArgs2Data,
         executablePath: (Int32) -> String? = DarwinProcessEnumerator.executablePath) -> AgentProcessRecord?
     {
         guard let bsdInfo = bsdInfo(pid) else { return nil }
-        let processArguments = processArguments(pid)
-        let arguments = processArguments?.arguments
+        let data = processArguments(pid)
+        let arguments = data.flatMap(DarwinProcessEnumerator.parseProcArgs2Arguments)
+        let isPi = arguments.flatMap(AgentPSOutputParser.piDialect(arguments:)) != nil
+        // Reuse the selector check before joining unrelated argv. Unreadable argv still needs the path fallback.
+        if piOnly, arguments != nil, !isPi { return nil }
         guard let command = arguments?.joined(separator: " ") ?? executablePath(pid) else { return nil }
         return AgentProcessRecord(
             pid: pid,
@@ -518,7 +520,7 @@ public struct LocalAgentSessionScanner: Sendable {
             startedAt: bsdInfo.startTime,
             command: command,
             arguments: arguments,
-            piSelectorEnvironment: processArguments?.piSelectorEnvironment)
+            piSelectorEnvironment: isPi ? data.flatMap { DarwinProcessEnumerator.parseProcArgs2Environment($0) } : nil)
     }
     #endif
 

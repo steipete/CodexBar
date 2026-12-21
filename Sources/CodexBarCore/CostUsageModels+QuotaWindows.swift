@@ -433,7 +433,7 @@ extension CostUsageTokenSnapshot {
 
         var dailyByDay: [String: CostUsageDailyReport.Entry] = [:]
         for entry in daily {
-            guard let dayKey = self.quotaLocalDayKey(for: entry.date, calendar: calendar) else { continue }
+            guard let dayKey = self.localDayKey(for: entry.date, calendar: calendar) else { continue }
             dailyByDay[dayKey] = entry
         }
 
@@ -458,20 +458,6 @@ extension CostUsageTokenSnapshot {
                     slices: slices)
             }
             .sorted { $0.start < $1.start }
-    }
-
-    private static func quotaLocalDayKey(for rawDate: String, calendar: Calendar) -> String? {
-        let trimmed = rawDate.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.count >= 10 {
-            let prefix = String(trimmed.prefix(10))
-            if prefix.count == 10, prefix[prefix.index(prefix.startIndex, offsetBy: 4)] == "-",
-               prefix[prefix.index(prefix.startIndex, offsetBy: 7)] == "-"
-            {
-                return prefix
-            }
-        }
-        guard let parsed = CostUsageDateParser.parse(trimmed) else { return nil }
-        return CostUsageLocalDay.key(from: parsed, calendar: calendar)
     }
 
     /// Preserve legacy/coarse providers when their hourly data is merged with a newer exact
