@@ -86,6 +86,7 @@ public struct GrokLocalSessionSummary: Sendable {
 
 public enum GrokLocalSessionScanner {
     public static let defaultLookbackDays = 30
+    private static let maximumFoldGap: TimeInterval = 30 * 60
 
     /// Prefer completed turns in both CLI layouts. Legacy signals lose tokens after compaction.
     public static func summarize(
@@ -122,8 +123,10 @@ public enum GrokLocalSessionScanner {
         var days: [String: Day] = [:]
 
         let window = lookbackCutoff..<lookbackEnd
-        var sessions = scan.sessions(home: home, fileManager: fileManager, window: window, cancelled: cancelled)
-        scan.reconcileChildren(in: &sessions, window: window)
+        // A turn at the cutoff may contain work that finished just before midnight.
+        let scanWindow = lookbackCutoff.addingTimeInterval(-Self.maximumFoldGap)..<lookbackEnd
+        var sessions = scan.sessions(home: home, fileManager: fileManager, window: scanWindow, cancelled: cancelled)
+        scan.reconcileChildren(in: &sessions, window: scanWindow)
         for session in sessions.values {
             var sessionDays = Set<String>()
             for turn in session.turns where window.contains(turn.endedAt) {
@@ -299,7 +302,6 @@ public enum GrokLocalSessionScanner {
 
         /// Grok persists session deltas, including child tokens. Long gaps can indicate a resumed session.
         fileprivate mutating func reconcileChildren(in sessions: inout [String: Session], window: Range<Date>) {
-            let maximumFoldGap: TimeInterval = 30 * 60
             var kept: [String: [UsageTurn]] = [:]
             var children: [String: [(id: String, turn: UsageTurn)]] = [:]
             for (id, session) in sessions {

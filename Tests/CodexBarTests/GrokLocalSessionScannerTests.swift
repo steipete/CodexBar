@@ -59,6 +59,8 @@ struct GrokLocalSessionScannerTests {
         #expect(summary.isPartial)
         let childCost = try #require(summary.daily.first?.costUSD)
         #expect(abs(childCost - 0.0002) < 1e-9)
+        let today = GrokLocalSessionScanner.summarize(env: env, lookbackDays: 1, now: now, calendar: calendar)
+        #expect(today.daily == summary.daily)
         let tomorrow = now.addingTimeInterval(86400)
         try self.writeUsage(in: parent, turns: [(tomorrow, 400, "grok-4.7")], modified: tomorrow)
         let resumed = GrokLocalSessionScanner.summarize(env: env, now: tomorrow, calendar: calendar)
