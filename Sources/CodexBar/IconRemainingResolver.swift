@@ -22,12 +22,19 @@ enum IconRemainingResolver {
     static func resolvedWindows(
         snapshot: UsageSnapshot,
         style: IconStyle,
+        percentWindowPreference: MenuBarPercentWindowPreference? = nil,
         secondaryOverrideWindowID: String? = nil,
         now: Date = Date())
         -> (primary: RateWindow?, secondary: RateWindow?)
     {
         guard let provider = UsageProvider(rawValue: style.rawValue) else {
             return (primary: snapshot.primary, secondary: snapshot.secondary)
+        }
+        if provider == .antigravity, case let .extra(id) = percentWindowPreference,
+           AntigravityStatusSnapshot.isQuotaSummaryWindowID(id)
+        {
+            let windows = MenuBarMetricWindowResolver.antigravityIconWindows(snapshot: snapshot, selectedID: id)
+            return (windows.primary, windows.secondary)
         }
         let windows = ProviderDescriptorRegistry.descriptor(for: provider).presentation.iconWindows(
             context: ProviderIconWindowContext(
@@ -41,6 +48,7 @@ enum IconRemainingResolver {
         snapshot: UsageSnapshot,
         style: IconStyle,
         showUsed: Bool,
+        percentWindowPreference: MenuBarPercentWindowPreference? = nil,
         secondaryOverrideWindowID: String? = nil,
         now: Date = Date())
         -> (primary: Double?, secondary: Double?)
@@ -53,6 +61,7 @@ enum IconRemainingResolver {
         let windows = Self.resolvedWindows(
             snapshot: snapshot,
             style: style,
+            percentWindowPreference: percentWindowPreference,
             secondaryOverrideWindowID: secondaryOverrideWindowID,
             now: now)
         var percents = (
