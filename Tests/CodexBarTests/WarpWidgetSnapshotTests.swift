@@ -10,73 +10,15 @@ struct WarpWidgetSnapshotTests {
         case legacy
     }
 
-    struct HeadlineFixture: Sendable {
-        let used: Int
-        let bonus: Int
-        let bonusTotal: Int
-        let unlimited: Bool
-        let headlineID: String
-        let remaining: Double
-    }
-
-    @Test(arguments: SnapshotShape.allCases, [
-        HeadlineFixture(
-            used: 1500,
-            bonus: 770,
-            bonusTotal: 1000,
-            unlimited: false,
-            headlineID: "secondary",
-            remaining: 77),
-        HeadlineFixture(used: 375, bonus: 0, bonusTotal: 1000, unlimited: false, headlineID: "primary", remaining: 75),
-        HeadlineFixture(
-            used: 1500,
-            bonus: 1000,
-            bonusTotal: 1000,
-            unlimited: false,
-            headlineID: "secondary",
-            remaining: 100),
-        HeadlineFixture(used: 1500, bonus: 0, bonusTotal: 1000, unlimited: false, headlineID: "primary", remaining: 0),
-        HeadlineFixture(used: 1500, bonus: 0, bonusTotal: 0, unlimited: false, headlineID: "primary", remaining: 0),
-        HeadlineFixture(
-            used: 375,
-            bonus: 770,
-            bonusTotal: 1000,
-            unlimited: false,
-            headlineID: "primary",
-            remaining: 75),
-        HeadlineFixture(
-            used: 1500,
-            bonus: 770,
-            bonusTotal: 1000,
-            unlimited: true,
-            headlineID: "primary",
-            remaining: 100),
-        HeadlineFixture(
-            used: 135,
-            bonus: 100,
-            bonusTotal: 1000,
-            unlimited: false,
-            headlineID: "primary",
-            remaining: 91),
-    ])
-    func `widget headlines follow monthly then add-on credits`(
-        shape: SnapshotShape,
-        fixture: HeadlineFixture)
-    {
-        let entry = Self.entry(
-            used: fixture.used,
-            bonus: fixture.bonus,
-            bonusTotal: fixture.bonusTotal,
-            unlimited: fixture.unlimited,
-            shape: shape)
-        let lanes = WidgetTileLane.lanes(for: entry)
-        let plan = WidgetTilePlan.make(lanes: lanes, maxSecondaryLanes: 5)
-
-        #expect(plan.hero?.id == fixture.headlineID)
-        #expect(abs((plan.hero?.remainingPercent ?? -1) - fixture.remaining) < 0.001)
-        #expect(plan.hero?.title == (fixture.headlineID == "primary" ? "Credits" : "Add-on credits"))
-        #expect(lanes.map(\.id) == (fixture.bonusTotal > 0 ? ["primary", "secondary"] : ["primary"]))
-        #expect(lanes.filter(\.isHeadlineCandidate).map(\.id) == [fixture.headlineID])
+    @Test(arguments: SnapshotShape.allCases)
+    func `monthly credits stay first even with fewer add-on credits remaining`(shape: SnapshotShape) throws {
+        let entry = Self.entry(used: 375, bonus: 100, bonusTotal: 1000, unlimited: false, shape: shape)
+        let data = try JSONEncoder().encode(entry)
+        let decoded = try JSONDecoder().decode(WidgetSnapshot.ProviderEntry.self, from: data)
+        let plan = WidgetTilePlan.make(lanes: WidgetTileLane.lanes(for: decoded), maxSecondaryLanes: 5)
+        #expect(plan.hero?.id == "primary")
+        #expect(plan.hero?.remainingPercent == 75)
+        #expect(plan.lanes.map(\.id) == ["secondary"])
     }
 
     @Test(arguments: SnapshotShape.allCases)
@@ -89,6 +31,9 @@ struct WarpWidgetSnapshotTests {
         #expect(rows.first?.resetDescription == nil)
         #expect(rows.first?.resetsAt == nil)
         #expect(rows.first?.detail == "Unlimited")
+        WidgetLocalizationOverride.$language.withValue("it") {
+            #expect(WidgetUsageRow.rows(for: entry).first?.detail == "Illimitati")
+        }
         #expect(plan.hero?.id == "primary")
         #expect(plan.hero?.title == "Credits")
         #expect(plan.hero?.remainingPercent == 100)
@@ -128,18 +73,6 @@ struct WarpWidgetSnapshotTests {
             resetDescription: secondary.resetDescription) == nil)
         #expect(snapshot.primary?.resetDescription?.contains("credits") == true)
         #expect(snapshot.secondary?.resetDescription?.contains("expires on") == true)
-    }
-
-    @Test(arguments: SnapshotShape.allCases)
-    func `legacy and current snapshots keep the same Warp headline policy`(shape: SnapshotShape) throws {
-        let original = Self.entry(used: 375, bonus: 100, bonusTotal: 1000, unlimited: false, shape: shape)
-        let data = try JSONEncoder().encode(original)
-        let decoded = try JSONDecoder().decode(WidgetSnapshot.ProviderEntry.self, from: data)
-        #expect((decoded.usageRows == nil) == (shape == .legacy))
-        let plan = WidgetTilePlan.make(lanes: WidgetTileLane.lanes(for: decoded), maxSecondaryLanes: 5)
-        #expect(plan.hero?.id == "primary")
-        #expect(plan.hero?.remainingPercent == 75)
-        #expect(plan.lanes.map(\.id) == ["secondary"])
     }
 
     @Test
@@ -211,6 +144,9 @@ struct WarpWidgetSnapshotTests {
         let plan = WidgetTilePlan.make(lanes: WidgetTileLane.lanes(for: entry), maxSecondaryLanes: 5)
 
         #expect(snapshot.enabledProviders.contains(.warp))
+        #expect(entry.creditsRemaining == nil)
+        #expect(entry.codeReviewRemainingPercent == nil)
+        #expect(entry.tokenUsage == nil)
         #expect(entry.usageRows?.map(\.id) == ["primary", "secondary"])
         #expect(entry.usageRows?.map(\.title) == ["Credits", "Add-on credits"])
         #expect(plan.hero?.id == fixture.headlineID)

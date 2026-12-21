@@ -99,10 +99,12 @@ extension WidgetTileLane {
             }
             // Provider-specific by design: Warp headlines follow monthly credits, then add-on credits.
             if provider == .warp {
-                Self.applyWarpHeadlinePolicy(
-                    to: &lanes,
-                    entry: entry,
-                    presentation: ProviderDescriptorRegistry.descriptor(for: provider).presentation)
+                let useAddOn = WarpProviderDescriptor.usesAddOnCredits(
+                    monthly: lanes.first { $0.id == "primary" }?.remainingPercent,
+                    addOn: lanes.first { $0.id == "secondary" }?.remainingPercent)
+                for index in lanes.indices {
+                    lanes[index].isHeadlineCandidate = lanes[index].id == (useAddOn ? "secondary" : "primary")
+                }
             }
         }
         if let codeReview = entry.codeReviewRemainingPercent {
@@ -113,38 +115,6 @@ extension WidgetTileLane {
                 isHeadlineCandidate: false))
         }
         return lanes
-    }
-
-    /// Restricts Warp headline selection to the same automatic pool the menu bar uses.
-    private static func applyWarpHeadlinePolicy(
-        to lanes: inout [WidgetTileLane],
-        entry: WidgetSnapshot.ProviderEntry,
-        presentation: ProviderUsagePresentation)
-    {
-        let snapshot = UsageSnapshot(
-            primary: entry.primary,
-            secondary: entry.secondary,
-            tertiary: entry.tertiary,
-            updatedAt: entry.updatedAt)
-        let resolution = presentation.menuBarWindow(
-            context: ProviderMenuBarWindowContext(
-                metric: .automatic,
-                snapshot: snapshot,
-                supportsAverage: false,
-                prioritizesExhaustedQuotas: false,
-                now: entry.updatedAt))
-        guard case let .resolved(window) = resolution else { return }
-        let headlineID: String? = if window == entry.primary {
-            "primary"
-        } else if window == entry.secondary {
-            "secondary"
-        } else {
-            nil
-        }
-        guard let headlineID else { return }
-        for index in lanes.indices {
-            lanes[index].isHeadlineCandidate = lanes[index].id == headlineID
-        }
     }
 }
 

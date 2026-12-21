@@ -165,6 +165,7 @@
 "Total" = "總計";
 "Two quota burn-down charts in one tile." = "一張圖塊中包含兩個 配額 燃盡圖。";
 "Unavailable account" = "帳號: 無法使用";
+"Unlimited" = "無限制";
 "Usage" = "使用量";
 "Usage history chart with recent totals." = "使用歷史記錄圖表以及最近的總計。";
 "Usage limit" = "使用限制";

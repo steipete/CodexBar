@@ -377,16 +377,12 @@ struct WidgetUsageRow: Identifiable, Equatable {
                 (rows[index].id == "primary" && presentation.showsPrimaryBalanceDescription) ||
                 (rows[index].id == "secondary" && presentation.showsSecondaryBalanceDescription)
             {
+                // Provider-specific by design: Warp's unlimited allowance is a caption, not a reset.
+                if provider == .warp, rows[index].id == "primary", rows[index].resetDescription == "Unlimited" {
+                    rows[index].detail = W("Unlimited")
+                }
                 rows[index].resetDescription = nil
             }
-        }
-        // Provider-specific by design: Warp unlimited monthly plans show Unlimited as detail, not a reset.
-        if entry.provider == .warp,
-           let unlimited = entry.primary?.resetDescription,
-           unlimited == "Unlimited",
-           let index = rows.firstIndex(where: { $0.id == "primary" })
-        {
-            rows[index].detail = unlimited
         }
         guard let limit else { return rows }
         // Provider-specific by design: Antigravity medium widgets select one constrained row per model family.

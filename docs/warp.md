@@ -39,9 +39,8 @@ Reference guide: `https://docs.warp.dev/reference/cli/api-keys`
 
 Automatic menu-bar percentages and provider-switcher mini-bars follow Warp's [credit consumption order](https://docs.warp.dev/support-and-community/plans-and-billing/add-on-credits/): monthly credits first, then available add-on credits once monthly credits are exhausted. The percentage describes the selected pool; it does not combine the two limits. Credit pools are mapped directly to their layout lanes, so selections work without inventing a quota duration. Explicit **Credits** and **Add-on credits** selections continue to show their respective pools, in either used or remaining mode.
 
-Warp supports Usage and Switcher widgets. Those widgets use the same headline rule. Both credit lanes stay visible; the headline is the pool Automatic would select, not the lane with the least remaining share. Widgets omit credit counts and add-on expiry. Unlimited monthly plans keep the Credits headline at a full remaining bar and show “Unlimited” as detail text. History and Metric widgets do not currently provide Warp data.
-
-If `isUnlimited` is true, the menu-bar UI shows “Unlimited” and a full remaining bar. Widgets follow the same presentation.
+Usage and Switcher widgets follow the same automatic selection and omit credit counts and add-on expiry.
+Unlimited plans show “Unlimited” and a full remaining bar in both the menu and widgets.
 
 ## Troubleshooting
 

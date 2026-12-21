@@ -107,7 +107,7 @@ JSON compatibility does not prove installed WidgetKit upgrade/rollback behavior.
 The configurable provider widgets currently expose:
 Codex, Claude, Gemini, Alibaba, Alibaba Token Plan, Qwen Cloud, Antigravity, Cursor, z.ai / GLM,
 Copilot, Devin, MiniMax, Kilo, OpenCode, OpenCode Go, Mistral, Kimi Code, DeepSeek, OpenRouter, Pi,
-and Warp.
+Claude Platform, and Warp.
 
 DeepSeek shows its credit balance without a quota bar because it reports no quota denominator.
 OpenRouter shows its remaining credits alongside a configured API-key limit, or as the headline when

@@ -12,8 +12,8 @@ struct ProviderWidgetAvailabilityTests {
         #expect(ProviderChoice(provider: .openrouter) == .openrouter)
         #expect(ProviderChoice.openrouter.provider == .openrouter)
         #expect(ProviderChoice(provider: .claudeplatform) == .claudeplatform)
-        #expect(ProviderChoice(provider: .warp) == .warp)
-        #expect(ProviderChoice.warp.provider == .warp)
+        #expect(ProviderChoice(provider: .warp)?.rawValue == "warp")
+        #expect(ProviderChoice(rawValue: "warp")?.provider == .warp)
     }
 
     @Test
