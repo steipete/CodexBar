@@ -302,6 +302,23 @@ struct UsageFormatterTests {
         #expect(text == "Resets in 11m")
     }
 
+    @Test(arguments: ["zh-Hans", "en_US"])
+    func `combined resets use the same local clock as absolute resets`(language: String) throws {
+        UsageFormatter.setLocaleProvider { Locale(identifier: language) }
+        defer { UsageFormatter.clearLocaleProvider() }
+
+        let calendar = Calendar.current
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 1, day: 6, hour: 15, minute: 40)))
+        for (minutes, duration) in [(214, "3h 34m"), (500, "8h 20m"), (6180, "4d 7h"), (10080, "7d")] {
+            let reset = now.addingTimeInterval(TimeInterval(minutes * 60))
+            let window = RateWindow(usedPercent: 0, windowMinutes: nil, resetsAt: reset, resetDescription: nil)
+            let clock = UsageFormatter.resetDescription(from: reset, now: now)
+            let text = UsageFormatter.resetLine(for: window, style: .combined, now: now)
+            #expect(text == "Resets in \(duration) (\(clock))")
+            #expect(UsageFormatter.resetLine(for: window, style: .combined, now: reset) == "Resets now")
+        }
+    }
+
     @Test
     func `reset line falls back to provided description`() {
         let window = RateWindow(
@@ -334,7 +351,7 @@ struct UsageFormatterTests {
             windowMinutes: 10080,
             resetsAt: nil,
             resetDescription: description)
-        for style in [ResetTimeDisplayStyle.countdown, .absolute] {
+        for style in [ResetTimeDisplayStyle.countdown, .absolute, .combined] {
             #expect(UsageFormatter.resetLine(for: window, style: style) == expected)
         }
     }
@@ -357,7 +374,7 @@ struct UsageFormatterTests {
                     windowMinutes: nil,
                     resetsAt: nil,
                     resetDescription: "\(prefix) \(suffix)")
-                for style in [ResetTimeDisplayStyle.countdown, .absolute] {
+                for style in [ResetTimeDisplayStyle.countdown, .absolute, .combined] {
                     #expect(UsageFormatter.resetLine(for: window, style: style) == expected)
                 }
             }
