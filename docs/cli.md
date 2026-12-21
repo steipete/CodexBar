@@ -132,7 +132,7 @@ Provider subprocesses retain the caller's environment on both platforms.
 - `codexbar` defaults to the `usage` command.
   - Multi-provider usage fetches run up to three providers concurrently. Text, JSON, and diagnostics retain selection order; a failed provider does not prevent the others from finishing. Refreshed credentials share a command-scoped writer, while externally changed credentials remain protected.
   - `--format text|json|toon` (default: text).
-  - Text output and full terminal cards include history already supplied by the selected provider, such as OpenRouter Activity spend or Grok local token totals. They preserve the source period, currency, known zero values, and reported/estimated cost labels. This live history remains separate from the ordinary usage JSON schema and the `cost` command.
+  - Text output and full terminal cards include history already supplied by the selected provider, such as OpenRouter Activity spend or Grok CLI token and cost totals. They preserve the source period, currency, known zero values, and reported/estimated cost labels. This live history remains separate from the ordinary usage JSON schema and the `cost` command.
   - For uncapped Codex accounts, `credits.codexMonthlyCreditsUsed` and, when present, `openaiDashboard.codexMonthlyCreditsUsed` report this month's usage in credits. The optional number can be zero. It is independent of remaining balances, monthly limits and local USD cost estimates.
   - Codex usage JSON can supplement a fresh measurement with an ownership-compatible cached `openaiDashboard`.
     Cached dashboards are attached only when their `updatedAt` is no more than one hour old at attachment time,
@@ -164,7 +164,8 @@ Provider subprocesses retain the caller's environment on both platforms.
     still applies. The actual winning source gains ` (claude-swap fallback)` (or ` (tcr fallback)`) in text and JSON,
     and the identity remains that of the fallback account. Another swap slot is never substituted. Pooled tcr
     adapters normally report no active slot and therefore use the labeled fallback.
-- `codexbar cost` prints token cost usage for Claude, Codex, Grok Build, Antigravity, Muse Code, and Pi.
+- `codexbar cost` prints token cost usage for Claude, Codex, Grok CLI, Grok Build, Antigravity, Muse Code, OpenCode Go, and Pi.
+  - [Grok CLI](grok.md) (`--provider grok`) estimates public API costs from local `usage.json` token counts in `agent-host/sessions` and `sessions` under `$GROK_HOME` (default `~/.grok`). API equivalents exclude subscription fees and quota credits. Unpriced turns and legacy signals still contribute tokens.
   - Claude and Codex are scanned from local session logs without web/CLI access.
   - [Pi](pi.md) reads supported Pi/OMP local assistant history. Selecting Pi alongside Claude/Codex keeps those providers native-only so combined totals count each source once.
   - Muse Code reads bounded local session logs and reports token history with standard API list-price estimates for known models, without credentials or provider requests. Unknown models retain tokens without an invented price; the shared custom-pricing overlay can provide a rate. Partial and unavailable history remain distinct from measured zero (see [Muse Code](muse.md)).
@@ -249,8 +250,9 @@ Provider subprocesses retain the caller's environment on both platforms.
   - Force enhanced mode elsewhere with `CODEXBAR_CARDS_ENHANCED=1`.
   - Exit code is non-zero when any provider fetch fails.
 - `codexbar dashboard` prints one dashboard-v1 JSON snapshot and exits.
+  - `--all-accounts` uses the [live account expansion](dashboard-api.md#optional-live-multi-account-snapshots) from `serve --all-accounts`. It hides identity and uses numbered labels by default. Match rows by `id`, even after a rename or reorder. This runs live collection, including with `--no-cost`.
   - `--no-cost` skips cost collection entirely for quota-only consumers. Usage windows and account collection keep their normal behavior; cost fields remain unavailable. Without this flag, cost collection and the overall `--timeout` deadline are unchanged.
-  - Honors enabled providers in stable order, carries configured display sort keys, and defaults to full account identity; `--identity redacted` hides email local parts.
+  - Honors enabled providers in stable order, carries configured display sort keys, and defaults to full account identity without `--all-accounts`; `--identity redacted` hides email local parts.
   - Provider failures remain row-level errors alongside healthy rows; a valid partial snapshot exits `0`.
   - Claude's unavailable per-model breakdown adds `providers[].warnings: ["model-breakdown-unavailable"]` while retaining session and all-model weekly quotas. This optional schema-v1 field carries fixed codes only, never provider notice text, in every identity mode. It is omitted after recovery and from shell rows; an account with no model-specific limit does not receive the warning.
   - Stdout contains only the snapshot document. Diagnostics and optional `--json-output` logs go to stderr.
@@ -289,8 +291,11 @@ Provider subprocesses retain the caller's environment on both platforms.
 - `codexbar cache clear` clears local CodexBar caches.
   - `--cookies` removes cached browser-cookie headers from the CodexBar Keychain cache.
   - `--cookies --provider <id>` removes browser-cookie cache entries for that provider, including managed Codex account scopes.
-  - `--cost` removes local cost-usage scan caches.
-  - `--all` clears both cookies and cost caches. `--provider` is cookie-only and cannot be combined with `--cost` or `--all`.
+  - `--cost` removes local cost caches and the Codex usage database, including any remaining legacy copy.
+    Clearing it permanently loses usage retained only for compressed Codex sessions.
+    For a symlinked database, the command removes the link. A target outside CodexBar’s storage directories
+    remains on disk and may still contain history.
+  - `--all` clears cookies, cost caches and stored usage history. `--provider` is cookie-only and cannot be combined with `--cost` or `--all`.
 - `codexbar cookie refresh` ignores the provider's current cookie caches while importing a replacement through its web strategy. A failed or interrupted import leaves existing cookies intact.
   - Choose exactly one of `--provider <id>` or `--all`; provider support comes from shared browser-cookie metadata rather than a fixed CLI list.
   - Prompt-capable Chromium imports require `--allow-keychain-prompt`. Without it, the command fails before cache mutation with an interactive-retry hint.
@@ -463,6 +468,7 @@ codexbar cost --provider claude --group-by project
 codexbar cost --provider pi --group-by session
 codexbar cost --provider claude --format json --pretty
 codexbar guard --provider codex --min-remaining 20 --window weekly --json
+codexbar cost --provider grok     # Grok CLI local API-equivalent estimate
 codexbar cost --provider cursor   # Grok Build cost (API-rate + metered when available)
 codexbar dashboard | jq '.providers[] | {id, windows, error}'
 codexbar serve --port 8080        # localhost HTTP JSON server

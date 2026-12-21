@@ -4,6 +4,9 @@ import Testing
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if os(macOS)
+import SweetCookieKit
+#endif
 
 private final class MistralRequestCapture: @unchecked Sendable {
     private let lock = NSLock()
@@ -69,6 +72,72 @@ struct MistralVibeUsageTests {
         guard case .exact = query.domainMatch else {
             Issue.record("Expected exact Mistral cookie-domain matching")
             return
+        }
+    }
+
+    private static let deniedChrome = BrowserDetection(
+        homeDirectory: "/synthetic/mistral",
+        cacheTTL: 0,
+        now: Date.init,
+        fileExists: { $0 == "/Applications/Google Chrome.app" },
+        directoryContents: { _ in nil },
+        applicationURLs: { _ in [] },
+        profileAccessIssue: { _ in .accessDenied })
+
+    @Test
+    func `a blocked Chrome profile reports permission guidance instead of missing cookies`() throws {
+        do {
+            _ = try KeychainAccessGate.withTaskOverrideForTesting(false) {
+                try MistralCookieImporter.sessionCandidates(
+                    browserDetection: Self.deniedChrome,
+                    preferredBrowsers: [.chrome],
+                    loadRecords: { _, _, _ in [] })
+            }
+            Issue.record("Expected a profile denial")
+        } catch let error as ProviderFetchClassifiedError {
+            #expect(error.kind == .permissionDenied)
+            #expect(error.message.contains("Cannot read Chrome's profile"))
+            #expect(error.message.contains("Files & Folders"))
+        }
+    }
+
+    @Test
+    func `a rejected Safari session preserves later Chrome permission guidance`() async throws {
+        let store = BrowserCookieStore(
+            browser: .safari,
+            profile: .init(id: "safari", name: "Safari"),
+            kind: .safari,
+            label: "Safari",
+            databaseURL: nil)
+        let record = BrowserCookieRecord(
+            domain: ".mistral.ai",
+            name: "ory_session_test",
+            path: "/",
+            value: "stale",
+            expires: nil,
+            isSecure: true,
+            isHTTPOnly: true)
+        let failures = BrowserCookieAccessGate.AccessFailureCollector()
+        let sessions = try MistralCookieImporter.sessionCandidates(
+            browserDetection: Self.deniedChrome,
+            preferredBrowsers: [.safari, .chrome],
+            accessFailures: failures,
+            loadRecords: { browser, _, _ in
+                browser == .safari ? [BrowserCookieStoreRecords(store: store, records: [record])] : []
+            })
+        #expect(failures.classifiedError == nil)
+        let transport = ProviderHTTPTransportHandler { request in
+            try (Data(), Self.response(url: #require(request.url), statusCode: 401))
+        }
+        do {
+            _ = try await KeychainAccessGate.withTaskOverrideForTesting(false) {
+                try await MistralWebFetchStrategy.fetchUsageFromSessions(
+                    sessions, timeout: 2, transport: transport, accessFailures: failures)
+            }
+            Issue.record("Expected a profile denial after the rejected session")
+        } catch let error as ProviderFetchClassifiedError {
+            #expect(error.kind == .permissionDenied)
+            #expect(error.message.contains("Files & Folders"))
         }
     }
 

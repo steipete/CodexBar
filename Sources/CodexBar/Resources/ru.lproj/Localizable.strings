@@ -384,6 +384,7 @@
 "cost_auto_refresh_info" = "Автоматическое обновление: общий интервал (минимум 5 минут) · Тайм-аут: 10 минут";
 "cost_comparison_periods_title" = "Показывать более короткие периоды сравнения";
 "cost_comparison_periods_subtitle" = "Добавляет итоги за 7, 30 и 90 дней, если они входят в выбранный период истории. Для этих итогов используется то же локальное сканирование.";
+"claude_cli_refresh_caption" = "При фоновом обновлении данные CLI могут использоваться повторно до 15 минут даже при более коротком интервале. Нажмите «Обновить», чтобы проверить сейчас.";
 "refresh_interval_title" = "Частота обновления";
 "manual_refresh_hint" = "Автообновление отключено; используйте команду меню «Обновить».";
 "refresh_on_open_title" = "Обновить при открытии меню";
@@ -617,9 +618,11 @@
 "openai_cookies_caption" = "Импорт Cookie и журналы WebKit-сканирования из последней попытки импорта Cookie OpenAI.";
 "no_log_yet" = "Журнала пока нет. Обновите cookie OpenAI в разделе «Провайдеры» → Codex, чтобы запустить импорт.";
 "section_caches" = "Кэши";
-"caches_caption" = "Очистите кэшированные результаты сканирования затрат или кэши cookie браузера.";
+"caches_caption" = "Очистите локальную историю расходов или кэш файлов cookie браузера.";
 "clear_cookie_cache" = "Очистить кэш cookie";
-"clear_cost_cache" = "Очистить кэш затрат";
+"clear_cost_cache" = "Очистить историю расходов";
+"clear_cost_cache_confirmation" = "Очистить историю расходов для всех аккаунтов?";
+"clear_cost_cache_warning" = "Данные о расходах по сжатым сеансам Codex восстановить не удастся.";
 "section_notifications" = "Уведомления";
 "notifications_caption" = "Запускает тестовые уведомления для 5-часового окна сеанса (исчерпано/восстановлено).";
 "post_depleted" = "Показать «исчерпано»";
@@ -937,6 +940,9 @@
 "Access key ID" = "Идентификатор ключа доступа";
 "Add Account" = "Добавить аккаунт";
 "Adding Account…" = "Добавление аккаунта…";
+"Weekly limit reached" = "Достигнут недельный лимит";
+"antigravity_cli_install" = "Установите или обновите Antigravity CLI до agy v1.5.22 или более новой версии.";
+"antigravity_cli_run_command" = "Выполните %@ в терминале, затем обновите данные в CodexBar.";
 "Antigravity login failed" = "Не удалось войти в Antigravity";
 "Antigravity login timed out" = "Время входа в Antigravity истекло";
 "Auth source" = "Источник авторизации";
@@ -2038,6 +2044,7 @@
 "Five-hour quota" = "Пятичасовой Квота";
 "Weekly tokens" = "Еженедельно токены";
 "Synthetic cost summary is not supported." = "Сводка затрат Synthetic не поддерживается.";
+"Unlimited" = "Без ограничений";
 "Add-on credits" = "Дополнение Кредиты";
 "Store multiple Replicate Cookie headers." = "Сохраните несколько заголовков Replicate Cookie.";
 "Fuel Pack" = "Топливный пакет";
@@ -2162,7 +2169,7 @@
 
 "Add folder…" = "Добавить папку…";
 "Additional Gemini profile homes" = "Дополнительные домашние каталоги профилей Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Необязательно. Выберите папку .gemini для каждого профиля, чтобы объединить локальную историю токенов и затрат. Основной домашний каталог всегда включается. Это не влияет на процесс входа в систему или квоты.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Необязательно. Выберите папку Gemini для каждого профиля (обычно .gemini; для T3 Code это папка профиля, содержащая antigravity-acp), чтобы объединить локальную историю токенов и затрат. Основной домашний каталог всегда включается. Это не влияет на процесс входа в систему или квоты.";
 
 /* Selected browser profile */
 "Browser profile" = "Профиль браузера";
@@ -2636,6 +2643,7 @@
 "TrustedRouter request failed. Try refreshing later." = "Запрос к TrustedRouter не выполнен. Попробуйте обновить позже.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
+"International" = "Международный";
 "China mainland" = "Материковый Китай";
 "Singapore" = "Сингапур";
 "MiMo is rate limiting requests. Try again later." = "MiMo ограничивает частоту запросов. Повторите попытку позже.";

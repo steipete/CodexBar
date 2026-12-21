@@ -106,7 +106,7 @@ public enum MistralProviderDescriptor {
             cli: ProviderCLIConfig(
                 name: "mistral",
                 aliases: ["mistral-ai"],
-                versionDetector: nil,
+                versionDetector: { _ in ProviderVersionDetector.mistralVibeVersion() },
                 browserSupportExemption: { _, _, settings in
                     // A pasted Cookie header needs no browser import, so it works on Linux too.
                     settings?.mistral?.cookieSource == .manual &&
@@ -157,17 +157,20 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
             } else {
                 Set([session.sourceLabel].compactMap(\.self))
             }
+            let accessFailures = BrowserCookieAccessGate.AccessFailureCollector()
             let sessions: AnySequence<MistralCookieImporter.SessionInfo>
             do {
                 sessions = try MistralCookieImporter.sessionCandidates(
                     browserDetection: context.browserDetection,
-                    excludingSourceLabels: excludedSourceLabels)
+                    excludingSourceLabels: excludedSourceLabels,
+                    accessFailures: accessFailures)
             } catch MistralCookieImportError.noCookies {
                 throw MistralUsageError.invalidCredentials
             }
             let (usage, session) = try await Self.fetchUsageFromSessions(
                 sessions,
-                timeout: context.webTimeout)
+                timeout: context.webTimeout,
+                accessFailures: accessFailures)
             CookieHeaderCache.store(
                 provider: .mistral,
                 cookieHeader: session.cookieHeader,
@@ -183,10 +186,13 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
     static func fetchUsageFromSessions(
         _ sessions: some Sequence<MistralCookieImporter.SessionInfo>,
         timeout: TimeInterval,
-        transport: ProviderHTTPTransport = ProviderHTTPClient.shared) async throws
+        transport: ProviderHTTPTransport = ProviderHTTPClient.shared,
+        accessFailures: BrowserCookieAccessGate.AccessFailureCollector = .init()) async throws
         -> (usage: UsageSnapshot, session: MistralCookieImporter.SessionInfo)
     {
-        for session in sessions {
+        var iterator = sessions.makeIterator()
+        // Each advance can try another browser after a rejected session.
+        while let session = accessFailures.observe({ iterator.next() }) {
             do {
                 let usage = try await Self.fetchUsageWithVibe(
                     cookieHeader: session.cookieHeader,
@@ -197,6 +203,9 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
             } catch MistralUsageError.invalidCredentials {
                 continue
             }
+        }
+        if let permissionError = accessFailures.classifiedError {
+            throw permissionError
         }
         throw MistralUsageError.invalidCredentials
     }

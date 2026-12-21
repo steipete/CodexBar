@@ -489,47 +489,49 @@ struct ProviderSettingsDescriptorTests {
     }
 
     @Test
-    func `antigravity uses documented CLI sources without OAuth login`() throws {
+    func `antigravity offers CLI sign-in only for automatic usage`() async throws {
         let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-antigravity-source")
-        let context = fixture.settingsContext(provider: .antigravity)
+        var logins = 0
+        let context = fixture.settingsContext(provider: .antigravity) { logins += 1 }
 
-        let pickers = AntigravityProviderImplementation().settingsPickers(context: context)
-        let usagePicker = try #require(pickers.first(where: { $0.id == "antigravity-usage-source" }))
+        let provider = AntigravityProviderImplementation()
+        let usagePicker = try #require(provider.settingsPickers(context: context).first)
 
         #expect(usagePicker.options.map(\.title) == [
             "Auto", "CLI statusLine (local snapshot)",
         ])
-        #expect(usagePicker.subtitle ==
-            "Auto runs agy usage --json (v1.5.22 or later), then reads a configured statusLine snapshot, " +
-            "then counts offline conversations. Live quota follows agy’s own login; " +
-            "saved Google accounts are no longer used.")
-        #expect(!AntigravityProviderImplementation().supportsLoginFlow)
-        #expect(AntigravityProviderImplementation().settingsActions(context: context).isEmpty)
+        #expect(usagePicker.id == "antigravity-usage-source")
+        #expect(usagePicker.subtitle.contains("agy usage --json"))
+        #expect(provider.supportsLoginFlow)
+        let row = try #require(provider.settingsActions(context: context).first)
+        let action = try #require(row.actions.first)
+        #expect(action.title == "Open Terminal")
+        #expect(row.subtitle.contains("agy login"))
+        let menu = ProviderMenuLoginContext(
+            provider: .antigravity,
+            store: fixture.store,
+            settings: fixture.settings,
+            account: AccountInfo(email: nil, plan: nil),
+            hasAccount: false)
+        #expect(provider.loginMenuAction(context: menu)?.action == .switchAccount(.antigravity))
+        #expect(logins == 0)
+        await action.perform()
+        #expect(logins == 1)
         fixture.settings.antigravityUsageDataSource = .statusline
-        #expect(fixture.settings.antigravityUsageDataSource == .statusline)
-        #expect(AntigravityProviderImplementation().settingsActions(context: context).isEmpty)
+        #expect(provider.settingsActions(context: context).isEmpty)
+        #expect(provider.loginMenuAction(context: menu)?.action == .providerSettings(.antigravity))
+        await action.perform()
+        #expect(logins == 1)
         fixture.settings.antigravityUsageDataSource = .auto
         if let directory = ProcessInfo.processInfo.environment["CODEXBAR_ANTIGRAVITY_GUIDANCE_PROOF_DIR"] {
-            let previous = ProviderSettingsPickerDescriptor(
-                id: usagePicker.id,
-                title: usagePicker.title,
-                subtitle: "Auto tries Antigravity app, agy CLI, then IDE; " +
-                    "OAuth follows for selected or signed-in accounts.",
-                binding: usagePicker.binding,
-                options: [
-                    .init(id: "auto", title: "Auto"), .init(id: "oauth", title: "Google OAuth"),
-                    .init(id: "cli", title: "Local API / agy CLI"),
-                    .init(id: "statusline", title: "CLI statusLine (local snapshot)"),
-                ],
-                isVisible: nil,
-                onChange: nil)
-            try self.captureAntigravitySourcePicker(previous, directory: directory + "/before")
-            try self.captureAntigravitySourcePicker(usagePicker, directory: directory + "/after")
+            try self.captureAntigravitySourcePicker(usagePicker, directory: directory + "/before")
+            try self.captureAntigravitySourcePicker(usagePicker, account: row, directory: directory + "/after")
         }
     }
 
     private func captureAntigravitySourcePicker(
         _ picker: ProviderSettingsPickerDescriptor,
+        account: ProviderSettingsActionsDescriptor? = nil,
         directory: String) throws
     {
         let environment = ProcessInfo.processInfo.environment
@@ -539,13 +541,13 @@ struct ProviderSettingsDescriptorTests {
         precondition(environment["CODEXBAR_ALLOW_TEST_KEYCHAIN_ACCESS"] != "1")
         let output = URL(fileURLWithPath: directory, isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-        let view = NSHostingView(rootView:
-            Form {
-                Section("Antigravity · synthetic settings") {
-                    ProviderSettingsPickerRowView(picker: picker)
-                }
-            }.formStyle(.grouped).frame(width: 740, height: 210))
-        view.frame = NSRect(x: 0, y: 0, width: 740, height: 210)
+        let view = NSHostingView(rootView: Form {
+            Section("Antigravity · synthetic settings") {
+                ProviderSettingsPickerRowView(picker: picker)
+                if let account { ProviderSettingsActionsRowView(descriptor: account) }
+            }
+        }.formStyle(.grouped).frame(width: 740, height: 270))
+        view.frame = NSRect(x: 0, y: 0, width: 740, height: 270)
         view.layoutSubtreeIfNeeded()
         let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: bitmap)

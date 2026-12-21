@@ -383,6 +383,7 @@
 "cost_auto_refresh_info" = "Automatisch vernieuwen: algemeen interval (minimaal 5 min) · Time-out: 10 min";
 "cost_comparison_periods_title" = "Kortere vergelijkingsperioden tonen";
 "cost_comparison_periods_subtitle" = "Voegt totalen voor 7, 30 en 90 dagen toe wanneer ze binnen het geselecteerde geschiedenisvenster vallen. Deze totalen gebruiken dezelfde lokale scan.";
+"claude_cli_refresh_caption" = "Op de achtergrond kunnen CLI-gegevens tot 15 minuten worden hergebruikt, ook bij een korter interval. Klik op Vernieuwen om nu te controleren.";
 "refresh_interval_title" = "Vernieuwingsinterval";
 "manual_refresh_hint" = "Automatisch vernieuwen is uitgeschakeld; gebruik de opdracht Vernieuwen van het menu.";
 "refresh_on_open_title" = "Vernieuwen bij openen van menu";
@@ -616,9 +617,11 @@
 "openai_cookies_caption" = "Cookie-import + WebKit-scraping-logboeken van de laatste OpenAI-cookiepoging.";
 "no_log_yet" = "Nog geen logboek. Update OpenAI-cookies in Providers → Codex om een ​​import uit te voeren.";
 "section_caches" = "Caches";
-"caches_caption" = "Wis in het cachegeheugen opgeslagen kostenscanresultaten of caches van browsercookies.";
+"caches_caption" = "Wis de lokale kostengeschiedenis of de browsercookies in de cache.";
 "clear_cookie_cache" = "Cookie-cache wissen";
-"clear_cost_cache" = "Wis de kostencache";
+"clear_cost_cache" = "Kostengeschiedenis wissen";
+"clear_cost_cache_confirmation" = "Kostengeschiedenis van alle accounts wissen?";
+"clear_cost_cache_warning" = "De kosten van gecomprimeerde Codex-sessies kunnen niet worden hersteld.";
 "section_notifications" = "Meldingen";
 "notifications_caption" = "Activeer testmeldingen voor het sessievenster van 5 uur (opgebruikt/hersteld).";
 "post_depleted" = "Post uitgeput";
@@ -932,6 +935,9 @@
 "Access key ID" = "Toegangssleutel-ID";
 "Add Account" = "Account toevoegen";
 "Adding Account…" = "Account toevoegen…";
+"Weekly limit reached" = "Weeklimiet bereikt";
+"antigravity_cli_install" = "Installeer de Antigravity CLI of werk deze bij naar agy v1.5.22 of hoger.";
+"antigravity_cli_run_command" = "Voer %@ uit in de terminal en vernieuw daarna CodexBar.";
 "Antigravity login failed" = "Antigravity-aanmelding mislukt";
 "Antigravity login timed out" = "Er is een time-out opgetreden bij het inloggen op anti-zwaartekracht";
 "Auth source" = "Authenticatiebron";
@@ -2036,6 +2042,7 @@
 "Five-hour quota" = "Vijf uur Quotum";
 "Weekly tokens" = "Wekelijks tokens";
 "Synthetic cost summary is not supported." = "Synthetic-kostenoverzicht wordt niet ondersteund.";
+"Unlimited" = "Onbeperkt";
 "Add-on credits" = "Aanvulling Kredieten";
 "Store multiple Replicate Cookie headers." = "Bewaar meerdere Replicate Cookie-headers.";
 "Fuel Pack" = "Brandstofpakket";
@@ -2160,7 +2167,7 @@
 
 "Add folder…" = "Map toevoegen…";
 "Additional Gemini profile homes" = "Extra Gemini-profielmappen";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Optioneel. Selecteer de .gemini-map van elk profiel om de lokale token- en kostenhistorie te combineren. De primaire map wordt altijd meegenomen. Dit heeft geen invloed op het inloggen of de quota’s.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Optioneel. Selecteer de Gemini-map van elk profiel (meestal .gemini; bij T3 Code de profielmap die antigravity-acp bevat) om de lokale token- en kostenhistorie te combineren. De primaire map wordt altijd meegenomen. Dit heeft geen invloed op het inloggen of de quota’s.";
 
 /* Selected browser profile */
 "Browser profile" = "Browserprofiel";
@@ -2632,6 +2639,7 @@
 "TrustedRouter request failed. Try refreshing later." = "Het TrustedRouter-verzoek is mislukt. Probeer later opnieuw te vernieuwen.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter heeft een onbekend antwoord teruggegeven. Werk CodexBar bij en probeer het opnieuw.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo heeft een onbekend antwoord teruggegeven. Werk CodexBar bij en probeer het opnieuw.";
+"International" = "Internationaal";
 "China mainland" = "Vasteland van China";
 "Singapore" = "Singapore";
 "MiMo is rate limiting requests. Try again later." = "MiMo beperkt het aantal verzoeken. Probeer het later opnieuw.";

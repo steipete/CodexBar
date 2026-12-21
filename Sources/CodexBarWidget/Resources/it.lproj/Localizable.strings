@@ -37,7 +37,7 @@
 "Account unavailable" = "Account: Non disponibile";
 "Accounts" = "Account";
 "Activity" = "Attività";
-"Add-on credits" = "Componente aggiuntivo Crediti";
+"Add-on credits" = "Crediti aggiuntivi";
 "Agent" = "Agente";
 "Amp Free" = "Amp Gratuito";
 "Balance" = "Saldo";
@@ -165,6 +165,7 @@
 "Total" = "Totale";
 "Two quota burn-down charts in one tile." = "Due grafici burn-down Limite in un unico riquadro.";
 "Unavailable account" = "Account: Non disponibile";
+"Unlimited" = "Illimitati";
 "Usage" = "Utilizzo";
 "Usage history chart with recent totals." = "Grafico della cronologia di utilizzo con i totali recenti.";
 "Usage limit" = "Limite di utilizzo";

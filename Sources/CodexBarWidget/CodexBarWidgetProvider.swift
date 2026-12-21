@@ -25,6 +25,7 @@ enum ProviderChoice: String, AppEnum {
     case openrouter
     case pi
     case claudeplatform
+    case warp
 
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Provider")
 
@@ -53,6 +54,7 @@ enum ProviderChoice: String, AppEnum {
         .openrouter: DisplayRepresentation(title: "OpenRouter"),
         .pi: DisplayRepresentation(title: "Pi"),
         .claudeplatform: DisplayRepresentation(title: "Claude Platform"),
+        .warp: DisplayRepresentation(title: "Warp"),
     ]
 
     var provider: UsageProvider {

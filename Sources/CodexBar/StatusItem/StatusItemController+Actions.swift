@@ -368,6 +368,9 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         if provider == .alibaba {
             return self.settings.alibabaCodingPlanAPIRegion.dashboardURL
         }
+        if provider == .stepfun {
+            return self.settings.stepfunRegion.dashboardURL
+        }
         if provider == .alibabatokenplan {
             return AlibabaTokenPlanUsageFetcher.dashboardURL(
                 region: self.settings.alibabaTokenPlanAPIRegion,
@@ -613,7 +616,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
 
         let provider = self.resolvedShortcutProvider()
         // Use the lazy accessor to ensure the item exists
-        let item = self.lazyStatusItem(for: provider)
+        let item = self.shortcutStatusItem(for: provider)
         item.button?.performClick(nil)
     }
 
@@ -635,7 +638,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         } else if let provider, let existing = self.statusItems[provider.instanceID], existing.isVisible {
             existing
         } else {
-            self.lazyStatusItem(for: provider ?? .codex)
+            self.shortcutStatusItem(for: provider ?? .codex)
         }
 
         guard let button = item.button,
