@@ -42,7 +42,13 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         let session: any ProviderHTTPTransport
     }
 
-    static let usageSession = URLSession(configuration: .default)
+    static let usageSession: URLSession = {
+        let configuration = ProviderHTTPClient.defaultConfiguration()
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        configuration.httpShouldSetCookies = false
+        return URLSession(configuration: configuration)
+    }()
 
     private static let log = CodexBarLog.logger("alibaba-token-plan")
     private static let bssServiceCode = "BssOpenAPI-V3"
@@ -615,17 +621,19 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
 
     private final class RedirectDiagnostics: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         private let cookieHeader: String
-        var redirects: [String] = []
+        private let lock = NSLock()
+        private var redirects: [String] = []
 
         init(cookieHeader: String) {
             self.cookieHeader = cookieHeader
         }
 
         func logRedirects(_ message: String) {
-            guard !self.redirects.isEmpty else { return }
+            let items = self.lock.withLock { self.redirects }
+            guard !items.isEmpty else { return }
             AlibabaTokenPlanUsageFetcher.log.info(message, metadata: [
-                "count": "\(self.redirects.count)",
-                "items": self.redirects.joined(separator: " | "),
+                "count": "\(items.count)",
+                "items": items.joined(separator: " | "),
             ])
         }
 
@@ -638,7 +646,9 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         {
             let from = AlibabaTokenPlanUsageFetcher.redactedURLDescription(response.url)
             let to = AlibabaTokenPlanUsageFetcher.redactedURLDescription(request.url)
-            self.redirects.append("\(response.statusCode) \(from) -> \(to)")
+            self.lock.withLock {
+                self.redirects.append("\(response.statusCode) \(from) -> \(to)")
+            }
 
             completionHandler(AlibabaTokenPlanUsageFetcher.redirectedRequest(
                 response: response,
@@ -670,18 +680,28 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         if self.shouldForwardRedirectCookies(from: response.url, to: request.url) {
             updated.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
         } else {
+            if request.httpBody != nil || request.httpBodyStream != nil {
+                return nil
+            }
             updated.setValue(nil, forHTTPHeaderField: "Cookie")
+            updated.setValue(nil, forHTTPHeaderField: "x-csrf-token")
+            updated.setValue(nil, forHTTPHeaderField: "x-xsrf-token")
+            updated.setValue(nil, forHTTPHeaderField: "Authorization")
         }
         return updated
     }
 
     private static func shouldForwardRedirectCookies(from sourceURL: URL?, to targetURL: URL?) -> Bool {
-        guard let sourceHost = sourceURL?.host?.lowercased(),
+        guard let sourceScheme = sourceURL?.scheme?.lowercased(),
+              let targetScheme = targetURL?.scheme?.lowercased(),
+              let sourceHost = sourceURL?.host?.lowercased(),
               let targetHost = targetURL?.host?.lowercased()
         else {
             return false
         }
-        return sourceHost == targetHost
+        let sourcePort = sourceURL?.port ?? (sourceScheme == "https" ? 443 : 80)
+        let targetPort = targetURL?.port ?? (targetScheme == "https" ? 443 : 80)
+        return sourceScheme == targetScheme && sourceHost == targetHost && sourcePort == targetPort
     }
 
     static func throwIfErrorPayload(_ dictionary: [String: Any]) throws {

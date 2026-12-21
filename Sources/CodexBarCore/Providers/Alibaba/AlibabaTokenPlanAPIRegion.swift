@@ -19,7 +19,7 @@ public enum AlibabaTokenPlanAPIRegion: String, CaseIterable, Sendable {
         }
     }
 
-    private var gateway: AlibabaCodingPlanAPIRegion {
+    var gateway: AlibabaCodingPlanAPIRegion {
         switch self {
         case .international, .internationalPersonal: .international
         case .chinaMainland, .chinaMainlandPersonal: .chinaMainland
