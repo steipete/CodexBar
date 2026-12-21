@@ -945,6 +945,9 @@
 "Access key ID" = "معرف مفتاح الوصول";
 "Add Account" = "إضافة حساب";
 "Adding Account…" = "إضافة حساب...";
+"Weekly limit reached" = "تم بلوغ الحد الأسبوعي";
+"antigravity_cli_install" = "ثبّت Antigravity CLI أو حدّثه إلى agy v1.5.22 أو أحدث.";
+"antigravity_cli_run_command" = "شغّل %@ في الطرفية، ثم حدّث بيانات CodexBar.";
 "Antigravity login failed" = "فشل تسجيل الدخول Antigravity";
 "Antigravity login timed out" = "انتهى وقت تسجيل الدخول Antigravity";
 "Auth source" = "المصدر المعتمد";

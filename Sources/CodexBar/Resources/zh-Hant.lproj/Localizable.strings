@@ -814,6 +814,9 @@
 "Access key ID" = "存取金鑰 ID";
 "Add Account" = "新增帳號";
 "Adding Account…" = "正在新增帳號…";
+"Weekly limit reached" = "已達每週上限";
+"antigravity_cli_install" = "請安裝 Antigravity CLI 或將其更新至 agy v1.5.22 或更新版本。";
+"antigravity_cli_run_command" = "在終端機中執行 %@，然後重新整理 CodexBar。";
 "Antigravity login failed" = "Antigravity 登入失敗";
 "Antigravity login timed out" = "Antigravity 登入逾時";
 "Auth source" = "認證來源";

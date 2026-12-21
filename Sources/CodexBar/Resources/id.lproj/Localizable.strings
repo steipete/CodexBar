@@ -947,6 +947,9 @@
 "Access key ID" = "Access key ID";
 "Add Account" = "Tambah Akun";
 "Adding Account…" = "Menambahkan Akun…";
+"Weekly limit reached" = "Batas mingguan tercapai";
+"antigravity_cli_install" = "Instal atau perbarui CLI Antigravity ke agy v1.5.22 atau yang lebih baru.";
+"antigravity_cli_run_command" = "Jalankan %@ di terminal, lalu segarkan CodexBar.";
 "Antigravity login failed" = "Login Antigravity gagal";
 "Antigravity login timed out" = "Login Antigravity kehabisan waktu";
 "Auth source" = "Sumber auth";

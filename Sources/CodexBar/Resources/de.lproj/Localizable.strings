@@ -930,6 +930,9 @@
 "Access key ID" = "Zugriffsschlüssel-ID";
 "Add Account" = "Konto hinzufügen";
 "Adding Account…" = "Konto wird hinzugefügt…";
+"Weekly limit reached" = "Wochenlimit erreicht";
+"antigravity_cli_install" = "Installiere oder aktualisiere die Antigravity CLI auf agy v1.5.22 oder neuer.";
+"antigravity_cli_run_command" = "Führe %@ im Terminal aus und aktualisiere dann die Anzeige in CodexBar.";
 "Antigravity login failed" = "Antigravity-Anmeldung fehlgeschlagen";
 "Antigravity login timed out" = "Zeitüberschreitung beim Antigravity-Login";
 "Auth source" = "Authentifizierungsquelle";

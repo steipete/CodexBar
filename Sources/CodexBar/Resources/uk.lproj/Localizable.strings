@@ -932,6 +932,9 @@
 "Access key ID" = "Ідентифікатор ключа доступу";
 "Add Account" = "Додати обліковий запис";
 "Adding Account…" = "Додавання облікового запису…";
+"Weekly limit reached" = "Досягнуто тижневого ліміту";
+"antigravity_cli_install" = "Установіть або оновіть Antigravity CLI до agy v1.5.22 чи новішої версії.";
+"antigravity_cli_run_command" = "Виконайте %@ у терміналі, а потім оновіть дані в CodexBar.";
 "Antigravity login failed" = "Помилка входу в Antigravity";
 "Antigravity login timed out" = "Час очікування входу в Antigravity минув";
 "Auth source" = "Джерело авторизації";

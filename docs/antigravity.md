@@ -16,8 +16,15 @@ Auto reads these sources in order:
 2. The local CLI statusLine snapshot, if the user has configured the callback below.
 3. The existing offline conversation count. This is history, not measured quota.
 
-Install `agy` v1.5.22 or later (`brew install --cask antigravity-cli`) and run `agy` yourself to sign in.
-CodexBar never starts a login flow. `ANTIGRAVITY_CLI_PATH` can select an executable; an invalid explicit
+Install `agy` v1.5.22 or later (`brew install --cask antigravity-cli`). With **Usage source → Auto**, use
+**Login with Google** in the Antigravity menu or **Open Terminal** in the provider settings. This opens
+[`agy login`](https://antigravity.google/docs/cli/reference/) in your selected terminal using the same
+executable as the quota check. Complete sign-in there, then refresh CodexBar. The terminal uses its own
+environment and agy handles the entire session. CodexBar never reads login output or credentials.
+Background refreshes and the passive statusLine source never start sign-in. If a sign-in error causes Auto
+to show a cached statusLine snapshot, the diagnostic includes the command to reconnect.
+
+`ANTIGRAVITY_CLI_PATH` can select an executable. An invalid explicit
 path does not fall through to another installation. Older or unrecognized versions show
 “Update agy to v1.5.22 or later”; CodexBar does not fall back to `-p /usage`.
 An offline fallback retains the CLI failure as a safe diagnostic.
@@ -106,6 +113,9 @@ The menu, CLI, dashboard and provider widgets retain the Gemini and Claude/GPT f
 allowances supplied by the CLI. Missing quota is unavailable, never zero usage. Offline counts are labeled
 Offline and have unknown quota. The provider has no OAuth account picker or inferred app-version row.
 
+- If the CLI disables a five-hour allowance with a valid percentage and reports zero weekly quota left
+  in the same group, the menu and provider settings show **Weekly limit reached** instead of a percentage.
+  Missing readings stay **Unavailable**. Dashboard JSON uses null percentages for unavailable summary rows.
 - Weekly reset confetti, notifications and hooks wait for the previous reset time to pass and a new future
   reset time to appear. Crossing back below 1% within the same week does not count. When the source supplies
   no reset times, the detector still uses the drop from above 1% to 1% or less.

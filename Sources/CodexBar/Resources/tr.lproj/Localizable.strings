@@ -942,6 +942,9 @@
 "Access key ID" = "Erişim anahtarı kimliği";
 "Add Account" = "Hesap ekle";
 "Adding Account…" = "Hesap ekleniyor…";
+"Weekly limit reached" = "Haftalık sınıra ulaşıldı";
+"antigravity_cli_install" = "Antigravity CLI için agy v1.5.22 veya üzerini yükleyin ya da bu sürüme güncelleyin.";
+"antigravity_cli_run_command" = "Terminalde %@ komutunu çalıştırın, ardından CodexBar’ı yenileyin.";
 "Antigravity login failed" = "Antigravity girişi başarısız";
 "Antigravity login timed out" = "Antigravity girişi zaman aşımına uğradı";
 "Auth source" = "Kimlik doğrulama kaynağı";

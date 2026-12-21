@@ -801,6 +801,9 @@
 "Access key ID" = "ID de clau d'accés";
 "Add Account" = "Afegiu compte";
 "Adding Account…" = "S'està afegint el compte…";
+"Weekly limit reached" = "S’ha assolit el límit setmanal";
+"antigravity_cli_install" = "Instal·leu o actualitzeu l’Antigravity CLI a agy v1.5.22 o posterior.";
+"antigravity_cli_run_command" = "Executa %@ al terminal i actualitza CodexBar.";
 "Antigravity login failed" = "L'inici de sessió d'Antigravity ha fallat";
 "Antigravity login timed out" = "L'inici de sessió d'Antigravity ha esgotat el temps";
 "Auth source" = "Font d'autenticació";
