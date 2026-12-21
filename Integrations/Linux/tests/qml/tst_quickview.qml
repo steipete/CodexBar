@@ -181,6 +181,71 @@ TestCase {
         desktop.settings = Object.assign({}, desktop.settings, {refreshSeconds: 90});
         compare(view.refreshCadence, "Every 90 s");
     }
+    function test_providerPaneShowsMonthlyLimits() {
+        const previousEntries = desktop.entries;
+        try {
+            // Synthetic Enterprise responses: monthly limits and no percentage quota windows.
+            desktop.entries = Usage.rows(JSON.stringify([
+                {provider: "codex", usage: {providerCost: {used: 38.15399694442749, limit: 1000,
+                    currencyCode: "Credits", period: "Monthly credit limit", resetsAt: "2099-01-01T00:00:00Z"}}},
+                {provider: "claude", usage: {providerCost: {used: 97.98, limit: 1000, currencyCode: "USD",
+                    period: "Spend limit"}}}]), false);
+            view.selectedIndex = 0;
+            tryVerify(function() { return shown("38.2 of 1,000 credits used · 96% left"); });
+            verify(shown("Monthly credit limit"));
+            verify(!shown("No quota windows reported."));
+            verify(!shown("Reset time unavailable"));
+            view.selectedIndex = 1;
+            tryVerify(function() { return shown("$97.98 of $1,000.00 used · 90% left"); });
+            verify(shown("Spend limit"));
+            verify(!shown("No quota windows reported."));
+            verify(!shown("Reset time unavailable"));
+            desktop.settings = Object.assign({}, desktop.settings, {quotaDisplay: "used"});
+            tryVerify(function() { return shown("$97.98 of $1,000.00 used · 10% used"); });
+        } finally {
+            desktop.entries = previousEntries;
+        }
+    }
+    function test_providerPaneShowsCapRemainderAsCredits() {
+        const previousEntries = desktop.entries;
+        try {
+            desktop.entries = Usage.rows(JSON.stringify([{provider: "codex", credits: {remaining: 0,
+                codexCreditLimit: {used: 38.15399694442749, limit: 1000, remaining: 961.8460030555725}},
+                usage: {providerCost: {used: 38.15399694442749, limit: 1000, currencyCode: "Credits",
+                    period: "Monthly credit limit"}}}]), false);
+            view.selectedIndex = 0;
+            tryVerify(function() { return shown("961.8 remaining"); });
+        } finally {
+            desktop.entries = previousEntries;
+        }
+    }
+    function test_headlineSurfacesShowMonthlyLimitWithoutQuotaWindows() {
+        const previousEntries = desktop.entries;
+        try {
+            // Synthetic Enterprise responses: monthly limits and no percentage quota windows.
+            desktop.entries = Usage.rows(JSON.stringify([
+                {provider: "codex", usage: {providerCost: {used: 38.15399694442749, limit: 1000,
+                    currencyCode: "Credits", period: "Monthly credit limit", resetsAt: "2099-01-01T00:00:00Z"}}},
+                {provider: "claude", usage: {providerCost: {used: 97.98, limit: 1000, currencyCode: "USD",
+                    period: "Spend limit"}}}]), false);
+            const fill = findChild(view.contentItem, "tabQuotaFill-0");
+            verify(fill);
+            tryCompare(fill, "width", fill.parent.width * 0.96);
+            view.selectedIndex = -1;
+            tryVerify(function() { return shown("96% left") && shown("90% left"); });
+            verify(!shown("—"));
+            view.selectedIndex = 1;
+            view.setPinned(true);
+            compare(view.capsuleStatus, "Up to date");
+            verify(shown("Spend limit") && shown("90% left"));
+            verify(view.capsuleSummary.indexOf("Spend limit 90% left") !== -1, view.capsuleSummary);
+            const expand = findChild(view.contentItem, "expandQuickView");
+            verify(expand.statusDescription.indexOf("Reset time unavailable") === -1, expand.statusDescription);
+        } finally {
+            view.setPinned(false);
+            desktop.entries = previousEntries;
+        }
+    }
     function test_capsuleProviderWithoutQuotaWindows() {
         const previousEntries = desktop.entries;
         try {

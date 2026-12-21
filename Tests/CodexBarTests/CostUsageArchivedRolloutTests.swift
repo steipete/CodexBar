@@ -9,6 +9,122 @@ import CSQLite3
 
 @Suite(.serialized)
 struct CostUsageArchivedRolloutTests {
+    #if os(macOS)
+    @Test(arguments: [false, true])
+    func `first open migrates the ledger and preserves archived costs after cache loss`(account: Bool) async throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fm = CostUsageTemporaryHome()
+        defer { try? fm.removeItem(at: fm.root) }
+        let directory = CostUsageStoreLocation.cacheDirectory(fileManager: fm)
+        let root = account ? directory.appendingPathComponent("accounts/test", isDirectory: true) : nil
+        let location = CostUsageStoreLocation(cacheRoot: root, fileManager: fm)
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let old = try env.writeCodexSessionFile(
+            day: day, filename: "old.jsonl", contents: Self.rollout(env, day, tokens: 102))
+        var options = Self.options(env)
+        options.cacheRoot = location.cacheRoot
+        func scan(_ options: CostUsageScanner.Options) -> CostUsageDailyReport {
+            CostUsageScanner.loadDailyReport(provider: .codex, since: day, until: day, now: day, options: options)
+        }
+        let before = scan(options)
+        #expect(before.summary?.totalTokens == 102)
+        let oldCost = try #require(before.summary?.totalCostUSD)
+        try Self.archive(old)
+        let store = CostUsageStore(location: location, home: env.codexStoreHome)
+        #expect(store.databaseURL == location.databaseURL)
+        #expect(await store.readSnapshot().usageRows.count == 1)
+        #expect(await store.rebuildCount == 0)
+
+        try fm.removeItem(at: directory)
+        _ = try env.writeCodexSessionFile(
+            day: day, filename: "new.jsonl", contents: Self.rollout(env, day, tokens: 12))
+        options.cacheRoot = location.databaseURL.deletingLastPathComponent().deletingLastPathComponent()
+        let newCost = try #require(CostUsagePricing.codexCostUSD(
+            model: "gpt-5.4", inputTokens: 12, cachedInputTokens: 0, outputTokens: 0))
+        for force in [false, true, false] {
+            options.forceRescan = force
+            let after = scan(options)
+            #expect(after.summary?.totalTokens == 114)
+            let cost = try #require(after.summary?.totalCostUSD)
+            #expect(abs(cost - oldCost - newCost) < 1e-9)
+            #expect(await store.readSnapshot().usageRows.count == 2)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func `transient filesystem failures retry the original import on the same store`(blockSource: Bool) async throws {
+        let fm = CostUsageTemporaryHome()
+        defer { try? fm.removeItem(at: fm.root) }
+        let location = CostUsageStoreLocation(cacheRoot: nil, fileManager: fm)
+        let legacy = CostUsageStore(cacheRoot: location.cacheRoot, home: "fixture")
+        var metadata = CostUsageStoreMetadata.empty
+        metadata.lastScanUnixMs = 123
+        #expect(await legacy.setMetadata(metadata))
+        let blocked = try #require(fm.urls(
+            for: blockSource ? .cachesDirectory : .applicationSupportDirectory,
+            in: .userDomainMask).first)
+        let saved = fm.root.appendingPathComponent("saved")
+        if blockSource {
+            // A symlink loop makes stat fail even when tests run with elevated privileges.
+            try fm.moveItem(at: blocked, to: saved)
+            try fm.createSymbolicLink(at: blocked, withDestinationURL: blocked)
+        } else {
+            try Data().write(to: blocked)
+        }
+        let store = CostUsageStore(location: location, home: "fixture")
+        #expect(await store.fetchMetadata() == .empty)
+        #expect(await store.rebuildCount == 0)
+        #expect(!fm.fileExists(atPath: location.databaseURL.path))
+        try fm.removeItem(at: blocked)
+        if blockSource { try fm.moveItem(at: saved, to: blocked) }
+        #expect(await store.fetchMetadata() == metadata)
+        #expect(await store.rebuildCount == 0)
+    }
+    #endif
+
+    @Test
+    func `a newly created session can reuse the old inode of a compressed rollout`() async throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let old = try env.writeCodexSessionFile(
+            day: day, filename: "old.jsonl", contents: Self.rollout(env, day, tokens: 102))
+        #expect(try await Self.establish(env, day).sessionTokens == 102)
+        try Self.archive(old)
+        let new = try env.writeCodexSessionFile(
+            day: day, filename: "new.jsonl", contents: Self.rollout(env, day, tokens: 12))
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let newID = try #require(CostUsageScanner.codexFileMetadata(fileURL: new).fileId)
+        cache.files[old.path]?.codexScanFileId = newID
+        _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
+        #expect(try await Self.establish(env, day).sessionTokens == 114)
+        let restored = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(restored.files[old.path]?.codexArchived == true)
+        #expect(restored.files[new.path] != nil)
+    }
+
+    @Test
+    func `a copied plain file with unchanged timestamps adopts its new inode`() async throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let contents = Self.forkParentRollout(env: env, id: "copied", at: day)
+        let plain = try env.writeCodexSessionFile(day: day, filename: "copied.jsonl", contents: contents)
+        #expect(try await Self.establish(env, day).sessionTokens == 1000)
+        let currentID = try #require(CostUsageScanner.codexFileMetadata(fileURL: plain).fileId)
+        let device = try #require(currentID.split(separator: ":").first)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        cache.files[plain.path]?.codexScanFileId = "\(device):0"
+        _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
+        let after = try await Self.establish(env, day)
+        #expect(after.sessionTokens == 1000)
+        #expect(after.historyCoverageIsEstablished)
+        let restored = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(restored.files[plain.path]?.codexScanFileId == currentID)
+        #expect(restored.codexScanCatchUpPending != true)
+    }
+
     @Test
     func `archiving parsed rollouts retains totals and coverage in both roots`() async throws {
         let env = try CostUsageTestEnvironment()

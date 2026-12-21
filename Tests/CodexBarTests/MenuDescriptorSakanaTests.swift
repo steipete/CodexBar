@@ -51,3 +51,43 @@ private func sakanaMenuSnapshot(now: Date) throws -> UsageSnapshot {
         identity: ProviderIdentitySnapshot(
             providerID: .sakana, accountEmail: nil, accountOrganization: nil, loginMethod: "Standard $20/mo"))
 }
+
+@MainActor
+@Suite(.serialized)
+struct SakanaAppSourceTests {
+    @Test(arguments: [ProviderSourceMode.auto, .api, .web])
+    func `app honors configured source when other credentials exist`(source: ProviderSourceMode) async throws {
+        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(
+            suite: "SakanaAppSourceTests-\(source.rawValue)")
+        fixture.settings.updateProviderConfig(provider: .sakana) { config in
+            config.source = source
+            config.cookieHeader = "session=fixture-cookie"
+            config.apiKey = "fixture-api-key"
+        }
+
+        let resolved = ProviderRegistry.resolvedSourceMode(
+            provider: .sakana, settings: fixture.settings, account: nil)
+        #expect(resolved == source)
+        let spec = try #require(fixture.store.providerSpecs[.sakana])
+        let fetchContext = spec.makeFetchContext()
+        #expect(fetchContext.sourceMode == source)
+        let strategies = await spec.descriptor.fetchPlan.pipeline.resolveStrategies(fetchContext)
+        switch source {
+        case .api:
+            #expect(strategies.map(\.id) == ["sakana.api"])
+        case .auto, .web:
+            #expect(strategies.map(\.id) == ["sakana.js"])
+        default:
+            Issue.record("Unexpected Sakana source \(source.rawValue)")
+        }
+    }
+
+    @Test
+    func `unsupported stored source falls back to auto`() throws {
+        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: "SakanaAppSourceTests-invalid")
+        fixture.settings.updateProviderConfig(provider: .sakana) { $0.source = .oauth }
+
+        #expect(ProviderRegistry.resolvedSourceMode(
+            provider: .sakana, settings: fixture.settings, account: nil) == .auto)
+    }
+}

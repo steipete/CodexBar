@@ -104,7 +104,7 @@ defineProvider({
       const usage = root.qoderUsage;
       if (!usage || typeof usage !== "object" || Array.isArray(usage)) return null;
       if (usage.usageType != null && usage.usageType !== "credits") return null;
-      if (usage.userType !== "teams") return null;
+      if (usage.userType !== "teams" && usage.userType !== "enterprise") return null;
       const orgValue = usage.orgResourcePackage;
       if (!orgValue || typeof orgValue !== "object" || Array.isArray(orgValue)) return null;
       if (orgValue.available === false) return null;

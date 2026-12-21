@@ -79,7 +79,7 @@ struct LimitResetCreditsPresentation: Equatable {
             return LimitResetCreditPresentationItem(expiryText: L("No expiry"), compactExpiryText: L("No expiry"))
         }
         let formattedTime = MenuBarDisplayText.formattedTime(expiresAt, style: resetStyle, now: now)
-        let compactExpiryText = resetStyle == .countdown
+        let compactExpiryText = resetStyle != .absolute
             ? L(UsageFormatter.resetCountdownDuration(from: expiresAt, now: now))
             : formattedTime
         return LimitResetCreditPresentationItem(

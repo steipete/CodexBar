@@ -19,7 +19,7 @@ Currently, CodexBar fetches Codex usage by:
 3. Parsing the text output
 
 This is slow and unreliable. CodexBar now reads OAuth tokens for usage and calls the same API
-endpoints that Codex uses internally, while stale native credentials are recovered by the CLI.
+endpoints that Codex uses internally, while the CLI owns native token renewal.
 
 ---
 
@@ -70,7 +70,10 @@ Legacy external credentials retain their timestamp rule; OpenCode retains its ex
 in milliseconds and the external 60-second window. The usage path must not redeem any shared
 refresh token or write a replacement file. Instead:
 
-- stale native credentials produce `nativeRefreshRequired` and route to Codex CLI recovery;
+- native access-only profiles support usage and identity discovery with a missing or empty refresh token.
+  When stale or rejected with HTTP 401, they require sign-in and skip CLI fallback in both Auto and OAuth.
+  They never use the CLI for monthly-limit enrichment, and native promotion still requires a refresh token.
+- stale native credentials with a refresh token produce `nativeRefreshRequired` and route to Codex CLI recovery;
 - stale legacy/OpenCode credentials produce `readOnlySource` and fail closed because there is no
   safe writer handoff; and
 - `CodexTokenRefresher` is not part of the shared-file usage path.
@@ -154,9 +157,8 @@ The credential store exposes a read-only usage contract:
   account IDs are normalized before JWT fallback is attempted.
 - `load()` and `loadOAuthTokens()` are parsing entry points. They do not refresh a token or write a
   file.
-- `save(...)` is guarded by the credential source and rejects external files that cannot safely
-  persist refresh material. The usage strategy never calls it for shared auth refreshes; native
-  `auth.json` refresh remains Codex CLI-owned.
+- `save(...)` rejects access-only OAuth credentials and external sources.
+  The Codex CLI owns native `auth.json` renewal.
 - Missing, malformed, stale-native, and stale-external states remain distinct so the provider can
   choose CLI recovery or a fail-closed error without silently changing credential ownership.
 
@@ -293,7 +295,7 @@ public enum CodexOAuthUsageFetcher {
 CodexBar has no in-process token redemption transport. `CodexTokenRefresher` retains only legacy
 refresh-error classification used by fallback handling. Refresh ownership is handled as follows:
 
-- `CodexOAuthFetchStrategy` throws `nativeRefreshRequired` for stale native credentials;
+- `CodexOAuthFetchStrategy` throws `nativeRefreshRequired` for stale native credentials with a refresh token;
 - `CodexOAuthNativeRefreshCLIStrategy` delegates that recovery to Codex CLI;
 - stale external credentials throw `readOnlySource` and never reach a refresh request; and
 - no refresh response is published back to a shared `auth.json` by CodexBar.
@@ -309,8 +311,8 @@ implementation instead of copying an OAuth-only fetch example:
    and OpenCode files are considered only when the explicit external-source setting is enabled.
 2. `CodexOAuthFetchStrategy` uses that credential snapshot for the usage and reset-credit
    requests. It never redeems or saves a refresh token from the usage path.
-3. A stale native snapshot throws `CodexOAuthCredentialsError.nativeRefreshRequired`; the explicit
-   OAuth plan routes that state to `CodexOAuthNativeRefreshCLIStrategy`, which delegates recovery
+3. A stale native snapshot with a refresh token throws `CodexOAuthCredentialsError.nativeRefreshRequired`.
+   The explicit OAuth plan routes that state to `CodexOAuthNativeRefreshCLIStrategy`, which delegates recovery
    to Codex CLI. A stale legacy/OpenCode snapshot throws `.readOnlySource` and fails closed because
    there is no safe writer handoff.
 4. Auto mode falls back to the CLI only for recoverable native OAuth or credential errors. Stale
@@ -344,7 +346,7 @@ race this design is intended to avoid.
 2. Verify native `CODEX_HOME` precedence and opt-in external-source discovery with
    `CodexOAuthCredentialReadTests`.
 3. Verify fresh credentials make usage and reset-credit requests from the same in-memory snapshot.
-4. Verify stale native credentials select Codex CLI recovery and stale external credentials fail
+4. Verify stale refresh-bearing native credentials select Codex CLI recovery and stale external credentials fail
    closed without a refresh request or file write.
 5. Verify missing, unauthorized, decode, and network errors follow the source-aware fallback
    policy. `CodexOAuthExpiryPipelineTests` exercises file loading through OAuth transport and
@@ -360,7 +362,8 @@ race this design is intended to avoid.
 | Error | Behavior |
 |-------|----------|
 | No native auth file | Auto mode may continue to its next configured strategy; explicit OAuth reports the credential error |
-| Stale native credentials | Throw `nativeRefreshRequired` and delegate to Codex CLI; never refresh in-process |
+| Stale or rejected native access-only token | Sign in again with the owning app or run `codex login` in the same home |
+| Stale native credentials with a refresh token | Throw `nativeRefreshRequired` and delegate to Codex CLI; never refresh in-process |
 | Stale legacy/OpenCode credentials | Throw `readOnlySource`; fail closed because there is no safe writer handoff |
 | Unauthorized OAuth response | Fall back only when the active source mode permits a recoverable CLI strategy |
 | Decode, server, or network error | Surface the original error; do not launch unrelated CLI recovery |
