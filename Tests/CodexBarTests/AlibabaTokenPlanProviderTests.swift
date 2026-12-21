@@ -855,6 +855,7 @@ struct AlibabaTokenPlanUsageParsingTests {
         var sameHostRequest = URLRequest(url: sameHostURL)
         sameHostRequest.setValue("old=value", forHTTPHeaderField: "Cookie")
         let sameHostRedirect = try #require(AlibabaTokenPlanUsageFetcher.redirectedRequest(
+            original: URLRequest(url: sourceURL),
             response: response,
             request: sameHostRequest,
             cookieHeader: "login_aliyunid_ticket=ticket"))
@@ -863,12 +864,14 @@ struct AlibabaTokenPlanUsageParsingTests {
         var crossHostRequest = URLRequest(url: crossHostURL)
         crossHostRequest.setValue("old=value", forHTTPHeaderField: "Cookie")
         let crossHostRedirect = try #require(AlibabaTokenPlanUsageFetcher.redirectedRequest(
+            original: URLRequest(url: sourceURL),
             response: response,
             request: crossHostRequest,
             cookieHeader: "login_aliyunid_ticket=ticket"))
         #expect(crossHostRedirect.value(forHTTPHeaderField: "Cookie") == nil)
 
         let insecureRedirect = AlibabaTokenPlanUsageFetcher.redirectedRequest(
+            original: URLRequest(url: sourceURL),
             response: response,
             request: URLRequest(url: insecureURL),
             cookieHeader: "login_aliyunid_ticket=ticket")
@@ -888,6 +891,7 @@ struct AlibabaTokenPlanUsageParsingTests {
         request.setValue("api_only=wrong", forHTTPHeaderField: "Cookie")
 
         let redirected = try #require(AlibabaTokenPlanUsageFetcher.redirectedRequest(
+            original: URLRequest(url: sourceURL),
             response: response,
             request: request,
             cookieHeader: "dashboard_only=keep"))

@@ -12,8 +12,17 @@ public struct CostUsageSessionDetailSource: Sendable, Equatable, Hashable {
     public let sessionSource: SessionToolActivitySource
     public let parsedBytes: Int64?
 
-    public init(databaseURL: URL, sessionSource: SessionToolActivitySource, parsedBytes: Int64?) {
+    let modelsDevCacheRoot: URL
+
+    public init(
+        databaseURL: URL,
+        sessionSource: SessionToolActivitySource,
+        parsedBytes: Int64?,
+        modelsDevCacheRoot: URL? = nil)
+    {
         self.databaseURL = databaseURL
+        self.modelsDevCacheRoot = modelsDevCacheRoot ?? databaseURL.deletingLastPathComponent()
+            .deletingLastPathComponent()
         self.sessionSource = sessionSource
         self.parsedBytes = parsedBytes
     }
@@ -88,12 +97,11 @@ public enum CostUsageSessionDetailLoader {
             until: range.upperBound.addingTimeInterval(-0.001),
             calendar: calendar)
         var turns = CostUsageScanner.SessionTurns()
-        let cacheRoot = source.databaseURL.deletingLastPathComponent().deletingLastPathComponent()
         let report = CostUsageScanner.buildCodexReportFromCache(
             cache: cache,
             range: days,
             modelsDevCatalog: catalog,
-            modelsDevCacheRoot: cacheRoot,
+            modelsDevCacheRoot: source.modelsDevCacheRoot,
             onPricedRow: { row, cost, complete in turns.add(row, cost: cost, isComplete: complete) })
         try checkCancellation()
         return turns.build(report: report)

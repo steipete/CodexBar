@@ -675,7 +675,7 @@ enum SpendDashboardSource {
         revisions += providers.compactMap { provider in
             // Provider-specific by design: Codex inputs come from account caches, not provider-global snapshots.
             guard provider != .codex else { return nil }
-            let current: CurrentProviderConfigTokenPublication? =
+            let current: TokenSnapshotPublication? =
                 if UsageStore.usesSpendDashboardIndependentTokenSnapshot(provider) {
                     store.spendDashboardTokenSnapshotPublicationForCurrentConfig(for: provider)
                 } else {
@@ -690,10 +690,10 @@ enum SpendDashboardSource {
                     for: provider.instanceID, displayCalendar: settings.costUsageBucketCalendar)
                 return "\(provider.rawValue):snapshot:\(self.snapshotRevision(snapshot, coverageCalendar: calendar))"
             }
-            guard let snapshot = current.snapshot else {
+            guard let revision = current.dashboardRevision else {
                 return "\(provider.rawValue):empty:\(current.publicationRevision)"
             }
-            return "\(provider.rawValue):snapshot:\(current.publicationRevision):\(self.snapshotRevision(snapshot))"
+            return "\(provider.rawValue):snapshot:\(current.publicationRevision):\(revision)"
         }
         for provider in providers where UsageStore.usesSpendDashboardIndependentTokenSnapshot(provider) {
             let trigger = store.spendDashboardTokenRefreshTrigger(for: provider)
@@ -705,10 +705,17 @@ enum SpendDashboardSource {
         return revisions
     }
 
-    private static func snapshotRevision(
+    #if DEBUG
+    @TaskLocal static var observeSnapshotRevision: (@Sendable () -> Void)?
+    #endif
+
+    static func snapshotRevision(
         _ snapshot: CostUsageTokenSnapshot,
         coverageCalendar: Calendar? = nil) -> String
     {
+        #if DEBUG
+        self.observeSnapshotRevision?()
+        #endif
         var encoder = SpendDashboardSnapshotRevisionEncoder()
         encoder.append(snapshot.currencyCode)
         encoder.append(snapshot.historyDays)
@@ -796,7 +803,7 @@ enum SpendDashboardSource {
     private static func dashboardTokenSnapshot(
         store: UsageStore,
         provider: UsageProvider,
-        publication: CurrentProviderConfigTokenPublication,
+        publication: TokenSnapshotPublication,
         piOwnsSource: Bool) -> CostUsageTokenSnapshot?
     {
         // Provider-specific by design: Grok's catalog input is the local session scan, even when
@@ -834,7 +841,7 @@ enum SpendDashboardSource {
     private static func capturedTokenPublication(
         store: UsageStore,
         provider: UsageProvider) -> (
-        publication: CurrentProviderConfigTokenPublication?,
+        publication: TokenSnapshotPublication?,
         revision: UInt64)
     {
         if UsageStore.usesSpendDashboardIndependentTokenSnapshot(provider) {

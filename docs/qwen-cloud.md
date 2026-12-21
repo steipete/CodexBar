@@ -58,8 +58,8 @@ For Team accounts, use the same procedure from `https://home.qwencloud.com/analy
   and [Team client](https://q.alcasset.com/code/qwen-cloud/console-home/1.1.44/assets/analytics.js).
 - Team requests use host-encoded forms and an opaque, origin-scoped cookie session. Existing native cookie selection
   and the Individual fetch path remain in place; this is not a full Individual-provider plugin conversion.
-- Expired automatic sessions get one fresh cookie-resolution attempt before Individual fallback, preserving Team
-  precedence after login renewal. Manually pasted cookies remain strict and are never replaced by browser cookies.
+- Team login redirects and expired automatic sessions trigger one fresh browser lookup before Individual fallback.
+  Manual and environment cookies are never retried through the browser or used to replace a cached session.
 - Calls Qwen Cloud's current individual Token Plan APIs through the `sfm_bailian` console gateway:
   `personal/api/v2/usage`, `personal/api/v2/subscription`, and `personal/api/v2/quota-config`.
 - The usage response supplies the 5-hour, weekly, and monthly consumed ratios and reset times. The subscription response
@@ -67,7 +67,8 @@ For Team accounts, use the same procedure from `https://home.qwencloud.com/analy
 - Sends form-encoded fields for `product=sfm_bailian`, `action=IntlBroadScopeAspnGateway`,
   `region=ap-southeast-1`, `language=en-US`, a resolved `sec_token`, and the provider-native API payload.
 - Form encoding preserves reserved characters in the security token and JSON parameters, including cookie-derived anonymous IDs.
-- Uses Qwen Cloud / alibabacloud login cookies, with `sec_token` resolved from the dashboard HTML,
+- Browser import skips profiles without a valid Qwen Cloud ticket and cookies for both the dashboard and quota host.
+  Custom endpoints require a manual or environment cookie. CodexBar resolves `sec_token` from the dashboard HTML,
   a `sec_token` cookie, or the `/tool/user/info.json` endpoint
 - Supports `QWEN_CLOUD_HOST` and `QWEN_CLOUD_QUOTA_URL` for testing endpoint overrides, and
   `QWEN_CLOUD_COOKIE` for an environment-supplied cookie header

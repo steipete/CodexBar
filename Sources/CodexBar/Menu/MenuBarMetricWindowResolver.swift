@@ -130,7 +130,29 @@ enum MenuBarMetricWindowResolver {
     }
 
     private static func antigravityQuotaFamily(for row: NamedRateWindow) -> String? {
-        let suffix = row.id.dropFirst(Self.antigravityQuotaSummaryWindowIDPrefix.count)
+        self.antigravityQuotaFamily(id: row.id, minutes: row.window.windowMinutes)
+    }
+
+    /// A saved family can outlive either bucket. Never borrow the missing lane from another family.
+    static func antigravityIconWindows(snapshot: UsageSnapshot, selectedID: String) -> ProviderUsageWindowPair {
+        let rows = self.antigravityQuotaSummaryRows(snapshot: snapshot)
+        let family = self.antigravityQuotaFamily(id: selectedID, minutes: 300)
+            ?? self.antigravityQuotaFamily(id: selectedID, minutes: 10080)
+
+        func window(minutes: Int) -> RateWindow? {
+            let matches = rows.filter { $0.window.windowMinutes == minutes }
+            let row = matches.first { $0.id == selectedID } ?? matches.first {
+                family != nil && self.antigravityQuotaFamily(for: $0) == family
+            }
+            guard let row, row.usageKnown, row.window.usedPercent.isFinite else { return nil }
+            return row.window.measured
+        }
+
+        return ProviderUsageWindowPair(primary: window(minutes: 300), secondary: window(minutes: 10080))
+    }
+
+    private static func antigravityQuotaFamily(id: String, minutes: Int?) -> String? {
+        let suffix = id.dropFirst(Self.antigravityQuotaSummaryWindowIDPrefix.count)
         var normalizedSuffix = suffix
             .lowercased()
             .replacingOccurrences(of: "_", with: "-")
@@ -138,7 +160,7 @@ enum MenuBarMetricWindowResolver {
             normalizedSuffix.removeLast(" limit".count)
         }
         let cadenceSuffixes: [String]
-        switch row.window.windowMinutes {
+        switch minutes {
         case 300:
             cadenceSuffixes = ["-session", "-5h", "-5-hour", "-five hour", "-five-hour"]
         case 10080:

@@ -64,6 +64,7 @@ struct PreferencesView: View {
     /// than from a `GeometryReader`: SwiftUI hands the top safe-area inset to the detail scroll view as
     /// a content inset, so a proxy read inside this column returns zero and collapses the cover.
     @State private var detailTitlebarInset: CGFloat = 0
+    @FocusState private var searchFocused: Bool
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     /// The persisted width, guarded against out-of-range values (edited defaults,
@@ -114,8 +115,11 @@ struct PreferencesView: View {
         .id(self.settings.appLanguage)
         .codexBarLocalized()
         .background {
-            SettingsWindowAppearanceBridge(colorScheme: self.colorScheme, windowTitle: self.selection.title)
-                .allowsHitTesting(false)
+            SettingsWindowAppearanceBridge(colorScheme: self.colorScheme, windowTitle: self.selection.title) {
+                self.columnVisibility = .all
+                self.searchFocused = true
+            }
+            .allowsHitTesting(false)
         }
         .onAppear {
             self.ensureValidSelection()
@@ -129,17 +133,22 @@ struct PreferencesView: View {
         }
     }
 
+    private var sidebar: some View {
+        SettingsSidebarView(
+            settings: self.settings,
+            store: self.store,
+            selection: self.$selection.pane,
+            onSelectAbout: { self.selection.requestAboutRoot() },
+            showsSortToolbar: self.columnVisibility != .detailOnly,
+            searchFocused: self.$searchFocused)
+    }
+
     /// macOS 26+: a standard split view, so the sidebar, toolbar, search field and scroll edge
     /// effects all come from the system and adopt Liquid Glass natively.
     @available(macOS 26.0, *)
     private var splitViewLayout: some View {
         NavigationSplitView(columnVisibility: self.$columnVisibility) {
-            SettingsSidebarView(
-                settings: self.settings,
-                store: self.store,
-                selection: self.$selection.pane,
-                onSelectAbout: { self.selection.requestAboutRoot() },
-                showsSortToolbar: self.columnVisibility != .detailOnly)
+            self.sidebar
                 .modifier(SettingsSidebarSizing(width: self.$sidebarWidth))
         } detail: {
             self.detailView
@@ -171,11 +180,7 @@ struct PreferencesView: View {
             // no floating card chrome. The material ignores the safe area so it runs up
             // behind the transparent titlebar. The width is user-resizable via the
             // input-only drag strip overlaid on the detail pane's leading edge.
-            SettingsSidebarView(
-                settings: self.settings,
-                store: self.store,
-                selection: self.$selection.pane,
-                onSelectAbout: { self.selection.requestAboutRoot() })
+            self.sidebar
                 .frame(width: self.clampedSidebarWidth)
                 .background {
                     SettingsMaterial(.sidebar)
@@ -370,12 +375,14 @@ enum SettingsWindowAppearance {
 struct SettingsWindowAppearanceBridge: NSViewRepresentable {
     let colorScheme: ColorScheme
     let windowTitle: String
+    let focusSearch: () -> Void
 
     func makeNSView(context: Context) -> SettingsWindowAppearanceView {
         SettingsWindowAppearanceView()
     }
 
     func updateNSView(_ nsView: SettingsWindowAppearanceView, context: Context) {
+        nsView.focusSearch = self.focusSearch
         nsView.refreshWindowAppearance(for: self.colorScheme, windowTitle: self.windowTitle)
     }
 }
@@ -385,6 +392,17 @@ final class SettingsWindowAppearanceView: NSView {
     private let scheduleReset: SettingsWindowAppearance.ResetScheduler
     private var colorScheme: ColorScheme?
     private var windowTitle: String?
+    var focusSearch: (() -> Void)?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard let window, window.isKeyWindow, event.window === window,
+              event.type == .keyDown, event.charactersIgnoringModifiers == "f",
+              event.modifierFlags.intersection([.command, .control, .option, .shift, .function]) == .command,
+              !(window.firstResponder is NSText), let focusSearch
+        else { return super.performKeyEquivalent(with: event) }
+        focusSearch()
+        return true
+    }
 
     init(scheduleReset: @escaping SettingsWindowAppearance.ResetScheduler = SettingsWindowAppearance.scheduleReset) {
         self.scheduleReset = scheduleReset

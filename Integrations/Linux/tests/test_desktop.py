@@ -42,7 +42,7 @@ else:
  usage=state.get('usage',{'identity':{'accountEmail':'private@example.com'},
  'primary':{'usedPercent':40,'windowMinutes':300,'resetsAt':'2030-01-01T00:00:00Z'}})
  answered=state.get('answerAs',{}).get(provider,provider)
- print(json.dumps([{'provider':answered,'usage':usage,'rateWindowLabels':state.get('rateWindowLabels'),'pace':state.get('pace'),'resetCredits':state.get('resetCredits'),'status':state.get('status')}]))
+ print(json.dumps([{'provider':answered,'usage':usage,'rateWindowLabels':state.get('rateWindowLabels'),'pace':state.get('pace'),'resetCredits':state.get('resetCredits'),'credits':state.get('credits'),'status':state.get('status')}]))
 ''')
         self.fake.chmod(0o755)
         self.log = (self.root / 'desktop.log').open('w+')
@@ -203,6 +203,46 @@ else:
         self.client('--snapshot', '--with-spending')
         value = self.wait_for(lambda value: bool(value.get('spending')))
         self.assertEqual(value['spending'][0]['month'], 12)
+
+    def test_monthly_limit_without_quota_windows_reaches_snapshot(self):
+        # Enterprise plans report a monthly credit or spend limit and no percentage quota windows.
+        (self.root / 'state.json').write_text(json.dumps({
+            'usage': {'identity': {'loginMethod': 'Synthetic enterprise'},
+                      'providerCost': {'period': 'Monthly credit limit', 'currencyCode': 'Credits',
+                                       'used': 38.15399694442749, 'limit': 1000,
+                                       'resetsAt': '2030-01-01T00:00:00Z'}},
+            # Cap-only responses leave a placeholder balance the CLI marks as unread.
+            'credits': {'remaining': 0, 'balanceReadSucceeded': False}
+        }))
+        # Codex is the default provider, so configuring it again would not refresh.
+        self.client('--refresh')
+        value = self.wait_for(lambda value: value.get('entries') and not value['busy']
+                              and value['entries'][0].get('plan') == 'Synthetic enterprise')
+        entry = value['entries'][0]
+        self.assertEqual(entry['windows'], [])
+        # Adapters that draw `windows` only keep the missing-quota message beside the limit.
+        self.assertEqual(entry['error'], 'No quota windows reported.')
+        self.assertIsNone(entry['credits'])
+        self.assertEqual(entry['extraUsage'], {'period': 'Monthly credit limit', 'currency': 'Credits',
+                                               'used': 38.15399694442749, 'limit': 1000, 'balance': None,
+                                               'resetsAt': '2030-01-01T00:00:00Z'})
+        # Adapters draw the limit from the same display fields as a window.
+        limit = entry['limit']
+        self.assertEqual((limit['label'], limit['amounts'], limit['displayValue'], limit['displaySuffix']),
+                         ('Monthly credit limit', '38.2 of 1,000 credits used', 96, 'left'))
+        self.assertTrue(limit['resetText'].startswith('Resets in '))
+        # Without quota windows the bar text, like the tray meter, leads with the limit.
+        self.assertEqual(value['summary'], 'CX 96%')
+        self.assertEqual(value['barEntries'], [{'provider': 'codex', 'tag': 'CX', 'text': '96%'}])
+        # A limit without a reported reset has no reset text, as in the app's own views.
+        (self.root / 'state.json').write_text(json.dumps({
+            'usage': {'identity': {'loginMethod': 'Synthetic enterprise without reset'},
+                      'providerCost': {'period': 'Monthly credit limit', 'currencyCode': 'Credits',
+                                       'used': 38.15399694442749, 'limit': 1000}}}))
+        self.client('--refresh')
+        value = self.wait_for(lambda value: value.get('entries') and not value['busy']
+                              and value['entries'][0].get('plan') == 'Synthetic enterprise without reset')
+        self.assertEqual(value['entries'][0]['limit']['resetText'], '')
 
     def test_snapshot_redacts_provider_labels_even_when_identity_is_visible(self):
         (self.root / 'state.json').write_text(json.dumps({

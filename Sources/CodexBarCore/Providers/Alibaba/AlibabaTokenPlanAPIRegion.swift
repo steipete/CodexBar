@@ -19,7 +19,7 @@ public enum AlibabaTokenPlanAPIRegion: String, CaseIterable, Sendable {
         }
     }
 
-    private var gateway: AlibabaCodingPlanAPIRegion {
+    var gateway: AlibabaCodingPlanAPIRegion {
         switch self {
         case .international, .internationalPersonal: .international
         case .chinaMainland, .chinaMainlandPersonal: .chinaMainland
@@ -89,6 +89,7 @@ public enum AlibabaTokenPlanAPIRegion: String, CaseIterable, Sendable {
     }
 
     public var cookieCacheScope: CookieHeaderCache.Scope {
-        .providerVariant("alibaba-token-plan.\(self.rawValue)")
+        // Older headers could come from endpoint overrides and no longer carry their original domains.
+        .providerVariant("alibaba-token-plan.v2.\(self.rawValue)")
     }
 }

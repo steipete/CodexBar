@@ -16,8 +16,15 @@ Auto reads these sources in order:
 2. The local CLI statusLine snapshot, if the user has configured the callback below.
 3. The existing offline conversation count. This is history, not measured quota.
 
-Install `agy` v1.5.22 or later (`brew install --cask antigravity-cli`) and run `agy` yourself to sign in.
-CodexBar never starts a login flow. `ANTIGRAVITY_CLI_PATH` can select an executable; an invalid explicit
+Install `agy` v1.5.22 or later (`brew install --cask antigravity-cli`). With **Usage source → Auto**, use
+**Login with Google** in the Antigravity menu or **Open Terminal** in the provider settings. This opens
+[`agy login`](https://antigravity.google/docs/cli/reference/) in your selected terminal using the same
+executable as the quota check. Complete sign-in there, then refresh CodexBar. The terminal uses its own
+environment and agy handles the entire session. CodexBar never reads login output or credentials.
+Background refreshes and the passive statusLine source never start sign-in. If a sign-in error causes Auto
+to show a cached statusLine snapshot, the diagnostic includes the command to reconnect.
+
+`ANTIGRAVITY_CLI_PATH` can select an executable. An invalid explicit
 path does not fall through to another installation. Older or unrecognized versions show
 “Update agy to v1.5.22 or later”; CodexBar does not fall back to `-p /usage`.
 An offline fallback retains the CLI failure as a safe diagnostic.
@@ -26,7 +33,9 @@ An offline fallback retains the CLI failure as a safe diagnostic.
 `agy usage --json` for scripts from v1.5.22 and says its output matches `agy -p "/usage"`.
 The command is unavailable with Gemini API-key authentication. The quota parser accepts the established
 successful `command.name: "usage"` / `command.data.groups` report and a direct `groups` payload, with
-snake-case or camel-case quota fields. Unknown or disabled allowances remain unavailable.
+snake-case or camel-case quota fields. Reset times accept ISO-8601 with or without fractional seconds.
+A zero or pre-epoch timestamp means no scheduled reset. The percentage stays visible, generic reset tokens
+show a dash, and pinned timers disappear. Unknown or disabled allowances remain unavailable.
 Google does not document an approved third-party polling interval; CodexBar retains its existing refresh cadence.
 
 The command runs with closed stdin in a private temporary working directory, with a 90-second timeout,
@@ -104,6 +113,9 @@ The menu, CLI, dashboard and provider widgets retain the Gemini and Claude/GPT f
 allowances supplied by the CLI. Missing quota is unavailable, never zero usage. Offline counts are labeled
 Offline and have unknown quota. The provider has no OAuth account picker or inferred app-version row.
 
+- If the CLI disables a five-hour allowance with a valid percentage and reports zero weekly quota left
+  in the same group, the menu and provider settings show **Weekly limit reached** instead of a percentage.
+  Missing readings stay **Unavailable**. Dashboard JSON uses null percentages for unavailable summary rows.
 - Weekly reset confetti, notifications and hooks wait for the previous reset time to pass and a new future
   reset time to appear. Crossing back below 1% within the same week does not count. When the source supplies
   no reset times, the detector still uses the drop from above 1% to 1% or less.
@@ -112,6 +124,9 @@ Offline and have unknown quota. The provider has no OAuth account picker or infe
   represent different cadences. Unknown or missing summary cadences remain unavailable; snapshots without summary
   rows retain the standard cadence fallback. Automatic selection, its exhausted-quota option, and explicit family
   metrics retain their existing selection policies.
+- In the two-bar menu icon, selecting a named **Menu bar metric** such as **Gemini 5-hour** or **Gemini weekly**
+  pins both bars to that family. The top bar tracks five-hour quota and the bottom bar tracks weekly quota.
+  Missing allowances stay unavailable. Automatic and generic metrics still compare families for each bar.
 - The **Menu bar metric** picker calls its generic choices **Session** and **Weekly**, matching their cadence
   selection across families. Choosing one rewrites every top-level generic percentage; it does not select a family
   or change reset tokens. Use Layout for a mixed pair.
@@ -188,12 +203,20 @@ Recognized Gemini 3.1 Pro product and effort aliases use the catalog’s preview
 recorded breakdown names. Recorded Claude Sonnet 5.5 medium/high and Opus 5.5 high turns fall back to the
 corresponding base model’s rates. See [model pricing](model-pricing.md) for the supported aliases.
 
-Local history reads only the existing recognized roots: `~/.gemini/antigravity-cli/conversations/*.db`,
+By default, local history reads only these Gemini roots: `~/.gemini/antigravity-cli/conversations/*.db`,
 `~/.gemini/antigravity-acp/conversations/*.db`, `~/.gemini/antigravity/*.db`, and `~/.gemini/antigravity/conversations/*.db`. `GEMINI_CLI_HOME` replaces
 `~/.gemini` as the primary home. **Settings → Providers → Antigravity → Additional Gemini profile homes**
 lets you opt in to other homes with a folder picker and remove them individually. Select each profile's
 Gemini directory (usually its `.gemini` directory), not its parent HOME or its `conversations` directory.
 For T3 Code, select the profile directory containing `antigravity-acp`.
+
+For Orca, select `~/Library/Application Support/orca/agy-sessions` on macOS, the corresponding
+`orca/agy-sessions` directory under your Linux config home, or a single session folder inside it.
+Orca history is opt-in. CodexBar reads only `<session>/conversations/*.db` under the selected session root,
+skips hidden and symlinked session directories, and treats a linked conversations directory as incomplete.
+The same scan limits and duplicate checks apply across Gemini and Orca. This selection affects local history
+only and leaves the offline conversation count unchanged.
+
 The CLI reads the same `antigravityAdditionalProfileHomes` array from the Antigravity provider entry in
 `~/.codexbar/config.json` (or `CODEXBAR_CONFIG`):
 
@@ -209,7 +232,7 @@ The CLI reads the same `antigravityAdditionalProfileHomes` array from the Antigr
 ```
 
 Use absolute paths or `~/…` relative to the refresh environment's HOME. An empty or omitted list keeps
-single-home behavior. Each selected home contributes the same recognized directories; CodexBar never
+single-home behavior. Each selected Gemini home contributes the same recognized directories. CodexBar never
 discovers additional homes from running processes or by traversing unrelated directories. Duplicate paths
 (including symlink aliases) are scanned once. Copied databases retaining their conversation filename are
 deduplicated by conversation and row/request identity; distinct conversations remain separate. Conflicting
