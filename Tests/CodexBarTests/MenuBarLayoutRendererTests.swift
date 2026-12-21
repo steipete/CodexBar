@@ -265,6 +265,34 @@ struct MenuBarLayoutRendererTests {
     }
 
     @Test
+    func `compact countdown cache keeps VoiceOver in step when the visible text is unchanged`() {
+        let renderer = MenuBarLayoutRenderer()
+        let data = self.data()
+        let layout = MenuBarLayout(lines: [[.resetCountdown]])
+        // 2h 30m and 2h 29m both read "2.5h"; the spoken countdown must still advance.
+        let first = renderer.render(
+            layout: layout,
+            data: data,
+            icon: nil,
+            options: self.options(now: self.now.addingTimeInterval(-30 * 60), compactCountdown: true))
+        let second = renderer.render(
+            layout: layout,
+            data: data,
+            icon: nil,
+            options: self.options(now: self.now.addingTimeInterval(-29 * 60), compactCountdown: true))
+        let fresh = MenuBarLayoutRenderer().render(
+            layout: layout,
+            data: data,
+            icon: nil,
+            options: self.options(now: self.now.addingTimeInterval(-29 * 60), compactCountdown: true))
+
+        #expect(first.attributedTitle.string == "2.5h")
+        #expect(second.attributedTitle.string == "2.5h")
+        #expect(second.accessibilityLabel == fresh.accessibilityLabel)
+        #expect(second.accessibilityLabel != first.accessibilityLabel)
+    }
+
+    @Test
     func `Notion secondary percentage renders and announces monthly cadence`() {
         let renderer = MenuBarLayoutRenderer()
         let output = renderer.render(

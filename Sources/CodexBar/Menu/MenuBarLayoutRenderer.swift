@@ -832,19 +832,15 @@ final class MenuBarLayoutRenderer {
                 style: style,
                 options: options)
         case let .extraResetCountdown(id), let .extraResetAbsolute(id):
-            let resetWindow = Self.resetWindow(for: item, data: data)
-            let value = MenuBarLayoutResetText(
-                window: resetWindow,
+            let resetText = MenuBarLayoutResetText(
+                window: Self.resetWindow(for: item, data: data),
                 provider: data.provider,
                 now: options.now,
                 absolute: item.resetIsAbsolute,
-                compactCountdown: options.compactCountdown).value
+                compactCountdown: options.compactCountdown)
+            let value = resetText.value
             // VoiceOver keeps the full countdown even when the visible text is compact.
-            let spoken = MenuBarLayoutResetText(
-                window: resetWindow,
-                provider: data.provider,
-                now: options.now,
-                absolute: item.resetIsAbsolute).value
+            let spoken = resetText.accessibleValue
             return self.textToken(
                 value ?? "",
                 accessibilityText: spoken.map { L("%@: %@", data.extraTitle(id) ?? L("Usage"), $0) },
@@ -853,19 +849,15 @@ final class MenuBarLayoutRenderer {
             let window = item.resetWindow ?? .automatic
             let qualified = item != .resetCountdown && item != .resetAbsolute
             let label = qualified ? Self.windowAccessibilityLabel(window, data: data) : L("Resets")
-            let renderWindow = Self.window(window, data: data)
-            let value = MenuBarLayoutResetText(
-                window: renderWindow,
+            let resetText = MenuBarLayoutResetText(
+                window: Self.window(window, data: data),
                 provider: data.provider,
                 now: options.now,
                 absolute: item.resetIsAbsolute,
-                compactCountdown: options.compactCountdown).value
+                compactCountdown: options.compactCountdown)
+            let value = resetText.value
             // VoiceOver keeps the full countdown even when the visible text is compact.
-            let spoken = MenuBarLayoutResetText(
-                window: renderWindow,
-                provider: data.provider,
-                now: options.now,
-                absolute: item.resetIsAbsolute).value
+            let spoken = resetText.accessibleValue
             return self.optionalTextToken(
                 value,
                 unavailableLabel: qualified ? L(

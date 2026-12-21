@@ -3,6 +3,14 @@ import Foundation
 
 struct MenuBarLayoutResetText: Hashable {
     let value: String?
+    /// The full countdown for VoiceOver when `value` is compacted; nil otherwise. Part of the render cache key,
+    /// so a cached title is not reused once the spoken countdown changes behind an unchanged compact value.
+    let spokenValue: String?
+
+    /// The text VoiceOver should read for this reset.
+    var accessibleValue: String? {
+        self.spokenValue ?? self.value
+    }
 
     init(
         window: MenuBarLayoutRenderWindow?,
@@ -15,12 +23,19 @@ struct MenuBarLayoutResetText: Hashable {
         // Balance-only providers keep their documented legacy reset-token balance aliases.
         let fallback = metadata?.usesDetailBackedWindow == true && metadata?.balanceOnly != true ? nil : window?
             .resetDescription
-        self.value = window?.resetsAt.map { date in
-            if compactCountdown, !absolute {
-                return UsageFormatter.resetCountdownCompact(from: date, now: now)
-            }
-            return MenuBarDisplayText.formattedTime(date, style: absolute ? .absolute : .countdown, now: now)
-        } ?? fallback
+        guard let date = window?.resetsAt else {
+            self.value = fallback
+            self.spokenValue = nil
+            return
+        }
+        let full = MenuBarDisplayText.formattedTime(date, style: absolute ? .absolute : .countdown, now: now)
+        if compactCountdown, !absolute {
+            self.value = UsageFormatter.resetCountdownCompact(from: date, now: now)
+            self.spokenValue = full
+        } else {
+            self.value = full
+            self.spokenValue = nil
+        }
     }
 }
 
