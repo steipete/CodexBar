@@ -498,6 +498,11 @@ extension SettingsStore {
         set { self.setDefault(\.menuBarLayoutShowWindowLabels, newValue, key: "menuBarLayoutShowWindowLabels") }
     }
 
+    var menuBarLayoutCompactCountdown: Bool {
+        get { self.defaultsState.menuBarLayoutCompactCountdown }
+        set { self.setDefault(\.menuBarLayoutCompactCountdown, newValue, key: "menuBarLayoutCompactCountdown") }
+    }
+
     var menuBarLayoutSize: MenuBarLayoutSize {
         get { MenuBarLayoutSize(rawValue: self.defaultsState.menuBarLayoutSizeRaw) ?? .regular }
         set { self.setDefault(\.menuBarLayoutSizeRaw, newValue.rawValue, key: "menuBarLayoutSize") }

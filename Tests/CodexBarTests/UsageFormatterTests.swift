@@ -267,6 +267,28 @@ struct UsageFormatterTests {
         #expect(UsageFormatter.resetCountdownDuration(from: reset, now: now) == expected)
     }
 
+    @Test(arguments: [
+        (10 * 60 + 1, "11m"),
+        (59 * 60, "59m"),
+        (60 * 60, "1h"),
+        (61 * 60, "1.5h"),
+        (90 * 60, "1.5h"),
+        (2 * 3600 + 1 * 60, "2.5h"),
+        (4 * 3600 + 59 * 60, "5h"),
+        (23 * 3600 + 1 * 60, "23.5h"),
+        (23 * 3600 + 31 * 60, "1d"),
+        (24 * 3600, "1d"),
+        (24 * 3600 + 60, "1.5d"),
+        (36 * 3600, "1.5d"),
+        (2 * 24 * 3600 + 23 * 3600, "3d"),
+        (-10, "now"),
+    ] as [(TimeInterval, String)])
+    func `compact reset countdown rounds up to whole or half steps`(interval: TimeInterval, expected: String) {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let reset = now.addingTimeInterval(interval)
+        #expect(UsageFormatter.resetCountdownCompact(from: reset, now: now) == expected)
+    }
+
     @Test
     func `localized countdown keeps its own preposition out of sentence wrappers`() {
         UsageFormatter.setLocalizationProvider { key in

@@ -1219,6 +1219,8 @@
 "menu_bar_layout_size_large" = "Stor";
 "menu_bar_layout_monospaced_digits" = "Siffror med fast bredd";
 "menu_bar_layout_show_window_labels" = "Visa periodetiketter";
+"menu_bar_layout_compact_countdown" = "Kompakt nedräkning";
+"menu_bar_layout_compact_countdown_help" = "Visa nedräkningar till återställning med en enhet, som 2.5h eller 50m, i stället för in 2h 30m.";
 "menu_bar_layout_gap" = "Mellanrum";
 "menu_bar_layout_gap_tight" = "Tätt";
 "menu_bar_layout_gap_regular" = "Normal";

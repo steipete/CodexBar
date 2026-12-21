@@ -1224,6 +1224,8 @@
 "menu_bar_layout_size_large" = "كبير";
 "menu_bar_layout_monospaced_digits" = "أرقام متساوية العرض";
 "menu_bar_layout_show_window_labels" = "إظهار تسميات الفترات";
+"menu_bar_layout_compact_countdown" = "عدّ تنازلي مختصر";
+"menu_bar_layout_compact_countdown_help" = "عرض العد التنازلي لإعادة الضبط بوحدة واحدة، مثل 2.5h أو 50m، بدلًا من in 2h 30m.";
 "menu_bar_layout_gap" = "المسافة";
 "menu_bar_layout_gap_tight" = "ضيّق";
 "menu_bar_layout_gap_regular" = "عادي";

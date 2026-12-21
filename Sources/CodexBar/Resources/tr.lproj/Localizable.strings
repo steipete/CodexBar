@@ -1222,6 +1222,8 @@
 "menu_bar_layout_size_large" = "Büyük";
 "menu_bar_layout_monospaced_digits" = "Eş aralıklı rakamlar";
 "menu_bar_layout_show_window_labels" = "Dönem etiketlerini göster";
+"menu_bar_layout_compact_countdown" = "Kompakt geri sayım";
+"menu_bar_layout_compact_countdown_help" = "Sıfırlama geri sayımlarını in 2h 30m yerine 2.5h veya 50m gibi tek birimle göster.";
 "menu_bar_layout_gap" = "Boşluk";
 "menu_bar_layout_gap_tight" = "Dar";
 "menu_bar_layout_gap_regular" = "Normal";

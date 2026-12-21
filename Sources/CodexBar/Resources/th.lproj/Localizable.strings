@@ -1224,6 +1224,8 @@
 "menu_bar_layout_size_large" = "ใหญ่";
 "menu_bar_layout_monospaced_digits" = "ตัวเลขความกว้างคงที่";
 "menu_bar_layout_show_window_labels" = "แสดงป้ายกำกับช่วงเวลา";
+"menu_bar_layout_compact_countdown" = "นับถอยหลังแบบย่อ";
+"menu_bar_layout_compact_countdown_help" = "แสดงการนับถอยหลังก่อนรีเซ็ตเป็นหน่วยเดียว เช่น 2.5h หรือ 50m แทน in 2h 30m";
 "menu_bar_layout_gap" = "ระยะห่าง";
 "menu_bar_layout_gap_tight" = "ชิด";
 "menu_bar_layout_gap_regular" = "ปกติ";

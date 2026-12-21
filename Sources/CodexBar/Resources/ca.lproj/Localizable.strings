@@ -1227,6 +1227,8 @@
 "menu_bar_layout_size_large" = "Gran";
 "menu_bar_layout_monospaced_digits" = "Dígits monoespaiats";
 "menu_bar_layout_show_window_labels" = "Mostra les etiquetes dels períodes";
+"menu_bar_layout_compact_countdown" = "Compte enrere compacte";
+"menu_bar_layout_compact_countdown_help" = "Mostra els comptes enrere de restabliment amb una sola unitat, com 2.5h o 50m, en lloc de in 2h 30m.";
 "menu_bar_layout_gap" = "Espaiat";
 "menu_bar_layout_gap_tight" = "Estret";
 "menu_bar_layout_gap_regular" = "Normal";

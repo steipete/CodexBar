@@ -1220,6 +1220,8 @@
 "menu_bar_layout_size_large" = "Grande";
 "menu_bar_layout_monospaced_digits" = "Díxitos monoespazados";
 "menu_bar_layout_show_window_labels" = "Amosar as etiquetas dos períodos";
+"menu_bar_layout_compact_countdown" = "Conta atrás compacta";
+"menu_bar_layout_compact_countdown_help" = "Amosa as contas atrás de restablecemento cunha soa unidade, como 2.5h ou 50m, en lugar de in 2h 30m.";
 "menu_bar_layout_gap" = "Separación";
 "menu_bar_layout_gap_tight" = "Estreita";
 "menu_bar_layout_gap_regular" = "Normal";

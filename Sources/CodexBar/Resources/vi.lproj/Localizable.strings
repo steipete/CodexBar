@@ -1221,6 +1221,8 @@
 "menu_bar_layout_size_large" = "Lớn";
 "menu_bar_layout_monospaced_digits" = "Chữ số có độ rộng cố định";
 "menu_bar_layout_show_window_labels" = "Hiển thị nhãn khoảng thời gian";
+"menu_bar_layout_compact_countdown" = "Đếm ngược thu gọn";
+"menu_bar_layout_compact_countdown_help" = "Hiển thị đếm ngược đặt lại bằng một đơn vị, như 2.5h hoặc 50m, thay vì in 2h 30m.";
 "menu_bar_layout_gap" = "Khoảng cách";
 "menu_bar_layout_gap_tight" = "Hẹp";
 "menu_bar_layout_gap_regular" = "Thường";

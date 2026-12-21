@@ -116,6 +116,39 @@ public enum UsageFormatter {
         self.countdownDescription(from: date, now: now, relative: false)
     }
 
+    /// The countdown as a single unit with no preposition ("1.5d", "2.5h", "50m"), for tight menu bar
+    /// layouts. Days and hours step in halves; minutes stay whole. Values round up to the next half, so the
+    /// countdown never shows less time than remains: 4h 1m reads "4.5h" and 23h 40m reads "1d".
+    public static func resetCountdownCompact(from date: Date, now: Date = .init()) -> String {
+        guard let totalMinutes = self.resetCountdownMinutes(from: date, now: now) else {
+            return self.localized("Unknown")
+        }
+        if totalMinutes == 0 { return self.localized("now") }
+        if totalMinutes < 60 { return self.localized("%@m", "\(totalMinutes)") }
+        let minutesPerDay = 24 * 60
+        let hourHalves = self.halvesRoundedUp(minutes: totalMinutes, perUnit: 60)
+        if hourHalves < 48 { return self.localized("%@h", self.halfStepText(hourHalves)) }
+        let dayHalves = self.halvesRoundedUp(minutes: totalMinutes, perUnit: minutesPerDay)
+        return self.localized("%@d", self.halfStepText(dayHalves))
+    }
+
+    /// The number of half units needed to cover `minutes`, rounded up.
+    private static func halvesRoundedUp(minutes: Int, perUnit: Int) -> Int {
+        (minutes * 2 + perUnit - 1) / perUnit
+    }
+
+    /// A count of halves as "1" or "1.5", with the locale's decimal mark.
+    private static func halfStepText(_ halves: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = self.currentLocale()
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = false
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 1
+        let value = Double(halves) / 2
+        return formatter.string(from: NSNumber(value: value)) ?? String(format: "%.1f", value)
+    }
+
     private static func countdownDescription(from date: Date, now: Date, relative: Bool) -> String {
         guard let totalMinutes = self.resetCountdownMinutes(from: date, now: now) else {
             return self.localized("Unknown")

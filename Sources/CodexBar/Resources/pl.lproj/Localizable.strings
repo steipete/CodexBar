@@ -1224,6 +1224,8 @@
 "menu_bar_layout_size_large" = "Duży";
 "menu_bar_layout_monospaced_digits" = "Cyfry o stałej szerokości";
 "menu_bar_layout_show_window_labels" = "Pokaż etykiety okresów";
+"menu_bar_layout_compact_countdown" = "Kompaktowe odliczanie";
+"menu_bar_layout_compact_countdown_help" = "Pokazuj odliczanie do resetu w jednej jednostce, np. 2.5h lub 50m, zamiast in 2h 30m.";
 "menu_bar_layout_gap" = "Odstęp";
 "menu_bar_layout_gap_tight" = "Wąski";
 "menu_bar_layout_gap_regular" = "Zwykły";

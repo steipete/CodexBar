@@ -1249,6 +1249,8 @@
 "menu_bar_layout_size_large" = "大";
 "menu_bar_layout_monospaced_digits" = "等寬數字";
 "menu_bar_layout_show_window_labels" = "顯示時段標籤";
+"menu_bar_layout_compact_countdown" = "精簡倒數";
+"menu_bar_layout_compact_countdown_help" = "以單一單位顯示重設倒數，例如 2.5h 或 50m，而非 in 2h 30m。";
 "menu_bar_layout_gap" = "間距";
 "menu_bar_layout_gap_tight" = "緊湊";
 "menu_bar_layout_gap_regular" = "一般";

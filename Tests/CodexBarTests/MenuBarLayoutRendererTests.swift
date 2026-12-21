@@ -233,6 +233,38 @@ struct MenuBarLayoutRendererTests {
     }
 
     @Test
+    func `compact countdown shows a single unit and keeps the spoken countdown`() {
+        let renderer = MenuBarLayoutRenderer()
+        let data = self.data()
+        // Thirty minutes earlier than the fixture clock puts the session reset 2h 30m away.
+        let earlier = self.now.addingTimeInterval(-30 * 60)
+        let layout = MenuBarLayout(lines: [[.resetCountdown]])
+
+        let full = renderer.render(layout: layout, data: data, icon: nil, options: self.options(now: earlier))
+        let compact = renderer.render(
+            layout: layout,
+            data: data,
+            icon: nil,
+            options: self.options(now: earlier, compactCountdown: true))
+
+        #expect(full.attributedTitle.string == "in 2h 30m")
+        #expect(compact.attributedTitle.string == "2.5h")
+        #expect(compact.accessibilityLabel == full.accessibilityLabel)
+
+        let absolute = renderer.render(
+            layout: MenuBarLayout(lines: [[.resetAbsolute]]),
+            data: data,
+            icon: nil,
+            options: self.options(now: earlier))
+        let absoluteCompact = renderer.render(
+            layout: MenuBarLayout(lines: [[.resetAbsolute]]),
+            data: data,
+            icon: nil,
+            options: self.options(now: earlier, compactCountdown: true))
+        #expect(absoluteCompact.attributedTitle.string == absolute.attributedTitle.string)
+    }
+
+    @Test
     func `Notion secondary percentage renders and announces monthly cadence`() {
         let renderer = MenuBarLayoutRenderer()
         let output = renderer.render(
@@ -2886,7 +2918,8 @@ struct MenuBarLayoutRendererTests {
         isHighlighted: Bool = false,
         forceStackedStyle: Bool = false,
         monospacedDigits: Bool = false,
-        showWindowLabels: Bool = true) -> MenuBarLayoutRenderOptions
+        showWindowLabels: Bool = true,
+        compactCountdown: Bool = false) -> MenuBarLayoutRenderOptions
     {
         MenuBarLayoutRenderOptions(
             size: size,
@@ -2903,7 +2936,8 @@ struct MenuBarLayoutRendererTests {
             colorByProvider: colorByProvider,
             forceStackedStyle: forceStackedStyle,
             monospacedDigits: monospacedDigits,
-            showWindowLabels: showWindowLabels)
+            showWindowLabels: showWindowLabels,
+            compactCountdown: compactCountdown)
     }
 
     private func averageBrightness(

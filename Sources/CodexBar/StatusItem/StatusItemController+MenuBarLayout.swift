@@ -200,7 +200,8 @@ extension StatusItemController {
             colorByProvider: self.settings.menuBarColorByProvider,
             forceStackedStyle: forceStackedStyle,
             monospacedDigits: self.settings.menuBarLayoutMonospacedDigits,
-            showWindowLabels: self.settings.menuBarLayoutShowWindowLabels)
+            showWindowLabels: self.settings.menuBarLayoutShowWindowLabels,
+            compactCountdown: self.settings.menuBarLayoutCompactCountdown)
     }
 
     func menuBarLayoutRenderData(

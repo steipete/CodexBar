@@ -101,6 +101,12 @@ Stacked rows with leading window labels align their values and meters after the 
   existing labels; single-window and balance output stays bare. Full window names remain in VoiceOver descriptions.
   Explicit named provider lanes, named allowances, Spend currency symbols, and progress-bar labels remain visible.
   The preference is stored separately as `menuBarLayoutShowWindowLabels`; saved layouts and V5/V6 projections are unchanged.
+- For tight menu bars, turn on **Compact countdown** below **Show window labels**. Reset countdowns then show a single
+  unit with no preposition: `50m`, `2.5h`, `1.5d` instead of `in 2h 30m`. Hours and days step in halves and always
+  round up, so the countdown never shows less time than remains (`in 4h 1m` reads `4.5h`; under an hour stays in whole
+  minutes). It applies to every countdown token, including the **Reset time** display mode when it is set to
+  Countdown; **Reset at** clock times and the menu cards are unchanged, and VoiceOver keeps the full countdown. It
+  defaults off and is stored separately as `menuBarLayoutCompactCountdown`; saved layouts are unchanged.
 - For a provider-specific bare Session percentage, select Codex or Claude in Layout, remove the existing percentage,
   and add the **second Session %** chip from Usage (the provider's primary lane). This works with window labels enabled.
 - For Codex or Claude weekly usage without a `W` prefix, select that provider in Layout, remove the existing percentage,
