@@ -379,6 +379,7 @@
 "cost_auto_refresh_info" = "자동 새로 고침: 전역 간격(최소 5분) · 시간 초과: 10분";
 "cost_comparison_periods_title" = "더 짧은 비교 기간 표시";
 "cost_comparison_periods_subtitle" = "선택한 기록 범위에 포함되는 경우 7일, 30일, 90일 합계를 추가합니다. 이 합계에는 동일한 로컬 스캔을 재사용합니다.";
+"claude_cli_refresh_caption" = "간격을 더 짧게 설정해도 백그라운드 새로 고침 시 최대 15분 동안 기존 CLI 데이터를 다시 사용할 수 있습니다. 지금 확인하려면 새로 고침을 클릭하세요.";
 "refresh_interval_title" = "새로 고침 주기";
 "manual_refresh_hint" = "자동 새로 고침이 꺼져 있습니다. 메뉴의 새로 고침 명령을 사용하세요.";
 "refresh_on_open_title" = "메뉴를 열 때 새로 고침";

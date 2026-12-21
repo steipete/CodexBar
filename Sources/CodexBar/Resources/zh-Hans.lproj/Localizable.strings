@@ -391,6 +391,7 @@
 "cost_auto_refresh_info" = "自动刷新：全局间隔（最短 5 分钟）· 超时：10 分钟";
 "cost_comparison_periods_title" = "显示更短的对比周期";
 "cost_comparison_periods_subtitle" = "当 7 天、30 天和 90 天处于所选历史窗口内时，添加相应汇总。这些汇总复用同一次本地扫描。";
+"claude_cli_refresh_caption" = "即使设置了更短的刷新间隔，后台刷新也可能在 15 分钟内重复使用 CLI 的读数。点按“刷新”可立即查看最新用量。";
 "refresh_interval_title" = "刷新间隔";
 "manual_refresh_hint" = "自动刷新已关闭；请使用菜单中的“刷新”命令。";
 "refresh_on_open_title" = "打开菜单时刷新";

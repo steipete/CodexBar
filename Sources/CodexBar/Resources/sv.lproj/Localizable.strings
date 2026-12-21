@@ -383,6 +383,7 @@
 "cost_auto_refresh_info" = "Automatisk uppdatering: globalt intervall (minst 5 min) · Timeout: 10 min";
 "cost_comparison_periods_title" = "Visa kortare jämförelseperioder";
 "cost_comparison_periods_subtitle" = "Lägger till summor för 7, 30 och 90 dagar när de ryms i det valda historikfönstret. Summorna återanvänder samma lokala genomsökning.";
+"claude_cli_refresh_caption" = "Bakgrundsuppdateringar kan återanvända CLI-värden i upp till 15 minuter även med kortare intervall. Klicka på Uppdatera för att kontrollera nu.";
 "refresh_interval_title" = "Uppdateringsintervall";
 "manual_refresh_hint" = "Automatisk uppdatering är avstängd. Använd Uppdatera i menyn.";
 "refresh_on_open_title" = "Uppdatera när menyn öppnas";
