@@ -682,7 +682,7 @@ struct StepFunTokenRefreshTests {
                 throw URLError(.unsupportedURL)
             }
             let context = self.makeContext(settings: .make(stepfun: .init()), env: [
-                "STEPFUN_TOKEN": "access...\(jwt)",
+                "STEPFUN_TOKEN": "Oasis-Token=access...\(jwt); Oasis-Webid=other",
                 "STEPFUN_USERNAME": "user@example.invalid",
                 "STEPFUN_PASSWORD": "fixture-password",
             ])
@@ -984,7 +984,7 @@ struct StepFunTokenRefreshTests {
     }
 
     @Test
-    func `password login matches web ID to registered device`() async throws {
+    func `empty environment token falls through to password login with the registered device`() async throws {
         let registeredDeviceID = "registered-device"
         let registeredJWT = try Self.jwt(deviceID: registeredDeviceID)
         let anonymousPair = "anon-access...\(registeredJWT)"
@@ -1032,13 +1032,23 @@ struct StepFunTokenRefreshTests {
                         """)
                 }
 
+                if path.contains("QueryStepPlanRateLimit") {
+                    #expect(request.value(forHTTPHeaderField: "Cookie")?
+                        .contains("login-access...login-refresh") == true)
+                    return Self.usageResponse(for: request)
+                }
+
                 return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
             }
 
-            let authenticatedPair = try await StepFunUsageFetcher.login(
-                username: "user@example.com",
-                password: "pw")
-            #expect(authenticatedPair == "login-access...login-refresh")
+            defer { CookieHeaderCache.clear(provider: .stepfun) }
+            let context = self.makeContext(settings: .make(stepfun: .init()), env: [
+                "STEPFUN_TOKEN": "Oasis-Token=; Oasis-Webid=old",
+                "STEPFUN_USERNAME": "user@example.invalid",
+                "STEPFUN_PASSWORD": "fixture-password",
+            ])
+            _ = try await StepFunWebFetchStrategy().fetch(context)
+            #expect(CookieHeaderCache.load(provider: .stepfun)?.cookieHeader == "login-access...login-refresh")
         }
     }
 

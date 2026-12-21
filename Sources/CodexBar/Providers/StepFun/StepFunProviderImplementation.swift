@@ -11,10 +11,13 @@ struct StepFunProviderImplementation: ProviderImplementation {
 
     @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
-        let settings = context.settings
-        return (!settings.stepfunUsername.isEmpty && !settings.stepfunPassword.isEmpty)
-            || (settings.stepfunCookieSource == .manual && !settings.stepfunToken.isEmpty)
-            || CookieHeaderCache.load(provider: .stepfun, scope: settings.stepfunRegion.cookieCacheScope) != nil
+        let settings = context.settings.stepfunSettingsSnapshot(tokenOverride: nil)
+        guard settings.cookieSource != .off else { return false }
+        if settings.cookieSource == .manual {
+            return !StepFunTokenNormalizer.normalize(settings.manualToken).isEmpty
+        }
+        return (!settings.username.isEmpty && !settings.password.isEmpty)
+            || CookieHeaderCache.load(provider: .stepfun, scope: settings.region.cookieCacheScope) != nil
             || (StepFunSettingsReader.username(environment: context.environment) != nil
                 && StepFunSettingsReader.password(environment: context.environment) != nil)
             || StepFunSettingsReader.token(environment: context.environment) != nil
