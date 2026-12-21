@@ -8,17 +8,23 @@ struct WebKitTeardownTests {
     final class Owner {}
 
     @Test
-    func `schedule cleanup registers owner`() {
+    func `cleanup retains its owner through close and releases it without further polling`() async {
         let owner = Owner()
-        WebKitTeardown.resetForTesting()
+        #if arch(x86_64)
         WebKitTeardown.scheduleCleanup(owner: owner, window: nil, webView: nil)
-
         #expect(WebKitTeardown.isRetainedForTesting(owner))
         #expect(WebKitTeardown.isScheduledForTesting(owner))
-
-        WebKitTeardown.resetForTesting()
+        #else
+        await withCheckedContinuation { closed in
+            WebKitTeardown.scheduleCleanup(owner: owner, window: nil, webView: nil) {
+                #expect(WebKitTeardown.isRetainedForTesting(owner))
+                closed.resume()
+            }
+            #expect(WebKitTeardown.isScheduledForTesting(owner))
+        }
         #expect(!WebKitTeardown.isRetainedForTesting(owner))
         #expect(!WebKitTeardown.isScheduledForTesting(owner))
+        #endif
     }
 }
 #endif

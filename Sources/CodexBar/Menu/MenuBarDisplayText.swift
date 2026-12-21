@@ -149,7 +149,7 @@ enum MenuBarDisplayText {
 
     static func formattedTime(_ date: Date, style: ResetTimeDisplayStyle, now: Date) -> String {
         switch style {
-        case .countdown:
+        case .countdown, .combined:
             UsageFormatter.resetCountdownDescription(from: date, now: now)
         case .absolute:
             UsageFormatter.resetDescription(from: date, now: now)
