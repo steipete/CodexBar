@@ -256,16 +256,53 @@ public struct AntigravityStatusSnapshot: Sendable {
         if lowercasedTitle.contains("gemini"), !title.contains(where: \.isNumber) {
             return "Gemini"
         }
-        if lowercasedTitle.contains("claude") || lowercasedTitle.contains("gpt") {
-            return "Claude/GPT"
+        // agy can retain an older group name. Only an explicit roster overrides it, never incidental prose.
+        let prefix = "models within this group:"
+        if let description = group.description?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           description.hasPrefix(prefix)
+        {
+            let roster = description.dropFirst(prefix.count)
+            if roster.split(separator: ",").allSatisfy({ Self.thirdPartyFamilyLabel(in: String($0)) != nil }),
+               let family = Self.thirdPartyFamilyLabel(in: String(roster))
+            {
+                return family
+            }
         }
-        return title.isEmpty ? "Quota" : title
+        return Self.thirdPartyFamilyLabel(in: lowercasedTitle) ?? (title.isEmpty ? "Quota" : title)
+    }
+
+    private static func thirdPartyFamilyLabel(in lowercased: String) -> String? {
+        // Provider-specific by design: Antigravity quota groups name model families, not CodexBar providers.
+        let hasClaude = lowercased.contains("claude")
+        let hasGPT = lowercased.contains("gpt") || lowercased.contains("openai")
+        switch (hasClaude, hasGPT) {
+        case (true, true):
+            return "Claude/GPT"
+        case (true, false):
+            return "Claude"
+        case (false, true):
+            return "GPT"
+        case (false, false):
+            return nil
+        }
+    }
+
+    package static func singleThirdPartyLabel(in snapshot: UsageSnapshot) -> String? {
+        var label: String?
+        for row in snapshot.extraRateWindows ?? [] where AntigravityQuotaFamilyVisibility.knownFamily(
+            windowID: row.id, title: row.title) == .claudeGPT
+        {
+            guard let family = self.thirdPartyFamilyLabel(in: row.title.lowercased()), family != "Claude/GPT",
+                  label == nil || label == family else { return nil }
+            label = family
+        }
+        return label
     }
 
     private static func quotaGroupSortRank(_ group: AntigravityQuotaSummaryGroup) -> Int {
         switch self.displayTitle(forQuotaGroup: group) {
         case "Gemini": 0
-        case "Claude/GPT": 1
+        case "Claude/GPT", "Claude", "GPT": 1
         default: 2
         }
     }

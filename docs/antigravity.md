@@ -109,9 +109,14 @@ Re-enable the status line or restart `agy` if repeated failures disabled the cal
 
 ## UI mapping
 
-The menu, CLI, dashboard and provider widgets retain the Gemini and Claude/GPT five-hour and weekly
+The menu, CLI, dashboard and provider widgets retain the Gemini and third-party five-hour and weekly
 allowances supplied by the CLI. Missing quota is unavailable, never zero usage. Offline counts are labeled
 Offline and have unknown quota. The provider has no OAuth account picker or inferred app-version row.
+
+For third-party quotas, the explicit `Models within this group:` list in `agy usage --json` takes precedence
+over the group name. A Claude-only list shows **Claude** even when the name still says “Claude and GPT models”.
+Without a model list, CodexBar uses the group name. Mixed groups keep **Claude/GPT**. These labels share the
+same bucket IDs, so saved percentages, clocks and quota history stay attached to their original windows.
 
 - If the CLI disables a five-hour allowance with a valid percentage and reports zero weekly quota left
   in the same group, the menu and provider settings show **Weekly limit reached** instead of a percentage.
@@ -134,7 +139,8 @@ Offline and have unknown quota. The provider has no OAuth account picker or infe
   **Gemini 5-hour %** plus **Gemini weekly %**, or the corresponding **Claude/GPT** choices from Usage. Add a
   **Line break** for a stacked display. When the visible percentages all refer to one family, pinned chips
   use short labels such as `5h` and `W`. When both families appear, even across rows or through a generic
-  percentage, pinned chips keep their `G` and `C/G` tags. Pace and hidden chips do not count.
+  percentage, pinned chips show `G` for Gemini and `C`, `GPT` or `C/G` for the reported third-party group.
+  Pace and hidden chips do not count.
   Labels are localized and VoiceOver keeps the full titles. These choices appear when the corresponding known
   quota-summary windows are available. A saved token shows a dash for a missing or unknown family allowance,
   without borrowing another cadence or family. The generic **Weekly %** still shows the most constrained family.

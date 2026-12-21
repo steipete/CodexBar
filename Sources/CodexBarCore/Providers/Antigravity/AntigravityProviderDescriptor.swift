@@ -75,6 +75,14 @@ public enum AntigravityProviderDescriptor {
             pace: ProviderPaceCapability(sessionPaceWindowRule: .windowDuration(minutes: 300)),
             history: .alwaysTracked,
             presentation: ProviderUsagePresentation(
+                rateWindowLabeler: { metadata, snapshot, _ in
+                    let family = AntigravityStatusSnapshot.singleThirdPartyLabel(in: snapshot)
+                    return ProviderRateWindowLabels(
+                        primary: metadata.sessionLabel,
+                        secondary: family ?? metadata.weeklyLabel,
+                        tertiary: metadata.opusLabel ?? "Sonnet",
+                        showsTertiary: metadata.supportsOpus)
+                },
                 iconWindowResolver: self.iconWindows,
                 // Provider-specific by design: Antigravity decorates its mixed-model usage with the Gemini badge.
                 iconDecorations: [.gemini, .antigravity],

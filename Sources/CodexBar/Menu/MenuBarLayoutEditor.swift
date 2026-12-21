@@ -1083,20 +1083,18 @@ extension MenuBarLayoutToken {
             let labels = MenuBarLayoutLaneLabels(provider: provider, snapshot: snapshot)
             return L("%@ %@", labels.label(for: lane), "%")
         }
-        if case let .extraPercent(id) = self,
-           let title = MenuBarLayoutNamedExtra.title(id: id).map(L)
-           ?? MenuBarLayoutNamedExtra.dynamicTitle(id: id, provider: provider, snapshot: snapshot)
-        {
+        func extraTitle(_ id: String) -> String? {
+            MenuBarLayoutNamedExtra.title(
+                id: id, provider: provider, reportedTitle: snapshot?.extraRateWindows?.first { $0.id == id }?.title)
+        }
+        if case let .extraPercent(id) = self, let title = extraTitle(id) {
             return L("%@ %@", title, "%")
         }
-        if case let .extraPace(id) = self, let title = MenuBarLayoutNamedExtra.title(id: id) {
-            return L("%@ %@", L(title), L("display_mode_pace").lowercased())
+        if case let .extraPace(id) = self, let title = extraTitle(id) {
+            return L("%@ %@", title, L("display_mode_pace").lowercased())
         }
-        if let id = self.extraResetID,
-           let title = MenuBarLayoutNamedExtra.title(id: id)
-           ?? MenuBarLayoutNamedExtra.dynamicTitle(id: id, provider: provider, snapshot: snapshot)
-        {
-            return L("%@: %@", L(title), self.defaultEditorLabel)
+        if let id = self.extraResetID, let title = extraTitle(id) {
+            return L("%@: %@", title, self.defaultEditorLabel)
         }
         return self.providerEditorLabel(provider: provider, snapshot: snapshot) ?? self.defaultEditorLabel
     }

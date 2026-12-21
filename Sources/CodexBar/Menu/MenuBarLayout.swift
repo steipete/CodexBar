@@ -695,8 +695,17 @@ enum MenuBarLayoutToken: Codable, Hashable, Sendable {
 }
 
 enum MenuBarLayoutNamedExtra {
-    static func title(id: String) -> String? {
-        ProviderDescriptorRegistry.all.lazy.compactMap { $0.menuBarMetrics.namedExtras[id] }.first
+    static func title(id: String, provider: UsageProvider? = nil, reportedTitle: String? = nil) -> String? {
+        guard let provider else {
+            return ProviderDescriptorRegistry.all.lazy.compactMap { $0.menuBarMetrics.namedExtras[id] }.first.map(L)
+        }
+        let catalog = ProviderDescriptorRegistry.descriptor(for: provider).menuBarMetrics.namedExtras[id]
+        if self.isDynamicAntigravityQuota(id: id, provider: provider) {
+            if let reportedTitle { return AntigravityQuotaFamilyVisibility.localizedTitle(reportedTitle) }
+            return catalog.map(L) ?? id.replacingOccurrences(of: "antigravity-quota-summary-", with: "")
+                .replacingOccurrences(of: "-", with: " ")
+        }
+        return catalog.map(L)
     }
 
     static func projectedWindows(provider: UsageProvider?, snapshot: UsageSnapshot?) -> [NamedRateWindow] {
@@ -724,13 +733,6 @@ enum MenuBarLayoutNamedExtra {
     static func isDynamicAntigravityQuota(id: String, provider: UsageProvider?) -> Bool {
         // Provider-specific by design: Antigravity reports family buckets beyond its static named-quota catalog.
         provider == .antigravity && AntigravityStatusSnapshot.isQuotaSummaryWindowID(id)
-    }
-
-    static func dynamicTitle(id: String, provider: UsageProvider?, snapshot: UsageSnapshot? = nil) -> String? {
-        guard self.isDynamicAntigravityQuota(id: id, provider: provider) else { return nil }
-        return snapshot?.extraRateWindows?.first { $0.id == id }?.title
-            ?? id.replacingOccurrences(of: "antigravity-quota-summary-", with: "")
-            .replacingOccurrences(of: "-", with: " ")
     }
 
     static func availableTokens(provider: UsageProvider?, snapshot: UsageSnapshot?) -> [MenuBarLayoutToken] {
