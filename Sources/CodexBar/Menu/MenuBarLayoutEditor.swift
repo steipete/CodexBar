@@ -945,7 +945,7 @@ struct MenuBarLayoutPreview: View {
         let scopedWeekly = sample(45, minutes: 10080, hoursUntilReset: 96)
         let spend = sample(46, minutes: 30 * 24 * 60, hoursUntilReset: 288)
 
-        /// Keep preview text and conditional thresholds on the same deterministic sample pace.
+        // Keep preview text and conditional thresholds on the same deterministic sample pace.
         func pace(_ window: RateWindow) -> (text: String?, delta: Double?) {
             let pace = UsagePace.weekly(window: window, now: now)
             let text = MenuBarDisplayText.paceText(

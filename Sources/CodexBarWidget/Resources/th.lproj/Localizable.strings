@@ -165,6 +165,7 @@
 "Total" = "รวม";
 "Two quota burn-down charts in one tile." = "แผนภูมิเบิร์นดาวน์ โควต้า สองแผนภูมิในไทล์เดียว";
 "Unavailable account" = "บัญชี: ไม่พร้อมใช้งาน";
+"Unlimited" = "ไม่จำกัด";
 "Usage" = "การใช้";
 "Usage history chart with recent totals." = "แผนภูมิประวัติการใช้งานพร้อมผลรวมล่าสุด";
 "Usage limit" = "ขีดจำกัดการใช้งาน";

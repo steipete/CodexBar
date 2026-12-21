@@ -14,7 +14,7 @@ extension CursorStatusProbe {
     {
         let teamBudget = summary.isTeamPlan ? teamBudget : nil
         let plan = summary.individualUsage?.plan
-        /// Plan amounts default to zero. Personal and pooled caps need both fields.
+        // Plan amounts default to zero. Personal and pooled caps need both fields.
         func cap(_ used: Int?, _ limit: Int?) -> (used: Int, limit: Int)? {
             guard let used, let limit else { return nil }
             return (used, limit)

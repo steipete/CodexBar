@@ -8,6 +8,7 @@ struct WidgetProviderMarkAssetTests {
     private static let curatedProviders: [UsageProvider] = [
         .codex, .claude, .cursor, .copilot, .gemini, .antigravity, .devin, .kilo, .kimi,
         .minimax, .mistral, .opencode, .opencodego, .qwencloud, .zai, .alibaba, .alibabatokenplan,
+        .warp,
     ]
 
     private static var repositoryRoot: URL {

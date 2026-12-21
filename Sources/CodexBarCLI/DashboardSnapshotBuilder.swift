@@ -513,6 +513,7 @@ enum DashboardSnapshotBuilder {
                 kind: $0.id,
                 label: $0.title,
                 window: $0.window,
+                usageKnown: $0.usageKnown,
                 idle: idleWindowIDs.contains($0.id))
         }
     }

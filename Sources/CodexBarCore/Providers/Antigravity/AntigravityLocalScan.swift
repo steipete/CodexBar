@@ -16,8 +16,20 @@ extension AntigravityLocalReader {
         var databaseRoots: [URL] {
             AntigravityOfflineStore.geminiHomeDirectories(
                 home: self.home, env: self.environment, additionalProfileHomes: self.additionalProfileHomes)
-                .flatMap { home in
-                    [
+                .enumerated().flatMap { index, home in
+                    if index > 0 {
+                        // Keep the Orca layout name whether it belongs to the selection or its target.
+                        for candidate in [home, home.standardizedFileURL.resolvingSymlinksInPath()] {
+                            if candidate.lastPathComponent == "agy-sessions" { return [candidate] }
+                            if candidate.deletingLastPathComponent().lastPathComponent == "agy-sessions" {
+                                guard !candidate.lastPathComponent.hasPrefix("."),
+                                      (try? home.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true
+                                else { return [] }
+                                return [candidate.appendingPathComponent("conversations", isDirectory: true)]
+                            }
+                        }
+                    }
+                    return [
                         "antigravity-cli/conversations", "antigravity", "antigravity/conversations",
                         "antigravity-acp/conversations",
                     ].map {
@@ -145,24 +157,26 @@ extension AntigravityLocalReader {
 
     static func discover(roots: [URL], extension suffix: String, budget: Budget) throws -> Discovery {
         var result = Discovery()
-        for root in roots {
+        var seen = Set<String>()
+        func scan(_ root: URL, isSessionRoot: Bool = false) throws {
             try budget.check()
+            guard seen.insert(root.path).inserted else { return }
             do {
-                let values = try root.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey])
-                guard values.isDirectory == true else {
+                let values = try root.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                guard values.isDirectory == true, values.isSymbolicLink != true else {
                     result.isComplete = false
-                    continue
+                    return
                 }
             } catch {
                 // ENOENT means absent. Permission errors and invalid roots must block fallback.
-                if (error as NSError).code == NSFileReadNoSuchFileError { continue }
+                if (error as NSError).code == NSFileReadNoSuchFileError { return }
                 result.isComplete = false
-                continue
+                return
             }
             var enumerationFailed = false
             guard let enumerator = FileManager.default.enumerator(
-                at: root.resolvingSymlinksInPath(),
-                includingPropertiesForKeys: [.isRegularFileKey],
+                at: root,
+                includingPropertiesForKeys: isSessionRoot ? [.isDirectoryKey, .isSymbolicLinkKey] : [.isRegularFileKey],
                 options: [.skipsSubdirectoryDescendants],
                 errorHandler: { _, _ in
                     enumerationFailed = true
@@ -170,7 +184,7 @@ extension AntigravityLocalReader {
                 })
             else {
                 result.isComplete = false
-                continue
+                return
             }
             while true {
                 try budget.check()
@@ -179,7 +193,19 @@ extension AntigravityLocalReader {
                 guard budget.statistics.directoryEntries <= budget.limits.directoryEntries else {
                     throw ScanFailure.exhausted
                 }
-                guard !url.lastPathComponent.hasPrefix("."), url.pathExtension.lowercased() == suffix else { continue }
+                guard !url.lastPathComponent.hasPrefix(".") else { continue }
+                if isSessionRoot {
+                    do {
+                        let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                        guard values.isDirectory == true, values.isSymbolicLink != true else { continue }
+                    } catch {
+                        result.isComplete = false
+                        continue
+                    }
+                    try scan(url.appendingPathComponent("conversations", isDirectory: true))
+                    continue
+                }
+                guard url.pathExtension.lowercased() == suffix else { continue }
                 // SQLite limits bound new reads, not the lifetime inventory of cached conversations.
                 guard suffix == "db" || result.paths.count < budget.limits.databases else {
                     throw ScanFailure.exhausted
@@ -196,6 +222,15 @@ extension AntigravityLocalReader {
                 }
             }
             if enumerationFailed { result.isComplete = false }
+        }
+        for root in roots {
+            // A selected session must obey the same no-link rule as one discovered under agy-sessions.
+            let isOrcaSession = root.lastPathComponent == "conversations" &&
+                root.pathComponents.dropLast(2).last == "agy-sessions"
+            let directory = isOrcaSession
+                ? root.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent("conversations")
+                : root.resolvingSymlinksInPath()
+            try scan(directory, isSessionRoot: root.lastPathComponent == "agy-sessions")
         }
         result.paths.sort { $0.path < $1.path }
         return result
