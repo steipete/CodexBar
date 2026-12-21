@@ -27,6 +27,8 @@ as `intl` alongside that password. Use a token from the selected site, including
 and environment variables. A conflicting token `app_id` stops the request before it leaves the device.
 If `STEPFUN_TOKEN` belongs to the other site, Auto stops before trying an environment password
 whose region is unknown. Replace or unset the token before using that login.
+Environment credentials apply to the selected gateway. Before switching sites, replace or unset
+`STEPFUN_USERNAME` and `STEPFUN_PASSWORD` as well. Only saved passwords carry a region binding.
 
 ## Data sources
 

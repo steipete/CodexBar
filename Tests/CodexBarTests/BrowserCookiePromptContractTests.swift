@@ -8,6 +8,23 @@ import Testing
 @testable import CodexBarCore
 @testable import SweetCookieKit
 
+enum ChromiumCookieFixture {
+    static let schema = """
+    CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+    INSERT INTO meta VALUES ('version', '24');
+    CREATE TABLE cookies (
+        host_key TEXT, name TEXT, path TEXT, expires_utc INTEGER, is_secure INTEGER, is_httponly INTEGER,
+        value TEXT, encrypted_value BLOB,
+        top_frame_site_key TEXT NOT NULL DEFAULT '', has_cross_site_ancestor INTEGER NOT NULL DEFAULT 0,
+        samesite INTEGER NOT NULL DEFAULT -1
+    );
+    """
+
+    static let insert = """
+    INSERT INTO cookies (host_key, name, path, expires_utc, is_secure, is_httponly, value, encrypted_value) VALUES
+    """
+}
+
 @Suite(.serialized, CodexCredentialFixtures(), BrowserCookiePromptFixtures())
 struct BrowserCookiePromptContractTests {
     private final class FakeKeychain: @unchecked Sendable {
@@ -143,7 +160,7 @@ struct BrowserCookiePromptContractTests {
     }
 
     @Test(arguments: [Browser.brave, .braveOrigin, .claudeDesktop, .chromeDev])
-    func `unrelated cookie rows never request a Safe Storage key`(browser: Browser) throws {
+    func `unrelated and partitioned rows never request a Safe Storage key`(browser: Browser) throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: home) }
@@ -153,10 +170,11 @@ struct BrowserCookiePromptContractTests {
         defer { sqlite3_close(db) }
         #expect(sqlite3_exec(
             db,
-            "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES ('version', '24'); " +
-                "CREATE TABLE cookies (host_key TEXT, name TEXT, path TEXT, expires_utc INTEGER, " +
-                "is_secure INTEGER, is_httponly INTEGER, value TEXT, encrypted_value BLOB); " +
-                "INSERT INTO cookies VALUES ('unrelated.example', 'session', '/', 0, 1, 1, '', X'763130'), " +
+            ChromiumCookieFixture.schema +
+                "INSERT INTO cookies VALUES ('aliyun.com', 'session', '/', 0, 1, 1, '', X'763130', " +
+                "'https://other.example', 1, 0); " +
+                ChromiumCookieFixture.insert +
+                " ('unrelated.example', 'session', '/', 0, 1, 1, '', X'763130'), " +
                 "('platform.minimax.cn.evil.example', 'session', '/', 0, 1, 1, '', X'763130'), " +
                 "('kimi.com', 'session', '/', 0, 1, 1, '', X'763130'), " +
                 "('store.mi.com', 'session', '/', 0, 1, 1, '', X'763130'), " +
@@ -262,10 +280,7 @@ struct BrowserCookiePromptContractTests {
                 defer { sqlite3_close(db) }
                 #expect(try sqlite3_exec(
                     db,
-                    "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT); " +
-                        "INSERT INTO meta VALUES ('version', '24'); " +
-                        "CREATE TABLE cookies (host_key TEXT, name TEXT, path TEXT, expires_utc INTEGER, " +
-                        "is_secure INTEGER, is_httponly INTEGER, value TEXT, encrypted_value BLOB); " +
+                    ChromiumCookieFixture.schema +
                         [
                             ("venice.ai", "__session"),
                             ("grok.com", "sso"),
@@ -275,7 +290,7 @@ struct BrowserCookiePromptContractTests {
                             ("minimax.io", "HERTZ-SESSION"),
                         ].map { domain, name in
                             let encrypted = try Self.encrypt(browser.rawValue, domain: domain, key: key)
-                            return "INSERT INTO cookies VALUES ('\(domain)', '\(name)', '/', 0, 1, 1, " +
+                            return "\(ChromiumCookieFixture.insert) ('\(domain)', '\(name)', '/', 0, 1, 1, " +
                                 "'', X'\(encrypted)');"
                         }.joined(),
                     nil,
