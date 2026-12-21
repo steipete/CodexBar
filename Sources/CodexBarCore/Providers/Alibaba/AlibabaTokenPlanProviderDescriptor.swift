@@ -170,7 +170,6 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         guard context.settings?.alibabaTokenPlan?.cookieSource != .off else { return false }
-        let region = context.settings?.alibabaTokenPlan?.apiRegion ?? .international
 
         if AlibabaTokenPlanSettingsReader.cookieHeader(environment: context.env) != nil {
             return true
@@ -183,8 +182,6 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
         }
 
         #if os(macOS)
-        // Preserve migration of the former China-only cache during availability checks.
-        _ = Self.cachedCookieEntry(region: region)
         return true
         #else
         return false
@@ -204,8 +201,10 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
             && AlibabaTokenPlanSettingsReader.cookieHeader(environment: context.env) == nil
         {
             #if os(macOS)
-            // Provider-specific by design: This strategy clears the co-located Token Plan variant's cookie cache.
-            CookieHeaderCache.clear(provider: .alibabatokenplan, scope: region.cookieCacheScope)
+            if Self.usesRegionalCache(context) {
+                // Provider-specific by design: This strategy clears the co-located Token Plan variant's cookie cache.
+                CookieHeaderCache.clear(provider: .alibabatokenplan, scope: region.cookieCacheScope)
+            }
             let refreshedHeaders = try Self.resolveCookieHeaders(context: context, allowCached: false, region: region)
             let usage = try await self.fetchUsage(refreshedHeaders, region, context.env)
             return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
@@ -259,8 +258,10 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
         }
 
         #if os(macOS)
-        if allowCached,
-           let cached = Self.cachedCookieEntry(region: region),
+        let useCache = self.usesRegionalCache(context)
+        // Provider-specific by design: Load the co-located Token Plan variant's regional cache.
+        if allowCached, useCache,
+           let cached = CookieHeaderCache.load(provider: .alibabatokenplan, scope: region.cookieCacheScope),
            let headers = AlibabaTokenPlanCookieHeaders(alibabaTokenPlanCachedHeader: cached.cookieHeader)
         {
             Self.log.info(
@@ -271,10 +272,10 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
 
         do {
             var importLogLines = 0
-            let importRegion = Self.importRegion(for: region, environment: context.env)
             let session = try AlibabaCodingPlanCookieImporter.importSession(
                 browserDetection: context.browserDetection,
-                region: importRegion,
+                region: region.gateway,
+                quotaURL: AlibabaTokenPlanUsageFetcher.resolveQuotaURL(region: region, environment: context.env),
                 logger: { _ in importLogLines += 1 })
             let rawCookieNames = session.cookies.map(\.name).filter { !$0.isEmpty }.uniquedSorted()
             guard let headers = AlibabaTokenPlanCookieHeader.headers(
@@ -291,12 +292,14 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
                 throw AlibabaTokenPlanSettingsError.missingCookie(
                     details: "No Alibaba Token Plan browser cookies were available after import.")
             }
-            // Provider-specific by design: This strategy stores cookies for the co-located Token Plan variant.
-            CookieHeaderCache.store(
-                provider: .alibabatokenplan,
-                scope: region.cookieCacheScope,
-                cookieHeader: headers.cacheAlibabaTokenPlanCookieHeader(),
-                sourceLabel: session.sourceLabel)
+            if useCache {
+                // Provider-specific by design: This strategy stores cookies for the co-located Token Plan variant.
+                CookieHeaderCache.store(
+                    provider: .alibabatokenplan,
+                    scope: region.cookieCacheScope,
+                    cookieHeader: headers.cacheAlibabaTokenPlanCookieHeader(),
+                    sourceLabel: session.sourceLabel)
+            }
             var metadata = self.cookieMetadata(headers, source: session.sourceLabel)
             metadata["rawCookieNames"] = rawCookieNames.joined(separator: ",")
             metadata["importLogLines"] = String(importLogLines)
@@ -313,38 +316,11 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
         #endif
     }
 
-    static func importRegion(
-        for region: AlibabaTokenPlanAPIRegion,
-        environment: [String: String]) -> AlibabaCodingPlanAPIRegion?
-    {
-        let hasEndpointOverride = AlibabaTokenPlanSettingsReader.hostOverride(environment: environment) != nil
-            || AlibabaTokenPlanSettingsReader.quotaURL(environment: environment) != nil
-        return hasEndpointOverride ? nil : region.gateway
-    }
-
     #if os(macOS)
-    /// The former unscoped cache only ever represented the China gateway. Never expose it to
-    /// International requests; migrate it into the China scope after a successful scoped write.
-    private static func cachedCookieEntry(region: AlibabaTokenPlanAPIRegion) -> CookieHeaderCache.Entry? {
-        // Provider-specific by design: This migration is scoped to the co-located Token Plan variant's cache.
-        if let scoped = CookieHeaderCache.load(provider: .alibabatokenplan, scope: region.cookieCacheScope) {
-            return scoped
-        }
-        guard region == .chinaMainland,
-              let legacy = CookieHeaderCache.load(provider: .alibabatokenplan)
-        else { return nil }
-
-        CookieHeaderCache.store(
-            provider: .alibabatokenplan,
-            scope: region.cookieCacheScope,
-            cookieHeader: legacy.cookieHeader,
-            sourceLabel: legacy.sourceLabel,
-            now: legacy.storedAt)
-        if let migrated = CookieHeaderCache.load(provider: .alibabatokenplan, scope: region.cookieCacheScope) {
-            CookieHeaderCache.clear(provider: .alibabatokenplan)
-            return migrated
-        }
-        return legacy
+    /// Cached headers no longer carry cookie domains, so never reuse them across endpoint overrides.
+    private static func usesRegionalCache(_ context: ProviderFetchContext) -> Bool {
+        AlibabaTokenPlanSettingsReader.hostOverride(environment: context.env) == nil &&
+            AlibabaTokenPlanSettingsReader.quotaURL(environment: context.env) == nil
     }
     #endif
 

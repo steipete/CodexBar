@@ -43,7 +43,7 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
     }
 
     static let usageSession: URLSession = {
-        let configuration = ProviderHTTPClient.defaultConfiguration()
+        let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.urlCredentialStorage = nil
         configuration.httpShouldSetCookies = false
@@ -168,8 +168,6 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
                 ])
             throw AlibabaTokenPlanUsageError.networkError(error.localizedDescription)
         }
-        dashboardRedirectDiagnostics.logRedirects("Alibaba Token Plan dashboard redirects")
-        apiRedirectDiagnostics.logRedirects("Alibaba Token Plan redirects")
 
         guard let httpResponse = response as? HTTPURLResponse else {
             Self.log.error("Alibaba Token Plan response was not HTTP")
@@ -619,89 +617,44 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         return components.url ?? URL(string: region.dashboardOriginURLString)!
     }
 
-    private final class RedirectDiagnostics: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private final class RedirectDiagnostics: NSObject, URLSessionTaskDelegate {
         private let cookieHeader: String
-        private let lock = NSLock()
-        private var redirects: [String] = []
 
         init(cookieHeader: String) {
             self.cookieHeader = cookieHeader
         }
 
-        func logRedirects(_ message: String) {
-            let items = self.lock.withLock { self.redirects }
-            guard !items.isEmpty else { return }
-            AlibabaTokenPlanUsageFetcher.log.info(message, metadata: [
-                "count": "\(items.count)",
-                "items": items.joined(separator: " | "),
-            ])
-        }
-
         func urlSession(
             _: URLSession,
-            task _: URLSessionTask,
+            task: URLSessionTask,
             willPerformHTTPRedirection response: HTTPURLResponse,
             newRequest request: URLRequest,
-            completionHandler: @escaping (URLRequest?) -> Void)
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void)
         {
-            let from = AlibabaTokenPlanUsageFetcher.redactedURLDescription(response.url)
-            let to = AlibabaTokenPlanUsageFetcher.redactedURLDescription(request.url)
-            self.lock.withLock {
-                self.redirects.append("\(response.statusCode) \(from) -> \(to)")
-            }
-
+            guard let original = task.originalRequest else { return completionHandler(nil) }
+            AlibabaTokenPlanUsageFetcher.log.info("Alibaba Token Plan redirect", metadata: [
+                "status": "\(response.statusCode)",
+                "from": response.url?.host ?? "unknown",
+                "to": request.url?.host ?? "unknown",
+            ])
             completionHandler(AlibabaTokenPlanUsageFetcher.redirectedRequest(
-                response: response,
-                request: request,
-                cookieHeader: self.cookieHeader))
+                original: original, response: response, request: request, cookieHeader: self.cookieHeader))
         }
-    }
-
-    private static func redactedURLDescription(_ url: URL?) -> String {
-        guard let url else { return "unknown" }
-        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        components?.query = nil
-        components?.fragment = nil
-        return components?.string ?? "\(url.scheme ?? "unknown")://\(url.host ?? "unknown")"
     }
 
     static func redirectedRequest(
+        original: URLRequest,
         response: HTTPURLResponse,
         request: URLRequest,
         cookieHeader: String) -> URLRequest?
     {
-        guard request.url?.scheme?.lowercased() == "https",
+        guard let origin = original.url,
               ProviderNetworkProxy.allowsRedirect(from: response.url, to: request.url)
-        else {
-            return nil
-        }
-
-        var updated = request
-        if self.shouldForwardRedirectCookies(from: response.url, to: request.url) {
-            updated.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        } else {
-            if request.httpBody != nil || request.httpBodyStream != nil {
-                return nil
-            }
-            updated.setValue(nil, forHTTPHeaderField: "Cookie")
-            updated.setValue(nil, forHTTPHeaderField: "x-csrf-token")
-            updated.setValue(nil, forHTTPHeaderField: "x-xsrf-token")
-            updated.setValue(nil, forHTTPHeaderField: "Authorization")
-        }
-        return updated
-    }
-
-    private static func shouldForwardRedirectCookies(from sourceURL: URL?, to targetURL: URL?) -> Bool {
-        guard let sourceScheme = sourceURL?.scheme?.lowercased(),
-              let targetScheme = targetURL?.scheme?.lowercased(),
-              let sourceHost = sourceURL?.host?.lowercased(),
-              let targetHost = targetURL?.host?.lowercased()
-        else {
-            return false
-        }
-        let sourcePort = sourceURL?.port ?? (sourceScheme == "https" ? 443 : 80)
-        let targetPort = targetURL?.port ?? (targetScheme == "https" ? 443 : 80)
-        return sourceScheme == targetScheme && sourceHost == targetHost && sourcePort == targetPort
+        else { return nil }
+        // Each task carries just one header. Pin it to the original origin across the entire redirect chain.
+        let routing = OneConsoleCookieRouting(
+            apiURL: origin, dashboardURL: origin, apiCookieHeader: cookieHeader, dashboardCookieHeader: cookieHeader)
+        return routing.redirectedRequest(forRedirectFrom: original, response: response, to: request)
     }
 
     static func throwIfErrorPayload(_ dictionary: [String: Any]) throws {

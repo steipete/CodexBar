@@ -376,7 +376,7 @@ backend. They selectively reuse plumbing under
 - `OneConsoleJSON` — recursive expand-embedded-JSON traversal and scalar coercion (`number`, `int`,
   `string`, `date`, `percentagePoints`), used by all three providers.
 - `OneConsoleSECTokenResolver` — dashboard HTML → cookie → user-info chain, currently used by Qwen Cloud.
-- `OneConsoleCookieRouting` — Qwen Cloud's provider-local redirect policy. It pins dashboard/API cookies
+- `OneConsoleCookieRouting` — Redirect policy for Qwen Cloud and Alibaba Token Plan. It pins dashboard/API cookies
   to their matching trusted origin, strips credentials from cross-origin GET/HEAD navigation, and blocks
   cross-origin redirects that preserve a request body.
 
