@@ -18,10 +18,12 @@ ApplicationWindow {
     property size expandedSize
     property int expandedFlags
     readonly property var capsuleEntry: selectedEntry || desktop.entries[0]
+    // Quota windows, or a monthly spend or credit limit when the provider reports none.
+    readonly property var capsuleRows: Usage.headlineRows(capsuleEntry).slice(0, 2)
     readonly property bool capsuleRefreshFailed: !!desktop.error || !!(capsuleEntry && capsuleEntry.failed)
     readonly property string capsuleStatus: desktop.busy ? "Refreshing…" :
         capsuleRefreshFailed ? "Refresh failed" :
-        desktop.stale ? "Stale" : !capsuleEntry || !capsuleEntry.windows.length ? "No usage" :
+        desktop.stale ? "Stale" : !capsuleRows.length ? "No usage" :
         desktop.updated ? "Up to date" : "Waiting…"
     readonly property string capsuleStatusIcon: desktop.busy ? "↻" :
         capsuleRefreshFailed ? "!" :
@@ -37,7 +39,7 @@ ApplicationWindow {
         const entry = capsuleEntry;
         if (!entry) return desktop.busy ? "Loading usage…" : "Usage unavailable";
         const mode = desktop.settings.quotaDisplay;
-        const quotas = entry.windows.slice(0, 2).map(metric =>
+        const quotas = capsuleRows.map(metric =>
             metric.label + " " + Usage.quotaValue(metric.remaining, mode) + "%");
         const values = quotas.length ? quotas.join(" · ") + (mode === "used" ? " used" : " left") : "Usage unavailable";
         return Usage.providerName(entry.provider) + " · " + values + (desktop.stale ? " · Stale" : "");
@@ -169,8 +171,10 @@ ApplicationWindow {
             padding: 0
             hoverEnabled: true
             readonly property string statusDescription: window.capsuleStatus + (window.refreshCadence ? " · " + window.refreshCadence : "") +
-                (window.capsuleEntry ? window.capsuleEntry.windows.slice(0, 2).map(metric =>
-                    "\n" + metric.label + " · " + Usage.resetText(metric.resetsAt, window.capsuleNow, "countdown")).join("") : "")
+                window.capsuleRows.map(metric => {
+                    const reset = Usage.resetLine(metric, window.capsuleNow, "countdown");
+                    return "\n" + metric.label + (reset ? " · " + reset : "");
+                }).join("")
             Accessible.name: "Expand Quick View. " + window.capsuleSummary + ". " +
                 statusDescription
             background: Rectangle {
@@ -198,7 +202,7 @@ ApplicationWindow {
                     color: window.primaryText
                 }
                 Repeater {
-                    model: window.capsuleEntry ? window.capsuleEntry.windows.slice(0, 2) : []
+                    model: window.capsuleRows
                     Column {
                         required property var modelData
                         readonly property int percent: Usage.quotaValue(modelData.remaining, desktop.settings.quotaDisplay)
@@ -350,7 +354,8 @@ ApplicationWindow {
                         required property int index
                         width: 72; height: tabs.height
                         readonly property bool selected: window.selectedIndex === index
-                        readonly property var firstWindow: modelData.windows.length ? modelData.windows[0] : null
+                        // Quota windows, or a monthly spend or credit limit when the provider reports none.
+                        readonly property var firstWindow: Usage.headlineRows(modelData)[0] || null
                         Rectangle {
                             anchors.fill: parent; anchors.bottomMargin: 4
                             radius: 9
@@ -454,6 +459,8 @@ ApplicationWindow {
                         Rectangle {
                             required property var modelData
                             required property int index
+                            // Quota windows, or a monthly spend or credit limit when the provider reports none.
+                            readonly property var headline: Usage.headlineRows(modelData)[0] || null
                             readonly property var weeklyPools: modelData.provider === "antigravity" ?
                                 ["Gemini weekly", "Claude/GPT weekly"].map(label =>
                                     modelData.windows.find(quota => quota.label === label && quota.minutes === 10080)
@@ -476,8 +483,8 @@ ApplicationWindow {
                                     }
                                     Label {
                                         visible: weeklyPools.length === 0
-                                        text: modelData.windows.length ?
-                                            Usage.quotaValue(modelData.windows[0].remaining, desktop.settings.quotaDisplay) + "% " +
+                                        text: headline ?
+                                            Usage.quotaValue(headline.remaining, desktop.settings.quotaDisplay) + "% " +
                                             (desktop.settings.quotaDisplay === "used" ? "used" : "left") : "—"
                                         color: window.secondaryText; font.pixelSize: 12
                                     }
@@ -486,8 +493,8 @@ ApplicationWindow {
                                     visible: weeklyPools.length === 0
                                     Layout.fillWidth: true; height: 5; radius: 3; color: window.trackColor
                                     Rectangle {
-                                        width: parent.width * (modelData.windows.length ?
-                                            Usage.quotaValue(modelData.windows[0].remaining, desktop.settings.quotaDisplay) : 0) / 100
+                                        width: parent.width * (headline ?
+                                            Usage.quotaValue(headline.remaining, desktop.settings.quotaDisplay) : 0) / 100
                                         height: parent.height; radius: parent.radius; color: window.meterColor
                                     }
                                 }
@@ -580,7 +587,8 @@ ApplicationWindow {
                     }
                     Rectangle { width: parent.width; height: 1; color: window.dividerColor }
                     Repeater {
-                        model: window.selectedEntry ? window.selectedEntry.windows : []
+                        // Quota windows, then any monthly spend or credit limit the provider reports.
+                        model: window.selectedEntry ? Usage.cardRows(window.selectedEntry) : []
                         MenuMetric {
                             required property var modelData
                             width: parent.width
@@ -604,7 +612,7 @@ ApplicationWindow {
                         Rectangle { Layout.fillWidth: true; height: 1; color: window.dividerColor }
                         Label { text: "Credits"; color: window.primaryText; font.pixelSize: 15; font.weight: Font.DemiBold }
                         Label {
-                            text: window.selectedEntry ? String(window.selectedEntry.credits) + " remaining" : ""
+                            text: window.selectedEntry ? Usage.amount(window.selectedEntry.credits, "") + " remaining" : ""
                             color: window.secondaryText; font.pixelSize: 13
                         }
                     }

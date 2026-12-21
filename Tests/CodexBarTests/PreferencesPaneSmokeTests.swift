@@ -1,5 +1,6 @@
 import CodexBarCore
 import Foundation
+import SwiftUI
 import Testing
 @testable import CodexBar
 
@@ -23,7 +24,11 @@ struct PreferencesPaneSmokeTests {
         _ = AboutPane(
             updater: DisabledUpdaterController(),
             selection: PreferencesSelection(userDefaults: InMemoryUserDefaults())).body
-        _ = SettingsSidebarView(settings: settings, store: store, selection: .constant(.general)).body
+        _ = SettingsSidebarView(
+            settings: settings,
+            store: store,
+            selection: .constant(.general),
+            searchFocused: FocusState<Bool>().projectedValue).body
 
         settings.debugDisableKeychainAccess = false
     }
@@ -58,7 +63,11 @@ struct PreferencesPaneSmokeTests {
         _ = AboutPane(
             updater: DisabledUpdaterController(),
             selection: PreferencesSelection(userDefaults: InMemoryUserDefaults())).body
-        _ = SettingsSidebarView(settings: settings, store: store, selection: .constant(.provider(.codex))).body
+        _ = SettingsSidebarView(
+            settings: settings,
+            store: store,
+            selection: .constant(.provider(.codex)),
+            searchFocused: FocusState<Bool>().projectedValue).body
     }
 
     @Test

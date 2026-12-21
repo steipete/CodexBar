@@ -383,6 +383,7 @@
 "cost_auto_refresh_info" = "Автооновлення: загальний інтервал (щонайменше 5 хв) · Тайм-аут: 10 хв";
 "cost_comparison_periods_title" = "Показувати коротші періоди порівняння";
 "cost_comparison_periods_subtitle" = "Додає підсумки за 7, 30 і 90 днів, якщо вони входять у вибране вікно історії. Для цих підсумків використовується те саме локальне сканування.";
+"claude_cli_refresh_caption" = "Під час фонового оновлення дані CLI можуть використовуватися повторно до 15 хвилин навіть за коротшого інтервалу. Натисніть «Оновити», щоб перевірити зараз.";
 "refresh_interval_title" = "Інтервал оновлення";
 "manual_refresh_hint" = "Автооновлення вимкнено; скористайтеся командою меню «Оновити».";
 "refresh_on_open_title" = "Оновлювати під час відкриття меню";
@@ -932,6 +933,9 @@
 "Access key ID" = "Ідентифікатор ключа доступу";
 "Add Account" = "Додати обліковий запис";
 "Adding Account…" = "Додавання облікового запису…";
+"Weekly limit reached" = "Досягнуто тижневого ліміту";
+"antigravity_cli_install" = "Установіть або оновіть Antigravity CLI до agy v1.5.22 чи новішої версії.";
+"antigravity_cli_run_command" = "Виконайте %@ у терміналі, а потім оновіть дані в CodexBar.";
 "Antigravity login failed" = "Помилка входу в Antigravity";
 "Antigravity login timed out" = "Час очікування входу в Antigravity минув";
 "Auth source" = "Джерело авторизації";
@@ -2037,6 +2041,7 @@
 "Five-hour quota" = "П’ятигодинна квота";
 "Weekly tokens" = "Токени за тиждень";
 "Synthetic cost summary is not supported." = "Підсумок вартості Synthetic не підтримується.";
+"Unlimited" = "Без обмежень";
 "Add-on credits" = "Додаткові кредити";
 "Store multiple Replicate Cookie headers." = "Зберігати кілька заголовків Cookie для Replicate.";
 "Fuel Pack" = "Паливний пакет";
@@ -2161,7 +2166,7 @@
 
 "Add folder…" = "Додати папку…";
 "Additional Gemini profile homes" = "Додаткові базові каталоги профілів Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Необов’язково. Виберіть папку .gemini для кожного профілю, щоб об’єднати локальні дані про токени та історію витрат. Основний базовий каталог завжди враховується. Це не впливає на вхід у систему та квоти.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Необов’язково. Виберіть папку Gemini для кожного профілю (зазвичай .gemini; для T3 Code це папка профілю, що містить antigravity-acp), щоб об’єднати локальні дані про токени та історію витрат. Основний базовий каталог завжди враховується. Це не впливає на вхід у систему та квоти.";
 
 /* Selected browser profile */
 "Browser profile" = "Профіль браузера";
@@ -2635,6 +2640,7 @@
 "TrustedRouter request failed. Try refreshing later." = "Запит до TrustedRouter не виконано. Спробуйте оновити пізніше.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo повернув невідому відповідь. Оновіть CodexBar і спробуйте знову.";
+"International" = "Міжнародний";
 "China mainland" = "Материковий Китай";
 "Singapore" = "Сінгапур";
 "MiMo is rate limiting requests. Try again later." = "MiMo обмежує частоту запитів. Спробуйте пізніше.";
