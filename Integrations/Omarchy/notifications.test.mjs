@@ -40,6 +40,11 @@ test('copied summaries omit account identity and credentials', () => {
     const summary = model.summary([{...row(50), accountLabel: 'private@example.com', token: 'secret'}]);
     assert.equal(summary, 'CODEX\nSession: 50% remaining');
 });
+test('copied summaries include a monthly limit reported without quota windows', () => {
+    const entries = usage.rows(JSON.stringify([{provider: 'claude', usage: {providerCost: {
+        used: 97.98, limit: 1000, currencyCode: 'USD', period: 'Spend limit'}}}]));
+    assert.equal(model.summary(entries), 'CLAUDE\nSpend limit: $97.98 of $1,000.00 used');
+});
 
 test('scoped IDs cannot alias standard quota or status notification state', () => {
     const entries = (low = false, reversed = false) => {

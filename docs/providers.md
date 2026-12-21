@@ -126,7 +126,7 @@ complete when the available scan window covers fewer days.
 | Perplexity | Browser cookies/manual cookie/env session token → credits API (`web`). |
 | Xiaomi MiMo | Token Plan API key (`api`), or browser cookies → balance/token plan endpoints (`web`). |
 | Doubao | API key from config/env → Volcengine Ark chat-completions probe (`api`). |
-| Sakana AI | Manual Cookie header → billing page parser for 5-hour/weekly quota windows plus a best-effort pay-as-you-go credit balance (`web`). |
+| Sakana AI | Sakana Code subscription limits and optional balance via a manual Cookie or API key (`web`, `api`). |
 | Abacus AI | Browser cookies → compute points + billing API (`web`). |
 | Mistral | Console billing, credit balance, and Vibe subscription usage via browser cookies (`web`). |
 | DeepSeek | API key from env or token accounts → balance endpoint (`api`). |
@@ -308,6 +308,7 @@ Additional providers, generated from each provider's documentation:
 
 ## Antigravity
 - Auto: `agy usage --json` (v1.5.22+) with agy’s own login, then a configured CLI statusLine snapshot, then offline count.
+- With Auto, open `agy login` in your terminal from the menu or provider settings. Refresh after signing in.
 - OAuth, saved-account live switching, and internal app/IDE/CLI probes are retired.
 - Local cost history, quota history, and burndown charts are retained.
 - Status: Google Workspace incidents (Gemini product).
@@ -376,9 +377,10 @@ backend. They selectively reuse plumbing under
 - `OneConsoleJSON` — recursive expand-embedded-JSON traversal and scalar coercion (`number`, `int`,
   `string`, `date`, `percentagePoints`), used by all three providers.
 - `OneConsoleSECTokenResolver` — dashboard HTML → cookie → user-info chain, currently used by Qwen Cloud.
-- `OneConsoleCookieRouting` — Qwen Cloud's provider-local redirect policy. It pins dashboard/API cookies
+- `OneConsoleCookieRouting` — Redirect policy for Qwen Cloud and Alibaba Token Plan. It pins dashboard/API cookies
   to their matching trusted origin, strips credentials from cross-origin GET/HEAD navigation, and blocks
-  cross-origin redirects that preserve a request body.
+  cross-origin redirects that preserve a request body. Redirects from an external host back to a trusted
+  origin stop before a later hop can restore credentials.
 
 Future OneConsole-based providers can adopt the helpers that match their actual protocol while keeping
 provider-specific cookie validation, endpoints, login detection, and error translation at the provider boundary.
@@ -545,11 +547,9 @@ provider-specific cookie validation, endpoints, login detection, and error trans
 - Details: `docs/doubao.md`.
 
 ## Sakana AI
-- Manual `Cookie:` header from `console.sakana.ai`; no automatic browser import.
-- Reads the billing page and surfaces 5-hour and weekly quota windows when present.
-- Also fetches the pay-as-you-go tab (best-effort, never fails the primary quota fetch) for a
-  `fugu`/`fugu-ultra` prepaid credit balance and a rolling usage total.
-- Status: none yet.
+- Auto keeps a configured manual Cookie on the console billing page, including its optional pay-as-you-go tab.
+- Without a Cookie, Auto uses the key in CodexBar settings or `CODEXBAR_SAKANA_API_KEY` to call Sakana Code’s `GET https://api.sakana.ai/v1/usage` endpoint.
+- Explicit `web` and `api` sources each use only their own credential. CodexBar never imports a Sakana Code login.
 - Details: `docs/sakana.md`.
 
 ## Abacus AI
@@ -747,7 +747,7 @@ JavaScriptCore is the macOS rollback engine. The committed `.js` is generated fr
 
 ## StepFun
 - Username/password login or manual Oasis-Token.
-- Reads Step Plan 5-hour and weekly rate-limit windows from `platform.stepfun.com`.
+- Reads Step Plan quota windows or credits from China mainland (`platform.stepfun.com`, default) or International (`platform.stepfun.ai`).
 - Shows subscription plan name when the Step Plan status API returns one.
 - Status: none yet.
 - Details: `docs/stepfun.md`.

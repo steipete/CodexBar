@@ -15,6 +15,7 @@ The Warp provider reads credit limits from Warp's GraphQL API using an API token
 - **Monthly credits usage**: Shows credits used vs. plan limit.
 - **Reset timing**: Displays the next refresh time when available.
 - **Token-based auth**: Uses API key stored in Settings or env vars.
+- **Widgets**: Usage and Switcher show monthly and add-on credits. History and Metric do not currently provide Warp data.
 
 ## Setup
 
@@ -38,7 +39,8 @@ Reference guide: `https://docs.warp.dev/reference/cli/api-keys`
 
 Automatic menu-bar percentages and provider-switcher mini-bars follow Warp's [credit consumption order](https://docs.warp.dev/support-and-community/plans-and-billing/add-on-credits/): monthly credits first, then available add-on credits once monthly credits are exhausted. The percentage describes the selected pool; it does not combine the two limits. Credit pools are mapped directly to their layout lanes, so selections work without inventing a quota duration. Explicit **Credits** and **Add-on credits** selections continue to show their respective pools, in either used or remaining mode.
 
-If `isUnlimited` is true, the UI shows “Unlimited” and a full remaining bar.
+Usage and Switcher widgets follow the same automatic selection and omit credit counts and add-on expiry.
+Unlimited plans show “Unlimited” and a full remaining bar in both the menu and widgets.
 
 ## Troubleshooting
 

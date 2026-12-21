@@ -81,6 +81,8 @@ public enum AntigravityCLIPrintFailure: Sendable, Equatable {
         let text = stderr.lowercased()
         if AntigravityCLIAuthenticationPrompt.contains(Data(stderr.utf8))
             || CLIUsageCommand.requiresSignIn(stderr)
+            || text.contains("invalid_grant")
+            || text.contains("token has been expired or revoked")
         {
             return .authenticationRequired
         }

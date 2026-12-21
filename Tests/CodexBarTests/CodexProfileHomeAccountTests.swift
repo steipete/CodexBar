@@ -19,9 +19,9 @@ struct CodexProfileHomeAccountTests {
         return settings
     }
 
-    @Test
+    @Test(arguments: [false, true])
     @MainActor
-    func `settings store discovers configured codex profile homes`() throws {
+    func `settings store discovers configured codex profile homes`(accessOnly: Bool) throws {
         let suite = "CodexProfileHomeAccountTests-discovery"
         let settings = try Self.makeSettings(suite: suite)
         let missingLiveHome = CodexCredentialFixtures.root.appendingPathComponent(
@@ -34,7 +34,8 @@ struct CodexProfileHomeAccountTests {
             homeURL: profileHome,
             email: "Profile@Example.com",
             plan: "pro",
-            accountID: "acct_profile")
+            accountID: "acct_profile",
+            accessOnly: accessOnly)
         settings._test_codexReconciliationEnvironment = ["CODEX_HOME": missingLiveHome.path]
         settings.updateProviderConfig(provider: .codex) { entry in
             entry.codexProfileHomePaths = [profileHome.path, profileHome.path]
@@ -606,14 +607,15 @@ struct CodexProfileHomeAccountTests {
         homeURL: URL,
         email: String,
         plan: String,
-        accountID: String? = nil) throws
+        accountID: String? = nil,
+        accessOnly: Bool = false) throws
     {
         try FileManager.default.createDirectory(at: homeURL, withIntermediateDirectories: true)
         var tokens: [String: Any] = [
             "accessToken": "access-token",
-            "refreshToken": "refresh-token",
             "idToken": Self.fakeJWT(email: email, plan: plan, accountID: accountID),
         ]
+        if !accessOnly { tokens["refreshToken"] = "refresh-token" }
         if let accountID {
             tokens["account_id"] = accountID
         }

@@ -37,27 +37,7 @@ struct MenuCardAntigravityTests {
                 now: now))
             #expect(model.metrics.count == 4)
             #expect(model.email == (before ? "saved-account@example.test" : ""))
-            guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_ANTIGRAVITY_CLI_MENU_PROOF_DIR"] else {
-                continue
-            }
-            let environment = ProcessInfo.processInfo.environment
-            try #require(environment["CODEXBAR_SUPPRESS_TEST_KEYCHAIN_ACCESS"] == "1")
-            try #require(environment["CODEXBAR_TEST_CODEX_FILE_ISOLATION"] == "1")
-            let output = URL(fileURLWithPath: directory)
-            try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-            try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
-                let renderer = ImageRenderer(content: UsageMenuCardView(
-                    model: model, width: StatusItemController.menuCardBaseWidth)
-                    .padding(12)
-                    .background(Color(nsColor: .windowBackgroundColor))
-                    .environment(\.colorScheme, .light)
-                    .environment(\.locale, Locale(identifier: "en_US")))
-                renderer.scale = 2
-                let bitmap = try NSBitmapImageRep(cgImage: #require(renderer.cgImage))
-                let data = try #require(bitmap.representation(using: .png, properties: [:]))
-                try data
-                    .write(to: output.appendingPathComponent(before ? "menu-before-synthetic.png" : "menu-after.png"))
-            }
+            try Self.renderProof(model, filename: before ? "menu-before-synthetic.png" : "menu-after.png")
         }
     }
 
@@ -789,6 +769,7 @@ struct MenuCardAntigravityTests {
     private static func quotaSummaryModel(
         windows: [NamedRateWindow],
         now: Date,
+        showUsed: Bool = true,
         showsAllUsageLanes: Bool = false) throws -> UsageMenuCardView.Model
     {
         let snapshot = UsageSnapshot(
@@ -816,7 +797,7 @@ struct MenuCardAntigravityTests {
             account: AccountInfo(email: nil, plan: nil),
             isRefreshing: false,
             lastError: nil,
-            usageBarsShowUsed: true,
+            usageBarsShowUsed: showUsed,
             resetTimeDisplayStyle: .countdown,
             tokenCostUsageEnabled: false,
             showOptionalCreditsAndExtraUsage: false,
@@ -824,5 +805,89 @@ struct MenuCardAntigravityTests {
             sourceLabel: "cli",
             hidePersonalInfo: false,
             now: now))
+    }
+}
+
+extension MenuCardAntigravityTests {
+    @MainActor
+    private static func renderProof(_ model: UsageMenuCardView.Model, filename: String) throws {
+        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_ANTIGRAVITY_CLI_MENU_PROOF_DIR"] else {
+            return
+        }
+        let environment = ProcessInfo.processInfo.environment
+        try #require(environment["CODEXBAR_SUPPRESS_TEST_KEYCHAIN_ACCESS"] == "1")
+        try #require(environment["CODEXBAR_TEST_CODEX_FILE_ISOLATION"] == "1")
+        let output = URL(fileURLWithPath: directory)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        try CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            let renderer = ImageRenderer(content: UsageMenuCardView(
+                model: model, width: StatusItemController.menuCardBaseWidth)
+                .padding(12)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .environment(\.colorScheme, .light)
+                .environment(\.locale, Locale(identifier: "en_US")))
+            renderer.scale = 2
+            let bitmap = try NSBitmapImageRep(cgImage: #require(renderer.cgImage))
+            let data = try #require(bitmap.representation(using: .png, properties: [:]))
+            try data
+                .write(to: output.appendingPathComponent(filename))
+        }
+    }
+
+    @MainActor
+    @Test
+    func `weekly cap explains an unavailable five hour reading without showing usable quota`() throws {
+        let report = """
+        {"groups":[
+          {"name":"Gemini Models","buckets":[
+            {"id":"gemini-weekly","window":"weekly","remaining_fraction":0,"reset_time":"2026-12-20T00:00:00Z"},
+            {"id":"gemini-5h","window":"5h","disabled":true,"remaining_fraction":1}
+          ]},
+          {"name":"Claude and GPT models","buckets":[
+            {"id":"3p-5h","window":"5h","remaining_fraction":1},
+            {"id":"3p-weekly","window":"weekly","remaining_fraction":1}
+          ]}
+        ]}
+        """
+        let snapshot = try AntigravityStatusProbe.parseCLIUsageReport(Data(report.utf8)).toUsageSnapshot()
+        let windows = try #require(snapshot.extraRateWindows)
+        #expect(snapshot.primary?.windowMinutes == 10080)
+        #expect(windows.first?.usageKnown == false)
+        let cached = try JSONDecoder().decode([NamedRateWindow].self, from: JSONEncoder().encode(windows))
+        #expect(cached == windows)
+        let model = try Self.quotaSummaryModel(
+            windows: cached, now: Date(timeIntervalSince1970: 1_797_451_200), showUsed: false)
+        let session = try #require(model.metrics.first)
+        #expect(session.statusText == "Weekly limit reached")
+        #expect(session.pacePercent == nil)
+        #expect(model.metrics.dropFirst().allSatisfy { $0.statusText == nil })
+        try Self.renderProof(model, filename: "menu-weekly-limit.png")
+    }
+
+    @Test
+    func `only a measured disabled session with an exhausted weekly sibling explains the weekly limit`() throws {
+        let report = """
+        {"groups":[
+          {"name":"Gemini Models","buckets":[
+            {"id":"gemini-5h","window":"5h","disabled":true,"remaining_fraction":1},
+            {"id":"gemini-weekly","window":"weekly","remaining_fraction":0.4}
+          ]},
+          {"name":"Claude and GPT models","buckets":[
+            {"id":"3p-5h","window":"5h","disabled":true,"remaining_fraction":0.75},
+            {"id":"3p-weekly","window":"weekly","remaining_fraction":0}
+          ]},
+          {"name":"Other","buckets":[
+            {"id":"missing","window":"5h","disabled":true},
+            {"id":"invalid","window":"5h","disabled":true,"remaining_fraction":2},
+            {"id":"active","window":"5h","remaining_fraction":1},
+            {"id":"other-weekly","window":"weekly","remaining_fraction":0}
+          ]}
+        ]}
+        """
+        let snapshot = try AntigravityStatusProbe.parseCLIUsageReport(Data(report.utf8)).toUsageSnapshot()
+        let model = try Self.quotaSummaryModel(windows: #require(snapshot.extraRateWindows), now: Date())
+        let blocked = model.metrics.filter { $0.statusText == "Weekly limit reached" }
+        #expect(blocked.map(\.title) == ["Claude/GPT 5-hour"])
+        #expect(model.metrics.filter { $0.statusText == "Unavailable" }.count == 3)
     }
 }

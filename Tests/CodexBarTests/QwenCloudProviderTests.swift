@@ -734,11 +734,75 @@ struct QwenCloudFetchTests {
 struct QwenCloudCookieImportValidationTests {
     #if os(macOS)
     @Test
-    func `accepts passport ticket sessions`() {
+    func `accepts passport ticket sessions on qwencloud`() {
         let cookies = [
-            self.cookie(name: "login_aliyunid_ticket", value: "ticket", domain: ".alibabacloud.com"),
+            self.cookie(name: "login_aliyunid_ticket", value: "ticket", domain: ".qwencloud.com"),
         ]
         #expect(QwenCloudCookieImport.isAuthenticatedSession(cookies: cookies))
+        #expect(QwenCloudCookieHeader.headers(from: cookies, environment: [:]) != nil)
+    }
+
+    @Test
+    func `rejects aliyun alibabacloud expired and empty tickets that cannot match qwencloud`() {
+        let alibabaCloud = [
+            self.cookie(name: "login_aliyunid_ticket", value: "ticket", domain: ".alibabacloud.com"),
+        ]
+        let aliyun = [
+            self.cookie(name: "login_aliyunid_ticket", value: "ticket", domain: ".aliyun.com"),
+        ]
+        let expired = [
+            self.cookie(
+                name: "login_qwencloud_ticket",
+                value: "ticket",
+                domain: ".qwencloud.com",
+                expires: Date(timeIntervalSinceNow: -60)),
+        ]
+        let empty = [
+            self.cookie(name: "login_qwencloud_ticket", value: "", domain: ".qwencloud.com"),
+        ]
+        let lookalike = [self.cookie(name: "qwen_sso_ticket", value: "ticket", domain: ".notqwencloud.com")]
+        let wrongPath = [self.cookie(
+            name: "qwen_sso_ticket",
+            value: "ticket",
+            domain: ".qwencloud.com",
+            path: "/login")]
+        for cookies in [alibabaCloud, aliyun, expired, empty, lookalike, wrongPath] {
+            #expect(!QwenCloudCookieImport.isAuthenticatedSession(cookies: cookies))
+            #expect(QwenCloudCookieHeader.headers(from: cookies, environment: [:]) == nil)
+        }
+    }
+
+    @Test
+    func `custom endpoints never receive cached Qwen Cloud cookies`() {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        CookieHeaderCache.withLegacyBaseURLOverrideForTesting(base) {
+            KeychainCacheStore.withServiceOverrideForTesting(UUID().uuidString) {
+                KeychainCacheStore.withImplicitTestStoreForTesting {
+                    CookieHeaderCache.store(
+                        provider: .qwencloud,
+                        cookieHeader: "session=cached",
+                        sourceLabel: "Fixture")
+                    let context = ProviderFetchTestFixture.make(
+                        runtime: .cli,
+                        sourceMode: .web,
+                        env: ["QWEN_CLOUD_HOST": "https://fixture.example"],
+                        browserDetection: BrowserDetection(homeDirectory: base.path))
+                    #expect(throws: QwenCloudSettingsError.self) {
+                        try QwenCloudWebFetchStrategy.resolveCookieHeaders(context: context, allowCached: true)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    func `a ticket without cookies for both request hosts cannot stop import`() {
+        let ticket = self.cookie(name: "qwen_sso_ticket", value: "ticket", domain: "home.qwencloud.com")
+        let api = self.cookie(name: "route", value: "api", domain: "cs-data.qwencloud.com")
+        #expect(!QwenCloudCookieImport.isAuthenticatedSession(cookies: [ticket]))
+        #expect(QwenCloudCookieImport.isAuthenticatedSession(cookies: [ticket, api]))
+        #expect(QwenCloudCookieImport.cookieDomains.contains(api.domain))
     }
 
     @Test
