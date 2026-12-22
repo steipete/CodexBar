@@ -6,6 +6,23 @@ import Testing
 @Suite(.serialized)
 struct PlaceholderSettingsWindowGuardTests {
     @Test
+    func `a burst of window updates schedules one deferred sweep`() async {
+        var scans = 0
+        let guardian = PlaceholderSettingsWindowGuard(windows: {
+            scans += 1
+            return []
+        })
+        guardian.start()
+        for _ in 0..<100 {
+            NotificationCenter.default.post(name: NSWindow.didUpdateNotification, object: nil)
+        }
+        #expect(scans == 1)
+        await self.drainMainQueue()
+        #expect(scans == 2)
+        withExtendedLifetime(guardian) {}
+    }
+
+    @Test
     func `waits for presentation to finish before closing the placeholder`() async {
         _ = NSApplication.shared
         let placeholder = self.makeWindow(identifier: "com_apple_SwiftUI_Settings_window")

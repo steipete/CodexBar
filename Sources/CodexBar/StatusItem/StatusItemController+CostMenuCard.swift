@@ -43,74 +43,50 @@ extension StatusItemController {
         width: CGFloat) -> NSMenuItem
     {
         let title = Self.costMenuTitleForProvider(model.provider)
-        let tooltipLines = Self.costMenuTooltipLines(provider: model.provider, tokenUsage: model.tokenUsage)
         let visibleDetailLines = Self.costMenuVisibleDetailLines(
             provider: model.provider,
             tokenUsage: model.tokenUsage,
             hasSubmenu: submenu != nil)
-        guard visibleDetailLines.isEmpty == false, self.menuCardRenderingEnabledForController else {
-            return Self.makeNativeCostMenuCardItem(
-                title: title,
-                visibleDetailLines: visibleDetailLines,
-                tooltipLines: tooltipLines,
-                submenu: submenu)
+        let item: NSMenuItem
+        if !visibleDetailLines.isEmpty, self.menuCardRenderingEnabledForController {
+            item = self.makeMenuCardItem(
+                CostMenuCardRowView(title: title, detailLines: visibleDetailLines, width: width),
+                id: "menuCardCost",
+                width: width,
+                heightCacheScope: model.provider.rawValue,
+                heightCacheFingerprint: "costMenuRow:\(visibleDetailLines.count)")
+            item.title = title
+        } else {
+            item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.isEnabled = true
+            item.representedObject = "menuCardCost"
+            item.submenu = submenu
+            if #available(macOS 14.4, *) {
+                item.subtitle = visibleDetailLines.joined(separator: "\n")
+            } else if !visibleDetailLines.isEmpty {
+                item.attributedTitle = Self.costMenuFallbackAttributedTitle(
+                    title: title, visibleDetailLines: visibleDetailLines)
+            }
         }
-
-        let item = self.makeMenuCardItem(
-            CostMenuCardRowView(
-                title: title,
-                detailLines: visibleDetailLines,
-                width: width),
-            id: "menuCardCost",
-            width: width,
-            heightCacheScope: model.provider.rawValue,
-            heightCacheFingerprint: "costMenuRow:\(visibleDetailLines.count)",
-            submenu: submenu,
-            submenuIndicatorAlignment: .trailing,
-            submenuIndicatorTopPadding: 0)
-        item.title = title
-        item.toolTip = tooltipLines.joined(separator: "\n")
+        // Submenus show the details themselves. Tooltips there flash during in-place refreshes.
+        if submenu == nil {
+            item.toolTip = Self.costMenuTooltipLines(provider: model.provider, tokenUsage: model.tokenUsage)
+                .joined(separator: "\n")
+        }
         return item
     }
 
-    private static func makeNativeCostMenuCardItem(
-        title: String,
-        visibleDetailLines: [String],
-        tooltipLines: [String],
-        submenu: NSMenu?) -> NSMenuItem
-    {
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.isEnabled = true
-        item.representedObject = "menuCardCost"
-        item.submenu = submenu
-        // Submenu cost rows already show these details; keep tooltips only for inline rows
-        // where they reveal truncated text and avoid flashes during in-place menu refreshes.
-        if submenu == nil {
-            item.toolTip = tooltipLines.joined(separator: "\n")
-        }
-        if #available(macOS 14.4, *) {
-            item.subtitle = visibleDetailLines.joined(separator: "\n")
-        } else if !visibleDetailLines.isEmpty {
-            item.attributedTitle = Self.costMenuFallbackAttributedTitle(
-                title: title,
-                visibleDetailLines: visibleDetailLines)
-        }
-        return item
+    private static func costSummaryLines(_ usage: UsageMenuCardView.Model.TokenUsageSection?) -> [String] {
+        guard let usage else { return [] }
+        return [usage.sessionLine, usage.monthLine, usage.meteredLine].compactMap(\.self) + usage.comparisonLines
     }
 
     static func costMenuTooltipLines(
         provider _: UsageProvider,
         tokenUsage: UsageMenuCardView.Model.TokenUsageSection?) -> [String]
     {
-        let lines = [
-            tokenUsage?.sessionLine,
-            tokenUsage?.monthLine,
-            tokenUsage?.meteredLine,
-        ]
-            .compactMap(\.self)
-            + (tokenUsage?.comparisonLines ?? [])
-            + [tokenUsage?.hintLine, tokenUsage?.errorLine].compactMap(\.self)
-        return lines.filter { !$0.isEmpty }
+        (self.costSummaryLines(tokenUsage) + [tokenUsage?.hintLine, tokenUsage?.errorLine].compactMap(\.self))
+            .filter { !$0.isEmpty }
     }
 
     static func costMenuVisibleDetailLines(
@@ -119,13 +95,7 @@ extension StatusItemController {
         hasSubmenu: Bool) -> [String]
     {
         guard !hasSubmenu else { return [] }
-        let primaryLines = ([
-            tokenUsage?.sessionLine,
-            tokenUsage?.monthLine,
-            tokenUsage?.meteredLine,
-        ]
-            .compactMap(\.self)
-            + (tokenUsage?.comparisonLines ?? [])
+        let primaryLines = (self.costSummaryLines(tokenUsage)
             + [provider == .codex ? tokenUsage?.hintLine : nil].compactMap(\.self)
             + [tokenUsage?.errorLine].compactMap(\.self))
             .filter { !$0.isEmpty }

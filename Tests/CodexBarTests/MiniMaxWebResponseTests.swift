@@ -88,7 +88,7 @@ struct MiniMaxWebResponseTests {
         #expect(await transport.requests().count == (fallback ? 3 : 2))
     }
 
-    @Test(arguments: [false, true], [401, 403, 500])
+    @Test(arguments: [false, true], [302, 401, 403, 500])
     func `page and remains failures preserve HTTP error classification`(fallback: Bool, statusCode: Int) async {
         let transport = ProviderHTTPTransportStub { request in
             let url = request.url!
@@ -97,7 +97,7 @@ struct MiniMaxWebResponseTests {
                 url: url,
                 statusCode: needsFallback ? 200 : statusCode,
                 httpVersion: nil,
-                headerFields: ["Content-Type": "text/html"])!
+                headerFields: ["Content-Type": "text/html", "Location": "https://account.minimax.cn/login"])!
             return (Data("<html>fixture without usage</html>".utf8), response)
         }
         let expected: MiniMaxUsageError = statusCode == 500 ? .apiError("HTTP 500") : .invalidCredentials
@@ -110,6 +110,23 @@ struct MiniMaxWebResponseTests {
                 session: transport)
         }
         #expect(await transport.requests().count == (fallback ? 2 : 1))
+    }
+
+    @Test
+    func `unrelated redirects leave the web session intact`() async {
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(
+                url: url,
+                statusCode: 302,
+                httpVersion: nil,
+                headerFields: ["Location": "https://account.minimax.io.example.org/login"]))
+            return (Data(), response)
+        }
+        await #expect(throws: MiniMaxUsageError.apiError("HTTP 302")) {
+            try await MiniMaxUsageFetcher.fetchUsage(
+                cookieHeader: "HERTZ-SESSION=fixture", environment: [:], session: transport)
+        }
     }
 
     private static let usageJSON = """

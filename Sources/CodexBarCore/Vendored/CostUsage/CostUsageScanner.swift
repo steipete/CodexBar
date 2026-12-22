@@ -1946,6 +1946,7 @@ enum CostUsageScanner {
         now: Date = Date(),
         options: Options = Options(),
         reportContext: CostUsageReportContext? = nil,
+        buildCodexReport: Bool = true,
         checkCancellation: CancellationCheck?) throws -> CostUsageDailyReport
     {
         let range = CostUsageDayRange(since: since, until: until, calendar: options.calendar)
@@ -1957,6 +1958,7 @@ enum CostUsageScanner {
         case .codex:
             return try self.loadCodexDaily(
                 range: range,
+                buildReport: buildCodexReport,
                 now: now,
                 options: options,
                 checkCancellation: checkCancellation)
@@ -5377,7 +5379,7 @@ enum CostUsageScanner {
         cache: CostUsageCache,
         range: CostUsageDayRange,
         plan: CodexRefreshPlan,
-        options: Options) -> CostUsageCodexPreviousReport?
+        options: Options) -> (() -> CostUsageCodexPreviousReport?)?
     {
         let currentScanIsPending = cache.codexScanCatchUpPending == true
             || Self.hasRunnableCodexScanWork(cache: cache)
@@ -5387,13 +5389,11 @@ enum CostUsageScanner {
                range: range,
                rootsFingerprint: plan.rootsFingerprint)
         {
-            return previous
+            return { previous }
         }
 
-        // A routine bounded refresh can turn an established cache back into pending while it
-        // validates a growing active tail. Snapshot the established report before any refresh,
-        // not only explicit rescans, so presentation can remain stable until catch-up converges.
-        // A settled missing-parent window is final too; the report records its gap.
+        // Freeze coverage and pricing before the scan. Only materialize the old window if a bounded
+        // pass or failed save actually needs it, including a settled missing-parent lower bound.
         guard plan.shouldRefresh,
               !currentScanIsPending,
               CostUsageStoreReadView(cache: cache, purpose: .report).historyCoverage(
@@ -5405,18 +5405,22 @@ enum CostUsageScanner {
         } else {
             plan.priorityTurns
         }
-        let report = self.buildCodexReportFromCache(
-            cache: cache,
-            range: range,
-            modelsDevCatalog: plan.modelsDevCatalog,
-            modelsDevCacheRoot: options.cacheRoot,
-            priorityTurns: priorityTurns)
-        return CostUsageCodexPreviousReport(
-            report: report,
-            cache: cache,
-            reportSinceKey: range.sinceKey,
-            reportUntilKey: range.untilKey,
-            calendar: range.calendar)
+        let customPricing = CostUsagePricing.customPricingOverlay()
+        return {
+            let report = self.buildCodexReportFromCache(
+                cache: cache,
+                range: range,
+                modelsDevCatalog: plan.modelsDevCatalog,
+                modelsDevCacheRoot: options.cacheRoot,
+                priorityTurns: priorityTurns,
+                customPricing: customPricing)
+            return CostUsageCodexPreviousReport(
+                report: report,
+                cache: cache,
+                reportSinceKey: range.sinceKey,
+                reportUntilKey: range.untilKey,
+                calendar: range.calendar)
+        }
     }
 
     static func codexPreviousReport(
@@ -5442,7 +5446,7 @@ enum CostUsageScanner {
         receipt: CostUsageStore.CodexBaselineReceipt,
         range: CostUsageDayRange,
         history: CodexScanHistoryHydrator,
-        previousReport: CostUsageCodexPreviousReport?)
+        previousReport: (() -> CostUsageCodexPreviousReport?)?)
     {
         // The serial scan queue remains the per-process writer boundary. The store actor owns
         // the sole writable connection; app and CLI readers take independent WAL snapshots.
@@ -5457,13 +5461,14 @@ enum CostUsageScanner {
             receipt: receipt)
         if saveResult.catchUpRequired {
             cache.codexScanCatchUpPending = true
-            cache.codexPreviousReport = previousReport
+            cache.codexPreviousReport = cache.codexPreviousReport ?? previousReport?()
         }
     }
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     private static func loadCodexDaily(
         range: CostUsageDayRange,
+        buildReport: Bool,
         now: Date,
         options: Options,
         checkCancellation: CancellationCheck?) throws -> CostUsageDailyReport
@@ -5537,10 +5542,10 @@ enum CostUsageScanner {
         // last published cache (including its freshness timestamp and durable priority cursor)
         // untouched so the next refresh retries validation against the same baseline.
         if plan.priorityValidationPending {
-            guard cache.roots == plan.rootsFingerprint,
+            guard buildReport, cache.roots == plan.rootsFingerprint,
                   cache.timeZoneIdentifier == range.calendar.timeZone.identifier
             else { return CostUsageDailyReport(data: [], summary: nil) }
-            return previousReport?.report ?? Self.buildCodexReportFromCache(
+            return previousReport?()?.report ?? Self.buildCodexReportFromCache(
                 cache: cache,
                 range: range,
                 modelsDevCatalog: plan.modelsDevCatalog,
@@ -5995,7 +6000,7 @@ enum CostUsageScanner {
             cache.codexSessionDiscovery = fileIndex.persistedState
             let catchUpPending = !canValidateExactInventory || Self.hasRunnableCodexScanWork(cache: cache)
             cache.codexScanCatchUpPending = catchUpPending
-            cache.codexPreviousReport = catchUpPending ? previousReport : nil
+            cache.codexPreviousReport = catchUpPending ? previousReport?() : nil
             if plan.inspectedPriorityTurns {
                 // Report pricing follows each successful inspected window, including an empty
                 // historical result. The independent live cursor remains suitable for resume.
@@ -6037,6 +6042,7 @@ enum CostUsageScanner {
                 previousReport: previousReport)
         }
 
+        guard buildReport else { return CostUsageDailyReport(data: [], summary: nil) }
         if let previous = Self.codexPreviousReport(
             cache: cache,
             range: range,

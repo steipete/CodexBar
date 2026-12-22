@@ -733,34 +733,93 @@ extension CostUsageScanner {
                 inventory[existingRoot.path] = stamp
                 continue
             }
-            var enumerationError: Error?
-            guard let enumerator = FileManager.default.enumerator(
-                at: existingRoot.resolvingSymlinksInPath(),
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles, .skipsPackageDescendants],
-                errorHandler: { _, error in
-                    // Files removed mid-walk are ordinary churn; unreadable directories would undercount.
-                    if CostUsageClaudeFileStamp.isMissingFileError(error) { return true }
-                    enumerationError = error
-                    return false
-                })
-            else {
-                guard try Self.claudeRootExists(atPath: existingRootPath) else { continue }
-                throw NSError(
-                    domain: NSCocoaErrorDomain,
-                    code: NSFileReadUnknownError,
-                    userInfo: [NSFilePathErrorKey: existingRootPath])
+            // Match FileManager's physical enumeration paths, including /private/var. The spelling
+            // participates in cache identity and breaks ties between a transcript and a Cowork audit.
+            guard let physical = realpath(existingRootPath, nil) else {
+                if errno == ENOENT || errno == ENOTDIR { continue }
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             }
-
-            for case let url as URL in enumerator {
+            defer { free(physical) }
+            var directories = [URL(fileURLWithPath: String(cString: physical), isDirectory: true)]
+            while let directory = directories.popLast() {
                 try checkCancellation?()
-                guard url.pathExtension.lowercased() == "jsonl",
-                      let stamp = try CostUsageClaudeFileStamp.readIfPresent(at: url), stamp.size > 0 else { continue }
-                inventory[url.path] = stamp
+                do {
+                    try autoreleasepool {
+                        try Self.listClaudeDirectory(
+                            directory,
+                            directories: &directories,
+                            inventory: &inventory,
+                            checkCancellation: checkCancellation)
+                    }
+                } catch {
+                    if !CostUsageClaudeFileStamp.isMissingFileError(error) { throw error }
+                }
             }
-            if let enumerationError { throw enumerationError }
         }
         return inventory
+    }
+
+    /// Most entries are workspace artifacts. Filter by directory-entry type and name before creating file URLs.
+    private static func listClaudeDirectory(
+        _ directory: URL,
+        directories: inout [URL],
+        inventory: inout [String: CostUsageClaudeFileStamp],
+        checkCancellation: CancellationCheck?) throws
+    {
+        let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard let stream = fdopendir(descriptor) else {
+            let code = errno
+            close(descriptor)
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        }
+        defer { closedir(stream) }
+        while true {
+            errno = 0
+            guard let entry = readdir(stream) else {
+                if errno != 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                return
+            }
+            try checkCancellation?()
+            let type = Int(entry.pointee.d_type)
+            let directoryEntry = type == Int(DT_DIR)
+            let unknown = type == Int(DT_UNKNOWN)
+            let name = withUnsafeBytes(of: &entry.pointee.d_name) { bytes -> String? in
+                let name = bytes.baseAddress!.assumingMemoryBound(to: CChar.self)
+                let dot = CChar(UInt8(ascii: "."))
+                guard name.pointee != dot else { return nil }
+                if !directoryEntry, !unknown {
+                    guard let suffix = strrchr(name, Int32(dot)),
+                          strcasecmp(suffix, ".jsonl") == 0 else { return nil }
+                }
+                return String(validatingCString: name)
+            }
+            guard let name else { continue }
+            #if DEBUG
+            Self.recordClaudeScanWork(.inventoryURL)
+            #endif
+            let url = directory.appendingPathComponent(name, isDirectory: directoryEntry)
+            do {
+                // Ask Foundation about packages only for possible directories. Files still honor Finder visibility.
+                let keys: Set<URLResourceKey> = if unknown {
+                    [.isDirectoryKey, .isSymbolicLinkKey, .isHiddenKey, .isPackageKey, .isVolumeKey]
+                } else {
+                    directoryEntry ? [.isHiddenKey, .isPackageKey, .isVolumeKey] : [.isHiddenKey]
+                }
+                let values = try url.resourceValues(forKeys: keys)
+                guard values.isHidden != true else { continue }
+                if directoryEntry || (values.isDirectory == true && values.isSymbolicLink != true) {
+                    if values.isPackage != true, values.isVolume != true { directories.append(url) }
+                } else if url.pathExtension.lowercased() == "jsonl",
+                          let stamp = try CostUsageClaudeFileStamp.readIfPresent(at: url), stamp.size > 0
+                {
+                    inventory[url.path] = stamp
+                }
+            } catch {
+                // A disappearing child must not hide its siblings or turn an unreadable directory into a partial scan.
+                if !CostUsageClaudeFileStamp.isMissingFileError(error) { throw error }
+            }
+        }
     }
 
     // swiftlint:disable:next function_body_length

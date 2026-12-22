@@ -50,9 +50,9 @@ enum SettingsPane: Hashable {
 
 @MainActor
 struct PreferencesView: View {
-    @Bindable var settings: SettingsStore
-    @Bindable var store: UsageStore
-    @Bindable var cloudSyncState: CloudSyncState
+    let settings: SettingsStore
+    let store: UsageStore
+    let cloudSyncState: CloudSyncState
     let updater: UpdaterProviding
     @Bindable var selection: PreferencesSelection
     let managedCodexAccountCoordinator: ManagedCodexAccountCoordinator
@@ -183,7 +183,7 @@ struct PreferencesView: View {
             self.sidebar
                 .frame(width: self.clampedSidebarWidth)
                 .background {
-                    SettingsMaterial(.sidebar)
+                    SettingsMaterial(material: .sidebar)
                         .ignoresSafeArea()
                 }
 
@@ -202,7 +202,7 @@ struct PreferencesView: View {
                 // detail-side titlebar region has a stable backing in every pane and appearance. The
                 // zero-sized reader reports the window's titlebar height so the cover below matches it.
                 .background {
-                    SettingsMaterial(.windowBackground)
+                    SettingsMaterial(material: .windowBackground)
                         .ignoresSafeArea()
                         .overlay {
                             SettingsTitlebarInsetReader(inset: self.$detailTitlebarInset)
@@ -213,7 +213,7 @@ struct PreferencesView: View {
                 // below it — matching the sidebar's clean top edge instead of riding up over the window
                 // title. The window draws its title above this cover.
                 .overlay(alignment: .top) {
-                    SettingsMaterial(.headerView, blendingMode: .withinWindow)
+                    SettingsMaterial(material: .headerView, blendingMode: .withinWindow)
                         .frame(height: self.detailTitlebarInset)
                         .frame(maxWidth: .infinity)
                         .ignoresSafeArea(edges: .top)
@@ -428,7 +428,7 @@ final class SettingsWindowAppearanceView: NSView {
                 name: NSWindow.didUpdateNotification,
                 object: window)
         }
-        self.refreshWindowAppearance()
+        self.applyWindowAppearance(updateTitle: true, updateColors: true)
     }
 
     @objc private func windowDidUpdate(_ notification: Notification) {
@@ -441,24 +441,18 @@ final class SettingsWindowAppearanceView: NSView {
         guard colorSchemeChanged || windowTitleChanged else { return }
         self.colorScheme = colorScheme
         self.windowTitle = windowTitle
-
-        guard let window else { return }
-        self.configureWindowStyle()
-        if windowTitleChanged, let windowTitle {
-            window.title = windowTitle
-        }
-        if colorSchemeChanged {
-            SettingsWindowAppearance.refresh(window, scheduleReset: self.scheduleReset)
-        }
+        self.applyWindowAppearance(updateTitle: windowTitleChanged, updateColors: colorSchemeChanged)
     }
 
-    private func refreshWindowAppearance() {
+    private func applyWindowAppearance(updateTitle: Bool, updateColors: Bool) {
         guard let window else { return }
         self.configureWindowStyle()
-        if let windowTitle {
+        if updateTitle, let windowTitle {
             window.title = windowTitle
         }
-        SettingsWindowAppearance.refresh(window, scheduleReset: self.scheduleReset)
+        if updateColors {
+            SettingsWindowAppearance.refresh(window, scheduleReset: self.scheduleReset)
+        }
     }
 
     override func layout() {
@@ -468,19 +462,12 @@ final class SettingsWindowAppearanceView: NSView {
 
     private func configureWindowStyle() {
         guard let window else { return }
-        if !window.styleMask.contains(.resizable) {
-            window.styleMask.insert(.resizable)
-        }
-        if !window.styleMask.contains(.miniaturizable) {
-            window.styleMask.insert(.miniaturizable)
+        // Full-size content lets the sidebar extend behind the titlebar; the safe area protects content.
+        let required: NSWindow.StyleMask = [.resizable, .miniaturizable, .fullSizeContentView]
+        if !window.styleMask.isSuperset(of: required) {
+            window.styleMask.formUnion(required)
         }
         SettingsWindowToolbar.configure(window)
-        // Full-size content lets the sidebar material extend behind the titlebar so the
-        // edge-to-edge sidebar reaches the top of the window; content stays below the
-        // titlebar via the safe area.
-        if !window.styleMask.contains(.fullSizeContentView) {
-            window.styleMask.insert(.fullSizeContentView)
-        }
     }
 }
 
@@ -507,7 +494,7 @@ enum SettingsWindowToolbar {
 
 @MainActor
 struct SettingsHistoryButtons: View {
-    @Bindable var selection: PreferencesSelection
+    let selection: PreferencesSelection
 
     var body: some View {
         ControlGroup {
@@ -538,12 +525,7 @@ struct SettingsHistoryButtons: View {
 @MainActor
 private struct SettingsMaterial: NSViewRepresentable {
     let material: NSVisualEffectView.Material
-    let blendingMode: NSVisualEffectView.BlendingMode
-
-    init(_ material: NSVisualEffectView.Material, blendingMode: NSVisualEffectView.BlendingMode = .behindWindow) {
-        self.material = material
-        self.blendingMode = blendingMode
-    }
+    var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
 
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
@@ -586,15 +568,11 @@ private struct SettingsTitlebarInsetReader: NSViewRepresentable {
 
     func makeNSView(context: Context) -> InsetReadingView {
         let view = InsetReadingView()
-        self.configure(view)
+        self.updateNSView(view, context: context)
         return view
     }
 
-    func updateNSView(_ nsView: InsetReadingView, context: Context) {
-        self.configure(nsView)
-    }
-
-    private func configure(_ view: InsetReadingView) {
+    func updateNSView(_ view: InsetReadingView, context: Context) {
         view.onChange = { value in
             // Reported from AppKit's layout pass; defer so SwiftUI state does not change mid-update.
             DispatchQueue.main.async {

@@ -36,12 +36,25 @@ extension CostUsageScanner {
             ?? modelsDevCatalogLoader(modelsDevCacheRoot)
             ?? ModelsDevCatalog(providers: [:])
         let pricingResolver = CostUsagePricing.CodexResolver(catalog: resolvedModelsDevCatalog)
-        let daily = Self.buildCodexReportFromCache(
-            cache: cache,
-            range: range,
-            modelsDevCatalog: resolvedModelsDevCatalog,
+        let context = CodexReportDayPricingContext(
             priorityTurns: priorityTurns,
+            modelsDevCatalog: resolvedModelsDevCatalog,
+            modelsDevCacheRoot: nil,
+            customPricing: CostUsagePricing.customPricingOverlay(),
             pricingResolver: pricingResolver)
+        let prepared = includeBreakdowns ? cache.files.mapValues { context.preparedFile($0, range: range) } : nil
+        func report(_ scope: CostUsageCache, includeTemporal: Bool = false) -> CostUsageDailyReport {
+            Self.buildCodexReportFromCache(
+                cache: scope,
+                range: range,
+                modelsDevCatalog: resolvedModelsDevCatalog,
+                priorityTurns: priorityTurns,
+                pricingResolver: pricingResolver,
+                customPricing: context.customPricing,
+                preparedFiles: prepared,
+                includeTemporal: includeTemporal)
+        }
+        let daily = report(cache, includeTemporal: true)
         guard includeBreakdowns else { return (daily, [], []) }
         var latestSessions: [String: (usage: CostUsageFileUsage, report: CostUsageDailyReport, path: String)] = [:]
         let projectPathResolver = CodexCanonicalProjectPathResolver()
@@ -58,12 +71,7 @@ extension CostUsageScanner {
             var fileCache = CostUsageCache()
             fileCache.files[filePath] = usage
             fileCache.days = usage.days
-            let report = Self.buildCodexReportFromCache(
-                cache: fileCache,
-                range: range,
-                modelsDevCatalog: resolvedModelsDevCatalog,
-                priorityTurns: priorityTurns,
-                pricingResolver: pricingResolver)
+            let report = report(fileCache)
             let includeSession = sessionRoots.map {
                 Self.isWithinCodexRoots(fileURL: URL(fileURLWithPath: filePath), roots: $0)
             } ?? true
@@ -108,12 +116,7 @@ extension CostUsageScanner {
             for usage in accumulator.files.values {
                 Self.applyFileDays(cache: &projectCache, fileDays: usage.days, sign: 1)
             }
-            let report = Self.buildCodexReportFromCache(
-                cache: projectCache,
-                range: range,
-                modelsDevCatalog: resolvedModelsDevCatalog,
-                priorityTurns: priorityTurns,
-                pricingResolver: pricingResolver)
+            let report = report(projectCache)
             let resolvedPath = projectPath.isEmpty ? nil : projectPath
             return CostUsageProjectBreakdown(
                 name: Self.codexProjectName(path: resolvedPath),

@@ -329,7 +329,6 @@ struct OpenAIDashboardFetcherCreditsWaitTests {
             cloudflareInterstitial: false,
             href: "https://chatgpt.com/codex/cloud/settings/analytics#usage",
             signedInEmail: "user@example.com",
-            authStatus: "logged_in",
             creditsHeaderPresent: true,
             creditsHeaderInViewport: true,
             didScrollToCredits: false,
@@ -348,12 +347,6 @@ struct OpenAIDashboardFetcherCreditsWaitTests {
             anyDashboardSignalAt: now.addingTimeInterval(-10),
             creditsHeaderVisibleAt: now.addingTimeInterval(-3),
             now: now))
-    }
-
-    @Test
-    func `page scrape is skipped whenever the caller disables it`() {
-        #expect(OpenAIDashboardFetcher.shouldSkipPageScrape(allowPageScrape: false))
-        #expect(!OpenAIDashboardFetcher.shouldSkipPageScrape(allowPageScrape: true))
     }
 
     @Test
@@ -576,7 +569,7 @@ struct OpenAIDashboardFetcherCreditsWaitTests {
     @Test
     func `subscription api payload maps renewal date`() {
         let json = #"{"active_until":"2026-08-20T14:30:07Z","will_renew":true}"#
-        let metadata = OpenAIDashboardFetcher.subscriptionMetadata(from: Data(json.utf8))
+        let metadata = OpenAIDashboardFetcher.subscriptionMetadataResult(from: Data(json.utf8)).metadata
         #expect(metadata?.renewsAt != nil)
         #expect(metadata?.expiresAt == nil)
     }

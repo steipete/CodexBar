@@ -385,6 +385,8 @@ so portable third-party plugins must use the host helpers below instead of ECMA-
   symbols and decimal half-even rounding. For USD, `49.585` becomes `$49.58`, `-0.0` becomes `-$0.00`, and `1e-7`
   becomes `$0.00`; CNY uses `CN¥`. No JavaScript `Intl` implementation is required.
 - `ctx.jwt.decode(token)` decodes (but does not authenticate) a JWT JSON payload.
+- `ctx.finiteNumber(value)` accepts finite numbers and nonblank strings that convert to finite numbers.
+  Other inputs return `undefined`, including booleans, arrays and null.
 - `ctx.pct(used, limit)` returns a finite percentage clamped to 0–100; non-positive limits map to 100.
 - `ctx.isDetailLabel(value)` checks the native provider-detail label rules, including whitespace and Unicode character limits; it performs no I/O and returns false for non-strings.
 

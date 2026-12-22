@@ -37,7 +37,15 @@ extension StatusItemController {
     static let storageBreakdownID = "storageBreakdown"
     static let statusComponentsID = "statusComponents"
 
-    private func shortcutKey(for action: MenuDescriptor.MenuAction) -> String? {
+    func menuActionSubtitle(for action: MenuDescriptor.MenuAction) -> String? {
+        switch action {
+        case let .switchAccount(provider): self.switchAccountSubtitle(for: provider)
+        case .addCodexAccount: self.codexAddAccountSubtitle()
+        default: nil
+        }
+    }
+
+    func shortcutKey(for action: MenuDescriptor.MenuAction) -> String? {
         switch action {
         case .settings: ","
         case .quit: "q"
@@ -131,8 +139,8 @@ extension StatusItemController {
 
         let menuWasFreshBeforeOpen = !self.menuNeedsRefresh(menu)
         self.refreshMenuForOpenIfNeeded(menu, provider: provider)
-        self.scheduleCodexAccountMenuProjectionRevalidationIfNeeded(
-            for: self.renderedProviders(for: menu))
+        let renderedProviders = self.renderedProviders(for: menu)
+        self.scheduleCodexAccountMenuProjectionRevalidationIfNeeded(for: renderedProviders)
         if self.isMenuRefreshEnabled {
             // Intentionally skip open-menu tracking when refresh is disabled (tests).
             // If refresh is re-enabled while this menu stays open, it will not be backfilled until next open.
@@ -148,7 +156,7 @@ extension StatusItemController {
             }
             self.installProviderSwitcherShortcutMonitorIfNeeded(for: menu)
             // Only schedule refresh after menu is registered as open - refreshNow is called async
-            self.scheduleOpenMenuRefresh(for: menu)
+            self.scheduleOpenMenuRefresh(for: menu, providers: renderedProviders)
         }
     }
 
@@ -207,92 +215,32 @@ extension StatusItemController {
             "populateMenu",
             breadcrumb: "populateMenu:\(provider?.rawValue ?? "merged")")
         defer { self.endMenuOperationTrace(trace, menu: menu, provider: provider) }
-        defer { self.refreshMenuCardHeights(in: menu) }
         // Re-warm sibling tab caches after every populate of the open merged menu so a
         // tab switch attaches pre-rendered rows; no-ops for closed or non-merged menus.
         defer { self.scheduleMergedSwitcherSiblingWarmup(for: menu) }
 
         let enabledProviders = self.store.enabledFirstPartyProvidersForDisplay()
-        let switcherProviderIDs = self.switcherProviderIDs(enabledFirstPartyProviders: enabledProviders)
-        let includesOverview = self.includesOverviewTab(enabledProviders: enabledProviders)
-        let switcherSelection = self.resolvedMergedMenuSelection(enabledProviders: enabledProviders)
-        let isOverviewSelected = switcherSelection == .overview
-        let isPluginSelected = Self.isUserPluginSelection(switcherSelection)
-        let selectedProvider: UsageProvider? = switch switcherSelection {
-        case .overview: self.resolvedMenuProvider(enabledProviders: enabledProviders)
-        case let .provider(instanceID): instanceID.firstPartyProvider
-        case nil: provider
-        }
-        // Provider-specific by design: Codex remains the empty merged-menu selection fallback.
-        let currentProvider = selectedProvider ?? enabledProviders.first ?? .codex
-        let suppressAccountSwitchers = isOverviewSelected || isPluginSelected
-        let rawCodexAccountDisplay = suppressAccountSwitchers ? nil : self.codexAccountMenuDisplay(for: currentProvider)
-        let codexAccountDisplay = suppressAccountSwitchers
-            ? nil
-            : self.stableCodexAccountMenuDisplay(
-                rawCodexAccountDisplay,
-                menu: menu,
-                provider: currentProvider)
-        let tokenAccountDisplay = suppressAccountSwitchers ? nil : self.tokenAccountMenuDisplay(for: currentProvider)
-        let showAllAccounts = (tokenAccountDisplay?.showAll ?? false) || (codexAccountDisplay?.showAll ?? false)
-        let openAIContext = self.openAIWebContext(
-            currentProvider: currentProvider,
-            showAllAccounts: showAllAccounts)
-        let descriptor = self.makeMenuDescriptor(
-            provider: selectedProvider,
-            includeContextualActions: !suppressAccountSwitchers,
-            selection: switcherSelection)
-        let menuWidth = self.menuCardWidth(
-            for: enabledProviders,
-            selectedProvider: selectedProvider,
-            descriptor: descriptor)
-
-        let switcherView = menu.items.first?.view as? ProviderSwitcherView
-        let switcherProvidersMatch = switcherView?.providerIDs == switcherProviderIDs
-        let switcherUsageBarsShowUsedMatch = self.settings.usageBarsShowUsed == self.lastSwitcherUsageBarsShowUsed
-        let switcherOverviewAvailabilityMatches = includesOverview == self.lastSwitcherIncludesOverview
-        let menuLocalizationMatches = self.menuLocalizationSignature() == self.lastMenuLocalizationSignature
-        let providerSwitcherWidthMatches = switcherView.map { view in
-            abs(view.frame.width - menuWidth) <= 0.5
-        } ?? false
-        let canPreserveProviderSwitcher = self.shouldMergeIcons &&
-            switcherProviderIDs.count > 1 &&
-            switcherProvidersMatch &&
-            switcherUsageBarsShowUsedMatch &&
-            switcherOverviewAvailabilityMatches &&
-            menuLocalizationMatches &&
-            providerSwitcherWidthMatches
-
-        #if DEBUG
-        if self.openMenus[ObjectIdentifier(menu)] != nil {
-            self.menuLogger.debug(
-                "populateMenu(open): preserveSwitcher=\(canPreserveProviderSwitcher) " +
-                    "widthMatch=\(providerSwitcherWidthMatches)")
-        }
-        #endif
-
-        let context = MenuUpdateContext(
-            provider: selectedProvider,
-            currentProvider: currentProvider,
-            switcherSelection: switcherSelection ?? .provider(currentProvider.instanceID),
-            menuWidth: menuWidth,
-            codexAccountDisplay: codexAccountDisplay,
-            tokenAccountDisplay: tokenAccountDisplay,
-            openAIContext: openAIContext,
-            descriptor: descriptor)
-        if canPreserveProviderSwitcher {
+        let switcher = self.mergedSwitcherState(enabledProviders: enabledProviders)
+        let context = self.menuUpdateContext(
+            selection: switcher.selection,
+            enabledProviders: enabledProviders,
+            provider: provider,
+            liveMenu: menu)
+        if switcher.ids.count > 1,
+           let view = menu.items.first?.view as? ProviderSwitcherView,
+           view.providerIDs == switcher.ids,
+           self.settings.usageBarsShowUsed == self.lastSwitcherUsageBarsShowUsed,
+           switcher.includesOverview == self.lastSwitcherIncludesOverview,
+           abs(view.frame.width - context.menuWidth) <= 0.5,
+           self.menuLocalizationSignature() == self.lastMenuLocalizationSignature
+        {
             self.updateMenuContentPreservingSwitcher(menu, context: context)
             return
         }
 
-        #if DEBUG
-        if self.openMenus[ObjectIdentifier(menu)] != nil, menu.items.first?.view is ProviderSwitcherView {
-            self.menuLogger.debug("populateMenu(open): rebuilding whole menu and replacing provider switcher")
-        }
-        #endif
-        MenuSwitchFlickerProbe.debugLog("full-rebuild-path \(String(describing: switcherSelection))")
+        MenuSwitchFlickerProbe.debugLog("full-rebuild-path \(String(describing: switcher.selection))")
         self.rebuildMenuContent(
-            menu, context: context, switcherProviderIDs: switcherProviderIDs, includesOverview: includesOverview)
+            menu, context: context, switcherProviderIDs: switcher.ids, includesOverview: switcher.includesOverview)
     }
 
     private func rebuildMenuContent(
@@ -302,13 +250,16 @@ extension StatusItemController {
         includesOverview: Bool)
     {
         self.performMenuMutationWithoutAnimation {
-            defer { self.flushHostedMenuRowRendering(in: menu) }
+            defer {
+                self.flushHostedMenuRowRendering(in: menu)
+                self.refreshMenuCardHeights(in: menu)
+            }
             let displacedSelection = self.lastMergedMenuContentSelection
             self.lastMergedMenuContentSelection = nil
             self.harvestRecyclableMenuCardViews(in: menu, fromIndex: 0, displacedSelection: displacedSelection)
             defer { self.clearMenuCardViewRecyclePool() }
             menu.removeAllItems()
-            if self.shouldMergeIcons, switcherProviderIDs.count > 1 {
+            if switcherProviderIDs.count > 1 {
                 let view = self.makeProviderSwitcherView(
                     providerIDs: switcherProviderIDs,
                     includesOverview: includesOverview,
@@ -327,6 +278,8 @@ extension StatusItemController {
                     return
                 }
             }
+            self.lastCodexAccountMenuDisplay = context.codexAccountDisplay
+            self.lastTokenAccountMenuDisplay = context.tokenAccountDisplay
             self.addSwitcherScopedMenuContent(into: menu, captureMenu: menu, context: context)
             self.cacheVisibleMergedSwitcherContent(
                 in: menu,
@@ -388,9 +341,9 @@ extension StatusItemController {
         defer { self.logChartRenderDurationIfSlow("addOverviewRows(\(rows.count))", startedAt: t0) }
 
         let spendProviders = providerScopes.spend
-        let spendModel = self.overviewSpendDashboardModel(providers: spendProviders)
         let spendProviderCount = self.overviewSpendSubscriptionCount(providers: spendProviders)
         if spendProviderCount > 0 {
+            let spendModel = self.overviewSpendDashboardModel(providers: spendProviders)
             let knownCounts = self.overviewSpendKnownSubscriptionCounts(
                 providers: spendProviders,
                 model: spendModel)
@@ -531,53 +484,7 @@ extension StatusItemController {
             return false
         }
 
-        if let codexAccountDisplay = context.codexAccountDisplay, codexAccountDisplay.showAll {
-            self.addCodexAccountMenuCards(
-                codexAccountDisplay, to: menu, captureMenu: captureMenu, context: context)
-            self.addFleetAccountMenuCards(fleetProjection.additionalAccounts, to: menu, context: context)
-            return false
-        }
-
-        // Eligible claude-swap rows take precedence over Claude token-account cards; otherwise
-        // the stacked token-account branch below would return before rendering the adapter rows.
-        if ClaudeSwapMenuPrecedence.prefersClaudeSwap(
-            provider: context.currentProvider,
-            accountCount: self.store.claudeSwapAccountSnapshots.count,
-            showSingleAccount: self.settings.claudeSwapShowSingleAccount)
-        {
-            self.addClaudeSwapMenuCards(to: menu, captureMenu: captureMenu, context: context)
-            self.addFleetAccountMenuCards(fleetProjection.additionalAccounts, to: menu, context: context)
-            return false
-        }
-
-        if let tokenAccountDisplay = context.tokenAccountDisplay, tokenAccountDisplay.showAll {
-            if self.addCompactTokenAccountMenuIfPlanned(
-                display: tokenAccountDisplay,
-                to: menu,
-                captureMenu: captureMenu,
-                context: context)
-            {
-                self.addFleetAccountMenuCards(fleetProjection.additionalAccounts, to: menu, context: context)
-                return false
-            }
-            let cards = tokenAccountDisplay.snapshots.compactMap { accountSnapshot in
-                self.store.tokenAccountMenuCardModel(
-                    for: context.currentProvider,
-                    accountSnapshot: accountSnapshot)
-            }
-            self.addStackedMenuCards(cards, to: menu, context: context)
-            self.addFleetAccountMenuCards(fleetProjection.additionalAccounts, to: menu, context: context)
-            return false
-        }
-
-        // Provider-specific by design: Kilo organization scopes render as stacked account-like cards.
-        if context.currentProvider == .kilo, self.store.kiloScopeSnapshots.count > 1 {
-            let cards = self.store.kiloScopeSnapshots.compactMap { scope in
-                self.menuCardModel(
-                    for: .kilo,
-                    context: .account(.init(snapshot: scope.snapshot, error: scope.errorMessage)))
-            }
-            self.addStackedMenuCards(cards, to: menu, context: context)
+        if self.addAccountMenuCards(to: menu, context: context, captureMenu: captureMenu) {
             self.addFleetAccountMenuCards(fleetProjection.additionalAccounts, to: menu, context: context)
             return false
         }
@@ -597,13 +504,7 @@ extension StatusItemController {
             return true
         }
 
-        menu.addItem(self.makeMenuCardItem(
-            UsageMenuCardView(model: model, layoutModel: renderedModel, width: context.menuWidth),
-            id: "menuCard",
-            width: context.menuWidth,
-            heightCacheScope: context.currentProvider.rawValue,
-            heightCacheFingerprint: renderedModel.heightFingerprint(section: "card"),
-            containsInteractiveControls: true))
+        menu.addItem(self.makeUsageCardItem(model, context: context, layoutModel: renderedModel))
         self.addFleetAccountMenuCards(fleetProjection.additionalAccounts, to: menu, context: context)
         if self.addStorageMenuCardSection(to: menu, provider: context.currentProvider, width: context.menuWidth) {
             menu.addItem(.separator())
@@ -612,6 +513,55 @@ extension StatusItemController {
             menu.addItem(self.makeBuyCreditsItem())
         }
         menu.addItem(.separator())
+        return false
+    }
+
+    private func addAccountMenuCards(to menu: NSMenu, context: MenuCardContext, captureMenu: NSMenu) -> Bool {
+        if let codexAccountDisplay = context.codexAccountDisplay, codexAccountDisplay.showAll {
+            self.addCodexAccountMenuCards(
+                codexAccountDisplay, to: menu, captureMenu: captureMenu, context: context)
+            return true
+        }
+
+        // Eligible claude-swap rows take precedence over Claude token-account cards; otherwise
+        // the stacked token-account branch below would return before rendering the adapter rows.
+        if ClaudeSwapMenuPrecedence.prefersClaudeSwap(
+            provider: context.currentProvider,
+            accountCount: self.store.claudeSwapAccountSnapshots.count,
+            showSingleAccount: self.settings.claudeSwapShowSingleAccount)
+        {
+            self.addClaudeSwapMenuCards(to: menu, captureMenu: captureMenu, context: context)
+            return true
+        }
+
+        if let tokenAccountDisplay = context.tokenAccountDisplay, tokenAccountDisplay.showAll {
+            if self.addCompactTokenAccountMenuIfPlanned(
+                display: tokenAccountDisplay,
+                to: menu,
+                captureMenu: captureMenu,
+                context: context)
+            {
+                return true
+            }
+            let cards = tokenAccountDisplay.snapshots.compactMap { accountSnapshot in
+                self.store.tokenAccountMenuCardModel(
+                    for: context.currentProvider,
+                    accountSnapshot: accountSnapshot)
+            }
+            self.addStackedMenuCards(cards, to: menu, context: context)
+            return true
+        }
+
+        // Provider-specific by design: Kilo organization scopes render as stacked account-like cards.
+        if context.currentProvider == .kilo, self.store.kiloScopeSnapshots.count > 1 {
+            let cards = self.store.kiloScopeSnapshots.compactMap { scope in
+                self.menuCardModel(
+                    for: .kilo,
+                    context: .account(.init(snapshot: scope.snapshot, error: scope.errorMessage)))
+            }
+            self.addStackedMenuCards(cards, to: menu, context: context)
+            return true
+        }
         return false
     }
 
@@ -684,7 +634,7 @@ extension StatusItemController {
         provider: UsageProvider?,
         captureMenu: NSMenu? = nil)
     {
-        let actionableSections = sections.filter { section in section.entries.contains(where: \ .isActionable) }
+        let actionableSections = sections.filter { section in section.entries.contains(where: \.isActionable) }
         for (index, section) in actionableSections.enumerated() {
             for entry in section.entries {
                 switch entry {
@@ -727,26 +677,13 @@ extension StatusItemController {
                         item.keyEquivalent = key
                         item.keyEquivalentModifierMask = [.command]
                     }
-                    if let iconName = action.systemImageName,
-                       let image = NSImage(systemSymbolName: iconName, accessibilityDescription: nil)
-                    {
-                        image.isTemplate = true
-                        image.size = NSSize(width: 16, height: 16)
-                        item.image = image
-                    }
+                    item.image = Self.menuSymbol(action.systemImageName)
                     self.attachStatusComponentsSubmenuIfNeeded(
                         to: item,
                         action: action,
                         provider: provider,
                         width: width)
-                    if case let .switchAccount(targetProvider) = action,
-                       let subtitle = self.switchAccountSubtitle(for: targetProvider)
-                    {
-                        item.isEnabled = false
-                        self.applySubtitle(subtitle, to: item, title: localizedTitle)
-                    } else if case .addCodexAccount = action,
-                              let subtitle = self.codexAddAccountSubtitle()
-                    {
+                    if let subtitle = self.menuActionSubtitle(for: action) {
                         item.isEnabled = false
                         self.applySubtitle(subtitle, to: item, title: localizedTitle)
                     }
@@ -758,13 +695,7 @@ extension StatusItemController {
                     menu.addItem(item)
                 case let .submenu(title, systemImageName, submenuItems):
                     let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-                    if let systemImageName,
-                       let image = NSImage(systemSymbolName: systemImageName, accessibilityDescription: nil)
-                    {
-                        image.isTemplate = true
-                        image.size = NSSize(width: 16, height: 16)
-                        item.image = image
-                    }
+                    item.image = Self.menuSymbol(systemImageName)
                     let submenu = NSMenu(title: title)
                     submenu.autoenablesItems = false
                     for submenuItem in submenuItems {
@@ -953,7 +884,7 @@ extension StatusItemController {
         return self.store.enabledFirstPartyProvidersForDisplay().first ?? .codex
     }
 
-    private func scheduleOpenMenuRefresh(for menu: NSMenu) {
+    private func scheduleOpenMenuRefresh(for menu: NSMenu, providers: [UsageProvider]) {
         // Queue refresh work only when visible menu data is missing or stale. Here "stale" means the last
         // provider fetch failed and needs a retry; periodic freshness is handled by the refresh timer.
         // AppKit menu tracking is modal, so starting provider refreshes while it is active can make the menu
@@ -963,7 +894,7 @@ extension StatusItemController {
         // primitive so the OpenAI dashboard scrape stays deferred until the menu closes. Token cost is not
         // part of that primitive, so the plan also schedules a forced cost rescan (fire-and-forget; the
         // open menu picks up the published snapshot through the store observation).
-        let providersNeedingRetryAtOpen = self.renderedProviders(for: menu).filter {
+        let providersNeedingRetryAtOpen = providers.filter {
             self.store.needsUsageRefreshRetry(for: $0)
         }
         if !providersNeedingRetryAtOpen.isEmpty {
@@ -1002,7 +933,7 @@ extension StatusItemController {
             let retryProviders = retryInstanceIDs.compactMap(\.firstPartyProvider)
             guard !retryInstanceIDs.isEmpty else {
                 self.clearSatisfiedDeferredMenuInteractionRefreshes(
-                    for: self.renderedProviders(for: menu).map(\.instanceID))
+                    for: visibleInstanceIDs)
                 // Ordinary store changes intentionally stay queued until the next open. Rebuilding here
                 // made first-open work such as the storage scan flash the visible menu after 1.2 seconds.
                 if !providersNeedingRetryAtOpen.isEmpty, self.menuNeedsRefresh(menu) {
@@ -1055,25 +986,14 @@ extension StatusItemController {
     func renderedProviders(for menu: NSMenu) -> [UsageProvider] {
         let enabledProviders = self.store.enabledFirstPartyProvidersForDisplay()
         guard !enabledProviders.isEmpty else { return [] }
-        let includesOverview = self.includesOverviewTab(enabledProviders: enabledProviders)
-        let selection = self.resolvedSwitcherSelection(
-            enabledProviders: enabledProviders,
-            includesOverview: includesOverview)
-        let switcherProviderCount = self.switcherProviderIDs(enabledFirstPartyProviders: enabledProviders).count
-        if self.shouldMergeIcons,
-           switcherProviderCount > 1,
-           Self.isUserPluginSelection(selection)
-        {
-            return []
+        let switcher = self.mergedSwitcherState(enabledProviders: enabledProviders)
+        if switcher.ids.count > 1 {
+            if Self.isUserPluginSelection(switcher.selection) { return [] }
+            if switcher.selection == .overview {
+                return self.visibleOverviewProviderIDs(enabledProviders: enabledProviders)
+                    .compactMap(\.firstPartyProvider)
+            }
         }
-
-        if self.shouldMergeIcons,
-           switcherProviderCount > 1,
-           selection == .overview
-        {
-            return self.visibleOverviewProviderIDs(enabledProviders: enabledProviders).compactMap(\.firstPartyProvider)
-        }
-
         if let provider = self.menuProvider(for: menu)
             ?? self.resolvedMenuProvider(enabledProviders: enabledProviders)
         {
@@ -1100,6 +1020,23 @@ extension StatusItemController {
             menu.addItem(.separator())
         }
 
+        func addSection(
+            _ view: some View,
+            id: String,
+            section: String,
+            submenu: NSMenu? = nil,
+            interactive: Bool = false)
+        {
+            menu.addItem(self.makeMenuCardItem(
+                view,
+                id: id,
+                width: width,
+                heightCacheScope: provider.rawValue,
+                heightCacheFingerprint: layoutModel.heightFingerprint(section: section),
+                submenu: submenu,
+                containsInteractiveControls: interactive))
+        }
+
         if layoutModel.hasUsageContent {
             let usageView = UsageMenuCardHeaderAndUsageSectionView(
                 model: model,
@@ -1111,26 +1048,13 @@ extension StatusItemController {
                 webItems: webItems,
                 hasInlineCostDashboard: layoutModel.inlineUsageDashboard != nil,
                 width: width)
-            menu.addItem(self.makeMenuCardItem(
-                usageView,
-                id: "menuCardUsage",
-                width: width,
-                heightCacheScope: provider.rawValue,
-                heightCacheFingerprint: layoutModel.heightFingerprint(section: "usage"),
-                submenu: usageSubmenu,
-                containsInteractiveControls: true))
+            addSection(usageView, id: "menuCardUsage", section: "usage", submenu: usageSubmenu, interactive: true)
         } else {
             let headerView = UsageMenuCardHeaderSectionView(
                 model: layoutModel,
                 showDivider: false,
                 width: width)
-            menu.addItem(self.makeMenuCardItem(
-                headerView,
-                id: "menuCardHeader",
-                width: width,
-                heightCacheScope: provider.rawValue,
-                heightCacheFingerprint: layoutModel.heightFingerprint(section: "header"),
-                containsInteractiveControls: true))
+            addSection(headerView, id: "menuCardHeader", section: "header", interactive: true)
         }
 
         self.addStorageMenuCardSection(to: menu, provider: provider, width: width)
@@ -1144,13 +1068,7 @@ extension StatusItemController {
                 bottomPadding: bottomPadding,
                 width: width)
             let creditsSubmenu = webItems.hasCreditsHistory ? self.makeCreditsHistorySubmenu(width: width) : nil
-            menu.addItem(self.makeMenuCardItem(
-                creditsView,
-                id: "menuCardCredits",
-                width: width,
-                heightCacheScope: provider.rawValue,
-                heightCacheFingerprint: layoutModel.heightFingerprint(section: "credits"),
-                submenu: creditsSubmenu))
+            addSection(creditsView, id: "menuCardCredits", section: "credits", submenu: creditsSubmenu)
             if webItems.canShowBuyCredits {
                 menu.addItem(self.makeBuyCreditsItem())
             }
@@ -1163,13 +1081,7 @@ extension StatusItemController {
                 topPadding: sectionSpacing,
                 bottomPadding: bottomPadding,
                 width: width)
-            menu.addItem(self.makeMenuCardItem(
-                extraUsageView,
-                id: "menuCardExtraUsage",
-                width: width,
-                heightCacheScope: provider.rawValue,
-                heightCacheFingerprint: layoutModel.heightFingerprint(section: "extraUsage"),
-                submenu: extraUsageSubmenu))
+            addSection(extraUsageView, id: "menuCardExtraUsage", section: "extraUsage", submenu: extraUsageSubmenu)
         }
         if hasCost {
             addSectionSeparator()
@@ -1237,17 +1149,20 @@ extension StatusItemController {
         return image
     }
 
+    static func menuSymbol(_ name: String?) -> NSImage? {
+        guard let name, let image = NSImage(systemSymbolName: name, accessibilityDescription: nil) else { return nil }
+        image.isTemplate = true
+        image.size = NSSize(width: 16, height: 16)
+        return image
+    }
+
     private func makeBuyCreditsItem() -> NSMenuItem {
         let item = NSMenuItem(
             title: L("Buy Credits..."),
             action: #selector(self.openCreditsPurchase),
             keyEquivalent: "")
         item.target = self
-        if let image = NSImage(systemSymbolName: "plus.circle", accessibilityDescription: nil) {
-            image.isTemplate = true
-            image.size = NSSize(width: 16, height: 16)
-            item.image = image
-        }
+        item.image = Self.menuSymbol("plus.circle")
         return item
     }
 

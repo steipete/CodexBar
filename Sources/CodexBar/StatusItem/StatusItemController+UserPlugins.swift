@@ -46,18 +46,19 @@ extension StatusItemController {
     }
 
     func includesOverviewTab(enabledProviders: [UsageProvider]) -> Bool {
-        self.switcherProviderIDs(enabledFirstPartyProviders: enabledProviders).count > 1 &&
+        enabledProviders.count + self.topLevelUserProviderPlugins().count > 1 &&
             !self.visibleOverviewProviderIDs(enabledProviders: enabledProviders).isEmpty
     }
 
     func resolvedSwitcherSelection(
         enabledProviders: [UsageProvider],
-        includesOverview: Bool) -> ProviderSwitcherSelection
+        includesOverview: Bool,
+        providerIDs: [ProviderInstanceID]? = nil) -> ProviderSwitcherSelection
     {
         if includesOverview, self.settings.mergedMenuLastSelectedWasOverview {
             return .overview
         }
-        let providerIDs = self.switcherProviderIDs(enabledFirstPartyProviders: enabledProviders)
+        let providerIDs = providerIDs ?? self.switcherProviderIDs(enabledFirstPartyProviders: enabledProviders)
         let fallbackProviderID = (self.resolvedMenuProvider(enabledProviders: enabledProviders) ?? .codex).instanceID
         return .provider(Self.resolvedSwitcherProviderID(
             providerIDs: providerIDs,
@@ -66,12 +67,19 @@ extension StatusItemController {
     }
 
     func resolvedMergedMenuSelection(enabledProviders: [UsageProvider]) -> ProviderSwitcherSelection? {
-        guard self.shouldMergeIcons,
-              !self.switcherProviderIDs(enabledFirstPartyProviders: enabledProviders).isEmpty
-        else { return nil }
-        return self.resolvedSwitcherSelection(
-            enabledProviders: enabledProviders,
-            includesOverview: self.includesOverviewTab(enabledProviders: enabledProviders))
+        self.mergedSwitcherState(enabledProviders: enabledProviders).selection
+    }
+
+    func mergedSwitcherState(enabledProviders: [UsageProvider])
+        -> (ids: [ProviderInstanceID], includesOverview: Bool, selection: ProviderSwitcherSelection?)
+    {
+        guard self.shouldMergeIcons else { return ([], false, nil) }
+        let ids = self.switcherProviderIDs(enabledFirstPartyProviders: enabledProviders)
+        guard !ids.isEmpty else { return ([], false, nil) }
+        let overview = ids.count > 1 && !self.visibleOverviewProviderIDs(enabledProviders: enabledProviders).isEmpty
+        let selection = self.resolvedSwitcherSelection(
+            enabledProviders: enabledProviders, includesOverview: overview, providerIDs: ids)
+        return (ids, overview, selection)
     }
 
     func addUserPluginMenuCards(

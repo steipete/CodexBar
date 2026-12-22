@@ -696,13 +696,18 @@ extension UserPluginRefreshTests {
         #expect(fixture.store.sessionQuotaTransitionStates[fixture.id] == nil)
         #expect(fixture.store.sessionLimitResetDetectorStates.isEmpty)
         #expect(fixture.store.weeklyLimitResetDetectorStates.count == 1)
+        let defaults = fixture.settings.userDefaults
+        #expect(defaults.data(forKey: UsageStore.sessionLimitResetDetectorDefaultsKey) == nil)
+        #expect(defaults.data(forKey: UsageStore.weeklyLimitResetDetectorDefaultsKey) != nil)
         fixture.store.clearUserPluginHookState(fixture.id)
+        defaults.removeObject(forKey: UsageStore.weeklyLimitResetDetectorDefaultsKey)
         fixture.store.emitUserPluginHooks(provider: fixture.id, snapshot: UsageSnapshot(
             primary: RateWindow(usedPercent: 100, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
             secondary: nil,
             updatedAt: Date(timeIntervalSince1970: 2)))
         #expect(fixture.store.sessionQuotaTransitionStates[fixture.id]?.remaining == 0)
         #expect(fixture.store.sessionLimitResetDetectorStates.isEmpty)
+        #expect(defaults.data(forKey: UsageStore.weeklyLimitResetDetectorDefaultsKey) == nil)
     }
 
     @Test

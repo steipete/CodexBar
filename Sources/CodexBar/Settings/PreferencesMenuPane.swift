@@ -8,7 +8,7 @@ struct MenuPane: View {
 
     var body: some View {
         Form {
-            Section {
+            Section(L("section_usage")) {
                 SettingsMenuPicker(selection: self.$settings.usageBarsFillOption, optionTitle: \.label) {
                     Text(L("usage_bars_fill_title"))
                 }
@@ -43,11 +43,9 @@ struct MenuPane: View {
                 SettingsMenuPicker(selection: self.$settings.menuResetTimeDisplayStyle, optionTitle: \.label) {
                     Text(L("reset_times_title"))
                 }
-            } header: {
-                Text(L("section_usage"))
             }
 
-            Section {
+            Section(L("section_content")) {
                 Toggle(L("show_provider_changelog_links_title"), isOn: self.$settings.providerChangelogLinksEnabled)
                 Toggle(L("highlight_menu_cards_on_hover_title"), isOn: self.$settings.highlightMenuCardsOnHover)
 
@@ -64,8 +62,6 @@ struct MenuPane: View {
                 SettingsMenuPicker(selection: self.$settings.multiAccountMenuLayout, optionTitle: \.label) {
                     Text(L("multi_account_layout_title"))
                 }
-            } header: {
-                Text(L("section_content"))
             }
 
             Section(L("section_widgets")) {
@@ -95,7 +91,7 @@ struct AgentSessionsSettingsSection: View {
     @Bindable var settings: SettingsStore
 
     var body: some View {
-        Section {
+        Section(L("section_agent_sessions")) {
             Toggle(
                 L("Stay Awake"),
                 subtitle: L("Prevent idle system sleep while a local agent process is running, even when idle. " +
@@ -127,8 +123,6 @@ struct AgentSessionsSettingsSection: View {
                 .disabled(!self.settings.agentSessionsEnabled || !self.settings.agentSessionsRemoteEnabled)
 
             AgentSessionHostsEditor(settings: self.settings)
-        } header: {
-            Text(L("section_agent_sessions"))
         }
     }
 }

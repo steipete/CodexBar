@@ -9,8 +9,6 @@ extension StatusItemController {
         let metrics = PersistentRefreshRowMetrics.defaults
         let view = PersistentRefreshMenuView(
             title: title,
-            systemImageName: nil,
-            shortcutText: PersistentRefreshMenuView.shortcutText,
             onClick: { [weak self, weak menu] in
                 guard let self, let menu else { return }
                 if let menu = menu as? StatusItemMenu {

@@ -26,6 +26,7 @@ enum ProviderChoice: String, AppEnum {
     case pi
     case claudeplatform
     case warp
+    case kiro
 
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Provider")
 
@@ -55,6 +56,7 @@ enum ProviderChoice: String, AppEnum {
         .pi: DisplayRepresentation(title: "Pi"),
         .claudeplatform: DisplayRepresentation(title: "Claude Platform"),
         .warp: DisplayRepresentation(title: "Warp"),
+        .kiro: DisplayRepresentation(title: "Kiro"),
     ]
 
     var provider: UsageProvider {

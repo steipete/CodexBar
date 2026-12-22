@@ -28,6 +28,10 @@ fall back to the catalog's embedded fetch time. The 24-hour TTL and 15-minute un
 use the effective fetch time, including after relaunch. The version-1 catalog remains readable by older releases,
 which ignore the sidecar and use its embedded fetch time. Successful saves invalidate the decoded catalog memo.
 
+Concurrent readers share one decode per cached file revision. A changed catalog or sidecar gets a new entry,
+so an older read finishing later cannot replace the new result. The decoded catalog shares immutable model records across lookups and fallback merges. Each dictionary bucket
+holds one reference, so unused capacity does not reserve space for every optional price and context tier.
+
 Refreshes preserve cached pricing for removed models using a provider-local stable-identity index. The index and model-ID normalization memo exist only during the merge; lookups likewise build their normalized-ID index only for the current provider and call. These indexes do not change cache lifetimes, provider boundaries, alias precedence, or dated snapshot pricing.
 
 Fresh OpenCodex dashboard loads and the opt-in CLI OpenCodex payload also refresh the catalog, even when
