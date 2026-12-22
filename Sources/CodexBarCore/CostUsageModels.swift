@@ -225,7 +225,7 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     public internal(set) var historyEndDate: Date?
     /// Calendar used for projected day keys or supplied by a native reporting feed.
     public internal(set) var bucketCalendar: Calendar?
-    private(set) var quotaProjectionMemo = CostUsageQuotaProjectionMemo()
+    var quotaProjectionMemo = CostUsageQuotaProjectionMemo()
 
     public init(
         sessionTokens: Int?,
@@ -821,6 +821,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
     public let summary: Summary?
     public let hourly: [CostUsageHourlyEntry]
     public let quotaSlices: [CostUsageTimedEntry]
+    let quotaProjectionMemo = CostUsageQuotaProjectionMemo()
 
     private enum CodingKeys: String, CodingKey {
         case type

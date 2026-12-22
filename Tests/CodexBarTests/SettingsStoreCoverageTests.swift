@@ -5,6 +5,29 @@ import Testing
 
 @MainActor
 struct SettingsStoreCoverageTests {
+    @Test
+    func `unchanged display reads share one enabled order until settings change`() throws {
+        let settings = testSettingsStore(suiteName: #function, config: testConfigWithAllProvidersDisabled())
+        let store = testUsageStore(settings: settings, fetcherEnvironment: [:], environmentBase: [:])
+        let metadata = ProviderRegistry.shared.metadata
+        let codex = try #require(metadata[.codex])
+        settings.setProviderEnabled(provider: .codex, metadata: codex, enabled: true)
+        try settings.setProviderEnabled(provider: .claude, metadata: #require(metadata[.claude]), enabled: true)
+        let first = store.enabledProvidersForDisplay()
+        #expect(Set(first) == [.codex, .claude])
+        first.withUnsafeBufferPointer { original in
+            let newBuffers = (0..<4).count { _ in
+                store.enabledProvidersForDisplay().withUnsafeBufferPointer { $0.baseAddress != original.baseAddress }
+            }
+            #expect(newBuffers == 0)
+        }
+
+        settings.setProviderOrder(Array(first.reversed()))
+        #expect(store.enabledProvidersForDisplay() == Array(first.reversed()))
+        settings.setProviderEnabled(provider: .codex, metadata: codex, enabled: false)
+        #expect(store.enabledProvidersForDisplay() == [.claude])
+    }
+
     @Test(arguments: [false, true])
     func `combined menu resets persist without changing the menu bar clock`(absolute: Bool) {
         let defaults = InMemoryUserDefaults()
@@ -71,7 +94,7 @@ struct SettingsStoreCoverageTests {
         try settings.setProviderEnabled(provider: .codex, metadata: #require(metadata[.codex]), enabled: true)
         #expect(settings.backgroundWorkSettingsRevision == backgroundRevisionBeforeEnablement + 1)
         try settings.setProviderEnabled(provider: .claude, metadata: #require(metadata[.claude]), enabled: false)
-        let enabled = settings.enabledProvidersOrdered(metadataByProvider: metadata)
+        let enabled = settings.enabledProviderOrder
         #expect(enabled.contains(.codex))
     }
 
@@ -87,7 +110,7 @@ struct SettingsStoreCoverageTests {
         try settings.setProviderEnabled(provider: .claude, metadata: #require(metadata[.claude]), enabled: false)
 
         #expect(settings.selectedMenuProvider == nil)
-        #expect(settings.enabledProvidersOrdered(metadataByProvider: metadata) == [.codex])
+        #expect(settings.enabledProviderOrder == [.codex])
     }
 
     @Test

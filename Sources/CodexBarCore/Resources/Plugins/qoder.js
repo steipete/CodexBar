@@ -26,8 +26,10 @@ defineProvider({
     const clamp = (value) => Math.max(0, Math.min(100, value));
     const parseDate = (value) => {
       try {
-        if (typeof value === "number")
+        if (typeof value === "number") {
+          if (!Number.isFinite(value) || value <= 0) return undefined;
           return value > 10000000000 ? ctx.date.unixMillis(value) : ctx.date.unixSeconds(value);
+        }
         if (typeof value === "string") return ctx.date.iso(value);
       } catch (error) {
         void error;
@@ -215,8 +217,7 @@ defineProvider({
           snapshot = organizationSnapshot(member, org);
 
           const plan = await optionalJSON("/api/v1/me/userplan");
-          const planDate = (value) => (typeof value === "number" && value <= 0 ? undefined : parseDate(value));
-          const refresh = planDate(plan?.next_refresh_date) ?? planDate(plan?.end_date);
+          const refresh = parseDate(plan?.next_refresh_date) ?? parseDate(plan?.end_date);
           if (refresh != null) snapshot.primary.resetsAt = refresh;
         } catch (error) {
           if (error.transportClass === "cancelled") throw error;

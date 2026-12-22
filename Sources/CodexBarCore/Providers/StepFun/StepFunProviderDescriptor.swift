@@ -102,13 +102,12 @@ public enum StepFunProviderDescriptor {
                 primaryBindingQuotaLanes: [.secondary]),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .web],
+                hasDirectWebSource: StepFunWebFetchStrategy.isEnabled,
                 pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [StepFunWebFetchStrategy()] })),
             cli: ProviderCLIConfig(
                 name: "stepfun",
                 aliases: ["step-fun", "sf"],
-                versionDetector: nil,
-                // Both modes use direct HTTPS. The strategy still checks the configured credential source.
-                browserSupportExemption: { _, _, _ in true }))
+                versionDetector: nil))
     }
 }
 
@@ -122,8 +121,12 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
     let id: String = "stepfun.web"
     let kind: ProviderFetchKind = .web
 
-    func isAvailable(_ context: ProviderFetchContext) async -> Bool {
+    static func isEnabled(_ context: ProviderFetchContext) -> Bool {
         context.settings?.stepfun?.cookieSource != .off
+    }
+
+    func isAvailable(_ context: ProviderFetchContext) async -> Bool {
+        Self.isEnabled(context)
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {

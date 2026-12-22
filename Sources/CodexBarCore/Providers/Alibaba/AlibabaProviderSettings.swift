@@ -46,6 +46,16 @@ public enum AlibabaTokenPlanProviderSettingsKey: ProviderSettingsSectionKey {
     public typealias Section = AlibabaTokenPlanProviderSettings
 }
 
+extension ProviderCookieSource {
+    func explicitAlibabaCookie(manual: String?, environment: @autoclosure () -> String?) -> String? {
+        switch self {
+        case .off: nil
+        case .manual: CookieHeaderNormalizer.normalize(manual)
+        case .auto: CookieHeaderNormalizer.normalize(environment())
+        }
+    }
+}
+
 extension ProviderSettingsSnapshot {
     public typealias AlibabaCodingPlanProviderSettings = CodexBarCore.AlibabaCodingPlanProviderSettings
     public typealias AlibabaTokenPlanProviderSettings = CodexBarCore.AlibabaTokenPlanProviderSettings

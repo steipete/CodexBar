@@ -35,11 +35,12 @@ struct SettingsMenuPicker<Value: Hashable, Label: View, OptionLabel: View>: View
         // Official Xcode 27 builds pair Swift 6.4 with SDK 27; older Xcode builds retain the workaround.
         #if compiler(>=6.4)
         Picker(selection: self.$selection) {
+            // SwiftUI's selection binding retains the tagged list. Capturing self here closes the cycle.
             ForEach(
                 SettingsMenuPickerOptions.displayed(self.options, selection: self.selection),
                 id: \.self)
-            { option in
-                self.optionLabel(option)
+            { [optionLabel] option in
+                optionLabel(option)
                     .tag(option)
             }
         } label: {
