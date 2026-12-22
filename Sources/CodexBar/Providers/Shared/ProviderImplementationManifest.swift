@@ -112,9 +112,7 @@ enum ProviderImplementationManifest {
         PluginCookieProviderImplementation(spec: ParallelProviderDescriptor.spec),
         PluginCookieProviderImplementation(spec: ClaudePlatformProviderDescriptor.spec),
         PluginAPIKeyProviderImplementation(spec: MunitoProviderDescriptor.spec),
-        PluginCookieProviderImplementation(
-            spec: TraeCNProviderDescriptor.spec,
-            cacheScopes: [.providerVariant("api.trae.cn"), .providerVariant("trae.cn"), nil]),
+        PluginCookieProviderImplementation(spec: TraeCNProviderDescriptor.spec),
         PluginAPIKeyProviderImplementation(spec: ChatboxProviderDescriptor.spec),
         PluginAPIKeyProviderImplementation(spec: AbliterationProviderDescriptor.spec),
         PluginCookieProviderImplementation(spec: OpenDesignProviderDescriptor.spec),

@@ -6,7 +6,6 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
     let spec: PluginProviderSpec
     var fieldActions: (@MainActor @Sendable (ProviderSettingsContext) -> [ProviderSettingsActionDescriptor])?
     var trailingText: (@MainActor @Sendable () -> String?)?
-    var cacheScopes: [CookieHeaderCache.Scope?] = [nil]
     var id: UsageProvider {
         self.spec.id
     }
@@ -116,7 +115,7 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
                 ProviderCookieRefreshAction.trailingText(
                     provider: self.id,
                     cookieSource: self.source(context.settings),
-                    scopes: self.cacheScopes,
+                    scopes: picker.cacheScopes,
                     context: context)
             } : nil),
             trailingActions: picker.showsRefreshAction ? [ProviderCookieRefreshAction.descriptor(
