@@ -23,42 +23,28 @@ extension StatusItemController {
             self.mergedSwitcherContentCaches[menuKey]?.removeValue(forKey: displacedSelection)
         }
         guard self.menuCardRenderingEnabledForController else { return }
-        guard fromIndex >= 0, fromIndex < menu.items.count else { return }
-        for item in menu.items[fromIndex...] {
+        let items = menu.items
+        guard items.indices.contains(fromIndex) else { return }
+        for item in items[fromIndex...] {
             guard let id = item.representedObject as? String else { continue }
-            guard let view = item.view, view is any MenuCardMeasuring else { continue }
+            guard let view = item.view as? MenuRowContainerView else { continue }
             guard self.menuCardViewRecyclePool[id] == nil else { continue }
             // Unhighlight before detaching: the highlight tracker unwinds through the
             // outgoing item's `view`, which is about to become nil, so a recycled view
             // would otherwise re-attach visibly highlighted with no path to clear it.
-            if self.highlightedMenuItems[menuKey] === item {
-                if !preserveHighlightedItem {
-                    self.highlightedMenuItems.removeValue(forKey: menuKey)
-                }
+            if !preserveHighlightedItem, self.highlightedMenuItems[menuKey] === item {
+                self.highlightedMenuItems.removeValue(forKey: menuKey)
             }
-            (view as? MenuCardHighlighting)?.setHighlighted(false)
+            view.setHighlighted(false)
             item.view = nil
             self.menuCardViewRecyclePool[id] = view
         }
     }
 
-    /// Pops a pool entry adoptable as `ViewType`: the same card identifier when its view
-    /// matches, otherwise the first type-compatible leftover. Since all menu-card rows now use
-    /// one erased container type, the fallback also covers Overview↔provider transitions.
-    func takeRecyclableMenuCardView<ViewType: NSView>(for id: String, as type: ViewType.Type) -> ViewType? {
-        if let candidate = self.menuCardViewRecyclePool.removeValue(forKey: id) {
-            if let adopted = candidate as? ViewType {
-                return adopted
-            }
-            // A same-id view of an incompatible shape can never be adopted later in this
-            // pass; dropping it restores the build-fresh behavior.
-            return nil
-        }
-        guard let match = self.menuCardViewRecyclePool.first(where: { $0.value is ViewType }) else {
-            return nil
-        }
-        self.menuCardViewRecyclePool.removeValue(forKey: match.key)
-        return match.value as? ViewType
+    func takeRecyclableMenuCardView(for id: String) -> MenuRowContainerView? {
+        let view = self.menuCardViewRecyclePool.removeValue(forKey: id) ?? self.menuCardViewRecyclePool.popFirst()?
+            .value
+        return view as? MenuRowContainerView
     }
 
     func clearMenuCardViewRecyclePool() {

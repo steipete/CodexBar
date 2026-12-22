@@ -78,9 +78,16 @@ Credential and config behavior follows the descriptor boundary too. Providers wi
 diagnose classification, validation, and missing-credential messaging; a missing adapter means the provider has no
 credential behavior. Typed settings-section registrations optionally expose cookie settings and a CLI credential
 contribution, so the app, CLI, and plugin cookie broker consume the same provider-owned settings shape.
+`codexbar diagnose` reports credential modes even when a request fails. Use the provider's credential
+readers to recognize usable environment inputs and complete login pairs. A strategy being available does
+not establish that credentials are configured. Include only fixed mode names in the summary.
 Manual config-cookie support is declared by the settings-section registration or its credential environment
 projection. Cookie settings opt in; selected-browser-profile settings do not. The CLI must not infer manual-cookie
 support from a web source, because that source may only consume a selected profile.
+
+Alibaba Coding Plan, Alibaba Token Plan and MiniMax treat a blocked redirect to a known HTTPS login host
+as a rejected web session. Automatic lookup can discard the stale cache and retry. Explicit cookies stay
+authoritative. Unrelated redirects and API-key calls keep their HTTP errors.
 
 Automatic cookie traversal reads one browser at a time in the provider's existing order. Fetchers validate
 its candidate sessions before requesting another browser; missing or rejected sessions retain fallback.
@@ -181,6 +188,9 @@ The pipeline resolves to the best available strategy, and falls back on failure 
 Each run returns a `ProviderFetchOutcome` with **attempts + errors** for debug UI and CLI `--verbose`.
 Strategies are available and stop after a fetch error by default, letting fetch-time validation report precise errors.
 Override `isAvailable` for source/configuration guards and `shouldFallback` when another source may be tried.
+If no strategy is available, the shared error names the provider and suggests checking the usage source and
+sign-in details. Use the fetch plan's `unavailableMessage` for a more specific recovery step. The app localizes
+this message when it displays the error. A failed fetch keeps its own error.
 
 ## Host APIs are explicit, small, testable
 Expose a narrow set of protocols/structs that provider implementations can use:

@@ -33,6 +33,7 @@ account editor. API keys expose the existing Coding Plan request-limit probe, no
 windows; valid keys without reliable request-limit headers still show limits as unavailable.
 
 ## Behavior
+- The app and CLI use the same saved `source` setting (`auto`, `cli`, or `api`) unless a saved account takes priority.
 - Auto mode honors configured API credentials first so an ambient arkcli SSO session cannot silently switch accounts. Without configured credentials, it uses `arkcli usage plan --format json`.
 - Expired Ark SSO sessions show login guidance. Run `arkcli auth login volc-sso` for Volcengine SSO, then refresh. Usage polls set `ARKCLI_NO_UPDATE_NOTIFIER=1`.
 - CLI mode uses only `arkcli`; API mode uses only configured AK/SK or Ark API-key credentials.

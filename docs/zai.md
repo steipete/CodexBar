@@ -169,5 +169,8 @@ When the quota endpoint explicitly reports no Coding Plan, CodexBar reads the ex
 and shows a balance-only snapshot. If that lookup fails, the provider remains unavailable. Other quota errors
 retain their normal failure behavior. International z.ai balances remain unsupported until an endpoint is verified.
 
+CodexBar uses a numeric `availableBalance` first, including zero, then falls back to `balance`. Blank strings and
+booleans supply neither a balance nor recharge, grant, or spending amounts.
+
 The **Balance** menu-bar element uses the account balance. Automatic text also uses it for balance-only accounts;
 accounts with subscription quotas keep their quota percentage alongside the optional Balance element.

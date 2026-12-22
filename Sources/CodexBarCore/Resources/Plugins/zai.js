@@ -242,23 +242,18 @@ defineProvider({
         const body = response.json;
         if (response.status === 200 && body && typeof body === "object" && body.success === true) {
           const data = body.data && typeof body.data === "object" ? body.data : {};
-          // Number(null) is 0, which would silently defeat the fallback below and
-          // render misleading ¥0.00 rows — only actual numeric values participate.
-          const numeric = (value) => (value === null || value === undefined ? undefined : Number(value));
-          const available = numeric(data.availableBalance);
-          const current = numeric(data.balance);
-          const value = Number.isFinite(available) ? available : current;
-          if (Number.isFinite(value)) {
-            const recharged = numeric(data.rechargeAmount);
-            const granted = numeric(data.giveAmount);
-            const spent = numeric(data.totalSpendAmount);
+          const value = ctx.finiteNumber(data.availableBalance) ?? ctx.finiteNumber(data.balance);
+          if (value !== undefined) {
+            const recharged = ctx.finiteNumber(data.rechargeAmount);
+            const granted = ctx.finiteNumber(data.giveAmount);
+            const spent = ctx.finiteNumber(data.totalSpendAmount);
             const secondary = [];
-            if (Number.isFinite(recharged)) secondary.push(`recharged ¥${recharged.toFixed(2)}`);
-            if (Number.isFinite(granted) && granted > 0) secondary.push(`granted ¥${granted.toFixed(2)}`);
-            if (Number.isFinite(spent)) secondary.push(`spent ¥${spent.toFixed(2)}`);
+            if (recharged !== undefined) secondary.push(`recharged ¥${recharged.toFixed(2)}`);
+            if (granted > 0) secondary.push(`granted ¥${granted.toFixed(2)}`);
+            if (spent !== undefined) secondary.push(`spent ¥${spent.toFixed(2)}`);
             result.details[0].rows.push({
               label: "Account balance",
-              value: `¥${Number(value).toFixed(2)}`,
+              value: `¥${value.toFixed(2)}`,
               secondaryValue: secondary.join(" · ") || undefined,
             });
           }
