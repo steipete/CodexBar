@@ -39,21 +39,24 @@ struct ZaiProviderTests {
             config: ProviderConfig(id: .zai, region: ZaiAPIRegion.bigmodelCN.rawValue),
             environment: ["BIGMODEL_API_KEY": "fixture-key"],
             settings: bigmodelSettings)
-        #expect(bigmodelSummary == ProviderDiagnosticAuthSummary(configured: true, modes: ["api"]))
+        #expect(bigmodelSummary.configured)
+        #expect(bigmodelSummary.modes == ["api"])
 
         let zhipuSummary = adapter.diagnosticAuthSummary(
             account: nil,
             config: ProviderConfig(id: .zai, region: ZaiAPIRegion.bigmodelCN.rawValue),
             environment: ["ZHIPU_API_KEY": "fixture-key"],
             settings: bigmodelSettings)
-        #expect(zhipuSummary == ProviderDiagnosticAuthSummary(configured: true, modes: ["api"]))
+        #expect(zhipuSummary.configured)
+        #expect(zhipuSummary.modes == ["api"])
 
         let globalSummary = adapter.diagnosticAuthSummary(
             account: nil,
             config: ProviderConfig(id: .zai, region: ZaiAPIRegion.global.rawValue),
             environment: ["BIGMODEL_API_KEY": "fixture-key"],
             settings: globalSettings)
-        #expect(globalSummary == ProviderDiagnosticAuthSummary(configured: false, modes: []))
+        #expect(!globalSummary.configured)
+        #expect(globalSummary.modes.isEmpty)
 
         let inferredSummary = adapter.diagnosticAuthSummary(
             account: nil,
@@ -63,7 +66,8 @@ struct ZaiProviderTests {
                 "BIGMODEL_API_KEY": "fixture-key",
             ],
             settings: nil)
-        #expect(inferredSummary == ProviderDiagnosticAuthSummary(configured: true, modes: ["api"]))
+        #expect(inferredSummary.configured)
+        #expect(inferredSummary.modes == ["api"])
     }
 
     @Test(arguments: BundledPluginTestSupport.engines, [
