@@ -16,7 +16,7 @@ struct AdaptiveRefreshTimerTests {
             let entry = try #require(settings.configSnapshot.providerConfig(for: provider.instanceID))
             #expect(entry.enabled == false)
         }
-        #expect(settings.enabledProvidersOrdered(metadataByProvider: metadata).isEmpty)
+        #expect(settings.enabledProviderOrder.isEmpty)
         #expect(settings.refreshFrequency == .oneMinute)
         #expect(settings.providerDetectionCompleted)
         #expect(settings.backgroundWorkLowPowerModePreference == .off)

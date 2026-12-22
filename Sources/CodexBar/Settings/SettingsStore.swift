@@ -288,6 +288,7 @@ final class SettingsStore {
     var backgroundWorkSettingsRevision: Int = 0
     var costUsageSettingsRevision: UInt64 = 0
     var providerOrder: [ProviderInstanceID] = []
+    private(set) var enabledProviderOrder: [ProviderInstanceID] = []
     var providerOrderUndo: ProviderOrderUndo?
     @ObservationIgnored weak var providerOrderUndoManager: UndoManager?
     var providerEnablement: [ProviderInstanceID: Bool] = [:]
@@ -1019,6 +1020,7 @@ extension SettingsStore {
             enablement[instanceID] = isEnabled
         }
         self.providerEnablement = enablement
+        self.enabledProviderOrder = self.providerOrder.filter { enablement[$0] == true }
         // Every config path crosses this method, so the accent palette refreshes from a settings edit,
         // an external edit to the config file, and an inbound iCloud sync alike.
         if ProviderAccentPalette.apply(config: config) {
@@ -1065,10 +1067,6 @@ extension SettingsStore {
     {
         let defaultEnabled = metadataByProvider[provider]?.defaultEnabled ?? false
         return self.providerEnablement[provider.instanceID] ?? defaultEnabled
-    }
-
-    func enabledProvidersOrdered(metadataByProvider _: [UsageProvider: ProviderMetadata]) -> [ProviderInstanceID] {
-        self.orderedProviders().filter { self.providerEnablement[$0] ?? false }
     }
 
     func setProviderEnabled(provider: UsageProvider, metadata _: ProviderMetadata, enabled: Bool) {

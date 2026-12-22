@@ -79,9 +79,8 @@ struct SpendToolActivityTests {
                 selectedDay: now)
             let group = try #require(model.groups.first)
             let row = try #require(group.sessions.first)
-            #expect(row
+            #expect(row.usage
                 .toolActivitySource == (provider == .codex && kind == .native ? source : nil))
-            #expect(row.usage?.toolActivitySource == row.toolActivitySource)
             CodexBarLocalizationOverride.$appLanguage.withValue("en") {
                 #expect(spendToolCompletionText(now, timeZone: calendar.timeZone).contains("5:00"))
             }
