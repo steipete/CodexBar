@@ -27,6 +27,7 @@ extension UsageStore {
             for: accounts, ordinals: ordinals, hidePersonalInfo: self.settings.hidePersonalInfo)
         let records = Dictionary(grouping: Self.codexAccountSnapshots(
             self.codexAccountSnapshots, reconciledWith: projection), by: \.id)
+        let hiddenItemIDs = self.settings.hiddenUsageItemIDs(for: .codex)
         let rows = accounts.map { account in
             let matches = records[account.id] ?? []
             let record = matches.count == 1 ? matches.first : nil
@@ -48,8 +49,11 @@ extension UsageStore {
                 sourceLabel: sourceLabel,
                 credits: record?.credits))
             var model = UsageMenuCardView.Model.make(self.menuCardInput(for: .codex, context: context))
-            var catalogue = UsageMenuCardView.Model.make(self.menuCardInput(
-                for: .codex, context: context, optionalUsageOverride: true))
+            var catalogue = self.settings.showOptionalCreditsAndExtraUsage ? model : UsageMenuCardView.Model
+                .make(self.menuCardInput(
+                    for: .codex,
+                    context: context,
+                    optionalUsageOverride: true))
             if ownsLiveUsage {
                 // Keep authorized dashboard extras on their owner; sibling cards never read live adjuncts.
                 let liveModel = UsageMenuCardView.Model.make(self.menuCardInput(for: .codex, context: .settings))
@@ -62,7 +66,7 @@ extension UsageStore {
                 title: labels[account.id] ?? account.menuDisplayName,
                 isFollowed: isFollowed,
                 isSystem: account.id == projection.liveVisibleAccountID,
-                model: model.applyingUsageItemVisibility(hiddenItemIDs: self.settings.hiddenUsageItemIDs(for: .codex)),
+                model: model.applyingUsageItemVisibility(hiddenItemIDs: hiddenItemIDs),
                 usageItems: catalogue.usageItemDescriptors,
                 updatedAt: record?.snapshot?.updatedAt,
                 sourceLabel: sourceLabel,

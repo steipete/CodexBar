@@ -15,10 +15,9 @@ CodexBar uses several credential sources, but three foreign-owned Keychain items
 - Claude OAuth repair can read Claude Code's `Claude Code-credentials` item. Direct access to that foreign item is
   off by default and requires explicit consent in Claude's provider settings. The default prompt policy reserves
   interactive repair for a user action.
-- Muse Code subscription usage reads the Muse CLI's `ai.meta.dev.credentials` item. Background refreshes and
-  the CLI never prompt for it; a manual app refresh may ask once, after an explanation, so **Always Allow** can
-  grant later silent reads. This shares the action’s one interactive read with browser imports; a denial
-  suppresses another Muse prompt for six hours.
+- Muse Code tries a silent OAuth read in Auto. If access to its Keychain login is unavailable,
+  CodexBar asks the Muse CLI for its allowance via `muse usage --json` when supported.
+  An explicit OAuth repair has a separate manual grant path.
 
 CodexBar does not need the browser or Claude account password. macOS owns the authorization prompt and should name
 the requesting app or binary. Never send a Keychain item value, cookie header, OAuth token, API key, or password in a
@@ -75,9 +74,9 @@ the in-process inspection. A five-second inspection timeout instead returns an i
 existing three-attempt retry budget, without repeating the stalled request in the parent. The child also disables
 legacy Keychain interaction process-wide and never requests secret data.
 
-Muse Code also checks the item's explicit signing-team partition list before reading its login token. A missing
-team uses the same explained manual-refresh allowance; unreadable partition metadata or signing identity stops
-before the secret read. The Muse CLI can reset that list on token refresh; see [Muse authentication](muse.md#authentication).
+A direct Muse OAuth read checks both the app access list and the signing-team list. Muse can reset
+that list on token renewal. See [Muse authentication](muse.md#authentication) for CLI requirements
+and the behavior of manual and background refreshes.
 
 Provider-owned child processes are a separate boundary. CodexBar may intentionally launch a provider CLI such as
 Claude for usage. That executable owns its credential behavior, which CodexBar cannot constrain or fully inspect.

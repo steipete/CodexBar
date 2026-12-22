@@ -31,12 +31,18 @@ public enum OpenAIDashboardParser {
         bodyText: String,
         now: Date = .init()) -> (primary: RateWindow?, secondary: RateWindow?)
     {
-        let cleaned = bodyText.replacingOccurrences(of: "\r", with: "\n")
-        let lines = cleaned
-            .split(whereSeparator: \.isNewline)
+        self.parseRateLimits(lines: self.limitLines(bodyText), now: now)
+    }
+
+    static func limitLines(_ bodyText: String) -> [String] {
+        bodyText.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+    }
 
+    static func parseRateLimits(
+        lines: [String], now: Date = .init()) -> (primary: RateWindow?, secondary: RateWindow?)
+    {
         let primary = self.parseRateWindow(
             lines: lines,
             match: self.isFiveHourLimitLine,
@@ -51,13 +57,11 @@ public enum OpenAIDashboardParser {
     }
 
     public static func parseCodeReviewLimit(bodyText: String, now: Date = .init()) -> RateWindow? {
-        let cleaned = bodyText.replacingOccurrences(of: "\r", with: "\n")
-        let lines = cleaned
-            .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        self.parseCodeReviewLimit(lines: self.limitLines(bodyText), now: now)
+    }
 
-        return self.parseRateWindow(
+    static func parseCodeReviewLimit(lines: [String], now: Date = .init()) -> RateWindow? {
+        self.parseRateWindow(
             lines: lines,
             match: self.isCodeReviewLimitLine,
             windowMinutes: nil,
@@ -65,6 +69,7 @@ public enum OpenAIDashboardParser {
     }
 
     public static func parseCreditEvents(rows: [[String]]) -> [CreditEvent] {
+        guard !rows.isEmpty else { return [] }
         let formatter = self.creditDateFormatter()
 
         return rows.compactMap { row in
@@ -91,10 +96,9 @@ public enum OpenAIDashboardParser {
             return TextParsing.firstNumber(pattern: #"([0-9][0-9.,\s\p{Zs}]*)"#, text: token) ?? 0
         }
         if hasComma {
-            if self.usesLocalizedDecimalCommaCreditLabel(text) {
-                return Double(token.replacingOccurrences(of: ",", with: ".")) ?? 0
-            }
-            if token.range(of: #"^\d{1,3}(,\d{3})+$"#, options: .regularExpression) != nil {
+            if !self.usesLocalizedDecimalCommaCreditLabel(text),
+               token.range(of: #"^\d{1,3}(,\d{3})+$"#, options: .regularExpression) != nil
+            {
                 return Double(token.replacingOccurrences(of: ",", with: "")) ?? 0
             }
             return Double(token.replacingOccurrences(of: ",", with: ".")) ?? 0
@@ -108,21 +112,13 @@ public enum OpenAIDashboardParser {
             .contains("crédit")
     }
 
+    private static let creditNumber = try? NSRegularExpression(pattern: #"([0-9][0-9.,\s\p{Zs}]*)"#)
+
     private static func firstNumberToken(in text: String) -> String? {
-        guard let regex = try? NSRegularExpression(
-            pattern: #"([0-9][0-9.,\s\p{Zs}]*)"#,
-            options: [])
-        else {
-            return nil
-        }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: range),
-              match.numberOfRanges >= 2,
-              let tokenRange = Range(match.range(at: 1), in: text)
-        else {
-            return nil
-        }
-        return String(text[tokenRange])
+        guard let match = self.creditNumber?.firstMatch(in: text, range: range),
+              let token = Range(match.range, in: text) else { return nil }
+        return String(text[token])
     }
 
     // MARK: - Private
@@ -158,70 +154,40 @@ public enum OpenAIDashboardParser {
         now: Date) -> RateWindow?
     {
         for idx in lines.indices where match(lines[idx]) {
-            let end = min(lines.count - 1, idx + 5)
-            let windowLines = Array(lines[idx...end])
-
-            var percentValue: Double?
-            var isRemaining = true
-            for line in windowLines {
-                if let percent = self.parsePercent(from: line) {
-                    percentValue = percent.value
-                    isRemaining = percent.isRemaining
-                    break
-                }
-            }
-
-            guard let percentValue else { continue }
-            let usedPercent = isRemaining ? max(0, min(100, 100 - percentValue)) : max(0, min(100, percentValue))
-
+            let windowLines = lines[idx...].prefix(6)
+            guard let usedPercent = windowLines.lazy.compactMap(self.usedPercent).first else { continue }
             let resetLine = windowLines.first { $0.localizedCaseInsensitiveContains("reset") }
-            let resetDescription = resetLine?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let resetsAt = resetLine.flatMap { self.parseResetDate(from: $0, now: now) }
-            let fallbackDescription = resetsAt.map { UsageFormatter.resetDescription(from: $0) }
-
             return RateWindow(
                 usedPercent: usedPercent,
                 windowMinutes: windowMinutes,
-                resetsAt: resetsAt,
-                resetDescription: resetDescription ?? fallbackDescription)
+                resetsAt: resetLine.flatMap { self.parseResetDate(from: $0, now: now) },
+                resetDescription: resetLine)
         }
         return nil
     }
 
-    private static func parsePercent(from line: String) -> (value: Double, isRemaining: Bool)? {
+    private static func usedPercent(_ line: String) -> Double? {
         guard let percent = TextParsing.firstNumber(pattern: #"([0-9]{1,3})\s*%"#, text: line) else { return nil }
         let lower = line.lowercased()
-        let isRemaining = lower.contains("remaining") || lower.contains("left")
         let isUsed = lower.contains("used") || lower.contains("spent") || lower.contains("consumed")
-        if isUsed { return (percent, false) }
-        if isRemaining { return (percent, true) }
-        return (percent, true)
+        return max(0, min(100, isUsed ? percent : 100 - percent))
     }
 
     private static func isFiveHourLimitLine(_ line: String) -> Bool {
         let lower = line.lowercased()
-        if lower.contains("5h") { return true }
-        if lower.range(of: #"\b5\s*h\b"#, options: .regularExpression) != nil { return true }
-        if lower.contains("5-hour") { return true }
-        if lower.contains("5 hour") { return true }
-        return false
+        return lower.contains("5h") || lower.contains("5-hour") || lower.contains("5 hour")
+            || lower.range(of: #"\b5\s*h\b"#, options: .regularExpression) != nil
     }
 
     private static func isWeeklyLimitLine(_ line: String) -> Bool {
         let lower = line.lowercased()
-        if lower.contains("weekly") { return true }
-        if lower.contains("7-day") { return true }
-        if lower.contains("7 day") { return true }
-        if lower.contains("7d") { return true }
-        if lower.range(of: #"\b7\s*d\b"#, options: .regularExpression) != nil { return true }
-        return false
+        return lower.contains("weekly") || lower.contains("7-day") || lower.contains("7 day")
+            || lower.contains("7d") || lower.range(of: #"\b7\s*d\b"#, options: .regularExpression) != nil
     }
 
     private static func isCodeReviewLimitLine(_ line: String) -> Bool {
         let lower = line.lowercased()
-        guard lower.contains("code review") || lower.contains("core review") else { return false }
-        if lower.contains("github code review") { return false }
-        return true
+        return (lower.contains("code review") || lower.contains("core review")) && !lower.contains("github code review")
     }
 
     private static func parseResetDate(from line: String, now: Date) -> Date? {
@@ -311,16 +277,14 @@ public enum OpenAIDashboardParser {
         let weekday: Int
     }
 
+    /// Long prefixes allow the optional suffix to match Wednesday and Saturday.
+    private static let weekdayRegex = try? NSRegularExpression(
+        pattern: #"\b(mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(day)?\b"#,
+        options: [.caseInsensitive])
+
     private static func weekdayMatch(in text: String) -> WeekdayMatch? {
-        // The optional "(day)?" suffix requires each alternative to be long enough that
-        // adding "day" reproduces the full weekday name. "wed"+"day"="wedday" and
-        // "sat"+"day"="satday", so the longer prefixes "wednes" and "satur" are needed
-        // to cover the full "Wednesday" and "Saturday" forms — mirroring how the existing
-        // "tue|tues" and "thu|thur|thurs" alternatives layer up to "tuesday"/"thursday".
-        let pattern = #"\b(mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(day)?\b"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: range),
+        guard let match = self.weekdayRegex?.firstMatch(in: text, range: range),
               let r = Range(match.range(at: 0), in: text)
         else { return nil }
         let matched = String(text[r])

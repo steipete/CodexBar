@@ -7,7 +7,7 @@ struct MenuBarPane: View {
 
     @State private var isOverviewProviderPopoverPresented = false
     @Bindable var settings: SettingsStore
-    @Bindable var store: UsageStore
+    let store: UsageStore
 
     static func overviewProviderLimitText(limit: Int = Self.maxOverviewProviders) -> String {
         L("overview_choose_providers", String(limit))
@@ -35,7 +35,7 @@ struct MenuBarPane: View {
             ].joined(separator: ", ")
 
         Form {
-            Section {
+            Section(L("section_icon")) {
                 SettingsMenuPicker(selection: self.$settings.menuBarIconStyle, optionTitle: \.label) {
                     Text(L("menu_bar_style_title"))
                 }
@@ -63,8 +63,6 @@ struct MenuBarPane: View {
                     .disabled(!layoutEnabled)
 
                 Toggle(L("Color by provider"), isOn: self.$settings.menuBarColorByProvider)
-            } header: {
-                Text(L("section_icon"))
             }
 
             Section {
@@ -76,7 +74,7 @@ struct MenuBarPane: View {
                 SettingsSectionFooter(Self.layoutFooterText(for: self.settings.menuBarIconStyle))
             }
 
-            Section {
+            Section(L("section_combined_icon")) {
                 let presentation = self.mergedIconPresentation
                 Toggle(
                     L("merge_icons_title"),
@@ -126,19 +124,15 @@ struct MenuBarPane: View {
                         "Expand cached account usage. The six-provider limit still applies."),
                     isOn: self.$settings.mergedOverviewAllAccounts)
                     .disabled(!self.settings.mergeIcons)
-            } header: {
-                Text(L("section_combined_icon"))
             }
 
-            Section {
+            Section(L("section_animation")) {
                 // Brand icons (including stacked rows, which require them) never draw blink frames.
                 Toggle(
                     L("surprise_me_title"),
                     subtitle: L("surprise_me_subtitle"),
                     isOn: self.$settings.randomBlinkEnabled)
                     .disabled(self.settings.menuBarShowsBrandIconWithPercent)
-            } header: {
-                Text(L("section_animation"))
             }
         }
         .settingsFormStyle()
@@ -152,8 +146,8 @@ struct MenuBarPane: View {
             }
             self.reconcileOverviewSelection()
         }
-        .onChange(of: self.activeProvidersInOrder) { _, _ in
-            if self.activeProvidersInOrder.isEmpty {
+        .onChange(of: self.activeProvidersInOrder) { _, active in
+            if active.isEmpty {
                 self.isOverviewProviderPopoverPresented = false
             }
             self.reconcileOverviewSelection()
@@ -177,11 +171,12 @@ struct MenuBarPane: View {
 
     private var overviewProviderSubtitle: String {
         if !self.settings.mergeIcons {
-            L("overview_enable_merge_icons_hint")
+            return L("overview_enable_merge_icons_hint")
         } else if self.activeProvidersInOrder.isEmpty {
-            L("overview_no_providers_hint")
+            return L("overview_no_providers_hint")
         } else {
-            self.overviewProviderSelectionSummary
+            let names = self.overviewSelectedProviders.map(self.providerDisplayName)
+            return names.isEmpty ? L("overview_no_providers_selected") : names.joined(separator: ", ")
         }
     }
 
@@ -246,12 +241,6 @@ struct MenuBarPane: View {
 
     private var overviewSelectedProviders: [ProviderInstanceID] {
         self.settings.resolvedMergedOverviewProviders(activeProviders: self.activeProvidersInOrder)
-    }
-
-    private var overviewProviderSelectionSummary: String {
-        let selectedNames = self.overviewSelectedProviders.map(self.providerDisplayName)
-        guard !selectedNames.isEmpty else { return L("overview_no_providers_selected") }
-        return selectedNames.joined(separator: ", ")
     }
 
     private func providerDisplayName(_ instanceID: ProviderInstanceID) -> String {

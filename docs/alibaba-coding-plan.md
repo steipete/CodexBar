@@ -65,7 +65,8 @@ When the RPC endpoint returns `ConsoleNeedLogin`, CodexBar treats that as a cons
 
 ## Parsing + mapping
 - Plan name (best effort):
-  - `codingPlanInstanceInfos[].planName` / `instanceName` / `packageName`
+  - CodexBar reads `planName`, `instanceName`, or `packageName` from the same active instance as the quota.
+    If that instance has no name, an enclosing plan or package name can supply the label. An expired sibling cannot.
 - Quota windows (from `codingPlanQuotaInfo`):
   - `per5HourUsedQuota` + `per5HourTotalQuota` + `per5HourQuotaNextRefreshTime` -> primary (5-hour)
   - `perWeekUsedQuota` + `perWeekTotalQuota` + `perWeekQuotaNextRefreshTime` -> secondary (weekly)

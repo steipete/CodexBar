@@ -16,6 +16,16 @@
 - Providers: `--web-timeout 0` uses the default timeout instead of failing in Gemini Web and SiliconFlow, and unavailable sources explain what to check (#5694).
 - Claude: show usage for the login Claude Code is using now, in the menu and Overview, when no claude-swap account is active (#5693).
 - Codex: update cost totals as soon as the shown period has been read, instead of keeping an early partial estimate (#5695).
+- StepFun: clearing the username also clears the saved password, so it can no longer be sent as a session token, and older manual tokens stay out of the Password field (#5699, #5698). Thanks @LeoLin990405!
+- MiniMax: keep cookie controls available with standard API keys, and use the selected cookie account even when a Coding Plan key is set (#5711, #5710). Thanks @LeoLin990405!
+- Qwen Cloud: look up a missing or invalid session once instead of scanning browser cookies twice (#5709, #5708). Thanks @LeoLin990405!
+- DeepSeek: show monthly costs when the first currency is empty, and stop retrying rejected Platform tokens (#5701, #5700). Thanks @LeoLin990405!
+- MiniMax: keep unlimited five-hour windows visible when the console adds timestamps (#5713, #5712). Thanks @LeoLin990405!
+- z.ai, Poe and Venice: stop showing a blank balance as zero (#5703, #5702). Thanks @LeoLin990405!
+- Alibaba Coding Plan: show the active plan's name when an older plan has expired (#5705, #5704). Thanks @LeoLin990405!
+- Xiaomi MiMo: accept quoted, padded and uppercase Token Plan region values (#5707, #5706). Thanks @LeoLin990405!
+- Alibaba Coding Plan, Alibaba Token Plan and MiniMax: recover from expired web sessions that redirect to sign-in (#5715, #5696). Thanks @LeoLin990405!
+- CLI: `codexbar diagnose` recognizes environment and saved credentials for Alibaba Coding Plan, DeepSeek, Doubao, LongCat and StepFun (#5715, #5697). Thanks @LeoLin990405!
 
 ## 0.88.0 — 2026-12-22
 

@@ -54,18 +54,15 @@ extension StatusItemController {
         return view.fittingSize.height
     }
 
+    private static let hostedSubviewIDs: Set<String> = [
+        usageBreakdownChartID, creditsHistoryChartID, costHistoryChartID,
+        usageHistoryChartID, storageBreakdownID, statusComponentsID,
+    ]
+
     func isHostedSubviewMenu(_ menu: NSMenu) -> Bool {
-        let ids: Set = [
-            Self.usageBreakdownChartID,
-            Self.creditsHistoryChartID,
-            Self.costHistoryChartID,
-            Self.usageHistoryChartID,
-            Self.storageBreakdownID,
-            Self.statusComponentsID,
-        ]
-        return menu.items.contains { item in
+        menu.items.contains { item in
             guard let id = item.representedObject as? String else { return false }
-            return ids.contains(id)
+            return Self.hostedSubviewIDs.contains(id)
         }
     }
 
@@ -86,38 +83,10 @@ extension StatusItemController {
 
     @discardableResult
     func hydrateHostedSubviewMenuIfNeeded(_ menu: NSMenu, width requestedWidth: CGFloat? = nil) -> Bool {
-        guard let placeholder = menu.items.first,
-              menu.items.count == 1,
-              placeholder.view == nil,
-              let chartID = placeholder.representedObject as? String
-        else {
-            return false
-        }
-
+        guard menu.numberOfItems == 1, menu.item(at: 0)?.view == nil,
+              let identity = self.hostedSubviewIdentity(for: menu) else { return false }
         let width = requestedWidth ?? self.renderedMenuWidth(for: menu.supermenu ?? menu)
-        let identity = HostedSubviewIdentity(
-            chartID: chartID,
-            provider: placeholder.toolTip.flatMap(UsageProvider.init(rawValue:)),
-            providerRawValue: placeholder.toolTip)
-        menu.removeAllItems()
-
-        let t0 = CACurrentMediaTime()
-        MainThreadActivityBreadcrumb.push("hydrateChart:\(chartID)")
-        defer { MainThreadActivityBreadcrumb.pop() }
-        let didHydrate = self.appendHostedSubviewContent(
-            to: menu,
-            chartID: chartID,
-            provider: self.hostedSubviewProviderRawValue(for: placeholder).flatMap(UsageProvider.init(rawValue:)),
-            width: width)
-        self.logChartRenderDurationIfSlow("hydrateHostedSubview:\(chartID)", startedAt: t0)
-
-        if !didHydrate {
-            self.appendHostedSubviewUnavailableItem(
-                to: menu,
-                chartID: chartID,
-                providerRawValue: placeholder.toolTip)
-        }
-        self.recordHostedSubviewRenderSignature(for: menu, identity: identity, width: width)
+        self.renderHostedSubview(in: menu, identity: identity, width: width)
         return true
     }
 
@@ -136,23 +105,32 @@ extension StatusItemController {
             return
         }
 
-        menu.removeAllItems()
-        let t0 = CACurrentMediaTime()
-        MainThreadActivityBreadcrumb.push("refreshChart:\(identity.chartID)")
-        defer { MainThreadActivityBreadcrumb.pop() }
-        let didHydrate = self.appendHostedSubviewContent(
-            to: menu, chartID: identity.chartID, provider: identity.provider, width: width)
-        self.logChartRenderDurationIfSlow("refreshHostedSubview:\(identity.chartID)", startedAt: t0)
+        self.renderHostedSubview(in: menu, identity: identity, width: width, signature: signature)
+    }
 
-        if !didHydrate {
-            self.appendHostedSubviewUnavailableItem(
-                to: menu,
-                chartID: identity.chartID,
-                providerRawValue: identity.provider?.rawValue ?? identity.providerRawValue)
+    private func renderHostedSubview(
+        in menu: NSMenu,
+        identity: HostedSubviewIdentity,
+        width: CGFloat,
+        signature: HostedSubviewRenderSignature? = nil)
+    {
+        menu.removeAllItems()
+        let operation = signature == nil ? "hydrate" : "refresh"
+        let t0 = CACurrentMediaTime()
+        MainThreadActivityBreadcrumb.push("\(operation)Chart:\(identity.chartID)")
+        defer { MainThreadActivityBreadcrumb.pop() }
+        let populated = self.appendHostedSubviewContent(
+            to: menu, chartID: identity.chartID, provider: identity.provider, width: width)
+        self.logChartRenderDurationIfSlow("\(operation)HostedSubview:\(identity.chartID)", startedAt: t0)
+        if !populated {
+            let item = NSMenuItem(title: L("No data available"), action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            item.representedObject = identity.chartID
+            item.toolTip = identity.providerRawValue
+            menu.addItem(item)
         }
-        self.hostedSubviewRenderSignatures.setObject(
-            HostedSubviewRenderSignatureBox(signature),
-            forKey: menu)
+        let rendered = signature ?? self.hostedSubviewRenderSignature(identity: identity, width: width)
+        self.hostedSubviewRenderSignatures.setObject(HostedSubviewRenderSignatureBox(rendered), forKey: menu)
     }
 
     private func appendHostedSubviewContent(
@@ -198,17 +176,6 @@ extension StatusItemController {
         }
         guard item.representedObject as? String == Self.statusComponentsID else { return nil }
         return item.identifier?.rawValue
-    }
-
-    private func recordHostedSubviewRenderSignature(
-        for menu: NSMenu,
-        identity: HostedSubviewIdentity,
-        width: CGFloat)
-    {
-        let signature = self.hostedSubviewRenderSignature(identity: identity, width: width)
-        self.hostedSubviewRenderSignatures.setObject(
-            HostedSubviewRenderSignatureBox(signature),
-            forKey: menu)
     }
 
     private func hostedSubviewRenderSignature(
@@ -322,18 +289,6 @@ extension StatusItemController {
         menu.addItem(item)
     }
 
-    private func appendHostedSubviewUnavailableItem(
-        to menu: NSMenu,
-        chartID: String,
-        providerRawValue: String?)
-    {
-        let unavailableItem = NSMenuItem(title: L("No data available"), action: nil, keyEquivalent: "")
-        unavailableItem.isEnabled = false
-        unavailableItem.representedObject = chartID
-        unavailableItem.toolTip = providerRawValue
-        menu.addItem(unavailableItem)
-    }
-
     @discardableResult
     func appendUsageBreakdownChartItem(to submenu: NSMenu, width: CGFloat) -> Bool {
         let breakdown = OpenAIDashboardDailyBreakdown.removingSkillUsageServices(
@@ -345,12 +300,8 @@ extension StatusItemController {
             return true
         }
 
-        let chartView = UsageBreakdownChartMenuView(breakdown: breakdown, width: width)
-        self.appendHistoryChart(
-            chartView.codexBarLocalized(),
-            to: submenu,
-            id: Self.usageBreakdownChartID,
-            width: width)
+        let chart = UsageBreakdownChartMenuView(breakdown: breakdown, width: width)
+        self.appendHistoryChart(chart.codexBarLocalized(), to: submenu, id: Self.usageBreakdownChartID, width: width)
         return true
     }
 
@@ -364,12 +315,8 @@ extension StatusItemController {
             return true
         }
 
-        let chartView = CreditsHistoryChartMenuView(breakdown: breakdown, width: width)
-        self.appendHistoryChart(
-            chartView.codexBarLocalized(),
-            to: submenu,
-            id: Self.creditsHistoryChartID,
-            width: width)
+        let chart = CreditsHistoryChartMenuView(breakdown: breakdown, width: width)
+        self.appendHistoryChart(chart.codexBarLocalized(), to: submenu, id: Self.creditsHistoryChartID, width: width)
         return true
     }
 
@@ -539,11 +486,7 @@ extension StatusItemController {
         // menu selection change cannot open another provider's status page.
         linkItem.representedObject = Self.statusComponentsID
         linkItem.identifier = NSUserInterfaceItemIdentifier(provider.rawValue)
-        if let image = NSImage(systemSymbolName: "arrow.up.right.square", accessibilityDescription: nil) {
-            image.isTemplate = true
-            image.size = NSSize(width: 16, height: 16)
-            linkItem.image = image
-        }
+        linkItem.image = Self.menuSymbol("arrow.up.right.square")
         submenu.addItem(linkItem)
         return true
     }

@@ -5,8 +5,18 @@ struct MuseProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .muse
 
     @MainActor
+    func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
+        context.settings.museUsageDataSource
+    }
+
+    @MainActor
+    func defaultSourceLabel(context: ProviderSourceLabelContext) -> String? {
+        context.settings.museUsageDataSource.rawValue
+    }
+
+    @MainActor
     func presentation(context _: ProviderPresentationContext) -> ProviderPresentation {
-        ProviderPresentation { _ in "oauth" }
+        ProviderPresentation { context in context.store.sourceLabel(for: context.provider) }
     }
 
     /// The shared cookie snapshot defaults to Automatic; Muse reads a browser session only after an explicit choice.
@@ -39,6 +49,18 @@ struct MuseProviderImplementation: ProviderImplementation {
             options.append(.init(id: selected, title: "\(selected) (unavailable)"))
         }
         return [
+            ProviderSettingsPickerDescriptor(
+                id: "muse-usage-source",
+                title: "Usage source",
+                subtitle: "To request direct access, choose OAuth and click Refresh.",
+                binding: context.rawValueBinding(\.museUsageDataSource, fallback: .auto),
+                options: [
+                    .init(id: ProviderSourceMode.auto.rawValue, title: "Auto"),
+                    .init(id: ProviderSourceMode.cli.rawValue, title: "Muse CLI"),
+                    .init(id: ProviderSourceMode.oauth.rawValue, title: "OAuth"),
+                ],
+                isVisible: nil,
+                onChange: nil),
             ProviderCookieSourceUI.picker(
                 id: "muse-cookie-source",
                 context: context,
@@ -49,7 +71,8 @@ struct MuseProviderImplementation: ProviderImplementation {
                         auto: L("Automatically imports browser cookies."),
                         manual: L("Paste a Cookie header or cURL capture from %@.", "dev.meta.ai"),
                         off: L("%@ cookies are disabled.", "Muse Code"))
-                }),
+                },
+                isVisible: { context.settings.museUsageDataSource != .cli }),
             ProviderSettingsPickerDescriptor(
                 id: "muse-web-team-id",
                 title: "Browser team",
@@ -57,7 +80,9 @@ struct MuseProviderImplementation: ProviderImplementation {
                     + "Choose the web team's quota to display, then refresh.",
                 binding: context.binding(\.museWebTeamID),
                 options: options,
-                isVisible: { context.settings.museCookieSource != .off },
+                isVisible: {
+                    context.settings.museUsageDataSource != .cli && context.settings.museCookieSource != .off
+                },
                 onChange: nil),
         ]
     }
@@ -78,7 +103,9 @@ struct MuseProviderImplementation: ProviderImplementation {
                         title: "Open dev.meta.ai",
                         url: URL(string: "https://dev.meta.ai/usage")),
                 ],
-                isVisible: { context.settings.museCookieSource == .manual }),
+                isVisible: {
+                    context.settings.museUsageDataSource != .cli && context.settings.museCookieSource == .manual
+                }),
         ]
     }
 }

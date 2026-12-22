@@ -140,11 +140,13 @@ struct CodexAccountWorkspaceSection: Equatable {
 extension [CodexVisibleAccount] {
     func codexWorkspaceSections() -> [CodexAccountWorkspaceSection] {
         var sections: [CodexAccountWorkspaceSection] = []
+        var indices: [String: Int] = [:]
         for account in self {
             let title = account.menuWorkspaceLabel ?? "Personal"
-            if let index = sections.firstIndex(where: { $0.title == title }) {
+            if let index = indices[title] {
                 sections[index].accounts.append(account)
             } else {
+                indices[title] = sections.count
                 sections.append(CodexAccountWorkspaceSection(title: title, accounts: [account]))
             }
         }

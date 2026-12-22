@@ -298,6 +298,9 @@
 "Updates unavailable in this build." = "このビルドではアップデートを利用できません。";
 "Usage" = "使用量";
 "Usage breakdown" = "使用量の内訳";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "直接アクセスをリクエストするには、OAuth を選択し、「更新」をクリックしてください。";
 "Usage source" = "使用量の取得元";
 "Use international or China mainland console gateways for quota fetches." = "クォータ取得に国際版または中国本土版のコンソールゲートウェイを使用します。";
 "Version" = "バージョン";

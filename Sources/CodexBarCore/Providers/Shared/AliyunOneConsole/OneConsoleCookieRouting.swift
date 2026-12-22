@@ -3,6 +3,12 @@ import Foundation
 import FoundationNetworking
 #endif
 
+extension HTTPURLResponse {
+    var isAlibabaLoginRedirect: Bool {
+        self.isLoginRedirect(to: ["signin.aliyun.com", "account.aliyun.com", "passport.alibabacloud.com"])
+    }
+}
+
 /// Redirect policy for Aliyun OneConsole sessions with distinct dashboard and API cookie scopes.
 ///
 /// Trusted dashboard/API redirects receive the matching cookie header. Cross-origin

@@ -176,6 +176,21 @@ struct ProviderPluginTransportTests {
     }
 
     @Test(arguments: Self.engines)
+    func `completed fetch cancels its watchdog`(engine: ProviderPluginEngineKind) async throws {
+        let (stopped, signal) = AsyncStream<Bool>.makeStream()
+        defer { signal.finish() }
+        var options = ProviderPluginContextOptions.production
+        options.waitForFetchDeadline = { _ in
+            defer { signal.yield(Task.isCancelled) }
+            try await Task.sleep(for: .seconds(5))
+        }
+        let runtime = try Self.runtime(engine, body: "return {empty: true};", contextOptions: options)
+        _ = try await runtime.fetchUsage()
+        var iterator = stopped.makeAsyncIterator()
+        #expect(await iterator.next() == true)
+    }
+
+    @Test(arguments: Self.engines)
     func `fetch deadline bounds attempts waiting to start`(engine: ProviderPluginEngineKind) async throws {
         let (starts, started) = AsyncStream<Void>.makeStream()
         defer { started.finish() }
