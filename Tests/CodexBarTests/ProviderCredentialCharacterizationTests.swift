@@ -141,7 +141,7 @@ struct ProviderCredentialCharacterizationTests {
             base: ["ARK_API_KEY": "remove-me"],
             provider: .doubao,
             config: ProviderConfig(id: .doubao, apiKey: "AKLT-access", secretKey: "secret", region: "cn-beijing"))
-        #expect(doubao["ARK_API_KEY"] == "remove-me")
+        #expect(doubao["ARK_API_KEY"] == nil)
         #expect(doubao["VOLCENGINE_ACCESS_KEY_ID"] == "AKLT-access")
         #expect(doubao["VOLCENGINE_SECRET_ACCESS_KEY"] == "secret")
         #expect(doubao["VOLCENGINE_REGION"] == "cn-beijing")

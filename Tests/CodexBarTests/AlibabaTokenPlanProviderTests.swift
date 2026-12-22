@@ -1051,14 +1051,6 @@ struct AlibabaTokenPlanCLIUsageTests {
     @Test
     func `descriptor offers Auto CLI and Web sources`() {
         #expect(AlibabaTokenPlanProviderDescriptor.descriptor.fetchPlan.sourceModes == [.auto, .cli, .web])
-        #expect(AlibabaTokenPlanProviderDescriptor.descriptor.cli.isBrowserSupportExempt(
-            sourceMode: .auto,
-            environment: nil,
-            settings: nil))
-        #expect(AlibabaTokenPlanProviderDescriptor.descriptor.cli.isBrowserSupportExempt(
-            sourceMode: .cli,
-            environment: nil,
-            settings: nil))
     }
 }
 

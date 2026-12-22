@@ -269,6 +269,7 @@ extension ProviderCredentialAdapter {
         environmentHasValue: @escaping @Sendable ([String: String]) -> Bool = { _ in false },
         resolve: @escaping @Sendable ([String: String]) -> String?,
         tokenAccountSupport: TokenAccountSupport? = nil,
+        authDetector: AuthDetector? = nil,
         usesRegion: Bool = false,
         configValidator: @escaping ConfigValidator = { _ in [] },
         missingCredentialMessage: MissingCredentialMessage? = nil,
@@ -291,7 +292,7 @@ extension ProviderCredentialAdapter {
                 return ProviderTokenResolution(token: token, source: .environment)
             },
             tokenAccountSupport: tokenAccountSupport,
-            authDetector: { environment, _ in resolve(environment) == nil ? [] : ["api"] },
+            authDetector: authDetector ?? { environment, _ in resolve(environment) == nil ? [] : ["api"] },
             configValidator: configValidator,
             missingCredentialMessage: missingCredentialMessage,
             accountEnvironmentOverride: accountEnvironmentOverride,

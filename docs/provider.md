@@ -173,6 +173,10 @@ A provider declares a pipeline of strategies, in priority order. Each strategy:
 - fetches `UsageSnapshot` (and optional credits/dashboard)
 - can be filtered by CLI `--source` or app settings
 
+For direct HTTPS web requests, `hasDirectWebSource` checks the same credentials as the fetch strategy.
+Keep it free of browser discovery and cache reads. The Linux CLI checks this before allowing a web source.
+Auto can also use an available non-web strategy.
+
 The pipeline resolves to the best available strategy, and falls back on failure when allowed.
 Each run returns a `ProviderFetchOutcome` with **attempts + errors** for debug UI and CLI `--verbose`.
 Strategies are available and stop after a fetch error by default, letting fetch-time validation report precise errors.

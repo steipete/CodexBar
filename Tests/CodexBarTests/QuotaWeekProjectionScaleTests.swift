@@ -4,6 +4,30 @@ import Testing
 
 struct QuotaWeekProjectionScaleTests {
     @Test
+    func `republishing the same report warms once and replacement slices start cold`() {
+        let now = Date(timeIntervalSince1970: 1_762_340_400)
+        func report(tokens: Int) -> CostUsageDailyReport {
+            CostUsageDailyReport(
+                data: [],
+                summary: nil,
+                quotaSlices: [CostUsageTimedEntry(timestamp: now, totalTokens: tokens, costUSD: 1)])
+        }
+        let original = report(tokens: 10)
+        var coldBuilds = 0
+        for offset in 0..<4 {
+            let updated = now.addingTimeInterval(Double(offset) * 60)
+            let snapshot = CostUsageFetcher.tokenSnapshot(from: original, now: updated)
+            #expect(snapshot.updatedAt == updated)
+            if snapshot.quotaProjectionMemo.materializedSliceCount == nil { coldBuilds += 1 }
+            snapshot.warmQuotaProjection()
+        }
+        #expect(coldBuilds == 1)
+        let changed = CostUsageFetcher.tokenSnapshot(from: report(tokens: 20), now: now)
+        #expect(changed.quotaProjectionMemo.materializedSliceCount == nil)
+        #expect(changed.quotaWeekSummaries(resetAt: now.addingTimeInterval(86400)).first?.totalTokens == 20)
+    }
+
+    @Test
     func `warm projection avoids the fifty thousand slice rebuild`() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "Europe/Rome"))

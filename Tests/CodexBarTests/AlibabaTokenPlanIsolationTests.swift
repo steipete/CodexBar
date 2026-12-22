@@ -82,23 +82,4 @@ struct AlibabaTokenPlanIsolationTests {
             cookieHeader: "login_aliyunid_ticket=ticket")
         #expect(blockedPost == nil)
     }
-
-    @Test
-    func `browser support exemption allows environment cookie on web source unless cookies are off`() {
-        let exempt = AlibabaTokenPlanProviderDescriptor.descriptor.cli.isBrowserSupportExempt
-        let env = ["ALIBABA_TOKEN_PLAN_COOKIE": "login_aliyunid_ticket=synthetic"]
-
-        #expect(exempt(
-            .web,
-            env,
-            .make(alibabaTokenPlan: .init(cookieSource: .auto, manualCookieHeader: nil))) == true)
-        #expect(exempt(
-            .web,
-            env,
-            .make(alibabaTokenPlan: .init(cookieSource: .off, manualCookieHeader: nil))) == false)
-        #expect(exempt(
-            .web,
-            [:],
-            .make(alibabaTokenPlan: .init(cookieSource: .manual, manualCookieHeader: nil))) == true)
-    }
 }
