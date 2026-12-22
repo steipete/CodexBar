@@ -281,6 +281,15 @@ struct MuseCLIUsageTests {
         #expect(fixture.preflights.value == 1)
     }
 
+    @Test(arguments: [ProviderInteraction.background, .userInitiated])
+    func `a locked Keychain never starts Muse in Auto`(interaction: ProviderInteraction) async throws {
+        let fixture = try Fixture(script: "exit 91")
+        defer { fixture.remove() }
+        let outcome = await fixture.refresh(interaction: interaction, locked: true)
+        #expect(throws: MuseUsageError.keychainUnavailable) { try outcome.result.get() }
+        #expect(outcome.attempts.map(\.strategyID) == ["muse.oauth"])
+    }
+
     @Test
     func `missing CLI never turns a manual Auto refresh into another password request`() async throws {
         let fixture = try Fixture(script: "exit 2")
@@ -348,6 +357,7 @@ extension MuseCLIUsageTests {
             mode: ProviderSourceMode = .auto,
             cookieSource: ProviderCookieSource = .auto,
             silentRead: Bool = false,
+            locked: Bool = false,
             disabled: Bool = false) async -> ProviderFetchOutcome
         {
             let context = ProviderFetchTestFixture.make(
@@ -374,7 +384,7 @@ extension MuseCLIUsageTests {
             return await KeychainAccessGate.withTaskOverrideForTesting(disabled) {
                 await KeychainAccessPreflight.withPartitionCheckOverrideForTesting { _, _, _ in
                     self.preflights.setValue(self.preflights.value + 1)
-                    return silentRead ? .allowed : .interactionRequired
+                    return locked ? .temporarilyUnavailable : silentRead ? .allowed : .interactionRequired
                 } operation: {
                     await KeychainPromptHandler.withHandlerForTesting(prompt) {
                         await MuseCredentials.$keychainReadOverrideForTesting.withValue(read) {
