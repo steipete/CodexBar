@@ -32,7 +32,8 @@ extension SettingsStore {
     func minimaxAuthMode(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> MiniMaxAuthMode
     {
-        let apiToken = MiniMaxAPISettingsReader.apiToken(environment: environment) ?? self.minimaxAPIToken
+        let apiToken = self.providerConfig(for: .minimax)?.sanitizedAPIKey
+            ?? MiniMaxAPISettingsReader.apiToken(environment: environment)
         let cookieHeader = MiniMaxSettingsReader.cookieHeader(environment: environment) ?? self.minimaxCookieHeader
         return MiniMaxAuthMode.resolve(apiToken: apiToken, cookieHeader: cookieHeader)
     }

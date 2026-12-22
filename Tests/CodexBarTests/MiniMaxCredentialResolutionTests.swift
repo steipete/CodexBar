@@ -80,7 +80,6 @@ struct MiniMaxCredentialResolutionTests {
     @Test
     func `selected MiniMax cookie token account routes to web and scrubs ambient API keys`() throws {
         let credentials = try #require(MiniMaxProviderDescriptor.descriptor.credentials)
-        let support = try #require(credentials.tokenAccountSupport)
         let account = ProviderTokenAccount(
             id: UUID(),
             label: "Work",
@@ -92,14 +91,18 @@ struct MiniMaxCredentialResolutionTests {
         #expect(credentials.selectedAccountSourceMode(base: .auto, account: account, config: nil) == .web)
         #expect(credentials.selectedAccountSourceMode(base: .api, account: account, config: nil) == .web)
 
-        var environment = [
+        let environment = [
             "MINIMAX_CODING_API_KEY": "sk-cp-ambient",
             "MINIMAX_API_KEY": "sk-api-ambient",
             "MINIMAX_COOKIE": "HERTZ-SESSION=ambient",
             "MINIMAX_COOKIE_HEADER": "HERTZ-SESSION=legacy",
             "KEEP_ME": "1",
         ]
-        support.scrubEnvironment(&environment, token: account.token)
-        #expect(environment == ["KEEP_ME": "1"])
+        let resolved = ProviderEnvironmentResolver.resolve(
+            base: environment,
+            provider: .minimax,
+            config: ProviderConfig(id: .minimax, apiKey: "sk-cp-saved"),
+            selectedAccount: account)
+        #expect(resolved == ["KEEP_ME": "1"])
     }
 }
