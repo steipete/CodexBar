@@ -69,7 +69,8 @@ Raw cookie values containing text such as `-b` remain intact when a captured or 
 The current China console reports used and total percentages for five-hour and weekly windows. CodexBar divides
 used by total, including boosted totals above 100%, and retains the console's unlimited status. This mapping follows
 the public client served by [the China usage console](https://platform.minimax.cn/console/usage); token API requests
-and their region endpoints remain unchanged.
+and their region endpoints remain unchanged. An unlimited five-hour text window stays visible whether or not
+the console supplies its start and end times.
 
 ## Snapshot mapping
 - Primary usage, reset timing, and plan/tier are derived from Coding Plan response fields or page text.
