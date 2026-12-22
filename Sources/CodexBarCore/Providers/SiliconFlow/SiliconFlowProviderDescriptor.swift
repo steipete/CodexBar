@@ -34,13 +34,15 @@ public enum SiliconFlowProviderDescriptor {
         })))
 
     private static func webStrategy(_ context: ProviderFetchContext) -> ScriptFetchStrategy {
-        ScriptFetchStrategy(
+        let timeout = context.webTimeout.isFinite && context.webTimeout > 0
+            ? context.webTimeout : ProviderPluginRuntime.defaultTimeout
+        return ScriptFetchStrategy(
             id: "siliconflow.web",
             provider: .siliconflow,
             bundledPlugin: "siliconflow-web",
             sourceLabel: "web",
             kind: .web,
-            timeout: context.webTimeout,
+            timeout: timeout,
             resolveValues: { .init(settings: Self.spec.scriptSettings($0)) },
             isEnabled: { _ in true })
     }
