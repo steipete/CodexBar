@@ -67,6 +67,36 @@ struct ClaudeSwapLastGoodProjectionTests {
     }
 
     @Test
+    func `last known usage drops reset scoped limits and spend but keeps an undated session`() throws {
+        let measurement = ClaudeSwapUsageMeasurement(
+            fiveHour: .init(usedPercent: 10, resetsAt: nil),
+            sevenDay: nil,
+            scoped: [.init(name: "Fable", usedPercent: 100, resetsAt: self.now)],
+            spend: .init(used: 9, limit: 10, usedPercent: 90, currencyCode: "USD", resetsAt: self.now))
+        let account = try #require(self.snapshots(for: self.row(
+            status: .unavailable, lastGoodUsage: .init(measurement: measurement, fetchedAt: self.fetchedAt))).first)
+        let snapshot = try #require(account.snapshot)
+        #expect(snapshot.primary?.usedPercent == 10)
+        #expect(snapshot.extraRateWindows == nil)
+        #expect(snapshot.providerCost == nil)
+        #expect(snapshot.updatedAt == self.fetchedAt)
+    }
+
+    @Test
+    func `dated unavailable usage remains last known even at an open limit`() throws {
+        let row = self.row(
+            status: .unavailable,
+            fiveHour: .init(usedPercent: 100, resetsAt: self.now.addingTimeInterval(3600)),
+            usageFetchedAt: self.fetchedAt,
+            spend: .init(used: 5, limit: 30, usedPercent: 17, currencyCode: "USD", resetsAt: nil))
+        let account = try #require(self.snapshots(for: row).first)
+        #expect(account.usesLastKnownUsage)
+        #expect(account.snapshot?.primary?.usedPercent == 100)
+        #expect(account.snapshot?.providerCost?.used == 5)
+        #expect(account.error == "Usage unavailable.")
+    }
+
+    @Test
     func `a row with neither live nor last known usage still projects to nil`() throws {
         let account = try #require(self.snapshots(for: self.row(
             status: .noCredentials,

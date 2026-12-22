@@ -618,8 +618,11 @@ The accepted multi-account design in
   supported CLI platform (including single-slot lists). An explicit
   Claude provider or `--source auto` remains eligible, while `--account`, `--account-index`, `--all-accounts`, and
   explicit non-auto source flags bypass the adapter. A configured non-auto source also bypasses it for `usage`.
-  Unavailable active-slot usage falls back to ordinary source selection with an explicit adapter fallback source label;
-  the returned identity belongs to that fallback source. Serve `/usage`/`/cost` remain unchanged,
+  If a failed refresh supplies a last-known reading, CodexBar drops each window that has already reset.
+  The remaining windows keep their original measurement age. If all windows have reset, the account card and
+  dashboard keep the diagnostic and capture time without quota bars. Auto `usage` keeps that slot’s identity and
+  reports a provider error when no spend remains either. If the slot has no usable reading, Auto falls back to
+  ordinary source selection with an explicit adapter fallback label. The identity belongs to that fallback source. Serve `/usage`/`/cost` remain unchanged,
   while `codexbar dashboard` and `GET /dashboard/v1/snapshot` additionally nest one entry per swap account in the
   Claude provider row, with full identity by default or redacted email local parts when `--identity redacted` is set.
 - Isolation: CodexBar never reads claude-swap or Claude Code credential storage for this feature; the
@@ -630,7 +633,8 @@ The accepted multi-account design in
 - Sentinel statuses (`token_expired`, `relogin_required`, `api_key`, `keychain_unavailable`, `no_credentials`,
   `foreign_credential`, and unknown future values) retain per-account diagnostics. Full cards can show explicitly
   reported last-known usage alongside its age; without it they remain notes-only. Brief terminal cards keep the
-  diagnostic. When no explicit last-good measurement is supplied and a window is still at 100%, CodexBar keeps that slot's last
+  diagnostic. A dated `usage` on an `unavailable` row also counts as last-known when there is no explicit
+  `lastGoodUsage`. Without either measurement, if a window is still at 100%, CodexBar keeps that slot's last
   projected usage bars and names the exhausted window (5-hour session, 7-day weekly, and/or a scoped model such as
   Fable) plus its reset time — not "Usage fetch failed." A first refresh that is already `unavailable` with no
   retained windows says usage is unavailable, without assuming why the source could not fetch it. Active rows are marked `[active]`; no claude-swap row infers

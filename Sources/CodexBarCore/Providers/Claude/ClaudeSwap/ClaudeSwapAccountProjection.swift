@@ -66,7 +66,8 @@ public enum ClaudeSwapAccountProjection {
                 usesLastKnownUsage: projected.usesLastKnownUsage,
                 snapshot: projected.snapshot,
                 error: self.errorText(for: row, source: source, usage: projected, now: now),
-                sourceLabel: source.label)
+                sourceLabel: source.label,
+                now: now)
         }
     }
 
@@ -143,22 +144,9 @@ public enum ClaudeSwapAccountProjection {
         email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
-    private enum ProjectedUsage {
-        case none
-        case live(UsageSnapshot)
-        case lastKnown(UsageSnapshot)
-
-        var snapshot: UsageSnapshot? {
-            switch self {
-            case .none: nil
-            case let .live(snapshot), let .lastKnown(snapshot): snapshot
-            }
-        }
-
-        var usesLastKnownUsage: Bool {
-            if case .lastKnown = self { return true }
-            return false
-        }
+    private struct ProjectedUsage {
+        let snapshot: UsageSnapshot?
+        var usesLastKnownUsage = false
     }
 
     private static func usageSnapshot(
@@ -167,70 +155,38 @@ public enum ClaudeSwapAccountProjection {
         previous: ProviderAccountUsageSnapshot?,
         now: Date) -> ProjectedUsage
     {
-        switch row.usageStatus {
-        case .ok, .unavailable:
-            // claude-swap serves a per-account cache, so an `ok` row can carry a
-            // measurement fetched minutes ago. Prefer its own fetch time over `now`.
-            if let projected = self.snapshot(
-                from: row.measurement,
-                row: row,
-                source: source,
-                updatedAt: row.usageFetchedAt ?? now)
-            {
-                if row.usageStatus == .ok {
-                    return .live(projected)
-                }
-                if let pruned = self.prunedAtLimitSnapshot(
-                    projected,
-                    identity: projected.identity ?? self.identitySnapshot(for: row, source: source),
-                    now: now)
-                {
-                    return .live(pruned)
-                }
-            }
-            guard row.usageStatus == .unavailable else { return .none }
-            if let reported = self.lastGoodSnapshot(for: row, source: source) {
-                return .lastKnown(reported)
-            }
-            if let retained = self.retainedAtLimitSnapshot(previous, matching: row, source: source, now: now) {
-                // Retaining a fallback must not make it eligible for the age-less icon.
-                return previous?.usesLastKnownUsage == true ? .lastKnown(retained) : .live(retained)
-            }
-            return .none
-        case .tokenExpired, .reloginRequired, .apiKey, .keychainUnavailable, .noCredentials,
-             .foreignCredential, .unknown:
-            guard let reported = self.lastGoodSnapshot(for: row, source: source) else { return .none }
-            return .lastKnown(reported)
+        if row.usageStatus != .ok, let lastGood = row.lastGoodUsage,
+           let reported = self.snapshot(
+               from: lastGood.measurement,
+               row: row,
+               source: source,
+               updatedAt: lastGood.fetchedAt)
+        {
+            return .init(snapshot: reported, usesLastKnownUsage: true)
         }
-    }
-
-    private static func lastGoodSnapshot(
-        for row: ClaudeSwapAccountRow,
-        source: ClaudeSwapAccountSource) -> UsageSnapshot?
-    {
-        guard let lastGood = row.lastGoodUsage else { return nil }
-        return self.snapshot(
-            from: lastGood.measurement,
-            row: row,
-            source: source,
-            updatedAt: lastGood.fetchedAt)
-    }
-
-    private static func retainedAtLimitSnapshot(
-        _ previous: ProviderAccountUsageSnapshot?,
-        matching row: ClaudeSwapAccountRow,
-        source: ClaudeSwapAccountSource,
-        now: Date) -> UsageSnapshot?
-    {
-        guard let previous, let snapshot = previous.snapshot else { return nil }
-        let previousFingerprint = ClaudeSwapRetainedUsageStore.fingerprint(from: previous)
-        let rowFingerprint = ClaudeSwapRetainedUsageStore.fingerprint(
-            email: row.email,
-            slot: String(row.number))
-        guard let previousFingerprint, let rowFingerprint, previousFingerprint == rowFingerprint else {
-            return nil
+        if row.usageStatus == .ok || row.usageStatus == .unavailable,
+           let projected = self.snapshot(
+               from: row.measurement,
+               row: row,
+               source: source,
+               updatedAt: row.usageFetchedAt ?? now)
+        {
+            // A dated failed reading has a real capture age. Only undated adapters need the limit heuristic.
+            if row.usageStatus == .ok || row.usageFetchedAt != nil {
+                return .init(snapshot: projected, usesLastKnownUsage: row.usageStatus != .ok)
+            }
+            if let pruned = self.prunedAtLimitSnapshot(projected, identity: projected.identity, now: now) {
+                return .init(snapshot: pruned)
+            }
         }
-        return self.prunedAtLimitSnapshot(snapshot, identity: self.identitySnapshot(for: row, source: source), now: now)
+        guard row.usageStatus == .unavailable, let previous, let snapshot = previous.snapshot,
+              let owner = ClaudeSwapRetainedUsageStore.fingerprint(from: previous),
+              owner == ClaudeSwapRetainedUsageStore.fingerprint(email: row.email, slot: String(row.number)),
+              let retained = self.prunedAtLimitSnapshot(
+                  snapshot, identity: self.identitySnapshot(for: row, source: source), now: now)
+        else { return .init(snapshot: nil) }
+        // Retaining a fallback must not make it eligible for the age-less icon.
+        return .init(snapshot: retained, usesLastKnownUsage: previous.usesLastKnownUsage)
     }
 
     /// Drops windows whose reset is in the past so a mixed snapshot cannot keep showing
@@ -240,25 +196,11 @@ public enum ClaudeSwapAccountProjection {
         identity: ProviderIdentitySnapshot?,
         now: Date) -> UsageSnapshot?
     {
-        let primary = self.unexpiredWindow(snapshot.primary, now: now)
-        let secondary = self.unexpiredWindow(snapshot.secondary, now: now)
-        let extra = (snapshot.extraRateWindows ?? []).filter { self.unexpiredWindow($0.window, now: now) != nil }
-        let remaining = [primary, secondary].compactMap(\.self) + extra.map(\.window)
-        guard remaining.contains(where: { $0.usedPercent >= self.exhaustedUsedPercent }) else {
+        let current = snapshot.unexpiredUsage(at: now, requiringReset: true)
+        guard current.measuredRateWindows.contains(where: { $0.usedPercent >= self.exhaustedUsedPercent }) else {
             return nil
         }
-        return UsageSnapshot(
-            primary: primary,
-            secondary: secondary,
-            extraRateWindows: extra.isEmpty ? nil : extra,
-            updatedAt: snapshot.updatedAt,
-            identity: identity,
-            dataConfidence: snapshot.dataConfidence)
-    }
-
-    private static func unexpiredWindow(_ window: RateWindow?, now: Date) -> RateWindow? {
-        guard let window, let resetsAt = window.resetsAt, resetsAt > now else { return nil }
-        return window
+        return current.replacing(providerCost: .value(nil), identity: .value(identity))
     }
 
     private static func snapshot(
@@ -348,7 +290,7 @@ public enum ClaudeSwapAccountProjection {
         case .keychainUnavailable:
             "\(tool) could not read the active account's Keychain entry."
         case .noCredentials:
-            "No stored credentials for this account slot."
+            "No stored credentials. Sign in again with \(tool)."
         case .foreignCredential:
             "\(tool) reports the live credential belongs to a different account. " +
                 "Re-authenticate this account in \(tool) to restore its saved login."

@@ -115,6 +115,19 @@ struct CLIUsageCacheTests {
     }
 
     @Test
+    func `a recent app cache hit cannot replay a reset quota window`() throws {
+        let session = RateWindow(usedPercent: 100, windowMinutes: 300, resetsAt: Self.now, resetDescription: nil)
+        let usage = UsageSnapshot(primary: session, secondary: Self.window(42), updatedAt: Self.fetchedAt)
+        let cache = Self.cache(.codex, usage)
+        let hit = try #require(cache.hit(for: .codex, now: Self.now))
+        #expect(hit.entry.usage.primary == nil)
+        #expect(hit.entry.usage.secondary?.usedPercent == 42)
+        #expect(hit.ageSeconds == 90)
+        let expired = Self.cache(.codex, usage.with(primary: session, secondary: nil))
+        #expect(expired.hit(for: .codex, now: Self.now) == nil)
+    }
+
+    @Test
     func `future dated entries are rejected`() {
         let cache = Self.cache()
         #expect(cache.hit(for: .claude, now: Self.fetchedAt.addingTimeInterval(-61)) == nil)
