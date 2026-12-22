@@ -392,7 +392,7 @@ struct DoubaoProviderTests {
     }
 
     @Test
-    func `configured AK SK scrubs ambient Ark API keys`() throws {
+    func `configured AK SK scrubs ambient Ark API keys`() async throws {
         let base = [
             "ARK_API_KEY": "ark-ambient-key",
             "VOLCENGINE_API_KEY": "volc-ambient-key",
@@ -412,6 +412,13 @@ struct DoubaoProviderTests {
             #expect(resolved[key] == nil)
         }
         #expect(resolved["UNRELATED"] == "kept")
+
+        let strategy = DoubaoAPIFetchStrategy(
+            signedUsageLoader: { _ in throw DoubaoProviderTestError.signedFailed },
+            arkUsageLoader: { _ in throw DoubaoProviderTestError.arkShouldNotRun })
+        await #expect(throws: DoubaoProviderTestError.signedFailed) {
+            try await strategy.fetch(Self.makeContext(environment: resolved))
+        }
     }
 
     @Test
@@ -431,10 +438,10 @@ struct DoubaoProviderTests {
 
     @Test
     func `rate limit reset header parses milliseconds and fractional durations`() async throws {
-        let cases: [(header: String, expectedSeconds: TimeInterval, tolerance: TimeInterval)] = [
-            ("500ms", 0.5, 5),
-            ("1m30.5s", 90.5, 5),
-            ("1h2m500ms", 3720.5, 5),
+        let cases: [(header: String, expectedSeconds: TimeInterval)] = [
+            ("500ms", 0.5),
+            ("1m30.5s", 90.5),
+            ("1h2m500ms", 3720.5),
         ]
         for testCase in cases {
             let transport = ProviderHTTPTransportStub { request in
@@ -450,11 +457,9 @@ struct DoubaoProviderTests {
                     ]))
                 return (Data("{}".utf8), response)
             }
-            let before = Date()
             let snapshot = try await DoubaoUsageFetcher.fetchUsage(apiKey: "fixture-key", session: transport)
             let resetTime = try #require(snapshot.resetTime)
-            let delta = resetTime.timeIntervalSince(before)
-            #expect(abs(delta - testCase.expectedSeconds) < testCase.tolerance)
+            #expect(resetTime == snapshot.updatedAt.addingTimeInterval(testCase.expectedSeconds))
         }
     }
 

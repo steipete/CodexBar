@@ -563,7 +563,10 @@ public struct DoubaoUsageFetcher: Sendable {
         let headers = response.response.allHeaderFields
         let remaining = Self.intHeader(headers, "x-ratelimit-remaining-requests")
         let limit = Self.intHeader(headers, "x-ratelimit-limit-requests")
-        let resetTime = Self.stringHeader(headers, "x-ratelimit-reset-requests").flatMap(Self.parseResetTime)
+        let updatedAt = Date()
+        let resetTime = Self.stringHeader(headers, "x-ratelimit-reset-requests").flatMap {
+            Self.parseResetTime($0, now: updatedAt)
+        }
 
         var totalTokens: Int?
         if remaining == nil, limit == nil,
@@ -580,7 +583,7 @@ public struct DoubaoUsageFetcher: Sendable {
             remainingRequests: remaining ?? 0,
             limitRequests: limit ?? 0,
             resetTime: resetTime,
-            updatedAt: Date(),
+            updatedAt: updatedAt,
             apiKeyValid: true,
             totalTokens: totalTokens,
             requestLimitsReliable: requestLimitsReliable)
@@ -625,7 +628,7 @@ public struct DoubaoUsageFetcher: Sendable {
         return nil
     }
 
-    private static func parseResetTime(_ value: String) -> Date? {
+    private static func parseResetTime(_ value: String, now: Date) -> Date? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             return nil
@@ -649,10 +652,10 @@ public struct DoubaoUsageFetcher: Sendable {
             }
         }
         if seconds > 0 {
-            return Date().addingTimeInterval(seconds)
+            return now.addingTimeInterval(seconds)
         }
 
-        return TimeInterval(trimmed).map { Date().addingTimeInterval($0) }
+        return TimeInterval(trimmed).map(now.addingTimeInterval)
     }
 
     private static func apiErrorSummary(statusCode: Int, data: Data) -> String {
