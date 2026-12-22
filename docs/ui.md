@@ -282,6 +282,7 @@ The **Work days** setting selects the weekly pace model. **Automatic** uses Code
 Automatic pace uses at least three qualifying Codex weeks for forecasts and five to show run-out risk.
 A week needs at least six samples, including one in the first 24 hours. If an early reset cuts off sampling
 before the final day, the week still counts when recorded usage rose to 100% and stayed there until sampling stopped.
+CodexBar skips overlapping dashboard estimates so that the same usage counts only once.
 
 Explicit workday schedules and daily totals in quota windows also follow actual local day boundaries when daylight saving skips midnight.
 

@@ -190,15 +190,36 @@ struct HistoricalUsagePaceTests {
     @Test
     func `history records small changes across the depletion boundary`() async {
         let store = HistoricalUsageHistoryStore(fileURL: Self.makeTempURL())
-        let reset = Date(timeIntervalSince1970: 1_770_000_000)
+        // The only first-day sample precedes the rounded start by a minute.
+        let reset = Date(timeIntervalSince1970: 1_770_000_000 - 60)
         await Self.recordWeek(
             into: store,
             resetsAt: reset,
-            samples: [(0, 0), (0.1, 20), (0.2, 40), (0.3, 60), (0.4, 99.9), (0.401, 100)])
+            samples: [(0, 0), (0.15, 20), (0.2, 40), (0.3, 60), (0.4, 99.9), (0.401, 100)])
         #expect(await store.loadCodexDataset(accountKey: nil)?.weeks.count == 1)
 
         await Self.recordWeek(into: store, resetsAt: reset, samples: [(0.402, 99.9)])
         #expect(await store.loadCodexDataset(accountKey: nil) == nil)
+    }
+
+    @Test
+    func `dashboard backfill on the new reset schedule does not count the same depletion twice`() async throws {
+        let store = HistoricalUsageHistoryStore(fileURL: Self.makeTempURL())
+        let day: TimeInterval = 86400
+        let scheduledReset = Date(timeIntervalSince1970: 1_770_000_000)
+        await Self.recordWeek(
+            into: store,
+            resetsAt: scheduledReset,
+            samples: [(0, 0), (0.05, 20), (0.1, 40), (0.2, 60), (0.3, 80), (0.4, 100)])
+
+        let earlyReset = scheduledReset.addingTimeInterval(-4 * day)
+        let now = earlyReset.addingTimeInterval(2 * day)
+        let dataset = try #require(await store.backfillCodexWeeklyFromUsageBreakdown(
+            Self.syntheticBreakdown(endingAt: now, days: 18, dailyCredits: 10),
+            referenceWindow: paceWindow(50, minutes: 10080, resetsAt: earlyReset.addingTimeInterval(7 * day)),
+            now: now,
+            accountKey: nil))
+        #expect(dataset.weeks.map(\.resetsAt) == [earlyReset.addingTimeInterval(-7 * day), scheduledReset])
     }
 
     @Test
