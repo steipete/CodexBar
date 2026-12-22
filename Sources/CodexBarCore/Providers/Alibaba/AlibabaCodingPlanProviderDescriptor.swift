@@ -5,6 +5,13 @@ public enum AlibabaCodingPlanProviderDescriptor {
     private static let credentials = ProviderCredentialAdapter.apiKey(
         environmentKey: AlibabaCodingPlanSettingsReader.apiTokenKey,
         resolve: AlibabaCodingPlanSettingsReader.apiToken,
+        authDetector: { environment, settings in
+            var modes = AlibabaCodingPlanSettingsReader.apiToken(environment: environment) == nil ? [] : ["api"]
+            if AlibabaCodingPlanWebFetchStrategy.explicitCookie(environment, settings?.alibaba) != nil {
+                modes.append("web")
+            }
+            return modes
+        },
         usesRegion: true,
         configValidator: ProviderCredentialAdapter.regionValidator(
             displayName: "Alibaba Coding Plan",
@@ -104,10 +111,16 @@ struct AlibabaCodingPlanWebFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .web
 
     static func explicitCookie(_ context: ProviderFetchContext) -> String? {
-        let settings = context.settings?.alibaba
-        return (settings?.cookieSource ?? .auto).explicitAlibabaCookie(
+        self.explicitCookie(context.env, context.settings?.alibaba)
+    }
+
+    static func explicitCookie(
+        _ environment: [String: String],
+        _ settings: AlibabaCodingPlanProviderSettings?) -> String?
+    {
+        (settings?.cookieSource ?? .auto).explicitAlibabaCookie(
             manual: settings?.manualCookieHeader,
-            environment: AlibabaCodingPlanSettingsReader.cookieHeader(environment: context.env))
+            environment: AlibabaCodingPlanSettingsReader.cookieHeader(environment: environment))
     }
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
