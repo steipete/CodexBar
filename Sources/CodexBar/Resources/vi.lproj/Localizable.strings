@@ -298,6 +298,9 @@
 "Updates unavailable in this build." = "Các bản cập nhật không có sẵn trong bản dựng này.";
 "Usage" = "Mức sử dụng";
 "Usage breakdown" = "Mức sử dụng sự cố";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "Để yêu cầu truy cập trực tiếp, hãy chọn OAuth rồi nhấp vào Làm mới.";
 "Usage source" = "Mức sử dụng nguồn";
 "Use international or China mainland console gateways for quota fetches." = "Sử dụng cổng bảng điều khiển quốc tế hoặc Trung Quốc đại lục để tìm nạp Hạn mức.";
 "Version" = "Phiên bản";
@@ -713,7 +716,7 @@
 "Image Generation" = "Tạo hình ảnh";
 "No local data found" = "Không tìm thấy dữ liệu cục bộ";
 "Credits unavailable; keep Codex running to refresh." = "Không có tín dụng; giữ Codex chạy để làm mới.";
-"No available fetch strategy for minimax." = "Không có chiến lược tìm nạp nào cho minimax.";
+"Check the usage source and sign-in details for %@." = "Kiểm tra nguồn dữ liệu sử dụng và thông tin đăng nhập cho %@.";
 "No OpenCode session cookies found in browsers." = "Không tìm thấy cookie phiên OpenCode trong trình duyệt.";
 "Today" = "Hôm nay";
 "Today tokens" = "Mã thông báo hôm nay";

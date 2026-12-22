@@ -31,23 +31,14 @@ struct ProviderSettingsDirectoryListRowView: View {
             }
             Button(L("Add folder…")) {
                 Task { @MainActor in
-                    let panel = NSOpenPanel()
-                    panel.title = L(self.descriptor.title)
-                    panel.canChooseDirectories = true
-                    panel.canChooseFiles = false
-                    panel.allowsMultipleSelection = true
-                    panel.showsHiddenFiles = true
+                    let panel = directoryPanel(title: L(self.descriptor.title), multiple: true)
                     guard await panel.begin() == .OK else { return }
                     var paths = self.paths
                     for url in panel.urls where !paths.contains(url.path) {
                         paths.append(url.path)
                     }
-                    if let error = self.descriptor.validationError?(paths) {
-                        self.validationMessage = error
-                    } else {
-                        self.validationMessage = nil
-                        self.paths = paths
-                    }
+                    self.validationMessage = self.descriptor.validationError?(paths)
+                    if self.validationMessage == nil { self.paths = paths }
                 }
             }
         } header: {
@@ -72,12 +63,7 @@ struct TokenAccountDirectoryPicker: View {
                 Spacer(minLength: 8)
                 Button(L("Add folder…")) {
                     Task { @MainActor in
-                        let panel = NSOpenPanel()
-                        panel.title = L("Claude config directory")
-                        panel.canChooseDirectories = true
-                        panel.canChooseFiles = false
-                        panel.allowsMultipleSelection = false
-                        panel.showsHiddenFiles = true
+                        let panel = directoryPanel(title: L("Claude config directory"), multiple: false)
                         guard await panel.begin() == .OK, let url = panel.url else { return }
                         self.path = url.path
                     }
@@ -103,4 +89,15 @@ struct TokenAccountDirectoryPicker: View {
         return FileManager.default.fileExists(atPath: path, isDirectory: &directory)
             && directory.boolValue && FileManager.default.isReadableFile(atPath: path)
     }
+}
+
+@MainActor
+private func directoryPanel(title: String, multiple: Bool) -> NSOpenPanel {
+    let panel = NSOpenPanel()
+    panel.title = title
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.allowsMultipleSelection = multiple
+    panel.showsHiddenFiles = true
+    return panel
 }

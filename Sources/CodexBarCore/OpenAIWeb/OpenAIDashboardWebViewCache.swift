@@ -15,15 +15,6 @@ final class OpenAIDashboardWebViewCache {
     static let shared = OpenAIDashboardWebViewCache()
     fileprivate static let log = CodexBarLog.logger(LogCategories.provider(.openai, scope: "webview"))
 
-    private final class ReleaseState {
-        var preserveLoadedPageOnRelease: Bool
-        var isReleased = false
-
-        init(preserveLoadedPageOnRelease: Bool) {
-            self.preserveLoadedPageOnRelease = preserveLoadedPageOnRelease
-        }
-    }
-
     @MainActor
     private final class Acquisition {
         let key: ObjectIdentifier
@@ -76,7 +67,6 @@ final class OpenAIDashboardWebViewCache {
         var lastUsedAt: Date
         var isBusy: Bool
         var preservedPageExpiresAt: Date?
-        var preservedPageExpiryWorkItem: DispatchWorkItem?
         var deadlineTask: Task<Void, Never>?
         var deadline = Date.distantFuture
 
@@ -92,32 +82,14 @@ final class OpenAIDashboardWebViewCache {
             self.isBusy = isBusy
         }
 
-        func armPreservedPage(until expiry: Date) {
-            self.preservedPageExpiresAt = expiry
-        }
-
-        func setPreservedPageExpiryWorkItem(_ workItem: DispatchWorkItem?) {
-            self.preservedPageExpiryWorkItem?.cancel()
-            self.preservedPageExpiryWorkItem = workItem
-        }
-
-        func clearPreservedPage() {
-            self.preservedPageExpiresAt = nil
-            self.preservedPageExpiryWorkItem?.cancel()
-            self.preservedPageExpiryWorkItem = nil
+        func idleExpiry(timeout: TimeInterval) -> Date {
+            min(self.lastUsedAt.addingTimeInterval(timeout), self.preservedPageExpiresAt ?? .distantFuture)
         }
 
         func consumePreservedPageReuseIfAvailable(now: Date) -> Bool {
             guard let preservedPageExpiresAt else { return false }
             self.preservedPageExpiresAt = nil
-            self.preservedPageExpiryWorkItem?.cancel()
-            self.preservedPageExpiryWorkItem = nil
             return preservedPageExpiresAt > now
-        }
-
-        func hasExpiredPreservedPage(now: Date) -> Bool {
-            guard let preservedPageExpiresAt else { return false }
-            return preservedPageExpiresAt <= now
         }
 
         func finishDeadline() {
@@ -129,9 +101,10 @@ final class OpenAIDashboardWebViewCache {
         }
 
         func close() {
+            guard !self.host.isClosed else { return }
             // Keep the deadline armed through eviction until a suspended caller unwinds.
             self.isBusy = false
-            self.clearPreservedPage()
+            self.preservedPageExpiresAt = nil
             self.host.close()
             let store = self.webView.configuration.websiteDataStore
             Task { await OpenAIDashboardCacheMaintenance.shared.clearIfNeeded(store) }
@@ -147,7 +120,6 @@ final class OpenAIDashboardWebViewCache {
     private var idlePruneWorkItem: DispatchWorkItem?
     private var idlePruneGeneration = 0
     #if DEBUG
-    private(set) var idlePruneDeadlineForTesting: Date?
     var prepareForTesting: ((WKWebView, TimeInterval, Bool) async throws -> Void)?
     var didCreateWebViewForTesting: ((WKWebView, AnyObject) -> Void)?
     #endif
@@ -186,36 +158,11 @@ final class OpenAIDashboardWebViewCache {
         self.idleTimeout = idleTimeout
     }
 
-    nonisolated static func remainingNavigationTimeout(
-        until deadline: Date,
-        now: Date = Date()) throws -> TimeInterval
-    {
-        let remaining = deadline.timeIntervalSince(now)
-        guard remaining > 0 else { throw URLError(.timedOut) }
-        return remaining
-    }
-
-    private func releaseCachedEntry(_ entry: Entry, key: ObjectIdentifier, preserveLoadedPage: Bool) {
-        guard self.entries[key] === entry else {
-            entry.close()
-            return
-        }
-        entry.isBusy = false
-        entry.lastUsedAt = Date()
-        if preserveLoadedPage {
-            self.updatePreservedPageState(for: entry, preserveLoadedPage: true)
-            entry.host.hide()
-            self.scheduleNextIdlePrune()
-            return
-        }
-        self.evictEntry(entry)
-    }
-
-    private func evictEntry(_ entry: Entry) {
+    private func evictEntry(_ entry: Entry, key: ObjectIdentifier) {
         entry.close()
-        if let key = self.entries.first(where: { $0.value === entry })?.key {
-            self.entries.removeValue(forKey: key)
-        }
+        // An invalidated acquire may finish after a replacement has taken the same key.
+        guard self.entries[key] === entry else { return }
+        self.entries.removeValue(forKey: key)
         Self.log.debug("OpenAI webview evicted after release")
         self.scheduleNextIdlePrune()
     }
@@ -270,8 +217,8 @@ final class OpenAIDashboardWebViewCache {
     {
         let key = ObjectIdentifier(websiteDataStore)
         guard let entry = self.entries[key] else { return }
-        entry.armPreservedPage(until: expiresAt)
-        self.schedulePreservedPageExpiry(for: key, entry: entry, expiresAt: expiresAt)
+        entry.preservedPageExpiresAt = expiresAt
+        self.scheduleNextIdlePrune()
     }
 
     func consumePreservedPageForTesting(websiteDataStore: WKWebsiteDataStore, now: Date = Date()) -> Bool {
@@ -344,7 +291,7 @@ final class OpenAIDashboardWebViewCache {
         while true {
             try acquisition.checkCancellation()
             let now = Date()
-            let remainingTimeout = try Self.remainingNavigationTimeout(until: deadline, now: now)
+            let remainingTimeout = try OpenAIDashboardFetcher.requiredRemainingTimeout(until: deadline, now: now)
             let entry: Entry
             let canReuseLoadedPage: Bool
             if !isTemporary, let cached = self.entries[key] {
@@ -367,7 +314,7 @@ final class OpenAIDashboardWebViewCache {
                 log("OpenAI WebView deadline reached; terminating the page.")
                 WebKitContentProcess.terminate(entry.webView)
                 if let self {
-                    self.evictEntry(entry)
+                    self.evictEntry(entry, key: key)
                 } else {
                     entry.close()
                 }
@@ -385,7 +332,7 @@ final class OpenAIDashboardWebViewCache {
             } catch {
                 let stillOwnsEntry = isTemporary || self.entries[key] === entry
                 entry.finishDeadline()
-                self.evictEntry(entry)
+                self.evictEntry(entry, key: key)
                 try acquisition.checkCancellation()
                 guard stillOwnsEntry else { throw CancellationError() }
                 guard canRetry, Self.isPrepareTimeout(error) else {
@@ -413,27 +360,31 @@ final class OpenAIDashboardWebViewCache {
         preserveLoadedPageOnRelease: Bool,
         log: @escaping (String) -> Void) -> OpenAIDashboardWebViewLease
     {
-        let releaseState = ReleaseState(preserveLoadedPageOnRelease: preserveLoadedPageOnRelease)
-        // The lease owns cleanup even after cache eviction; the entry never retains its lease.
+        // A nil disposition marks a released lease, including after the cache has evicted it.
+        var preservePage: Bool? = preserveLoadedPageOnRelease
         return OpenAIDashboardWebViewLease(
             webView: entry.webView,
             log: log,
             setPreserveLoadedPageOnRelease: { preserve in
-                guard !releaseState.isReleased else { return }
-                releaseState.preserveLoadedPageOnRelease = preserve
+                if preservePage != nil { preservePage = preserve }
             },
-            release: { [weak self, entry] in
-                guard !releaseState.isReleased else { return }
-                releaseState.isReleased = true
+            release: { [weak self] in
+                guard let preserve = preservePage else { return }
+                preservePage = nil
                 entry.finishDeadline()
-                if !isTemporary, let self {
-                    self.releaseCachedEntry(
-                        entry,
-                        key: key,
-                        preserveLoadedPage: releaseState.preserveLoadedPageOnRelease)
-                } else {
+                guard !isTemporary, let self, self.entries[key] === entry else {
                     entry.close()
+                    return
                 }
+                guard preserve else {
+                    self.evictEntry(entry, key: key)
+                    return
+                }
+                entry.isBusy = false
+                entry.lastUsedAt = Date()
+                entry.preservedPageExpiresAt = entry.lastUsedAt.addingTimeInterval(self.preservedPageHandoffTimeout)
+                entry.host.hide()
+                self.scheduleNextIdlePrune()
             })
     }
 
@@ -467,21 +418,27 @@ final class OpenAIDashboardWebViewCache {
     }
 
     func evictIdle() {
-        let idleEntries = self.entries.values.filter { !$0.isBusy }
-        guard !idleEntries.isEmpty else { return }
-        for entry in idleEntries {
-            self.evictEntry(entry)
-        }
-        Self.log.debug("OpenAI idle webviews evicted", metadata: ["count": "\(idleEntries.count)"])
+        let idle = self.entries.filter { !$0.value.isBusy }
+        guard !idle.isEmpty else { return }
+        self.evictIdleEntries(idle)
+        Self.log.debug("OpenAI idle webviews evicted", metadata: ["count": "\(idle.count)"])
     }
 
-    /// Schedule against the oldest idle entry so later releases cannot postpone its eviction.
-    private func scheduleNextIdlePrune(now: Date = Date()) {
+    private func evictIdleEntries(_ idle: [ObjectIdentifier: Entry]) {
+        for (key, entry) in idle where self.entries[key] === entry {
+            self.entries.removeValue(forKey: key)
+            entry.close()
+        }
+        self.scheduleNextIdlePrune()
+    }
+
+    /// One timer covers both idle eviction and the shorter validated-page handoff.
+    private func scheduleNextIdlePrune() {
         self.cancelIdlePrune()
 
-        guard let nextExpiry = self.entries.values
+        guard let nextExpiry = self.entries.values.lazy
             .filter({ !$0.isBusy })
-            .map({ $0.lastUsedAt.addingTimeInterval(self.idleTimeout) })
+            .map({ $0.idleExpiry(timeout: self.idleTimeout + 0.01) })
             .min()
         else { return }
 
@@ -490,19 +447,11 @@ final class OpenAIDashboardWebViewCache {
             MainActor.assumeIsolated {
                 guard let self, self.idlePruneGeneration == generation else { return }
                 self.idlePruneWorkItem = nil
-                #if DEBUG
-                self.idlePruneDeadlineForTesting = nil
-                #endif
-                let pruneTime = Date()
-                self.prune(now: pruneTime)
-                self.scheduleNextIdlePrune(now: pruneTime)
+                self.prune(now: Date())
             }
         }
         self.idlePruneWorkItem = workItem
-        #if DEBUG
-        self.idlePruneDeadlineForTesting = nextExpiry
-        #endif
-        let delay = max(0, nextExpiry.timeIntervalSince(now)) + 0.01
+        let delay = max(0, nextExpiry.timeIntervalSinceNow)
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
     }
 
@@ -510,19 +459,16 @@ final class OpenAIDashboardWebViewCache {
         self.idlePruneGeneration &+= 1
         self.idlePruneWorkItem?.cancel()
         self.idlePruneWorkItem = nil
-        #if DEBUG
-        self.idlePruneDeadlineForTesting = nil
-        #endif
     }
 
     private func prune(now: Date) {
-        let expired = self.entries.values.filter { entry in
-            !entry.isBusy && (entry.hasExpiredPreservedPage(now: now)
-                || now.timeIntervalSince(entry.lastUsedAt) >= self.idleTimeout)
+        let expired = self.entries.filter { _, entry in
+            !entry.isBusy && entry.idleExpiry(timeout: self.idleTimeout) <= now
         }
-        for entry in expired {
-            Self.log.debug("OpenAI webview pruned")
-            self.evictEntry(entry)
+        if !expired.isEmpty {
+            self.evictIdleEntries(expired)
+        } else if self.idlePruneWorkItem == nil, !self.entries.isEmpty {
+            self.scheduleNextIdlePrune()
         }
     }
 
@@ -605,47 +551,6 @@ final class OpenAIDashboardWebViewCache {
         return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorTimedOut
     }
 
-    private func updatePreservedPageState(for entry: Entry, preserveLoadedPage: Bool) {
-        if preserveLoadedPage {
-            let expiresAt = Date().addingTimeInterval(self.preservedPageHandoffTimeout)
-            entry.armPreservedPage(until: expiresAt)
-            if let key = self.entries.first(where: { $0.value === entry })?.key {
-                self.schedulePreservedPageExpiry(for: key, entry: entry, expiresAt: expiresAt)
-            }
-        } else {
-            entry.clearPreservedPage()
-        }
-    }
-
-    private func schedulePreservedPageExpiry(
-        for key: ObjectIdentifier,
-        entry: Entry,
-        expiresAt: Date)
-    {
-        let delay = max(0, expiresAt.timeIntervalSinceNow)
-        let workItem = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                self?.expirePreservedPageIfNeeded(for: key, expectedExpiry: expiresAt)
-            }
-        }
-        entry.setPreservedPageExpiryWorkItem(workItem)
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
-    }
-
-    private func expirePreservedPageIfNeeded(for key: ObjectIdentifier, expectedExpiry: Date) {
-        guard let entry = self.entries[key],
-              !entry.isBusy,
-              let preservedPageExpiresAt = entry.preservedPageExpiresAt,
-              preservedPageExpiresAt == expectedExpiry,
-              preservedPageExpiresAt <= Date()
-        else {
-            return
-        }
-
-        Self.log.debug("OpenAI webview preserved page expired")
-        self.evictEntry(entry)
-    }
-
     private func resetReusablePageState(_ webView: WKWebView) async -> Bool {
         do {
             let any = try await webView.evaluateJavaScript(self.reusablePageResetScript)
@@ -660,7 +565,7 @@ final class OpenAIDashboardWebViewCache {
 private final class OffscreenWebViewHost {
     private let window: NSWindow
     private weak var webView: WKWebView?
-    private var isClosed = false
+    private(set) var isClosed = false
     #if DEBUG
     private(set) var cleanupRequestCountForTesting = 0
     #endif

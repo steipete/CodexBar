@@ -312,6 +312,9 @@
 "Updates unavailable in this build." = "此构建中更新不可用。";
 "Usage" = "用量";
 "Usage breakdown" = "用量明细";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "如需直接访问钥匙串，请选择 OAuth，再点按“刷新”。";
 "Usage source" = "用量来源";
 "Use international or China mainland console gateways for quota fetches." = "使用国际或中国大陆控制台网关获取配额。";
 "Version" = "版本";
@@ -678,7 +681,7 @@
 "Image Generation" = "图像生成";
 "No local data found" = "未找到本地数据";
 "Credits unavailable; keep Codex running to refresh." = "额度暂不可用；请保持 Codex 运行后再刷新。";
-"No available fetch strategy for minimax." = "没有可用的 MiniMax 抓取策略。";
+"Check the usage source and sign-in details for %@." = "请检查 %@ 的用量数据来源和登录信息。";
 "No OpenCode session cookies found in browsers." = "在浏览器中未找到 OpenCode 会话 Cookie。";
 "Today" = "今日";
 "Today tokens" = "今日 token 用量";

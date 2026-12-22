@@ -4,23 +4,16 @@ import Foundation
 struct SettingsDefaultsState {
     var refreshFrequency: RefreshFrequency
     var adaptiveActivityScanConsent: AdaptiveActivityScanConsent
-    var refreshAllProvidersOnMenuOpen: Bool
     var launchAtLogin: Bool
-    var debugMenuEnabled: Bool
     var debugDisableKeychainAccess: Bool
     var debugFileLoggingEnabled: Bool
-    var debugLogLevelRaw: String?
+    var debugLogLevelRaw: String
     var debugLoadingPatternRaw: String?
     var debugKeepCLISessionsAlive: Bool
     var statusChecksEnabled: Bool
-    var stayAwakeEnabled: Bool
-    var credentialExpiryNotificationsEnabled: Bool
     var sessionQuotaNotificationsEnabled: Bool
     var quotaWarningNotificationsEnabled: Bool
     var predictivePaceWarningNotificationsEnabled: Bool
-    var limitResetNotificationsEnabled: Bool
-    var codexResetCreditExpiryNotificationsEnabled: Bool
-    var upcomingResetNotificationsEnabled: Bool
     var quotaWarningThresholdsRaw: [Int]
     var quotaWarningSessionThresholdsRaw: [Int]
     var quotaWarningWeeklyThresholdsRaw: [Int]
@@ -32,29 +25,15 @@ struct SettingsDefaultsState {
     var paceVisible: Bool
     var weeklyProgressWorkDays: Int?
     var workdayTickAppearanceRaw: String
-    var usageBarsShowUsed: Bool
-    var resetTimesShowAbsolute: Bool
-    var resetTimesShowBoth: Bool
-    var providerChangelogLinksEnabled: Bool
     var highlightMenuCardsOnHover: Bool
-    var menuBarShowsBrandIconWithPercent: Bool
-    var menuBarHidesCritters: Bool
-    var menuBarColorPace: Bool
-    var menuBarPaceReservePositive: Bool
-    var menuBarColorByProvider: Bool
-    var menuBarHighContrastOnInactiveDisplays: Bool
-    var menuBarDisplayModeRaw: String?
-    var menuBarShowsResetTimeWhenExhausted: Bool
-    var kiroMenuBarDisplayModeRaw: String?
+    var menuBarDisplayModeRaw: String
+    var kiroMenuBarDisplayModeRaw: String
     var historicalTrackingEnabled: Bool
     var multiAccountMenuLayoutRaw: String
-    var accountWidgetsEnabled: Bool
     var menuBarMetricPreferencesRaw: [String: String]
     var storedMenuBarLayout: MenuBarLayout?
     var menuBarLayoutConditionals: [MenuBarLayoutConditional]
     var menuBarLayoutOverridesRaw: [String: MenuBarLayout]
-    var menuBarLayoutMonospacedDigits: Bool
-    var menuBarLayoutShowWindowLabels: Bool
     var menuBarLayoutSizeRaw: String
     var menuBarLayoutGapRaw: String
     var menuBarLayoutVerticalAdjustment: Int
@@ -69,12 +48,7 @@ struct SettingsDefaultsState {
     var openCodexUsageLogsEnabled: Bool
     var hideNativeCodexCostWhenOpenCodexPresent: Bool
     var spendDashboardHiddenSourceIDs: [String]
-    var costComparisonPeriodsEnabled: Bool
     var costSummaryDisplayStyleRaw: String
-    var hidePersonalInfo: Bool
-    var randomBlinkEnabled: Bool
-    var confettiOnSessionLimitResetsEnabled: Bool
-    var confettiOnWeeklyLimitResetsEnabled: Bool
     var menuBarShowsHighestUsage: Bool
     var unifiedIconSourceRaw: String?
     var claudeOAuthKeychainPromptModeRaw: String?
@@ -83,7 +57,6 @@ struct SettingsDefaultsState {
     var claudeWebExtrasEnabledRaw: Bool
     var showOptionalCreditsAndExtraUsage: Bool
     var claudeDailyRoutinesUsageVisible: Bool
-    var claudeModelScopedWeeklyUsageVisible: Bool
     var codexSparkUsageVisible: Bool
     var codexExternalOAuthSourcesAllowed: Bool
     var openAIWebAccessEnabled: Bool
@@ -91,31 +64,15 @@ struct SettingsDefaultsState {
     var backgroundWorkLowPowerModePreference: LowPowerModePreference
     var providerStorageFootprintsEnabled: Bool
     var jetbrainsIDEBasePath: String
-    var mergeIcons: Bool
     var mergedOverviewLayoutRaw: String
-    var mergedOverviewAllAccounts: Bool
-    var switcherShowsIcons: Bool
     var mergedIconDisplayStyleRaw: String
     var mergeIconStackedTopProviderRaw: String?
     var mergeIconStackedBottomProviderRaw: String?
-    var mergedMenuLastSelectedWasOverview: Bool
     var mergedOverviewSelectedProvidersRaw: [String]
-    var selectedMenuProviderRaw: String?
-    var providerDetectionCompleted: Bool
-    var providersSortedAlphabetically: Bool
-    var providersSortedByWeeklyReset: Bool
-    var providersEnabledOnly: Bool
     var appLanguageRaw: String?
     var terminalAppRaw: String?
-    var agentSessionsEnabled: Bool
-    var agentSessionsRemoteEnabled: Bool
     var agentSessionLabelStyleRaw: String
     var agentSessionsManualHosts: String
-    var agentSessionsHideUnreachableHosts: Bool
     var preferredCurrencyCode: String
-    var iCloudSyncEnabled: Bool
-    var iCloudSyncIncludeSecrets: Bool
-    var iCloudSyncSnapshotsEnabled: Bool
-    var iCloudSyncShowFleetAccounts: Bool
     var iCloudSyncDeviceID: String
 }

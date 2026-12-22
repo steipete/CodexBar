@@ -298,6 +298,9 @@
 "Updates unavailable in this build." = "Оновлення недоступні в цій збірці.";
 "Usage" = "Використання";
 "Usage breakdown" = "Розбивка використання";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "Щоб надіслати запит на прямий доступ, виберіть OAuth і натисніть «Оновити».";
 "Usage source" = "Джерело використання";
 "Use international or China mainland console gateways for quota fetches." = "Використовуйте міжнародні консольні шлюзи або шлюзи материкової частини Китаю для отримання квот.";
 "Version" = "Версія";
@@ -717,7 +720,7 @@
 "Image Generation" = "Генерація зображень";
 "No local data found" = "Немає локальних даних";
 "Credits unavailable; keep Codex running to refresh." = "Дані про кредити недоступні. Залиште Codex запущеним, щоб оновити їх.";
-"No available fetch strategy for minimax." = "Немає доступної стратегії вибірки для minimax.";
+"Check the usage source and sign-in details for %@." = "Перевірте джерело даних про використання й дані для входу в %@.";
 "No OpenCode session cookies found in browsers." = "У браузерах не знайдено сеансових файлів cookie OpenCode.";
 "Today" = "Сьогодні";
 "Today tokens" = "Токени за сьогодні";

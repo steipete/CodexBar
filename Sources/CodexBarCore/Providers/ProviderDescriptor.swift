@@ -99,10 +99,17 @@ public struct ProviderHistoryCapability: Sendable, Equatable {
 
     public let alwaysTracksPlanUtilization: Bool
     public let supportsPlanUtilization: Bool
+    /// Require an account on the observation itself before carrying quota state across refreshes.
+    public let requiresSnapshotIdentity: Bool
 
-    public init(alwaysTracksPlanUtilization: Bool, supportsPlanUtilization: Bool = true) {
+    public init(
+        alwaysTracksPlanUtilization: Bool,
+        supportsPlanUtilization: Bool = true,
+        requiresSnapshotIdentity: Bool = false)
+    {
         self.alwaysTracksPlanUtilization = alwaysTracksPlanUtilization
         self.supportsPlanUtilization = supportsPlanUtilization
+        self.requiresSnapshotIdentity = requiresSnapshotIdentity
     }
 }
 

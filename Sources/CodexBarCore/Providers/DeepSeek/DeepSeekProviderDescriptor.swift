@@ -26,7 +26,9 @@ public enum DeepSeekProviderDescriptor {
             requiresManualCookieSource: false,
             cookieName: nil),
         authDetector: { environment, _ in
-            DeepSeekSettingsReader.apiKey(environment: environment) == nil ? [] : ["api"]
+            var modes = DeepSeekSettingsReader.apiKey(environment: environment) == nil ? [] : ["api"]
+            if DeepSeekSettingsReader.platformToken(environment: environment) != nil { modes.append("web") }
+            return modes
         },
         missingCredentialMessage: { _ in DeepSeekUsageError.missingCredentials.errorDescription })
 

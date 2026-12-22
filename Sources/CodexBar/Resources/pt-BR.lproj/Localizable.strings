@@ -298,6 +298,9 @@
 "Updates unavailable in this build." = "Atualizações indisponíveis nesta build.";
 "Usage" = "Uso";
 "Usage breakdown" = "Detalhamento de uso";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "Para solicitar acesso direto, selecione OAuth e clique em Atualizar.";
 "Usage source" = "Fonte de uso";
 "Use international or China mainland console gateways for quota fetches." = "Usa gateways de console internacionais ou da China continental para buscar cotas.";
 "Version" = "Versão";
@@ -714,7 +717,7 @@
 "Image Generation" = "Geração de imagem";
 "No local data found" = "Nenhum dado local encontrado";
 "Credits unavailable; keep Codex running to refresh." = "Créditos indisponíveis; mantenha o Codex em execução para atualizar.";
-"No available fetch strategy for minimax." = "Nenhuma estratégia de busca disponível para o minimax.";
+"Check the usage source and sign-in details for %@." = "Verifique a fonte dos dados de uso e as informações de login de %@.";
 "No OpenCode session cookies found in browsers." = "Nenhum cookie de sessão do OpenCode encontrado nos navegadores.";
 "Today" = "Hoje";
 "Today tokens" = "Tokens de hoje";

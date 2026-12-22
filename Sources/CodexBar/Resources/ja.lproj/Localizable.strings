@@ -298,6 +298,9 @@
 "Updates unavailable in this build." = "このビルドではアップデートを利用できません。";
 "Usage" = "使用量";
 "Usage breakdown" = "使用量の内訳";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "直接アクセスをリクエストするには、OAuth を選択し、「更新」をクリックしてください。";
 "Usage source" = "使用量の取得元";
 "Use international or China mainland console gateways for quota fetches." = "クォータ取得に国際版または中国本土版のコンソールゲートウェイを使用します。";
 "Version" = "バージョン";
@@ -714,7 +717,7 @@
 "Image Generation" = "画像生成";
 "No local data found" = "ローカルデータが見つかりません";
 "Credits unavailable; keep Codex running to refresh." = "クレジット情報を取得できません。更新するには Codex を実行したままにしてください。";
-"No available fetch strategy for minimax." = "minimax に利用可能な取得戦略がありません。";
+"Check the usage source and sign-in details for %@." = "%@ の使用状況データの取得元とログイン情報を確認してください。";
 "No OpenCode session cookies found in browsers." = "ブラウザに OpenCode のセッション Cookie が見つかりません。";
 "Today" = "今日";
 "Today tokens" = "今日のトークン";

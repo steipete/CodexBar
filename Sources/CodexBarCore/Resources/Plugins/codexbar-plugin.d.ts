@@ -320,6 +320,7 @@ interface CodexBarPluginContext {
     decode<T = unknown>(token: string): T;
   };
   log(...values: unknown[]): void;
+  finiteNumber(value: unknown): number | undefined;
   pct(used: number, limit: number): number;
   amountFromPercent(percent: number, limit: number): number;
   isDetailLabel(value: unknown): boolean;

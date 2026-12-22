@@ -7,7 +7,6 @@ extension OpenAIDashboardFetcher {
         let webView: WKWebView
         let apiData: DashboardAPIData?
         let verifiedSignedInEmail: String?
-        let subscriptionResult: OpenAISubscriptionFetchResult
         let previousSnapshot: OpenAIDashboardSnapshot?
         let deadline: Date
         let startedAt: Date
@@ -21,7 +20,6 @@ extension OpenAIDashboardFetcher {
         let cloudflareInterstitial: Bool
         let href: String?
         let signedInEmail: String?
-        let authStatus: String?
         let creditsHeaderPresent: Bool
         let creditsHeaderInViewport: Bool
         let didScrollToCredits: Bool
@@ -29,6 +27,14 @@ extension OpenAIDashboardFetcher {
         let usageBreakdownReady: Bool
         let hasCodeReviewSignal: Bool
         let hasDashboardSignal: Bool
+
+        var shouldReloadUsageRoute: Bool {
+            OpenAIDashboardFetcher.shouldReloadUsageRoute(
+                href: self.href,
+                loginRequired: self.loginRequired,
+                workspacePicker: self.workspacePicker,
+                cloudflareInterstitial: self.cloudflareInterstitial)
+        }
     }
 
     func collectPageSnapshot(_ context: PageScrapeContext) async throws -> OpenAIDashboardSnapshot {
@@ -74,12 +80,7 @@ extension OpenAIDashboardFetcher {
                 debugDumpHTML: context.debugDumpHTML,
                 logger: log)
 
-            if Self.shouldReloadUsageRoute(
-                href: probe.href,
-                loginRequired: probe.loginRequired,
-                workspacePicker: probe.workspacePicker,
-                cloudflareInterstitial: probe.cloudflareInterstitial)
-            {
+            if probe.shouldReloadUsageRoute {
                 _ = webView.load(Self.usageURLRequest(url: self.usageURL))
                 try await Self.sleepForDashboardPoll(.milliseconds(500))
                 continue
@@ -143,17 +144,13 @@ extension OpenAIDashboardFetcher {
                 apiData: apiData,
                 verifiedSignedInEmail: verifiedSignedInEmail,
                 pageSignedInEmail: scrape.signedInEmail,
-                subscriptionResult: context.subscriptionResult,
                 previous: context.previousSnapshot)
             {
                 log("usage api snapshot returned without unverified page data")
                 return snapshot
             }
             lastBody = scrape.bodyText ?? lastBody
-            let dashboardData = Self.parseDashboardScrape(
-                scrape,
-                apiData: apiData,
-                verifiedSignedInEmail: verifiedSignedInEmail)
+            let dashboardData = Self.parseDashboardScrape(scrape, apiData: apiData)
 
             if Self.updateAndShouldWaitForUsageBreakdownRecovery(
                 usageBreakdown: scrape.usageBreakdown,
@@ -178,51 +175,36 @@ extension OpenAIDashboardFetcher {
                 continue
             }
 
-            if dashboardData.hasReturnableData,
-               dashboardData.hasDashboardPageSignal || apiHasReturnableData
-            {
+            if dashboardData.hasReturnableData {
                 if let purchaseURL = scrape.creditsPurchaseURL {
                     log("credits purchase url: \(purchaseURL)")
                 }
                 return Self.makePageSnapshot(
                     dashboardData: dashboardData,
-                    subscriptionResult: context.subscriptionResult,
                     previousSnapshot: context.previousSnapshot)
             }
 
             try await Self.sleepForDashboardPoll(.milliseconds(500))
         }
 
-        return try await self.finishPageSnapshot(context, lastBody: lastBody, lastError: lastUsageBreakdownError)
-    }
-
-    private func finishPageSnapshot(
-        _ context: PageScrapeContext, lastBody: String?, lastError: String?) async throws -> OpenAIDashboardSnapshot
-    {
-        let apiData = context.apiData
-        let verifiedSignedInEmail = context.verifiedSignedInEmail
-        let log = context.log
         if let apiData, apiData.hasUsageData, let verifiedSignedInEmail {
             log("usage api snapshot returned after WebView deadline")
             return Self.snapshotByMergingAPI(
                 apiData: apiData,
                 verifiedEmail: verifiedSignedInEmail,
-                subscriptionResult: context.subscriptionResult,
                 previous: context.previousSnapshot)
         }
 
-        throw FetchError.noDashboardData(body: lastError ?? lastBody ?? "")
+        throw FetchError.noDashboardData(body: lastUsageBreakdownError ?? lastBody ?? "")
     }
 
     nonisolated static func makePageSnapshot(
         dashboardData: DashboardScrapeData,
-        subscriptionResult: OpenAISubscriptionFetchResult,
         previousSnapshot: OpenAIDashboardSnapshot?) -> OpenAIDashboardSnapshot
     {
         self.fillingMissingPageFields(
-            dashboardData.snapshot.withSubscriptionMetadata(subscriptionResult.metadata, updatedAt: Date()),
-            from: previousSnapshot,
-            subscriptionResult: subscriptionResult)
+            dashboardData.snapshot.withSubscriptionMetadata(nil, updatedAt: Date()),
+            from: previousSnapshot)
     }
 
     nonisolated static func shouldWaitForCreditsHistory(
@@ -247,14 +229,15 @@ extension OpenAIDashboardFetcher {
         lastError: inout String?,
         logger: (String) -> Void) -> Bool
     {
-        updateUsageBreakdownErrorState(
-            usageBreakdown: usageBreakdown,
-            error: error,
-            firstSeenAt: &firstSeenAt,
-            lastError: &lastError,
-            logger: logger)
-
-        guard usageBreakdown.isEmpty, let error, !error.isEmpty else { return false }
+        guard usageBreakdown.isEmpty, let error, !error.isEmpty else {
+            firstSeenAt = nil
+            return false
+        }
+        if firstSeenAt == nil { firstSeenAt = Date() }
+        if error != lastError {
+            lastError = error
+            logger("usage breakdown error: \(error)")
+        }
         return Self.shouldWaitForUsageBreakdownRecovery(.init(
             now: Date(),
             errorFirstSeenAt: firstSeenAt))

@@ -309,6 +309,9 @@
 "Updates unavailable in this build." = "此建置無法使用更新功能。";
 "Usage" = "使用量";
 "Usage breakdown" = "使用量明細";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "如需直接存取鑰匙圈，請選擇 OAuth，再按一下「重新整理」。";
 "Usage source" = "使用量來源";
 "Use international or China mainland console gateways for quota fetches." = "使用國際或中國大陸主控台閘道取得配額資料。";
 "Version" = "版本";
@@ -1052,7 +1055,7 @@
 "Manual cleanup: archived sessions" = "手動清理：封存的工作階段";
 "Credits unavailable; keep Codex running to refresh." = "無法取得額度；請保持 Codex 執行以便重新整理。";
 "Clearing removes cached large pastes or attached images." = "會移除快取的大型貼上內容或附加圖片。";
-"No available fetch strategy for minimax." = "minimax 沒有可用的取得策略。";
+"Check the usage source and sign-in details for %@." = "請檢查 %@ 的用量資料來源和登入資訊。";
 "Store multiple Antigravity Google OAuth accounts for quick switching." = "儲存多個 Antigravity Google OAuth 帳號，方便快速切換。";
 "Manual cleanup: logs" = "手動清理：記錄";
 "Manual cleanup: file checkpoints" = "手動清理：檔案檢查點";
