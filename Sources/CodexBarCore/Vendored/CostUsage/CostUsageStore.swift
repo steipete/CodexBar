@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "3855269de78e85f2", // Revisiting active partitions preserves pending queues and report evidence.
         "793ac719ff9f42b9", // Live catch-up keeps existing requests, checkpoints and reports.
         "0b6b97f655230b83", // Report projection changes leave persisted requests and checkpoints intact.
         "7457803cf546683f", // Shared scanner accounting preserves native rows and retained reports.
@@ -222,6 +223,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "3855269de78e85f2",
             "793ac719ff9f42b9",
             "0b6b97f655230b83",
             "7457803cf546683f",

@@ -956,6 +956,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "3855269de78e85f2", // Revisiting active partitions preserves pending queues and report evidence.
         "793ac719ff9f42b9", // Live catch-up keeps existing requests, checkpoints and reports.
         "0b6b97f655230b83", // Report projection changes preserve native rows and retained reports.
         "7457803cf546683f", // Shared scanner accounting preserves native rows and retained reports.
@@ -1124,6 +1125,7 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "3855269de78e85f2",
             "793ac719ff9f42b9",
             "0b6b97f655230b83",
             "7457803cf546683f",
