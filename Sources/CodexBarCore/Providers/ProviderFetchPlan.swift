@@ -517,7 +517,15 @@ public struct ProviderFetchPlan: Sendable {
     public let sourceModes: Set<ProviderSourceMode>
     public let pipeline: ProviderFetchPipeline
 
-    public init(sourceModes: Set<ProviderSourceMode>, pipeline: ProviderFetchPipeline) {
+    /// Check the same explicit inputs as the web strategy, without probing a browser or its cache.
+    public let hasDirectWebSource: @Sendable (ProviderFetchContext) -> Bool
+
+    public init(
+        sourceModes: Set<ProviderSourceMode>,
+        hasDirectWebSource: @escaping @Sendable (ProviderFetchContext) -> Bool = { _ in false },
+        pipeline: ProviderFetchPipeline)
+    {
+        self.hasDirectWebSource = hasDirectWebSource
         self.sourceModes = sourceModes
         self.pipeline = pipeline
     }

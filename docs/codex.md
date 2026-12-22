@@ -541,7 +541,9 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     including committed WAL writes. Once the snapshot is in Application Support, CodexBar removes
     the old database and its `-wal` and `-shm` files. If the old database is a symbolic link, CodexBar
     imports its target and removes only the link. Reconnect an unavailable target to retry the import
-    on the next open. The app and CLI clear both locations when you explicitly clear cost history.
+    on the next open. If a directory occupies the new database path, CodexBar leaves it and the
+    old ledger intact. Move the directory aside to retry the import on the next open.
+    The app and CLI clear both locations when you explicitly clear cost history.
     Clearing removes database links and leaves targets outside these directories in place.
     Other platforms and custom cache roots keep their existing paths.
   - Before migrating to another Mac, enable cost tracking in the updated

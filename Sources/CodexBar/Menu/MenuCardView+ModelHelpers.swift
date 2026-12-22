@@ -26,53 +26,30 @@ extension UsageMenuCardView.Model {
 
     struct PaceDetail {
         let leftLabel: String
-        let rightLabel: String?
-        let pacePercent: Double?
-        let paceOnTop: Bool
+        var rightLabel: String?
+        var pacePercent: Double?
+        var paceOnTop = true
         /// True only for text produced by a pace calculation. Defaults to false
         /// so provider-owned text sharing the detail slot is preserved.
         var isPaceDerived = false
     }
 
-    struct PrimaryMetricPresentation {
-        var statusText: String?
-        var resetText: String?
-        var detailText: String?
-        var detailLeft: String?
-        var detailRight: String?
-        var pacePercent: Double?
-        var paceOnTop = true
-        var detailIsPaceDerived = false
-    }
-
-    static func applyPrimaryQuotaPresentation(
-        _ presentation: inout PrimaryMetricPresentation,
+    static func applyPrimaryPresentation(
+        _ presentation: inout Metric,
         input: Input,
-        primary: RateWindow)
+        primary: RateWindow,
+        allowsPace: Bool)
     {
         let policy = Self.menuCardPresentation(for: input.provider)
-        guard let detail = self.trimmedResetDescription(primary) else { return }
-        switch policy.primaryDescriptionPlacement {
-        case .reset:
-            presentation.resetText = detail
-        case .detailLeft:
-            presentation.detailLeft = detail
-        case .detail:
-            presentation.detailText = detail
-        case .standard:
-            break
+        if let detail = self.trimmedResetDescription(primary) {
+            switch policy.primaryDescriptionPlacement {
+            case .reset: presentation.resetText = detail
+            case .detailLeft: presentation.detailLeftText = detail
+            case .detail: presentation.detailText = detail
+            case .standard: break
+            }
         }
-    }
-
-    static func applyPrimaryBalancePresentation(
-        _ presentation: inout PrimaryMetricPresentation,
-        input: Input,
-        primary: RateWindow)
-    {
-        let policy = Self.menuCardPresentation(for: input.provider)
-        if policy.showsPrimaryBalanceDescription,
-           let detail = nonEmptyResetDescription(primary)
-        {
+        if policy.showsPrimaryBalanceDescription, let detail = Self.nonEmptyResetDescription(primary) {
             presentation.detailText = detail
         }
         switch policy.primaryDetailKind {
@@ -91,65 +68,29 @@ extension UsageMenuCardView.Model {
         if policy.clearsPrimaryReset {
             presentation.resetText = nil
         }
-    }
-
-    static func applyPrimaryResetPresentation(
-        _ presentation: inout PrimaryMetricPresentation,
-        input: Input,
-        primary: RateWindow)
-    {
-        let policy = Self.menuCardPresentation(for: input.provider)
         if policy.usesRawPrimaryResetDescription {
             presentation.resetText = primary.resetDescription
         }
         if policy.hidesPrimaryResetWithoutDate, primary.resetsAt == nil {
             presentation.resetText = nil
         }
-    }
-
-    static func applyPrimaryPacePresentation(
-        _ presentation: inout PrimaryMetricPresentation,
-        input: Input,
-        primary: RateWindow)
-    {
-        let policy = Self.menuCardPresentation(for: input.provider)
-        if let paceDetail = sessionPaceDetail(
-            provider: input.provider,
-            window: primary,
-            now: input.now,
-            showUsed: input.usageBarsShowUsed)
-        {
-            self.apply(paceDetail, to: &presentation)
-        }
-        if policy.usesAbacusPace {
-            presentation.detailText = Self.nonEmptyResetDescription(primary) ?? presentation.detailText
-            if primary.resetsAt == nil {
-                presentation.resetText = nil
+        if allowsPace {
+            presentation.apply(self.sessionPaceDetail(
+                provider: input.provider, window: primary, now: input.now, showUsed: input.usageBarsShowUsed))
+            if policy.usesAbacusPace {
+                presentation.detailText = Self.nonEmptyResetDescription(primary) ?? presentation.detailText
+                if primary.resetsAt == nil { presentation.resetText = nil }
+                presentation.apply(self.weeklyPaceDetail(
+                    provider: input.provider,
+                    window: primary,
+                    now: input.now,
+                    pace: input.weeklyPace,
+                    showUsed: input.usageBarsShowUsed))
+            } else {
+                presentation.apply(Self.resetWindowPaceDetail(
+                    window: primary, input: input, pace: policy.resetWindowUsesWeeklyPace ? input.weeklyPace : nil))
             }
-            if let paceDetail = Self.weeklyPaceDetail(
-                provider: input.provider,
-                window: primary,
-                now: input.now,
-                pace: input.weeklyPace,
-                showUsed: input.usageBarsShowUsed)
-            {
-                Self.apply(paceDetail, to: &presentation)
-            }
-        } else if let paceDetail = Self.resetWindowPaceDetail(
-            window: primary,
-            input: input,
-            pace: policy.resetWindowUsesWeeklyPace ? input.weeklyPace : nil)
-        {
-            Self.apply(paceDetail, to: &presentation)
         }
-    }
-
-    static func applyPrimaryFinalOverrides(
-        _ presentation: inout PrimaryMetricPresentation,
-        input: Input,
-        primary: RateWindow)
-    {
-        let policy = Self.menuCardPresentation(for: input.provider)
         // Legacy request-based Cursor plans surface the raw used/limit quota on its own line.
         if case .requestQuota = policy.primaryDetailKind,
            let quota = input.snapshot?.detailRow(label: "Request quota")?.value
@@ -163,7 +104,7 @@ extension UsageMenuCardView.Model {
                showUsed: input.usageBarsShowUsed)
         {
             presentation.resetText = regen.resetText
-            Self.apply(regen.pace, to: &presentation)
+            presentation.apply(regen.pace)
         }
         // Provider-specific by design: DeepSeek's balance description is provider-owned copy localized here.
         if input.provider == .deepseek, let detail = presentation.detailText {
@@ -175,19 +116,11 @@ extension UsageMenuCardView.Model {
         }
     }
 
-    private static func apply(_ paceDetail: PaceDetail, to presentation: inout PrimaryMetricPresentation) {
-        presentation.detailLeft = paceDetail.leftLabel
-        presentation.detailRight = paceDetail.rightLabel
-        presentation.pacePercent = paceDetail.pacePercent
-        presentation.paceOnTop = paceDetail.paceOnTop
-        presentation.detailIsPaceDerived = paceDetail.isPaceDerived
-    }
-
-    private static func nonEmptyResetDescription(_ window: RateWindow) -> String? {
+    static func nonEmptyResetDescription(_ window: RateWindow) -> String? {
         self.trimmedResetDescription(window) == nil ? nil : window.resetDescription
     }
 
-    private static func trimmedResetDescription(_ window: RateWindow) -> String? {
+    static func trimmedResetDescription(_ window: RateWindow) -> String? {
         guard let detail = window.resetDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
               !detail.isEmpty
         else { return nil }
@@ -269,15 +202,13 @@ extension UsageMenuCardView.Model {
         }
     }
 
-    static func usageNotes(input: Input) -> [String] {
-        let subscriptionNotes = self.subscriptionMetadataNotes(snapshot: input.snapshot, provider: input.provider)
-
+    static func usageNotes(input: Input, subscriptionNotes: [String]) -> [String] {
         if input.provider == .kiro {
             return self.kiroUsageNotes(input: input) + subscriptionNotes
         }
 
         if input.provider == .kilo {
-            var notes = Self.kiloLoginDetails(snapshot: input.snapshot)
+            var notes = Self.kiloLoginParts(snapshot: input.snapshot).details
             let resolvedSource = input.sourceLabel?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased()
@@ -291,7 +222,7 @@ extension UsageMenuCardView.Model {
         }
 
         if input.provider == .mimo, input.snapshot != nil {
-            return Self.mimoUsageNotes(input: input, subscriptionNotes: subscriptionNotes)
+            return self.mimoUsageNotes(input: input, subscriptionNotes: subscriptionNotes)
         }
 
         if input.provider == .claude, input.snapshot?.dataConfidence == .percentOnly {
@@ -396,8 +327,7 @@ extension UsageMenuCardView.Model {
             (current.resetText == nil) == (candidate.resetText == nil) &&
             (current.detailText == nil) == (candidate.detailText == nil) &&
             current.cardStyle == candidate.cardStyle &&
-            (candidate.linePresentation(title: candidate.title).metaText == nil ||
-                current.linePresentation(title: current.title).metaText != nil)
+            (candidate.metaParts.isEmpty || !current.metaParts.isEmpty)
     }
 
     private func hasCompatibleCreditsLayout(with candidate: Self) -> Bool {
@@ -472,24 +402,14 @@ extension UsageMenuCardView.Model {
         // Legacy request-based Cursor plans track a request quota, not the token-based "Total" pool.
         let primaryLabel = if input.provider == .cursor, snapshot.detailRow(label: "Request quota") != nil {
             "Requests"
-        } else if input.provider == .grok {
-            GrokProviderDescriptor.displayLabel(window: snapshot.primary, now: input.now) ?? input.metadata.sessionLabel
         } else if input.provider == .doubao {
             DoubaoProviderDescriptor.primaryLabel(window: snapshot.primary) ?? input.metadata.sessionLabel
-        } else if input.provider == .sub2api {
-            Sub2APIProviderDescriptor.primaryLabel(snapshot: snapshot) ?? input.metadata.sessionLabel
-        } else if input.provider == .amp {
-            AmpProviderDescriptor.primaryLabel(snapshot: snapshot) ?? input.metadata.sessionLabel
         } else if input.provider == .alibabatokenplan {
             AlibabaTokenPlanProviderDescriptor.primaryLabel(window: snapshot.primary) ?? input.metadata.sessionLabel
-        } else if input.provider == .ollama {
-            OllamaProviderDescriptor.primaryLabel(window: snapshot.primary) ?? input.metadata.sessionLabel
         } else {
             labels.primary
         }
-        let secondaryLabel = if input.provider == .amp {
-            AmpProviderDescriptor.secondaryLabel(snapshot: snapshot) ?? input.metadata.weeklyLabel
-        } else if input.provider == .alibabatokenplan {
+        let secondaryLabel = if input.provider == .alibabatokenplan {
             AlibabaTokenPlanProviderDescriptor.secondaryLabel(window: snapshot.secondary) ?? input.metadata.weeklyLabel
         } else if input.provider == .sub2api {
             "Weekly"
@@ -594,11 +514,6 @@ extension UsageMenuCardView.Model {
             return nil
         }
         return lastError
-    }
-
-    static func dashboardHint(error: String?) -> String? {
-        guard let error, !error.isEmpty else { return nil }
-        return error
     }
 
     private static func mimoUsageNotes(input: Input, subscriptionNotes: [String]) -> [String] {
@@ -759,19 +674,14 @@ extension UsageMenuCardView.Model {
         var metrics: [Metric] = []
         func append(_ window: RateWindow?, id: String, title: @autoclosure () -> String) {
             guard let window else { return }
-            let pace = Self.antigravityMetricPaceDetail(window: window, input: input)
-            metrics.append(Metric(
+            var metric = Metric(
                 id: id,
                 title: title(),
                 percent: Self.clamped(input.usageBarsShowUsed ? window.usedPercent : window.remainingPercent),
                 percentStyle: percentStyle,
-                resetText: Self.resetText(for: window, style: input.resetTimeDisplayStyle, now: input.now),
-                detailText: nil,
-                detailLeftText: pace?.leftLabel,
-                detailRightText: pace?.rightLabel,
-                pacePercent: pace?.pacePercent,
-                detailIsPaceDerived: pace?.isPaceDerived ?? false,
-                paceOnTop: pace?.paceOnTop ?? true))
+                resetText: Self.resetText(for: window, style: input.resetTimeDisplayStyle, now: input.now))
+            metric.apply(Self.antigravityMetricPaceDetail(window: window, input: input))
+            metrics.append(metric)
         }
         append(snapshot.primary, id: "primary", title: L(input.metadata.sessionLabel))
         append(snapshot.secondary, id: "secondary", title: L(input.metadata.weeklyLabel))
@@ -853,16 +763,6 @@ extension UsageMenuCardView.Model {
             } else {
                 L(namedWindow.title)
             }
-            // Provider-specific by design: Kiro overage remaining copy is unique to that extra window.
-            let detailLeftText: String? = if usageKnown {
-                Self.kiroOverageRemainingDetail(
-                    snapshot: snapshot,
-                    namedWindow: namedWindow,
-                    provider: input.provider)
-                    ?? paceDetail?.leftLabel
-            } else {
-                nil
-            }
             var metric = Metric(
                 id: namedWindow.id,
                 title: title,
@@ -871,17 +771,18 @@ extension UsageMenuCardView.Model {
                 statusText: statusText,
                 resetText: usageKnown ? resetText : nil,
                 detailText: usageKnown ? detailText : nil,
-                detailLeftText: detailLeftText,
-                detailRightText: usageKnown ? paceDetail?.rightLabel : nil,
-                pacePercent: usageKnown ? paceDetail?.pacePercent : nil,
-                detailIsPaceDerived: paceDetail?.isPaceDerived ?? false,
-                paceOnTop: paceDetail?.paceOnTop ?? true,
                 sessionEquivalentDetail: usageKnown
                     ? Self.sessionEquivalentDetail(
                         input: input,
                         weeklyWindow: window,
                         weeklyWindowID: namedWindow.id)
                     : nil)
+            metric.apply(paceDetail, usageKnown: usageKnown)
+            if usageKnown, let overage = Self.kiroOverageRemainingDetail(
+                snapshot: snapshot, namedWindow: namedWindow, provider: input.provider)
+            {
+                metric.detailLeftText = overage
+            }
             if namedWindow.id == "claude-extra-usage", snapshot.providerCost?.resetsAt == nil {
                 metric.helpText = L("cost_reset_inferred_tooltip", "Claude")
             }
@@ -917,7 +818,7 @@ extension UsageMenuCardView.Model {
            namedWindow.window.resetsAt == nil,
            AntigravityStatusSnapshot.isQuotaSummaryWindowID(namedWindow.id)
         {
-            return self.antigravityQuotaSummaryResetText(namedWindow.window.resetDescription)
+            return self.trimmedResetDescription(namedWindow.window).map(self.antigravityQuotaSummaryResetText)
         }
         return self.resetText(
             for: namedWindow.window,
@@ -925,11 +826,7 @@ extension UsageMenuCardView.Model {
             now: input.now)
     }
 
-    private static func antigravityQuotaSummaryResetText(_ description: String?) -> String? {
-        guard let description = description?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !description.isEmpty
-        else { return nil }
-
+    private static func antigravityQuotaSummaryResetText(_ description: String) -> String {
         if let range = description.range(of: "fully refresh in ", options: .caseInsensitive) {
             var suffix = String(description[range.upperBound...])
                 .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1023,8 +920,6 @@ extension UsageMenuCardView.Model {
         return (resetText, PaceDetail(
             leftLabel: left,
             rightLabel: right,
-            pacePercent: nil,
-            paceOnTop: true,
             isPaceDerived: true))
     }
 
