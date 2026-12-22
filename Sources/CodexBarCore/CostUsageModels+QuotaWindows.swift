@@ -39,11 +39,6 @@ extension CostUsageTokenSnapshot {
             duration: duration,
             now: now)
         guard !evidence.isCancelled(resetAt) else { return [] }
-        let currentEnd = Self.currentQuotaWeekEnd(
-            resetAt: resetAt,
-            duration: duration,
-            now: now,
-            calendar: calendar)
         let historyStart = calendar.date(
             byAdding: .day,
             value: -(max(1, self.historyDays) - 1),
@@ -52,31 +47,24 @@ extension CostUsageTokenSnapshot {
 
         let count = max(1, min(weekCount, 8))
         let boundaries = Self.quotaWeekBoundaries(
-            currentEnd: currentEnd,
-            observed: (observedNextResets + evidence.observations.map(\.resetsAt), evidence),
+            resetAt: resetAt,
+            observedNextResets: observedNextResets,
+            evidence: evidence,
             weekCount: count,
-            now: now,
-            stride: QuotaWeekStride(
-                duration: duration,
-                calendar: calendar,
-                usesCalendarFallback: false))
+            calendar: calendar)
         var weeks: [CostUsageQuotaWeek] = []
         weeks.reserveCapacity(count)
-        var offset = 0
-        var endIndex = boundaries.count - 1
-        while offset < count, endIndex > 0 {
+        for endIndex in boundaries.indices.dropFirst().reversed().prefix(count) {
+            let offset = weeks.count
             let end = boundaries[endIndex]
             let start = boundaries[endIndex - 1]
-            endIndex -= 1
             // A window that starts before scanned history would report a truncated slice as a
             // complete older week. Keep the current window (it is the live quota) and drop the rest.
             if offset > 0, start < historyStart {
                 break
             }
-            let projection = Self.projectQuotaWindow(
-                start: start,
-                end: end,
-                days: projectionDays)
+            let projection = Self.projectQuotaWindow(start: start, end: end, days: projectionDays)
+            let covered = self.historyIsFullyScanned && start >= historyStart
             weeks.append(CostUsageQuotaWeek(
                 offset: offset,
                 start: start,
@@ -84,13 +72,10 @@ extension CostUsageTokenSnapshot {
                 totalTokens: projection.totalTokens,
                 totalCostUSD: projection.totalCostUSD,
                 entryCount: projection.entryCount,
-                tokensAreComplete: projection.tokensAreComplete && self.historyIsFullyScanned
-                    && start >= historyStart,
-                costIsComplete: projection.costIsComplete && self.historyIsFullyScanned
-                    && start >= historyStart,
+                tokensAreComplete: projection.tokensAreComplete && covered,
+                costIsComplete: projection.costIsComplete && covered,
                 boundariesAreEstimated: !evidence.confirms(start)
                     || (offset > 0 && !evidence.confirms(end)) || resetAt <= now))
-            offset += 1
         }
         return weeks
     }
@@ -134,20 +119,12 @@ extension CostUsageTokenSnapshot {
             resetInstants: observedResetInstants,
             duration: duration,
             now: now)
-        let currentEnd = self.currentQuotaWeekEnd(
-            resetAt: liveNextReset,
-            duration: duration,
-            now: now,
-            calendar: calendar)
         return self.quotaWeekBoundaries(
-            currentEnd: currentEnd,
-            observed: (observedNextResets + evidence.observations.map(\.resetsAt), evidence),
+            resetAt: liveNextReset,
+            observedNextResets: observedNextResets,
+            evidence: evidence,
             weekCount: max(1, min(weekCount, 8)),
-            now: now,
-            stride: QuotaWeekStride(
-                duration: duration,
-                calendar: calendar,
-                usesCalendarFallback: liveNextReset == nil))
+            calendar: calendar)
     }
 
     private struct QuotaWeekStride {
@@ -165,21 +142,27 @@ extension CostUsageTokenSnapshot {
     }
 
     private static func quotaWeekBoundaries(
-        currentEnd: Date,
-        observed: (nextResets: [Date], evidence: QuotaResetEvidence),
+        resetAt: Date?,
+        observedNextResets: [Date],
+        evidence: QuotaResetEvidence,
         weekCount: Int,
-        now: Date,
-        stride: QuotaWeekStride) -> [Date]
+        calendar: Calendar) -> [Date]
     {
+        let nextResets = observedNextResets + evidence.observations.map(\.resetsAt)
+        let now = evidence.now
+        let duration = evidence.duration
+        let currentEnd = self.currentQuotaWeekEnd(
+            resetAt: resetAt, duration: duration, now: now, calendar: calendar)
+        let stride = QuotaWeekStride(duration: duration, calendar: calendar, usesCalendarFallback: resetAt == nil)
         var dates: [Date] = [
             currentEnd,
             stride.step(from: currentEnd, weeks: -1),
         ]
-        dates.reserveCapacity(weekCount + 1 + observed.nextResets.count * 2 + observed.evidence.resetInstants.count)
-        for next in observed.nextResets where next.timeIntervalSince1970.isFinite {
+        dates.reserveCapacity(weekCount + 1 + nextResets.count * 2 + evidence.resetInstants.count)
+        for next in nextResets where next.timeIntervalSince1970.isFinite {
             // Retain the prior period's nominal start, but never revive a cancelled forecast.
             dates.append(stride.step(from: next, weeks: -1))
-            if next <= now, !observed.evidence.isCancelled(next) {
+            if next <= now, !evidence.isCancelled(next) {
                 dates.append(next)
             }
         }
@@ -187,7 +170,7 @@ extension CostUsageTokenSnapshot {
         // Only the requested recent windows can be displayed. Bound gap filling even for
         // very old, but finite, persisted dates.
         let earliestNeeded = stride.step(from: currentEnd, weeks: -(weekCount + 2))
-        var unique = self.uniqueSortedDates(dates, tolerance: self.quotaWeekBoundaryTolerance)
+        var unique = self.uniqueSortedDates(dates)
             .filter { $0 >= earliestNeeded && $0 <= latestAllowed }
         // The live reset is authoritative. Ascending tolerance de-duplication otherwise keeps an
         // older observed reset and can make the current window end just before `now`.
@@ -197,21 +180,21 @@ extension CostUsageTokenSnapshot {
         unique = self.fillQuotaWeekBoundaryGaps(unique, stride: stride)
         let needed = weekCount + 1
         var previousCount = -1
-        while unique.count < needed, stride.duration > 0, unique.count != previousCount, let oldest = unique.first {
+        while unique.count < needed, unique.count != previousCount, let oldest = unique.first {
             previousCount = unique.count
             unique.insert(stride.step(from: oldest, weeks: -1), at: 0)
-            unique = self.uniqueSortedDates(unique, tolerance: self.quotaWeekBoundaryTolerance)
+            unique = self.uniqueSortedDates(unique)
         }
-        let elapsedForecasts = Set(observed.nextResets.filter { $0 <= now && !observed.evidence.isCancelled($0) })
+        let elapsedForecasts = Set(nextResets.filter { $0 <= now && !evidence.isCancelled($0) })
         unique.removeAll { date in
             date != currentEnd && !elapsedForecasts.contains(date)
-                && observed.evidence.resetInstants.contains {
+                && evidence.resetInstants.contains {
                     abs($0.timeIntervalSince(date)) < self.quotaWeekBoundaryTolerance
                 }
         }
         // Exact redeemed instants must survive forecast jitter de-duplication, including
         // multiple real resets less than two minutes apart.
-        unique.append(contentsOf: observed.evidence.resetInstants.filter { $0 >= earliestNeeded && $0 < currentEnd })
+        unique.append(contentsOf: evidence.resetInstants.filter { $0 >= earliestNeeded && $0 < currentEnd })
         return Array(Set(unique)).sorted()
     }
 
@@ -219,7 +202,7 @@ extension CostUsageTokenSnapshot {
     /// between observed resets does not collapse into a single "previous window". Gaps shorter
     /// than `duration` (official plus banked reset on the same day) stay intact.
     private static func fillQuotaWeekBoundaryGaps(_ dates: [Date], stride: QuotaWeekStride) -> [Date] {
-        guard dates.count >= 2, stride.duration > 0 else { return dates }
+        guard dates.count >= 2 else { return dates }
         var filled: [Date] = []
         filled.reserveCapacity(dates.count)
         filled.append(dates[0])
@@ -234,15 +217,15 @@ extension CostUsageTokenSnapshot {
             }
             filled.append(later)
         }
-        return self.uniqueSortedDates(filled, tolerance: self.quotaWeekBoundaryTolerance)
+        return self.uniqueSortedDates(filled)
     }
 
-    private static func uniqueSortedDates(_ dates: [Date], tolerance: TimeInterval) -> [Date] {
+    private static func uniqueSortedDates(_ dates: [Date]) -> [Date] {
         let sorted = dates.sorted()
         var unique: [Date] = []
         unique.reserveCapacity(sorted.count)
         for date in sorted {
-            if let last = unique.last, abs(date.timeIntervalSince(last)) < tolerance {
+            if let last = unique.last, abs(date.timeIntervalSince(last)) < self.quotaWeekBoundaryTolerance {
                 continue
             }
             unique.append(date)
@@ -260,10 +243,7 @@ extension CostUsageTokenSnapshot {
 
     public static func quotaWeekReset(from window: RateWindow?) -> Date? {
         guard let window else { return nil }
-        if let minutes = window.windowMinutes {
-            let week = self.quotaWeekMinutes
-            guard (week - 24 * 60)...(week + 24 * 60) ~= minutes else { return nil }
-        }
+        if let minutes = window.windowMinutes, minutes != self.normalizedQuotaWeekMinutes(minutes) { return nil }
         return window.resetsAt
     }
 
@@ -273,9 +253,6 @@ extension CostUsageTokenSnapshot {
         now: Date,
         calendar: Calendar) -> Date
     {
-        guard duration > 0 else {
-            return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
-        }
         if let resetAt {
             if resetAt > now {
                 return resetAt
@@ -359,25 +336,12 @@ extension CostUsageTokenSnapshot {
         }
     }
 
-    private struct QuotaContribution<Value> {
-        let isValid: Bool
-        let sawValue: Bool
-        let value: Value
-        let usedDaily: Bool
-    }
-
     private struct QuotaWindowProjection {
         let totalTokens: Int?
         let totalCostUSD: Double?
         let entryCount: Int
         let tokensAreComplete: Bool
         let costIsComplete: Bool
-    }
-
-    private enum QuotaReconciliation {
-        case exact
-        case residual
-        case inconsistent
     }
 
     private static func quotaProjectionDays(
@@ -473,11 +437,7 @@ extension CostUsageTokenSnapshot {
         var hourMemo = CostUsageHourStartMemo()
         for entry in exact {
             let hourStart = hourMemo.start(for: entry.timestamp, calendar: calendar)
-            exactByHour[hourStart, default: CostUsageTemporalTotals()].add(
-                totalTokens: entry.totalTokens,
-                costUSD: entry.costUSD,
-                tokensAreComplete: entry.tokensAreComplete,
-                costIsComplete: entry.costIsComplete)
+            exactByHour[hourStart, default: CostUsageTemporalTotals()].add(entry)
         }
 
         return hourly.compactMap { entry -> QuotaProjectionSlice? in
@@ -531,20 +491,11 @@ extension CostUsageTokenSnapshot {
         var costIsComplete = true
 
         for day in days where day.overlaps(start: start, end: end) {
-            let coverage = self.quotaWindowCoverage(day: day, start: start, end: end)
-            tokensAreComplete = tokensAreComplete && coverage.tokens
-            costIsComplete = costIsComplete && coverage.cost
-            let tokenContribution = self.projectQuotaTokens(day: day, start: start, end: end)
-            let costContribution = self.projectQuotaCost(day: day, start: start, end: end)
-            totals.add(
-                totalTokens: tokenContribution
-                    .isValid ? (tokenContribution.sawValue ? tokenContribution.value : nil) : -1,
-                costUSD: costContribution.isValid ? (costContribution.sawValue ? costContribution.value : nil) : -1)
-
-            entryCount += day.slices.count(where: { $0.overlaps(start: start, end: end) })
-            if tokenContribution.usedDaily || costContribution.usedDaily || day.slices.isEmpty {
-                entryCount += 1
-            }
+            let projection = QuotaDayProjection(day: day, start: start, end: end)
+            totals.add(totalTokens: projection.tokens, costUSD: projection.cost)
+            tokensAreComplete = tokensAreComplete && projection.tokensAreComplete
+            costIsComplete = costIsComplete && projection.costIsComplete
+            entryCount += projection.entryCount
         }
 
         return QuotaWindowProjection(
@@ -555,191 +506,121 @@ extension CostUsageTokenSnapshot {
             costIsComplete: costIsComplete && totals.costUSD != nil)
     }
 
-    /// Completeness is independent of the useful subtotal retained by the projection.
-    private static func quotaWindowCoverage(
-        day: QuotaProjectionDay,
-        start: Date,
-        end: Date) -> (tokens: Bool, cost: Bool)
-    {
-        var tokens = true
-        var cost = true
-        for slice in day.slices where slice.overlaps(start: start, end: end) {
-            let contained = slice.isContained(start: start, end: end)
-            tokens = tokens && (contained || slice.totalTokens == 0) && slice.tokensAreComplete
-            cost = cost && (contained || slice.costUSD == 0) && slice.costIsComplete
-        }
-        if let daily = day.daily {
-            tokens = tokens && daily.totalTokens.map { $0 >= 0 } == true
-                && max(0, daily.unmeteredRequestCount ?? 0) == 0 && daily.incompleteRequestCount == 0
-            cost = cost && self.dailyCostIsComplete(daily)
-            if !day.isContained(start: start, end: end) {
-                if let value = daily.totalTokens {
-                    tokens = tokens && self.tokenReconciliation(day.slices, daily: value) == .exact
+    /// Reconcile against the whole day, but charge only contained slices. A cut coarse interval
+    /// affects completeness even when its value cannot be assigned to either side of a reset.
+    private struct QuotaDayProjection {
+        var tokens: Int?
+        var cost: Double?
+        var tokensAreComplete = true
+        var costIsComplete = true
+        var entryCount = 0
+
+        init(day: QuotaProjectionDay, start: Date, end: Date) {
+            var whole = CostUsageTemporalTotals()
+            var window = CostUsageTemporalTotals()
+            for slice in day.slices {
+                // Invalid evidence is missing for reconciliation, but invalidates a contained subtotal.
+                whole.addTokens(slice.totalTokens.flatMap { $0 >= 0 ? $0 : nil })
+                whole.addCost(slice.costUSD.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil })
+                let contained = slice.isContained(start: start, end: end)
+                if contained {
+                    window.add(totalTokens: slice.totalTokens, costUSD: slice.costUSD)
                 }
-                if let value = daily.costUSD {
-                    cost = cost && self.costReconciliation(day.slices, daily: value) == .exact
+                if slice.overlaps(start: start, end: end) {
+                    self.entryCount += 1
+                    if !slice.tokensAreComplete || (!contained && slice.totalTokens != 0) {
+                        self.tokensAreComplete = false
+                    }
+                    if !slice.costIsComplete || (!contained && slice.costUSD != 0) {
+                        self.costIsComplete = false
+                    }
                 }
             }
-        }
-        return (tokens, cost)
-    }
 
-    private static func projectQuotaTokens(
-        day: QuotaProjectionDay,
-        start: Date,
-        end: Date) -> QuotaContribution<Int>
-    {
-        guard let daily = day.daily else {
-            return self.projectTokenSlices(day.slices, start: start, end: end)
-        }
-        if daily.hasOnlyIncompleteRequests {
-            return QuotaContribution(isValid: true, sawValue: false, value: 0, usedDaily: false)
-        }
-        guard let dailyTokens = daily.totalTokens,
-              dailyTokens >= 0
-        else {
-            if daily.totalTokens == nil {
-                return self.projectTokenSlices(day.slices, start: start, end: end)
+            // Preserve invalid arithmetic separately from a missing value when adding this day.
+            self.tokens = window.knownTokenSubtotal == nil ? -1 : window.totalTokens
+            self.cost = window.knownCostSubtotal == nil ? -1 : window.costUSD
+            let empty = day.slices.isEmpty
+            if empty { self.entryCount += 1 }
+            guard let daily = day.daily else { return }
+            let incomplete = daily.incompleteRequestCount
+            let metered = (daily.unmeteredRequestCount ?? 0) <= 0 && incomplete == 0
+            let priced = metered && (daily.unpricedRequestCount ?? 0) <= 0
+                && !(daily.modelBreakdowns ?? []).contains { $0.costUSD == nil }
+            let contained = day.isContained(start: start, end: end)
+            let usedTokens = self.reconcileTokens(daily.totalTokens, whole: whole, empty: empty, contained: contained)
+            let usedCost = self.reconcileCost(
+                daily.costUSD, whole: whole, empty: empty, contained: contained, priced: priced)
+            if !empty, usedTokens || usedCost { self.entryCount += 1 }
+            self.tokensAreComplete = self.tokensAreComplete && metered
+            self.costIsComplete = self.costIsComplete && priced
+            if incomplete > 0, daily.totalTokens == nil, daily.costUSD == nil {
+                self.tokens = nil
+                self.cost = nil
             }
-            return QuotaContribution(isValid: false, sawValue: false, value: 0, usedDaily: false)
         }
 
-        switch self.tokenReconciliation(day.slices, daily: dailyTokens) {
-        case .exact:
-            if day.slices.isEmpty {
-                return QuotaContribution(isValid: true, sawValue: true, value: 0, usedDaily: false)
+        /// Return whether a daily remainder contributed an extra entry.
+        private mutating func reconcileTokens(
+            _ daily: Int?, whole: CostUsageTemporalTotals, empty: Bool, contained: Bool) -> Bool
+        {
+            guard let daily else {
+                self.tokensAreComplete = false
+                return false
             }
-            return self.projectTokenSlices(day.slices, start: start, end: end)
-        case .inconsistent:
-            return QuotaContribution(isValid: false, sawValue: false, value: 0, usedDaily: false)
-        case .residual:
-            break
-        }
-        guard day.isContained(start: start, end: end) else {
-            // A reset that cuts a coarse daily total cannot assign that remainder, but exact
-            // timestamped slices on either side still belong to their windows.
-            return self.projectTokenSlices(day.slices, start: start, end: end)
-        }
-        return QuotaContribution(isValid: true, sawValue: true, value: dailyTokens, usedDaily: true)
-    }
-
-    private static func projectQuotaCost(
-        day: QuotaProjectionDay,
-        start: Date,
-        end: Date) -> QuotaContribution<Double>
-    {
-        guard let daily = day.daily else {
-            return self.projectCostSlices(day.slices, start: start, end: end)
-        }
-        if daily.hasOnlyIncompleteRequests {
-            return QuotaContribution(isValid: true, sawValue: false, value: 0, usedDaily: false)
-        }
-        guard let dailyCost = self.knownDailyCost(daily) else {
-            if daily.costUSD == nil {
-                return self.projectCostSlices(day.slices, start: start, end: end)
+            guard let subtotal = whole.knownTokenSubtotal, subtotal <= daily else {
+                self.tokens = -1
+                self.tokensAreComplete = false
+                return false
             }
-            return QuotaContribution(isValid: false, sawValue: false, value: 0, usedDaily: false)
-        }
-
-        if !self.dailyCostIsComplete(daily) {
-            let temporal = self.projectCostSlices(day.slices, start: start, end: end)
-            guard temporal.isValid, day.isContained(start: start, end: end) else { return temporal }
-            // Partial daily and timestamped evidence can overlap. Retain the larger proven
-            // subtotal; adding them would count some requests twice.
-            return QuotaContribution(
-                isValid: true, sawValue: true, value: max(dailyCost, temporal.value), usedDaily: true)
-        }
-
-        switch self.costReconciliation(day.slices, daily: dailyCost) {
-        case .exact:
-            if day.slices.isEmpty {
-                return QuotaContribution(isValid: true, sawValue: true, value: 0, usedDaily: false)
+            if empty || whole.tokensAreComplete, subtotal == daily {
+                if empty { self.tokens = 0 }
+                return false
             }
-            return self.projectCostSlices(day.slices, start: start, end: end)
-        case .inconsistent:
-            return QuotaContribution(isValid: false, sawValue: false, value: 0, usedDaily: false)
-        case .residual:
-            break
+            guard contained else {
+                self.tokensAreComplete = false
+                return false
+            }
+            self.tokens = daily
+            return true
         }
-        guard day.isContained(start: start, end: end) else {
-            // A reset that cuts a coarse daily total cannot assign that remainder, but exact
-            // timestamped slices on either side still belong to their windows.
-            return self.projectCostSlices(day.slices, start: start, end: end)
+
+        private mutating func reconcileCost(
+            _ daily: Double?, whole: CostUsageTemporalTotals, empty: Bool, contained: Bool, priced: Bool) -> Bool
+        {
+            guard let daily else {
+                self.costIsComplete = false
+                return false
+            }
+            guard daily.isFinite, daily >= 0 else {
+                self.cost = -1
+                self.costIsComplete = false
+                return false
+            }
+            if !priced {
+                // Partial daily and timed evidence can overlap. Keep the larger proven subtotal.
+                guard contained, self.cost != -1 else { return false }
+                self.cost = max(daily, self.cost ?? 0)
+                return true
+            }
+            let tolerance = max(1e-9, abs(daily) * 1e-9)
+            guard let subtotal = whole.knownCostSubtotal, subtotal <= daily + tolerance else {
+                self.cost = -1
+                self.costIsComplete = false
+                return false
+            }
+            let exact = empty ? daily == 0 : whole.costIsComplete && abs(subtotal - daily) <= tolerance
+            if exact {
+                if empty { self.cost = 0 }
+                return false
+            }
+            guard contained else {
+                self.costIsComplete = false
+                return false
+            }
+            self.cost = daily
+            return true
         }
-        return QuotaContribution(isValid: true, sawValue: true, value: dailyCost, usedDaily: true)
-    }
-
-    private static func dailyCostIsComplete(_ daily: CostUsageDailyReport.Entry) -> Bool {
-        self.knownDailyCost(daily) != nil
-            && max(0, daily.unmeteredRequestCount ?? 0) == 0
-            && max(0, daily.unpricedRequestCount ?? 0) == 0
-            && daily.incompleteRequestCount == 0
-            && !(daily.modelBreakdowns ?? []).contains { $0.costUSD == nil }
-    }
-
-    private static func knownDailyCost(_ daily: CostUsageDailyReport.Entry) -> Double? {
-        guard let cost = daily.costUSD, cost.isFinite, cost >= 0 else { return nil }
-        return cost
-    }
-
-    private static func tokenReconciliation(
-        _ slices: QuotaProjectionSlices,
-        daily: Int) -> QuotaReconciliation
-    {
-        var totals = CostUsageTemporalTotals()
-        for slice in slices {
-            totals.addTokens(slice.totalTokens.flatMap { $0 >= 0 ? $0 : nil })
-        }
-        guard let total = totals.knownTokenSubtotal, total <= daily else { return .inconsistent }
-        return (slices.isEmpty || totals.tokensAreComplete) && total == daily ? .exact : .residual
-    }
-
-    private static func costReconciliation(
-        _ slices: QuotaProjectionSlices,
-        daily: Double) -> QuotaReconciliation
-    {
-        if slices.isEmpty { return daily == 0 ? .exact : .residual }
-        var totals = CostUsageTemporalTotals()
-        for slice in slices {
-            totals.addCost(slice.costUSD.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil })
-        }
-        guard let total = totals.knownCostSubtotal else { return .inconsistent }
-        let tolerance = max(1e-9, abs(daily) * 1e-9)
-        if total > daily + tolerance { return .inconsistent }
-        return totals.costIsComplete && abs(total - daily) <= tolerance ? .exact : .residual
-    }
-
-    private static func projectTokenSlices(
-        _ slices: QuotaProjectionSlices,
-        start: Date,
-        end: Date) -> QuotaContribution<Int>
-    {
-        var totals = CostUsageTemporalTotals()
-        for slice in slices where slice.isContained(start: start, end: end) {
-            // A cut coarse interval is unassignable; exact events and contained buckets still count.
-            totals.addTokens(slice.totalTokens)
-        }
-        return QuotaContribution(
-            isValid: totals.knownTokenSubtotal != nil,
-            sawValue: totals.totalTokens != nil,
-            value: totals.totalTokens ?? 0,
-            usedDaily: false)
-    }
-
-    private static func projectCostSlices(
-        _ slices: QuotaProjectionSlices,
-        start: Date,
-        end: Date) -> QuotaContribution<Double>
-    {
-        var totals = CostUsageTemporalTotals()
-        for slice in slices where slice.isContained(start: start, end: end) {
-            totals.addCost(slice.costUSD)
-        }
-        return QuotaContribution(
-            isValid: totals.knownCostSubtotal != nil,
-            sawValue: totals.costUSD != nil,
-            value: totals.costUSD ?? 0,
-            usedDaily: false)
     }
 }
 
