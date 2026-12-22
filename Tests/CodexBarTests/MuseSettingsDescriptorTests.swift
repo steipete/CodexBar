@@ -5,6 +5,23 @@ import Testing
 
 extension ProviderSettingsDescriptorTests {
     @Test
+    func `Muse defaults to Auto and displays the actual refresh source`() throws {
+        let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-muse-source")
+        let implementation = MuseProviderImplementation()
+        let context = try ProviderPresentationContext(
+            provider: .muse,
+            settings: fixture.settings,
+            store: fixture.store,
+            metadata: #require(ProviderDefaults.metadata[.muse]))
+        #expect(ProviderRegistry.resolvedSourceMode(provider: .muse, settings: fixture.settings, account: nil) == .auto)
+        let presentation = implementation.presentation(context: context)
+        for label in ["cli", "oauth", "oauth+web"] {
+            fixture.store.lastSourceLabels[.muse] = label
+            #expect(presentation.detailLine(context) == label)
+        }
+    }
+
+    @Test
     func `Muse browser team quota is opt in and the chosen team reaches the snapshot`() throws {
         let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-muse")
         let implementation = MuseProviderImplementation()

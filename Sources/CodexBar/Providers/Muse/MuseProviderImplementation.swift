@@ -6,7 +6,7 @@ struct MuseProviderImplementation: ProviderImplementation {
 
     @MainActor
     func presentation(context _: ProviderPresentationContext) -> ProviderPresentation {
-        ProviderPresentation { _ in "oauth" }
+        ProviderPresentation { context in context.store.sourceLabel(for: context.provider) }
     }
 
     /// The shared cookie snapshot defaults to Automatic; Muse reads a browser session only after an explicit choice.
