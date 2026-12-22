@@ -309,12 +309,9 @@ struct SpendDashboardTokenProvenanceTests {
     }
 
     private static func makeStore(provider: UsageProvider) -> (SettingsStore, UsageStore) {
-        let settings = testSettingsStore(suiteName: "SpendDashboardTokenProvenanceTests-\(provider.rawValue)")
-        settings.costUsageEnabled = true
-        for candidate in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[candidate] else { continue }
-            settings.setProviderEnabled(provider: candidate, metadata: metadata, enabled: candidate == provider)
-        }
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardTokenProvenanceTests-\(provider.rawValue)",
+            provider: provider)
         if provider == .bedrock {
             settings.updateProviderConfig(provider: .bedrock) { config in
                 config.awsAuthMode = BedrockAuthMode.profile.rawValue

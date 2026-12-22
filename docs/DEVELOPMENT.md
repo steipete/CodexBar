@@ -768,18 +768,21 @@ group executes. Local runs with missing helpers, unsupported toolchains, or Linu
 SwiftPM path with a diagnostic. On CI, requesting direct workers requires a verified direct runtime:
 capability failures also fail the job instead of falling back to serial execution.
 
-Hosted macOS CI runs the complete inventory with two direct workers on one `xcode-27` (Xcode 27)
+Hosted macOS CI runs the complete inventory with four direct workers on one `xcode-27` (Xcode 27)
 runner, retaining the 75-minute test step and 90-minute job limits. All groups are required:
 discovery, admission, helper crashes, unrecovered timeouts and test failures fail the job. Group size remains
 eight with a 120-second suite timeout and no retries for ordinary test failures. Timed-out groups retain
-the existing isolated-selection retry policy; each retry has its own deadline. Three independent
-hosted complete-inventory runs validated this mode before enabling it.
+the existing isolated-selection retry policy; each retry has its own deadline.
+Discovery and plugin goldens use `Scripts/ci_swift.sh` for native SwiftPM debug builds without
+indexing or debug symbols. Keep the wrapper in the cache context when changing build options.
 Both serial and direct modes print ordered selection groups and timing summaries.
 Discovery-home cleanup unmounts volumes Xcode mounted beneath that temporary home before deleting it,
 without following symlinks. Unmount, traversal, and deletion errors still fail discovery.
 
 Each macOS job restores a compiled SwiftPM cache bound to its toolchain, SDK, architecture,
-package state and build scripts/options. The helper verifies tracked input contents and permissions
+package state, tracked package paths and build scripts/options. Path changes bypass the compiled
+download because they require clean products. Content-only edits can still reuse a snapshot.
+The helper verifies tracked input contents and permissions
 before restoring unchanged file timestamps. Changed contents invalidate preserved or backdated
 timestamps; added/deleted package paths or changed package symlink targets require clean products.
 Missing, invalid or unverifiable metadata also cleans products before rebuilding. Symlink payloads

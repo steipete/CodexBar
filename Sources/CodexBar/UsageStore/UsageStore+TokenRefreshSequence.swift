@@ -47,7 +47,6 @@ extension UsageStore {
             // A scoped user refresh can run beside unrelated scheduled work. The scheduled
             // sequence still owns the shared slot, so provider refreshes cannot introduce a third pass.
             await self.refreshTokenUsage(provider, force: true)
-            self.scheduleMemoryPressureRelief()
             return
         }
         guard let task = await self.serializedTokenRefreshTask(force: force, provider: provider) else { return }
@@ -160,6 +159,5 @@ extension UsageStore {
             await self.refreshTokenUsage(provider, force: force)
             self.tokenRefreshSequenceProvider = nil
         }
-        self.scheduleMemoryPressureRelief()
     }
 }
