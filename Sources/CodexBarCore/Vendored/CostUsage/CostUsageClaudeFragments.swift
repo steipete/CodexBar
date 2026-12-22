@@ -140,9 +140,8 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
         }
     }
 
-    func save<Header: Encodable, Value: Codable & Equatable>(
-        header: Header,
-        encodeHeader: (JSONEncoder, Header) throws -> Data = { try $0.encode($1) },
+    func save<Value: Codable & Equatable>(
+        header: some Encodable,
         values: [String: Value],
         at url: URL,
         contentID: UUID? = nil,
@@ -169,7 +168,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
                 for path in values.keys {
                     groups[parent(path), default: []].append(path)
                 }
-                var headerData = try encodeHeader(encoder, header)
+                var headerData = try encoder.encode(header)
                 #if DEBUG
                 headerData = Self.encodedHeaderStorageForTesting?(headerData) ?? headerData
                 #endif
