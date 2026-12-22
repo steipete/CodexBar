@@ -14,13 +14,15 @@ struct PoePluginGoldenTests {
         #expect(snapshot.identity?.loginMethod == "Balance: \(rawBalance == "1500" ? "1,500" : "2,500") points")
     }
 
-    @Test
-    func `absent balance produces an empty identity`() async throws {
-        let snapshot = try await Self.fetch(balance: "{}")
-
-        #expect(snapshot.primary == nil)
-        #expect(snapshot.identity?.providerID == .poe)
-        #expect(snapshot.identity?.loginMethod == nil)
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `absent and blank point balances stay unavailable`(engine: ProviderPluginEngineKind) async throws {
+        for body in ["{}", #"{"current_point_balance":"  "}"#] {
+            let snapshot = try await Self.fetch(balance: body, engine: engine)
+            #expect(snapshot.primary == nil)
+            #expect(snapshot.identity?.providerID == .poe)
+            #expect(snapshot.identity?.loginMethod == nil)
+            #expect(snapshot.details.isEmpty)
+        }
     }
 
     @Test
@@ -42,7 +44,11 @@ struct PoePluginGoldenTests {
             rows: [.init(label: "Current balance", value: "1,500 points")])])
     }
 
-    private static func fetch(balance: String, historyStatus: Int = 200) async throws -> UsageSnapshot {
+    private static func fetch(
+        balance: String,
+        historyStatus: Int = 200,
+        engine: ProviderPluginEngineKind = .automatic) async throws -> UsageSnapshot
+    {
         let transport = ProviderHTTPTransportHandler { request in
             let isHistory = request.url?.path == "/usage/points_history"
             let response = try #require(HTTPURLResponse(
@@ -53,7 +59,7 @@ struct PoePluginGoldenTests {
             let body = isHistory ? #"{"data":[],"next_cursor":null}"# : balance
             return (Data(body.utf8), response)
         }
-        return try await ProviderPluginRuntime(bundledPlugin: "poe", transport: transport)
+        return try await BundledPluginTestSupport.runtime("poe", engine: engine, transport: transport)
             .fetchUsage(secrets: ["POE_API_KEY": "test-key"])
     }
 }

@@ -6,56 +6,59 @@ struct HelmcodeCookieCompatibilityTests {
     @TaskLocal private static var cacheContext: CacheContext?
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `previous Cloud cache remains usable without browser access`(engine: ProviderPluginEngineKind) async throws {
-        try await Self.isolated {
-            let cloud = try Self.store(domain: "helmcode.com", header: "session=previous-cloud")
-            let nan = try Self.store(domain: "nan.builders", header: "session=nan")
-            let imports = LockIsolated<[String]>([])
-            let broker = Self.broker(imports: imports)
-
-            let result = try await Self.fetch(engine: engine, broker: broker)
-
-            #expect(result.usage.identity?.accountOrganization == "Helmcode Cloud")
-            #expect(result.requests.count == 4)
-            #expect(result.requests.allSatisfy { $0.url?.host == "cloud-api.helmcode.com" })
-            #expect(result.requests.allSatisfy { $0.value(forHTTPHeaderField: "Cookie") == cloud.cookieHeader })
-            #expect(imports.value.isEmpty)
-            #expect(Self.cached("helmcode.com")?.cookieHeader == cloud.cookieHeader)
-            #expect(Self.cached("helmcode.com")?.storedAt == cloud.storedAt)
-            #expect(Self.cached("nan.builders")?.cookieHeader == nan.cookieHeader)
-        }
-    }
-
-    @Test(arguments: BundledPluginTestSupport.engines)
-    func `rejected previous Cloud cache leaves API host and NaN sessions intact`(
+    func `automatic sessions ignore both parent caches and filter for each API host`(
         engine: ProviderPluginEngineKind) async throws
     {
         try await Self.isolated {
-            _ = try Self.store(domain: "helmcode.com", header: "session=rejected-cloud")
-            let cloud = try Self.store(domain: "cloud-api.helmcode.com", header: "session=current-cloud")
-            let nan = try Self.store(domain: "nan.builders", header: "session=nan")
-            let imports = LockIsolated<[String]>([])
-            let broker = Self.broker(imports: imports)
-
-            let result = try await Self.fetch(engine: engine, broker: broker, sessionStatus: { request in
-                request.value(forHTTPHeaderField: "Cookie") == "session=rejected-cloud" ? 401 : 200
+            for parent in ["helmcode.com", "nan.builders"] {
+                _ = try Self.store(domain: parent, header: "apex=legacy")
+            }
+            let broker = ProviderPluginCookieBroker(
+                provider: .helmcode,
+                domains: HelmcodePluginTests.cookieDomains,
+                settings: .init(cookieSource: .auto, manualCookieHeader: nil),
+                batches: { domain, batch in
+                    guard batch == 0 else { return nil }
+                    let parent = domain.hasSuffix("nan.builders") ? "nan.builders" : "helmcode.com"
+                    let host = "cloud-api.\(parent)"
+                    let query = ProviderPluginCookieBroker.cookieQuery(
+                        domain: domain,
+                        declaredDomains: HelmcodePluginTests.cookieDomains)
+                    #expect(query.domains == [host, parent])
+                    let scopes = [
+                        ("api", host),
+                        ("shared", ".\(parent)"),
+                        ("apex", parent),
+                        ("other", "cloud.\(parent)"),
+                    ]
+                    let cookies = try scopes.map { name, scope in
+                        try #require(HTTPCookie(properties: [
+                            .domain: scope, .path: "/", .name: name, .value: "fixture",
+                        ]))
+                    }
+                    let header = ProviderPluginCookieBroker.cookiesForRequest(cookies, domain: domain)
+                        .map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+                    return [(header, "Synthetic")]
+                })
+            let result = try await Self.fetch(engine: engine, broker: broker) { request in
+                request.url?.host == "cloud-api.helmcode.com" ? 401 : 200
+            }
+            #expect(result.requests.compactMap { $0.url?.host } == [
+                "cloud-api.helmcode.com", "cloud-api.nan.builders", "cloud-api.nan.builders", "cloud-api.nan.builders",
+            ])
+            #expect(result.requests.allSatisfy {
+                $0.value(forHTTPHeaderField: "Cookie") == "api=fixture; shared=fixture"
             })
-
-            #expect(result.usage.identity?.accountOrganization == "Helmcode Cloud")
-            #expect(result.requests.count == 5)
-            #expect(result.requests.last?.value(forHTTPHeaderField: "Cookie") == cloud.cookieHeader)
-            #expect(imports.value.isEmpty)
-            #expect(Self.cached("helmcode.com") == nil)
-            #expect(Self.cached("cloud-api.helmcode.com")?.cookieHeader == cloud.cookieHeader)
-            #expect(Self.cached("nan.builders")?.cookieHeader == nan.cookieHeader)
+            #expect(Self.cached("cloud-api.helmcode.com") == nil)
+            #expect(Self.cached("cloud-api.nan.builders")?.cookieHeader == "api=fixture; shared=fixture")
         }
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `late rejection cannot remove a newer previous scope session`(engine: ProviderPluginEngineKind) async throws {
+    func `late rejection cannot remove a newer API session`(engine: ProviderPluginEngineKind) async throws {
         try await Self.isolated {
-            _ = try Self.store(domain: "helmcode.com", header: "session=old-cloud")
-            _ = try Self.store(domain: "cloud-api.helmcode.com", header: "session=current-cloud")
+            _ = try Self.store(domain: "cloud-api.helmcode.com", header: "session=old-cloud")
+            _ = try Self.store(domain: "cloud-api.nan.builders", header: "session=current-nan")
             let imports = LockIsolated<[String]>([])
             let broker = Self.broker(imports: imports)
 
@@ -63,16 +66,16 @@ struct HelmcodeCookieCompatibilityTests {
                 guard request.value(forHTTPHeaderField: "Cookie") == "session=old-cloud" else { return 200 }
                 CookieHeaderCache.store(
                     provider: .helmcode,
-                    scope: .providerVariant("helmcode.com"),
+                    scope: .providerVariant("cloud-api.helmcode.com"),
                     cookieHeader: "session=newer-cloud",
                     sourceLabel: "Synthetic newer session")
                 return 401
             })
 
-            #expect(result.usage.identity?.accountOrganization == "Helmcode Cloud")
-            #expect(Self.cached("helmcode.com")?.cookieHeader == "session=newer-cloud")
-            #expect(Self.cached("cloud-api.helmcode.com")?.cookieHeader == "session=current-cloud")
-            #expect(imports.value.isEmpty)
+            #expect(result.usage.identity?.accountOrganization == "NaN Builders")
+            #expect(Self.cached("cloud-api.helmcode.com")?.cookieHeader == "session=newer-cloud")
+            #expect(Self.cached("cloud-api.nan.builders")?.cookieHeader == "session=current-nan")
+            #expect(imports.value == ["cloud-api.helmcode.com"])
         }
     }
 
@@ -81,7 +84,7 @@ struct HelmcodeCookieCompatibilityTests {
         engine: ProviderPluginEngineKind) async throws
     {
         try await Self.isolated {
-            let nan = try Self.store(domain: "nan.builders", header: "session=nan")
+            let nan = try Self.store(domain: "cloud-api.nan.builders", header: "session=nan")
             let imports = LockIsolated<[String]>([])
             let broker = Self.broker(imports: imports)
 
@@ -91,8 +94,8 @@ struct HelmcodeCookieCompatibilityTests {
             #expect(result.requests.count == 3)
             #expect(result.requests.allSatisfy { $0.url?.host == "cloud-api.nan.builders" })
             #expect(result.requests.allSatisfy { $0.value(forHTTPHeaderField: "Cookie") == nan.cookieHeader })
-            #expect(imports.value == ["cloud-api.helmcode.com", "helmcode.com"])
-            #expect(Self.cached("nan.builders")?.cookieHeader == nan.cookieHeader)
+            #expect(imports.value == ["cloud-api.helmcode.com"])
+            #expect(Self.cached("cloud-api.nan.builders")?.cookieHeader == nan.cookieHeader)
         }
     }
 
@@ -154,7 +157,7 @@ struct HelmcodeCookieCompatibilityTests {
     {
         ProviderPluginCookieBroker(
             provider: .helmcode,
-            domains: ["helmcode.com", "cloud-api.helmcode.com", "nan.builders"],
+            domains: HelmcodePluginTests.cookieDomains,
             settings: .init(cookieSource: source, manualCookieHeader: "session=manual"),
             batches: { domain, _ in
                 imports.setValue(imports.value + [domain])
@@ -204,6 +207,7 @@ struct HelmcodeCookieCompatibilityTests {
                 url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])))
         }
         let runtime = try BundledPluginTestSupport.runtime("helmcode", engine: engine, transport: transport)
+        #expect(runtime.manifest.cookieDomains == HelmcodePluginTests.cookieDomains)
         let usage = try await runtime.fetchUsage(
             settings: ["TENANT": tenant],
             now: HelmcodePluginTests.now,

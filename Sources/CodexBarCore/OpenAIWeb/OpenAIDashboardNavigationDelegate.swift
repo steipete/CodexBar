@@ -55,21 +55,13 @@ final class NavigationDelegate: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if Self.shouldIgnoreNavigationError(error) { return }
-        self.completeOnce(.failure(error))
+        self.webView(webView, didFail: navigation, withError: error)
     }
 
     nonisolated static func shouldIgnoreNavigationError(_ error: Error) -> Bool {
         let nsError = error as NSError
-        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
-            return true
-        }
-
-        if nsError.domain == "WebKitErrorDomain", nsError.code == 102 {
-            return true
-        }
-
-        return false
+        return (nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled)
+            || (nsError.domain == "WebKitErrorDomain" && nsError.code == 102)
     }
 
     private func completeOnce(_ result: Result<Void, Error>) {

@@ -569,6 +569,9 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     after every bounded pass, including when an earlier pass already published a valid snapshot. Fresh validated totals
     replace that earlier snapshot before the next sleep; final reconciliation can still lower totals. Publications use
     actual cache timestamps, and the existing power limits and completeness checks still apply.
+    A pending migration confined to a scan padding day outside the selected dates does not block the report.
+    Refresh and catch-up use the same date check. If all known files are read while discovery is still pending,
+    a newer subtotal can replace an earlier partial estimate. It stays partial until coverage is verified.
     A native scan loads exact usage rows once, deferring raw token history and checkpoints until a file changes
     or a fork needs its ancestors. A single-use receipt binds those deferred reads and saves to the original
     connection, database identity and SQLite change observations,
@@ -805,9 +808,11 @@ These account rows intentionally exclude pi and OMP sessions because their histo
 by one Codex account. The normal Codex cost menu and CLI scan continue to include supported pi-compatible history. The
 dashboard labels its values as local estimates and keeps currencies separate.
 
-Cost refreshes and cached dashboard loads share each file report between session and project views. Daily and
-project totals retain their own pricing evidence scopes. All preparation is local to one call, so later loads use
-their current rows, prices, roots, dates, and time zone without retaining another report cache.
+Cost refreshes and cached dashboard loads reconcile and price each file once for daily, project, and session
+totals. Each scope still checks its own evidence against the stored aggregates. Only the daily report builds
+hourly and exact quota buckets. A fresh native report can use the scanner’s committed rows until idle release.
+An external write, database replacement, or supplemental history request takes the normal SQLite read path.
+The 0.88.0 native ledger retains saved rows, scan checkpoints, and previous reports on upgrade.
 Project accumulation updates its file and report collections in place, avoiding repeated copies as session counts
 grow. Native caches from the previous parser fingerprint retain their rows, checkpoints, and report totals.
 

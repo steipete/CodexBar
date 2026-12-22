@@ -10,21 +10,8 @@ struct ProviderOrderUndo {
 }
 
 extension SettingsStore {
-    var providersSortedByWeeklyReset: Bool {
-        get { self.defaultsState.providersSortedByWeeklyReset }
-        set {
-            if newValue != self.providersSortedByWeeklyReset { self.providerOrderUndo?.restoreSort = nil }
-            self.setDefault(\.providersSortedByWeeklyReset, newValue, key: "providersSortedByWeeklyReset")
-        }
-    }
-
     var hasAutomaticProviderSort: Bool {
         self.providersSortedAlphabetically || self.providersSortedByWeeklyReset
-    }
-
-    var providersEnabledOnly: Bool {
-        get { self.defaultsState.providersEnabledOnly }
-        set { self.setDefault(\.providersEnabledOnly, newValue, key: "providersEnabledOnly") }
     }
 
     var canUndoProviderOrderChange: Bool {

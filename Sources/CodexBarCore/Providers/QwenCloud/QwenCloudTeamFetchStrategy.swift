@@ -56,7 +56,7 @@ struct QwenCloudTeamFetchStrategy: ProviderFetchStrategy {
     }
 
     func shouldFallback(on error: Error, context _: ProviderFetchContext) -> Bool {
-        !(error is CancellationError)
+        !(error is CancellationError) && !(error is QwenCloudSettingsError)
     }
 
     static func fallbackError(previous: Error?, current: Error) -> Error {

@@ -135,6 +135,7 @@ public struct CostUsageFetcher: Sendable {
         includeOpenCodeLocalHistory: Bool = false,
         calendar: Calendar? = nil,
         requireCompleteHistory: Bool = false,
+        allowPartialNativeHistory: Bool = false,
         environment: [String: String] = ProcessInfo.processInfo.environment) async -> CachedCodexTokenSnapshotResult?
     {
         await Self.loadCachedCodexTokenSnapshotResult(
@@ -144,6 +145,7 @@ public struct CostUsageFetcher: Sendable {
             allowScopedCodexHome: requireCompleteHistory,
             includePiSessions: includePiSessions,
             requireCompleteHistory: requireCompleteHistory,
+            allowPartialNativeHistory: allowPartialNativeHistory,
             scannerOptions: self.scannerOptions(
                 calendar: calendar,
                 includeOpenCodeLocalHistory: includeOpenCodeLocalHistory),
@@ -401,6 +403,7 @@ public struct CostUsageFetcher: Sendable {
                 until: now,
                 now: now,
                 options: options,
+                buildCodexReport: false,
                 checkCancellation: checkCancellation)
             try checkCancellation()
             var status = Self.codexScanCatchUpStatus(
@@ -869,6 +872,7 @@ public struct CostUsageFetcher: Sendable {
                         now: now,
                         options: scanner,
                         reportContext: options.reportContext,
+                        buildCodexReport: false,
                         checkCancellation: checkCancellation)
                 }
                 daily = try scan(options.scanOptions)
@@ -1312,6 +1316,7 @@ public struct CostUsageFetcher: Sendable {
         includePiSessions: Bool = true,
         includeProjectAndSessionBreakdowns: Bool = true,
         requireCompleteHistory: Bool = false,
+        allowPartialNativeHistory: Bool = false,
         scannerOptions overrideScannerOptions: CostUsageScanner.Options? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         piScannerOptions: PiSessionCostScanner.Options? = nil) async
@@ -1342,7 +1347,7 @@ public struct CostUsageFetcher: Sendable {
                 options: options,
                 range: range,
                 sourceScope: sourceScope,
-                requireCompleteHistory: requireCompleteHistory)
+                requireCompleteHistory: requireCompleteHistory && !allowPartialNativeHistory)
             var reports: [CostUsageDailyReport] = []
             var projects: [CostUsageProjectBreakdown] = []
             var sessions: [CostUsageSessionBreakdown] = []
@@ -1357,7 +1362,8 @@ public struct CostUsageFetcher: Sendable {
             let nativeHistoryCoverage = cache.historyCoverage(range: range, rootsFingerprint: rootsFingerprint)
             // Final catch-up publication must not fall back to the report from before a new pending scan.
             // A settled missing parent is final too; its snapshot carries lower-bound totals.
-            guard !requireCompleteHistory || nativeHistoryCoverage != .unavailable else { return nil }
+            guard !requireCompleteHistory || allowPartialNativeHistory || nativeHistoryCoverage != .unavailable
+            else { return nil }
 
             if nativeHistoryCoverage == .unavailable,
                let previous = cache.previousReport(
@@ -1401,6 +1407,8 @@ public struct CostUsageFetcher: Sendable {
             if reports.isEmpty, nativeHistoryCoverage != .unavailable {
                 reports.append(Self.emptyDailyReport)
             } else if reports.isEmpty {
+                // A mirror alone cannot update a native subtotal from a different or unreadable ledger.
+                guard !requireCompleteHistory else { return nil }
                 nativeScanAt = nil
             }
 

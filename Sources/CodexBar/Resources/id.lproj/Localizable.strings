@@ -283,6 +283,9 @@
 "Updates unavailable in this build." = "Pembaruan tidak tersedia di build ini.";
 "Usage" = "Penggunaan";
 "Usage breakdown" = "Rincian penggunaan";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "Untuk meminta akses langsung, pilih OAuth dan klik Segarkan.";
 "Usage source" = "Sumber penggunaan";
 "Use Account" = "Gunakan Akun";
 "Use international or China mainland console gateways for quota fetches." = "Gunakan gateway konsol internasional atau Tiongkok daratan untuk pengambilan kuota.";
@@ -725,7 +728,7 @@
 "Image Generation" = "Pembuatan Gambar";
 "No local data found" = "Tidak ada data lokal ditemukan";
 "Credits unavailable; keep Codex running to refresh." = "Kredit tidak tersedia; biarkan Codex berjalan untuk menyegarkan.";
-"No available fetch strategy for minimax." = "Tidak ada strategi pengambilan tersedia untuk minimax.";
+"Check the usage source and sign-in details for %@." = "Periksa sumber data penggunaan dan detail masuk untuk %@.";
 "No OpenCode session cookies found in browsers." = "Cookie sesi OpenCode tidak ditemukan di browser.";
 "Today" = "Hari ini";
 "Today tokens" = "Token hari ini";

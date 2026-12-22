@@ -32,13 +32,13 @@ defineProvider({
   endpoints: ["https://cloud-api.helmcode.com", "https://cloud-api.nan.builders"],
   settings: [{ key: "TENANT", title: "Manual cookie tenant", type: "plain" }],
   capabilities: ["browser-cookies", "http-status"],
-  cookieDomains: ["helmcode.com", "cloud-api.helmcode.com", "nan.builders"],
+  cookieDomains: ["helmcode.com", "cloud-api.helmcode.com", "nan.builders", "cloud-api.nan.builders"],
   async fetchUsage(ctx) {
     const tenants = [
-      { domain: "helmcode.com", cookieDomain: "cloud-api.helmcode.com", name: "Helmcode Cloud" },
-      { domain: "nan.builders", cookieDomain: "nan.builders", name: "NaN Builders" },
+      { domain: "helmcode.com", name: "Helmcode Cloud" },
+      { domain: "nan.builders", name: "NaN Builders" },
     ];
-    const policy = ctx.browser.availability(tenants[0].cookieDomain);
+    const policy = ctx.browser.availability("cloud-api.helmcode.com");
     if (policy === "off") throw ctx.fail.missingCredential("Helmcode dashboard cookies are disabled.");
     // A pasted header has no origin metadata. Never try it against both tenants.
     const candidates = policy === "manual" ? [tenants[ctx.settings.get("TENANT") === "nanBuilders" ? 1 : 0]] : tenants;
@@ -62,21 +62,11 @@ defineProvider({
     };
     async function* sessions() {
       for (const tenant of candidates) {
-        const domains =
-          policy !== "manual" && tenant.domain !== tenant.cookieDomain
-            ? [tenant.domain, tenant.cookieDomain, tenant.domain]
-            : [tenant.cookieDomain];
-        // Try the old cache first, then API-host and parent-domain browser sessions.
-        for (const [index, domain] of domains.entries()) {
-          try {
-            for await (const session of ctx.browser.sessions(domain, {
-              cachedOnly: domains.length > 1 && index === 0,
-            })) {
-              yield { tenant, domain, session };
-            }
-          } catch (error) {
-            void error;
-          }
+        const domain = `cloud-api.${tenant.domain}`;
+        try {
+          for await (const session of ctx.browser.sessions(domain)) yield { tenant, domain, session };
+        } catch (error) {
+          void error;
         }
       }
     }
@@ -88,8 +78,7 @@ defineProvider({
         Origin: `https://cloud.${tenant.domain}`,
         Referer: `https://cloud.${tenant.domain}/dashboard`,
       };
-      const get = (path, timeoutSeconds = 8) =>
-        ctx.http.get(`https://cloud-api.${tenant.domain}${path}`, { headers, timeoutSeconds });
+      const get = (path, timeoutSeconds = 8) => ctx.http.get(`https://${domain}${path}`, { headers, timeoutSeconds });
       const required = async (path, allowMissing = false) => {
         const response = await get(path);
         if ((response.status >= 300 && response.status < 400) || response.status === 401 || response.status === 403) {

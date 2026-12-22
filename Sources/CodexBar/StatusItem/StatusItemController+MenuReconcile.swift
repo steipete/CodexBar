@@ -6,7 +6,7 @@ struct MenuRowShape {
     let isSeparator: Bool
     let requiresNativeImageReplacement: Bool
     let id: String?
-    let viewClassName: String?
+    let viewType: ObjectIdentifier?
 }
 
 extension StatusItemController {
@@ -17,7 +17,7 @@ extension StatusItemController {
                 isSeparator: item.isSeparatorItem,
                 requiresNativeImageReplacement: self.shouldReplaceNativeImageItemDuringReconcile(item),
                 id: item.representedObject as? String,
-                viewClassName: item.view.map { String(describing: type(of: $0)) })
+                viewType: item.view.map { ObjectIdentifier(type(of: $0)) })
         }
     }
 
@@ -47,7 +47,8 @@ extension StatusItemController {
         defer { self.finishReconciledHighlightTracking(in: menu) }
         let newItems = scratch.items
         scratch.removeAllItems()
-        guard menu.items.count - fromIndex == shapes.count else {
+        let liveItems = menu.items
+        guard liveItems.count - fromIndex == shapes.count else {
             // The live region changed underneath the snapshot; replace it wholesale.
             self.replaceMenuContent(menu, fromIndex: fromIndex, with: newItems)
             return
@@ -62,7 +63,7 @@ extension StatusItemController {
                   !self.shouldReplaceNativeImageItemDuringReconcile(newItem)
             else { return false }
             guard shape.id == newItem.representedObject as? String else { return false }
-            return shape.viewClassName == newItem.view.map { String(describing: type(of: $0)) }
+            return shape.viewType == newItem.view.map { ObjectIdentifier(type(of: $0)) }
         }
 
         var prefix = 0
@@ -77,11 +78,11 @@ extension StatusItemController {
         }
 
         for offset in 0..<prefix {
-            self.updateMenuItemInPlace(menu.items[fromIndex + offset], from: newItems[offset])
+            self.updateMenuItemInPlace(liveItems[fromIndex + offset], from: newItems[offset])
         }
         for offset in 0..<suffix {
             self.updateMenuItemInPlace(
-                menu.items[menu.items.count - 1 - offset],
+                liveItems[liveItems.count - 1 - offset],
                 from: newItems[newItems.count - 1 - offset])
         }
 
@@ -193,7 +194,7 @@ extension StatusItemController {
     }
 
     private func replaceMenuContent(_ menu: NSMenu, fromIndex: Int, with newItems: [NSMenuItem]) {
-        while menu.items.count > fromIndex {
+        while menu.numberOfItems > fromIndex {
             menu.removeItem(at: fromIndex)
         }
         for item in newItems {
@@ -257,8 +258,8 @@ extension StatusItemController {
             let cachedPayload = cachedHosting.rowPayload
             let liveSize = liveHosting.intrinsicContentSize
             let cachedSize = cachedHosting.intrinsicContentSize
-            self.replantMenuCardRowPayload(cachedPayload, into: liveHosting)
-            self.replantMenuCardRowPayload(livePayload, into: cachedHosting)
+            liveHosting.replant(cachedPayload, refreshMonitor: self.menuCardRefreshMonitor)
+            cachedHosting.replant(livePayload, refreshMonitor: self.menuCardRefreshMonitor)
             liveHosting.applyMeasuredSize(width: cachedSize.width, height: cachedSize.height)
             cachedHosting.applyMeasuredSize(width: liveSize.width, height: liveSize.height)
             self.swapMenuItemMetadataKeepingViews(liveItem, cachedItem)
@@ -268,15 +269,6 @@ extension StatusItemController {
         self.updateMenuItemInPlace(holder, from: liveItem)
         self.updateMenuItemInPlace(liveItem, from: cachedItem)
         self.updateMenuItemInPlace(cachedItem, from: holder)
-    }
-
-    /// Rebuilds the hosting view's container around its own highlight state and
-    /// interactive-region store with the given payload's content and behavior.
-    func replantMenuCardRowPayload(
-        _ payload: MenuCardRowPayload,
-        into hosting: ErasedMenuCardHostingView)
-    {
-        hosting.replant(payload, refreshMonitor: self.menuCardRefreshMonitor)
     }
 
     /// The metadata half of a content swap: everything `updateMenuItemInPlace`

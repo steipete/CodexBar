@@ -42,11 +42,14 @@ Choose **Usage source → API** and paste the dedicated `tp-` key in **API key**
 **China mainland** (`cn`, the default) or **Singapore** (`sgp`) to match the base URL shown in your Token Plan console.
 The key and region use the existing shared provider config (`apiKey` and `region`). For the CLI, use
 `codexbar config set-api-key --provider mimo --stdin`, or supply `MIMO_API_KEY` and `MIMO_TOKEN_PLAN_REGION`.
+The region variable accepts `cn` and `sgp` regardless of case, surrounding whitespace, or matching quotes.
+A blank value uses `cn`. Other values are rejected before a request is sent.
 
 The bundled `mimo.ts` plugin reads `GET https://token-plan-{cn|sgp}.xiaomimimo.com/v1/platform/token_plan`
 with bearer authentication. It maps the reported credit counts and UTC billing-period end without treating quota
 credits as money. An inference API key for the ordinary console API is not a Token Plan key.
 
+The app and CLI share the saved `source` setting (`auto`, `api`, or `web`).
 Auto uses the API when a key is configured; API failures remain visible and never switch to a browser account.
 Auto without a key retains the console/local fallback. Explicit Web retains the console source, including its
 separate cash balance. API data contains no cash wallet balance. No browser cookies or Keychain reads are needed

@@ -462,6 +462,9 @@ public struct DeepSeekUsageFetcher: Sendable {
             if error is CancellationError || (error as? URLError)?.code == .cancelled {
                 throw error
             }
+            if case DeepSeekUsageError.invalidPlatformToken = error {
+                throw error
+            }
             try Task.checkCancellation()
             Self.log.warning(
                 "DeepSeek by-key usage unavailable, falling back to monthly totals",

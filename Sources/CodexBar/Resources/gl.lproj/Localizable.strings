@@ -278,6 +278,9 @@
 "Updates unavailable in this build." = "Actualizacións non dispoñibles nesta compilación.";
 "Usage" = "Uso";
 "Usage breakdown" = "Desglose de uso";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "Para solicitar acceso directo, escolle OAuth e preme en Actualizar.";
 "Usage source" = "Orixe de uso";
 "Use Account" = "Usar conta";
 "Use international or China mainland console gateways for quota fetches." = "Usa pasarelas de consola internacionais ou de China continental para a obtención de cotas.";
@@ -1036,7 +1039,7 @@
 "No %@ utilization data yet." = "Aínda non hai datos de utilización de %@.";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "Non se detectou ningún IDE de JetBrains co Asistente de IA. Instala un IDE de JetBrains e activa o Asistente de IA.";
 "No OpenCode session cookies found in browsers." = "Non se atoparon cookies de sesión de OpenCode nos navegadores.";
-"No available fetch strategy for minimax." = "Non hai ningunha estratexia de obtención dispoñible para MiniMax.";
+"Check the usage source and sign-in details for %@." = "Comproba a fonte dos datos de uso e os datos de inicio de sesión de %@.";
 "No local data found" = "Non se atoparon datos locais";
 "No overview data available." = "Non hai datos de resumo dispoñibles.";
 "No providers selected for Overview." = "Non hai provedores seleccionados para o Resumo.";

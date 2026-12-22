@@ -32,33 +32,45 @@ Sign in with the Muse CLI:
 muse login
 ```
 
-CodexBar reads the same Keychain item the CLI stores (`ai.meta.dev.credentials` / `meta`) and sends only the device-code `dca:` access token to `POST https://api.meta.ai/muse-code/key`. Meta dashboard `LLM_` keys and Muse-minted `LLM|` inference keys cannot read this quota (they 401 on that mint endpoint).
+**Auto** keeps using OAuth when the current login is silently readable, including the optional
+browser team lookup. If CodexBar cannot read a Keychain login silently, it tries
+`muse usage --json` (Muse CLI 1.4.13 or later).
+CodexBar checks that `muse --help` lists the command before running it. Both commands use a shared
+15-second timeout with automatic updates and interactive sign-in disabled. Muse reads its own login
+and reports the subscription allowance without starting a model turn.
+The CLI can replace the signing-team permissions on `ai.meta.dev.credentials` during token renewal,
+so granting CodexBar **Always Allow** on that item may only help until the next renewal.
 
-Credential precedence: when `providers.meta.access_token` is present inline in the CLI metadata file `~/.config/muse/auth.json`, that token selects the account queried and takes precedence over Keychain. Otherwise CodexBar reads the device-code token from the CLI's Keychain item. An `auth.json` with `"mechanism": "oauth"` but no inline token still counts as a login; the token then comes from Keychain. Override the file path with `MUSE_AUTH_PATH` if needed.
+- `codexbar usage --provider muse --source cli` queries only the CLI. CodexBar searches the login and process
+  paths, `~/.local/bin` and Homebrew locations. Set `MUSE_CLI_PATH` to an absolute executable path to override it.
+- Auto uses the existing OAuth plugin for an inline `providers.meta.access_token`.
+  An explicit `MUSE_AUTH_PATH` always wins. CodexBar preserves an existing `.config/muse/auth.json`
+  in the original user home across upgrades, even if `XDG_CONFIG_HOME` or `HOME` changes.
+  On a fresh setup it checks `$XDG_CONFIG_HOME/muse/auth.json` and then `$HOME/.config/muse/auth.json`.
+  The CLI receives the selected path. CodexBar doesn't copy or rewrite the login.
+- Auto never asks for a grant to the Muse login. A missing CLI leaves the silent login error visible.
+  A CLI timeout, unexpected response or missing allowance stops the lookup. In particular, Muse may
+  report `no_allowance` without any percentages. CodexBar does not turn this into zero usage or infer
+  the status of your subscription. Explicit OAuth remains available for recovery.
+- `--source oauth` selects the existing plugin directly. It uses the CLI's device-code login to request
+  subscription data from `api.meta.ai`. **Disable Keychain access** blocks both the owner CLI and direct
+  Keychain reads. An inline login still works through OAuth.
 
-The Keychain item belongs to the Muse CLI. CodexBar checks both its application access list and its separate signing-team partition list without requesting the token. Background refreshes, settings refreshes, and the `codexbar` CLI never prompt: if access would require a prompt or the check cannot complete, they stop before reading the token. Detecting whether a Muse login exists never requests its secret.
-
-An explicit **Refresh** in the app is the one exception. When a grant is missing, CodexBar first explains the request, then lets macOS ask for the item. This shares the manual action's single interactive Keychain allowance with browser cookie imports. Denying the prompt suppresses further manual prompts for six hours. An inconclusive access check (for example a locked Keychain) does not authorize an interactive read; unlock the login Keychain and refresh again.
-
-**A Keychain-backed `muse login` cannot reliably be read unattended by CodexBar.** The Muse CLI rewrites `ai.meta.dev.credentials` during token refresh and resets its partition list to Meta's signing team. An **Always Allow** grant or an application added in Keychain Access does not prevent that reset. Keychain Access may also fail to save an application grant while that partition restriction is present. CodexBar does not modify the CLI's access controls, and repeating those edits is not a lasting fix.
-
-If CodexBar reports that it is not allowed to read the credentials, use a file-backed Muse login for unattended refresh if your CLI version supports the file credential backend:
-
-```bash
-TBH_CREDENTIAL_BACKEND=file muse login
-```
-
-The file-backend override is discussed in the [Muse CLI's upstream credential-storage issue](https://github.com/meta-models/muse-code-sdk/issues/38). It stores the login token on disk rather than in Keychain; protect `~/.config/muse/auth.json` as a credential file. CodexBar reads an inline `providers.meta.access_token` from that file without Keychain access. Keep the same backend override when running Muse commands that refresh the login. If the file still says `"storage": "keychain"` and has no inline token, it is still a Keychain-backed login. Do not copy the token into an issue or log.
-
-Alternatively, Muse CLI 1.4.13 and later provides `muse usage --json`, which reads its own login and reports allowance without a model turn. You can use that command directly; CodexBar does not currently consume its output as a provider source. Disable Muse Code in CodexBar if you retain a Keychain-backed login and do not want to authorize manual reads.
-
-When CLI metadata points to Keychain and access is disabled, the diagnostic names **Disable Keychain access** in **Settings → Advanced**. Inline CLI tokens still work with Keychain access disabled.
+For manual recovery with a missing or older CLI, open **Settings → Providers → Muse Code → Usage source**,
+select **OAuth**, and click **Refresh** in the menu. If a grant is needed, CodexBar explains the request
+before macOS prompts. Background and settings refreshes stay silent. The normal one-read limit and
+denial cooldown apply. Switch back to **Auto** to resume silent refreshes.
 
 ## Data shown
 
-The bundled `muse.ts` plugin owns the JSON request and subscription parsing on macOS and Linux. Native code only
-reads the CLI-owned credential and registers the provider. The returned inference key and payment metadata are
-discarded; CodexBar never writes them to the CLI's credential store.
+The CLI reports the tier and percentages used in the current and weekly windows. Reset times and
+the observation time are in milliseconds. A missing window stays absent. The CLI does not report
+an email address, so the CLI result leaves that field blank. CodexBar shows these live quotas without
+reading or updating account-specific plan history or filling in reset dates from a previous login.
+Account history is available again when OAuth identifies the account. Local token totals are independent.
+
+The bundled `muse.ts` plugin handles the OAuth response on macOS and Linux. It discards the returned
+inference key and payment metadata. Its subscription fields include the following.
 
 - Plan name from `subs_tier_name` (for example Muse Code Power Usage).
 - 5-hour window percent, duration, and `resets_at`.
@@ -113,4 +125,4 @@ Corrupt records, unsupported usage shapes, unreadable files, and exhausted budge
 
 ## Privacy
 
-The mint response can include a card brand/last-four `payment_method` field. CodexBar does not display it. Email and plan stay on the Muse identity card.
+The mint response can include a card brand/last-four `payment_method` field. CodexBar does not display it. Email and plan from OAuth stay on the Muse identity card.

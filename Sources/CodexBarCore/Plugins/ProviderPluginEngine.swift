@@ -124,6 +124,52 @@ struct ProviderPluginFetchInput: Sendable {
     let cookieResolver: ProviderPluginRuntime.CookieResolver?
     let instanceCookieResolver: ProviderPluginRuntime.InstanceCookieResolver?
 
+    func cookieAvailability(for provider: ProviderInstanceID) -> String {
+        self.contextOptions.cookieSource.pluginAvailability(
+            hasResolver: self.contextOptions.cookieSessionResolver != nil
+                || (provider.firstPartyProvider != nil && self.cookieResolver != nil)
+                || self.instanceCookieResolver != nil)
+    }
+
+    func cookieRequest(
+        domain: String,
+        manifest: ProviderPluginManifest,
+        session: Bool,
+        cachedOnly: Bool,
+        redactionValues: ProviderPluginRedactionValues) throws -> @Sendable () async throws -> String
+    {
+        let unavailable = ProviderPluginError.secretAccess("browser cookie access is unavailable")
+        if session {
+            guard let resolver = self.contextOptions.cookieSessionResolver else { throw unavailable }
+            return {
+                guard let candidate = try await resolver(domain, cachedOnly) else { return "null" }
+                guard candidate.origin == "https://\(domain)" else {
+                    throw ProviderPluginError.secretAccess("cookie session origin does not match its domain")
+                }
+                for value in candidate.redactionValues {
+                    redactionValues.insert(value)
+                }
+                return try candidate.json(opaque: manifest.usesCookieJar)
+            }
+        }
+        let resolve: @Sendable () async throws -> String
+        if let provider = manifest.id.firstPartyProvider, let resolver = self.cookieResolver {
+            resolve = { try await resolver(provider, domain) }
+        } else if let resolver = self.instanceCookieResolver {
+            resolve = { try await resolver(manifest.id, domain) }
+        } else {
+            throw unavailable
+        }
+        return {
+            let header = try await resolve()
+            redactionValues.insert(header)
+            for pair in CookieHeaderNormalizer.pairs(from: header) {
+                redactionValues.insert(pair.value)
+            }
+            return header
+        }
+    }
+
     var timeZoneIdentifier: String {
         if self.timeZone.secondsFromGMT() == 0,
            ["GMT", "Etc/GMT", "Etc/UTC", "UTC"].contains(self.timeZone.identifier)

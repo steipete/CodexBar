@@ -140,10 +140,6 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
         ProcessInfo.processInfo.environment["CODEXBAR_DEBUG_CLAUDE_OAUTH_FLOW"] == "1"
     }
 
-    private var oauthSafeCredentialSourcesOnly: Bool {
-        self.dataSource == .auto || self.safeCredentialSourcesOnly
-    }
-
     private struct ClaudeOAuthKeychainPromptPolicy {
         let mode: ClaudeOAuthKeychainPromptMode
         let interaction: ProviderInteraction
@@ -170,33 +166,20 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
 
         // User actions should be able to immediately retry a Security.framework fallback repair after a background
         // cooldown was recorded, even when /usr/bin/security is the primary reader.
-        if policy.interaction == .userInitiated {
-            if ClaudeOAuthKeychainAccessGate.clearDenied() {
-                Self.log.info("Claude OAuth keychain cooldown cleared by user action")
-            }
+        if policy.interaction == .userInitiated, ClaudeOAuthKeychainAccessGate.clearDenied() {
+            Self.log.info("Claude OAuth keychain cooldown cleared by user action")
         }
         return policy
     }
 
-    private static func currentClaudeOAuthDelegatedRefreshPolicy() -> ClaudeOAuthKeychainPromptPolicy {
-        // Delegated refresh must honor the stored prompt mode for every keychain read strategy.
-        // securityCLIExperimental is not "prompt policy N/A" for CLI touch repair.
-        ClaudeOAuthKeychainPromptPolicy(
-            mode: ClaudeOAuthKeychainPromptPreference.storedMode(),
-            interaction: ProviderInteractionContext.current)
-    }
-
-    private static func assertDelegatedRefreshAllowedInCurrentInteraction(
-        policy: ClaudeOAuthKeychainPromptPolicy,
-        allowBackgroundDelegatedRefresh: Bool) throws
-    {
-        if policy.mode == .never {
+    private func checkDelegatedRefreshPolicy() throws {
+        // Delegated refresh honors the stored prompt mode even for the experimental security CLI reader.
+        let mode = ClaudeOAuthKeychainPromptPreference.storedMode()
+        let interaction = ProviderInteractionContext.current
+        if mode == .never {
             throw ClaudeUsageError.oauthFailed("Delegated refresh is disabled by 'never' keychain policy.")
         }
-        if policy.mode == .onlyOnUserAction,
-           policy.interaction != .userInitiated,
-           !allowBackgroundDelegatedRefresh
-        {
+        if mode == .onlyOnUserAction, interaction != .userInitiated, !self.allowBackgroundDelegatedRefresh {
             throw ClaudeUsageError.oauthFailed(
                 "Claude OAuth token expired, but background repair is suppressed when Keychain prompt policy "
                     + "is set to only prompt on user action. Click Refresh in the CodexBar menu to retry.")
@@ -271,25 +254,17 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
         func load() async throws -> ClaudeUsageSnapshot {
             do {
                 let promptPolicy = ClaudeUsageFetcher.currentClaudeOAuthInteractivePromptPolicy()
-                let credentialRecord = try await ClaudeUsageFetcher.loadOAuthCredentialRecord(
-                    environment: self.fetcher.environment,
-                    allowKeychainPrompt: promptPolicy.canRepairOnUserAction,
-                    respectKeychainPromptCooldown: promptPolicy.shouldRespectKeychainPromptCooldown,
-                    safeCredentialSourcesOnly: self.fetcher.oauthSafeCredentialSourcesOnly,
-                    clearInvalidCache: !self.fetcher.preserveInvalidOAuthCache)
+                let credentialRecord = try await self.fetcher.loadOAuthCredentialRecord(policy: promptPolicy)
                 return try await self.loadUsage(credentialRecord)
-            } catch let error where ClaudeOAuthFetchError.isCancellation(error) {
-                throw error
-            } catch let error as ClaudeUsageError {
-                throw error
-            } catch let error as ClaudeOAuthUnreadableCredentialsError {
+            } catch let error where ClaudeOAuthFetchError.isCancellation(error) ||
+                error is ClaudeUsageError || error is ClaudeOAuthUnreadableCredentialsError
+            {
                 throw error
             } catch let error as ClaudeOAuthCredentialsError {
-                if case .refreshDelegatedToClaudeCLI = error {
-                    return try await self.loadAfterDelegatedRefresh()
-                }
-                // Metadata changes do not grant credential access; retain the same owner-CLI fallback as absence.
                 switch error {
+                case .refreshDelegatedToClaudeCLI:
+                    return try await self.loadAfterDelegatedRefresh()
+                // Metadata changes retain the same owner-CLI fallback as absence.
                 case .notFound, .credentialsChanged, .mcpOAuthOnlyKeychain:
                     throw error
                 default:
@@ -332,10 +307,7 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
 
             try Task.checkCancellation()
 
-            let delegatedPromptPolicy = ClaudeUsageFetcher.currentClaudeOAuthDelegatedRefreshPolicy()
-            try ClaudeUsageFetcher.assertDelegatedRefreshAllowedInCurrentInteraction(
-                policy: delegatedPromptPolicy,
-                allowBackgroundDelegatedRefresh: self.fetcher.allowBackgroundDelegatedRefresh)
+            try self.fetcher.checkDelegatedRefreshPolicy()
 
             let delegatedResult = await ClaudeUsageFetcher.attemptDelegatedRefresh(
                 environment: self.fetcher.environment)
@@ -374,7 +346,6 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
                     delegatedOutcome: delegatedOutcome,
                     didSyncSilently: didSyncSilently,
                     policy: promptPolicy)
-                let retryAllowKeychainPrompt = promptPolicy.canRepairOnUserAction
                 func logRetry(_ message: String) {
                     guard ClaudeUsageFetcher.isClaudeOAuthFlowDebugEnabled else { return }
                     ClaudeUsageFetcher.log.debug(
@@ -382,7 +353,7 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
                         metadata: [
                             "cooldownEnabled": "\(self.fetcher.oauthKeychainPromptCooldownEnabled)",
                             "didSyncSilently": "\(didSyncSilently)",
-                            "allowKeychainPrompt": "\(retryAllowKeychainPrompt)",
+                            "allowKeychainPrompt": "\(promptPolicy.canRepairOnUserAction)",
                             "delegatedOutcome": ClaudeUsageFetcher.delegatedRefreshOutcomeLabel(delegatedOutcome),
                             "interaction": promptPolicy.interactionLabel,
                             "promptMode": promptPolicy.mode.rawValue,
@@ -392,12 +363,7 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
 
                 logRetry("Claude OAuth credential load (post-delegation retry start)")
                 let refreshedRecord = try await ProviderRefreshRequestContext.withNewRequest {
-                    try await ClaudeUsageFetcher.loadOAuthCredentialRecord(
-                        environment: self.fetcher.environment,
-                        allowKeychainPrompt: retryAllowKeychainPrompt,
-                        respectKeychainPromptCooldown: promptPolicy.shouldRespectKeychainPromptCooldown,
-                        safeCredentialSourcesOnly: self.fetcher.oauthSafeCredentialSourcesOnly,
-                        clearInvalidCache: !self.fetcher.preserveInvalidOAuthCache)
+                    try await self.fetcher.loadOAuthCredentialRecord(policy: promptPolicy)
                 }
                 logRetry("Claude OAuth credential load (post-delegation retry)")
 
@@ -433,10 +399,7 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
                 _ = await ClaudeUsageFetcher.displayProfileCache.email(
                     accessToken: credentials.accessToken, fetch: ClaudeUsageFetcher.fetchOAuthProfile)
             }
-            let usage = try await ClaudeUsageFetcher.fetchOAuthUsage(
-                accessToken: credentials.accessToken,
-                detectClaudeVersion: self.fetcher.runtime == .app,
-                environment: self.fetcher.environment)
+            let usage = try await self.fetcher.fetchOAuthUsage(accessToken: credentials.accessToken)
             // History is scoped by the credential's one-way owner identifier. Do not compare the winning
             // credential with Claude Code's foreign Keychain item after a successful request.
             let snapshot = try ClaudeUsageFetcher.mapOAuthUsage(
@@ -469,7 +432,6 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
             #endif
             return ProviderInteractionContext.current == .userInitiated
             #else
-            _ = error
             return false
             #endif
         }
@@ -478,50 +440,30 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
     private struct StepExecutor {
         let fetcher: ClaudeUsageFetcher
 
-        func loadLatestUsage() async throws -> ClaudeUsageSnapshot {
-            switch self.fetcher.dataSource {
-            case .auto:
-                return try await self.executeAuto()
-            case .api:
-                throw ClaudeUsageError.parseFailed("Claude Admin API usage is handled by the provider descriptor.")
-            case .oauth:
-                return try await OAuthExecutor(fetcher: self.fetcher).load()
-            case .web:
-                return try await self.fetcher.loadViaWebAPI()
-            case .cli:
-                return try await self.loadViaCLIWithRetry(timeout: ClaudeUsageFetcher.cliProbeTimeout)
-            }
-        }
-
-        private func executeAuto() async throws -> ClaudeUsageSnapshot {
-            let plan = await self.makeAutoFetchPlan()
+        func executeAuto() async throws -> ClaudeUsageSnapshot {
+            let plan = self.makeAutoFetchPlan()
             self.logAutoPlan(plan)
 
             let executionSteps = plan.executionSteps
             for (index, step) in executionSteps.enumerated() {
                 do {
-                    return try await self.execute(step: step)
+                    return try await self.execute(step.dataSource)
                 } catch {
-                    if Task.isCancelled || ClaudeOAuthFetchError.isCancellation(error) {
-                        throw error
-                    }
-                    if index < executionSteps.count - 1 {
-                        ClaudeUsageFetcher.log.debug(
-                            "Claude planner step failed; falling back to next step",
-                            metadata: [
-                                "step": step.dataSource.rawValue,
-                                "reason": step.inclusionReason.rawValue,
-                                "errorType": String(describing: type(of: error)),
-                            ])
-                        continue
-                    }
-                    throw error
+                    guard !Task.isCancelled, !ClaudeOAuthFetchError.isCancellation(error),
+                          index + 1 < executionSteps.count else { throw error }
+                    ClaudeUsageFetcher.log.debug(
+                        "Claude planner step failed; falling back to next step",
+                        metadata: [
+                            "step": step.dataSource.rawValue,
+                            "reason": step.inclusionReason.rawValue,
+                            "errorType": String(describing: type(of: error)),
+                        ])
                 }
             }
             throw ClaudeUsageError.parseFailed("Claude planner produced no executable steps.")
         }
 
-        private func makeAutoFetchPlan() async -> ClaudeFetchPlan {
+        private func makeAutoFetchPlan() -> ClaudeFetchPlan {
             let hasWebSession =
                 if let header = self.fetcher.manualCookieHeader {
                     ClaudeWebAPIFetcher.hasSessionKey(cookieHeader: header)
@@ -554,16 +496,20 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
             ClaudeUsageFetcher.log.debug("Claude auto source planner", metadata: metadata)
         }
 
-        private func execute(step: ClaudeFetchPlanStep) async throws -> ClaudeUsageSnapshot {
-            switch step.dataSource {
+        func execute(_ source: ClaudeUsageDataSource) async throws -> ClaudeUsageSnapshot {
+            switch source {
+            case .api where self.fetcher.dataSource != .auto:
+                throw ClaudeUsageError.parseFailed("Claude Admin API usage is handled by the provider descriptor.")
             case .api:
                 throw ClaudeUsageError.parseFailed("Planner emitted invalid api execution step.")
             case .oauth:
-                return try await OAuthExecutor(fetcher: self.fetcher).load()
+                try await OAuthExecutor(fetcher: self.fetcher).load()
             case .web:
-                return try await self.fetcher.loadViaWebAPI()
+                try await self.fetcher.loadViaWebAPI()
+            case .cli where self.fetcher.dataSource == .auto:
+                try await self.loadViaAutoCLI()
             case .cli:
-                return try await self.loadViaAutoCLI()
+                try await self.loadViaCLIWithRetry(timeout: ClaudeUsageFetcher.cliProbeTimeout)
             case .auto:
                 throw ClaudeUsageError.parseFailed("Planner emitted invalid auto execution step.")
             }
@@ -595,17 +541,11 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
                 throw ClaudeUsageError.parseFailed(ClaudeCLIRateLimitGate.message)
             }
 
-            var snapshot: ClaudeUsageSnapshot
+            let snapshot: ClaudeUsageSnapshot
             do {
                 snapshot = try await self.fetcher.loadViaPTY(timeout: timeout)
             } catch {
-                if error is CancellationError {
-                    throw error
-                }
-                if ClaudeUsageFetcher.isCLIRateLimitError(error) {
-                    ClaudeCLIRateLimitGate.recordRateLimit()
-                    throw error
-                }
+                try Self.checkCLIProbeFailure(error)
                 guard Self.shouldTryDirectCLIUsage(after: error) else { throw error }
                 let ptyError = error
                 ClaudeUsageFetcher.log.debug(
@@ -615,21 +555,22 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
                     snapshot = try await self.fetcher.loadViaDirectCLI(
                         timeout: Self.directCLIUsageTimeout(for: timeout))
                 } catch let directError {
-                    if directError is CancellationError {
-                        throw directError
-                    }
-                    if ClaudeUsageFetcher.isCLIRateLimitError(directError) {
-                        ClaudeCLIRateLimitGate.recordRateLimit()
-                        throw directError
-                    }
+                    try Self.checkCLIProbeFailure(directError)
                     guard ClaudeStatusProbe.isSubscriptionQuotaUnavailableDescription(directError.localizedDescription)
                     else { throw ptyError }
                     throw directError
                 }
             }
             ClaudeCLIRateLimitGate.recordSuccess()
-            snapshot = try await self.fetcher.applyWebExtrasIfNeeded(to: snapshot)
-            return snapshot
+            return try await self.fetcher.applyWebExtrasIfNeeded(to: snapshot)
+        }
+
+        private static func checkCLIProbeFailure(_ error: Error) throws {
+            if error is CancellationError { throw error }
+            if ClaudeUsageFetcher.isCLIRateLimitError(error) {
+                ClaudeCLIRateLimitGate.recordRateLimit()
+                throw error
+            }
         }
 
         private static func directCLIUsageTimeout(for ptyTimeout: TimeInterval) -> TimeInterval {
@@ -712,16 +653,15 @@ extension ClaudeUsageFetcher {
 
     public func loadLatestUsage(model _: String = "sonnet") async throws -> ClaudeUsageSnapshot {
         try await ClaudeWebSessionKeyImport.$desktopApp.withValue(self.useDesktopCookies) {
-            try await StepExecutor(fetcher: self).loadLatestUsage()
+            let executor = StepExecutor(fetcher: self)
+            if self.dataSource == .auto { return try await executor.executeAuto() }
+            return try await executor.execute(self.dataSource)
         }
     }
 
     static func isRetryableCLIProbeError(_ error: Error) -> Bool {
-        guard !(error is CancellationError) else { return false }
-        if case ClaudeStatusProbeError.authenticationFailed = error { return false }
-        if case ClaudeStatusProbeError.timedOut = error {
-            return true
-        }
+        guard !(error is CancellationError), !self.isCLIAuthenticationError(error) else { return false }
+        if case ClaudeStatusProbeError.timedOut = error { return true }
         if case let ClaudeStatusProbeError.parseFailed(message) = error {
             return message.lowercased().contains("still loading usage")
         }
@@ -748,10 +688,8 @@ extension ClaudeUsageFetcher {
         didSyncSilently: Bool,
         policy: ClaudeOAuthKeychainPromptPolicy)
     {
-        guard delegatedOutcome == .attemptedSucceeded else { return }
-        guard !didSyncSilently else { return }
-        guard policy.mode == .onlyOnUserAction else { return }
-        guard policy.interaction == .background else { return }
+        guard delegatedOutcome == .attemptedSucceeded, !didSyncSilently, policy.mode == .onlyOnUserAction,
+              policy.interaction == .background else { return }
         self.log.info(
             "Claude OAuth delegated refresh completed; background recovery deferred until user action",
             metadata: [
@@ -761,45 +699,41 @@ extension ClaudeUsageFetcher {
             ])
     }
 
-    private static func loadOAuthCredentialRecord(
-        environment: [String: String],
-        allowKeychainPrompt: Bool,
-        respectKeychainPromptCooldown: Bool,
-        safeCredentialSourcesOnly: Bool,
-        clearInvalidCache: Bool) async throws -> ClaudeOAuthCredentialRecord
+    private func loadOAuthCredentialRecord(
+        policy: ClaudeOAuthKeychainPromptPolicy) async throws -> ClaudeOAuthCredentialRecord
     {
         #if DEBUG
-        if let override = loadOAuthCredentialsOverride {
+        if let override = Self.loadOAuthCredentialsOverride {
             return try await ClaudeOAuthCredentialRecord(
-                credentials: override(environment, allowKeychainPrompt, respectKeychainPromptCooldown),
+                credentials: override(
+                    self.environment,
+                    policy.canRepairOnUserAction,
+                    policy.shouldRespectKeychainPromptCooldown),
                 owner: .environment,
                 source: .environment)
         }
         #endif
         return try await ClaudeOAuthCredentialsStore.loadRecordWithAutoRefresh(
-            environment: environment,
-            allowKeychainPrompt: allowKeychainPrompt,
-            respectKeychainPromptCooldown: respectKeychainPromptCooldown,
-            allowClaudeKeychainRepairWithoutPrompt: !safeCredentialSourcesOnly,
+            environment: self.environment,
+            allowKeychainPrompt: policy.canRepairOnUserAction,
+            respectKeychainPromptCooldown: policy.shouldRespectKeychainPromptCooldown,
+            allowClaudeKeychainRepairWithoutPrompt: self.dataSource != .auto && !self.safeCredentialSourcesOnly,
             // Explicit OAuth is an authority boundary. Retain malformed safe credentials so a
             // retry remains terminal instead of turning corruption into ambient CLI fallback.
-            clearInvalidCache: clearInvalidCache)
+            clearInvalidCache: !self.preserveInvalidOAuthCache)
     }
 
-    private static func fetchOAuthUsage(
-        accessToken: String,
-        detectClaudeVersion: Bool,
-        environment: [String: String]) async throws -> OAuthUsageResponse
-    {
+    private func fetchOAuthUsage(accessToken: String) async throws -> OAuthUsageResponse {
+        let detectClaudeVersion = self.runtime == .app
         #if DEBUG
-        if let override = fetchOAuthUsageOverride {
+        if let override = Self.fetchOAuthUsageOverride {
             return try await override(accessToken, detectClaudeVersion)
         }
         #endif
         return try await ClaudeOAuthUsageFetcher.fetchUsage(
             accessToken: accessToken,
             detectClaudeVersion: detectClaudeVersion,
-            environment: environment)
+            environment: self.environment)
     }
 
     private static func fetchOAuthProfile(accessToken: String) async throws -> OAuthProfileResponse {
@@ -914,7 +848,7 @@ extension ClaudeUsageFetcher {
         let oauthHistoryOwnerIdentifier = ClaudeOAuthCredentials.normalizedHistoryOwnerIdentifier(
             oauthHistoryOwnerIdentifier) ?? credentials.historyOwnerIdentifier
 
-        func makeWindow(_ window: OAuthUsageWindow?, windowMinutes: Int) -> RateWindow? {
+        func makeWindow(_ window: OAuthUsageWindow?, windowMinutes: Int = Self.weeklyWindowMinutes) -> RateWindow? {
             Self.apiWindow(
                 window?.utilization,
                 minutes: windowMinutes,
@@ -926,10 +860,8 @@ extension ClaudeUsageFetcher {
             rateLimitTier: credentials.rateLimitTier)
         // Missing five-hour data stays absent; weekly quotas retain their own lanes.
         let primary = makeWindow(usage.fiveHour, windowMinutes: Self.sessionWindowMinutes)
-        let weekly = makeWindow(usage.sevenDay, windowMinutes: Self.weeklyWindowMinutes)
-            ?? makeWindow(usage.sevenDayOAuthApps, windowMinutes: Self.weeklyWindowMinutes)
-        let modelSpecific = makeWindow(usage.sevenDaySonnet, windowMinutes: Self.weeklyWindowMinutes)
-            ?? makeWindow(usage.sevenDayOpus, windowMinutes: Self.weeklyWindowMinutes)
+        let weekly = makeWindow(usage.sevenDay) ?? makeWindow(usage.sevenDayOAuthApps)
+        let modelSpecific = makeWindow(usage.sevenDaySonnet) ?? makeWindow(usage.sevenDayOpus)
         // Keep scoped limits first, including enforceable limits that report is_active=false.
         var extraRateWindows = ClaudeScopedWeeklyLimitMapper.extraRateWindows(
             from: usage.limits,
@@ -937,7 +869,7 @@ extension ClaudeUsageFetcher {
         if let routinesKey = usage.sevenDayRoutinesSourceKey {
             Self.log.debug("Claude OAuth extra usage key matched: routines=\(routinesKey)")
         }
-        if let routines = makeWindow(usage.sevenDayRoutines, windowMinutes: Self.weeklyWindowMinutes) {
+        if let routines = makeWindow(usage.sevenDayRoutines) {
             extraRateWindows.append(NamedRateWindow(id: "claude-routines", title: "Daily Routines", window: routines))
         }
         let hasUsageWindow = primary != nil || weekly != nil || modelSpecific != nil
@@ -979,8 +911,8 @@ extension ClaudeUsageFetcher {
         loginMethod: String?,
         treatAsSpendLimit: Bool) -> ProviderCostSnapshot?
     {
-        guard let extra, extra.isEnabled == true else { return nil }
-        guard let used = extra.usedCredits,
+        guard let extra, extra.isEnabled == true,
+              let used = extra.usedCredits,
               let limit = extra.monthlyLimit ?? (treatAsSpendLimit ? 0 : nil)
         else { return nil }
         let currency = extra.currency?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1069,11 +1001,15 @@ extension ClaudeUsageFetcher {
 
     // MARK: - PTY-based probe (no tmux)
 
-    private func loadViaPTY(timeout: TimeInterval) async throws -> ClaudeUsageSnapshot {
-        guard let claudeBinary = ClaudeCLIResolver.resolvedBinaryPath(environment: self.environment)
-        else {
+    private func requiredCLIBinary() throws -> String {
+        guard let path = ClaudeCLIResolver.resolvedBinaryPath(environment: self.environment) else {
             throw ClaudeUsageError.claudeNotInstalled
         }
+        return path
+    }
+
+    private func loadViaPTY(timeout: TimeInterval) async throws -> ClaudeUsageSnapshot {
+        let claudeBinary = try self.requiredCLIBinary()
         let probe = ClaudeStatusProbe(
             claudeBinary: claudeBinary,
             timeout: timeout,
@@ -1085,10 +1021,7 @@ extension ClaudeUsageFetcher {
     }
 
     private func loadViaDirectCLI(timeout: TimeInterval) async throws -> ClaudeUsageSnapshot {
-        guard let claudeBinary = ClaudeCLIResolver.resolvedBinaryPath(environment: self.environment)
-        else {
-            throw ClaudeUsageError.claudeNotInstalled
-        }
+        let claudeBinary = try self.requiredCLIBinary()
 
         let workingDirectory = try ClaudeCLISession.isolatedProbeWorkingDirectoryURL()
         var environment = ClaudeCLISession.launchEnvironment(baseEnv: self.environment)
@@ -1174,13 +1107,8 @@ extension ClaudeUsageFetcher {
         oauthAccessToken: String? = nil) async throws -> ClaudeUsageSnapshot
     {
         guard self.useWebExtras || self.includePrepaidBalance,
-              self.dataSource != .web else { return snapshot }
-        guard self.webExtrasTimeout.isFinite,
-              self.webExtrasTimeout >= 0,
-              self.webExtrasTimeout <= TimeInterval(Int64.max)
-        else {
-            return snapshot
-        }
+              self.dataSource != .web,
+              let timeout = ClaudeWebHTTPTransport.timeoutDuration(self.webExtrasTimeout) else { return snapshot }
 
         let sourceTask = Task<WebExtrasCandidate, Error> {
             let oauthProfile: OAuthProfileResponse? = if let oauthAccessToken {
@@ -1193,7 +1121,7 @@ extension ClaudeUsageFetcher {
         }
 
         let race = BoundedTaskJoin(sourceTask: sourceTask)
-        switch await race.value(joinGrace: .seconds(self.webExtrasTimeout)) {
+        switch await race.value(joinGrace: timeout) {
         case let .value(candidate):
             try Task.checkCancellation()
             let snapshot = snapshot.withAccountIdentity(
@@ -1221,12 +1149,7 @@ extension ClaudeUsageFetcher {
                 extraRateWindows: mergedExtraRateWindows,
                 providerCost: mergedProviderCost)
         case let .failure(error):
-            if error is CancellationError ||
-                (error as? URLError)?.code == .cancelled ||
-                Task.isCancelled
-            {
-                throw CancellationError()
-            }
+            try ClaudeWebHTTPTransport.checkCancellation(error)
             Self.log.debug("Claude web extras fetch failed: \(error.localizedDescription)")
         case .timedOut:
             try Task.checkCancellation()
@@ -1297,20 +1220,22 @@ extension ClaudeUsageFetcher {
         guard !web.isEmpty else { return primary }
 
         let primaryScopedKeys = Set(primary.compactMap(self.scopedExtraRateWindowMergeKey))
-        var webScopedIDsByKey: [String: Set<String>] = [:]
-        for window in web {
-            guard let scopedKey = self.scopedExtraRateWindowMergeKey(window) else { continue }
-            webScopedIDsByKey[scopedKey, default: []].insert(window.id)
-        }
         var seenIDs = Set(primary.map(\.id))
-        var merged = primary
-        for window in web where seenIDs.insert(window.id).inserted {
-            if let scopedKey = self.scopedExtraRateWindowMergeKey(window),
-               primaryScopedKeys.contains(scopedKey),
-               webScopedIDsByKey[scopedKey]?.count == 1
-            {
-                continue
+        guard !primaryScopedKeys.isEmpty else {
+            return primary + web.filter { seenIDs.insert($0.id).inserted }
+        }
+
+        // Suppress a matching CLI title only when it identifies a single Web limit.
+        let webKeys = web.map(self.scopedExtraRateWindowMergeKey)
+        var matchingIDs: [String: Set<String>] = [:]
+        for (window, key) in zip(web, webKeys) {
+            if let key, primaryScopedKeys.contains(key) {
+                matchingIDs[key, default: []].insert(window.id)
             }
+        }
+        var merged = primary
+        for (window, key) in zip(web, webKeys) where seenIDs.insert(window.id).inserted {
+            if let key, matchingIDs[key]?.count == 1 { continue }
             merged.append(window)
         }
         return merged

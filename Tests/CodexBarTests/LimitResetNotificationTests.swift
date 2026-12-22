@@ -177,6 +177,33 @@ struct LimitResetNotificationTests {
         #expect(!target.limitResetNotificationsEnabled)
     }
 
+    @Test(arguments: [false, true])
+    func `anonymous Muse restores notify once without recording account history`(resetAlerts: Bool) async {
+        let notifier = NotifierSpy()
+        let store = Self.makeStore(notifier: notifier)
+        store.settings.sessionQuotaNotificationsEnabled = true
+        store.settings.limitResetNotificationsEnabled = resetAlerts
+        store.settings.historicalTrackingEnabled = true
+        let identity = ProviderIdentitySnapshot(
+            providerID: .muse, accountEmail: nil, accountOrganization: nil, loginMethod: "Muse login")
+        for (index, used) in [10.0, 100, 0, 5].enumerated() {
+            let now = Self.start.addingTimeInterval(Double(index) * 3600)
+            let snapshot = UsageSnapshot(
+                primary: RateWindow(usedPercent: used, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+                secondary: nil,
+                updatedAt: now,
+                identity: identity)
+            let pending = store.handleSessionQuotaTransition(provider: .muse, snapshot: snapshot, now: now)
+            #expect(pending == (resetAlerts && index == 2))
+            await store.recordPlanUtilizationHistorySample(
+                provider: .muse, snapshot: snapshot, sessionRestoredNotificationPending: pending, now: now)
+        }
+        #expect(notifier.transitionPosts.map(\.transition) == [.depleted, .restored])
+        #expect(notifier.transitionPosts.allSatisfy { $0.provider == .muse })
+        #expect(notifier.limitResetPosts.isEmpty)
+        #expect(store.planUtilizationHistory[.muse] == nil)
+    }
+
     @Test
     func `restored notice for one account does not suppress another account reset`() async {
         let notifier = NotifierSpy()

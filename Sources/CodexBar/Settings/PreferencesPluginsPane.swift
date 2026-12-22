@@ -6,8 +6,8 @@ import UniformTypeIdentifiers
 
 @MainActor
 struct PluginsPane: View {
-    @Bindable var settings: SettingsStore
-    @Bindable var store: UsageStore
+    let settings: SettingsStore
+    let store: UsageStore
     @State private var results: [UserProviderPluginLoadResult] = []
     @State private var pendingApproval: PendingPluginApproval?
     @State private var pendingDelete: PluginDeleteRequest?
@@ -32,7 +32,7 @@ struct PluginsPane: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Plugins directory"))
-                        Text(Self.pluginsDirectoryDisplayPath)
+                        Text(Self.displayPath(UserProviderPluginLoader.defaultProvidersDirectory))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
@@ -79,11 +79,7 @@ struct PluginsPane: View {
             L("Delete Plugin?"),
             isPresented: Binding(
                 get: { self.pendingDelete != nil },
-                set: {
-                    if !$0 {
-                        self.pendingDelete = nil
-                    }
-                }),
+                set: { if !$0 { self.pendingDelete = nil } }),
             actions: {
                 Button(L("Delete"), role: .destructive) { self.completeDelete() }
                 Button(L("Cancel"), role: .cancel) { self.pendingDelete = nil }
@@ -97,11 +93,7 @@ struct PluginsPane: View {
             L("Plugin Error"),
             isPresented: Binding(
                 get: { self.operationError != nil },
-                set: {
-                    if !$0 {
-                        self.operationError = nil
-                    }
-                }),
+                set: { if !$0 { self.operationError = nil } }),
             actions: { Button(L("OK")) { self.operationError = nil } },
             message: { Text(self.operationError ?? "") })
     }
@@ -137,10 +129,11 @@ struct PluginsPane: View {
                     value: plugin.manifest.cookieDomains.sorted().joined(separator: ", "))
             }
             ForEach(plugin.manifest.settings, id: \.key) { setting in
+                let value = self.settingBinding(plugin.manifest.id, setting: setting)
                 if setting.kind == .secure {
-                    SecureField(setting.title, text: self.settingBinding(plugin.manifest.id, setting: setting))
+                    SecureField(setting.title, text: value)
                 } else {
-                    TextField(setting.title, text: self.settingBinding(plugin.manifest.id, setting: setting))
+                    TextField(setting.title, text: value)
                 }
                 if let subtitle = setting.subtitle {
                     Text(subtitle).font(.caption).foregroundStyle(.secondary)
@@ -151,11 +144,7 @@ struct PluginsPane: View {
                 settings: self.settings,
                 snapshot: self.store.snapshot(for: plugin.manifest.id))
             if let error = self.store.errors[plugin.manifest.id] {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                self.pluginError(error)
             }
             HStack {
                 if !approved {
@@ -178,11 +167,7 @@ struct PluginsPane: View {
         Section {
             LabeledContent(L("File")) { Text(Self.displayPath(result.fileURL)).textSelection(.enabled) }
             LabeledContent(L("Status"), value: L("Error"))
-            Label(result.error ?? L("Unknown validation error"), systemImage: "exclamationmark.triangle.fill")
-                .font(.callout)
-                .foregroundStyle(.red)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            self.pluginError(result.error ?? L("Unknown validation error"))
             HStack {
                 Spacer()
                 Button(L("Delete…"), role: .destructive) {
@@ -194,8 +179,12 @@ struct PluginsPane: View {
         }
     }
 
-    private static var pluginsDirectoryDisplayPath: String {
-        displayPath(UserProviderPluginLoader.defaultProvidersDirectory)
+    private func pluginError(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.triangle.fill")
+            .font(.callout)
+            .foregroundStyle(.red)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private static func displayPath(_ url: URL) -> String {
@@ -299,24 +288,15 @@ struct PluginsPane: View {
         _ instanceID: ProviderInstanceID,
         setting: ProviderPluginSetting) -> Binding<String>
     {
-        Binding(
-            get: {
-                let config = self.settings.pluginConfig(instanceID)
-                return setting.kind == .secure
-                    ? config?.pluginSecrets?[setting.key] ?? ""
-                    : config?.pluginSettings?[setting.key] ?? ""
-            },
+        let field: WritableKeyPath<ProviderConfig, [String: String]?> =
+            setting.kind == .secure ? \.pluginSecrets : \.pluginSettings
+        return Binding(
+            get: { self.settings.pluginConfig(instanceID)?[keyPath: field]?[setting.key] ?? "" },
             set: { value in
                 self.settings.updatePluginConfig(instanceID: instanceID) { config in
-                    if setting.kind == .secure {
-                        var values = config.pluginSecrets ?? [:]
-                        values[setting.key] = value
-                        config.pluginSecrets = values
-                    } else {
-                        var values = config.pluginSettings ?? [:]
-                        values[setting.key] = value
-                        config.pluginSettings = values
-                    }
+                    var values = config[keyPath: field] ?? [:]
+                    values[setting.key] = value
+                    config[keyPath: field] = values
                 }
             })
     }
@@ -353,6 +333,8 @@ private struct PluginApprovalSheet: View {
     }
 
     var body: some View {
+        let binding = try? self.pending.plugin.approvalBinding(settings: self.settings)
+        let canApprove = binding?.typedConfirmationOrigins.allSatisfy { self.confirmations[$0] == $0 } == true
         VStack(alignment: .leading, spacing: 14) {
             Text(self.pending.sourceURL == nil ? L("Approve Plugin") : L("Install and Approve Plugin"))
                 .font(.title2.bold())
@@ -362,7 +344,7 @@ private struct PluginApprovalSheet: View {
                     get: { self.settings[setting.key] ?? "" },
                     set: { self.settings[setting.key] = $0 }))
             }
-            if let binding = self.binding {
+            if let binding {
                 GroupBox(L("Network authority")) {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(binding.origins, id: \.self) { Text($0).textSelection(.enabled) }
@@ -398,20 +380,11 @@ private struct PluginApprovalSheet: View {
                     self.onApprove(self.confirmations, self.settings)
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!self.canApprove)
+                .disabled(!canApprove)
             }
         }
         .padding(20)
         .frame(width: 520)
-    }
-
-    private var canApprove: Bool {
-        guard let binding = self.binding else { return false }
-        return binding.typedConfirmationOrigins.allSatisfy { self.confirmations[$0] == $0 }
-    }
-
-    private var binding: ProviderPluginApprovalBinding? {
-        try? self.pending.plugin.approvalBinding(settings: self.settings)
     }
 }
 
