@@ -338,9 +338,11 @@ struct CodexWeeklyResetConfirmation: Sendable {
     }
 
     private static func haveCompatibleAccountIdentities(_ snapshots: UsageSnapshot...) -> Bool {
-        let identities = snapshots.map { CodexIdentityResolver.normalizeEmail($0.accountEmail(for: .codex)) }
-        guard let first = identities.compactMap(\.self).first else { return false }
-        return identities.allSatisfy { $0 == first }
+        guard let first = snapshots.first,
+              let email = CodexIdentityResolver.normalizeEmail(first.accountEmail(for: .codex)) else { return false }
+        return snapshots.dropFirst().allSatisfy {
+            CodexIdentityResolver.normalizeEmail($0.accountEmail(for: .codex)) == email
+        }
     }
 
     static func normalizedPlan(_ snapshot: UsageSnapshot?) -> String? {
@@ -350,9 +352,8 @@ struct CodexWeeklyResetConfirmation: Sendable {
 
     private static func haveCompatiblePlans(_ snapshots: UsageSnapshot...) -> Bool {
         // Codex exposes the subscription tier through loginMethod, so it is the plan identity here.
-        let plans = snapshots.map { Self.normalizedPlan($0) }
-        guard let first = plans.compactMap(\.self).first else { return false }
-        return plans.allSatisfy { $0 == first }
+        guard let first = normalizedPlan(snapshots.first) else { return false }
+        return snapshots.dropFirst().allSatisfy { self.normalizedPlan($0) == first }
     }
 
     private static func positiveCreditInventoryRejection(
@@ -365,13 +366,11 @@ struct CodexWeeklyResetConfirmation: Sendable {
         guard creditSnapshots.count == snapshots.count else { return .missingCreditInventory }
         guard creditSnapshots.allSatisfy({ Self.isFinite($0.updatedAt) }) else { return .invalidCreditObservationTime }
         guard previous.codexResetCredits != nil ||
-            creditSnapshots.allSatisfy({ $0.updatedAt > previous.updatedAt })
+            creditSnapshots.allSatisfy({ $0.updatedAt > previous.updatedAt }),
+            zip(creditSnapshots, creditSnapshots.dropFirst()).allSatisfy({ pair in
+                pair.1.updatedAt >= pair.0.updatedAt
+            })
         else {
-            return .nonMonotonicCreditObservationTime
-        }
-        guard zip(creditSnapshots, creditSnapshots.dropFirst()).allSatisfy({ pair in
-            pair.1.updatedAt >= pair.0.updatedAt
-        }) else {
             return .nonMonotonicCreditObservationTime
         }
         let inventories = creditSnapshots.map { credits -> [AvailableCreditIdentity: Int]? in
