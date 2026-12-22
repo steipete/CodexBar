@@ -32,7 +32,7 @@ CodexBar requests:
 - `GET https://api.poe.com/usage/current_balance`
 - `GET https://api.poe.com/usage/points_history`
 
-The current balance request is required. Recent points history is best-effort, so a history error does not hide a valid balance.
+The current balance request is required. A blank point balance is treated as missing. Recent points history is best-effort, so a history error does not hide a valid balance.
 History rows with invalid timestamps are skipped, including numeric timestamps outside the supported date range.
 
 ## Display

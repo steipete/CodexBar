@@ -77,6 +77,7 @@ public enum DevinProviderDescriptor {
                 menuCard: ProviderMenuCardPresentation(costVisibilityResolver: { $0.showOptionalUsage })),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .web],
+                unavailableMessage: "Paste an Authorization Bearer token from app.devin.ai.",
                 pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [DevinWebFetchStrategy()] })),
             cli: ProviderCLIConfig(
                 name: "devin",

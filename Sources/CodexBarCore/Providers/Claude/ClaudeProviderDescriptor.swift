@@ -92,19 +92,11 @@ public enum ClaudeProviderDescriptor {
             let routing = ClaudeCredentialRouting.resolve(
                 tokenAccountToken: context.account?.token,
                 manualCookieHeader: manualCookieHeader)
-            let source: ClaudeUsageDataSource = if context.account != nil {
-                switch routing {
-                case .adminAPIKey: .api
-                case .oauth: .oauth
-                case .webCookie: .web
-                case .none: .auto
-                }
-            } else if routing.adminAPIKey != nil {
-                .api
-            } else if routing.isOAuth {
-                .oauth
-            } else {
-                .auto
+            let source: ClaudeUsageDataSource = switch routing {
+            case .adminAPIKey: .api
+            case .oauth: .oauth
+            case .webCookie: context.account == nil ? .auto : .web
+            case .none: .auto
             }
             let cookieSource: ProviderCookieSource = routing.isOAuth || routing.adminAPIKey != nil
                 ? .off
@@ -211,15 +203,9 @@ public enum ClaudeProviderDescriptor {
                 menuBarWindowResolver: self.menuBarWindow,
                 planUtilizationSeriesResolver: { snapshot in
                     var series: Set<ProviderPlanUtilizationSeries> = []
-                    if snapshot.primary != nil {
-                        series.insert(.session)
-                    }
-                    if snapshot.secondary != nil {
-                        series.insert(.weekly)
-                    }
-                    if snapshot.tertiary != nil {
-                        series.insert(.tertiary)
-                    }
+                    if snapshot.primary != nil { series.insert(.session) }
+                    if snapshot.secondary != nil { series.insert(.weekly) }
+                    if snapshot.tertiary != nil { series.insert(.tertiary) }
                     return series
                 },
                 secondaryGloballyCapsPrimary: true,
@@ -304,10 +290,11 @@ public enum ClaudeProviderDescriptor {
             if ClaudeAdminAPIFetchStrategy.isSelectedAdminAPIAccount(context: context) {
                 return [ClaudeAdminAPIFetchStrategy()]
             }
-            if self.isSelectedOAuthTokenAccount(context: context) {
+            let settings = context.settings?.claude
+            if settings?.usageDataSource == .oauth, self.hasOAuthToken(in: context.env) {
                 return [ClaudeOAuthFetchStrategy()]
             }
-            if self.isSelectedWebCookieTokenAccount(context: context) {
+            if settings?.usageDataSource == .web, self.manualCookieHeader(from: context) != nil {
                 return [ClaudeWebFetchStrategy(browserDetection: context.browserDetection)]
             }
             // A selected account is an authority boundary. Missing or malformed selected credentials must never
@@ -342,12 +329,8 @@ public enum ClaudeProviderDescriptor {
                 ClaudeWebFetchStrategy(browserDetection: context.browserDetection)
             case .cli:
                 ClaudeCLIFetchStrategy(
-                    useWebExtras: context.runtime == .app
-                        && planningInput.webExtrasEnabled
-                        && webEnrichmentAccess.isAvailable,
-                    includePrepaidBalance: context.runtime == .app
-                        && context.includeOptionalUsage
-                        && webEnrichmentAccess.isAvailable,
+                    useWebExtras: webEnrichmentAccess.useWebExtras,
+                    includePrepaidBalance: webEnrichmentAccess.includePrepaidBalance,
                     manualCookieHeader: webEnrichmentAccess.manualCookieHeader,
                     browserDetection: context.browserDetection,
                     hasWebFallback: planningInput.hasWebSession)
@@ -358,25 +341,9 @@ public enum ClaudeProviderDescriptor {
         }
     }
 
-    private static func isSelectedOAuthTokenAccount(context: ProviderFetchContext) -> Bool {
-        guard context.selectedTokenAccountID != nil,
-              context.settings?.claude?.usageDataSource == .oauth
-        else {
-            return false
-        }
-        return !(context.env[ClaudeOAuthCredentialsStore.environmentTokenKey]?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .isEmpty ?? true)
-    }
-
-    private static func isSelectedWebCookieTokenAccount(context: ProviderFetchContext) -> Bool {
-        guard context.selectedTokenAccountID != nil,
-              context.settings?.claude?.usageDataSource == .web,
-              context.settings?.claude?.cookieSource == .manual
-        else {
-            return false
-        }
-        return CookieHeaderNormalizer.normalize(context.settings?.claude?.manualCookieHeader) != nil
+    fileprivate static func hasOAuthToken(in environment: [String: String]) -> Bool {
+        environment[ClaudeOAuthCredentialsStore.environmentTokenKey]?
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
     }
 
     private static func makePlanningInput(context: ProviderFetchContext) -> ClaudeSourcePlanningInput {
@@ -410,10 +377,6 @@ public enum ClaudeProviderDescriptor {
             break
         }
 
-        guard ClaudeWebFetchStrategy.isSupportedOnCurrentPlatform
-            || context.settings?.claude?.cookieSource == .manual
-        else { return false }
-
         switch context.settings?.claude?.cookieSource {
         case .off?:
             return false
@@ -423,11 +386,15 @@ public enum ClaudeProviderDescriptor {
             // Browser/Keychain inspection can block. Keep planning synchronous and let the web step
             // perform the bounded availability check if app-auto actually reaches its last fallback.
             // CLI auto continues to perform its real session import inside the bounded web fetch.
+            #if os(macOS)
             return true
+            #else
+            return false
+            #endif
         }
     }
 
-    private static func manualCookieHeader(from context: ProviderFetchContext) -> String? {
+    fileprivate static func manualCookieHeader(from context: ProviderFetchContext) -> String? {
         guard context.settings?.claude?.cookieSource == .manual else { return nil }
         return CookieHeaderNormalizer.normalize(context.settings?.claude?.manualCookieHeader)
     }
@@ -435,26 +402,25 @@ public enum ClaudeProviderDescriptor {
     fileprivate struct WebEnrichmentAccess {
         let isAvailable: Bool
         let manualCookieHeader: String?
+        let useWebExtras: Bool
+        let includePrepaidBalance: Bool
     }
 
     fileprivate static func webEnrichmentAccess(context: ProviderFetchContext) -> WebEnrichmentAccess {
-        switch context.settings?.claude?.cookieSource {
-        case .off?:
-            return WebEnrichmentAccess(isAvailable: false, manualCookieHeader: nil)
-        case .manual?:
-            let header = self.manualCookieHeader(from: context)
-            return WebEnrichmentAccess(
-                isAvailable: ClaudeWebAPIFetcher.hasSessionKey(cookieHeader: header),
-                manualCookieHeader: header)
+        let header: String? = switch context.settings?.claude?.cookieSource {
+        case .off?: nil
+        case .manual?: self.manualCookieHeader(from: context)
         case .auto?, nil:
-            guard context.settings?.claude?.desktopCookiesEnabled != true else {
-                return WebEnrichmentAccess(isAvailable: false, manualCookieHeader: nil)
-            }
-            let header = CookieHeaderCache.load(provider: .claude)?.cookieHeader
-            return WebEnrichmentAccess(
-                isAvailable: ClaudeWebAPIFetcher.hasSessionKey(cookieHeader: header),
-                manualCookieHeader: header)
+            context.settings?.claude?.desktopCookiesEnabled == true
+                ? nil : CookieHeaderCache.load(provider: .claude)?.cookieHeader
         }
+        let available = ClaudeWebAPIFetcher.hasSessionKey(cookieHeader: header)
+        let appAccess = context.runtime == .app && available
+        return WebEnrichmentAccess(
+            isAvailable: available,
+            manualCookieHeader: header,
+            useWebExtras: appAccess && context.settings?.claude?.webExtrasEnabled == true,
+            includePrepaidBalance: appAccess && context.includeOptionalUsage)
     }
 
     private static func noDataMessage() -> String {
@@ -509,10 +475,7 @@ public enum ClaudeOAuthPlanningAvailability {
         if runtime == .app, sourceMode == .oauth {
             return !ClaudeOAuthFetchStrategy().directCredentialIsMissing(environment: environment)
         }
-        return ClaudeOAuthFetchStrategy.isPlausiblyAvailable(
-            runtime: runtime,
-            sourceMode: sourceMode,
-            environment: environment)
+        return ClaudeOAuthFetchStrategy.isPlausiblyAvailable(sourceMode: sourceMode, environment: environment)
     }
 }
 
@@ -614,18 +577,22 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
     @TaskLocal static var directCredentialIsMissingOverride: Bool?
     #endif
 
-    private func loadNonInteractiveCredentialRecord(environment: [String: String]) -> ClaudeOAuthCredentialRecord? {
+    private func loadNonInteractiveCredentialRecord(
+        environment: [String: String],
+        clearInvalidCache: Bool) throws -> ClaudeOAuthCredentialRecord
+    {
         #if DEBUG
         if let override = Self.nonInteractiveCredentialRecordOverride {
             return override
         }
         #endif
 
-        return try? ClaudeOAuthCredentialsStore.loadRecord(
+        return try ClaudeOAuthCredentialsStore.loadRecord(
             environment: environment,
             allowKeychainPrompt: false,
             respectKeychainPromptCooldown: true,
-            allowClaudeKeychainRepairWithoutPrompt: false)
+            allowClaudeKeychainRepairWithoutPrompt: false,
+            clearInvalidCache: clearInvalidCache)
     }
 
     func directCredentialIsMissing(environment: [String: String]) -> Bool {
@@ -633,18 +600,10 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
         if let override = Self.directCredentialIsMissingOverride {
             return override
         }
-        if Self.nonInteractiveCredentialRecordOverride != nil {
-            return false
-        }
         #endif
 
         do {
-            _ = try ClaudeOAuthCredentialsStore.loadRecord(
-                environment: environment,
-                allowKeychainPrompt: false,
-                respectKeychainPromptCooldown: true,
-                allowClaudeKeychainRepairWithoutPrompt: false,
-                clearInvalidCache: false)
+            _ = try self.loadNonInteractiveCredentialRecord(environment: environment, clearInvalidCache: false)
             return false
         } catch ClaudeOAuthCredentialsError.notFound, ClaudeOAuthCredentialsError.mcpOAuthOnlyKeychain {
             return true
@@ -667,16 +626,10 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
     }
 
     static func isPlausiblyAvailable(
-        runtime: ProviderRuntime,
         sourceMode: ProviderSourceMode,
         environment: [String: String]) -> Bool
     {
-        let hasEnvironmentOAuthToken = !(environment[ClaudeOAuthCredentialsStore.environmentTokenKey]?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .isEmpty ?? true)
-        if hasEnvironmentOAuthToken {
-            return true
-        }
+        if ClaudeProviderDescriptor.hasOAuthToken(in: environment) { return true }
 
         // Explicit OAuth is authoritative and must execute exactly once so its concrete credential
         // result is preserved. In particular, do not destructively probe a malformed cache here and
@@ -684,7 +637,8 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
         guard sourceMode == .auto else { return true }
 
         let strategy = ClaudeOAuthFetchStrategy()
-        let nonInteractiveRecord = strategy.loadNonInteractiveCredentialRecord(environment: environment)
+        let nonInteractiveRecord = try? strategy.loadNonInteractiveCredentialRecord(
+            environment: environment, clearInvalidCache: true)
         let nonInteractiveCredentials = nonInteractiveRecord?.credentials
         let hasRequiredScopeWithoutPrompt = nonInteractiveCredentials?.scopes.contains("user:profile") == true
         if hasRequiredScopeWithoutPrompt, nonInteractiveCredentials?.isExpired == false {
@@ -710,7 +664,8 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
                 else {
                     return false
                 }
-                return !Self.hasMcpOAuthOnlyClaudeKeychainPayload(environment: environment)
+                return !ClaudeOAuthCredentialsStore.shouldBlockSelectedProfileForMcpOnlyClaudeKeychain(
+                    interaction: ProviderInteractionContext.current, environment: environment)
             case .environment:
                 return false
             }
@@ -729,27 +684,12 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
         return ClaudeOAuthCredentialsStore.hasClaudeKeychainCredentialsWithoutPrompt(environment: environment)
     }
 
-    private static func hasMcpOAuthOnlyClaudeKeychainPayload(environment: [String: String]) -> Bool {
-        ClaudeOAuthCredentialsStore.shouldBlockSelectedProfileForMcpOnlyClaudeKeychain(
-            interaction: ProviderInteractionContext.current,
-            environment: environment)
-    }
-
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        Self.isPlausiblyAvailable(
-            runtime: context.runtime,
-            sourceMode: context.sourceMode,
-            environment: context.env)
+        Self.isPlausiblyAvailable(sourceMode: context.sourceMode, environment: context.env)
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let webEnrichmentAccess = ClaudeProviderDescriptor.webEnrichmentAccess(context: context)
-        let useWebExtras = context.runtime == .app &&
-            (context.settings?.claude?.webExtrasEnabled ?? false) &&
-            webEnrichmentAccess.isAvailable
-        let includePrepaidBalance = context.runtime == .app &&
-            context.includeOptionalUsage &&
-            webEnrichmentAccess.isAvailable
         let fetcher = ClaudeUsageFetcher(
             browserDetection: context.browserDetection,
             environment: context.env,
@@ -758,16 +698,15 @@ struct ClaudeOAuthFetchStrategy: ProviderFetchStrategy {
             oauthKeychainPromptCooldownEnabled: context.sourceMode == .auto,
             oauthSafeCredentialSourcesOnly: context.sourceMode == .auto,
             preserveInvalidOAuthCache: context.sourceMode == .oauth,
-            allowBackgroundDelegatedRefresh: false,
             useDesktopCookies: context.settings?.claude?.desktopCookiesEnabled ?? false,
-            useWebExtras: useWebExtras,
+            useWebExtras: webEnrichmentAccess.useWebExtras,
             manualCookieHeader: webEnrichmentAccess.manualCookieHeader,
             webOrganizationID: context.settings?.claude?.organizationID,
             webExtrasTimeout: context.webTimeout,
-            includePrepaidBalance: includePrepaidBalance,
+            includePrepaidBalance: webEnrichmentAccess.includePrepaidBalance,
             includeAccountIdentity: context.includeAccountIdentity,
             includeSubscriptionMetadata: webEnrichmentAccess.isAvailable)
-        let usage = try await fetcher.loadLatestUsage(model: "sonnet")
+        let usage = try await fetcher.loadLatestUsage()
         return ProviderFetchResult(
             usage: Self.snapshot(from: usage, includeOptionalUsage: context.includeOptionalUsage),
             credits: nil,
@@ -861,17 +800,11 @@ private final class ClaudeWebFetchDeadlineState: @unchecked Sendable {
         fullBudget: Duration,
         now: ContinuousClock.Instant) -> Duration
     {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-
-        let deadline: ContinuousClock.Instant
-        if let existingDeadline = self.deadline {
-            deadline = existingDeadline
-        } else {
-            deadline = now.advanced(by: fullBudget)
+        self.lock.withLock {
+            let deadline = self.deadline ?? now.advanced(by: fullBudget)
             self.deadline = deadline
+            return max(.zero, now.duration(to: deadline))
         }
-        return max(.zero, now.duration(to: deadline))
     }
 }
 
@@ -906,12 +839,8 @@ struct ClaudeWebFetchStrategy: ProviderFetchStrategy {
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         let appAutoRemainingBudget: Duration?
         if context.runtime == .app, context.sourceMode == .auto {
-            guard let fullBudget = Self.timeoutDuration(context.webTimeout) else { return false }
-            let remainingBudget = self.deadlineState.remainingBudget(
-                fullBudget: fullBudget,
-                now: self.deadlineNow())
-            guard remainingBudget > .zero else { return false }
-            appAutoRemainingBudget = remainingBudget
+            guard let remaining = self.remainingBudget(context.webTimeout), remaining > .zero else { return false }
+            appAutoRemainingBudget = remaining
         } else {
             appAutoRemainingBudget = nil
         }
@@ -963,10 +892,10 @@ struct ClaudeWebFetchStrategy: ProviderFetchStrategy {
     }
 
     fileprivate static func hasManualSessionKey(context: ProviderFetchContext) -> Bool {
-        ClaudeWebAPIFetcher.hasSessionKey(cookieHeader: self.manualCookieHeader(from: context))
+        ClaudeWebAPIFetcher.hasSessionKey(cookieHeader: ClaudeProviderDescriptor.manualCookieHeader(from: context))
     }
 
-    fileprivate static func hasBrowserSessionKey(
+    private static func hasBrowserSessionKey(
         context: ProviderFetchContext,
         before timeout: Duration) async -> Bool
     {
@@ -983,30 +912,18 @@ struct ClaudeWebFetchStrategy: ProviderFetchStrategy {
                 ClaudeWebAPIFetcher.hasSessionKey(browserDetection: browserDetection)
             }
         }
-        let race = BoundedTaskJoin(sourceTask: sourceTask)
-        switch await race.value(joinGrace: timeout) {
-        case let .value(isAvailable):
-            return isAvailable
-        case .failure, .timedOut:
-            return false
-        }
-    }
-
-    private static func manualCookieHeader(from context: ProviderFetchContext) -> String? {
-        guard context.settings?.claude?.cookieSource == .manual else { return nil }
-        return CookieHeaderNormalizer.normalize(context.settings?.claude?.manualCookieHeader)
+        guard case let .value(available) = await BoundedTaskJoin(sourceTask: sourceTask).value(joinGrace: timeout)
+        else { return false }
+        return available
     }
 
     private func loadUsage(
         before timeout: TimeInterval,
         context: ProviderFetchContext) async throws -> ClaudeUsageSnapshot
     {
-        guard let timeoutDuration = Self.timeoutDuration(timeout) else {
+        guard let remainingBudget = self.remainingBudget(timeout) else {
             throw ClaudeWebFetchStrategyError.invalidTimeout
         }
-        let remainingBudget = self.deadlineState.remainingBudget(
-            fullBudget: timeoutDuration,
-            now: self.deadlineNow())
         guard remainingBudget > .zero else {
             try Task.checkCancellation()
             throw ClaudeWebFetchStrategyError.timedOut(seconds: timeout)
@@ -1026,13 +943,12 @@ struct ClaudeWebFetchStrategy: ProviderFetchStrategy {
                     browserDetection: self.browserDetection,
                     dataSource: .web,
                     useDesktopCookies: context.settings?.claude?.desktopCookiesEnabled ?? false,
-                    useWebExtras: false,
-                    manualCookieHeader: Self.manualCookieHeader(from: context),
+                    manualCookieHeader: ClaudeProviderDescriptor.manualCookieHeader(from: context),
                     webOrganizationID: context.settings?.claude?.organizationID,
                     includePrepaidBalance: context.includeOptionalUsage,
                     // Billing uses the owner already present in the authenticated web response.
                     includeAccountIdentity: true)
-                return try await fetcher.loadLatestUsage(model: "sonnet")
+                return try await fetcher.loadLatestUsage()
             }
         }
         let race = BoundedTaskJoin(sourceTask: sourceTask)
@@ -1048,22 +964,9 @@ struct ClaudeWebFetchStrategy: ProviderFetchStrategy {
         }
     }
 
-    private static func timeoutDuration(_ timeout: TimeInterval) -> Duration? {
-        guard timeout.isFinite,
-              timeout >= 0,
-              timeout <= TimeInterval(Int64.max)
-        else {
-            return nil
-        }
-        return .seconds(timeout)
-    }
-
-    fileprivate static var isSupportedOnCurrentPlatform: Bool {
-        #if os(macOS)
-        true
-        #else
-        false
-        #endif
+    private func remainingBudget(_ timeout: TimeInterval) -> Duration? {
+        guard let duration = ClaudeWebHTTPTransport.timeoutDuration(timeout) else { return nil }
+        return self.deadlineState.remainingBudget(fullBudget: duration, now: self.deadlineNow())
     }
 }
 
@@ -1374,10 +1277,12 @@ enum ClaudeCLIBackgroundAvailability {
         return min(self.initialBackgroundRetryDelay * Double(1 << doublings), self.maximumBackgroundRetryDelay)
     }
 
+    #if DEBUG
     static func establish(binary: String, environment: [String: String]) {
         guard let marker = self.captureMarker(binary: binary, environment: environment) else { return }
         self.establish(marker)
     }
+    #endif
 
     static func establish(_ marker: Marker) {
         self.store.insert(marker)

@@ -2,6 +2,37 @@
 
 ## 0.88.1 — Unreleased
 
+### Changed
+
+- Providers: the Mac app now honors a usage source saved in the config file, as the CLI already did, so a provider may switch to a source you chose earlier. Xiaomi MiMo gains a Usage source picker (#5688, #5687, #5689, #5690). Thanks @LeoLin990405!
+- Performance: keep animation state only for visible icons, skip rebuilding menus that are already up to date, and reuse layout measurements when switching providers (#5721).
+- Performance: plugin-based providers no longer leave a timer running after each refresh, and use less memory after loading (#5723).
+- Performance: Codex looks up accounts once per refresh, reads dashboard charts in one pass, and uses one timer to close idle dashboard pages (#5722).
+- Performance: Settings panes redraw only when a switch they show changes, and the window opens with less repeated work (#5724).
+- Codex: use much less CPU and memory when loading and refreshing large local cost histories (#5725).
+
+### Fixed
+
+- Trae CN: send only cookies that belong to the API host, and show the matching cached session in Settings (#5682, #5681). Thanks @LeoLin990405!
+- WorkBuddy: keep the balance and the next valid reset when a cycle date is unreadable or frozen credits are missing (#5686, #5685). Thanks @LeoLin990405!
+- Kimi: accept environment tokens and manual cookies on Linux, including quoted values and the lowercase variable (#5684, #5683). Thanks @LeoLin990405!
+- SiliconFlow: run Auto on Linux and tell a missing session apart from an expired one (#5680, #5679). Thanks @LeoLin990405!
+- Helmcode and Zed: send only cookies that belong to the API host; older sessions may need one refresh (#5692).
+- Providers: `--web-timeout 0` uses the default timeout instead of failing in Gemini Web and SiliconFlow, and unavailable sources explain what to check (#5694).
+- Claude: show usage for the login Claude Code is using now, in the menu and Overview, when no claude-swap account is active (#5693).
+- Codex: update cost totals as soon as the shown period has been read, instead of keeping an early partial estimate (#5695).
+- StepFun: clearing the username also clears the saved password, so it can no longer be sent as a session token, and older manual tokens stay out of the Password field (#5699, #5698). Thanks @LeoLin990405!
+- MiniMax: keep cookie controls available with standard API keys, and use the selected cookie account even when a Coding Plan key is set (#5711, #5710). Thanks @LeoLin990405!
+- Qwen Cloud: look up a missing or invalid session once instead of scanning browser cookies twice (#5709, #5708). Thanks @LeoLin990405!
+- DeepSeek: show monthly costs when the first currency is empty, and stop retrying rejected Platform tokens (#5701, #5700). Thanks @LeoLin990405!
+- MiniMax: keep unlimited five-hour windows visible when the console adds timestamps (#5713, #5712). Thanks @LeoLin990405!
+- z.ai, Poe and Venice: stop showing a blank balance as zero (#5703, #5702). Thanks @LeoLin990405!
+- Alibaba Coding Plan: show the active plan's name when an older plan has expired (#5705, #5704). Thanks @LeoLin990405!
+- Xiaomi MiMo: accept quoted, padded and uppercase Token Plan region values (#5707, #5706). Thanks @LeoLin990405!
+- Alibaba Coding Plan, Alibaba Token Plan and MiniMax: recover from expired web sessions that redirect to sign-in (#5715, #5696). Thanks @LeoLin990405!
+- CLI: `codexbar diagnose` recognizes environment and saved credentials for Alibaba Coding Plan, DeepSeek, Doubao, LongCat and StepFun (#5715, #5697). Thanks @LeoLin990405!
+- Muse Code: stop repeated Keychain prompts after a login renewal by asking Muse for usage when direct access is gone, and add a Usage source setting (#5714). Thanks @zichenzheng!
+
 ## 0.88.0 — 2026-12-22
 
 **Highlights:** Compare up to four Codex accounts side by side in the menu bar, and see Claude Duet credit, Ollama activity by model, Vercel Token Pass and Grok CLI costs. Meshy, Higgsfield and Google AI Ultra join as new providers. CodexBar can use its own proxy, more providers work from the Linux CLI, and background refreshes use less CPU, with much lower memory peaks for large Claude histories.

@@ -17,10 +17,19 @@ extension UsageStore {
     private nonisolated static let claudeOAuthPlanUtilizationAccountKeyPrefix = "__claude_oauth__:"
     nonisolated static let claudeSwapPlanUtilizationAccountKeyPrefix = "__claude_swap__:"
 
-    func supportsPlanUtilizationHistory(for provider: UsageProvider) -> Bool {
+    /// An anonymous observation cannot use sticky account history or seed a later account's unscoped history.
+    private static func permitsPlanHistory(for provider: UsageProvider, snapshot: UsageSnapshot?) -> Bool {
         let capability = ProviderDescriptorRegistry.descriptor(for: provider).history
         guard capability.supportsPlanUtilization else { return false }
-        if capability.alwaysTracksPlanUtilization {
+        guard capability.requiresSnapshotIdentity else { return true }
+        guard let snapshot else { return false }
+        return self.planUtilizationIdentityAccountKey(provider: provider, snapshot: snapshot) != nil
+    }
+
+    func supportsPlanUtilizationHistory(for provider: UsageProvider) -> Bool {
+        guard Self.permitsPlanHistory(for: provider, snapshot: self.snapshots[provider.instanceID])
+        else { return false }
+        if ProviderDescriptorRegistry.descriptor(for: provider).history.alwaysTracksPlanUtilization {
             return true
         }
         if self.planUtilizationHistory[provider.instanceID]?.isEmpty == false {
@@ -58,7 +67,7 @@ extension UsageStore {
     func planUtilizationHistorySelection(for provider: UsageProvider, readOnly: Bool = false)
         -> PlanUtilizationHistorySelection
     {
-        guard ProviderDescriptorRegistry.descriptor(for: provider).history.supportsPlanUtilization else {
+        guard Self.permitsPlanHistory(for: provider, snapshot: self.snapshots[provider.instanceID]) else {
             return .unavailable
         }
         // The persisted history has not been read yet. Return the in-memory
@@ -253,11 +262,14 @@ extension UsageStore {
                 snapshot: snapshot,
                 preferredAccount: account)
         }
-        if provider == .claude, isClaudeOAuthSample, detectorAccountKey == nil {
-            // Persisting without a high-entropy owner would merge unrelated OAuth accounts into `unscoped`.
-            if sessionRestoredNotificationPending { self.postSessionQuotaTransitionIfEnabled(
-                .restored,
-                provider: provider) }
+        if (provider == .claude && isClaudeOAuthSample && detectorAccountKey == nil)
+            || !Self.permitsPlanHistory(for: provider, snapshot: snapshot)
+        {
+            // The session baseline already advanced. Deliver its deferred notice before skipping
+            // account-scoped reset detection and history for an observation without a trusted owner.
+            if sessionRestoredNotificationPending {
+                self.postSessionQuotaTransitionIfEnabled(.restored, provider: provider)
+            }
             return
         }
         let detectorContext = LimitResetDetectionContext(

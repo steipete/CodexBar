@@ -272,6 +272,10 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
         guard self.domains.contains(domain) else {
             throw ProviderPluginError.secretAccess("cookie domain is not declared")
         }
+        // With raw headers, declared parents are for discovery only. Jars select cookies per request URL.
+        if self.policy == nil, self.domains.contains(where: { $0.hasSuffix("." + domain) }) {
+            throw ProviderPluginError.secretAccess("request cookies for the destination host")
+        }
         guard self.settings.cookieSource != .off else {
             throw ProviderPluginError.secretAccess("browser cookies are disabled for this provider")
         }

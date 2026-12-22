@@ -59,12 +59,12 @@ extension CostUsageScanner {
     }
 
     struct CodexReportDayPricingContext {
-        var rowsByDayModel: [String: [String: [CodexUsageRow]]]
-        var unresolvedRowGroups: Set<CodexDayModelKey>
-        var modeOwnershipMismatchGroups: Set<CodexDayModelKey>
-        var requestPricingEvidenceGroups: Set<CodexDayModelKey>
-        var incompletePricingEvidenceGroups: Set<CodexDayModelKey>
-        var authoritativeCostEvidenceGroups: Set<CodexDayModelKey>
+        var rowsByDayModel: [String: [String: [[CodexReportRequest]]]] = [:]
+        var unresolvedRowGroups = Set<CodexDayModelKey>()
+        var modeOwnershipMismatchGroups = Set<CodexDayModelKey>()
+        var requestPricingEvidenceGroups = Set<CodexDayModelKey>()
+        var incompletePricingEvidenceGroups = Set<CodexDayModelKey>()
+        var authoritativeCostEvidenceGroups = Set<CodexDayModelKey>()
         var priorityTurns: [String: CodexPriorityTurnMetadata]
         var modelsDevCatalog: ModelsDevCatalog
         var modelsDevCacheRoot: URL?
@@ -115,7 +115,8 @@ extension CostUsageScanner {
             let cached = packed[safe: 1] ?? 0
             let output = packed[safe: 2] ?? 0
             let totalTokens = CheckedSum.integers([input, output])
-            let rows = pricing.rowsByDayModel[day]?[model] ?? []
+            let requests = (pricing.rowsByDayModel[day]?[model] ?? []).joined()
+            let rows = requests.lazy.map(\.row)
             let reasoning = CheckedSum.integers(rows.compactMap(\.reasoning))
 
             dayInput.add(input)
@@ -126,12 +127,7 @@ extension CostUsageScanner {
             }
 
             let rowCost = rows.isEmpty ? nil : Self.codexRowCostBreakdown(
-                rows: rows,
-                priorityTurns: pricing.priorityTurns,
-                modelsDevCatalog: pricing.modelsDevCatalog,
-                modelsDevCacheRoot: pricing.modelsDevCacheRoot,
-                customPricing: pricing.customPricing,
-                pricingResolver: pricing.pricingResolver)
+                requests: requests, priorityTurns: pricing.priorityTurns)
             let group = CodexDayModelKey(day: day, model: model)
             // A combined token counter can overflow while each source class and its supplied
             // monetary amount remain valid. Never replace authoritative dollars with repricing.
@@ -145,7 +141,11 @@ extension CostUsageScanner {
                 && (authoritativeOverflowCost
                     || totalTokens.map { rowCost?.coversGroup(canonicalTotalTokens: $0) == true } == true)
             if rowsCoverGroup {
-                cacheSavings.merge(Self.codexCacheSavings(rows: rows, pricing: pricing))
+                var groupSavings = CostUsageCacheSavings()
+                for request in requests {
+                    groupSavings.merge(request.savings)
+                }
+                cacheSavings.merge(groupSavings)
             } else {
                 cacheSavings.isPartial = true
             }

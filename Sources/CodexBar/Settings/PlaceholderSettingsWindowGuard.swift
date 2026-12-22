@@ -32,6 +32,7 @@ final class PlaceholderSettingsWindowGuard {
     private let closedWindows = NSHashTable<NSWindow>(options: [.weakMemory, .objectPointerPersonality])
     private var closingWindows: Set<ObjectIdentifier> = []
     private var isStarted = false
+    private var sweepScheduled = false
 
     init(
         windows: @escaping WindowsProvider = { NSApp?.windows ?? [] },
@@ -73,9 +74,8 @@ final class PlaceholderSettingsWindowGuard {
             guard PlaceholderSettingsWindowDecision.shouldClose(
                 identifier: window.identifier?.rawValue,
                 frameAutosaveName: window.frameAutosaveName,
-                isKnownSettingsWindow: self.isKnownSettingsWindow(window))
-            else { continue }
-            guard self.isVisible(window) || !self.closedWindows.contains(window) else { continue }
+                isKnownSettingsWindow: self.isKnownSettingsWindow(window)),
+                self.isVisible(window) || !self.closedWindows.contains(window) else { continue }
             let identity = ObjectIdentifier(window)
             guard self.closingWindows.insert(identity).inserted else { continue }
             defer { self.closingWindows.remove(identity) }
@@ -94,9 +94,13 @@ final class PlaceholderSettingsWindowGuard {
     }
 
     @objc private func windowStateDidChange(_: Notification) {
+        guard !self.sweepScheduled else { return }
+        self.sweepScheduled = true
         // AppKit posts notifications inside makeKeyAndOrderFront; finish ordering before closing.
         DispatchQueue.main.async { [weak self] in
-            self?.sweep()
+            guard let self else { return }
+            self.sweepScheduled = false
+            self.sweep()
         }
     }
 

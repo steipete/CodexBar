@@ -18,6 +18,8 @@ falls back across the provider's supported web requests when needed.
      or `MINIMAX_API_KEY`.
    - A saved API key takes precedence over both environment variables. Without a saved key,
      `MINIMAX_CODING_API_KEY` wins over `MINIMAX_API_KEY` so a standard key cannot mask a coding-plan key.
+   - Standard `sk-api-` keys cannot read Coding Plan quota. Settings keeps cookie controls available
+     for these keys. A selected cookie account uses its own web session even when a Coding Plan key is set.
    - Auto mode can fall back to the web/cookie path when API-token credentials are rejected or the global endpoint
      returns 404.
 
@@ -67,7 +69,8 @@ Raw cookie values containing text such as `-b` remain intact when a captured or 
 The current China console reports used and total percentages for five-hour and weekly windows. CodexBar divides
 used by total, including boosted totals above 100%, and retains the console's unlimited status. This mapping follows
 the public client served by [the China usage console](https://platform.minimax.cn/console/usage); token API requests
-and their region endpoints remain unchanged.
+and their region endpoints remain unchanged. An unlimited five-hour text window stays visible whether or not
+the console supplies its start and end times.
 
 ## Snapshot mapping
 - Primary usage, reset timing, and plan/tier are derived from Coding Plan response fields or page text.

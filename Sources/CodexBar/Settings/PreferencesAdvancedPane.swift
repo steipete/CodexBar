@@ -56,7 +56,7 @@ struct AdvancedPane: View {
                 SettingsSectionFooter(L("keychain_access_caption"))
             }
 
-            Section {
+            Section(L("section_diagnostics")) {
                 Toggle(
                     L("show_provider_storage_usage_title"),
                     subtitle: L("show_provider_storage_usage_subtitle"),
@@ -66,8 +66,6 @@ struct AdvancedPane: View {
                     L("show_debug_settings_title"),
                     subtitle: L("show_debug_settings_subtitle"),
                     isOn: self.$settings.debugMenuEnabled)
-            } header: {
-                Text(L("section_diagnostics"))
             }
         }
         .settingsFormStyle()

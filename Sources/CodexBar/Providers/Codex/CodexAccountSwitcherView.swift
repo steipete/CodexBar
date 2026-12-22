@@ -3,9 +3,6 @@ import CodexBarCore
 
 final class CodexAccountSwitcherView: NSView {
     private let accounts: [CodexVisibleAccount]
-    private let hidePersonalInfo: Bool
-    private let switcherLabels: [String: String]
-    private let accountOrdinals: [String: Int]
     private let onSelect: (CodexVisibleAccount) -> Void
     private var selectedAccountID: String
     private var pressedAccountID: String?
@@ -29,15 +26,11 @@ final class CodexAccountSwitcherView: NSView {
         onSelect: @escaping (CodexVisibleAccount) -> Void)
     {
         self.accounts = accounts
-        self.hidePersonalInfo = hidePersonalInfo
-        self.accountOrdinals = CodexAccountSwitcherLabeling.ordinals(for: accounts)
-        self.switcherLabels = CodexAccountSwitcherLabeling.labels(
-            for: accounts, ordinals: self.accountOrdinals, hidePersonalInfo: hidePersonalInfo)
         self.onSelect = onSelect
         self.selectedAccountID = selectedAccountID ?? accounts.first?.id ?? ""
         var columns = max(1, accounts.count > 3 ? Int(ceil(Double(accounts.count) / 2)) : accounts.count)
         let font = self.buttonFont
-        let discriminatorWidth = accounts.compactMap(\.displayDiscriminator).map {
+        let discriminatorWidth = accounts.lazy.compactMap(\.displayDiscriminator).map {
             ceil(($0 as NSString).size(withAttributes: [.font: font]).width)
         }.max()
         if let discriminatorWidth {
@@ -51,7 +44,7 @@ final class CodexAccountSwitcherView: NSView {
         self.preferredSize = NSSize(width: width, height: height)
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
         self.wantsLayer = true
-        self.buildButtons(columns: columns)
+        self.buildButtons(columns: columns, hidePersonalInfo: hidePersonalInfo)
         self.updateButtonStyles()
     }
 
@@ -68,18 +61,18 @@ final class CodexAccountSwitcherView: NSView {
         self.preferredSize
     }
 
-    private func buildButtons(columns: Int) {
-        let rows: [[CodexVisibleAccount]] = self.accounts.isEmpty ? [[]] : stride(
-            from: 0, to: self.accounts.count, by: columns).map { start in
-            Array(self.accounts[start..<min(start + columns, self.accounts.count)])
-        }
+    private func buildButtons(columns: Int, hidePersonalInfo: Bool) {
+        let ordinals = hidePersonalInfo ? CodexAccountSwitcherLabeling.ordinals(for: self.accounts) : [:]
+        let labels = CodexAccountSwitcherLabeling.labels(
+            for: self.accounts, ordinals: ordinals, hidePersonalInfo: hidePersonalInfo)
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .width
         stack.spacing = self.rowSpacing
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        for rowAccounts in rows {
+        for start in stride(from: 0, to: max(1, self.accounts.count), by: columns) {
+            let rowAccounts = self.accounts[start..<min(start + columns, self.accounts.count)]
             let row = NSStackView()
             row.orientation = .horizontal
             row.alignment = .centerY
@@ -89,13 +82,16 @@ final class CodexAccountSwitcherView: NSView {
 
             let buttonWidth = self.buttonWidth(for: rowAccounts.count)
             for account in rowAccounts {
-                let title = self.compactButtonTitle(for: account, buttonWidth: buttonWidth)
+                let ordinal = hidePersonalInfo ? (ordinals[account.id] ?? 1) : nil
+                let label = labels[account.id] ?? CodexAccountSwitcherLabeling.accountLabel(ordinal: ordinal)
+                let title = self.compactButtonTitle(
+                    for: account, buttonWidth: buttonWidth, label: label, privateOrdinal: ordinal)
                 let button = PaddedToggleButton(
                     title: title,
                     target: self,
                     action: #selector(self.handleSelect))
                 button.identifier = NSUserInterfaceItemIdentifier(account.id)
-                button.toolTip = self.resolvedLabel(for: account)
+                button.toolTip = label
                 button.isBordered = false
                 button.setButtonType(.toggle)
                 button.controlSize = .small
@@ -122,11 +118,6 @@ final class CodexAccountSwitcherView: NSView {
         ])
     }
 
-    private func resolvedLabel(for account: CodexVisibleAccount) -> String {
-        self.switcherLabels[account.id] ?? CodexAccountSwitcherLabeling
-            .accountLabel(ordinal: self.accountOrdinals[account.id])
-    }
-
     private func buttonWidth(for count: Int) -> CGFloat {
         let contentWidth = self.bounds.width - (self.buttonSideInset * 2)
         let spacing = self.rowSpacing * CGFloat(max(0, count - 1))
@@ -134,12 +125,12 @@ final class CodexAccountSwitcherView: NSView {
         return max(44, floor((contentWidth - spacing) / CGFloat(count)))
     }
 
-    private func compactButtonTitle(for account: CodexVisibleAccount, buttonWidth: CGFloat) -> String {
+    private func compactButtonTitle(
+        for account: CodexVisibleAccount, buttonWidth: CGFloat, label: String, privateOrdinal: Int?) -> String
+    {
         let availableTextWidth = max(24, buttonWidth - self.buttonHorizontalPadding)
-        if self.hidePersonalInfo {
-            let label = self.resolvedLabel(for: account)
+        if let ordinal = privateOrdinal {
             if self.textWidth(label) <= availableTextWidth { return label }
-            let ordinal = self.accountOrdinals[account.id] ?? 1
             let short = CodexAccountSwitcherLabeling.accountLabel(ordinal: ordinal)
             return self.textWidth(short) <= availableTextWidth ? short : String(ordinal)
         }

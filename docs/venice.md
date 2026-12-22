@@ -19,7 +19,7 @@ uses that API account even when Web is configured.
 
 If the API blocks consumption, CodexBar keeps the exhausted indicator and still shows a fetched balance as a neutral
 currency amount. It prefers the reported consumption currency, falls back to the other known balance, and preserves
-zero and negative balances. A known balance does not imply that API calls are available; the unavailable-balance
+zero and negative balances. Blank currency amounts are treated as missing. A known balance does not imply that API calls are available; the unavailable-balance
 message is reserved for responses that omit both balances. API balance text appears directly, without a reset-time prefix.
 
 The web source requests `https://outerface.venice.ai/api/user/session` and reads the returned token's

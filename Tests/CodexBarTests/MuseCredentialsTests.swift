@@ -115,7 +115,7 @@ struct MuseCredentialsTests {
     func `descriptor exposes subscription OAuth without an API-key override`() {
         let descriptor = ProviderDescriptorRegistry.descriptor(for: .muse)
         #expect(!descriptor.metadata.defaultEnabled)
-        #expect(descriptor.fetchPlan.sourceModes == Set([.auto, .oauth]))
+        #expect(descriptor.fetchPlan.sourceModes == Set([.auto, .cli, .oauth]))
         #expect(descriptor.credentials?.supportsAPIKeyOverride == false)
         #expect(descriptor.cli.aliases == ["muse-code"])
     }
@@ -125,5 +125,27 @@ struct MuseCredentialsTests {
         let home = URL(fileURLWithPath: "/synthetic/home", isDirectory: true)
         #expect(MuseCredentials.authFileURL(environment: [:], homeDirectory: home) ==
             URL(fileURLWithPath: "/synthetic/home/.config/muse/auth.json"))
+    }
+
+    @Test
+    func `CLI login resolution respects explicit file then XDG then the process home`() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let config = root.appendingPathComponent("custom", isDirectory: true)
+        let fallback = root.appendingPathComponent("default", isDirectory: true)
+        var env = ["HOME": root.path]
+        #expect(MuseCredentials.authFileURL(environment: env, homeDirectory: fallback).path ==
+            root.appendingPathComponent(".config/muse/auth.json").path)
+        env["XDG_CONFIG_HOME"] = config.path
+        let file = config.appendingPathComponent("muse/auth.json")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let inline = #"{"providers":{"meta":{"mechanism":"oauth","access_token":"dca:fixture-xdg"}}}"#
+        try Data(inline.utf8).write(to: file)
+        let selected = try KeychainAccessGate.withTaskOverrideForTesting(true) {
+            try MuseCredentials.accessToken(environment: env, homeDirectory: fallback)
+        }
+        #expect(selected == "dca:fixture-xdg")
+        env["MUSE_AUTH_PATH"] = root.appendingPathComponent("explicit.json").path
+        #expect(MuseCredentials.authFileURL(environment: env, homeDirectory: fallback).path == env["MUSE_AUTH_PATH"])
     }
 }

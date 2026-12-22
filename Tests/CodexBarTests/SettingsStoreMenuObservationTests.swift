@@ -6,6 +6,29 @@ import Testing
 @MainActor
 struct SettingsStoreMenuObservationTests {
     @Test
+    func `a display toggle updates menus without invalidating sidebar filters`() {
+        let store = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
+        let sidebarChanged = LockIsolated(false)
+        let menuChanged = LockIsolated(false)
+        withObservationTracking {
+            _ = store.providersEnabledOnly
+            _ = store.debugMenuEnabled
+            _ = store.hasAutomaticProviderSort
+        } onChange: {
+            sidebarChanged.setValue(true)
+        }
+        withObservationTracking {
+            _ = store.menuObservationToken
+        } onChange: {
+            menuChanged.setValue(true)
+        }
+
+        store.usageBarsShowUsed.toggle()
+        #expect(!sidebarChanged.value)
+        #expect(menuChanged.value)
+    }
+
+    @Test
     func `menu observation follows stored dependencies without unrelated revisions`() {
         let store = testSettingsStore(
             suiteName: "SettingsStoreTests-menu-observation-storage",

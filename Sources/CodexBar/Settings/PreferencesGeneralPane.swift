@@ -81,7 +81,7 @@ struct GeneralPane: View {
     var body: some View {
         Form {
             ProxySettingsSection(proxy: self.$settings.networkProxy)
-            Section {
+            Section(L("section_system")) {
                 SettingsMenuPicker(
                     selection: self.$settings.appLanguage,
                     options: AppLanguage.allCases.map(\.rawValue),
@@ -125,8 +125,6 @@ struct GeneralPane: View {
                     })
 
                 Toggle(L("start_at_login_title"), isOn: self.$settings.launchAtLogin)
-            } header: {
-                Text(L("section_system"))
             }
 
             Section {

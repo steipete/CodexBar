@@ -34,8 +34,6 @@ enum ProviderPluginHTTPResponse {
             self.cookieJar = cookieJar
             self.hidesResponseCookies = manifest.cookiePolicy?.selectedProfile == true
             self.primarySession = options["cookieSession"] as? String
-            let optionalOptions = (options["optionalRequest"] as? [String: Any])?["options"] as? [String: Any]
-            self.optionalSession = optionalOptions?["cookieSession"] as? String
             Self.redactForm(options, into: redactionValues)
             if let budget = options["optionalBudgetSeconds"] {
                 guard let number = budget as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
@@ -45,17 +43,26 @@ enum ProviderPluginHTTPResponse {
             } else {
                 self.optionalBudget = nil
             }
-            self.retryPolicy = try ProviderPluginHTTPResponse.retryPolicy(
-                options["retryPolicy"].map(JSONProviderPluginValue.init))
-            self.primary = try ProviderPluginHTTPResponse.request(
-                rawURL: rawURL,
-                options: options,
-                method: method,
-                settings: settings,
-                secrets: secrets,
-                manifest: manifest,
-                enforcesUserResponsePolicy: enforcesUserResponsePolicy,
-                cookieJar: cookieJar)
+            if let policy = options["retryPolicy"] {
+                guard policy as? String == "transientIdempotent" else {
+                    throw ProviderPluginError.http("retryPolicy must be 'transientIdempotent'")
+                }
+                self.retryPolicy = .transientIdempotent
+            } else {
+                self.retryPolicy = .disabled
+            }
+            func makeRequest(_ url: String, _ options: [String: Any], _ method: String) throws -> URLRequest {
+                try ProviderPluginHTTPResponse.request(
+                    rawURL: url,
+                    options: options,
+                    method: method,
+                    settings: settings,
+                    secrets: secrets,
+                    manifest: manifest,
+                    enforcesUserResponsePolicy: enforcesUserResponsePolicy,
+                    cookieJar: cookieJar)
+            }
+            self.primary = try makeRequest(rawURL, options, method)
             if let optional = options["optionalRequest"] {
                 guard method == "GET", let value = optional as? [String: Any],
                       let url = value["url"] as? String, let optionalMethod = value["method"] as? String,
@@ -65,18 +72,12 @@ enum ProviderPluginHTTPResponse {
                     throw ProviderPluginError.http("optional request requires a GET primary and GET or POST options")
                 }
                 Self.redactForm(optionalOptions, into: redactionValues)
-                var request = try ProviderPluginHTTPResponse.request(
-                    rawURL: url,
-                    options: optionalOptions,
-                    method: optionalMethod,
-                    settings: settings,
-                    secrets: secrets,
-                    manifest: manifest,
-                    enforcesUserResponsePolicy: enforcesUserResponsePolicy,
-                    cookieJar: cookieJar)
+                self.optionalSession = optionalOptions["cookieSession"] as? String
+                var request = try makeRequest(url, optionalOptions, optionalMethod)
                 request.timeoutInterval = min(request.timeoutInterval, 5)
                 self.optional = request
             } else {
+                self.optionalSession = nil
                 self.optional = nil
             }
         }
@@ -118,6 +119,37 @@ enum ProviderPluginHTTPResponse {
         rejectsNonSuccessResponses: Bool,
         contextOptions: ProviderPluginContextOptions = .production) async throws -> Payload
     {
+        let primaryTransport = request.transport(transport, session: request.primarySession)
+        func checked(_ response: ProviderHTTPResponse, optional: Bool = false) throws -> [String: Any] {
+            guard response.data.count <= responseSizeLimit else {
+                throw ProviderPluginError.http("response exceeded the \(responseSizeLimit)-byte limit")
+            }
+            if optional || rejectsNonSuccessResponses, !(200..<300).contains(response.statusCode) {
+                throw StatusFailure(
+                    response: response.response,
+                    allowsRetry: !optional && request.retryPolicy.maxRetries == 0)
+            }
+            if enforcesUserResponsePolicy,
+               let encoding = response.response.value(forHTTPHeaderField: "Content-Encoding"),
+               !encoding.isEmpty, encoding.caseInsensitiveCompare("identity") != .orderedSame
+            {
+                throw ProviderPluginError.http("compressed responses are not allowed")
+            }
+            return try self.payload(response, wantsJSON: wantsJSON, hidesResponseCookies: request.hidesResponseCookies)
+        }
+
+        guard let secondary = request.optional else {
+            let primary = try await self.response(
+                for: request.primary,
+                transport: primaryTransport,
+                retryPolicy: request.retryPolicy,
+                contextOptions: contextOptions,
+                beforeAttempt: contextOptions.beforeHTTPAttempt)
+            contextOptions.didCollectHTTPCompletion?(.primary(primary))
+            try Task.checkCancellation()
+            return try Payload(value: checked(primary))
+        }
+
         let collectionBudget = request.optionalBudget ?? contextOptions.optionalCollectionBudget
         let (starts, started) = AsyncStream<ContinuousClock.Instant>.makeStream(bufferingPolicy: .bufferingNewest(1))
         return try await withThrowingTaskGroup(of: Completion.self) { group in
@@ -126,7 +158,7 @@ enum ProviderPluginHTTPResponse {
                 defer { started.finish() }
                 return try await .primary(self.response(
                     for: request.primary,
-                    transport: request.transport(transport, session: request.primarySession),
+                    transport: primaryTransport,
                     retryPolicy: request.retryPolicy,
                     contextOptions: contextOptions,
                     beforeAttempt: { request in
@@ -135,96 +167,52 @@ enum ProviderPluginHTTPResponse {
                         started.finish()
                     }))
             }
-            if let optional = request.optional {
-                group.addTask {
-                    await .optional(try? self.response(
-                        for: optional,
-                        transport: request.transport(transport, session: request.optionalSession),
-                        retryPolicy: .disabled,
-                        contextOptions: contextOptions,
-                        beforeAttempt: contextOptions.beforeHTTPAttempt))
+            group.addTask {
+                await .optional(try? self.response(
+                    for: secondary,
+                    transport: request.transport(transport, session: request.optionalSession),
+                    retryPolicy: .disabled,
+                    contextOptions: contextOptions,
+                    beforeAttempt: contextOptions.beforeHTTPAttempt))
+            }
+            group.addTask {
+                // Admission and scheduling waits belong to the overall fetch timeout.
+                var iterator = starts.makeAsyncIterator()
+                if let start = await iterator.next() {
+                    try await contextOptions.waitForOptionalDeadline(start, collectionBudget)
                 }
-                group.addTask {
-                    // Admission and scheduling waits belong to the overall fetch timeout.
-                    var iterator = starts.makeAsyncIterator()
-                    if let start = await iterator.next() {
-                        try await contextOptions.waitForOptionalDeadline(start, collectionBudget)
-                    }
-                    return .budgetExpired
-                }
+                return .budgetExpired
             }
             var primary: ProviderHTTPResponse?
             var optional: ProviderHTTPResponse?
-            var optionalFinished = request.optional == nil
-            var budgetExpired = false
+            var collectingOptional = true
             while let completion = try await group.next() {
                 switch completion {
                 case let .primary(response): primary = response
                 case let .optional(response):
                     optional = response
-                    optionalFinished = true
-                case .budgetExpired: budgetExpired = true
+                    collectingOptional = false
+                case .budgetExpired: collectingOptional = false
                 }
                 contextOptions.didCollectHTTPCompletion?(completion)
                 // After expiry, retain optional results only while the required request is still pending.
-                if let primary, optionalFinished || budgetExpired || !(200..<300).contains(primary.statusCode) {
+                if let primary, !collectingOptional || !(200..<300).contains(primary.statusCode) {
                     break
                 }
             }
             try Task.checkCancellation()
             guard let primary else { throw CancellationError() }
-            var payload = try self.checkedPayload(
-                primary,
-                wantsJSON: wantsJSON,
-                responseSizeLimit: responseSizeLimit,
-                enforcesUserResponsePolicy: enforcesUserResponsePolicy,
-                rejectsNonSuccessResponses: rejectsNonSuccessResponses,
-                allowsRetry: request.retryPolicy.maxRetries == 0,
-                hidesResponseCookies: request.hidesResponseCookies)
-            if request.optional != nil {
-                if let optional, (200..<300).contains(primary.statusCode) {
-                    payload["optional"] = try? self.checkedPayload(
-                        optional,
-                        wantsJSON: wantsJSON,
-                        responseSizeLimit: responseSizeLimit,
-                        enforcesUserResponsePolicy: enforcesUserResponsePolicy,
-                        rejectsNonSuccessResponses: true,
-                        allowsRetry: false,
-                        hidesResponseCookies: request.hidesResponseCookies)
-                }
-                if payload["optional"] == nil { payload["optional"] = NSNull() }
+            var payload = try checked(primary)
+            if let optional, (200..<300).contains(primary.statusCode) {
+                payload["optional"] = try? checked(optional, optional: true)
             }
+            if payload["optional"] == nil { payload["optional"] = NSNull() }
             return Payload(value: payload)
         }
     }
 
     // swiftlint:disable:next function_parameter_count
-    private static func checkedPayload(
-        _ response: ProviderHTTPResponse,
-        wantsJSON: Bool,
-        responseSizeLimit: Int,
-        enforcesUserResponsePolicy: Bool,
-        rejectsNonSuccessResponses: Bool,
-        allowsRetry: Bool,
-        hidesResponseCookies: Bool) throws -> [String: Any]
-    {
-        guard response.data.count <= responseSizeLimit else {
-            throw ProviderPluginError.http("response exceeded the \(responseSizeLimit)-byte limit")
-        }
-        if rejectsNonSuccessResponses, !(200..<300).contains(response.statusCode) {
-            throw StatusFailure(response: response.response, allowsRetry: allowsRetry)
-        }
-        if enforcesUserResponsePolicy,
-           let encoding = response.response.value(forHTTPHeaderField: "Content-Encoding"),
-           !encoding.isEmpty, encoding.caseInsensitiveCompare("identity") != .orderedSame
-        {
-            throw ProviderPluginError.http("compressed responses are not allowed")
-        }
-        return try self.payload(response, wantsJSON: wantsJSON, hidesResponseCookies: hidesResponseCookies)
-    }
-
-    // swiftlint:disable:next function_parameter_count
-    static func request(
+    private static func request(
         rawURL: String,
         options: [String: Any],
         method: String,
@@ -401,14 +389,6 @@ enum ProviderPluginHTTPResponse {
                 retryAfterHeader: self.response.value(forHTTPHeaderField: "Retry-After"))
                 ?? message
         }
-    }
-
-    static func retryPolicy(_ value: (any ProviderPluginValue)?) throws -> ProviderHTTPRetryPolicy {
-        guard let value, !value.isUndefined else { return .disabled }
-        guard value.isString, value.stringValue() == "transientIdempotent" else {
-            throw ProviderPluginError.http("retryPolicy must be 'transientIdempotent'")
-        }
-        return .transientIdempotent
     }
 
     static func failure(
