@@ -118,7 +118,8 @@ then available add-on credits. Widgets omit credit counts and add-on expiry. Unl
 plans stay on the Credits lane at a full remaining bar and show **Unlimited** as detail text.
 History and Metric widgets do not currently provide Warp data.
 Kiro supports Usage and Switcher widgets, showing monthly **Credits** and, when present, **Bonus** credits
-as separate lanes. History and Metric widgets do not currently provide Kiro data.
+as separate lanes. Widgets omit the bonus expiry. History and Metric widgets do not currently provide Kiro
+data.
 
 Providers without a `ProviderChoice` case can still be present in the app snapshot, but they are not selectable from the widget configuration UI yet.
 
