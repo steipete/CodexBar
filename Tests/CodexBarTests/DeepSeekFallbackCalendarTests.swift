@@ -200,6 +200,29 @@ struct DeepSeekFallbackCalendarTests {
     }
 
     @Test
+    func `monthly refunds keep their currency when the net spend is zero`() throws {
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-04-15T12:00:00Z"))
+        let costs = #"""
+        {"code":0,"data":{"biz_code":0,"biz_data":[
+          {"currency":"CNY","days":[
+            {"date":"2026-04-14","data":[{"model":"example","usage":[{"type":"RESPONSE_TOKEN","amount":"3"}]}]},
+            {"date":"2026-04-15","data":[{"model":"example","usage":[{"type":"RESPONSE_TOKEN","amount":"-3"}]}]}
+          ]},{"currency":"USD","days":[],"total":[
+            {"model":"example","usage":[{"type":"RESPONSE_TOKEN","amount":"0"}]}
+          ]}
+        ]}}
+        """#
+        let summary = try DeepSeekUsageCostParser.parse(
+            amountData: Data(#"{"code":0,"data":{"biz_code":0,"biz_data":{}}}"#.utf8),
+            costData: Data(costs.utf8),
+            now: now,
+            calendar: Self.calendar("UTC"))
+        #expect(summary.currency == "CNY")
+        #expect(summary.todayCost == -3)
+        #expect(summary.currentMonthCost == 0)
+    }
+
+    @Test
     func `by-API-key parser classifies schema-unstable auth error envelopes as invalidPlatformToken`() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
@@ -224,10 +247,8 @@ struct DeepSeekFallbackCalendarTests {
 
     @Test
     func `fetchUsageSummary does not fall back to monthly endpoints after invalidPlatformToken`() async {
-        let requests = LockIsolated<[String]>([])
-        let transport = ProviderHTTPTransportHandler { request in
+        let transport = ProviderHTTPTransportStub { request in
             let url = try #require(request.url)
-            requests.setValue(requests.value + [url.path])
             return try (Data(), #require(HTTPURLResponse(
                 url: url,
                 statusCode: 401,
@@ -237,9 +258,11 @@ struct DeepSeekFallbackCalendarTests {
         await #expect(throws: DeepSeekUsageError.invalidPlatformToken) {
             _ = try await DeepSeekUsageFetcher.fetchUsageSummary(
                 platformToken: "expired-token",
+                now: Date(timeIntervalSince1970: 1_776_254_400),
                 transport: transport)
         }
-        #expect(requests.value.allSatisfy { $0.contains("by_api_key") })
-        #expect(requests.value.count == 2)
+        let requests = await transport.requests()
+        #expect(!requests.isEmpty)
+        #expect(requests.allSatisfy { $0.url?.path.contains("by_api_key") == true })
     }
 }

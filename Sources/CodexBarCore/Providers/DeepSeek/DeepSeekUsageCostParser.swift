@@ -616,20 +616,23 @@ enum DeepSeekUsageCostParser {
     }
 
     private static func preferredMonthlyCostBlock(_ blocks: [DeepSeekCostBizDataItem]) -> DeepSeekCostBizDataItem? {
-        func modelSpend(_ models: [DeepSeekModelUsage]?) -> Double {
-            (models ?? []).reduce(0) { total, model in
-                total + (model.usage ?? []).reduce(0) { $0 + ($1.amount.flatMap(Double.init) ?? 0) }
-            }
+        guard blocks.count > 1 else { return blocks.first }
+        // A refund or a pair of offsetting adjustments is still real usage.
+        func hasCost(_ models: [DeepSeekModelUsage]?) -> Bool {
+            models?.contains { model in
+                model.usage?.contains { item in
+                    guard let category = DeepSeekUsageCategory(rawValue: item.type ?? ""),
+                          category != .request else { return false }
+                    let amount = Self.parseCostAmount(item.amount)
+                    return amount.isFinite && amount != 0
+                } == true
+            } == true
         }
-        func spend(_ block: DeepSeekCostBizDataItem) -> Double {
-            let totalSpend = modelSpend(block.total)
-            if totalSpend > 0 { return totalSpend }
-            return (block.days ?? []).reduce(0) { $0 + modelSpend($1.data) }
+        let populated = blocks.filter { block in
+            hasCost(block.total) || block.days?.contains { hasCost($0.data) } == true
         }
-        return blocks.first { $0.currency == "USD" && spend($0) > 0 }
-            ?? blocks.first { spend($0) > 0 }
-            ?? blocks.first { $0.currency == "USD" }
-            ?? blocks.first
+        return populated.first { $0.currency == "USD" } ?? populated.first
+            ?? blocks.first { $0.currency == "USD" } ?? blocks.first
     }
 
     private static func preferredCostBlock(_ blocks: [ByAPIKeyCostCurrency]) -> ByAPIKeyCostCurrency? {
