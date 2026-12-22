@@ -261,6 +261,44 @@ struct CostUsageStoreReadView: Sendable {
 }
 
 extension CostUsageCodexPreviousReport {
+    func advancing(
+        with report: CostUsageDailyReport,
+        range: CostUsageScanner.CostUsageDayRange,
+        updatedAt: Int64) -> Self
+    {
+        let prior = Dictionary(self.data.map { ($0.date, $0) }, uniquingKeysWith: { first, _ in first })
+        let updates = report.data.filter { day in
+            (day.totalTokens ?? 0) > (prior[day.date]?.totalTokens ?? 0) &&
+                (day.costUSD ?? 0) >= (prior[day.date]?.costUSD ?? 0)
+        }
+        guard !updates.isEmpty else { return self }
+        let replaced = Set(updates.map(\.date))
+        var keys = CostUsageLocalDayKeyMemo(calendar: range.calendar)
+        func replaces(_ ms: Int64) -> Bool {
+            let date = Date(timeIntervalSince1970: Double(ms) / 1000)
+            return replaced.contains(keys.key(for: date, calendar: range.calendar))
+        }
+
+        // Preserve untouched days even for a narrower caller. Replace whole days, never add
+        // a cumulative total to an earlier sample of the same session.
+        var next = self
+        next.data.removeAll { replaced.contains($0.date) }
+        next.data.append(contentsOf: updates.map(Entry.init))
+        next.data.sort { $0.date < $1.date }
+        next.summary = Self.windowSummary(for: next.data.map(\.dailyReportValue)).map(Summary.init)
+        next.hourly = ((self.hourly ?? []).filter { !replaces($0.hourUnixMs) }
+            + report.hourly.map(HourlyEntry.init).filter { replaces($0.hourUnixMs) })
+            .sorted { $0.hourUnixMs < $1.hourUnixMs }
+        next.quotaSlices = ((self.quotaSlices ?? []).filter { !replaces($0.timestampUnixMs) }
+            + report.quotaSlices.map(QuotaSlice.init).filter { replaces($0.timestampUnixMs) })
+            .sorted { $0.timestampUnixMs < $1.timestampUnixMs }
+        next.scanSinceKey = min(self.scanSinceKey ?? range.sinceKey, range.sinceKey)
+        next.scanUntilKey = max(self.scanUntilKey ?? range.untilKey, range.untilKey)
+        next.updatedAtUnixMs = updatedAt
+        next.isPartial = true
+        return next
+    }
+
     /// Project a validated wider report onto the requested window without changing the stored report.
     func report(in range: CostUsageScanner.CostUsageDayRange) -> CostUsageDailyReport {
         if self.scanSinceKey == range.sinceKey, self.scanUntilKey == range.untilKey {

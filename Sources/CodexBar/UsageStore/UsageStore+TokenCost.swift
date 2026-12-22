@@ -265,10 +265,7 @@ extension UsageStore {
         // A settled fork gap is final, so retaining older history would freeze the totals.
         guard let published = self.tokenSnapshotPublicationForCurrentProviderConfig(for: provider)?.snapshot
         else { return false }
-        if provider == .codex, !snapshot.historyCoverageIsEstablished, !snapshot.hasSettledMissingParentGap {
-            // A published settled gap is final too: a pending or stale-report refresh must not replace it.
-            return published.historyCoverageIsEstablished || published.hasSettledMissingParentGap
-        }
+        if provider == .codex { return published.retainsCodexHistory(over: snapshot) }
         return provider == .antigravity && snapshot.historyScanIsPartial && published.historyCoverageIsEstablished
     }
 
