@@ -6,11 +6,7 @@ import Testing
 
 @MainActor
 struct KiroDailyCreditsTests {
-    private static let calendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        return calendar
-    }()
+    private static let utc = TimeZone(identifier: "UTC")!
 
     private static func date(_ text: String) throws -> Date {
         try #require(ISO8601DateFormatter().date(from: text))
@@ -20,16 +16,19 @@ struct KiroDailyCreditsTests {
         _ samples: [(String, Double, String)],
         total: Double? = 10000,
         now: String,
-        calendar: Calendar = Self.calendar) throws -> [WidgetSnapshot.DailyUsagePoint]
+        planTotals: [Double?] = [],
+        timeZone: TimeZone = Self.utc) throws -> [WidgetSnapshot.DailyUsagePoint]
     {
-        let entries = try samples.map {
-            try planEntry(at: self.date($0.0), usedPercent: $0.1, resetsAt: self.date($0.2))
+        let entries = try samples.enumerated().map { index, sample in
+            var entry = try planEntry(at: self.date(sample.0), usedPercent: sample.1, resetsAt: self.date(sample.2))
+            entry.planTotal = index < planTotals.count ? planTotals[index] : nil
+            return entry
         }
         return try KiroDailyCredits.points(
             histories: [planSeries(name: .monthly, windowMinutes: 43200, entries: entries)],
             creditsTotal: total,
             now: self.date(now),
-            calendar: calendar)
+            timeZone: timeZone)
     }
 
     @Test
@@ -181,8 +180,7 @@ struct KiroDailyCreditsTests {
 
     @Test
     func `days line up in time zones that skip midnight`() throws {
-        var santiago = Calendar(identifier: .gregorian)
-        santiago.timeZone = try #require(TimeZone(identifier: "America/Santiago"))
+        let santiago = try #require(TimeZone(identifier: "America/Santiago"))
         let reset = "2026-10-01T00:00:00Z"
         let points = try Self.points(
             [
@@ -192,9 +190,101 @@ struct KiroDailyCreditsTests {
                 ("2026-09-08T15:00:00Z", 7, reset),
             ],
             now: "2026-09-08T16:00:00Z",
-            calendar: santiago)
+            timeZone: santiago)
         #expect(points.map(\.dayKey) == ["2026-09-06", "2026-09-07", "2026-09-08"])
         #expect(points.map { ($0.credits ?? -1).rounded() } == [100, 200, 300])
+    }
+
+    @Test
+    func `the first charted day is anchored in time zones that skip midnight`() throws {
+        let santiago = try #require(TimeZone(identifier: "America/Santiago"))
+        let reset = "2026-09-01T00:00:00Z"
+        let points = try Self.points(
+            [
+                ("2026-08-07T15:00:00Z", 10, reset),
+                ("2026-08-08T15:00:00Z", 20, reset),
+            ],
+            now: "2026-09-06T16:00:00Z",
+            timeZone: santiago)
+        #expect(points.count == KiroDailyCredits.maximumDays)
+        #expect(points.first?.dayKey == "2026-08-08")
+        #expect(points.first?.credits?.rounded() == 1000)
+    }
+
+    @Test
+    func `a plan change at the monthly reset leaves older days alone`() throws {
+        let points = try Self.points(
+            [
+                ("2026-10-30T08:00:00Z", 10, "2026-11-01T00:00:00Z"),
+                ("2026-10-31T08:00:00Z", 20, "2026-11-01T00:00:00Z"),
+                ("2026-11-01T08:00:00Z", 5, "2026-12-01T00:00:00Z"),
+            ],
+            total: 1000,
+            now: "2026-11-01T12:00:00Z",
+            planTotals: [50, 50, 1000])
+        #expect(points.map { ($0.credits ?? -1).rounded() } == [5, 50])
+    }
+
+    @Test(arguments: [true, false])
+    func `a plan change mid cycle keeps every day in its own plan`(isUpgrade: Bool) throws {
+        let reset = "2026-11-01T00:00:00Z"
+        let used: [Double] = isUpgrade ? [10, 80, 8, 12] : [2, 8, 80, 90]
+        let (old, new): (Double, Double) = isUpgrade ? (1000, 10000) : (10000, 1000)
+        let points = try Self.points(
+            [
+                ("2026-10-02T08:00:00Z", used[0], reset),
+                ("2026-10-03T08:00:00Z", used[1], reset),
+                ("2026-10-04T08:00:00Z", used[2], reset),
+                ("2026-10-05T08:00:00Z", used[3], reset),
+            ],
+            total: new,
+            now: "2026-10-05T12:00:00Z",
+            planTotals: [old, old, new, new])
+        #expect(points.map { ($0.credits ?? -1).rounded() } == (isUpgrade ? [700, 0, 400] : [600, 0, 100]))
+    }
+
+    @Test
+    func `samples saved without a plan size use the first known one`() throws {
+        let points = try Self.points(
+            [
+                ("2026-10-30T08:00:00Z", 10, "2026-11-01T00:00:00Z"),
+                ("2026-10-31T08:00:00Z", 20, "2026-11-01T00:00:00Z"),
+                ("2026-10-31T09:00:00Z", 20, "2026-11-01T00:00:00Z"),
+                ("2026-11-01T08:00:00Z", 5, "2026-12-01T00:00:00Z"),
+            ],
+            total: 1000,
+            now: "2026-11-01T12:00:00Z",
+            planTotals: [nil, nil, 50, 1000])
+        #expect(points.map { ($0.credits ?? -1).rounded() } == [5, 50])
+    }
+
+    @Test
+    func `history saves the plan size and still reads older samples`() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let store = KiroPlanUtilizationHistoryTests.makeStore()
+        let samples = store.planUtilizationSeriesSamples(
+            provider: .kiro,
+            snapshot: KiroPlanUtilizationHistoryTests.snapshot(used: 25),
+            capturedAt: now)
+        #expect(samples.first { $0.name == .monthly }?.entry.planTotal == 10000)
+
+        let entry = planEntry(at: now, usedPercent: 5)
+        let data = try JSONEncoder().encode(entry)
+        #expect(String(bytes: data, encoding: .utf8)?.contains("planTotal") == false)
+        #expect(try JSONDecoder().decode(PlanUtilizationHistoryEntry.self, from: data) == entry)
+    }
+
+    @Test
+    func `one hour keeps both sides of a plan change`() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var entries: [PlanUtilizationHistoryEntry] = []
+        for (offset, used, total) in [(0.0, 80.0, 1000.0), (60, 8, 10000), (120, 9, 10000)] {
+            var entry = planEntry(at: start.addingTimeInterval(offset), usedPercent: used)
+            entry.planTotal = total
+            _ = UsageStore.updatedPlanUtilizationEntries(existingEntries: &entries, entry: entry)
+        }
+        #expect(entries.map(\.usedPercent) == [80, 9])
+        #expect(entries.map(\.planTotal) == [1000, 10000])
     }
 
     @Test

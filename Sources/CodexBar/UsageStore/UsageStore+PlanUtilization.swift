@@ -503,7 +503,7 @@ extension UsageStore {
         guard ProviderDescriptorRegistry.descriptor(for: provider).history.supportsPlanUtilization else { return [] }
         var samples: [PlanUtilizationSeriesSample] = []
 
-        func appendWindow(_ window: RateWindow?, name: PlanUtilizationSeriesName) {
+        func appendWindow(_ window: RateWindow?, name: PlanUtilizationSeriesName, planTotal: Double? = nil) {
             guard let window = window?.measured, let minutes = window.windowMinutes, minutes > 0 else { return }
             samples.append(PlanUtilizationSeriesSample(
                 name: name,
@@ -511,7 +511,8 @@ extension UsageStore {
                 entry: PlanUtilizationHistoryEntry(
                     capturedAt: capturedAt,
                     usedPercent: Self.clampedPercent(window.usedPercent),
-                    resetsAt: window.resetsAt)))
+                    resetsAt: window.resetsAt,
+                    planTotal: planTotal)))
         }
 
         func appendGenericSessionEquivalentWindows() {
@@ -540,7 +541,10 @@ extension UsageStore {
             appendWindow(snapshot.tertiary, name: .monthly)
         case .kiro, .mimo, .stepfun, .ollama:
             if snapshot.primary?.windowMinutes == ProviderPaceCapability.monthlyWindowSentinelMinutes {
-                appendWindow(snapshot.primary, name: .monthly)
+                appendWindow(
+                    snapshot.primary,
+                    name: .monthly,
+                    planTotal: provider == .kiro ? KiroDailyCredits.creditsTotal(in: snapshot) : nil)
                 if provider == .ollama {
                     appendWindow(snapshot.secondary, name: .weekly)
                 }
@@ -604,13 +608,19 @@ extension UsageStore {
                 peak = observation
             } else if peak.resetsAt == nil, observation.resetsAt != nil {
                 peak = observation
+            } else if let previous = peak.planTotal, let current = observation.planTotal, previous != current {
+                // Percentages of different plan sizes cannot be compared; keep both sides of the change.
+                firstPeak = firstPeak ?? peak
+                peak = observation
             } else {
                 // In capture order the later sample wins ties and supplies the freshest known boundary.
                 let higher = observation.usedPercent >= peak.usedPercent ? observation : peak
+                let planTotal = observation.planTotal ?? peak.planTotal
                 peak = PlanUtilizationHistoryEntry(
                     capturedAt: higher.capturedAt,
                     usedPercent: higher.usedPercent,
-                    resetsAt: observation.resetsAt ?? peak.resetsAt)
+                    resetsAt: observation.resetsAt ?? peak.resetsAt,
+                    planTotal: planTotal)
             }
         }
         return firstPeak.map { [$0, peak] } ?? [peak]

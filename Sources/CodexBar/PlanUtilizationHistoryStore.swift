@@ -47,6 +47,8 @@ struct PlanUtilizationHistoryEntry: Codable, Equatable, Hashable, Sendable {
     let capturedAt: Date
     let usedPercent: Double
     let resetsAt: Date?
+    /// The plan size the percentage was measured against, for providers that chart amounts from it.
+    var planTotal: Double?
 
     static func precedes(_ lhs: Self, _ rhs: Self) -> Bool {
         if lhs.capturedAt != rhs.capturedAt {

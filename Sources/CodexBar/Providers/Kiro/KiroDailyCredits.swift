@@ -5,7 +5,7 @@ import Foundation
 /// Overage and bonus credits are not in the monthly series, so they are not charted.
 enum KiroDailyCredits {
     static let maximumDays = 30
-    /// Smaller drops are corrections; a larger one means the plan size behind the percentages changed.
+    /// Smaller drops are corrections; a larger one without saved plan sizes means the plan changed.
     private static let correctionTolerancePercent = 2.0
 
     /// The CLI fallback reports "0 of 50" when it can read only a percentage, so a total counts as known
@@ -22,27 +22,42 @@ enum KiroDailyCredits {
 
     /// Kiro reports a running total for the month, so a day's spend is the rise since the previous sample.
     /// The first sample ever is only a baseline: spend before it has no known day.
+    /// Each sample is converted with its own plan size. Samples saved without one use the nearest known size,
+    /// then `creditsTotal`, the size reported now.
     static func points(
         histories: [PlanUtilizationSeriesHistory],
         creditsTotal: Double?,
         now: Date,
-        calendar: Calendar = .current) -> [WidgetSnapshot.DailyUsagePoint]
+        timeZone: TimeZone = .current) -> [WidgetSnapshot.DailyUsagePoint]
     {
-        guard let creditsTotal,
-              let entries = histories.first(where: { $0.name == .monthly })?.entries.filter({ $0.capturedAt <= now }),
-              let baseline = entries.first
+        guard let entries = histories.first(where: { $0.name == .monthly })?.entries.filter({ $0.capturedAt <= now }),
+              let baseline = entries.first,
+              var planTotal = entries.lazy.compactMap(\.planTotal).first ?? creditsTotal
         else { return [] }
+
+        // Day keys are Gregorian whatever calendar the Mac displays.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
 
         var spent: [Date: Double] = [:]
         var firstDay: Date?
+        var hasKnownTotal = baseline.planTotal != nil
         var peak = baseline.usedPercent
         var reset = self.upcomingReset(baseline)
         for entry in entries.dropFirst() {
+            let previousTotal = planTotal
+            planTotal = entry.planTotal ?? planTotal
+            let isKnownPlan = hasKnownTotal && entry.planTotal != nil
+            hasKnownTotal = hasKnownTotal || entry.planTotal != nil
+
             if self.startsNewCycle(entry, after: reset, peak: peak) {
                 peak = 0
                 reset = nil
-            } else if peak - entry.usedPercent > self.correctionTolerancePercent {
-                // Percentages from before a plan change cannot be converted with today's total.
+            } else if planTotal != previousTotal {
+                // The same credits are a different share of the new plan.
+                peak = min(peak * previousTotal / planTotal, entry.usedPercent)
+            } else if !isKnownPlan, peak - entry.usedPercent > self.correctionTolerancePercent {
+                // Without saved plan sizes, a large drop means the older percentages cannot be converted.
                 spent = [:]
                 firstDay = nil
                 peak = entry.usedPercent
@@ -51,18 +66,19 @@ enum KiroDailyCredits {
             }
             let day = calendar.startOfDay(for: entry.capturedAt)
             firstDay = firstDay ?? day
-            // Small corrections can lower the reported total; they are not negative spend.
-            spent[day, default: 0] += max(0, entry.usedPercent - peak) / 100 * creditsTotal
+            // Corrections can lower the reported total; they are not negative spend.
+            spent[day, default: 0] += max(0, entry.usedPercent - peak) / 100 * planTotal
             peak = max(peak, entry.usedPercent)
             reset = self.upcomingReset(entry) ?? reset
         }
 
         let today = calendar.startOfDay(for: now)
         guard let firstDay,
-              let earliest = calendar.date(byAdding: .day, value: 1 - self.maximumDays, to: today)
+              let cutoff = calendar.date(byAdding: .day, value: 1 - self.maximumDays, to: today)
         else { return [] }
         var points: [WidgetSnapshot.DailyUsagePoint] = []
-        var day = max(firstDay, earliest)
+        // Some time zones skip midnight when clocks change, so anchor every day to its real start.
+        var day = max(firstDay, calendar.startOfDay(for: cutoff))
         while day <= today {
             points.append(WidgetSnapshot.DailyUsagePoint(
                 dayKey: self.dayKey(day, calendar: calendar),
@@ -70,7 +86,6 @@ enum KiroDailyCredits {
                 costUSD: nil,
                 credits: spent[day] ?? 0))
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
-            // Some time zones skip midnight when clocks change, so re-anchor every day to its real start.
             day = calendar.startOfDay(for: next)
         }
         return points
