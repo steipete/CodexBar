@@ -405,6 +405,43 @@ struct ZaiProviderTests {
             "https://bigmodel.cn/coding-plan/team/usage-stats")
     }
 
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `plugin ignores blank strings and booleans in BigModel balance report`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let balanceFixture = #"""
+        {"success":true,"data":{
+          "availableBalance":"",
+          "balance":"88.50",
+          "rechargeAmount":"   ",
+          "giveAmount":false,
+          "totalSpendAmount":""
+        }}
+        """#
+        let transport = ProviderHTTPTransportHandler { request in
+            let path = request.url?.path ?? ""
+            let body: String = if path.hasSuffix("/quota/limit") {
+                Self.quotaFixture
+            } else if path.contains("query-customer-account-report") {
+                balanceFixture
+            } else {
+                Self.emptyModelUsageFixture
+            }
+            return try Self.response(request: request, body: body)
+        }
+        let snapshot = try await BundledPluginTestSupport.runtime("zai", engine: engine, transport: transport)
+            .fetchUsage(
+                settings: [
+                    "Z_AI_REGION": "bigmodel-cn",
+                    "Z_AI_USAGE_SCOPE": "personal",
+                ],
+                secrets: ["Z_AI_API_KEY": "fixture-key"],
+                now: Date(timeIntervalSince1970: 1_785_816_000))
+        let row = try #require(snapshot.detailRow(label: "Account balance"))
+        #expect(row.value == "¥88.50")
+        #expect(row.secondaryValue == nil)
+    }
+
     private static func context(
         environment: [String: String],
         settings: ProviderSettingsSnapshot? = nil) -> ProviderFetchContext

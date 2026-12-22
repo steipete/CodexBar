@@ -242,9 +242,18 @@ defineProvider({
         const body = response.json;
         if (response.status === 200 && body && typeof body === "object" && body.success === true) {
           const data = body.data && typeof body.data === "object" ? body.data : {};
-          // Number(null) is 0, which would silently defeat the fallback below and
-          // render misleading ¥0.00 rows — only actual numeric values participate.
-          const numeric = (value) => (value === null || value === undefined ? undefined : Number(value));
+          // Number(null), Number(""), Number("   "), and Number(false) all coerce to 0,
+          // which would silently defeat the fallback below and render misleading ¥0.00 rows.
+          const numeric = (value) => {
+            if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+            if (typeof value === "string") {
+              const trimmed = value.trim();
+              if (!trimmed) return undefined;
+              const parsed = Number(trimmed);
+              return Number.isFinite(parsed) ? parsed : undefined;
+            }
+            return undefined;
+          };
           const available = numeric(data.availableBalance);
           const current = numeric(data.balance);
           const value = Number.isFinite(available) ? available : current;
