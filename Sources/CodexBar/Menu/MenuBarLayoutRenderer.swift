@@ -20,6 +20,14 @@ struct MenuBarLayoutRenderWindow: Hashable {
     var remainingPercent: Double {
         max(0, 100 - self.usedPercent)
     }
+
+    func percent(showUsed: Bool) -> Double {
+        showUsed ? self.usedPercent : self.remainingPercent
+    }
+
+    func percentText(showUsed: Bool, estimated: Bool) -> String {
+        (estimated ? "~" : "") + UsageFormatter.percentString(self.percent(showUsed: showUsed))
+    }
 }
 
 /// Numeric values behind the display strings on `MenuBarLayoutRenderData`. The strings are formatted
@@ -30,31 +38,23 @@ struct MenuBarLayoutRenderWindow: Hashable {
 /// drifts on every clock tick and would defeat `MenuBarLayoutTitleCache`, which keys on this struct.
 struct MenuBarLayoutRenderMetrics: Hashable {
     /// Usage-ahead delta in whole percentage points, independent of the display sign preference.
-    let sessionPaceDelta: Double?
-    let weeklyPaceDelta: Double?
-    let automaticPaceDelta: Double?
+    var sessionPaceDelta: Double?
+    var weeklyPaceDelta: Double?
+    var automaticPaceDelta: Double?
     /// Whole minutes until the projected run-out (`UsagePace.etaSeconds`).
-    let runsOutMinutes: Int?
+    var runsOutMinutes: Int?
     /// USD amounts mirroring `balance` / `costToday` / `cost30d`. Provider amounts reported in another
     /// currency are converted to USD so thresholds do not move when the user's display currency does.
-    let balanceRemainingUSD: Double?
-    let balanceUsedUSD: Double?
-    let costTodayUSD: Double?
-    let cost30dUSD: Double?
+    var balanceRemainingUSD: Double?
+    var balanceUsedUSD: Double?
+    var costTodayUSD: Double?
+    var cost30dUSD: Double?
     var spendPaceDelta: Double?
     /// USD-only like the cost amounts: nil for credit-denominated caps and currencies with no exchange rate.
     var spendUsedUSD: Double?
     var spendRemainingUSD: Double?
 
-    static let unavailable = MenuBarLayoutRenderMetrics(
-        sessionPaceDelta: nil,
-        weeklyPaceDelta: nil,
-        automaticPaceDelta: nil,
-        runsOutMinutes: nil,
-        balanceRemainingUSD: nil,
-        balanceUsedUSD: nil,
-        costTodayUSD: nil,
-        cost30dUSD: nil)
+    static let unavailable = MenuBarLayoutRenderMetrics()
 }
 
 struct MenuBarLayoutRenderData: Hashable {
@@ -122,10 +122,6 @@ struct MenuBarLayoutRenderData: Hashable {
 
 struct MenuBarLayoutRenderOptions: Hashable {
     let size: MenuBarLayoutSize
-    let monospacedDigits: Bool
-    let showWindowLabels: Bool
-    let colorPace: Bool
-    let colorByProvider: Bool
     let highContrast: Bool
     let showUsed: Bool
     let conditionals: [MenuBarLayoutConditional]
@@ -133,53 +129,23 @@ struct MenuBarLayoutRenderOptions: Hashable {
     let isDebugApp: Bool
     /// Whether the provider's latest refresh failed; when true the shown snapshot is stale
     /// and rendered dimmer until a background refresh succeeds again.
-    var isStale: Bool
+    var isStale = false
     /// Whether the status item is currently highlighted (e.g. tracking an open menu).
-    let isHighlighted: Bool
+    var isHighlighted = false
     /// Exact display clock. The cache keys on the resulting reset strings, so animation ticks that keep
     /// the same visible countdown still reuse the cached title.
     let now: Date
     /// User-tunable vertical nudge for the whole title, applied on top of the optical baseline
     /// offset. Positive moves content up, negative moves it down.
-    let verticalAdjustment: Int
+    var verticalAdjustment = 0
+    var colorPace = false
+    var colorByProvider = false
     /// Forces stacked typography (tight line height, inline icon) even when this render call only
     /// produces a single line. Used to render one row of a multi-provider stacked status item, where
     /// each provider is rendered independently and the results are joined afterward.
-    let forceStackedStyle: Bool
-
-    init(
-        size: MenuBarLayoutSize,
-        highContrast: Bool,
-        showUsed: Bool,
-        conditionals: [MenuBarLayoutConditional],
-        appearanceName: String,
-        isDebugApp: Bool,
-        isStale: Bool = false,
-        isHighlighted: Bool = false,
-        now: Date,
-        verticalAdjustment: Int = 0,
-        colorPace: Bool = false,
-        colorByProvider: Bool = false,
-        forceStackedStyle: Bool = false,
-        monospacedDigits: Bool = false,
-        showWindowLabels: Bool = true)
-    {
-        self.size = size
-        self.monospacedDigits = monospacedDigits
-        self.showWindowLabels = showWindowLabels
-        self.colorPace = colorPace
-        self.colorByProvider = colorByProvider
-        self.highContrast = highContrast
-        self.showUsed = showUsed
-        self.conditionals = conditionals
-        self.appearanceName = appearanceName
-        self.isDebugApp = isDebugApp
-        self.isStale = isStale
-        self.isHighlighted = isHighlighted
-        self.now = now
-        self.verticalAdjustment = verticalAdjustment
-        self.forceStackedStyle = forceStackedStyle
-    }
+    var forceStackedStyle = false
+    var monospacedDigits = false
+    var showWindowLabels = true
 }
 
 struct MenuBarLayoutRenderKey: Hashable {
@@ -209,27 +175,13 @@ struct MenuBarLayoutRenderKey: Hashable {
 struct MenuBarLayoutRenderedTitle {
     let attributedTitle: NSAttributedString
     let accessibilityLabel: String
-    let statusImage: NSImage?
     /// When the layout begins with an icon token, the raw template image is surfaced here so
     /// the status item can assign it to `button.image`. Template images are the only menu bar
     /// content AppKit automatically dims on inactive displays; attributed-title attachments are
     /// pre-rendered bitmaps and do not follow the system's active-state tinting.
     let leadingIcon: NSImage?
-    let verticalAdjustment: Int
-
-    init(
-        attributedTitle: NSAttributedString,
-        accessibilityLabel: String,
-        leadingIcon: NSImage?,
-        statusImage: NSImage? = nil,
-        verticalAdjustment: Int = 0)
-    {
-        self.attributedTitle = attributedTitle
-        self.accessibilityLabel = accessibilityLabel
-        self.leadingIcon = leadingIcon
-        self.statusImage = statusImage
-        self.verticalAdjustment = verticalAdjustment
-    }
+    var statusImage: NSImage?
+    var verticalAdjustment = 0
 
     func statusItemWidth(gap: MenuBarLayoutGap) -> CGFloat {
         let bounds = self.attributedTitle.boundingRect(
@@ -282,12 +234,43 @@ final class MenuBarLayoutRenderer {
     private static let attachmentBaselineShiftKey = NSAttributedString.Key("CodexBarAttachmentBaselineShift")
     private static let singleLineBaselineOffset: CGFloat = -1 // Drop single-line titles slightly for optical centering.
 
+    private typealias RenderedToken = (value: NSAttributedString, accessibilityText: String?)
+
+    @MainActor
     private struct TokenStyle {
         let font: NSFont
         let foregroundColor: NSColor
         let iconHeight: CGFloat
         let showsExtraFamilyTags: Bool
-        let attributes: [NSAttributedString.Key: Any]
+        var attributes: [NSAttributedString.Key: Any]
+        let resets: [MenuBarLayoutToken: MenuBarLayoutResetText]
+
+        func text(_ value: String, _ accessibility: String? = nil) -> RenderedToken {
+            (NSAttributedString(string: value, attributes: self.attributes), accessibility)
+        }
+
+        func optionalText(
+            _ value: String?,
+            unavailable: String,
+            prefix: String? = nil,
+            accessibility: String? = nil) -> RenderedToken
+        {
+            guard let value, !value.isEmpty else { return self.text(MenuBarLayoutRenderer.missingValue, unavailable) }
+            return self.text(value, accessibility ?? prefix.map { "\($0) \(value)" } ?? value)
+        }
+
+        func icon(_ image: NSImage, width: CGFloat, accessibility: String) -> RenderedToken {
+            let attachment = NSTextAttachment()
+            attachment.image = MenuBarLayoutRenderer.attachmentImage(image, tint: self.foregroundColor)
+            attachment.bounds = NSRect(
+                x: 0,
+                y: ((self.font.capHeight - self.iconHeight) / 2).rounded(),
+                width: width,
+                height: self.iconHeight)
+            let value = NSMutableAttributedString(attachment: attachment)
+            value.addAttributes(self.attributes, range: NSRange(location: 0, length: value.length))
+            return (value, accessibility)
+        }
     }
 
     private let cache: MenuBarLayoutTitleCache
@@ -304,19 +287,18 @@ final class MenuBarLayoutRenderer {
         options: MenuBarLayoutRenderOptions)
         -> MenuBarLayoutRenderedTitle
     {
-        let conditionals = Dictionary(
-            options.conditionals.lazy.map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first })
-        var seenResetTokens: Set<MenuBarLayoutToken> = []
+        let conditionals = MenuBarLayoutConditional.byID(options.conditionals)
+        var resets: [MenuBarLayoutToken: MenuBarLayoutResetText] = [:]
         let resetText = layout.flattenedTokens(byID: conditionals)
             .compactMap { token -> MenuBarLayoutResetText? in
-                guard let window = Self.resetWindow(for: token, data: data),
-                      seenResetTokens.insert(token).inserted else { return nil }
-                return MenuBarLayoutResetText(
+                guard let window = Self.resetWindow(for: token, data: data), resets[token] == nil else { return nil }
+                let text = MenuBarLayoutResetText(
                     window: window,
                     provider: data.provider,
                     now: options.now,
                     absolute: token.resetIsAbsolute)
+                resets[token] = text
+                return text
             }
         // Evaluate each conditional exactly once per render: the outcome is both a cache-key component
         // and what the token resolver needs, so re-testing per placement would only duplicate work.
@@ -343,7 +325,7 @@ final class MenuBarLayoutRenderer {
             resetText: resetText,
             conditionalOutcomes: outcomes)
         return self.cache.value(for: key) {
-            Self.renderUncached(key: key, icon: icon, options: options, conditionals: conditionals)
+            Self.renderUncached(key: key, icon: icon, options: options, conditionals: conditionals, resets: resets)
         }
     }
 
@@ -363,11 +345,7 @@ final class MenuBarLayoutRenderer {
         bottomProviderName: String)
         -> MenuBarLayoutRenderedTitle
     {
-        // A row's own accessibility label only names its provider when the row's configured tokens
-        // happen to include the icon or provider-name token; a preset like Compact Stacked can omit
-        // both, leaving VoiceOver unable to tell which value belongs to which provider. Naming the
-        // provider here, independent of the visible tokens, keeps that identification correct for
-        // every layout, not just the ones that happen to render it.
+        // A row may omit both provider tokens. Always name its provider for VoiceOver.
         if top.attributedTitle.length == 0 || bottom.attributedTitle.length == 0 {
             let (providerName, row) = top.attributedTitle.length == 0
                 ? (bottomProviderName, bottom) : (topProviderName, top)
@@ -400,7 +378,8 @@ final class MenuBarLayoutRenderer {
         key: MenuBarLayoutRenderKey,
         icon: NSImage?,
         options: MenuBarLayoutRenderOptions,
-        conditionals: [UUID: MenuBarLayoutConditional])
+        conditionals: [UUID: MenuBarLayoutConditional],
+        resets: [MenuBarLayoutToken: MenuBarLayoutResetText])
         -> MenuBarLayoutRenderedTitle
     {
         let data = key.data
@@ -449,22 +428,15 @@ final class MenuBarLayoutRenderer {
         // A single leading icon can span both text rows. Separate provider rows and layouts with
         // multiple icons or an icon-only first row keep their icons inline to preserve row ownership.
         let canSurfaceStackedIcon = !options.forceStackedStyle && renderedLines.count == 2
-            && renderedLines.joined().filter { $0 == .icon }.count == 1
+            && renderedLines.first?.first == .icon && !renderedLines.joined().dropFirst().contains(.icon)
             && renderedLines[0].contains { $0 != .icon && $0 != .space }
-        let spanningIcon = options.highContrast && canSurfaceStackedIcon && renderedLines.first?.first == .icon
-            ? icon : nil
+        let spanningIcon = options.highContrast && canSurfaceStackedIcon ? icon : nil
         // High-contrast layouts keep icon + text together for consistent rendering.
         // Colored spanning icons carry their tint in the image; inline icons reuse it.
         // With a missing icon the token still renders its placeholder inside the title.
-        let leadingIcon: NSImage? = if options.highContrast || (isStacked && !canSurfaceStackedIcon)
-            || (isTintActive && !canSurfaceStackedIcon)
-        {
-            nil
-        } else if renderedLines.first?.first == .icon, icon != nil {
-            renderedIcon.map { Self.offsetLeadingIcon($0, adjustment: options.verticalAdjustment) }
-        } else {
-            nil
-        }
+        let canLead = !options.highContrast && (canSurfaceStackedIcon || (!isStacked && !isTintActive))
+        let leadingIcon = canLead && renderedLines.first?.first == .icon
+            ? renderedIcon.map { Self.offsetLeadingIcon($0, adjustment: options.verticalAdjustment) } : nil
 
         let hasPromotedIcon = leadingIcon != nil || spanningIcon != nil
         if isStacked, options.size == .large, !hasPromotedIcon, icon != nil,
@@ -479,8 +451,9 @@ final class MenuBarLayoutRenderer {
             foregroundColor: foregroundColor,
             iconHeight: Self.iconHeight(size: options.size, isStacked: isStacked),
             showsExtraFamilyTags: Self.showsExtraFamilyTags(tokens: renderedLines.joined(), data: data),
-            attributes: attributes)
-        let automaticLabel = Self.automaticWindowLabel(data: data)
+            attributes: attributes,
+            resets: resets)
+        lazy var automaticLabel = Self.automaticWindowLabel(data: data)
         for (lineIndex, renderedLine) in renderedLines.enumerated() {
             if lineIndex > 0 {
                 result.append(NSAttributedString(string: "\n", attributes: attributes))
@@ -571,39 +544,23 @@ final class MenuBarLayoutRenderer {
         func shouldRemove(_ token: MenuBarLayoutToken) -> Bool {
             token == .hidden || (duplicateBalanceReset && (token == .resetCountdown || token == .resetAbsolute))
         }
-        func isSpacing(_ token: MenuBarLayoutToken) -> Bool {
-            token.isVisibleSeparator || token == .space
-        }
-        lines = lines.map { line in
+        lines = lines.compactMap { line in
             var tokens = line
             while let index = tokens.firstIndex(where: shouldRemove) {
                 tokens.remove(at: index)
-                if tokens.prefix(index).allSatisfy(isSpacing) {
-                    while let first = tokens.first, isSpacing(first) {
-                        tokens.removeFirst()
-                    }
-                } else if tokens.dropFirst(index).allSatisfy(isSpacing) {
-                    while let last = tokens.last, isSpacing(last) {
-                        tokens.removeLast()
-                    }
-                } else {
-                    var left = index
-                    var right = index
-                    while left > 0, isSpacing(tokens[left - 1]) {
-                        left -= 1
-                    }
-                    while right < tokens.count, isSpacing(tokens[right]) {
-                        right += 1
-                    }
-                    if left < index, right > index {
-                        let keepRight = tokens[index..<right].contains(where: \.isVisibleSeparator)
-                            || !tokens[left..<index].contains(where: \.isVisibleSeparator)
-                        tokens.removeSubrange(keepRight ? left..<index : index..<right)
-                    }
+                let left = tokens[..<index].lastIndex { !$0.isSpacing }.map { $0 + 1 } ?? 0
+                let right = tokens[index...].firstIndex { !$0.isSpacing } ?? tokens.count
+                if left == 0 || right == tokens.count {
+                    tokens.removeSubrange(left..<right)
+                } else if left < index, right > index {
+                    // Prefer a visible separator over bare spaces, breaking ties to the right.
+                    let keepRight = tokens[index..<right].contains(where: \.isVisibleSeparator)
+                        || !tokens[left..<index].contains(where: \.isVisibleSeparator)
+                    tokens.removeSubrange(keepRight ? left..<index : index..<right)
                 }
             }
-            return tokens
-        }.filter { !$0.isEmpty }
+            return tokens.isEmpty ? nil : tokens
+        }
     }
 
     static func pluginSummaryTitle(
@@ -717,10 +674,10 @@ final class MenuBarLayoutRenderer {
         let semantic: [PercentWindow] = [.session, .weekly, .scopedWeekly]
         let lanes = MenuBarLayoutLane.allCases
         let extras = data.extraRateWindows.filter { data.extraTitle($0.id) != nil }
-        let windows = semantic.compactMap { self.window($0, data: data) }
-            + lanes.compactMap { self.laneWindow($0, data: data) } + extras.compactMap(\.window)
-        // Semantic aliases must not make a single quota look like multiple windows.
-        guard Set(windows).count > 1 else { return nil }
+        // A label needs a match below and at least one distinct quota, ignoring aliases.
+        guard [data.session, data.weekly, data.scopedWeekly, data.primary, data.secondary, data.tertiary]
+            .contains(where: { $0 != nil && $0 != automatic })
+            || extras.contains(where: { $0.window != nil && $0.window != automatic }) else { return nil }
         // Match the complete selected window, never its percentage or formatted pace alone.
         let matches = semantic.filter { self.window($0, data: data) == automatic }
         let laneMatches = lanes.filter { self.laneWindow($0, data: data) == automatic }
@@ -729,7 +686,7 @@ final class MenuBarLayoutRenderer {
             && extraMatches[0].projectedLane(for: data.provider.firstPartyProvider) == laneMatches[0]
         guard projectedAlias || laneMatches.count + extraMatches.count <= 1 else { return nil }
         if matches.count == 1, let selected = matches.first {
-            return (self.windowPrefix(selected, data: data), self.windowAccessibilityLabel(selected, data: data))
+            return self.windowLabels(selected, data: data)
         }
         guard matches.isEmpty else { return nil }
         if laneMatches.count == 1, let lane = laneMatches.first {
@@ -786,30 +743,16 @@ final class MenuBarLayoutRenderer {
         icon: NSImage?,
         style: TokenStyle,
         options: MenuBarLayoutRenderOptions)
-        -> (value: NSAttributedString, accessibilityText: String?)
+        -> RenderedToken
     {
         switch item {
         case .icon:
             guard let icon else {
-                return self.textToken(
-                    self.missingValue,
-                    accessibilityText: L("Icon unavailable"),
-                    attributes: style.attributes)
+                return style.text(self.missingValue, L("Icon unavailable"))
             }
-            let attachment = NSTextAttachment()
-            attachment.image = Self.attachmentImage(icon, tint: style.foregroundColor)
             let height = style.iconHeight
             let width = icon.size.height > 0 ? icon.size.width * height / icon.size.height : height
-            attachment.bounds = NSRect(
-                x: 0,
-                y: ((style.font.capHeight - height) / 2).rounded(),
-                width: width,
-                height: height)
-            let value = NSMutableAttributedString(attachment: attachment)
-            value.addAttributes(style.attributes, range: NSRange(location: 0, length: value.length))
-            return (value, Self.iconAccessibilityText(data: data))
-        case let .percent(window):
-            return self.renderPercent(window, data: data, style: style, options: options)
+            return style.icon(icon, width: width, accessibility: Self.iconAccessibilityText(data: data))
         case let .pace(window):
             let pace = Self.pace(window, data: data)
             return self.paceToken(
@@ -828,113 +771,59 @@ final class MenuBarLayoutRenderer {
                 style: style,
                 options: options)
         case let .extraResetCountdown(id), let .extraResetAbsolute(id):
-            let value = MenuBarLayoutResetText(
-                window: Self.resetWindow(for: item, data: data),
-                provider: data.provider,
-                now: options.now,
-                absolute: item.resetIsAbsolute).value
-            return self.textToken(
-                value ?? "",
-                accessibilityText: value.map { L("%@: %@", data.extraTitle(id) ?? L("Usage"), $0) },
-                attributes: style.attributes)
+            let value = style.resets[item]?.value
+            return style.text(value ?? "", value.map { L("%@: %@", data.extraTitle(id) ?? L("Usage"), $0) })
         case .resetCountdown, .resetAbsolute, .windowResetCountdown, .windowResetAbsolute:
             let window = item.resetWindow ?? .automatic
             let qualified = item != .resetCountdown && item != .resetAbsolute
-            let label = qualified ? Self.windowAccessibilityLabel(window, data: data) : L("Resets")
-            let value = MenuBarLayoutResetText(
-                window: Self.window(window, data: data),
-                provider: data.provider,
-                now: options.now,
-                absolute: item.resetIsAbsolute).value
-            return self.optionalTextToken(
+            let label = qualified ? Self.windowLabels(window, data: data, showWindowLabels: false).full : L("Resets")
+            let value = style.resets[item]?.value
+            return style.optionalText(
                 value,
-                unavailableLabel: qualified ? L(
+                unavailable: qualified ? L(
                     "%@ unavailable",
                     item.editorLabel(provider: data.provider.firstPartyProvider))
                     : (item.resetIsAbsolute ? L("Reset time unavailable") : L("Reset countdown unavailable")),
-                accessibilityText: value.map { qualified ? L("%@: %@", label, $0) : "\(label) \($0)" },
-                attributes: style.attributes)
+                accessibility: value.map { qualified ? L("%@: %@", label, $0) : "\(label) \($0)" })
         case .runsOut, .runsOutCompact:
             let isCompact = item == .runsOutCompact
-            return self.optionalTextToken(
+            return style.optionalText(
                 isCompact ? data.runsOut.map(self.compactRunsOutText) : data.runsOut,
-                unavailableLabel: L("Run-out estimate unavailable"),
-                accessibilityText: isCompact ? data.runsOut : nil,
-                attributes: style.attributes)
+                unavailable: L("Run-out estimate unavailable"),
+                accessibility: isCompact ? data.runsOut : nil)
         case .balance:
-            return self.optionalTextToken(
-                data.balance,
-                unavailableLabel: L("%@ unavailable", L("Balance")),
-                attributes: style.attributes)
+            return style.optionalText(data.balance, unavailable: L("%@ unavailable", L("Balance")))
         case .costToday:
-            return self.optionalTextToken(
-                data.costToday,
-                unavailableLabel: L("Cost today unavailable"),
-                attributes: style.attributes)
+            return style.optionalText(data.costToday, unavailable: L("Cost today unavailable"))
         case .costWindow:
-            return self.optionalTextToken(
+            return style.optionalText(
                 data.cost30d,
-                unavailableLabel: L("%@ unavailable", L("menu_bar_layout_token_cost_window")),
-                attributes: style.attributes)
+                unavailable: L("%@ unavailable", L("menu_bar_layout_token_cost_window")))
         case .separatorDot:
-            return self.textToken("·", accessibilityText: nil, attributes: style.attributes)
+            return style.text("·")
         case let .separator(separator):
-            return self.textToken(separator.glyph, accessibilityText: nil, attributes: style.attributes)
+            return style.text(separator.glyph)
         case .space:
-            return self.textToken(" ", accessibilityText: nil, attributes: style.attributes)
+            return style.text(" ")
         case .hidden:
-            return self.textToken("", accessibilityText: nil, attributes: style.attributes)
+            return style.text("")
         case .conditional:
             // Reachable only for dangling id or depth cap; the resolver already expanded known conditionals.
-            return self.textToken(
-                self.missingValue,
-                accessibilityText: L("menu_bar_layout_conditional_unavailable"),
-                attributes: style.attributes)
-        case .providerName, .accountLabel, .lanePercent, .extraPercent, .tokensPerMinute, .tokensSparkline,
+            return style.text(self.missingValue, L("menu_bar_layout_conditional_unavailable"))
+        case .providerName, .accountLabel, .percent, .lanePercent, .extraPercent, .tokensPerMinute, .tokensSparkline,
              .spendAmount, .spendBudget:
             return self.renderProviderTextItem(item, data: data, style: style, options: options)
         case .usageBar:
             guard let window = data.automatic else {
-                return self.textToken(
-                    self.missingValue,
-                    accessibilityText: L("Usage bar unavailable"),
-                    attributes: style.attributes)
+                return style.text(self.missingValue, L("Usage bar unavailable"))
             }
-            let displayedPercent = options.showUsed ? window.usedPercent : window.remainingPercent
+            let displayedPercent = window.percent(showUsed: options.showUsed)
             let filled = Int((displayedPercent.clamped(to: 0...100) / 100 * 3).rounded())
             let value = String(repeating: "▮", count: filled) + String(repeating: "▯", count: 3 - filled)
-            return self.textToken(
-                value,
-                accessibilityText: L("Usage bar, %d of 3 filled", filled),
-                attributes: style.attributes)
+            return style.text(value, L("Usage bar, %d of 3 filled", filled))
         case let .progressBar(window):
             return self.progressBarToken(window, data: data, style: style, options: options)
         }
-    }
-
-    private static func renderPercent(
-        _ window: PercentWindow,
-        data: MenuBarLayoutRenderData,
-        style: TokenStyle,
-        options: MenuBarLayoutRenderOptions)
-        -> (value: NSAttributedString, accessibilityText: String?)
-    {
-        let rateWindow = Self.window(window, data: data)
-        let resolvedValue = Self.percentValue(
-            window: window,
-            rateWindow: rateWindow,
-            automaticText: data.automaticText,
-            estimated: data.quotaIsEstimated,
-            showUsed: options.showUsed)
-        let prefix = self.windowPrefix(window, data: data, showWindowLabels: options.showWindowLabels)
-        let accessibilityPrefix = Self.windowAccessibilityLabel(window, data: data)
-        let accessibility = resolvedValue.isAvailable
-            ? L("%@ %@", accessibilityPrefix, resolvedValue.text)
-            : L("%@ unavailable", accessibilityPrefix)
-        return (self.prefixedValue(
-            prefix,
-            value: NSAttributedString(string: resolvedValue.text, attributes: style.attributes),
-            attributes: style.attributes), accessibility)
     }
 
     private static func prefixedValue(
@@ -976,46 +865,32 @@ final class MenuBarLayoutRenderer {
         }
     }
 
-    private static func windowPrefix(
+    private static func windowLabels(
         _ window: PercentWindow,
         data: MenuBarLayoutRenderData,
-        showWindowLabels: Bool = true) -> String
+        showWindowLabels: Bool = true) -> (short: String, full: String)
     {
-        let taggedPrefix = Self.taggedSemanticLane(window, data: data)
-            .flatMap { Self.laneShortLabel($0, data: data) }
-        // Named lanes identify distinct allowances; Spend's currency is not a window label.
-        if let taggedPrefix { return taggedPrefix }
-        guard showWindowLabels || window == .spend else { return "" }
-        return switch window {
+        // Tagged lanes and Spend's currency stay visible even when window labels are hidden.
+        if let lane = self.semanticLane(window, data: data), let tag = self.laneShortLabel(lane, data: data) {
+            return (tag, data.laneLabels.label(for: lane))
+        }
+        switch window {
         case .session:
-            self.primaryLabel(data: data).flatMap(\.first).map { String($0).uppercased() }
-                ?? Self.sessionPrefix(self.window(window, data: data))
+            let title = self.primaryLabel(data: data)
+            let short = showWindowLabels
+                ? title.flatMap(\.first).map { String($0).uppercased() } ?? self.sessionPrefix(data.session) : ""
+            return (short, title ?? L("Session"))
         case .weekly:
-            (data.provider.firstPartyProvider == nil ? data.laneLabels.secondary
-                : PercentWindow.weekly.providerLabel(provider: data.provider.firstPartyProvider))
-                .flatMap(\.first).map { String($0).uppercased() } ?? "W"
+            let title = data.provider.firstPartyProvider == nil ? data.laneLabels.secondary
+                : window.providerLabel(provider: data.provider.firstPartyProvider)
+            let short = showWindowLabels ? title.flatMap(\.first).map { String($0).uppercased() } ?? "W" : ""
+            return (short, title ?? L("Weekly"))
         case .scopedWeekly:
-            data.scopedWeeklyTitle.map { String($0.prefix(1)).uppercased() }
-                ?? (data.provider.firstPartyProvider == nil ? "" : "F")
-        case .automatic:
-            ""
-        case .spend:
-            data.spendCurrencySymbol
-        }
-    }
-
-    /// A tagged lane announces its own title, so a monthly lane is never read out as "Weekly".
-    private static func windowAccessibilityLabel(_ window: PercentWindow, data: MenuBarLayoutRenderData) -> String {
-        if let lane = self.taggedSemanticLane(window, data: data) {
-            return data.laneLabels.label(for: lane)
-        }
-        return switch window {
-        case .session: self.primaryLabel(data: data) ?? L("Session")
-        case .weekly: data.provider.firstPartyProvider == nil ? data.laneLabels.secondary
-            : PercentWindow.weekly.providerLabel(provider: data.provider.firstPartyProvider) ?? L("Weekly")
-        case .scopedWeekly: data.scopedWeeklyTitle ?? L("Scoped weekly")
-        case .automatic: L("Usage")
-        case .spend: L("Spend")
+            let short = showWindowLabels ? data.scopedWeeklyTitle.map { String($0.prefix(1)).uppercased() }
+                ?? (data.provider.firstPartyProvider == nil ? "" : "F") : ""
+            return (short, data.scopedWeeklyTitle ?? L("Scoped weekly"))
+        case .automatic: return ("", L("Usage"))
+        case .spend: return (data.spendCurrencySymbol, L("Spend"))
         }
     }
 
@@ -1028,53 +903,50 @@ final class MenuBarLayoutRenderer {
         data: MenuBarLayoutRenderData,
         style: TokenStyle,
         options: MenuBarLayoutRenderOptions)
-        -> (value: NSAttributedString, accessibilityText: String?)
+        -> RenderedToken
     {
-        let attributes = style.attributes
-        func percent(_ window: MenuBarLayoutRenderWindow?, title: String) -> (text: String, accessibility: String) {
-            let value = Self.percentValue(
-                window: .automatic,
-                rateWindow: window,
-                automaticText: nil,
-                estimated: data.quotaIsEstimated,
-                showUsed: options.showUsed)
-            return (value.text, value.isAvailable ? L("%@ %@", title, value.text) : L("%@ unavailable", title))
+        func percent(
+            _ window: MenuBarLayoutRenderWindow?, title: String, override: String? = nil)
+            -> (text: String, accessibility: String)
+        {
+            guard let value = override ?? window?.percentText(
+                showUsed: options.showUsed,
+                estimated: data.quotaIsEstimated)
+            else { return (Self.missingValue, L("%@ unavailable", title)) }
+            return (value, L("%@ %@", title, value))
         }
 
         switch item {
+        case let .percent(window):
+            let labels = self.windowLabels(window, data: data, showWindowLabels: options.showWindowLabels)
+            let value = percent(
+                self.window(window, data: data),
+                title: labels.full,
+                override: window == .automatic ? data.automaticText : nil)
+            let text = NSAttributedString(string: value.text, attributes: style.attributes)
+            return (self.prefixedValue(labels.short, value: text, attributes: style.attributes), value.accessibility)
         case .providerName:
-            return self.optionalTextToken(
-                data.providerName,
-                unavailableLabel: L("Provider name unavailable"),
-                attributes: attributes)
+            return style.optionalText(data.providerName, unavailable: L("Provider name unavailable"))
         case .accountLabel:
-            return self.optionalTextToken(
-                data.accountLabel,
-                unavailableLabel: L("Account unavailable"),
-                attributes: attributes)
+            return style.optionalText(data.accountLabel, unavailable: L("Account unavailable"))
         case let .lanePercent(lane):
             let value = percent(self.laneWindow(lane, data: data), title: data.laneLabels.label(for: lane))
             let text = self.laneShortLabel(lane, data: data).map { "\($0) \(value.text)" } ?? value.text
-            return self.textToken(text, accessibilityText: value.accessibility, attributes: attributes)
+            return style.text(text, value.accessibility)
         case let .extraPercent(id):
             let title = data.extraTitle(id) ?? L("Usage")
             let value = percent(data.extraWindow(id)?.window, title: title)
             let short = Self.namedExtraShortLabel(id, data: data, showsFamilyTag: style.showsExtraFamilyTags)
-            return self.textToken(
-                L("%@ %@", short ?? title, value.text),
-                accessibilityText: value.accessibility,
-                attributes: attributes)
+            return style.text(L("%@ %@", short ?? title, value.text), value.accessibility)
         case .spendAmount, .spendBudget:
-            return self.optionalTextToken(
+            return style.optionalText(
                 item == .spendBudget ? data.spendBudget : data.spendAmount,
-                unavailableLabel: L("%@ unavailable", item.editorLabel(provider: data.provider.firstPartyProvider)),
-                accessibilityPrefix: L("Spend"),
-                attributes: attributes)
+                unavailable: L("%@ unavailable", item.editorLabel(provider: data.provider.firstPartyProvider)),
+                prefix: L("Spend"))
         case .tokensPerMinute:
-            return self.optionalTextToken(
+            return style.optionalText(
                 data.tokensPerMinute.map { ProviderThroughputSection.count($0) + "/min" },
-                unavailableLabel: L("%@ unavailable", L("Tokens / min")),
-                attributes: attributes)
+                unavailable: L("%@ unavailable", L("Tokens / min")))
         case .tokensSparkline:
             return self.sparklineToken(data: data, style: style, options: options)
         default:
@@ -1088,16 +960,13 @@ final class MenuBarLayoutRenderer {
         accessibilityPrefix: String,
         style: TokenStyle,
         options: MenuBarLayoutRenderOptions)
-        -> (value: NSAttributedString, accessibilityText: String?)
+        -> RenderedToken
     {
         let neutralColor = Self.neutralForegroundColor(options)
-        var attributes = style.attributes
-        attributes[.foregroundColor] = neutralColor
-        let rendered = self.optionalTextToken(
-            pace,
-            unavailableLabel: L("%@ unavailable", accessibilityPrefix),
-            accessibilityPrefix: accessibilityPrefix,
-            attributes: attributes)
+        var neutral = style
+        neutral.attributes[.foregroundColor] = neutralColor
+        let rendered = neutral.optionalText(
+            pace, unavailable: L("%@ unavailable", accessibilityPrefix), prefix: accessibilityPrefix)
         guard options.colorPace, let pace, !pace.isEmpty else { return rendered }
 
         var indicatorColor = neutralColor
@@ -1109,30 +978,10 @@ final class MenuBarLayoutRenderer {
                 .withAlphaComponent(0.5) : color
             isMonochrome = false
         }
-        let result = NSMutableAttributedString(attributedString: Self.paceIndicator(
-            color: indicatorColor, style: style, isMonochrome: isMonochrome))
-        result.append(NSAttributedString(string: "\u{2009}", attributes: attributes))
+        let result = Self.paceIndicator(color: indicatorColor, style: style, isMonochrome: isMonochrome)
+        result.append(NSAttributedString(string: "\u{2009}", attributes: neutral.attributes))
         result.append(rendered.value)
         return (result, rendered.accessibilityText)
-    }
-
-    private static func percentValue(
-        window: PercentWindow,
-        rateWindow: MenuBarLayoutRenderWindow?,
-        automaticText: String?,
-        estimated: Bool,
-        showUsed: Bool)
-        -> (text: String, isAvailable: Bool)
-    {
-        if window == .automatic, let automaticText {
-            // Provider-supplied balance text overrides only the automatic lane.
-            return (automaticText, true)
-        }
-        if let rateWindow {
-            let percent = showUsed ? rateWindow.usedPercent : rateWindow.remainingPercent
-            return ("\(estimated ? "~" : "")\(UsageFormatter.percentString(percent))", true)
-        }
-        return (Self.missingValue, false)
     }
 
     private static func compactRunsOutText(_ text: String) -> String {
@@ -1277,30 +1126,6 @@ final class MenuBarLayoutRenderer {
         return 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
     }
 
-    private static func optionalTextToken(
-        _ value: String?,
-        unavailableLabel: String,
-        accessibilityPrefix: String? = nil,
-        accessibilityText: String? = nil,
-        attributes: [NSAttributedString.Key: Any])
-        -> (value: NSAttributedString, accessibilityText: String?)
-    {
-        guard let value, !value.isEmpty else {
-            return self.textToken(self.missingValue, accessibilityText: unavailableLabel, attributes: attributes)
-        }
-        let resolvedAccessibilityText = accessibilityText ?? accessibilityPrefix.map { "\($0) \(value)" } ?? value
-        return self.textToken(value, accessibilityText: resolvedAccessibilityText, attributes: attributes)
-    }
-
-    private static func textToken(
-        _ value: String,
-        accessibilityText: String?,
-        attributes: [NSAttributedString.Key: Any])
-        -> (value: NSAttributedString, accessibilityText: String?)
-    {
-        (NSAttributedString(string: value, attributes: attributes), accessibilityText)
-    }
-
     private static func laneWindow(
         _ lane: MenuBarLayoutLane,
         data: MenuBarLayoutRenderData)
@@ -1367,26 +1192,15 @@ extension MenuBarLayoutRenderer {
         data: MenuBarLayoutRenderData,
         style: TokenStyle,
         options: MenuBarLayoutRenderOptions)
-        -> (value: NSAttributedString, accessibilityText: String?)
+        -> RenderedToken
     {
         guard let graph = data.tokensSparkline,
               let image = graph.image(height: style.iconHeight, highlighted: options.isHighlighted)
         else {
-            return self.textToken(
-                self.missingValue,
-                accessibilityText: L("%@ unavailable", L("Tokens / min graph")),
-                attributes: style.attributes)
+            return style.text(self.missingValue, L("%@ unavailable", L("Tokens / min graph")))
         }
-        let attachment = NSTextAttachment()
-        attachment.image = Self.attachmentImage(image, tint: style.foregroundColor)
-        attachment.bounds = NSRect(
-            x: 0,
-            y: ((style.font.capHeight - style.iconHeight) / 2).rounded(),
-            width: image.size.width,
-            height: style.iconHeight)
-        let value = NSMutableAttributedString(attachment: attachment)
-        value.addAttributes(style.attributes, range: NSRange(location: 0, length: value.length))
-        return (value, L("Tokens per minute, latest %@", graph.latest.map(ProviderThroughputSection.count) ?? "—"))
+        let latest = graph.latest.map(ProviderThroughputSection.count) ?? "—"
+        return style.icon(image, width: image.size.width, accessibility: L("Tokens per minute, latest %@", latest))
     }
 
     /// Provider-declared menu bar tag for a lane; nil keeps the lane's percentage bare. A snapshot-dependent
@@ -1404,23 +1218,10 @@ extension MenuBarLayoutRenderer {
         }
     }
 
-    /// The tagged lane backing a session/weekly percentage, so a provider with explicit lane tags never falls
-    /// back to colliding first-letter prefixes; nil when the window maps to no tagged lane.
-    private static func taggedSemanticLane(
-        _ window: PercentWindow,
-        data: MenuBarLayoutRenderData) -> MenuBarLayoutLane?
-    {
+    private static func semanticLane(_ window: PercentWindow, data: MenuBarLayoutRenderData) -> MenuBarLayoutLane? {
         guard let presentation = data.descriptor?.presentation else { return nil }
-        let primaryWindow = PercentWindow.forSemanticWindow(presentation.primarySemanticWindow)
-        let lane: MenuBarLayoutLane? = if window == primaryWindow {
-            .primary
-        } else if window == PercentWindow.forSemanticWindow(presentation.secondarySemanticWindow) {
-            .secondary
-        } else {
-            nil
-        }
-        guard let lane, self.laneShortLabel(lane, data: data) != nil else { return nil }
-        return lane
+        if window == PercentWindow.forSemanticWindow(presentation.primarySemanticWindow) { return .primary }
+        return window == PercentWindow.forSemanticWindow(presentation.secondarySemanticWindow) ? .secondary : nil
     }
 }
 
@@ -1434,56 +1235,36 @@ extension MenuBarLayoutRenderer {
         data: MenuBarLayoutRenderData,
         style: TokenStyle,
         options: MenuBarLayoutRenderOptions)
-        -> (value: NSAttributedString, accessibilityText: String?)
+        -> RenderedToken
     {
-        let accessibilityPrefix = self.windowAccessibilityLabel(window, data: data)
+        let (prefix, accessibilityPrefix) = self.windowLabels(window, data: data)
         // Balance-backed automatic lanes (DeepSeek, DeepInfra, …) override the automatic percent with
         // text because the quota percent is meaningless. Never turn that override into a fake bar.
         if window == .automatic, let automaticText = data.automaticText {
-            return self.textToken(
-                automaticText,
-                accessibilityText: L("%@ %@", accessibilityPrefix, automaticText),
-                attributes: style.attributes)
+            return style.text(automaticText, L("%@ %@", accessibilityPrefix, automaticText))
         }
         guard let rateWindow = self.window(window, data: data) else {
-            return self.textToken(
-                self.missingValue,
-                accessibilityText: L("%@ unavailable", accessibilityPrefix),
-                attributes: style.attributes)
+            return style.text(self.missingValue, L("%@ unavailable", accessibilityPrefix))
         }
-        let percent = options.showUsed ? rateWindow.usedPercent : rateWindow.remainingPercent
-        let clamped = percent.clamped(to: 0...100)
+        let percent = rateWindow.percent(showUsed: options.showUsed)
         let barSize = self.progressBarSize(size: options.size, font: style.font)
         let image = self.progressBarImage(
-            fillPercent: clamped,
+            fillPercent: percent,
             size: barSize,
             tint: style.foregroundColor,
             stale: options.isStale)
-        let attachment = NSTextAttachment()
-        attachment.image = image
-        attachment.bounds = NSRect(
-            x: 0,
-            y: self.attachmentYOrigin(height: barSize.height, style: style),
-            width: barSize.width,
-            height: barSize.height)
-
-        // Keep the window label ("5h" / "W") beside the bar so stacked rows stay unambiguous.
-        let prefix = self.windowPrefix(window, data: data)
-
         let result = self.prefixedValue(
-            prefix, value: self.attachmentText(attachment, style: style), attributes: style.attributes)
-
-        let percentText = self.percentValue(
-            window: window,
-            rateWindow: rateWindow,
-            automaticText: nil,
-            estimated: data.quotaIsEstimated,
-            showUsed: options.showUsed).text
+            prefix, value: self.attachmentText(image, style: style), attributes: style.attributes)
+        let percentText = rateWindow.percentText(showUsed: options.showUsed, estimated: data.quotaIsEstimated)
         let accessibility = L("%@ %@", accessibilityPrefix, percentText)
         return (result, accessibility)
     }
 
-    private static func paceIndicator(color: NSColor, style: TokenStyle, isMonochrome: Bool) -> NSAttributedString {
+    private static func paceIndicator(
+        color: NSColor,
+        style: TokenStyle,
+        isMonochrome: Bool) -> NSMutableAttributedString
+    {
         let height = style.font.capHeight
         let size = NSSize(width: height / 2, height: height)
         let image = NSImage(size: size, flipped: false) { rect in
@@ -1492,16 +1273,7 @@ extension MenuBarLayoutRenderer {
             return true
         }
         image.isTemplate = isMonochrome
-        let attachment = NSTextAttachment()
-        attachment.image = image
-        attachment.bounds = NSRect(
-            x: 0,
-            y: Self.attachmentYOrigin(height: size.height, style: style),
-            width: size.width,
-            height: size.height)
-        let value = NSMutableAttributedString(attributedString: Self.attachmentText(attachment, style: style))
-        value.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: value.length))
-        return value
+        return Self.attachmentText(image, style: style, color: color)
     }
 
     private static func progressBarSize(size: MenuBarLayoutSize, font: NSFont) -> NSSize {
@@ -1552,22 +1324,20 @@ extension MenuBarLayoutRenderer {
     /// shift is re-applied through `bounds.origin.y`, which is what AppKit actually uses to place
     /// `NSTextAttachment` images — without it the meter sits on the unshifted baseline and looks
     /// vertically off-center from the surrounding text (especially stacked rows at -3pt).
-    private static func attachmentText(_ attachment: NSTextAttachment, style: TokenStyle) -> NSAttributedString {
+    private static func attachmentText(
+        _ image: NSImage, style: TokenStyle, color: NSColor? = nil) -> NSMutableAttributedString
+    {
+        var attributes = style.attributes
+        let shift = (attributes.removeValue(forKey: .baselineOffset) as? NSNumber)?.doubleValue ?? 0
+        if shift != 0 { attributes[Self.attachmentBaselineShiftKey] = CGFloat(shift) }
+        if let color { attributes[.foregroundColor] = color }
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        let y = ((style.font.capHeight - image.size.height) / 2).rounded() + CGFloat(shift)
+        attachment.bounds = NSRect(origin: NSPoint(x: 0, y: y), size: image.size)
         let value = NSMutableAttributedString(attachment: attachment)
-        let fullRange = NSRange(location: 0, length: value.length)
-        value.addAttributes(style.attributes, range: fullRange)
-        if let shift = (style.attributes[.baselineOffset] as? NSNumber)?.doubleValue, shift != 0 {
-            value.addAttribute(Self.attachmentBaselineShiftKey, value: CGFloat(shift), range: fullRange)
-        }
-        value.removeAttribute(.baselineOffset, range: fullRange)
+        value.addAttributes(attributes, range: NSRange(location: 0, length: value.length))
         return value
-    }
-
-    /// Centers a meter of `height` on the text cap band, then follows the run's `baselineOffset`
-    /// (stacked/single-line base plus the user's vertical adjustment).
-    private static func attachmentYOrigin(height: CGFloat, style: TokenStyle) -> CGFloat {
-        let shift = (style.attributes[.baselineOffset] as? NSNumber)?.doubleValue ?? 0
-        return ((style.font.capHeight - height) / 2).rounded() + CGFloat(shift)
     }
 }
 
@@ -1610,14 +1380,14 @@ extension MenuBarLayoutConditional {
         -> Double?
     {
         switch predicate.metric {
-        case .session: self.percent(data.session, predicate.direction)
-        case .weekly: self.percent(data.weekly, predicate.direction)
-        case .scopedWeekly: self.percent(data.scopedWeekly, predicate.direction)
-        case .automatic: self.percent(data.automatic, predicate.direction)
-        case .spend: self.percent(data.spend, predicate.direction)
-        case .primaryLane: self.percent(data.primary, predicate.direction)
-        case .secondaryLane: self.percent(data.secondary, predicate.direction)
-        case .tertiaryLane: self.percent(data.tertiary, predicate.direction)
+        case .session: data.session?.percent(showUsed: predicate.direction == .used)
+        case .weekly: data.weekly?.percent(showUsed: predicate.direction == .used)
+        case .scopedWeekly: data.scopedWeekly?.percent(showUsed: predicate.direction == .used)
+        case .automatic: data.automatic?.percent(showUsed: predicate.direction == .used)
+        case .spend: data.spend?.percent(showUsed: predicate.direction == .used)
+        case .primaryLane: data.primary?.percent(showUsed: predicate.direction == .used)
+        case .secondaryLane: data.secondary?.percent(showUsed: predicate.direction == .used)
+        case .tertiaryLane: data.tertiary?.percent(showUsed: predicate.direction == .used)
         case .sessionResetsIn: self.hoursUntilReset(data.session, now: now)
         case .weeklyResetsIn: self.hoursUntilReset(data.weekly, now: now)
         case .scopedWeeklyResetsIn: self.hoursUntilReset(data.scopedWeekly, now: now)
@@ -1640,15 +1410,6 @@ extension MenuBarLayoutConditional {
     }
 
     // swiftlint:enable cyclomatic_complexity
-
-    private static func percent(
-        _ window: MenuBarLayoutRenderWindow?,
-        _ direction: MenuBarConditionalDirection)
-        -> Double?
-    {
-        guard let window else { return nil }
-        return direction == .used ? window.usedPercent : window.remainingPercent
-    }
 
     /// Hours until the window resets. A window with no reset timestamp — or one whose reset already
     /// passed, meaning the snapshot has not caught up yet — has no countdown to compare, so the

@@ -43,72 +43,29 @@ struct UsageMenuCardView: View {
             var detailRightText: String?
             var pacePercent: Double?
             /// True when detailLeftText/detailRightText came from a pace forecast.
-            let detailIsPaceDerived: Bool
-            let paceOnTop: Bool
-            let warningMarkerPercents: [Double]
-            let workdayMarkerPercents: [Double]
-            let workdayTickAppearance: WorkdayTickAppearance
-            let cardStyle: Bool
+            var detailIsPaceDerived = false
+            var paceOnTop = true
+            var warningMarkerPercents: [Double] = []
+            var workdayMarkerPercents: [Double] = []
+            var workdayTickAppearance: WorkdayTickAppearance = .subtle
+            let cardStyle = false
             var sessionEquivalentDetail: UsagePaceText.SessionEquivalentDetail?
-            let isSyntheticCreditLane: Bool
-            let retainedMeasurementOverride: Bool?
+            var isSyntheticCreditLane = false
+            var retainedMeasurementOverride: Bool?
             var helpText: String?
 
-            init(
-                id: String,
-                title: String,
-                percent: Double,
-                percentStyle: PercentStyle,
-                statusText: String? = nil,
-                resetText: String?,
-                detailText: String?,
-                detailLeftText: String?,
-                detailRightText: String?,
-                pacePercent: Double?,
-                detailIsPaceDerived: Bool = false,
-                paceOnTop: Bool,
-                warningMarkerPercents: [Double] = [],
-                workdayMarkerPercents: [Double] = [],
-                workdayTickAppearance: WorkdayTickAppearance = .subtle,
-                cardStyle: Bool = false,
-                sessionEquivalentDetail: UsagePaceText.SessionEquivalentDetail? = nil,
-                isSyntheticCreditLane: Bool = false,
-                retainedMeasurementOverride: Bool? = nil)
-            {
-                self.id = id
-                self.title = title
-                self.percent = percent
-                self.percentStyle = percentStyle
-                self.statusText = statusText
-                self.resetText = resetText
-                self.detailText = detailText
-                self.detailLeftText = detailLeftText
-                self.detailRightText = detailRightText
-                self.pacePercent = pacePercent
-                self.detailIsPaceDerived = detailIsPaceDerived
-                self.paceOnTop = paceOnTop
-                self.warningMarkerPercents = warningMarkerPercents
-                self.workdayMarkerPercents = workdayMarkerPercents
-                self.workdayTickAppearance = workdayTickAppearance
-                self.cardStyle = cardStyle
-                self.sessionEquivalentDetail = sessionEquivalentDetail
-                self.isSyntheticCreditLane = isSyntheticCreditLane
-                self.retainedMeasurementOverride = retainedMeasurementOverride
+            static func status(id: String, title: String, text: String, percentStyle: PercentStyle) -> Self {
+                Self(id: id, title: title, percent: 0, percentStyle: percentStyle, statusText: text)
             }
 
-            static func status(id: String, title: String, text: String, percentStyle: PercentStyle) -> Self {
-                Self(
-                    id: id,
-                    title: title,
-                    percent: 0,
-                    percentStyle: percentStyle,
-                    statusText: text,
-                    resetText: nil,
-                    detailText: nil,
-                    detailLeftText: nil,
-                    detailRightText: nil,
-                    pacePercent: nil,
-                    paceOnTop: true)
+            mutating func apply(_ pace: PaceDetail?, usageKnown: Bool = true) {
+                guard let pace else { return }
+                self.detailIsPaceDerived = pace.isPaceDerived
+                self.paceOnTop = pace.paceOnTop
+                guard usageKnown else { return }
+                self.detailLeftText = pace.leftLabel
+                self.detailRightText = pace.rightLabel
+                self.pacePercent = pace.pacePercent
             }
 
             var percentLabel: String {
@@ -116,22 +73,24 @@ struct UsageMenuCardView: View {
             }
 
             func linePresentation(title: String) -> LinePresentation {
-                // Keep the title aligned with the configured used/remaining label semantics.
-                let metaParts = [
+                let parts = self.metaParts
+                return LinePresentation(
+                    titleText: "\(title) \(self.percentLabel)",
+                    resetText: self.resetText,
+                    metaText: parts.isEmpty ? nil : parts.joined(separator: " · "))
+            }
+
+            var metaParts: [String] {
+                [
                     self.detailLeftText,
                     self.detailRightText,
                     self.sessionEquivalentDetail?.leftText,
                     self.sessionEquivalentDetail?.rightText,
-                ].compactMap { text -> String? in
-                    guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
-                        return nil
-                    }
+                ].compactMap {
+                    guard let text = $0?.trimmingCharacters(in: .whitespacesAndNewlines),
+                          !text.isEmpty else { return nil }
                     return text
                 }
-                return LinePresentation(
-                    titleText: "\(title) \(self.percentLabel)",
-                    resetText: self.resetText,
-                    metaText: metaParts.isEmpty ? nil : metaParts.joined(separator: " · "))
             }
         }
 
@@ -142,36 +101,14 @@ struct UsageMenuCardView: View {
         }
 
         struct TokenUsageSection {
-            let isRefreshing: Bool
+            var isRefreshing = false
             let sessionLine: String
             let monthLine: String
-            let meteredLine: String?
-            let comparisonLines: [String]
+            var meteredLine: String?
+            var comparisonLines: [String] = []
             let hintLine: String?
             let errorLine: String?
             let errorCopyText: String?
-
-            /// Explicit initializer so `meteredLine`/`comparisonLines` default to empty: callers
-            /// that predate them (and providers that never report them) keep their call sites.
-            init(
-                isRefreshing: Bool = false,
-                sessionLine: String,
-                monthLine: String,
-                meteredLine: String? = nil,
-                comparisonLines: [String] = [],
-                hintLine: String?,
-                errorLine: String?,
-                errorCopyText: String?)
-            {
-                self.isRefreshing = isRefreshing
-                self.sessionLine = sessionLine
-                self.monthLine = monthLine
-                self.meteredLine = meteredLine
-                self.comparisonLines = comparisonLines
-                self.hintLine = hintLine
-                self.errorLine = errorLine
-                self.errorCopyText = errorCopyText
-            }
         }
 
         struct ProviderCostSection {
@@ -254,25 +191,26 @@ struct UsageMenuCardView: View {
             if !liveModel.usesStackedDetailLayout {
                 liveModel.supplementalContent(stacked: false, highlighted: self.isHighlighted)
             } else {
-                let hasUsage = liveModel.hasUsageContent
+                let creditsOnly = liveModel.creditsOnlyInlineUsageDashboard
+                let hasUsage = liveModel.hasUsageContent && !creditsOnly
                 let hasCredits = liveModel.creditsText != nil
                 let hasProviderCost = liveModel.providerCost != nil
                 let hasCost = liveModel.tokenUsage != nil || hasProviderCost
 
                 VStack(alignment: .leading, spacing: 12) {
-                    if hasUsage, !liveModel.creditsOnlyInlineUsageDashboard {
+                    if hasUsage {
                         UsageMenuCardUsageContentView(
                             model: liveModel,
                             layoutModel: self.layoutModel ?? self.model,
                             showBottomDivider: false)
                     }
-                    if hasUsage, !liveModel.creditsOnlyInlineUsageDashboard, hasCredits || hasCost {
+                    if hasUsage, hasCredits || hasCost {
                         Divider()
                     }
                     if let credits = liveModel.creditsText {
                         CreditsBarContent(creditsText: credits, model: liveModel)
                     }
-                    if liveModel.creditsOnlyInlineUsageDashboard, let dashboard = liveModel.inlineUsageDashboard {
+                    if creditsOnly, let dashboard = liveModel.inlineUsageDashboard {
                         InlineUsageDashboardContent(model: dashboard)
                     }
                     if hasCredits, hasCost {
@@ -295,19 +233,12 @@ struct UsageMenuCardView: View {
                 }
             }
         }
-        .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
-        .padding(
-            .top,
-            hasDetails
-                ? UsageMenuCardLayout.sectionTopPadding
-                : UsageMenuCardLayout.headerOnlyVerticalPadding)
-        // AppKit's following separator row adds visual bottom space, so detail cards keep this inset tight.
-        .padding(
-            .bottom,
-            hasDetails
-                ? UsageMenuCardLayout.sectionBottomPadding
-                : UsageMenuCardLayout.headerOnlyVerticalPadding)
-        .frame(width: self.width, alignment: .leading)
+        // AppKit's following separator row adds bottom space to detail cards.
+        .cardSection(
+            width: self.width,
+            top: hasDetails ? UsageMenuCardLayout.sectionTopPadding : UsageMenuCardLayout.headerOnlyVerticalPadding,
+            bottom: hasDetails ? UsageMenuCardLayout.sectionBottomPadding : UsageMenuCardLayout
+                .headerOnlyVerticalPadding)
     }
 
     static func dividerBottomPadding(for model: Model) -> CGFloat {
@@ -315,6 +246,15 @@ struct UsageMenuCardView: View {
             return UsageMenuCardLayout.postHeaderDividerContentSpacing
         }
         return UsageMenuCardLayout.sectionBottomPadding
+    }
+}
+
+extension View {
+    fileprivate func cardSection(width: CGFloat, top: CGFloat, bottom: CGFloat) -> some View {
+        self.padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
+            .padding(.top, top)
+            .padding(.bottom, bottom)
+            .frame(width: width, alignment: .leading)
     }
 }
 
@@ -559,23 +499,20 @@ struct UsageMenuCardHeaderSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: UsageMenuCardLayout.headerContentSpacing) {
-            UsageMenuCardHeaderView(model: self.model, planAction: nil)
+            UsageMenuCardHeaderView(model: self.model)
 
             if self.showDivider {
                 Divider()
             }
         }
-        .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
-        .padding(.top, UsageMenuCardLayout.headerOnlyVerticalPadding)
-        .padding(.bottom, self.headerBottomPadding)
-        .frame(width: self.width, alignment: .leading)
+        .cardSection(
+            width: self.width,
+            top: UsageMenuCardLayout.headerOnlyVerticalPadding,
+            bottom: self.headerBottomPadding)
     }
 
     private var headerBottomPadding: CGFloat {
-        if self.model.subtitleStyle == .error {
-            return UsageMenuCardLayout.sectionBottomPadding
-        }
-        return self.showDivider
+        self.model.subtitleStyle == .error || self.showDivider
             ? UsageMenuCardLayout.sectionBottomPadding
             : UsageMenuCardLayout.headerOnlyVerticalPadding
     }
@@ -727,10 +664,7 @@ struct UsageMenuCardUsageSectionView: View {
             showBottomDivider: self.showBottomDivider,
             showsSectionDividers: self.showsSectionDividers,
             compactMetrics: self.compactMetrics)
-            .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
-            .padding(.top, UsageMenuCardLayout.usageSectionTopPadding)
-            .padding(.bottom, self.bottomPadding)
-            .frame(width: self.width, alignment: .leading)
+            .cardSection(width: self.width, top: UsageMenuCardLayout.usageSectionTopPadding, bottom: self.bottomPadding)
     }
 }
 
@@ -751,10 +685,7 @@ struct UsageMenuCardCreditsSectionView: View {
                     Divider()
                 }
             }
-            .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
-            .padding(.top, self.topPadding)
-            .padding(.bottom, self.bottomPadding)
-            .frame(width: self.width, alignment: .leading)
+            .cardSection(width: self.width, top: self.topPadding, bottom: self.bottomPadding)
         }
     }
 }
@@ -812,16 +743,9 @@ struct UsageMenuCardExtraUsageSectionView: View {
 
     var body: some View {
         let liveModel = self.model.liveModel(using: self.refreshMonitor)
-        Group {
-            if let providerCost = liveModel.providerCost {
-                ProviderCostContent(
-                    section: providerCost,
-                    progressColor: liveModel.progressColor)
-                    .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
-                    .padding(.top, self.topPadding)
-                    .padding(.bottom, self.bottomPadding)
-                    .frame(width: self.width, alignment: .leading)
-            }
+        if let providerCost = liveModel.providerCost {
+            ProviderCostContent(section: providerCost, progressColor: liveModel.progressColor)
+                .cardSection(width: self.width, top: self.topPadding, bottom: self.bottomPadding)
         }
     }
 }
@@ -830,12 +754,6 @@ struct UsageMenuCardExtraUsageSectionView: View {
 
 extension UsageMenuCardView.Model {
     static func make(_ input: Input, calendar: Calendar = .current) -> UsageMenuCardView.Model {
-        let planText = Self.plan(
-            for: input.provider,
-            snapshot: input.snapshot,
-            account: input.account,
-            override: input.planOverride,
-            metadata: input.metadata)
         let descriptor = ProviderDescriptorRegistry.descriptor(for: input.provider)
         let paceVisible = input.paceVisible && descriptor.pace
             .allowsPace(dataConfidence: input.snapshot?.dataConfidence ?? .unknown)
@@ -848,7 +766,7 @@ extension UsageMenuCardView.Model {
             hidePersonalInfo: input.hidePersonalInfo)
         let openAIAPIUsage = input.snapshot?.openAIAPIUsage
         let inlineUsageDashboard = Self.inlineUsageDashboard(input: input)
-        let usageNotes = Self.usageNotes(input: input)
+        let subscriptionNotes = Self.subscriptionMetadataNotes(snapshot: input.snapshot, provider: input.provider)
         let presentation = descriptor.presentation
         let menuCard = presentation.menuCard
         let rawCreditsText: String? = if !menuCard.showsCreditsSection ||
@@ -913,15 +831,9 @@ extension UsageMenuCardView.Model {
             error: input.tokenError,
             preferredCurrencyCode: input.preferredCurrencyCode,
             calendar: input.costUsageBucketCalendar)
-        let subtitle = input.subtitleOverride.map { (text: $0, style: SubtitleStyle.info) }
-            ?? Self.subtitle(
-                snapshot: input.snapshot,
-                isRefreshing: input.isRefreshing,
-                lastError: Self.lastError(input: input),
-                hasLastKnownUsage: input.lastKnownUsageCapturedAt != nil,
-                now: input.now)
+        let subtitle = Self.subtitle(input: input)
         let accountLabel = Self.email(from: input)
-        let redacted = Self.redactedText(input: input, accountLabel: accountLabel, subtitle: subtitle)
+        let dashboardError = input.dashboardError.flatMap { $0.isEmpty ? nil : $0 }
         // Derived from the refresh outcome, not the subtitle, which account overrides can replace.
         let showsRetainedMeasurement = input.snapshot != nil && input.quotaRefreshFailed
         let placeholder = Self.placeholder(input: input)
@@ -932,21 +844,23 @@ extension UsageMenuCardView.Model {
         return UsageMenuCardView.Model(
             provider: input.provider,
             providerName: input.metadata.displayName,
-            email: redacted.email,
+            email: PersonalInfoRedactor.redactAccountLabel(
+                accountLabel, isEnabled: input.hidePersonalInfo, ordinal: input.accountPrivacyOrdinal),
             accountIdentityFingerprint: Self.trackedAccountIdentityFingerprint(
                 input: input,
                 accountLabel: accountLabel),
-            subtitleText: redacted.subtitleText,
+            subtitleText: PersonalInfoRedactor.redactEmails(in: subtitle.text, isEnabled: input.hidePersonalInfo)
+                ?? subtitle.text,
             subtitleStyle: subtitle.style,
             lastKnownUsageText: input.lastKnownUsageCapturedAt.map {
                 LastKnownUsagePresentation.message(capturedAt: $0, now: input.now)
             },
             usesLiveSubtitle: input.usesLiveSubtitle,
-            planText: planText,
+            planText: Self.plan(input: input),
             planEmphasis: input.planEmphasis,
             metrics: metrics,
-            usageNotes: usageNotes,
-            subscriptionNotes: Self.subscriptionMetadataNotes(snapshot: input.snapshot, provider: input.provider),
+            usageNotes: Self.usageNotes(input: input, subscriptionNotes: subscriptionNotes),
+            subscriptionNotes: subscriptionNotes,
             providerDetails: providerDetails.sections,
             detailPaceVisible: input.paceVisible,
             providerDetailRawTitles: providerDetails.rawTitles,
@@ -960,8 +874,9 @@ extension UsageMenuCardView.Model {
             creditsShowProgress: input.credits?.hasWorkspaceBalance != true,
             creditsProgressPercent: creditsProgressPercent,
             creditsScaleText: creditsScaleText,
-            creditsHintText: codexCreditLimitDetail ?? redacted.creditsHintText,
-            creditsHintCopyText: codexCreditLimitDetail ?? redacted.creditsHintCopyText,
+            creditsHintText: codexCreditLimitDetail ?? PersonalInfoRedactor.redactEmails(
+                in: dashboardError, isEnabled: input.hidePersonalInfo),
+            creditsHintCopyText: codexCreditLimitDetail ?? dashboardError.map { input.hidePersonalInfo ? "" : $0 },
             limitResetCredits: Self.limitResetCredits(input: input),
             cloudCredits: Self.cloudCreditsSection(input: input),
             providerCost: providerCost,
@@ -1008,14 +923,10 @@ extension UsageMenuCardView.Model {
         return ""
     }
 
-    private static func plan(
-        for provider: UsageProvider,
-        snapshot: UsageSnapshot?,
-        account: AccountInfo,
-        override: PlanOverride,
-        metadata: ProviderMetadata) -> String?
-    {
-        if case let .label(label) = override {
+    private static func plan(input: Input) -> String? {
+        let provider = input.provider
+        let snapshot = input.snapshot
+        if case let .label(label) = input.planOverride {
             return label.flatMap { $0.isEmpty ? nil : $0 }
         }
         if provider == .kiro,
@@ -1024,17 +935,12 @@ extension UsageMenuCardView.Model {
             return plan
         }
         if provider == .kilo {
-            guard let pass = self.kiloLoginParts(snapshot: snapshot).pass else {
-                return nil
-            }
-            return self.planDisplay(pass, for: provider)
+            return self.kiloLoginParts(snapshot: snapshot).pass.map { self.planDisplay($0, for: provider) }
         }
         if let plan = snapshot?.loginMethod(for: provider), !plan.isEmpty {
             return self.planDisplay(plan, for: provider)
         }
-        if metadata.usesAccountFallback,
-           let plan = account.plan, !plan.isEmpty
-        {
+        if input.metadata.usesAccountFallback, let plan = input.account.plan, !plan.isEmpty {
             return Self.planDisplay(plan, for: provider)
         }
         return nil
@@ -1067,11 +973,7 @@ extension UsageMenuCardView.Model {
         return trimmed
     }
 
-    static func kiloLoginDetails(snapshot: UsageSnapshot?) -> [String] {
-        self.kiloLoginParts(snapshot: snapshot).details
-    }
-
-    private static func kiloLoginParts(snapshot: UsageSnapshot?) -> (pass: String?, details: [String]) {
+    static func kiloLoginParts(snapshot: UsageSnapshot?) -> (pass: String?, details: [String]) {
         guard let loginMethod = snapshot?.loginMethod(for: .kilo) else {
             return (nil, [])
         }
@@ -1085,67 +987,15 @@ extension UsageMenuCardView.Model {
         return (first, Array(parts.dropFirst()))
     }
 
-    private static func subtitle(
-        snapshot: UsageSnapshot?,
-        isRefreshing: Bool,
-        lastError: String?,
-        hasLastKnownUsage: Bool,
-        now: Date) -> (text: String, style: SubtitleStyle)
-    {
-        if let lastError, !lastError.isEmpty {
-            let message = lastError.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (L(message), .error)
+    private static func subtitle(input: Input) -> (text: String, style: SubtitleStyle) {
+        if let override = input.subtitleOverride { return (override, .info) }
+        if let lastError = Self.lastError(input: input) { return (L(lastError), .error) }
+        if input.isRefreshing { return ("\(L("Refreshing"))…", .loading) }
+        if input.lastKnownUsageCapturedAt != nil { return ("", .info) }
+        if let updated = input.snapshot?.updatedAt {
+            return (UsageFormatter.updatedString(from: updated, now: input.now), .info)
         }
-
-        if isRefreshing {
-            return ("\(L("Refreshing"))…", .loading)
-        }
-
-        if hasLastKnownUsage {
-            return ("", .info)
-        }
-
-        if let updated = snapshot?.updatedAt {
-            return (UsageFormatter.updatedString(from: updated, now: now), .info)
-        }
-
         return (L("Not fetched yet"), .info)
-    }
-
-    private struct RedactedText {
-        let email: String
-        let subtitleText: String
-        let creditsHintText: String?
-        let creditsHintCopyText: String?
-    }
-
-    private static func redactedText(
-        input: Input,
-        accountLabel: String,
-        subtitle: (text: String, style: SubtitleStyle)) -> RedactedText
-    {
-        let email = PersonalInfoRedactor.redactAccountLabel(
-            accountLabel,
-            isEnabled: input.hidePersonalInfo,
-            ordinal: input.accountPrivacyOrdinal)
-        let subtitleText = PersonalInfoRedactor.redactEmails(in: subtitle.text, isEnabled: input.hidePersonalInfo)
-            ?? subtitle.text
-        let creditsHintText = PersonalInfoRedactor.redactEmails(
-            in: Self.dashboardHint(error: input.dashboardError),
-            isEnabled: input.hidePersonalInfo)
-        let creditsHintCopyText = Self.creditsHintCopyText(
-            dashboardError: input.dashboardError,
-            hidePersonalInfo: input.hidePersonalInfo)
-        return RedactedText(
-            email: email,
-            subtitleText: subtitleText,
-            creditsHintText: creditsHintText,
-            creditsHintCopyText: creditsHintCopyText)
-    }
-
-    private static func creditsHintCopyText(dashboardError: String?, hidePersonalInfo: Bool) -> String? {
-        guard let dashboardError, !dashboardError.isEmpty else { return nil }
-        return hidePersonalInfo ? "" : dashboardError
     }
 
     private static func metrics(input: Input) -> [Metric] {
@@ -1180,10 +1030,7 @@ extension UsageMenuCardView.Model {
             metrics.append(Self.primaryMetric(
                 input: input,
                 primary: primary,
-                bindingProjection: Self.bindingQuotaProjection(
-                    input: input,
-                    primary: primary,
-                    snapshot: snapshot),
+                snapshot: snapshot,
                 percentStyle: percentStyle,
                 title: labels.primary))
         }
@@ -1195,33 +1042,24 @@ extension UsageMenuCardView.Model {
                 title: labels.secondary))
         }
         if labels.showsTertiary, let opus = snapshot.tertiary {
-            var tertiaryDetailText: String?
-            if input.provider == .alibaba || input.provider == .alibabatokenplan,
-               let detail = opus.resetDescription,
-               !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            {
-                tertiaryDetailText = detail
-            }
+            let tertiaryDetailText = input.provider == .alibaba || input.provider == .alibabatokenplan
+                ? Self.nonEmptyResetDescription(opus) : nil
             // Perplexity purchased credits don't reset; show balance without "Resets" prefix.
             let opusResetText: String? = input.provider == .perplexity || input.provider == .sub2api
                 ? opus.resetDescription?.trimmingCharacters(in: .whitespacesAndNewlines)
                 : Self.resetText(for: opus, style: input.resetTimeDisplayStyle, now: input.now)
-            let tertiaryPaceDetail = Self.resetWindowPaceDetail(window: opus, input: input)
-            metrics.append(Metric(
+            var tertiary = Metric(
                 id: "tertiary",
                 title: labels.tertiary,
                 percent: Self.clamped(input.usageBarsShowUsed ? opus.usedPercent : opus.remainingPercent),
                 percentStyle: percentStyle,
                 resetText: opusResetText,
                 detailText: tertiaryDetailText,
-                detailLeftText: tertiaryPaceDetail?.leftLabel,
-                detailRightText: tertiaryPaceDetail?.rightLabel,
-                pacePercent: tertiaryPaceDetail?.pacePercent,
-                detailIsPaceDerived: tertiaryPaceDetail?.isPaceDerived ?? false,
-                paceOnTop: tertiaryPaceDetail?.paceOnTop ?? true,
                 warningMarkerPercents: Self.warningMarkerPercents(
                     thresholds: input.quotaWarningThresholds[.weekly],
-                    showUsed: input.usageBarsShowUsed)))
+                    showUsed: input.usageBarsShowUsed))
+            tertiary.apply(Self.resetWindowPaceDetail(window: opus, input: input))
+            metrics.append(tertiary)
         }
         metrics.append(contentsOf: Self.extraRateWindowMetrics(
             snapshot: snapshot,
@@ -1251,11 +1089,6 @@ extension UsageMenuCardView.Model {
                 percent: Self.clamped(percent),
                 percentStyle: percentStyle,
                 resetText: resetText,
-                detailText: nil,
-                detailLeftText: nil,
-                detailRightText: nil,
-                pacePercent: nil,
-                paceOnTop: true,
                 retainedMeasurementOverride: input.dashboardRefreshFailed))
         }
         return Self.blockingQuotaMetrics(metrics, input: input, snapshot: snapshot)
@@ -1264,23 +1097,34 @@ extension UsageMenuCardView.Model {
     private static func primaryMetric(
         input: Input,
         primary: RateWindow,
-        bindingProjection: RateWindowBindingQuotaProjection? = nil,
+        snapshot: UsageSnapshot,
         percentStyle: PercentStyle,
-        title: String? = nil) -> Metric
+        title: String) -> Metric
     {
-        var presentation = PrimaryMetricPresentation(
+        let bindingProjection = Self.bindingQuotaProjection(input: input, primary: primary, snapshot: snapshot)
+        let displayedUsedPercent = bindingProjection?.usedPercent ?? primary.usedPercent
+        var presentation = Metric(
+            id: "primary",
+            title: title,
+            percent: Self.clamped(input.usageBarsShowUsed ? displayedUsedPercent : 100 - displayedUsedPercent),
+            percentStyle: percentStyle,
             resetText: Self.resetText(for: primary, style: input.resetTimeDisplayStyle, now: input.now),
-            detailText: nil)
-        Self.applyPrimaryQuotaPresentation(
+            warningMarkerPercents: Self.warningMarkerPercents(
+                thresholds: input.quotaWarningThresholds[
+                    input.provider == .cursor && input.snapshot
+                        .flatMap(CursorProviderDescriptor.sharedWeeklyPool) != nil
+                        ? .weekly : .session,
+                ],
+                showUsed: input.usageBarsShowUsed),
+            sessionEquivalentDetail: Self.sessionEquivalentDetail(
+                input: input,
+                weeklyWindow: primary,
+                weeklyWindowID: nil))
+        Self.applyPrimaryPresentation(
             &presentation,
             input: input,
-            primary: primary)
-        Self.applyPrimaryBalancePresentation(&presentation, input: input, primary: primary)
-        Self.applyPrimaryResetPresentation(&presentation, input: input, primary: primary)
-        if bindingProjection == nil {
-            Self.applyPrimaryPacePresentation(&presentation, input: input, primary: primary)
-        }
-        Self.applyPrimaryFinalOverrides(&presentation, input: input, primary: primary)
+            primary: primary,
+            allowsPace: bindingProjection == nil)
         // Provider-specific by design: z.ai's textual 5-hour reset phrase is provider-owned copy localized here.
         if input.provider == .zai, let resetText = Self.localizedZaiPeriodicResetText(primary) {
             presentation.resetText = resetText
@@ -1296,38 +1140,14 @@ extension UsageMenuCardView.Model {
                 style: input.resetTimeDisplayStyle,
                 now: input.now)
         }
-        let displayedUsedPercent = bindingProjection?.usedPercent ?? primary.usedPercent
-        return Metric(
-            id: "primary",
-            title: title ?? L(input.metadata.sessionLabel),
-            percent: Self.clamped(input.usageBarsShowUsed ? displayedUsedPercent : 100 - displayedUsedPercent),
-            percentStyle: percentStyle,
-            statusText: presentation.statusText,
-            resetText: presentation.resetText,
-            detailText: presentation.detailText,
-            detailLeftText: presentation.detailLeft,
-            detailRightText: presentation.detailRight,
-            pacePercent: presentation.pacePercent,
-            detailIsPaceDerived: presentation.detailIsPaceDerived,
-            paceOnTop: presentation.paceOnTop,
-            warningMarkerPercents: Self.warningMarkerPercents(
-                thresholds: input.quotaWarningThresholds[
-                    input.provider == .cursor && input.snapshot
-                        .flatMap(CursorProviderDescriptor.sharedWeeklyPool) != nil
-                        ? .weekly : .session,
-                ],
-                showUsed: input.usageBarsShowUsed),
-            sessionEquivalentDetail: Self.sessionEquivalentDetail(
-                input: input,
-                weeklyWindow: primary,
-                weeklyWindowID: nil))
+        return presentation
     }
 
     private static func secondaryMetric(
         input: Input,
         weekly: RateWindow,
         percentStyle: PercentStyle,
-        title: String? = nil) -> Metric
+        title: String) -> Metric
     {
         // Kimi's secondary slot is its 5-hour rate limit rather than a weekly window.
         var paceDetail = if input.provider == .kimi {
@@ -1344,17 +1164,12 @@ extension UsageMenuCardView.Model {
                 pace: input.weeklyPace,
                 showUsed: input.usageBarsShowUsed)
         }
-        let presentation = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation
+        let menuCard = Self.menuCardPresentation(for: input.provider)
         var weeklyResetText = Self.resetText(for: weekly, style: input.resetTimeDisplayStyle, now: input.now)
         var weeklyDetailText: String?
-        if presentation.menuCard.showsSecondaryBalanceDescription,
-           let detail = weekly.resetDescription,
-           !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
+        if menuCard.showsSecondaryBalanceDescription, let detail = Self.nonEmptyResetDescription(weekly) {
             weeklyDetailText = detail
-            if weekly.resetsAt == nil {
-                weeklyResetText = nil
-            }
+            if weekly.resetsAt == nil { weeklyResetText = nil }
         }
         if input.provider == .sub2api {
             weeklyResetText = weekly.resetDescription
@@ -1369,38 +1184,20 @@ extension UsageMenuCardView.Model {
                .replacingOccurrences(of: "of ", with: "")
         {
             paceDetail = PaceDetail(
-                leftLabel: String(format: L("%@ of %@ bonus credits left"), bonus.value, totalText),
-                rightLabel: nil,
-                pacePercent: nil,
-                paceOnTop: true)
+                leftLabel: String(format: L("%@ of %@ bonus credits left"), bonus.value, totalText))
         }
-        if input.provider == .alibaba || input.provider == .alibabatokenplan,
-           let detail = weekly.resetDescription,
-           !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            weeklyDetailText = detail
+        if input.provider == .alibaba || input.provider == .alibabatokenplan {
+            weeklyDetailText = Self.nonEmptyResetDescription(weekly)
         }
-        if [.copilot, .zenmux].contains(input.provider),
-           let detail = weekly.resetDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !detail.isEmpty
-        {
-            paceDetail = PaceDetail(leftLabel: detail, rightLabel: nil, pacePercent: nil, paceOnTop: true)
+        if [.copilot, .zenmux].contains(input.provider), let detail = Self.trimmedResetDescription(weekly) {
+            paceDetail = PaceDetail(leftLabel: detail)
         }
         if input.provider == .zenmux, weekly.resetsAt == nil {
             weeklyResetText = nil
         }
-        if let cursorPaceDetail = Self.resetWindowPaceDetail(
-            window: weekly,
-            input: input,
-            pace: input.weeklyPace)
-        {
-            paceDetail = cursorPaceDetail
-        }
+        paceDetail = Self.resetWindowPaceDetail(window: weekly, input: input, pace: input.weeklyPace) ?? paceDetail
         // Perplexity bonus credits don't reset; show balance without "Resets" prefix.
-        if input.provider == .perplexity,
-           let detail = weekly.resetDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !detail.isEmpty
-        {
+        if input.provider == .perplexity, let detail = Self.trimmedResetDescription(weekly) {
             weeklyResetText = detail
         }
         if input.provider == .synthetic,
@@ -1413,19 +1210,13 @@ extension UsageMenuCardView.Model {
             weeklyResetText = regen.resetText
             paceDetail = regen.pace
         }
-        return Metric(
+        var metric = Metric(
             id: "secondary",
-            title: title ?? L(input.metadata.weeklyLabel),
+            title: title,
             percent: Self.clamped(input.usageBarsShowUsed ? weekly.usedPercent : weekly.remainingPercent),
             percentStyle: percentStyle,
-            statusText: nil,
             resetText: weeklyResetText,
             detailText: weeklyDetailText,
-            detailLeftText: paceDetail?.leftLabel,
-            detailRightText: paceDetail?.rightLabel,
-            pacePercent: paceDetail?.pacePercent,
-            detailIsPaceDerived: paceDetail?.isPaceDerived ?? false,
-            paceOnTop: paceDetail?.paceOnTop ?? true,
             warningMarkerPercents: Self.warningMarkerPercents(
                 thresholds: input.quotaWarningThresholds[.weekly],
                 showUsed: input.usageBarsShowUsed),
@@ -1439,6 +1230,8 @@ extension UsageMenuCardView.Model {
                 input: input,
                 weeklyWindow: weekly,
                 weeklyWindowID: nil))
+        metric.apply(paceDetail)
+        return metric
     }
 }
 
