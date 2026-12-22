@@ -773,8 +773,10 @@ cookie. This never forwards the first host's cookie to its sibling and never per
 Qwen Cloud's cross-origin dashboard navigation remains outside this contract.
 
 Bundled plugins that declare multiple cookie domains use separate Keychain-backed cache scopes for each requested
-domain under the default header policy. Single-domain plugins retain their existing provider cache. Automatic imports query only the requested domain;
-the default browser is Chrome, with existing provider browser-order overrides preserved. Manual headers bypass the
+domain under the default header policy. Single-domain plugins retain their existing provider cache.
+Declare the request host and any shared parents, then ask for the request host. The broker treats a declared
+parent of another cookie domain as a discovery scope only and refuses raw headers for it before cache access.
+Use request-URL cookie selection for sites that need both hosts as destinations. Manual headers bypass the
 cache and browser import, and Off fails before either is accessed.
 
 Call `ctx.browser.rejectCookie(domain)` after the server rejects a session. The host checks the declared domain and

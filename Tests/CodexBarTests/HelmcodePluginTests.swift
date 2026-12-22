@@ -7,6 +7,10 @@ import Testing
 struct HelmcodePluginTests {
     static let now = Date(timeIntervalSince1970: 1_789_000_000)
 
+    static let cookieDomains: Set<String> = [
+        "helmcode.com", "cloud-api.helmcode.com", "nan.builders", "cloud-api.nan.builders",
+    ]
+
     @Test(arguments: BundledPluginTestSupport.engines)
     func `Cloud imports an API host session without a parent domain cookie`(
         engine: ProviderPluginEngineKind) async throws
@@ -21,14 +25,13 @@ struct HelmcodePluginTests {
     {
         let domains = try await Self.browserFixture(engine: engine, domain: ".helmcode.com")
         #expect(domains == ["cloud-api.helmcode.com"])
-        #expect(!domains.contains("nan.builders"))
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
     func `a denied Cloud import still permits a usable NaN session`(engine: ProviderPluginEngineKind) async throws {
         let result = try await Self.fetch(engine: engine, denied: ["cloud-api.helmcode.com"])
         #expect(result.usage.identity?.accountOrganization == "NaN Builders")
-        #expect(result.domains == ["cloud-api.helmcode.com", "helmcode.com", "nan.builders"])
+        #expect(result.domains == ["cloud-api.helmcode.com", "cloud-api.nan.builders"])
         #expect(result.requests.allSatisfy { $0.url?.host == "cloud-api.nan.builders" })
     }
 
@@ -53,7 +56,7 @@ struct HelmcodePluginTests {
 
     @Test(arguments: BundledPluginTestSupport.engines)
     func `NaN session stays on NaN and never requests prepaid balance`(engine: ProviderPluginEngineKind) async throws {
-        let result = try await Self.fetch(engine: engine, available: ["nan.builders"])
+        let result = try await Self.fetch(engine: engine, available: ["cloud-api.nan.builders"])
         #expect(result.requests.count == 3)
         #expect(result.requests.allSatisfy { $0.url?.host == "cloud-api.nan.builders" })
         #expect(result.usage.providerCost == nil)
@@ -88,7 +91,7 @@ struct HelmcodePluginTests {
     {
         let result = try await Self.fetch(engine: engine, cloudStatus: status)
         #expect(result.rejected == ["cloud-api.helmcode.com"])
-        #expect(result.domains == ["cloud-api.helmcode.com", "helmcode.com", "nan.builders"])
+        #expect(result.domains == ["cloud-api.helmcode.com", "cloud-api.nan.builders"])
         #expect(result.usage.identity?.accountOrganization == "NaN Builders")
         #expect(result.requests.count == 5)
     }
@@ -96,7 +99,7 @@ struct HelmcodePluginTests {
     @Test(arguments: BundledPluginTestSupport.engines)
     func `manual cookie uses only its selected tenant`(engine: ProviderPluginEngineKind) async throws {
         let result = try await Self.fetch(engine: engine, source: .manual, tenant: "nanBuilders")
-        #expect(result.domains == ["nan.builders"])
+        #expect(result.domains == ["cloud-api.nan.builders"])
         #expect(result.requests.count == 3)
         await Self.expectFailure(.authenticationExpired) {
             try await Self.fetch(engine: engine, source: .manual, cloudStatus: 401).usage
@@ -187,7 +190,7 @@ struct HelmcodePluginTests {
     func `a credit plan replaces the frozen NaN token quotas`(engine: ProviderPluginEngineKind) async throws {
         let result = try await Self.fetch(
             engine: engine,
-            available: ["nan.builders"],
+            available: ["cloud-api.nan.builders"],
             usageCredits: Self.fixture("credits-usage"))
         let primary = try #require(result.usage.primary)
         #expect(primary.title == "Credits")
@@ -208,7 +211,7 @@ struct HelmcodePluginTests {
     {
         let usage = try await Self.fetch(
             engine: engine,
-            available: ["nan.builders"],
+            available: ["cloud-api.nan.builders"],
             usageCredits: Self.fixture("credits-usage")).usage
         let rows = try #require(usage.details.first?.rows)
         #expect(rows.first { $0.label == "helm-credit-a" }?.value == "10.6")
@@ -252,7 +255,7 @@ struct HelmcodePluginTests {
             #"{"enabled":"true"}"#,
         ] {
             await Self.expectFailure(.parseFailure) {
-                try await Self.fetch(engine: engine, available: ["nan.builders"], usageCredits: body).usage
+                try await Self.fetch(engine: engine, available: ["cloud-api.nan.builders"], usageCredits: body).usage
             }
         }
     }
@@ -270,7 +273,7 @@ struct HelmcodePluginTests {
             await Self.expectFailure(kind) {
                 try await Self.fetch(
                     engine: engine,
-                    available: ["nan.builders"],
+                    available: ["cloud-api.nan.builders"],
                     usageCreditsStatus: status).usage
             }
         }
@@ -280,7 +283,7 @@ struct HelmcodePluginTests {
     func `a credit plan labels the primary window as Credits`(engine: ProviderPluginEngineKind) async throws {
         let credits = try await Self.fetch(
             engine: engine,
-            available: ["nan.builders"],
+            available: ["cloud-api.nan.builders"],
             usageCredits: Self.fixture("credits-usage")).usage
         let tokens = try await Self.fetch(engine: engine).usage
         let descriptor = HelmcodeProviderDescriptor.descriptor
@@ -330,7 +333,7 @@ struct HelmcodePluginTests {
             databaseURL: database)
         let cookieHeader: @Sendable (String) throws -> String = { domain in
             let query = ProviderPluginCookieBroker.cookieQuery(
-                domain: domain, declaredDomains: ["helmcode.com", "cloud-api.helmcode.com", "nan.builders"])
+                domain: domain, declaredDomains: Self.cookieDomains)
             let cookies = try ChromeCookieImporter.loadCookies(
                 from: store,
                 matchingDomains: query.domains,
@@ -359,7 +362,7 @@ struct HelmcodePluginTests {
         engine: ProviderPluginEngineKind,
         source: ProviderCookieSource = .auto,
         tenant: String = "helmcode",
-        available: Set<String> = ["cloud-api.helmcode.com", "nan.builders"],
+        available: Set<String> = ["cloud-api.helmcode.com", "cloud-api.nan.builders"],
         denied: Set<String> = [],
         cloudStatus: Int = 200,
         quota: String? = nil,
@@ -379,9 +382,8 @@ struct HelmcodePluginTests {
         let transport = ProviderHTTPTransportStub { request in
             let url = try #require(request.url)
             let domain = url.host == "cloud-api.helmcode.com" ? "helmcode.com" : "nan.builders"
-            let cookieDomain = domain == "helmcode.com" ? "cloud-api.helmcode.com" : domain
             if cookieResolver == nil {
-                #expect(request.value(forHTTPHeaderField: "Cookie") == "__Host-session=\(cookieDomain)")
+                #expect(request.value(forHTTPHeaderField: "Cookie") == "__Host-session=cloud-api.\(domain)")
             }
             #expect(request.value(forHTTPHeaderField: "Origin") == "https://cloud.\(domain)")
             #expect(request.value(forHTTPHeaderField: "Referer") == "https://cloud.\(domain)/dashboard")
