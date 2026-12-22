@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "7457803cf546683f", // Shared scanner accounting preserves native rows and retained reports.
         "119fd7ab8773d0c9", // The main branch before ledger relocation used the same parsed rows.
         "f3b3b3fcfc6a655f", // The original migration build differs only in scanner comments.
         "fdcd97c9a8fb5f9d", // Migrated file identities and pricing paths preserve parsed rows and reports.
@@ -219,6 +220,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "7457803cf546683f",
             "119fd7ab8773d0c9",
             "f3b3b3fcfc6a655f",
             "fdcd97c9a8fb5f9d",

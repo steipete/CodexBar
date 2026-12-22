@@ -29,7 +29,7 @@ struct CostUsageScannerTests {
         try handle.write(contentsOf: Data((#""}}"# + "\n" + expectedLine).utf8))
         try handle.close()
 
-        let sessionID = try CostUsageScanner.parseCodexSessionIdentifier(fileURL: fileURL)
+        let sessionID = try CostUsageScanner.parseCodexSessionMetadata(fileURL: fileURL)?.sessionId
         #expect(sessionID == "expected-session")
     }
 
@@ -52,7 +52,7 @@ struct CostUsageScannerTests {
         try line.write(to: fileURL)
         #expect(try (JSONSerialization.jsonObject(with: line)) is [String: Any])
 
-        let sessionID = try CostUsageScanner.parseCodexSessionIdentifier(fileURL: fileURL)
+        let sessionID = try CostUsageScanner.parseCodexSessionMetadata(fileURL: fileURL)?.sessionId
         #expect(sessionID == "limit-session")
     }
 
