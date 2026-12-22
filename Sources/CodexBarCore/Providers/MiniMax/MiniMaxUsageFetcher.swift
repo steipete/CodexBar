@@ -1311,7 +1311,8 @@ enum MiniMaxUsageParser {
     }
 
     private static func makeServiceUsage(_ input: ServiceUsageInput, now: Date) -> MiniMaxServiceUsage? {
-        guard !self.isUnavailableQuotaPlaceholder(input) else { return nil }
+        let isUnlimited = self.isUnlimitedQuotaWindow(input)
+        guard isUnlimited || !self.isUnavailableQuotaPlaceholder(input) else { return nil }
 
         let startTime = self.dateFromEpoch(input.start)
         let endTime = self.dateFromEpoch(input.end)
@@ -1323,7 +1324,6 @@ enum MiniMaxUsageParser {
             timeRange = weeklyRange
         }
 
-        let isUnlimited = self.isUnlimitedQuotaWindow(input, windowType: windowType)
         let resetsAt = isUnlimited ? nil : self.resetsAt(end: endTime, remains: input.remainsTime, now: now)
         let resetDescription = if isUnlimited {
             "Unlimited"
@@ -1372,26 +1372,18 @@ enum MiniMaxUsageParser {
     }
 
     private static func isUnavailableQuotaPlaceholder(_ input: ServiceUsageInput) -> Bool {
-        // Status 3 with an empty quota marks a lane excluded from the subscription, except unlimited windows.
-        if self.isUnlimitedQuotaWindow(input, windowType: input.windowTypeOverride ?? "") {
-            return false
-        }
-        return input.status == 3 &&
+        input.status == 3 &&
             (input.total ?? 0) == 0 &&
             (input.remaining ?? 0) == 0 &&
             (input.remainingPercent.map { $0 >= 100 } ?? false)
     }
 
-    private static func isUnlimitedQuotaWindow(_ input: ServiceUsageInput, windowType: String) -> Bool {
-        let normalizedService = input.serviceType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let normalizedWindow = windowType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let unlimitedServices = ["text generation", "general"]
-        if input.isWebPercentSchema, input.status == 3, unlimitedServices.contains(normalizedService) {
-            return true
-        }
-        return input.status == 3 &&
-            unlimitedServices.contains(normalizedService) &&
-            normalizedWindow == "weekly" &&
-            (input.remainingPercent.map { $0 >= 100 } ?? false)
+    private static func isUnlimitedQuotaWindow(_ input: ServiceUsageInput) -> Bool {
+        guard input.status == 3 else { return false }
+        let service = input.serviceType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard service == "text generation" || service == "general" else { return false }
+        // Web status applies even when the interval label still needs to be inferred from timestamps.
+        return input.isWebPercentSchema ||
+            (input.windowTypeOverride == "Weekly" && (input.remainingPercent ?? 0) >= 100)
     }
 }

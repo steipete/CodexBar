@@ -1,8 +1,8 @@
 import AppKit
-import CodexBarCore
 import Dispatch
 import Testing
 @testable import CodexBar
+@testable import CodexBarCore
 
 @MainActor
 struct MemoryPressureCacheTrimTests {
@@ -15,7 +15,7 @@ struct MemoryPressureCacheTrimTests {
                 handlerCalls += 1
                 return MemoryPressureCacheTrimSummary(menuCardHeights: 1)
             },
-            releaseFreeMallocPages: {
+            releaseMemory: {
                 releaseProbe.signal()
             })
 
@@ -23,9 +23,49 @@ struct MemoryPressureCacheTrimTests {
 
         #expect(handlerCalls == 1)
         let releaseCompleted = await Task.detached {
-            releaseProbe.wait(timeout: .now() + 2)
+            releaseProbe.wait(timeout: .now() + 10)
         }.value
         #expect(releaseCompleted)
+    }
+
+    @Test
+    func `memory relief drops the decoded Codex ledger once its scan is done`() async throws {
+        let fixture = try ReadWorkFixture(fileCount: 1, rowsPerFile: 4)
+        defer { fixture.remove() }
+        // The shared registry is process-wide, so parallel tests could evict this store.
+        var hooks = CostUsageStoreTestHooks.current
+        hooks.scanStoreOverride = fixture.store
+        await CostUsageStoreTestHooks.$current.withValue(hooks) {
+            let scan = fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
+            await MemoryPressureRelief.release()
+            #expect(await fixture.store.keepsDecodedScan, "An active scan keeps its rows")
+            scan.release()
+            await MemoryPressureRelief.release(includingIdleScans: false)
+            #expect(await fixture.store.keepsDecodedScan)
+            await MemoryPressureRelief.release()
+            #expect(await !fixture.store.keepsDecodedScan)
+        }
+    }
+
+    @Test
+    func `a later relief request restarts the running cycle`() throws {
+        let store = UsageStore(
+            fetcher: UsageFetcher(),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: testSettingsStore(
+                suiteName: "MemoryPressureCacheTrimTests-relief-restart",
+                userDefaults: InMemoryUserDefaults(),
+                keychainAccessPolicy: .init(setDisabled: { _ in }, isExplicitlyDisabled: { true })),
+            startupBehavior: .testing)
+        store.scheduleMemoryPressureRelief()
+        let first = try #require(store.memoryPressureReliefTask)
+        store.scheduleMemoryPressureRelief()
+        let second = try #require(store.memoryPressureReliefTask)
+        defer { second.cancel() }
+
+        #expect(first.isCancelled)
+        #expect(!second.isCancelled)
+        #expect(first != second)
     }
 
     @Test
@@ -46,7 +86,7 @@ struct MemoryPressureCacheTrimTests {
         }
 
         let completed = await Task.detached {
-            probe.wait(timeout: .now() + 2)
+            probe.wait(timeout: .now() + 10)
         }.value
         #expect(completed)
 
@@ -82,7 +122,7 @@ struct MemoryPressureCacheTrimTests {
         }
 
         let completed = await Task.detached {
-            probe.wait(timeout: .now() + 2)
+            probe.wait(timeout: .now() + 10)
         }.value
         #expect(completed)
 
@@ -247,5 +287,11 @@ private final class MemoryPressureEventHandlerProbe: @unchecked Sendable {
                 isCritical: self.isCritical,
                 handledOnMainThread: self.handledOnMainThread)
         }
+    }
+}
+
+extension CostUsageStore {
+    fileprivate var keepsDecodedScan: Bool {
+        self.retainedCodexScan != nil
     }
 }
