@@ -6,7 +6,7 @@ import Testing
 
 struct ProviderWidgetAvailabilityTests {
     @Test
-    func `provider choice supports DeepSeek, OpenRouter, Claude Platform, and Warp`() {
+    func `provider choice supports DeepSeek, OpenRouter, Claude Platform, Warp, and Kiro`() {
         #expect(ProviderChoice(provider: .deepseek) == .deepseek)
         #expect(ProviderChoice.deepseek.provider == .deepseek)
         #expect(ProviderChoice(provider: .openrouter) == .openrouter)
@@ -14,6 +14,8 @@ struct ProviderWidgetAvailabilityTests {
         #expect(ProviderChoice(provider: .claudeplatform) == .claudeplatform)
         #expect(ProviderChoice(provider: .warp)?.rawValue == "warp")
         #expect(ProviderChoice(rawValue: "warp")?.provider == .warp)
+        #expect(ProviderChoice(provider: .kiro)?.rawValue == "kiro")
+        #expect(ProviderChoice(rawValue: "kiro")?.provider == .kiro)
     }
 
     @Test
