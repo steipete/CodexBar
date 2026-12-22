@@ -60,6 +60,9 @@ Contract: [Xiaomi Query Token Plan Credits](https://mimo.mi.com/docs/en-US/api/a
 2. Copy a `Cookie:` header from your browser’s Network tab
 3. Paste it into **Xiaomi MiMo → Cookie source → Manual**
 
+On Linux, Auto and Web accept a manual header with both `mimo-mi-st_serviceToken` and `userId`.
+Auto still prefers a configured Token Plan API key. Browser import requires macOS.
+
 If you saved a header from `platform.xiaomimimo.com`, replace it with one from the new console.
 CodexBar does not send old `api-platform_*` credentials to `mimo.mi.com`.
 

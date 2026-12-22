@@ -270,7 +270,7 @@ struct CLICardsClaudeSwapTests {
             "Token expired. Switch to this account in claude-swap to refresh it.",
             "Re-login required. Re-authenticate this account in claude-swap.",
             "claude-swap could not read the active account's Keychain entry.",
-            "No stored credentials for this account slot.",
+            "No stored credentials. Sign in again with claude-swap.",
             "Usage unavailable.",
             "Unrecognized claude-swap status: future_status",
             "No usage windows reported.",

@@ -135,6 +135,12 @@ enum CLICardsRenderer {
             statusLine: statusLine)
     }
 
+    static func lastKnownUsageNote(capturedAt: Date, now: Date) -> String {
+        let days = Int(now.timeIntervalSince(capturedAt) / 86400)
+        let age = days > 0 ? "\(days)d ago" : UsageFormatter.updatedString(from: capturedAt, now: now)
+        return "Last known usage captured \(capturedAt.ISO8601Format()). \(age)"
+    }
+
     static func makeClaudeSwapCard(
         account: ProviderAccountUsageSnapshot,
         renderOptions: CLIClaudeSwapCardsRenderOptions) -> CLICardModel
@@ -149,8 +155,7 @@ enum CLICardsRenderer {
         if let snapshot = account.snapshot {
             var notes: [String] = []
             if account.usesLastKnownUsage {
-                let updated = UsageFormatter.updatedString(from: snapshot.updatedAt, now: renderOptions.now)
-                notes.append("Last known usage captured \(snapshot.updatedAt.ISO8601Format()). \(updated)")
+                notes.append(Self.lastKnownUsageNote(capturedAt: snapshot.updatedAt, now: renderOptions.now))
             }
             // Provider-specific by design: claude-swap subprocess records render as Claude account cards.
             let base = Self.makeCard(CLICardBuildInput(
