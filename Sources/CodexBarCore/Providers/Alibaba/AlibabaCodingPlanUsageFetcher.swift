@@ -404,7 +404,14 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         let scoped = instances.count > 1 && active
         let quotaInfo = instanceInfo.flatMap(self.findQuotaInfo(in:)) ??
             (scoped ? nil : self.findQuotaInfo(in: dictionary))
-        let planName = instanceInfo.flatMap(self.findPlanName(in:)) ?? self.findPlanName(in: dictionary)
+        let planName = instanceInfo.flatMap(self.findInstancePlanName(in:)) ??
+            (scoped
+                ? OneConsoleJSON.findFirstValue(
+                    forExactKeys: ["planName", "plan_name", "packageName", "package_name"],
+                    in: dictionary,
+                    descendingIntoArrays: false,
+                    transform: OneConsoleJSON.string)
+                : self.findPlanName(in: dictionary))
         if let quota = quotaInfo {
             let snapshot = AlibabaCodingPlanUsageSnapshot(
                 planName: planName,
@@ -461,10 +468,18 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         return infos?.compactMap { $0 as? [String: Any] } ?? []
     }
 
+    private static let instancePlanNameKeys = [
+        "planName", "plan_name", "instanceName", "instance_name", "packageName", "package_name",
+    ]
+
+    private static func findInstancePlanName(in info: [String: Any]) -> String? {
+        self.anyString(for: self.instancePlanNameKeys, in: info) ??
+            self.findFirstString(forKeys: ["planName", "plan_name", "packageName", "package_name"], in: info)
+    }
+
     private static func findPlanName(in payload: [String: Any]) -> String? {
-        let keys = ["planName", "plan_name", "instanceName", "instance_name", "packageName", "package_name"]
         for info in self.instances(in: payload) {
-            if let name = self.anyString(for: keys, in: info) { return name }
+            if let name = self.findInstancePlanName(in: info) { return name }
         }
         return self.findFirstString(forKeys: ["planName", "plan_name", "packageName", "package_name"], in: payload)
     }
