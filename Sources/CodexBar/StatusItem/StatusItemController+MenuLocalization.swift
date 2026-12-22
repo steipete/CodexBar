@@ -21,12 +21,6 @@ extension StatusItemController {
         ].joined(separator: "|")
     }
 
-    func rememberMergedSwitcherState(_ providers: [UsageProvider], _ selection: ProviderSwitcherSelection?) {
-        self.rememberMergedSwitcherState(
-            selection,
-            includesOverview: self.includesOverviewTab(enabledProviders: providers))
-    }
-
     func rememberMergedSwitcherState(
         _ selection: ProviderSwitcherSelection?,
         includesOverview: Bool)

@@ -315,14 +315,10 @@ final class ProviderSwitcherView: NSView {
             let uniformWidth = self.applyUniformSegmentWidth(
                 requiredWidth: requiredWidth,
                 maxAllowedWidth: maxAllowedWidth)
-            if self.rowCount > 1 {
-                self.applyMultiRowLayout(columns: columns, outerPadding: outerPadding, uniformWidth: uniformWidth)
-                return
-            }
-            widths = uniformWidth > 0 ? Array(repeating: uniformWidth, count: self.buttons.count) : []
+            widths = uniformWidth > 0 ? Array(repeating: uniformWidth, count: columns) : []
         }
 
-        if self.buttons.count == 2 || self.buttons.count == 3 {
+        if self.rowCount == 1, self.buttons.count == 2 || self.buttons.count == 3 {
             var constraints: [NSLayoutConstraint] = []
             for (index, button) in self.buttons.enumerated() {
                 if index == 0 {
@@ -349,25 +345,33 @@ final class ProviderSwitcherView: NSView {
             return
         }
 
-        if self.buttons.count >= 4 {
+        if self.buttons.count >= 4 || self.rowCount > 1 {
             let widths = widths.isEmpty ? self.buttons.map { ceil($0.fittingSize.width) } : widths
             let layoutWidth = self.preferredWidth > 0 ? self.preferredWidth : self.bounds.width
             let availableWidth = max(0, layoutWidth - outerPadding * 2)
-            let gaps = widths.count - 1
-            let computedGap = max(Self.minimumGap, (availableWidth - widths.reduce(0, +)) / CGFloat(gaps))
-            let rowContainer = self.makeRowContainer(outerPadding: outerPadding)
-
-            var xOffset: CGFloat = 0
-            for (index, button) in self.buttons.enumerated() {
-                let vertical = self.stackedIcons
-                    ? button.topAnchor.constraint(equalTo: rowContainer.topAnchor)
-                    : button.centerYAnchor.constraint(equalTo: rowContainer.centerYAnchor)
-                NSLayoutConstraint.activate([
-                    button.leadingAnchor.constraint(equalTo: rowContainer.leadingAnchor, constant: xOffset),
-                    vertical,
-                ])
-                xOffset += widths[index] + computedGap
+            let gap = max(Self.minimumGap, (availableWidth - widths.reduce(0, +)) / CGFloat(max(1, columns - 1)))
+            let base = self.buttons.count / self.rowCount
+            let extra = self.buttons.count % self.rowCount
+            var start = 0
+            var constraints: [NSLayoutConstraint] = []
+            for row in 0..<self.rowCount {
+                let end = start + base + (row < extra ? 1 : 0)
+                var x = outerPadding
+                for (column, button) in self.buttons[start..<end].enumerated() {
+                    constraints.append(button.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: x))
+                    // Every button already has the row height. No intermediate views are needed for row anchors.
+                    constraints.append(self.stackedIcons || self.rowCount > 1
+                        ? button.topAnchor.constraint(
+                            equalTo: self.topAnchor, constant: CGFloat(row) * (self.rowHeight + self.rowSpacing))
+                        : button.centerYAnchor.constraint(equalTo: self.centerYAnchor))
+                    x += widths[column] + gap
+                }
+                start = end
             }
+            if self.rowCount > 1, let last = self.buttons.last {
+                constraints.append(last.bottomAnchor.constraint(equalTo: self.bottomAnchor))
+            }
+            NSLayoutConstraint.activate(constraints)
             return
         }
 
@@ -376,67 +380,6 @@ final class ProviderSwitcherView: NSView {
                 first.centerXAnchor.constraint(equalTo: self.centerXAnchor),
                 first.centerYAnchor.constraint(equalTo: self.centerYAnchor),
             ])
-        }
-    }
-
-    private func makeRowContainer(outerPadding: CGFloat) -> NSView {
-        let container = NSView()
-        container.translatesAutoresizingMaskIntoConstraints = false
-        self.addSubview(container)
-
-        NSLayoutConstraint.activate([
-            container.topAnchor.constraint(equalTo: self.topAnchor),
-            container.bottomAnchor.constraint(equalTo: self.bottomAnchor),
-            container.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: outerPadding),
-            container.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -outerPadding),
-        ])
-        return container
-    }
-
-    private func applyMultiRowLayout(columns: Int, outerPadding: CGFloat, uniformWidth: CGFloat) {
-        let layoutWidth = self.preferredWidth > 0 ? self.preferredWidth : self.bounds.width
-        let availableWidth = max(0, layoutWidth - outerPadding * 2)
-        let gaps = max(1, columns - 1)
-        let totalWidth = uniformWidth * CGFloat(columns)
-        let computedGap = max(Self.minimumGap, (availableWidth - totalWidth) / CGFloat(gaps))
-        let gridContainer = self.makeRowContainer(outerPadding: outerPadding)
-
-        var rowViews: [NSView] = []
-        var rowConstraints: [NSLayoutConstraint] = []
-        for index in 0..<self.rowCount {
-            let row = NSView()
-            row.translatesAutoresizingMaskIntoConstraints = false
-            gridContainer.addSubview(row)
-            rowConstraints.append(row.leadingAnchor.constraint(equalTo: gridContainer.leadingAnchor))
-            rowConstraints.append(row.trailingAnchor.constraint(equalTo: gridContainer.trailingAnchor))
-            rowConstraints.append(row.heightAnchor.constraint(equalToConstant: self.rowHeight))
-            if let previous = rowViews.last {
-                rowConstraints.append(row.topAnchor.constraint(
-                    equalTo: previous.bottomAnchor,
-                    constant: self.rowSpacing))
-            } else {
-                rowConstraints.append(row.topAnchor.constraint(equalTo: gridContainer.topAnchor))
-            }
-            if index == self.rowCount - 1 {
-                rowConstraints.append(row.bottomAnchor.constraint(equalTo: gridContainer.bottomAnchor))
-            }
-            rowViews.append(row)
-        }
-        NSLayoutConstraint.activate(rowConstraints)
-
-        let base = self.buttons.count / self.rowCount
-        let extra = self.buttons.count % self.rowCount
-        var start = 0
-        for (index, rowView) in rowViews.enumerated() {
-            let end = start + base + (index < extra ? 1 : 0)
-            for (columnIndex, button) in self.buttons[start..<end].enumerated() {
-                let xOffset = CGFloat(columnIndex) * (uniformWidth + computedGap)
-                NSLayoutConstraint.activate([
-                    button.leadingAnchor.constraint(equalTo: gridContainer.leadingAnchor, constant: xOffset),
-                    button.centerYAnchor.constraint(equalTo: rowView.centerYAnchor),
-                ])
-            }
-            start = end
         }
     }
 
@@ -569,8 +512,7 @@ final class ProviderSwitcherView: NSView {
                 self.unselectedBackground
             }
             self.updateQuotaIndicatorVisibility(for: button)
-            (button as? StackedToggleButton)?.setContentTintColor(button.contentTintColor)
-            (button as? InlineIconToggleButton)?.setContentTintColor(button.contentTintColor)
+            (button as? ProviderIconToggleButton)?.setContentTintColor(button.contentTintColor)
         }
     }
 
