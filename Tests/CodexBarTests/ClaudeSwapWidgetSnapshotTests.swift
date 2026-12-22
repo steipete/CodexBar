@@ -61,6 +61,62 @@ struct ClaudeSwapWidgetSnapshotTests {
         #expect(publications.last?.entries.first { $0.provider == .claude }?.primary?.usedPercent == 100)
     }
 
+    @Test
+    func `expired active slot clears provider and pinned widget quota without borrowing ambient usage`() async throws {
+        let (settings, store) = self.makeStore()
+        settings.claudeSwapShowSingleAccount = true
+        settings.accountWidgetsEnabled = true
+        store._setSnapshotForTesting(self.usage(99), provider: .claude)
+        let list = try ClaudeSwapListParser.parse(Data(ClaudeSwapRichUsageFixture.expiredList.utf8))
+        store.claudeSwapAccountSnapshots = ClaudeSwapAccountProjection.accountSnapshots(from: list)
+        var saved: WidgetSnapshot?
+        store._test_widgetSnapshotSaveOverride = { saved = $0 }
+        defer { store._test_widgetSnapshotSaveOverride = nil }
+        store.persistWidgetSnapshot(reason: "swap-expired")
+        await store.widgetSnapshotPersistTask?.value
+        let snapshot = try #require(saved)
+        let entry = try #require(snapshot.entries.first { $0.provider == .claude })
+        #expect(entry.updatedAt.ISO8601Format() == "2026-08-19T01:00:00Z")
+        #expect(entry.primary == nil)
+        #expect(entry.secondary == nil)
+        #expect(entry.usageRows?.isEmpty == true)
+        let pin = try #require(snapshot.accounts.first { $0.provider == .claude })
+        #expect(pin.usage?.primary == nil)
+        #expect(pin.usage?.secondary == nil)
+    }
+
+    @Test
+    func `list failure retires previously live windows after their reset`() async throws {
+        let (settings, store) = self.makeStore()
+        settings.claudeSwapShowSingleAccount = true
+        settings.claudeSwapExecutablePath = "/synthetic/missing/cswap"
+        let captured = Date().addingTimeInterval(-600)
+        let row = ClaudeSwapAccountRow(
+            number: 1,
+            email: "slot@example.invalid",
+            isActive: true,
+            usageStatus: .ok,
+            fiveHour: .init(usedPercent: 100, resetsAt: captured.addingTimeInterval(60)),
+            sevenDay: .init(usedPercent: 35, resetsAt: captured.addingTimeInterval(86400)))
+        store.claudeSwapAccountSnapshots = ClaudeSwapAccountProjection.accountSnapshots(
+            from: .init(activeAccountNumber: 1, accounts: [row]), now: captured)
+        var saved: WidgetSnapshot?
+        store._test_widgetSnapshotSaveOverride = { saved = $0 }
+        defer { store._test_widgetSnapshotSaveOverride = nil }
+
+        await store.refreshClaudeSwapAccounts()
+        await store.widgetSnapshotPersistTask?.value
+        #expect(store.claudeSwapLastError != nil)
+        let active = try #require(store.claudeSwapAccountSnapshots.first)
+        #expect(active.usesLastKnownUsage)
+        #expect(active.snapshot?.primary == nil)
+        #expect(active.snapshot?.secondary?.usedPercent == 35)
+        #expect(active.snapshot?.updatedAt == captured)
+        let entry = try #require(saved?.entries.first { $0.provider == .claude })
+        #expect(entry.primary == nil)
+        #expect(entry.secondary?.usedPercent == 35)
+    }
+
     @Test(arguments: ["missing", "replacement", "no-active"])
     func `unavailable swap owners cannot inherit another accounts quota`(state: String) async {
         let (_, store) = self.makeStore()

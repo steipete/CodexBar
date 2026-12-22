@@ -10,6 +10,15 @@ struct ClaudeSwapRichUsageFixture {
     let accounts: [ProviderAccountUsageSnapshot]
     let arguments: String
 
+    nonisolated static let expiredList = """
+    {"schemaVersion":1,"activeAccountNumber":3,"accounts":[
+      {"number":3,"email":"active@example.com","active":true,"usageStatus":"no_credentials",
+       "lastGoodFetchedAt":"2026-08-19T01:00:00Z","lastGoodUsage":{
+         "fiveHour":{"pct":0,"resetsAt":"2026-08-19T04:00:00Z"},
+         "sevenDay":{"pct":54,"resetsAt":"2026-08-24T04:00:00Z"}}}
+    ]}
+    """
+
     static func withFixture(
         activeNeedsRepair: Bool = false,
         _ body: @MainActor (Self) async throws -> Void) async throws

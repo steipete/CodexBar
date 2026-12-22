@@ -92,6 +92,7 @@ enum DashboardManagedCodexAccounts {
             activeVisibleAccountID: nil,
             liveVisibleAccountID: nil,
             hasUnreadableAddedAccountStore: false)
+        let now = Date()
         let projected = zip(accounts, visible.visibleAccounts).map { account, label in
             let record = records.filter { $0.matches(account) }.max {
                 ($0.snapshot?.updatedAt ?? .distantPast) < ($1.snapshot?.updatedAt ?? .distantPast)
@@ -109,7 +110,8 @@ enum DashboardManagedCodexAccounts {
                 usesLastKnownUsage: true,
                 snapshot: record?.snapshot,
                 error: error,
-                sourceLabel: nil)
+                sourceLabel: nil,
+                now: now)
         }
         return DashboardAccountsInput(accounts: projected, adapterError: nil, weeklyWorkDays: nil)
     }

@@ -158,10 +158,13 @@ Provider subprocesses retain the caller's environment on both platforms.
     the ordinary CLI source order (Web → CLI on macOS), so a browser signed into another account could supply usage.
     The result remains one Claude payload: `source` names the adapter and `usage.accountEmail` / `usage.identity.accountID`
     identify the active slot. Measurement timestamps and any last-known usage diagnostic are preserved.
+    For last-known readings, text shows the capture time and JSON includes `ageSeconds`. Windows past their reset
+    are omitted. If no quota or spend remains, the command exits 1 and includes a provider `error` alongside the
+    original `usage.updatedAt`, identity and diagnostic.
   - Explicit non-auto `--source` modes, a configured non-auto source, and `--account`, `--account-index`, or
     `--all-accounts` bypass this precedence. Without the integration, source selection is unchanged.
-  - If the adapter fails, returns no active slot, or has no usable usage for that slot, the ordinary source order
-    still applies. The actual winning source gains ` (claude-swap fallback)` (or ` (tcr fallback)`) in text and JSON,
+  - If the adapter fails, returns no active slot, or has no usable reading for that slot, the ordinary source order
+    still applies. This includes legacy unavailable rows with no capture time and no verifiable open limit. The actual winning source gains ` (claude-swap fallback)` (or ` (tcr fallback)`) in text and JSON,
     and the identity remains that of the fallback account. Another swap slot is never substituted. Pooled tcr
     adapters normally report no active slot and therefore use the labeled fallback.
 - `codexbar cost` prints token cost usage for Claude, Codex, Grok CLI, Grok Build, Antigravity, Muse Code, OpenCode Go, and Pi.
@@ -641,7 +644,7 @@ windows (including extra quota rows) and fetch times, without credentials, costs
 window titles is stored as received. In a non-GUI session, when a default-account
 fetch without `--source` hits a locked keychain and ends with a missing-credential or cookie-access error (for example
 `No Claude session key found in browser cookies.`), `usage` and `cards` report the app's
-numbers instead (at most one hour old) as `"source": "codexbar-app"` with `"ageSeconds"` (whole seconds since the app fetched them). Other failures (timeouts, parse errors, HTTP rejections), token
+numbers instead (at most one hour old, excluding windows that have reset) as `"source": "codexbar-app"` with `"ageSeconds"` (whole seconds since the app fetched them). Other failures (timeouts, parse errors, HTTP rejections), token
 accounts, managed Codex accounts/profile homes, explicit account selections, and GUI sessions keep their normal behavior.
 Future-dated, corrupt, incorrectly owned, non-private, and symlinked cache files are ignored. Disabling sharing removes
 the file; providers that no longer have an eligible default-account snapshot are withdrawn on the next publication.
