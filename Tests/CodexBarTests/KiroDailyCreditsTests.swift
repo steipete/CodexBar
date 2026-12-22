@@ -352,9 +352,14 @@ struct KiroDailyCreditsTests {
             credits: 2143)]
         #expect(UsageHistoryChartMode.isCreditsMode(points))
         #expect(!UsageHistoryChartMode.isCostMode(points))
-        let peak = UsageHistoryChartCopy.peak(
-            maximum: 2142.6, isCostMode: false, isCreditsMode: true, currencyCode: nil)
-        #expect(peak?.filter(\.isNumber) == "2143")
+        for (maximum, digits) in [(2143.0, "2143"), (0.2, "02")] {
+            let peak = UsageHistoryChartCopy.peak(
+                maximum: maximum,
+                isCostMode: false,
+                isCreditsMode: true,
+                currencyCode: nil)
+            #expect(peak?.filter(\.isNumber) == digits)
+        }
     }
 
     @Test

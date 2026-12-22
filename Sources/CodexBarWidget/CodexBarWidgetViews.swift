@@ -592,7 +592,7 @@ enum UsageHistoryChartCopy {
         currencyCode: String?) -> String?
     {
         guard maximum > 0 else { return nil }
-        if isCreditsMode { return W("Peak %@", WidgetFormat.credits(maximum.rounded())) }
+        if isCreditsMode { return W("Peak %@", WidgetFormat.credits(maximum)) }
         if isCostMode {
             guard let currencyCode else { return nil }
             return W(
