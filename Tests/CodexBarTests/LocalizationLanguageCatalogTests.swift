@@ -732,6 +732,7 @@ struct LocalizationLanguageCatalogTests {
         "AKIA...",
         "API URL",
         "Amp CLI",
+        "Ark CLI",
         "Bailian CLI",
         "Base",
         "Bearer eyJ...",
