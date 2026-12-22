@@ -52,6 +52,37 @@ enum CLIUsageCommand {
         }
     }
 
+    /// The executable capability is account-independent; retain only the most recently used binary.
+    actor ExecutableCache<Value: Sendable> {
+        private struct ExecutableIdentity: Equatable {
+            let path: String
+            let modified: Date
+            let size: UInt64
+            let inode: UInt64
+        }
+
+        private var cached: (identity: ExecutableIdentity, value: Value)?
+
+        func resolve(
+            binary: String,
+            probe: @Sendable () async throws -> Value?) async throws -> Value?
+        {
+            let path = URL(fileURLWithPath: binary).resolvingSymlinksInPath().path
+            guard FileManager.default.isExecutableFile(atPath: path),
+                  let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+                  let modified = attributes[.modificationDate] as? Date,
+                  let size = (attributes[.size] as? NSNumber)?.uint64Value,
+                  let inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value
+            else { return try await probe() }
+            let identity = ExecutableIdentity(path: path, modified: modified, size: size, inode: inode)
+            if let cached, cached.identity == identity { return cached.value }
+            let value = try await probe()
+            try Task.checkCancellation()
+            if let value { self.cached = (identity, value) }
+            return value
+        }
+    }
+
     static func requiresSignIn(_ message: String) -> Bool {
         let text = message.lowercased()
         return self.signInMarkers.contains { text.contains($0) }

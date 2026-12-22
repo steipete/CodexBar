@@ -3,6 +3,7 @@ import Security
 import Testing
 @testable import CodexBarCore
 
+@Suite(.serialized)
 struct MuseCLIUsageTests {
     private static let quota = """
     {"schemaVersion":1,"allowance":{"tier":"Muse Code Max Usage",
@@ -13,7 +14,7 @@ struct MuseCLIUsageTests {
 
     @Test
     func `v1 CLI preserves quota units and observation time without inventing an email`() throws {
-        let snapshot = try MuseCLIUsage.parse(Self.quota, now: Date(timeIntervalSince1970: 1_796_435_100))
+        let snapshot = try MuseCLIUsage.parse(Data(Self.quota.utf8), now: Date(timeIntervalSince1970: 1_796_435_100))
         #expect(snapshot.primary?.usedPercent == 17.25)
         #expect(snapshot.primary?.windowMinutes == 300)
         #expect(snapshot.primary?.resetsAt == Date(timeIntervalSince1970: 1_796_452_519))
@@ -23,7 +24,7 @@ struct MuseCLIUsageTests {
         #expect(snapshot.updatedAt == Date(timeIntervalSince1970: 1_796_435_012.227))
         #expect(snapshot.loginMethod(for: .muse) == "Muse Code Max Usage")
         #expect(snapshot.identity?.accountEmail == nil)
-        #expect(snapshot.details.first?.rows.map(\.value) == ["Muse Code Max Usage", "17%", "90%"])
+        #expect(snapshot.details.isEmpty)
         #expect(snapshot.dataConfidence == .exact)
     }
 
@@ -31,12 +32,11 @@ struct MuseCLIUsageTests {
     func `an idle window stays absent and zero percent is a measured reading`() throws {
         let now = Date()
         let output = #"{"schemaVersion":1,"allowance":{"weekly":{"usedPercent":0,"resetsAtMs":0}}}"#
-        let snapshot = try MuseCLIUsage.parse(output, now: now)
+        let snapshot = try MuseCLIUsage.parse(Data(output.utf8), now: now)
         #expect(snapshot.primary == nil)
         #expect(snapshot.secondary?.usedPercent == 0)
         #expect(snapshot.secondary?.resetsAt == nil)
         #expect(snapshot.updatedAt == now)
-        #expect(snapshot.details.first?.rows.map(\.label) == ["Weekly"])
     }
 
     @Test
@@ -45,17 +45,16 @@ struct MuseCLIUsageTests {
         {"schemaVersion":1,"allowance":{"window":{"usedPercent":250,"windowDurationMins":120},
         "weekly":{"usedPercent":-1}}}
         """
-        let snapshot = try MuseCLIUsage.parse(body)
+        let snapshot = try MuseCLIUsage.parse(Data(body.utf8))
         #expect(snapshot.primary?.windowMinutes == 120)
         #expect(snapshot.primary?.usedPercent == 100)
         #expect(snapshot.secondary?.usedPercent == 0)
-        #expect(snapshot.details.first?.rows.first?.label == "2h")
     }
 
     @Test
     func `future observation time cannot hide later refreshes`() throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let snapshot = try MuseCLIUsage.parse(Self.quota, now: now)
+        let snapshot = try MuseCLIUsage.parse(Data(Self.quota.utf8), now: now)
         #expect(snapshot.updatedAt == now)
         #expect(snapshot.primary?.resetsAt == Date(timeIntervalSince1970: 1_796_452_519))
     }
@@ -84,7 +83,7 @@ struct MuseCLIUsageTests {
         #"{"schemaVersion":1,"allowance":{"weekly":{"usedPercent":33,"windowDurationMins":0}}}"#,
     ])
     func `malformed or newer schemas never return spurious quota`(input: String) {
-        #expect(throws: MuseCLIError.malformed) { try MuseCLIUsage.parse(input) }
+        #expect(throws: MuseCLIError.malformed) { try MuseCLIUsage.parse(Data(input.utf8)) }
     }
 
     @Test
@@ -100,7 +99,7 @@ struct MuseCLIUsageTests {
     {
         let fixture = try Fixture(script: """
         [ "$#" = 2 ] && [ "$1" = usage ] && [ "$2" = --json ] || exit 80
-        [ "$MUSE_NO_AUTO_UPDATE" = 1 ] && [ -z "$UNRELATED_VALUE" ] || exit 81
+        [ -z "$UNRELATED_VALUE" ] && [ -x "$BROWSER" ] && ! read -r input || exit 81
         [ -f "$MUSE_AUTH_PATH" ] || exit 82
         /bin/cat <<'JSON'
         \(Self.quota)
@@ -140,10 +139,9 @@ struct MuseCLIUsageTests {
 
     @Test(arguments: [
         #"echo '{"schemaVersion":1,"allowance":null,"reason":"server_sent_no_usage"}'"#,
-        "echo \"error: unrecognized subcommand 'usage'\" >&2; exit 2",
         #"echo '{"schemaVersion":1,"allowance":null,"reason":"no_usage"}'"#,
     ])
-    func `old CLI or browser team fallback cannot request a new grant`(script: String) async throws {
+    func `browser team fallback cannot request a new grant`(script: String) async throws {
         let fixture = try Fixture(script: script)
         defer { fixture.remove() }
         let result = await fixture.refresh()
@@ -153,6 +151,44 @@ struct MuseCLIUsageTests {
         let cliOnly = await fixture.refresh(mode: .cli)
         #expect(cliOnly.attempts.map(\.strategyID) == ["muse.cli"])
         #expect(fixture.preflights.value == 1)
+    }
+
+    @Test
+    func `background refresh checks support once per installed build and never prompts an older build`() async throws {
+        let fixture = try Fixture(script: "exit 90")
+        defer { fixture.remove() }
+        let version = fixture.root.appendingPathComponent(".muse-version")
+        try fixture.writeScript(#"exec "$HOME/muse-bin-$(cat "$HOME/.muse-version")" "$@""#, advertiseUsage: false)
+        for build in ["1.5.1-R123", "1.4.12-R123"] {
+            let executable = fixture.root.appendingPathComponent("muse-bin-" + build)
+            let script = """
+            #!/bin/sh
+            [ "$MUSE_NO_AUTO_UPDATE" = 1 ] && [ "$MUSE_LOGIN" = 0 ] || exit 88
+            echo "\(build) $*" >> "$HOME/calls"
+            if [ "$1" = --help ]; then
+                echo 'Commands:'
+                echo '  \(build == "1.5.1-R123" ? "usage" : "login")   Show details'
+                exit 0
+            fi
+            [ "$MUSE_LAUNCHER_INSTALL" = 0 ] && [ -x "$BROWSER" ] || exit 89
+            echo '\(Self.quota)'
+            """
+            try Data(script.utf8).write(to: executable)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+            try Data(build.utf8).write(to: version)
+            for _ in 0..<2 {
+                let outcome = await fixture.refresh(interaction: .background)
+                if build == "1.5.1-R123" {
+                    #expect((try? outcome.result.get().sourceLabel) == "cli")
+                } else {
+                    #expect(throws: MuseCLIError.unsupported) { try outcome.result.get() }
+                }
+            }
+        }
+        let calls = try String(contentsOf: fixture.root.appendingPathComponent("calls"), encoding: .utf8)
+        #expect(calls.components(separatedBy: .newlines).filter { !$0.isEmpty } == [
+            "1.5.1-R123 --help", "1.5.1-R123 usage --json", "1.5.1-R123 usage --json", "1.4.12-R123 --help",
+        ])
     }
 
     @Test
@@ -199,6 +235,8 @@ struct MuseCLIUsageTests {
     func `disabled Keychain and inline logins never use an ambient CLI`() async throws {
         let fixture = try Fixture(script: "exit 9")
         defer { fixture.remove() }
+        let cli = await fixture.refresh(mode: .cli, disabled: true)
+        #expect(throws: MuseUsageError.keychainAccessDisabled) { try cli.result.get() }
         let disabled = await fixture.refresh(disabled: true)
         #expect(disabled.attempts.first?.wasAvailable == false)
         #expect(throws: MuseUsageError.keychainAccessDisabled) { try disabled.result.get() }
@@ -228,7 +266,7 @@ struct MuseCLIUsageTests {
         await #expect(throws: SubprocessRunnerError.self) {
             try await MuseCLIFetchStrategy.fetchUsage(binary: fixture.binary.path, environment: [:], timeout: 0.1)
         }
-        try fixture.writeScript("/usr/bin/yes x | /usr/bin/head -c 70000")
+        try fixture.writeScript("/usr/bin/yes x | /usr/bin/head -c 1100000")
         await #expect(throws: SubprocessRunnerError.self) {
             try await MuseCLIFetchStrategy.fetchUsage(binary: fixture.binary.path, environment: [:])
         }
@@ -258,7 +296,7 @@ extension MuseCLIUsageTests {
         func writeScript(_ body: String, advertiseUsage: Bool = true) throws {
             var script = """
             #!/bin/sh
-            [ "$MUSE_NO_AUTO_UPDATE" = 1 ] && [ "$MUSE_LOGIN" = 0 ] || exit 82
+            [ "$MUSE_NO_AUTO_UPDATE" = 1 ] && [ "$MUSE_LOGIN" = 0 ] && [ "$MUSE_LAUNCHER_INSTALL" = 0 ] || exit 82
 
             """
             if advertiseUsage {

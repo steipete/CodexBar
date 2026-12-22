@@ -22,12 +22,8 @@ public enum MuseCredentials {
     /// An inline login selects a specific account. Never replace it with the CLI's ambient login in Auto.
     static func usesKeychainLogin(environment: [String: String]) -> Bool {
         guard !KeychainAccessGate.isDisabled else { return false }
-        if let record = self.authFileRecord(
-            environment: environment, homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
-        {
-            return record.accessToken == nil
-        }
-        return self.hasKeychainItem()
+        let record = self.authFileRecord(environment: environment)
+        return record.map { $0.accessToken == nil } ?? self.hasKeychainItem()
     }
 
     public static func accessToken(
@@ -81,7 +77,7 @@ public enum MuseCredentials {
 
     private static func authFileRecord(
         environment: [String: String],
-        homeDirectory: URL) -> AuthFileRecord?
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> AuthFileRecord?
     {
         let url = self.authFileURL(environment: environment, homeDirectory: homeDirectory)
         guard let data = try? Data(contentsOf: url),

@@ -32,32 +32,36 @@ Sign in with the Muse CLI:
 muse login
 ```
 
-For a Keychain-backed login, **Auto** prefers `muse usage --json` (Muse CLI 1.4.13 or later).
-CodexBar checks that `muse --help` lists the command before running it. Both commands use a shared
-15-second timeout with automatic updates and interactive sign-in disabled. Muse reads its own login
-and reports the subscription allowance without starting a model turn.
-The CLI can replace the signing-team permissions on `ai.meta.dev.credentials` during token renewal,
-so granting CodexBar **Always Allow** on that item may only help until the next renewal.
+For a Keychain-backed login, **Auto** asks Muse for its own allowance with `muse usage --json`.
+[Meta introduced the command in 1.4.13](https://dev.meta.ai/docs/muse-code/changelog#1413).
+Its built-in help says “Show your subscription allowance (no model turn)” and describes `--json` as
+“Print one JSON object”. CodexBar accepts schema version 1. It checks the installed build's command
+list before passing `usage`, because an older Muse can treat an unknown command as a prompt.
 
-- `codexbar usage --provider muse --source cli` queries only the CLI. CodexBar searches the login and process
-  paths, `~/.local/bin` and Homebrew locations. Set `MUSE_CLI_PATH` to an absolute executable path to override it.
-- Auto uses the existing OAuth plugin for an inline `providers.meta.access_token` in `~/.config/muse/auth.json`.
-  Login detection and the CLI use the same file. `MUSE_AUTH_PATH` takes precedence over
-  `$XDG_CONFIG_HOME/muse/auth.json` and then `$HOME/.config/muse/auth.json`.
-- If the CLI is missing or does not support the usage command, Auto can use OAuth with a silent credential
-  read. When the server omits usage and browser team lookup is enabled, Auto can also use this path.
-  A signed-out response or a plan without an allowance stops the lookup. Neither fallback asks
-  macOS to grant CodexBar access to the Muse login. Timeouts, malformed output and unexpected command failures
-  return an error without retrying the login.
-- `--source oauth` selects the existing plugin directly. It uses the CLI's device-code login to request
-  subscription data from `api.meta.ai`. **Disable Keychain access** blocks both the owner CLI and direct
-  Keychain reads. An inline login still works through OAuth.
+Each refresh queries usage once. The first refresh after launch or a binary change also checks
+`--help`. CodexBar disables automatic updates, installation and sign-in, closes input and gives both
+commands a combined 15 seconds. It caches only command support. Muse owns its Keychain access and
+can reset the signing-team list on `ai.meta.dev.credentials` when renewing a login. This is why
+granting CodexBar **Always Allow** may only help until the next renewal.
+
+- An inline `providers.meta.access_token` selects the account in Auto and goes straight to the OAuth
+  plugin. `MUSE_AUTH_PATH` overrides `$XDG_CONFIG_HOME/muse/auth.json` and `~/.config/muse/auth.json`.
+- If Muse is missing or lacks the command, Auto can use OAuth silently. It can also try OAuth
+  when Muse reports missing usage and browser-team lookup is enabled. A login failure,
+  missing subscription, malformed output or timeout stops the refresh.
+- `codexbar usage --provider muse --source cli` selects only Muse. Set `MUSE_CLI_PATH` to an absolute
+  executable path to override discovery. `--source oauth` selects the existing plugin directly.
+  The app honors the same `source` values in the Muse provider configuration.
+- **Disable Keychain access** blocks Muse subprocesses and direct Keychain reads. Inline OAuth still works.
+  The OAuth plugin sends only the device-code token to `https://api.meta.ai/muse-code/key`. Dashboard
+  API keys and minted inference keys cannot read this quota.
 
 ## Data shown
 
 The CLI reports the tier and percentages used in the current and weekly windows. Reset times and
 the observation time are in milliseconds. A missing window stays absent. The CLI does not report
-an email address, so the CLI result leaves that field blank.
+an email address. Readings without an email show current usage but cannot inherit reset times,
+display a previous account's utilization history or add samples to it.
 
 The bundled `muse.ts` plugin handles the OAuth response on macOS and Linux. It discards the returned
 inference key and payment metadata. Its subscription fields include the following.

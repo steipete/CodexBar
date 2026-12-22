@@ -3,6 +3,7 @@ import Foundation
 /// The device login belongs to Muse. Its CLI can query the allowance even after a token rotation
 /// removes CodexBar from the Keychain item's signing-team list.
 struct MuseCLIFetchStrategy: ProviderFetchStrategy {
+    private static let usageSupport = CLIUsageCommand.ExecutableCache<Bool>()
     let id = "muse.cli"
     let kind: ProviderFetchKind = .cli
 
@@ -48,6 +49,8 @@ struct MuseCLIFetchStrategy: ProviderFetchStrategy {
             guard path.hasPrefix("/"), FileManager.default.isExecutableProgram(atPath: path) else { return nil }
             return path
         }
+        guard !TestProcessSafety.isRunning, environment[ProviderSessionStoreFile.isolationEnvironmentKey] != "1"
+        else { return nil }
         let path = PathBuilder.effectivePATH(purposes: [.tty], env: environment)
         let home = MuseCredentials.homeDirectory(environment: environment).path
         return BinaryLocator.find(
@@ -58,6 +61,22 @@ struct MuseCLIFetchStrategy: ProviderFetchStrategy {
                 "/usr/local/bin",
             ],
             fileManager: .default)
+    }
+
+    /// The official launcher can switch the active build without changing its own file.
+    /// Pin both commands and the capability cache to the versioned executable it would run.
+    private static func activeBinary(_ path: String) throws -> String {
+        let binary = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        let directory = binary.deletingLastPathComponent()
+        let marker = directory.appendingPathComponent(".muse-version")
+        guard binary.lastPathComponent == "muse", FileManager.default.fileExists(atPath: marker.path)
+        else { return binary.path }
+        guard let version = try? String(contentsOf: marker, encoding: .utf8).trimmingCharacters(in: .newlines),
+              version.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+-R[0-9]+(\.[0-9]+)?$"#, options: .regularExpression) != nil
+        else { throw MuseCLIError.unsupported }
+        let active = directory.appendingPathComponent("muse-bin-" + version).path
+        guard FileManager.default.isExecutableProgram(atPath: active) else { throw MuseCLIError.unsupported }
+        return active
     }
 
     static func fetchUsage(
@@ -75,55 +94,43 @@ struct MuseCLIFetchStrategy: ProviderFetchStrategy {
             environment: environment, homeDirectory: FileManager.default.homeDirectoryForCurrentUser).path
         env["MUSE_NO_AUTO_UPDATE"] = "1"
         env["MUSE_LOGIN"] = "0"
+        env["MUSE_LAUNCHER_INSTALL"] = "0"
         env["NO_COLOR"] = "1"
-        let started = ProcessInfo.processInfo.systemUptime
+        let binary = try Self.activeBinary(binary)
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
         do {
-            // Older builds can treat an unknown subcommand as a model prompt. Check the command
-            // list before passing any positional argument, even for an explicitly selected CLI.
-            let help = try await SubprocessRunner.run(
-                binary: binary,
-                arguments: ["--help"],
-                environment: env,
-                timeout: min(5, timeout),
-                maxOutputBytes: 64 * 1024,
-                standardInput: FileHandle.nullDevice,
-                label: "muse help")
-            guard Self.supportsUsage(help.stdout) else { throw MuseCLIError.unsupported }
-            try Task.checkCancellation()
-            let remaining = timeout - (ProcessInfo.processInfo.systemUptime - started)
-            guard remaining > 0 else { throw SubprocessRunnerError.timedOut("muse usage") }
-            let result = try await SubprocessRunner.run(
+            // Older builds interpret unknown commands as prompts. Only pass a listed command.
+            let supported = try await Self.usageSupport.resolve(binary: binary) { [env] in
+                let help = try await CLIUsageCommand.run(
+                    binary: binary,
+                    arguments: ["--help"],
+                    environment: env,
+                    label: "muse-help",
+                    timeout: min(5, timeout))
+                return Self.supportsUsage(String(data: help, encoding: .utf8) ?? "")
+            }
+            guard supported == true else { throw MuseCLIError.unsupported }
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            guard remaining > 0 else { throw SubprocessRunnerError.timedOut("muse-usage") }
+            let data = try await CLIUsageCommand.run(
                 binary: binary,
                 arguments: ["usage", "--json"],
                 environment: env,
-                timeout: remaining,
-                maxOutputBytes: 64 * 1024,
-                standardInput: FileHandle.nullDevice,
-                label: "muse usage")
-            return try MuseCLIUsage.parse(result.stdout)
+                label: "muse-usage",
+                timeout: remaining)
+            return try MuseCLIUsage.parse(data)
         } catch let SubprocessRunnerError.nonZeroExit(_, stderr) {
-            // The CLI's stdout/stderr may include account details. Never surface either verbatim.
-            if stderr.contains("unrecognized subcommand 'usage'") || stderr.contains("unknown command \"usage\"") {
-                throw MuseCLIError.unsupported
-            }
-            if stderr.lowercased().contains("muse usage: not logged in") {
-                throw MuseUsageError.missingCredentials
-            }
+            // Neither stream is safe to include in a diagnostic.
+            if CLIUsageCommand.requiresSignIn(stderr) { throw MuseUsageError.missingCredentials }
             throw MuseCLIError.failed
         }
     }
 
-    static func supportsUsage(_ help: String) -> Bool {
-        var inCommands = false
-        for line in help.split(whereSeparator: \.isNewline) {
-            if !line.hasPrefix(" "), !line.hasPrefix("\t") {
-                inCommands = line.trimmingCharacters(in: .whitespaces) == "Commands:"
-                continue
-            }
-            guard inCommands else { continue }
-            if line.split(maxSplits: 1, whereSeparator: \.isWhitespace).first == "usage" { return true }
-        }
-        return false
+    private static func supportsUsage(_ help: String) -> Bool {
+        let lines = help.split(whereSeparator: \.isNewline)
+        guard let heading = lines.firstIndex(of: "Commands:") else { return false }
+        let commands = lines.dropFirst(heading + 1).prefix { $0.first?.isWhitespace == true }
+        return commands.contains { $0.hasPrefix("  usage ") || $0.hasPrefix("  usage\t") }
     }
 }
 
@@ -137,21 +144,18 @@ enum MuseCLIError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .unsupported: "Update Muse Code to 1.4.13 or later to read subscription usage."
-        case .noUsage: "Muse Code did not report usage for this window. Check your plan with `muse usage`."
-        case .noAllowance: "Muse Code did not report a subscription allowance. Check your plan with `muse usage`."
+        case .noUsage, .noAllowance: "Muse Code did not report a subscription allowance. Check your plan in Muse."
         case .malformed: "Muse Code returned an unrecognized usage response. Check your Muse CLI version."
-        case .failed: "Muse Code usage query failed. Check your login with `muse usage`."
+        case .failed: "Muse Code usage query failed. Check your Muse login and CLI version."
         }
     }
 }
 
 /// Schema v1 reports percentages used and timestamps in milliseconds, unlike the OAuth response.
-enum MuseCLIUsage {
-    private struct Response: Decodable {
-        let schemaVersion: Int
-        let allowance: Allowance?
-        let reason: String?
-    }
+struct MuseCLIUsage: Decodable {
+    private let schemaVersion: Int
+    private let allowance: Allowance?
+    private let reason: String?
 
     private struct Allowance: Decodable {
         let tier: String?
@@ -181,8 +185,8 @@ enum MuseCLIUsage {
         return Date(timeIntervalSince1970: milliseconds / 1000)
     }
 
-    static func parse(_ output: String, now: Date = Date()) throws -> UsageSnapshot {
-        guard let response = try? JSONDecoder().decode(Response.self, from: Data(output.utf8)),
+    static func parse(_ output: Data, now: Date = Date()) throws -> UsageSnapshot {
+        guard let response = try? JSONDecoder().decode(Self.self, from: output),
               response.schemaVersion == 1 else { throw MuseCLIError.malformed }
         guard let allowance = response.allowance else {
             switch SettingsValue.cleaned(response.reason) {
@@ -198,18 +202,9 @@ enum MuseCLIUsage {
         guard primary != nil || secondary != nil else { throw MuseCLIError.malformed }
 
         let plan = SettingsValue.cleaned(allowance.tier)
-        var rows: [ProviderDetailSection.Row] = []
-        if let plan { try rows.append(.init(label: "Plan", value: plan)) }
-        for window in [primary, secondary].compactMap(\.self) {
-            guard let minutes = window.windowMinutes else { continue }
-            try rows.append(.init(
-                label: MuseProviderDescriptor.windowLabel(minutes: minutes),
-                value: "\(Int(window.usedPercent.rounded()))%"))
-        }
-        return try UsageSnapshot(
+        return UsageSnapshot(
             primary: primary,
             secondary: secondary,
-            details: [.init(title: "Subscription", rows: rows)],
             updatedAt: min(self.date(allowance.asOfMs) ?? now, now),
             identity: ProviderIdentitySnapshot(
                 providerID: .muse, accountEmail: nil, accountOrganization: nil, loginMethod: plan ?? "Muse login"),

@@ -13,8 +13,7 @@ public enum MuseProviderDescriptor {
             "Muse Code login not found. Run `muse login`, then refresh CodexBar."
         })
 
-    /// Keep the subscription details and menu bars in sync when Muse specifies a custom period.
-    static func windowLabel(minutes: Int) -> String {
+    private static func windowLabel(minutes: Int) -> String {
         switch minutes {
         case 300: "5 hours"
         case 10080: "Weekly"
@@ -137,5 +136,12 @@ struct MuseOAuthFetchStrategy: ProviderFetchStrategy {
             cookieSessionInvalidator: { cookies.rejectCookie(domain: $0, id: $1) },
             cookieResolver: { _, domain in try cookies.cookieHeader(domain: domain) })
         return self.makeResult(usage: result.usage, sourceLabel: result.sourceLabel ?? "oauth")
+    }
+}
+
+extension UsageSnapshot {
+    /// A Muse plan name cannot identify the login that owns a quota or its reset times.
+    package var isUnidentifiedMuseUsage: Bool {
+        self.identity?.providerID == .muse && SettingsValue.cleaned(self.identity?.accountEmail) == nil
     }
 }

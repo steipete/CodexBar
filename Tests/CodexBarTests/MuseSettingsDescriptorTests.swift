@@ -5,6 +5,36 @@ import Testing
 
 extension ProviderSettingsDescriptorTests {
     @Test
+    func `Muse readings without email neither inherit nor change another account history`() async throws {
+        let fixture = try self.makeSettingsFixture(suite: "Muse-history")
+        fixture.settings.historicalTrackingEnabled = true
+        let store = fixture.store
+        let usage = try MuseCLIUsage.parse(Data(#"{"schemaVersion":1,"allowance":{"window":{"usedPercent":41}}}"#.utf8))
+        let prior = try MuseCLIUsage.parse(Data(
+            #"{"schemaVersion":1,"allowance":{"window":{"usedPercent":41,"resetsAtMs":2000000000000}}}"#.utf8))
+        let identified = prior.withIdentity(.init(
+            providerID: .muse, accountEmail: "one@example.test", accountOrganization: nil, loginMethod: "Pro"))
+        #expect(usage.backfillingResetTimes(from: identified, now: Date(timeIntervalSince1970: 1_999_999_000))
+            .primary?.resetsAt == nil)
+        let legacy = planSeries(
+            name: .session,
+            windowMinutes: 300,
+            entries: [planEntry(at: usage.updatedAt.addingTimeInterval(-7200), usedPercent: 99)])
+        store.planUtilizationHistory[.muse] = PlanUtilizationHistoryBuckets(unscoped: [legacy])
+        store.snapshots[.muse] = identified
+        #expect(store.planUtilizationHistory(for: .muse).isEmpty)
+        await store.recordPlanUtilizationHistorySample(provider: .muse, snapshot: identified)
+        #expect(!store.planUtilizationHistory(for: .muse).isEmpty)
+        let previous = store.planUtilizationHistory[.muse]
+        #expect(previous?.unscoped == [legacy])
+        store.snapshots[.muse] = usage
+        await store.recordPlanUtilizationHistorySample(
+            provider: .muse, snapshot: usage, now: usage.updatedAt.addingTimeInterval(7200))
+        #expect(store.planUtilizationHistorySelection(for: .muse).histories.isEmpty)
+        #expect(store.planUtilizationHistory[.muse] == previous)
+    }
+
+    @Test
     func `Muse defaults to Auto and displays the actual refresh source`() throws {
         let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-muse-source")
         let implementation = MuseProviderImplementation()
@@ -14,6 +44,11 @@ extension ProviderSettingsDescriptorTests {
             store: fixture.store,
             metadata: #require(ProviderDefaults.metadata[.muse]))
         #expect(ProviderRegistry.resolvedSourceMode(provider: .muse, settings: fixture.settings, account: nil) == .auto)
+        for mode in [ProviderSourceMode.cli, .oauth] {
+            fixture.settings.updateProviderConfig(provider: .muse) { $0.source = mode }
+            #expect(ProviderRegistry
+                .resolvedSourceMode(provider: .muse, settings: fixture.settings, account: nil) == mode)
+        }
         let presentation = implementation.presentation(context: context)
         for label in ["cli", "oauth", "oauth+web"] {
             fixture.store.lastSourceLabels[.muse] = label

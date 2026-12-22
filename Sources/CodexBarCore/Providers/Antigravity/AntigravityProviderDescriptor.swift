@@ -313,44 +313,15 @@ struct AntigravityCLIUsageFetchStrategy: ProviderFetchStrategy {
         return (parts[0], parts[1], parts[2])
     }
 
-    /// The executable version is account-independent; retain only the most recently used binary.
-    actor AgyVersionCache {
-        static let shared = AgyVersionCache()
-        private struct ExecutableIdentity: Equatable {
-            let path: String
-            let modified: Date
-            let size: UInt64
-            let inode: UInt64
-        }
-
-        private var cached: (identity: ExecutableIdentity, version: (UInt, UInt, UInt))?
-
-        func resolve(
-            binary: String,
-            probe: @Sendable () async throws -> (UInt, UInt, UInt)?) async throws -> (UInt, UInt, UInt)?
-        {
-            let path = URL(fileURLWithPath: binary).resolvingSymlinksInPath().path
-            guard FileManager.default.isExecutableFile(atPath: path),
-                  let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-                  let modified = attributes[.modificationDate] as? Date,
-                  let size = (attributes[.size] as? NSNumber)?.uint64Value,
-                  let inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value
-            else { return try await probe() }
-            let identity = ExecutableIdentity(path: path, modified: modified, size: size, inode: inode)
-            if let cached, cached.identity == identity { return cached.version }
-            let version = try await probe()
-            try Task.checkCancellation()
-            if let version { self.cached = (identity, version) }
-            return version
-        }
-    }
+    typealias VersionCache = CLIUsageCommand.ExecutableCache<(UInt, UInt, UInt)>
+    private static let versionCache = VersionCache()
 
     static func agyVersion(
         binary: String,
         environment: [String: String],
         directory: URL? = nil,
         timeout: TimeInterval = 3,
-        versionCache: AgyVersionCache = .shared) async throws -> (UInt, UInt, UInt)?
+        versionCache: VersionCache = Self.versionCache) async throws -> (UInt, UInt, UInt)?
     {
         try await versionCache.resolve(binary: binary) {
             let result = try await SubprocessRunner.run(

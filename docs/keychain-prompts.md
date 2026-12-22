@@ -74,9 +74,13 @@ the in-process inspection. A five-second inspection timeout instead returns an i
 existing three-attempt retry budget, without repeating the stalled request in the parent. The child also disables
 legacy Keychain interaction process-wide and never requests secret data.
 
-A direct Muse OAuth read checks both the app access list and the signing-team list. Muse can reset
-that list on token renewal. See [Muse authentication](muse.md#authentication) for CLI requirements
-and the behavior of manual and background refreshes.
+Muse login detection checks the metadata file or item availability without requesting a secret.
+Direct OAuth checks the item’s access list and signing-team partition before a no-UI read.
+An inconclusive check stops the read. Only an explicit OAuth **Refresh** in the app can request
+a missing grant after an explanation. It shares one interactive allowance with browser imports,
+and a denial suppresses another request for six hours. Auto, settings refreshes, background
+refreshes and the CodexBar CLI never request a grant for the Muse login. See
+[Muse authentication](muse.md#authentication) for requirements and fallback behavior.
 
 Provider-owned child processes are a separate boundary. CodexBar may intentionally launch a provider CLI such as
 Claude for usage. That executable owns its credential behavior, which CodexBar cannot constrain or fully inspect.

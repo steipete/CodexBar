@@ -12,7 +12,7 @@ struct AntigravityCLIUsageReportTests {
     func `unchanged agy executable reuses its version across refreshes and rechecks replacements`() async throws {
         let fixture = try Self.printExecutable("exit 0", version: "1.2.2")
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let versionCache = AntigravityCLIUsageFetchStrategy.AgyVersionCache()
+        let versionCache = AntigravityCLIUsageFetchStrategy.VersionCache()
         for _ in 0..<3 {
             let version = try await AntigravityCLIUsageFetchStrategy.agyVersion(
                 binary: fixture.binary.path,

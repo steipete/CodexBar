@@ -9,6 +9,12 @@ struct MuseProviderImplementation: ProviderImplementation {
         ProviderPresentation { context in context.store.sourceLabel(for: context.provider) }
     }
 
+    @MainActor
+    func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
+        let source = context.settings.providerConfig(for: self.id)?.source ?? .auto
+        return MuseProviderDescriptor.descriptor.fetchPlan.sourceModes.contains(source) ? source : .auto
+    }
+
     /// The shared cookie snapshot defaults to Automatic; Muse reads a browser session only after an explicit choice.
     @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {

@@ -19,7 +19,8 @@ extension UsageStore {
 
     func supportsPlanUtilizationHistory(for provider: UsageProvider) -> Bool {
         let capability = ProviderDescriptorRegistry.descriptor(for: provider).history
-        guard capability.supportsPlanUtilization else { return false }
+        guard capability.supportsPlanUtilization,
+              self.snapshots[provider.instanceID]?.isUnidentifiedMuseUsage != true else { return false }
         if capability.alwaysTracksPlanUtilization {
             return true
         }
@@ -58,7 +59,9 @@ extension UsageStore {
     func planUtilizationHistorySelection(for provider: UsageProvider, readOnly: Bool = false)
         -> PlanUtilizationHistorySelection
     {
-        guard ProviderDescriptorRegistry.descriptor(for: provider).history.supportsPlanUtilization else {
+        guard ProviderDescriptorRegistry.descriptor(for: provider).history.supportsPlanUtilization,
+              self.snapshots[provider.instanceID]?.isUnidentifiedMuseUsage != true
+        else {
             return .unavailable
         }
         // The persisted history has not been read yet. Return the in-memory
@@ -216,7 +219,8 @@ extension UsageStore {
         now: Date = Date())
         async
     {
-        guard ProviderDescriptorRegistry.descriptor(for: provider).history.supportsPlanUtilization else { return }
+        guard ProviderDescriptorRegistry.descriptor(for: provider).history.supportsPlanUtilization,
+              !snapshot.isUnidentifiedMuseUsage else { return }
         let detectorSamples = self.planUtilizationSeriesSamples(
             provider: provider,
             snapshot: snapshot,
@@ -1007,7 +1011,8 @@ extension UsageStore {
             return self.stickyPlanUtilizationAccountKey(providerBuckets: providerBuckets)
         }
         if shouldUpdatePreferredAccountKey, !readOnly { providerBuckets.preferredAccountKey = accountKey }
-        if canAdoptUnscopedHistory {
+        // Provider-specific by design: older Muse samples without email have no verifiable owner.
+        if canAdoptUnscopedHistory, provider != .muse {
             self.adoptPlanUtilizationUnscopedHistoryIfNeeded(
                 into: accountKey,
                 provider: provider,

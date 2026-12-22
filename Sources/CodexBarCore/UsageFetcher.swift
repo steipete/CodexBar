@@ -573,7 +573,8 @@ public struct UsageSnapshot: Codable, Sendable {
     }
 
     public func backfillingResetTimes(from cached: UsageSnapshot?, now: Date = .init()) -> UsageSnapshot {
-        guard let cached, Self.identitiesMatch(self.identity, cached.identity) else { return self }
+        guard let cached, !self.isUnidentifiedMuseUsage, !cached.isUnidentifiedMuseUsage,
+              Self.identitiesMatch(self.identity, cached.identity) else { return self }
         func eligibleCachedReset(_ candidate: RateWindow?, for current: RateWindow?) -> RateWindow? {
             // Provider-specific by design: z.ai's five-hour Coding Plan must not regain an impossible reset.
             guard self.identity?.providerID == .zai,

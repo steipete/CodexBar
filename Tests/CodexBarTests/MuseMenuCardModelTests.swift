@@ -5,12 +5,12 @@ import Testing
 
 struct MuseMenuCardModelTests {
     @Test(arguments: [(120, "2h"), (90, "90m"), (1440, "1d"), (300, "5 hours")])
-    func `CLI quota details and menu show the same window`(minutes: Int, title: String) throws {
+    func `CLI quota bars use the reported duration without duplicate details`(minutes: Int, title: String) throws {
         let body = """
         {"schemaVersion":1,"allowance":{"window":{"usedPercent":20,"windowDurationMins":\(minutes)},
         "weekly":{"usedPercent":15}}}
         """
-        let snapshot = try MuseCLIUsage.parse(body)
+        let snapshot = try MuseCLIUsage.parse(Data(body.utf8))
         let model = try ProviderMenuCardTestFixture.make(
             provider: .muse,
             metadata: #require(ProviderDefaults.metadata[.muse]),
@@ -18,7 +18,7 @@ struct MuseMenuCardModelTests {
             usageBarsShowUsed: true,
             hidePersonalInfo: false,
             now: snapshot.updatedAt)
-        #expect(snapshot.details.first?.rows.map(\.label) == [title, "Weekly"])
+        #expect(snapshot.details.isEmpty)
         #expect(model.metrics.map(\.title) == [L(title), L("Weekly")])
         #expect(model.metrics.map(\.percent) == [20, 15])
     }
