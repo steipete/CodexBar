@@ -97,46 +97,44 @@ extension CostUsageScanner {
     }
 
     static func codexCacheSavings(
-        rows: [CodexUsageRow],
+        row: CodexUsageRow,
         pricing: CodexReportDayPricingContext) -> CostUsageCacheSavings
     {
         var savings = CostUsageCacheSavings()
-        for row in rows {
-            // Vendor amounts and subscription-included requests do not establish API prices.
-            guard row.eventIndex.map({ $0 >= 0 }) == true,
-                  row.input >= 0, row.cached >= 0, row.cached <= row.input, row.output >= 0,
-                  row.knownCostNanos == nil, row.isIncludedInPlan != true,
-                  (row.unpricedTokens ?? 0) == 0,
-                  pricing.customPricing.rates(
-                      providerID: CostUsagePricing.codexModelsDevProviderID,
-                      model: Self.codexPricedModel(for: row, priorityTurns: pricing.priorityTurns)) == nil
-            else {
-                savings.isPartial = true
-                continue
-            }
-            let tariff = CostUsagePricing.resolvedCodexPricing(
-                model: Self.codexPricedModel(for: row, priorityTurns: pricing.priorityTurns),
-                pricingDate: row.timestampUnixMs.map { Date(timeIntervalSince1970: Double($0) / 1000) },
+        // Vendor amounts and subscription-included requests do not establish API prices.
+        guard row.eventIndex.map({ $0 >= 0 }) == true,
+              row.input >= 0, row.cached >= 0, row.cached <= row.input, row.output >= 0,
+              row.knownCostNanos == nil, row.isIncludedInPlan != true,
+              (row.unpricedTokens ?? 0) == 0,
+              pricing.customPricing.rates(
+                  providerID: CostUsagePricing.codexModelsDevProviderID,
+                  model: Self.codexPricedModel(for: row, priorityTurns: pricing.priorityTurns)) == nil
+        else {
+            savings.isPartial = true
+            return savings
+        }
+        let tariff = CostUsagePricing.resolvedCodexPricing(
+            model: Self.codexPricedModel(for: row, priorityTurns: pricing.priorityTurns),
+            pricingDate: row.timestampUnixMs.map { Date(timeIntervalSince1970: Double($0) / 1000) },
+            modelsDevCatalog: pricing.modelsDevCatalog,
+            modelsDevCacheRoot: pricing.modelsDevCacheRoot,
+            pricingResolver: pricing.pricingResolver)
+        guard row.cached == 0 || tariff?.cacheReadInputCostPerToken != nil else {
+            savings.isPartial = true
+            return savings
+        }
+        func cost(cached: Int) -> Double? {
+            Self.codexResolvedCostUSD(
+                for: row,
+                cachedInputOverride: cached,
+                requirePublishedTier: true,
+                priorityTurns: pricing.priorityTurns,
                 modelsDevCatalog: pricing.modelsDevCatalog,
                 modelsDevCacheRoot: pricing.modelsDevCacheRoot,
+                customPricing: .empty,
                 pricingResolver: pricing.pricingResolver)
-            guard row.cached == 0 || tariff?.cacheReadInputCostPerToken != nil else {
-                savings.isPartial = true
-                continue
-            }
-            func cost(cached: Int) -> Double? {
-                Self.codexResolvedCostUSD(
-                    for: row,
-                    cachedInputOverride: cached,
-                    requirePublishedTier: true,
-                    priorityTurns: pricing.priorityTurns,
-                    modelsDevCatalog: pricing.modelsDevCatalog,
-                    modelsDevCacheRoot: pricing.modelsDevCacheRoot,
-                    customPricing: .empty,
-                    pricingResolver: pricing.pricingResolver)
-            }
-            savings.add(actual: cost(cached: row.cached), baseline: cost(cached: 0), hasCache: row.cached > 0)
         }
+        savings.add(actual: cost(cached: row.cached), baseline: cost(cached: 0), hasCache: row.cached > 0)
         return savings
     }
 }

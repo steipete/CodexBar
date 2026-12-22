@@ -27,7 +27,7 @@ public enum MiMoProviderDescriptor {
                 let encoded = try? JSONEncoder().encode(messages)
                 return .init(
                     settings: [
-                        "REGION": context.env["MIMO_TOKEN_PLAN_REGION"] ?? "cn",
+                        "REGION": SettingsValue.cleaned(context.env["MIMO_TOKEN_PLAN_REGION"])?.lowercased() ?? "cn",
                         "MESSAGES": encoded.flatMap { String(data: $0, encoding: .utf8) } ?? "{}",
                     ],
                     secrets: ["MIMO_API_KEY": key])

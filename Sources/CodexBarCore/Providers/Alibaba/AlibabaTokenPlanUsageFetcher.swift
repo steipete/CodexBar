@@ -181,7 +181,7 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
                 "contentType": httpResponse.value(forHTTPHeaderField: "Content-Type") ?? "none",
             ])
         guard httpResponse.statusCode == 200 else {
-            if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
+            if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 || httpResponse.isAlibabaLoginRedirect {
                 throw AlibabaTokenPlanUsageError.loginRequired
             }
             Self.log.error("Alibaba Token Plan returned HTTP \(httpResponse.statusCode)")
@@ -376,7 +376,7 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
                 "contentType": httpResponse.value(forHTTPHeaderField: "Content-Type") ?? "none",
             ])
         guard httpResponse.statusCode == 200 else {
-            if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
+            if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 || httpResponse.isAlibabaLoginRedirect {
                 throw AlibabaTokenPlanUsageError.loginRequired
             }
             throw AlibabaTokenPlanUsageError.apiError("HTTP \(httpResponse.statusCode)")
@@ -648,7 +648,7 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         request: URLRequest,
         cookieHeader: String) -> URLRequest?
     {
-        guard let origin = original.url,
+        guard let origin = original.url, !response.isAlibabaLoginRedirect,
               ProviderNetworkProxy.allowsRedirect(from: response.url, to: request.url)
         else { return nil }
         // Each task carries just one header. Pin it to the original origin across the entire redirect chain.

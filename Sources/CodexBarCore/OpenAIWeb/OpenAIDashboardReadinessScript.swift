@@ -1,4 +1,38 @@
 #if os(macOS)
+let openAIDashboardAccountScript = """
+  const parseJSONScript = (id) => {
+    try {
+      const el = document.getElementById(id);
+      if (!el) return null;
+      return JSON.parse(typeof el.textContent === 'string' ? el.textContent : '');
+    } catch {
+      return null;
+    }
+  };
+
+  let signedInEmail = null;
+  let authStatus = null;
+  try {
+    const next = window.__NEXT_DATA__ || null;
+    const props = (next && next.props && next.props.pageProps) ? next.props.pageProps : null;
+    const userEmail = (props && props.user) ? props.user.email : null;
+    const sessionEmail = (props && props.session && props.session.user) ? props.session.user.email : null;
+    signedInEmail = userEmail || sessionEmail || null;
+  } catch {}
+  const clientBootstrap = parseJSONScript('client-bootstrap');
+  if (clientBootstrap) {
+    try {
+      authStatus = typeof clientBootstrap.authStatus === 'string' ? clientBootstrap.authStatus : null;
+      if (!signedInEmail) {
+        const session = clientBootstrap.session || null;
+        const user = (session && session.user) || clientBootstrap.user || null;
+        const email = user && typeof user.email === 'string' ? user.email : null;
+        if (email && email.includes('@')) signedInEmail = email;
+      }
+    } catch {}
+  }
+"""
+
 /// Cheap dashboard readiness probe. Returns flags only and avoids whole-document rendered text.
 let openAIDashboardReadinessScript = """
 
@@ -48,37 +82,7 @@ let openAIDashboardReadinessScript = """
         (hasAuthInputs && loginCTA) ||
         (!hasAuthInputs && loginCTA && href.includes('chatgpt.com'));
 
-      const parseJSONScript = (id) => {
-        try {
-          const el = document.getElementById(id);
-          if (!el) return null;
-          return JSON.parse(typeof el.textContent === 'string' ? el.textContent : '');
-        } catch {
-          return null;
-        }
-      };
-
-      let signedInEmail = null;
-      let authStatus = null;
-      try {
-        const next = window.__NEXT_DATA__ || null;
-        const props = (next && next.props && next.props.pageProps) ? next.props.pageProps : null;
-        const userEmail = (props && props.user) ? props.user.email : null;
-        const sessionEmail = (props && props.session && props.session.user) ? props.session.user.email : null;
-        signedInEmail = userEmail || sessionEmail || null;
-      } catch {}
-      const clientBootstrap = parseJSONScript('client-bootstrap');
-      if (clientBootstrap) {
-        try {
-          authStatus = typeof clientBootstrap.authStatus === 'string' ? clientBootstrap.authStatus : null;
-          if (!signedInEmail) {
-            const session = clientBootstrap.session || null;
-            const user = (session && session.user) || clientBootstrap.user || null;
-            const email = user && typeof user.email === 'string' ? user.email : null;
-            if (email && email.includes('@')) signedInEmail = email;
-          }
-        } catch {}
-      }
+      \(openAIDashboardAccountScript)
       if (authStatus && String(authStatus).toLowerCase() !== 'logged_in') {
         loginRequired = true;
       }

@@ -7,6 +7,24 @@ struct ProviderPluginCookieBrokerTests {
     private let domains: Set<String> = ["cloud.example.test", "community.example.test"]
 
     @Test
+    func `a parent declared for discovery cannot issue a raw header or replay its cache`() throws {
+        try self.isolated {
+            let broker = ProviderPluginCookieBroker(
+                provider: .helmcode,
+                domains: ["example.test", "api.example.test"],
+                settings: .init(cookieSource: .auto, manualCookieHeader: nil),
+                batches: { _, _ in Issue.record("Unexpected import"); return nil })
+            CookieHeaderCache.store(
+                provider: .helmcode,
+                scope: .providerVariant("example.test"),
+                cookieHeader: "parent=fixture",
+                sourceLabel: "Synthetic")
+            #expect(throws: ProviderPluginError.self) { try broker.nextSession(domain: "example.test") }
+            #expect(throws: ProviderPluginError.self) { try broker.cookieHeader(domain: "example.test") }
+        }
+    }
+
+    @Test
     func `denied synthetic profile reports Files and Folders instead of sign in`() throws {
         try self.isolated {
             let detection = BrowserDetection(

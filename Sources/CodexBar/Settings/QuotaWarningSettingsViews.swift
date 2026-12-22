@@ -1,8 +1,8 @@
 import CodexBarCore
+import SwiftUI
 #if os(macOS)
 import AppKit
 #endif
-import SwiftUI
 
 struct QuotaWarningSettingsVisibility: Equatable {
     let showsThresholdControls: Bool
@@ -366,24 +366,21 @@ private struct QuotaWarningFocusMonitor: NSViewRepresentable {
 
     func makeNSView(context: Context) -> QuotaWarningFocusMonitorView {
         let view = QuotaWarningFocusMonitorView()
-        view.isActive = self.isActive
-        view.onOutsideClick = self.onOutsideClick
+        self.updateNSView(view, context: context)
         return view
     }
 
     func updateNSView(_ nsView: QuotaWarningFocusMonitorView, context: Context) {
-        nsView.isActive = self.isActive
-        nsView.onOutsideClick = self.onOutsideClick
+        nsView.onOutsideClick = self.isActive ? self.onOutsideClick : nil
     }
 
     static func dismantleNSView(_ nsView: QuotaWarningFocusMonitorView, coordinator: ()) {
-        nsView.invalidate()
+        nsView.onOutsideClick = nil
     }
 }
 
 private final class QuotaWarningFocusMonitorView: NSView {
-    var onOutsideClick: (() -> Void)?
-    var isActive: Bool = false {
+    var onOutsideClick: (() -> Void)? {
         didSet { self.updateMonitor() }
     }
 
@@ -399,20 +396,12 @@ private final class QuotaWarningFocusMonitorView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func invalidate() {
-        self.isActive = false
-        self.onOutsideClick = nil
-    }
-
     private func updateMonitor() {
-        if self.isActive {
-            self.installMonitor()
-        } else {
-            self.removeMonitor()
+        guard self.onOutsideClick != nil else {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            self.monitor = nil
+            return
         }
-    }
-
-    private func installMonitor() {
         guard self.monitor == nil else { return }
         self.monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             self?.handle(event)
@@ -420,15 +409,8 @@ private final class QuotaWarningFocusMonitorView: NSView {
         }
     }
 
-    private func removeMonitor() {
-        if let monitor {
-            NSEvent.removeMonitor(monitor)
-            self.monitor = nil
-        }
-    }
-
     private func handle(_ event: NSEvent) {
-        guard self.isActive, let window = self.window, event.window === window else { return }
+        guard let window = self.window, event.window === window else { return }
 
         let location = self.convert(event.locationInWindow, from: nil)
         guard !self.bounds.contains(location), !Self.eventHitsTextInput(event) else { return }

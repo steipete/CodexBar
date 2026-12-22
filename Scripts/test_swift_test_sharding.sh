@@ -146,8 +146,11 @@ if re.search(r"(?m)^\s+(matrix|shard-index|shard-count):", job):
     raise SystemExit("swift-test-macos must run the complete inventory on one runner")
 job_timeout = re.search(r"(?m)^    timeout-minutes: (\d+)$", job)
 test_step = re.search(r"(?ms)^      - name: Swift Test\n(.*?)(?=^      - |\Z)", job)
-if not test_step or not re.search(r"(?m)^\s+\./Scripts/test.sh --direct-workers 2$", test_step.group(1)):
-    raise SystemExit("required hosted tests must use the verified two-worker direct runner")
+command = "./Scripts/test.sh --direct-workers 4 --swift-command ./Scripts/ci_swift.sh"
+if not test_step or command not in [line.strip() for line in test_step.group(1).splitlines()]:
+    raise SystemExit("required hosted tests must use the verified four-worker direct runner and CI build flags")
+if "run: ./Scripts/test-plugin-engines.sh ./Scripts/ci_swift.sh" not in job:
+    raise SystemExit("plugin goldens must use the same SwiftPM build as discovery")
 if "continue-on-error" in test_step.group(1) or re.search(r"(?m)^\s+if:", test_step.group(1)):
     raise SystemExit("required full-inventory tests must remain gating")
 if any(value in job for value in ["--limit-groups", "--shard-index", "--shard-count", "CODEXBAR_TEST_SHARD_"]):

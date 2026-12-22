@@ -3,29 +3,26 @@ import SwiftUI
 
 @MainActor
 struct HooksPane: View {
-    @Bindable var settings: SettingsStore
+    let settings: SettingsStore
 
     var body: some View {
         Form {
-            Section {
-                Toggle(isOn: self.enabledBinding) {
-                    SettingsRowLabel(L("hooks_enable_title"), subtitle: L("hooks_enable_subtitle"))
-                }
+            Section(L("tab_hooks")) {
+                Toggle(L("hooks_enable_title"), subtitle: L("hooks_enable_subtitle"), isOn: self.enabledBinding)
                 Label(L("hooks_trust_warning"), systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            } header: {
-                Text(L("tab_hooks"))
             }
 
-            Section {
-                if self.settings.hookRules.isEmpty {
+            Section(L("hooks_rules_header")) {
+                let rules = self.settings.hookRules
+                if rules.isEmpty {
                     Text(L("hooks_empty"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(self.settings.hookRules) { rule in
+                    ForEach(rules) { rule in
                         HookRuleRow(
                             rule: self.binding(for: rule),
                             onDelete: { self.settings.removeHookRule(id: rule.id) })
@@ -37,9 +34,7 @@ struct HooksPane: View {
                 } label: {
                     Label(L("hooks_add_rule"), systemImage: "plus")
                 }
-                .disabled(!HookEditorValidation.canAddRule(count: self.settings.hookRules.count))
-            } header: {
-                Text(L("hooks_rules_header"))
+                .disabled(!HookEditorValidation.canAddRule(count: rules.count))
             }
         }
         .formStyle(.grouped)

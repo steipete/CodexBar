@@ -410,9 +410,25 @@ struct ClaudeWebRecoveryMenuTests {
     }
 
     @Test
+    func `an unavailable web attempt does not hide an OAuth failure`() {
+        let actions = self.actions(
+            error: "OAuth refresh failed",
+            source: .auto,
+            attempts: [
+                ProviderFetchAttempt(
+                    strategyID: "claude.oauth",
+                    kind: .oauth,
+                    wasAvailable: true,
+                    errorDescription: "OAuth refresh failed"),
+                ProviderFetchAttempt(strategyID: "claude.web", kind: .web, wasAvailable: false, errorDescription: nil),
+            ])
+        #expect(!actions.contains { $0.0 == "Re-login at claude.ai" })
+    }
+
+    @Test
     func `unavailable web strategy shows relogin action`() {
         let actions = self.actions(
-            error: ProviderFetchError.noAvailableStrategy(.claude).localizedDescription,
+            error: "Localized unavailable source",
             source: .web,
             attempts: [
                 ProviderFetchAttempt(

@@ -16,15 +16,14 @@ enum ProviderSettingsRefreshInteraction {
 @MainActor
 struct ProvidersPane: View {
     let provider: UsageProvider
-    @Bindable var settings: SettingsStore
-    @Bindable var store: UsageStore
+    let settings: SettingsStore
+    let store: UsageStore
     let managedCodexAccountCoordinator: ManagedCodexAccountCoordinator
     let codexAccountPromotionCoordinator: CodexAccountPromotionCoordinator
     let codexAmbientLoginRunner: any CodexAmbientLoginRunning
     let runProviderLoginFlow: @MainActor (UsageProvider) async -> Void
     @State private var isErrorExpanded = false
     @State private var settingsStatusTextByID: [String: String] = [:]
-    @State private var settingsLastAppActiveRunAtByID: [String: Date] = [:]
     @State private var activeConfirmation: ProviderSettingsConfirmation?
     @State private var codexAccountsNotice: CodexAccountsSectionNotice?
     @State private var isAuthenticatingLiveCodexAccount = false
@@ -73,10 +72,8 @@ struct ProvidersPane: View {
                 for: self.provider, context: .settings, optionalUsageOverride: true))
         let previewItems = visibilityModel.usageItemDescriptors(
             includingHidden: hiddenItems, hidePersonalInfo: self.settings.hidePersonalInfo)
-        let usageItems = ((overview?.usageItems ?? []) + previewItems)
-            .reduce(into: [ProviderUsageItemDescriptor]()) { items, item in
-                if !items.contains(where: { $0.id == item.id }) { items.append(item) }
-            }
+        var seen = Set<ProviderUsageItemID>()
+        let usageItems = ((overview?.usageItems ?? []) + previewItems).filter { seen.insert($0.id).inserted }
         let accounts = self.codexAccountsSectionState(for: self.provider)
         ProviderDetailView(
             provider: self.provider,
@@ -92,7 +89,8 @@ struct ProvidersPane: View {
             openAIWebDiagnostic: self.openAIWebDiagnostic(for: self.provider),
             settingsPickers: implementation?.settingsPickers(context: context)
                 .filter { $0.isVisible?() ?? true } ?? [],
-            settingsToggles: self.extraSettingsToggles(for: self.provider),
+            settingsToggles: implementation?.settingsToggles(context: context)
+                .filter { $0.isVisible?() ?? true } ?? [],
             settingsFields: implementation?.settingsFields(context: context)
                 .filter { $0.isVisible?() ?? true } ?? [],
             settingsDirectoryLists: implementation?.settingsDirectoryLists(context: context) ?? [],
@@ -118,9 +116,7 @@ struct ProvidersPane: View {
                                 await self.reauthenticateCodexAccount(account)
                             }
                         },
-                        removeAccount: { account in
-                            self.requestManagedCodexAccountRemoval(account)
-                        },
+                        removeAccount: self.requestManagedCodexAccountRemoval,
                         requestSystemVisibleAccount: { visibleAccountID in
                             Task { @MainActor in
                                 await self.requestCodexSystemVisibleAccount(id: visibleAccountID)
@@ -139,9 +135,6 @@ struct ProvidersPane: View {
                     }
                 }
             })
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                self.runSettingsDidBecomeActiveHooks()
-            }
             .alert(
                 self.activeConfirmation?.title ?? "",
                 isPresented: Binding(
@@ -229,13 +222,9 @@ struct ProvidersPane: View {
         // state.
         guard provider == .codex else { return nil }
         let projection = self.settings.codexVisibleAccountProjection
-        let degradedNotice: CodexAccountsSectionNotice? = if projection.hasUnreadableAddedAccountStore {
-            CodexAccountsSectionNotice(
-                text: L("managed_account_storage_unreadable"),
-                tone: .warning)
-        } else {
-            nil
-        }
+        let degradedNotice = projection.hasUnreadableAddedAccountStore
+            ? CodexAccountsSectionNotice(text: L("managed_account_storage_unreadable"), tone: .warning)
+            : nil
 
         return CodexAccountsSectionState(
             visibleAccounts: projection.visibleAccounts,
@@ -321,7 +310,11 @@ struct ProvidersPane: View {
 
         let result = await self.codexAmbientLoginRunner.run(timeout: 120)
         if let info = CodexLoginAlertPresentation.alertInfo(for: result) {
-            self.presentLoginAlert(title: info.title, message: info.message)
+            let alert = NSAlert()
+            alert.messageText = L(info.title)
+            alert.informativeText = L(info.message)
+            alert.alertStyle = .warning
+            alert.runModal()
             return
         }
 
@@ -367,13 +360,6 @@ struct ProvidersPane: View {
             full: full)
     }
 
-    private func extraSettingsToggles(for provider: UsageProvider) -> [ProviderSettingsToggleDescriptor] {
-        guard let impl = ProviderCatalog.implementation(for: provider) else { return [] }
-        let context = self.makeSettingsContext(provider: provider)
-        return impl.settingsToggles(context: context)
-            .filter { $0.isVisible?() ?? true }
-    }
-
     func tokenAccountDescriptor(for provider: UsageProvider) -> ProviderSettingsTokenAccountsDescriptor? {
         guard let support = TokenAccountSupportCatalog.support(for: provider) else { return nil }
         let context = self.makeSettingsContext(provider: provider)
@@ -385,8 +371,7 @@ struct ProvidersPane: View {
             placeholder: support.placeholder,
             provider: provider,
             isVisible: {
-                ProviderCatalog.implementation(for: provider)?
-                    .tokenAccountsVisibility(context: context, support: support)
+                implementation?.tokenAccountsVisibility(context: context, support: support)
                     ?? (!support.requiresManualCookieSource ||
                         !context.settings.tokenAccounts(for: provider).isEmpty)
             },
@@ -477,18 +462,10 @@ struct ProvidersPane: View {
             provider: provider,
             settings: self.settings,
             store: self.store,
-            statusText: { id in
-                self.settingsStatusTextByID[id]
-            },
-            setStatusText: { id, text in
-                self.settingsStatusTextByID[id] = text
-            },
-            lastAppActiveRunAt: { id in
-                self.settingsLastAppActiveRunAtByID[id]
-            },
-            setLastAppActiveRunAt: { id, date in
-                self.settingsLastAppActiveRunAtByID[id] = date
-            },
+            statusText: { self.settingsStatusTextByID[$0] },
+            setStatusText: { self.settingsStatusTextByID[$0] = $1 },
+            lastAppActiveRunAt: { _ in nil },
+            setLastAppActiveRunAt: { _, _ in },
             requestConfirmation: { confirmation in
                 self.activeConfirmation = ProviderSettingsConfirmation(
                     title: L(confirmation.title),
@@ -532,24 +509,5 @@ struct ProvidersPane: View {
         return CodexAccountsSectionNotice(
             text: error.localizedDescription,
             tone: .warning)
-    }
-
-    private func presentLoginAlert(title: String, message: String) {
-        let alert = NSAlert()
-        alert.messageText = L(title)
-        alert.informativeText = L(message)
-        alert.alertStyle = .warning
-        alert.runModal()
-    }
-
-    private func runSettingsDidBecomeActiveHooks() {
-        for provider in UsageProvider.allCases {
-            for toggle in self.extraSettingsToggles(for: provider) {
-                guard let hook = toggle.onAppDidBecomeActive else { continue }
-                Task { @MainActor in
-                    await hook()
-                }
-            }
-        }
     }
 }

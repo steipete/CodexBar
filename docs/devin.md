@@ -17,6 +17,9 @@ The Devin provider tracks included daily and weekly usage quotas from
 2. Open the organization Usage & Limits page once.
 3. Enable **Devin** in **Settings → Providers**.
 
+If CodexBar asks you to paste a Bearer token, check **Auth source**. Choose **Automatic** on macOS to
+use your signed-in session, or follow [Manual auth](#manual-auth) to supply a token.
+
 Automatic mode reads only the Devin session and organization metadata from supported Chromium browsers' localStorage,
 using the shared browser catalog and skipping browsers without profile data. It does not import other sites' sessions.
 The origin-filtered reader streams the browser store and decodes only Devin values, avoiding retention of other sites'

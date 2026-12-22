@@ -15,6 +15,7 @@ struct MiMoProviderImplementation: ProviderImplementation {
     @MainActor
     func settingsPickers(context: ProviderSettingsContext) -> [ProviderSettingsPickerDescriptor] {
         [
+            context.apiWebSourcePicker(apiTitle: "API"),
             ProviderSettingsPickerDescriptor(
                 id: "mimo-api-region",
                 title: "API region",

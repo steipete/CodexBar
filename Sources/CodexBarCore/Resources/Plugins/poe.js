@@ -26,9 +26,9 @@ defineProvider({
     }
 
     function optionalNumber(value, field) {
-      if (value === null || value === undefined) return null;
-      const number = typeof value === "number" ? value : typeof value === "string" ? Number(value.trim()) : NaN;
-      if (!Number.isFinite(number)) throw new Error(`Poe ${field} must be numeric`);
+      if (value == null || (typeof value === "string" && !value.trim())) return null;
+      const number = ctx.finiteNumber(value);
+      if (number === undefined) throw new Error(`Poe ${field} must be numeric`);
       return number;
     }
     function compact(value) {
@@ -104,6 +104,8 @@ defineProvider({
         if (lastDate && lastDate.getTime() < cutoff) break;
       }
     } catch {}
+
+    if (balance === null && !entries.length) return { empty: true, identity: {} };
 
     const daily = new Map();
     const models = new Map();

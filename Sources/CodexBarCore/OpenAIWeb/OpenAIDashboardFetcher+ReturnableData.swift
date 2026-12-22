@@ -2,40 +2,6 @@
 import Foundation
 
 extension OpenAIDashboardFetcher {
-    struct ReturnableDashboardDataInput {
-        let codeReview: Double?
-        let events: [CreditEvent]
-        let usageBreakdown: [OpenAIDashboardDailyBreakdown]
-        let hasUsageLimits: Bool
-        let creditsRemaining: Double?
-        var creditsAvailable: Bool?
-        let codexCreditLimit: CodexCreditLimitSnapshot?
-        var codexMonthlyCreditsUsed: Double?
-    }
-
-    nonisolated static func hasReturnableDashboardData(_ input: ReturnableDashboardDataInput) -> Bool {
-        input.codeReview != nil
-            || !input.events.isEmpty
-            || !input.usageBreakdown.isEmpty
-            || input.hasUsageLimits
-            || input.creditsRemaining != nil
-            || input.creditsAvailable == true
-            || input.codexCreditLimit != nil
-            || input.codexMonthlyCreditsUsed != nil
-    }
-
-    nonisolated static func hasAnyDashboardSignal(
-        hasReturnableData: Bool,
-        creditsHeaderPresent: Bool) -> Bool
-    {
-        hasReturnableData || creditsHeaderPresent
-    }
-
-    /// Skip the hidden ChatGPT WebView unless the caller asked for a DOM scrape.
-    nonisolated static func shouldSkipPageScrape(allowPageScrape: Bool) -> Bool {
-        !allowPageScrape
-    }
-
     nonisolated static func shouldWaitForPageIdentity(
         verifiedSignedInEmail: String?, pageSignedInEmail: String?) -> Bool
     {

@@ -76,36 +76,33 @@ extension StatusItemController {
                 deferParentRebuildDuringTracking: deferOpenParentMenuRebuild)
             return
         }
-        if allowStaleContentDuringDataRefresh, self.cancelNonRequiredClosedMenuPreparation() { return }
-        self.prepareAttachedClosedMenusIfNeeded()
+        self.prepareAttachedClosedMenusIfNeeded(dataRefresh: allowStaleContentDuringDataRefresh)
     }
 
-    private func cancelNonRequiredClosedMenuPreparation() -> Bool {
-        let menus = self.attachedMenusForClosedPreparation()
-        let menuIDs = menus.map(ObjectIdentifier.init)
-        guard !self.menuSession.hasRequiredClosedPreparation(for: menuIDs) else { return false }
-        self.cancelAllClosedMenuRebuilds()
-        for menuID in menuIDs {
-            self.menuSession.clearNextOpenDeferral(menuID)
-        }
-        return true
-    }
-
-    func prepareAttachedClosedMenusIfNeeded() {
-        guard self.isMenuRefreshEnabled else { return }
-        guard self.openMenus.isEmpty else { return }
-        guard !self.isMenuDataRefreshInFlight else { return }
+    func prepareAttachedClosedMenusIfNeeded(dataRefresh: Bool = false) {
+        guard self.isMenuRefreshEnabled, self.openMenus.isEmpty else { return }
+        let refreshing = self.isMenuDataRefreshInFlight
+        guard dataRefresh || !refreshing else { return }
         let menus = self.attachedMenusForClosedPreparation()
         let preparationPlan = self.menuSession.closedPreparationPlan(
             for: menus.lazy.map(ObjectIdentifier.init))
-        guard preparationPlan != .none else { return }
+        guard preparationPlan != .none else {
+            guard dataRefresh else { return }
+            self.cancelAllClosedMenuRebuilds()
+            for menu in menus {
+                self.menuSession.clearNextOpenDeferral(ObjectIdentifier(menu))
+            }
+            return
+        }
+        guard !refreshing else { return }
         for menu in menus {
             let key = ObjectIdentifier(menu)
             switch preparationPlan {
             case .none:
                 return
             case .nonDeferred:
-                guard !self.menuSession.isDeferredUntilNextOpen(key) else { continue }
+                guard self.menuSession.needsRefresh(key),
+                      !self.menuSession.isDeferredUntilNextOpen(key) else { continue }
             case let .required(requiredVersion):
                 self.menuSession.clearNextOpenDeferral(key)
                 guard self.menuSession.isRenderedVersion(key, olderThan: requiredVersion) else { continue }
@@ -118,7 +115,7 @@ extension StatusItemController {
         self.store.isRefreshing ||
             !self.manualRefreshTasks.isEmpty ||
             !self.store.refreshingProviders.isEmpty ||
-            UsageProvider.allCases.contains { self.store.isTokenRefreshInFlight(for: $0) }
+            !self.store.tokenRefreshInFlight.isEmpty
     }
 
     func removeMenuTrackingState(_ key: ObjectIdentifier) {
@@ -317,7 +314,6 @@ extension StatusItemController {
         guard !self.hasPreparedForAppShutdown else { return }
         guard !self.isMenuDataRefreshInFlight else { return }
         let key = ObjectIdentifier(menu)
-        let provider = self.menuProvider(for: menu)
         let rebuildToken = self.closedMenuRebuildRequests.replaceRequest(for: key)
         self.closedMenuRebuildTasks[key]?.cancel()
         self.closedMenuRebuildTasks[key] = Task { @MainActor [weak self, weak menu] in
@@ -341,6 +337,7 @@ extension StatusItemController {
             // A delayed prewarm for one menu must never populate while another menu is tracking.
             guard self.openMenus.isEmpty else { return }
             guard self.menuNeedsRefresh(menu) else { return }
+            let provider = self.menuProvider(for: menu)
             self.populateMenu(menu, provider: provider)
             self.markMenuFresh(menu)
             #if DEBUG

@@ -23,8 +23,11 @@ public enum DoubaoProviderDescriptor {
             environmentKeysToScrub: DoubaoSettingsReader.apiKeyEnvironmentKeys
                 + DoubaoSettingsReader.accessKeyIDEnvironmentKeys
                 + DoubaoSettingsReader.secretAccessKeyEnvironmentKeys),
-        authDetector: { environment, _ in
-            DoubaoSettingsReader.apiKey(environment: environment) == nil ? [] : ["api"]
+        diagnosticSummary: { account, config, environment, _ in
+            var modes = account == nil ? [] : ["tokenAccount"]
+            let resolved = account == nil ? Self.applyCredentialConfig(base: environment, config: config) : environment
+            if Self.hasConfiguredAPICredentials(environment: resolved) { modes.append("api") }
+            return ProviderDiagnosticAuthSummary(configured: !modes.isEmpty, modes: modes)
         },
         selectedAccountSourceModeResolver: { base, account, _ in account == nil ? base : .api })
 

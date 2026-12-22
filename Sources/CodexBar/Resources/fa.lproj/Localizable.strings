@@ -283,6 +283,9 @@
 "Updates unavailable in this build." = "به روزرسانی ها در این نسخه در دسترس نیستند.";
 "Usage" = "کاربرد";
 "Usage breakdown" = "تفکیک استفاده";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "برای درخواست دسترسی مستقیم، OAuth را انتخاب کنید و روی «تازه سازی» کلیک کنید.";
 "Usage source" = "منبع استفاده";
 "Use Account" = "استفاده از حساب";
 "Use international or China mainland console gateways for quota fetches." = "برای دریافت سهمیه از دروازه های کنسول بین المللی یا چین استفاده کنید.";
@@ -723,7 +726,7 @@
 "Image Generation" = "تولید تصویر";
 "No local data found" = "داده محلی یافت نشد";
 "Credits unavailable; keep Codex running to refresh." = "اعتبارها در دسترس نیست؛ Codex را روشن نگه دارید تا تازه شوید.";
-"No available fetch strategy for minimax." = "هیچ استراتژی جمع آوری برای مینیمکس در دسترس نیست.";
+"Check the usage source and sign-in details for %@." = "منبع داده‌های مصرف و اطلاعات ورود به %@ را بررسی کنید.";
 "No OpenCode session cookies found in browsers." = "هیچ کوکی نشست OpenCode در مرورگرها یافت نمی شود.";
 "Today" = "امروز";
 "Today tokens" = "توکن های امروزی";

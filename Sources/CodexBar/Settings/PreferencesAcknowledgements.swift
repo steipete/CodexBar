@@ -55,7 +55,7 @@ struct Acknowledgement: Equatable, Identifiable {
 
 @MainActor
 struct AcknowledgementsView: View {
-    let acknowledgements: [Acknowledgement]
+    @State private var acknowledgements: [Acknowledgement] = []
 
     var body: some View {
         Form {
@@ -71,6 +71,9 @@ struct AcknowledgementsView: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
+        .task {
+            self.acknowledgements = await Task.detached(priority: .userInitiated) { Acknowledgement.load() }.value
+        }
     }
 }
 

@@ -22,6 +22,10 @@ GET https://cloud.zed.dev/frontend/billing/usage
 Cookie: zed.session=...
 ```
 
+Automatic billing uses cookies for `cloud.zed.dev`, including shared `.zed.dev` domain cookies. Host-only
+`zed.dev` cookies stay on the parent site. Older unscoped headers are skipped, so you may need to refresh
+with browser access or paste the Cookie header from the billing request.
+
 The bundled JavaScript plugin maps `current_usage.token_spend.spend_in_cents` and `limit_in_cents` to USD, with the
 response's plan and edit-prediction usage. A missing limit remains unknown. Browser billing uses only that browser
 account; it does not combine its spend with editor identity or custom-server data. Expired sessions and response-format
