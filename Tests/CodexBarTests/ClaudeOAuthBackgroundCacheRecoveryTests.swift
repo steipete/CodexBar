@@ -438,6 +438,7 @@ struct ClaudeOAuthBackgroundCacheRecoveryTests {
         @discardableResult
         func withCacheTransaction(
             profileIdentifier: String,
+            markPendingOnLockFailure _: Bool = true,
             includingGeneration operation: (inout Bool, inout Bool, inout Bool, inout String?) -> Void) -> Bool
         {
             var armed = false
@@ -468,6 +469,7 @@ struct ClaudeOAuthBackgroundCacheRecoveryTests {
         @discardableResult
         func withCacheTransaction(
             profileIdentifier: String,
+            markPendingOnLockFailure _: Bool = true,
             includingGeneration operation: (inout Bool, inout Bool, inout Bool, inout String?) -> Void) -> Bool
         {
             var rejected = false
