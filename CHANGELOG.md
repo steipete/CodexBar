@@ -10,6 +10,9 @@
 - Performance: Codex looks up accounts once per refresh, reads dashboard charts in one pass, and uses one timer to close idle dashboard pages (#5722).
 - Performance: Settings panes redraw only when a switch they show changes, and the window opens with less repeated work (#5724).
 - Codex: use much less CPU and memory when loading and refreshing large local cost histories (#5725).
+- Claude: open large local histories faster and with less memory (#5727).
+- Performance: background refreshes skip iCloud and notification bookkeeping that nothing needs (#5726).
+- Widgets: pick Kiro in the Usage and Switcher widgets to see monthly and bonus credits (#5716). Thanks @dalestubblefield!
 
 ### Fixed
 
