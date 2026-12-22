@@ -35,8 +35,12 @@ extension ProviderConfig {
 
     public var stepfunPassword: String? {
         get {
+            let storedOwner = self.extensionValue(StepFunRegion.self, forKey: "stepfunPasswordRegion")
+            if self.sanitizedAPIKey == nil, storedOwner == nil, self.cookieSource == .manual {
+                return nil
+            }
             // Before regional selection, every saved password belonged to the mainland gateway.
-            let owner = self.extensionValue(StepFunRegion.self, forKey: "stepfunPasswordRegion") ?? .chinaMainland
+            let owner = storedOwner ?? .chinaMainland
             guard owner == self.stepfunRegion else { return nil }
             return self.sanitizedCookieHeader
         }

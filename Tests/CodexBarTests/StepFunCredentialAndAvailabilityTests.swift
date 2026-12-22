@@ -27,4 +27,41 @@ struct StepFunCredentialAndAvailabilityTests {
         settings.stepfunCookieSource = .manual
         #expect(!store.isProviderAvailable(.stepfun))
     }
+
+    @Test
+    func `clearing username clears saved password so it is never sent as manual Oasis-Token`() {
+        let settings = testSettingsStore(suiteName: #function)
+        settings.stepfunUsername = "alice@example.com"
+        settings.stepfunPassword = "secret-password"
+        #expect(settings.stepfunPassword == "secret-password")
+
+        settings.stepfunUsername = ""
+        #expect(settings.stepfunPassword.isEmpty)
+
+        settings.stepfunCookieSource = .manual
+        let snapshot = settings.stepfunSettingsSnapshot(tokenOverride: nil)
+        #expect(snapshot.manualToken.isEmpty)
+        #expect(snapshot.password.isEmpty)
+    }
+
+    @Test
+    func `password entered without username is never promoted to legacy manual token`() {
+        var config = ProviderConfig(id: .stepfun, cookieSource: .manual)
+        config.stepfunPassword = "secret-password"
+        let resolved = StepFunProviderDescriptor.settings(.init(config: config, account: nil))
+        #expect(resolved.manualToken.isEmpty)
+        #expect(resolved.password.isEmpty)
+    }
+
+    @Test
+    func `legacy manual token in cookieHeader does not leak into stepfunPassword`() {
+        let config = ProviderConfig(
+            id: .stepfun,
+            cookieHeader: "legacy-oasis-token",
+            cookieSource: .manual)
+        #expect(config.stepfunPassword == nil)
+        let resolved = StepFunProviderDescriptor.settings(.init(config: config, account: nil))
+        #expect(resolved.manualToken == "legacy-oasis-token")
+        #expect(resolved.password.isEmpty)
+    }
 }
