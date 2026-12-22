@@ -916,8 +916,9 @@ public struct CostUsageFetcher: Sendable {
                     historyScanIsPartial = previous.hasMissingParentGap(
                         sinceKey: range.sinceKey,
                         untilKey: range.untilKey)
-                    hasSettledMissingParentGap = historyScanIsPartial && sourceRefreshSucceeded
-                        && view.sourceHistoryCovers(range)
+                    hasSettledMissingParentGap = historyScanIsPartial && previous.isPartial != true
+                        && sourceRefreshSucceeded && view.sourceHistoryCovers(range)
+                    historyScanIsPartial = historyScanIsPartial || previous.isPartial == true
                 } else {
                     let reports = view.reports(range: range, cacheRoot: options.scanOptions.cacheRoot, roots: roots)
                     daily = reports.daily
@@ -1359,6 +1360,7 @@ public struct CostUsageFetcher: Sendable {
             var piHistoryIsComplete = false
             var staleSnapshotUpdatedAt: Date?
             var previousHasMissingParentGap = false
+            var partialSubtotal = false
             let nativeHistoryCoverage = cache.historyCoverage(range: range, rootsFingerprint: rootsFingerprint)
             // Final catch-up publication must not fall back to the report from before a new pending scan.
             // A settled missing parent is final too; its snapshot carries lower-bound totals.
@@ -1372,7 +1374,8 @@ public struct CostUsageFetcher: Sendable {
             {
                 reports.append(cache.mergingSource(into: previous.report(in: range), range: range))
                 staleSnapshotUpdatedAt = previous.updatedAt
-                previousHasMissingParentGap = previous.hasMissingParentGap(
+                partialSubtotal = previous.isPartial == true
+                previousHasMissingParentGap = !partialSubtotal && previous.hasMissingParentGap(
                     sinceKey: range.sinceKey,
                     untilKey: range.untilKey)
                 nativeScanAt = previous.updatedAt
@@ -1415,9 +1418,9 @@ public struct CostUsageFetcher: Sendable {
             // Retained reports keep their completed coverage; staleness separately gates the pending scan.
             let nativeHasSettledGap = nativeHistoryCoverage == .settledMissingParent
                 || (previousHasMissingParentGap && cache.sourceHistoryCovers(range))
-            let nativeHistoryScanIsPartial = nativeHasSettledGap || previousHasMissingParentGap
+            let nativeHistoryScanIsPartial = nativeHasSettledGap || previousHasMissingParentGap || partialSubtotal
             let nativeHistoryIsEstablished = nativeHistoryCoverage == .established
-                || (staleSnapshotUpdatedAt != nil && !previousHasMissingParentGap)
+                || (staleSnapshotUpdatedAt != nil && !nativeHistoryScanIsPartial)
             let nativeDetailsAreComplete = includeProjectAndSessionBreakdowns && nativeHistoryCoverage != .unavailable
                 && (cache.days.isEmpty || cache.projectMetadataVersion == CostUsageScanner.codexProjectMetadataVersion)
             func snapshot(includingPi: Bool) -> CostUsageTokenSnapshot {

@@ -180,14 +180,14 @@ enum CostUsageScanner {
     /// monopolizing a core for hours while still allowing progressive catch-up.
     final class CodexScanBudget: @unchecked Sendable {
         let maxFileBytes: Int64
-        let maxBytesPerRefresh: Int64
+        private(set) var maxBytesPerRefresh: Int64
         var fileAttempts = 0
         private(set) var bytesConsumed: Int64 = 0
         private(set) var resumedPartialFileCount = 0
         private(set) var deferredByBudgetFileCount = 0
         private(set) var deferredByTimeBudgetFileCount = 0
         private var bytesReserved: Int64 = 0
-        private let deadline: ContinuousClock.Instant?
+        private var deadline: ContinuousClock.Instant?
         private let now: @Sendable () -> ContinuousClock.Instant
 
         init(
@@ -217,6 +217,21 @@ enum CostUsageScanner {
         enum Admission {
             case allow(Int64)
             case deferBudget
+        }
+
+        /// Even a continuously growing rollout must leave a turn for the durable queue.
+        func withLiveScanBudget(_ scan: () throws -> Void) rethrows {
+            let bytes = self.maxBytesPerRefresh
+            let end = self.deadline
+            defer {
+                self.maxBytesPerRefresh = bytes
+                self.deadline = end
+            }
+            self.maxBytesPerRefresh -= bytes / 4
+            if let end {
+                self.deadline = end - max(.zero, self.now().duration(to: end)) / 4
+            }
+            try scan()
         }
 
         func admit(workBytes: Int64) -> Admission {
@@ -3016,6 +3031,9 @@ enum CostUsageScanner {
             guard let usage = cache.files[fileURL.path],
                   Self.completedCodexLogicalTargetSize(metadata: metadata, usage: usage) != nil
             else { return nil }
+            // A deferred append still owns its turn even when its old target was complete.
+            if !processedPaths.contains(fileURL.path),
+               Self.codexLogicalTargetHasUnconsumedTail(metadata: metadata, cached: usage) { return nil }
             return resolvedPath
         })
     }
@@ -5375,6 +5393,39 @@ enum CostUsageScanner {
         }
     }
 
+    /// Keep the same daily, hourly and quota evidence together. A partial reparse can temporarily
+    /// lose earlier rows, so never advance one day's subtotal at another day's expense.
+    private static func advancingCodexReport(
+        _ previous: CostUsageCodexPreviousReport,
+        cache: CostUsageCache,
+        range: CostUsageDayRange,
+        plan: CodexRefreshPlan,
+        cacheRoot: URL?) -> CostUsageCodexPreviousReport
+    {
+        let tokens = Dictionary(previous.data.map { ($0.date, $0.totalTokens ?? 0) }, uniquingKeysWith: max)
+        // Skip row pricing on historical passes that did not add any visible usage.
+        var changes = cache
+        changes.days = cache.days.filter { day, models in
+            guard range.contains(day) else { return false }
+            let counts = models.compactMap { model, packed in
+                OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: model)
+                    ? CheckedSum.integers([packed[safe: 0] ?? 0, packed[safe: 2] ?? 0]) : nil
+            }
+            return (CheckedSum.integers(counts) ?? 0) > tokens[day, default: 0]
+        }
+        guard !changes.days.isEmpty else { return previous }
+        changes.files = cache.files.filter { _, usage in
+            usage.days.keys.contains { changes.days[$0] != nil }
+        }
+        let report = Self.buildCodexReportFromCache(
+            cache: changes,
+            range: range,
+            modelsDevCatalog: plan.modelsDevCatalog,
+            modelsDevCacheRoot: cacheRoot,
+            priorityTurns: plan.priorityTurns)
+        return previous.advancing(with: report, range: range, updatedAt: cache.lastScanUnixMs)
+    }
+
     private static func codexPreviousReportCandidate(
         cache: CostUsageCache,
         range: CostUsageDayRange,
@@ -5545,7 +5596,7 @@ enum CostUsageScanner {
             guard buildReport, cache.roots == plan.rootsFingerprint,
                   cache.timeZoneIdentifier == range.calendar.timeZone.identifier
             else { return CostUsageDailyReport(data: [], summary: nil) }
-            return previousReport?()?.report ?? Self.buildCodexReportFromCache(
+            return previousReport?()?.report(in: range) ?? Self.buildCodexReportFromCache(
                 cache: cache,
                 range: range,
                 modelsDevCatalog: plan.modelsDevCatalog,
@@ -5704,6 +5755,51 @@ enum CostUsageScanner {
             }
             let discoveredFiles = files
 
+            // Discovery skips known migration paths, including growing sessions already drained
+            // from the queue. Rotate metadata probes through the visible window on timed passes.
+            var liveCount = 0
+            if shouldBoundCatchUp, cache.codexScanCatchUpPending == true, !isExactInventoryProofPass {
+                let candidates = cache.files.compactMap { path, usage -> String? in
+                    guard usage.codexArchived != true, !usage.hasPendingCodexForkRetry,
+                          usage.codexScanComplete == true || cache.codexPreviousReport != nil,
+                          usage.days.keys.contains(where: {
+                              range.contains($0) || $0 == cache.codexPreviousReport?.scanUntilKey
+                          }) else { return nil }
+                    return path
+                }.sorted(by: >)
+                let offset = activeLookbackState.nextLiveFileIndex ?? 0
+                let start = candidates.indices.contains(offset) ? offset : 0
+                let limit = Self.codexCatchUpScanCandidateLimit
+                var live: [String] = []
+                for index in candidates.indices.dropFirst(start).prefix(limit) {
+                    try checkCancellation?()
+                    if scanBudget.shouldStopBeforeNextFile() { break }
+                    activeLookbackState.nextLiveFileIndex = index + 1
+                    let path = candidates[index]
+                    guard let usage = cache.files[path] else { continue }
+                    let url = URL(fileURLWithPath: path, isDirectory: false)
+                    let metadata = listingMetadata(url)
+                    guard Self.codexLogicalTargetHasUnconsumedTail(metadata: metadata, cached: usage),
+                          usage.codexScanFileId == metadata.fileId,
+                          Self.isWithinCodexRoots(fileURL: url, roots: plan.roots) else { continue }
+                    live.append(Self.codexResolvedPath(url))
+                    if live.count == limit / 2 { break }
+                }
+                if activeLookbackState.nextLiveFileIndex == candidates.count {
+                    activeLookbackState.nextLiveFileIndex = nil
+                }
+                if !live.isEmpty {
+                    let promoted = Set(live)
+                    // Keep the queue's service order within the live group too.
+                    var fresh = promoted
+                    let waiting = activeLookbackState.pendingFilePaths.filter { fresh.remove($0) != nil }
+                    activeLookbackState.pendingFilePaths.removeAll(where: promoted.contains)
+                    let priority = waiting + live.filter(fresh.contains)
+                    activeLookbackState.pendingFilePaths.insert(contentsOf: priority, at: 0)
+                    liveCount = promoted.count
+                }
+            }
+
             let materializedPendingPathCount = Self.appendPendingCodexActiveLookbackFiles(
                 state: &activeLookbackState,
                 context: CodexPendingLookbackAppendContext(
@@ -5845,6 +5941,7 @@ enum CostUsageScanner {
                 workRecorder: options.codexScanWorkRecorderForTesting)
             let scanResult = try Self.scanCodexFiles(
                 filesScheduledForRefresh,
+                liveCount: liveCount,
                 context: scanContext,
                 cache: &cache)
             filePathsInScan.formUnion(scanResult.scannedPaths.map {
@@ -6000,7 +6097,6 @@ enum CostUsageScanner {
             cache.codexSessionDiscovery = fileIndex.persistedState
             let catchUpPending = !canValidateExactInventory || Self.hasRunnableCodexScanWork(cache: cache)
             cache.codexScanCatchUpPending = catchUpPending
-            cache.codexPreviousReport = catchUpPending ? previousReport?() : nil
             if plan.inspectedPriorityTurns {
                 // Report pricing follows each successful inspected window, including an empty
                 // historical result. The independent live cursor remains suitable for resume.
@@ -6032,6 +6128,20 @@ enum CostUsageScanner {
                 }
             }
             cache.lastScanUnixMs = nowMs
+            let retained = catchUpPending ? previousReport?() ?? cache.codexPreviousReport : nil
+            cache.codexPreviousReport = nil
+            if let retained, retained.roots == plan.rootsFingerprint,
+               retained.timeZoneIdentifier == range.calendar.timeZone.identifier
+            {
+                var snapshot = Self.advancingCodexReport(
+                    retained, cache: cache, range: range, plan: plan, cacheRoot: options.cacheRoot)
+                // A rollover can force a bounded replay. Preserve overlapping days until it finishes.
+                if let until = snapshot.scanUntilKey, until < range.untilKey, until >= range.sinceKey {
+                    snapshot.scanUntilKey = range.untilKey
+                    snapshot.isPartial = true
+                }
+                cache.codexPreviousReport = snapshot
+            }
             try checkCancellation?()
             Self.saveCodexCache(
                 &cache,
@@ -6048,7 +6158,7 @@ enum CostUsageScanner {
             range: range,
             rootsFingerprint: plan.rootsFingerprint)
         {
-            return previous.report
+            return previous.report(in: range)
         }
         return Self.buildCodexReportFromCache(
             cache: cache,
@@ -6217,6 +6327,7 @@ enum CostUsageScanner {
 
     private static func scanCodexFiles(
         _ files: [URL],
+        liveCount: Int,
         context: CodexFileScanContext,
         cache: inout CostUsageCache) throws -> CodexFileScanResult
     {
@@ -6244,7 +6355,16 @@ enum CostUsageScanner {
             if Self.shouldRetryBufferedCodexFork(usage) { bufferedForkRetries.append(fileURL) }
         }
 
-        for fileURL in files {
+        let reserved = liveCount < files.count ? liveCount : 0
+        if reserved > 0 {
+            try context.scanBudget?.withLiveScanBudget {
+                for fileURL in files.prefix(reserved) {
+                    if context.scanBudget?.shouldStopBeforeNextFile() == true { break }
+                    try scan(fileURL, state: &scanState)
+                }
+            }
+        }
+        for fileURL in files.dropFirst(reserved) {
             if context.scanBudget?.shouldStopBeforeNextFile() == true { break }
             try scan(fileURL, state: &scanState)
         }

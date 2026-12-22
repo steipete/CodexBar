@@ -299,6 +299,34 @@ struct CostUsageFairSchedulingTests {
     }
 
     @Test
+    func `growing sessions share live turns when only one tail fits`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
+        let files = try ["first", "second", "third"].map {
+            try Self.write(env: env, day: day, name: $0, rows: 1, mtime: day)
+        }
+        var options = Self.options(env: env, slice: 0, budget: 1024)
+        _ = Self.scan(day: day, pass: 0, options: options)
+        for file in files {
+            let handle = try FileHandle(forWritingTo: file)
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(Self.rows(env: env, day: day, indices: 2...40).utf8))
+            try handle.close()
+        }
+        _ = Self.scan(day: day, pass: 1, options: options)
+        let before = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(before.codexScanCatchUpPending == true)
+        for pass in 2...4 {
+            _ = Self.scan(day: day, pass: pass, options: options)
+        }
+        let after = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        for file in files {
+            #expect((after.files[file.path]?.parsedBytes ?? 0) > (before.files[file.path]?.parsedBytes ?? 0))
+        }
+    }
+
+    @Test
     func `byte limited backlog leaves capacity for an append to a known completed file`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }

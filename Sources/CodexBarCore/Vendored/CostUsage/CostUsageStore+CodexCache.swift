@@ -1292,7 +1292,8 @@ extension CostUsageStore {
                 completedCurrentWindowRootPaths: $0.completedCurrentWindowRootPaths,
                 currentWindowFlatDirectoryOffsetByRoot: $0.currentWindowFlatDirectoryOffsetByRoot,
                 completedCurrentWindowFlatRootPaths: $0.completedCurrentWindowFlatRootPaths,
-                cacheWideMigrationQueueActive: $0.cacheWideMigrationQueueActive)
+                cacheWideMigrationQueueActive: $0.cacheWideMigrationQueueActive,
+                nextLiveFileIndex: $0.nextLiveFileIndex)
         }
     }
 
@@ -1310,7 +1311,8 @@ extension CostUsageStore {
             completedCurrentWindowRootPaths: value.completedCurrentWindowRootPaths,
             currentWindowFlatDirectoryOffsetByRoot: value.currentWindowFlatDirectoryOffsetByRoot,
             completedCurrentWindowFlatRootPaths: value.completedCurrentWindowFlatRootPaths,
-            cacheWideMigrationQueueActive: value.cacheWideMigrationQueueActive)
+            cacheWideMigrationQueueActive: value.cacheWideMigrationQueueActive,
+            nextLiveFileIndex: value.nextLiveFileIndex)
     }
 
     private static func tokenSnapshot(

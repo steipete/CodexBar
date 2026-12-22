@@ -44,6 +44,7 @@ struct CostUsageCodexActiveLookbackState: Codable, Equatable {
     var currentWindowFlatDirectoryOffsetByRoot: [String: Int64]?
     var completedCurrentWindowFlatRootPaths: [String]?
     var cacheWideMigrationQueueActive: Bool?
+    var nextLiveFileIndex: Int?
 }
 
 struct CostUsageCodexSessionDiscovery: Codable, Equatable {
@@ -278,6 +279,8 @@ struct CostUsageCodexPreviousReport: Codable, Equatable {
     /// before these fields decode as `nil` (no gap).
     var missingParentGapSinceKey: String?
     var missingParentGapUntilKey: String?
+    /// A measured subtotal can advance before the inventory proves coverage.
+    var isPartial: Bool?
 
     init?(
         report: CostUsageDailyReport,
@@ -380,6 +383,41 @@ struct CostUsageCodexPreviousReport: Codable, Equatable {
               let cachedUntil = self.scanUntilKey
         else { return false }
         return scanSinceKey >= cachedSince && scanUntilKey <= cachedUntil
+    }
+}
+
+extension CostUsageDailyReport {
+    static func advancesCodexDays(_ entries: [Entry], from previous: [Entry]) -> Bool {
+        let byDay = Dictionary(entries.map { ($0.date, $0) }, uniquingKeysWith: { first, _ in first })
+        var increased = entries.count > previous.count
+        for old in previous {
+            guard let new = byDay[old.date],
+                  (new.totalTokens ?? 0) >= (old.totalTokens ?? 0),
+                  (new.costUSD ?? 0) >= (old.costUSD ?? 0) else { return false }
+            if (new.totalTokens ?? 0) > (old.totalTokens ?? 0) { increased = true }
+        }
+        return increased
+    }
+}
+
+extension CostUsageTokenSnapshot {
+    package func retainsCodexHistory(over next: Self) -> Bool {
+        guard !next.historyCoverageIsEstablished, !next.hasSettledMissingParentGap else { return false }
+        if self.historyCoverageIsEstablished || self.hasSettledMissingParentGap || self.historyScanIsPartial {
+            return !next.historyScanIsPartial || !next.advancesCodexSubtotal(from: self)
+        }
+        return false
+    }
+
+    package func advancesCodexSubtotal(from previous: Self) -> Bool {
+        guard self.updatedAt >= previous.updatedAt else { return false }
+        let calendar = self.bucketCalendar ?? .current
+        if calendar.isDate(self.updatedAt, inSameDayAs: previous.updatedAt) {
+            return CostUsageDailyReport.advancesCodexDays(self.daily, from: previous.daily)
+        }
+        let prior = CostReportingPeriod.rolling(days: self.historyDays).entries(
+            previous.daily, now: self.historyEndDate ?? self.updatedAt, calendar: calendar)
+        return CostUsageDailyReport.advancesCodexDays(self.daily, from: prior)
     }
 }
 
