@@ -792,8 +792,15 @@ are checked without following them; reuse requires each package link to name a r
 in both snapshots, whose contents are verified separately. External, untracked, chained and directory
 targets, including noncanonical paths that could conceal a symlink ancestor, require clean products
 without reading or modifying the target. Only successful main jobs with a clean tracked tree
-save new snapshots, and cleanup keeps one snapshot per active lane and deletes retired lanes. The first main run seeds the cache;
+save shared snapshots, and cleanup keeps one snapshot per active lane and deletes retired lanes. The first main run seeds the cache;
 a cache miss still requires a cold build.
+
+For a cache regression check, the repository owner can include `[benchmark-swiftpm]` in a same-repo
+draft PR body before opening it. For changes that require macOS tests, this opts into three full
+test jobs. The first saves a run-specific cache after success. Two fresh runners edit a Swift test
+or add a file, run the complete inventory and compare it with the seed plus the new test.
+The extra jobs report native build rule durations from SwiftPM's build database. Their caches
+cannot seed main or other PRs.
 
 The adapter includes both public and private platform framework search paths and disables Swift
 Testing during XCTest discovery, matching SwiftPM's launcher. Probe failures print the helper,

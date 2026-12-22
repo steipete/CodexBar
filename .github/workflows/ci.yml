@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      cache-trial: ${{ steps.macos-tests.outputs.cache-trial }}
       macos-tests: ${{ steps.macos-tests.outputs.macos-tests }}
       macos-tests-deferred: ${{ steps.macos-tests.outputs.macos-tests-deferred }}
       macos-tests-reason: ${{ steps.macos-tests.outputs.macos-tests-reason }}
@@ -38,6 +39,10 @@ jobs:
         shell: bash
         env:
           CI_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft || false }}
+          CACHE_TRIAL: >-
+            ${{ github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository &&
+                github.event.pull_request.user.login == github.repository_owner &&
+                contains(github.event.pull_request.body, '[benchmark-swiftpm]') }}
         run: |
           set -euo pipefail
 
@@ -59,6 +64,11 @@ jobs:
 
           printf 'Changed paths:\n'
           sed 's/^/- /' "$changed_paths"
+          # Only an opted-in owner draft runs the full job and two fresh-runner cache checks.
+          if [[ "$CACHE_TRIAL" == true ]]; then
+            CI_PULL_REQUEST_DRAFT=false
+            echo "cache-trial=seed" >> "$GITHUB_OUTPUT"
+          fi
           ./Scripts/ci_macos_test_gate.sh "$changed_paths"
 
       - name: Detect Linux musl build impact
@@ -118,7 +128,11 @@ jobs:
     # GitHub's Xcode 27 image (macOS 27 base); CI builds and tests with Xcode 27 only.
     runs-on: xcode-27
     timeout-minutes: 90
-    steps:
+    env:
+      CACHE_TRIAL: ${{ needs.changes.outputs.cache-trial }}
+    outputs:
+      cache-namespace: ${{ steps.build-context.outputs.namespace }}
+    steps: &macos-test-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Select Xcode 27
@@ -129,17 +143,43 @@ jobs:
           [[ "$(/usr/bin/xcodebuild -version)" == Xcode\ 27* ]]
           /usr/bin/xcodebuild -version
 
+      - name: Exercise a tracked Swift edit or addition
+        if: env.CACHE_TRIAL == 'edit' || env.CACHE_TRIAL == 'add'
+        run: |
+          file=Tests/CodexBarTests/CodexBarCoreResourcesTests.swift
+          if [[ "$CACHE_TRIAL" == add ]]; then
+            file=Tests/CodexBarTests/IncrementalDiscoveryTests.swift
+            test ! -e "$file"
+            printf 'import CodexBarCore\nimport Testing\n' > "$file"
+          fi
+          cat >> "$file" <<'SWIFT'
+
+          struct IncrementalDiscoveryTests {
+              @Test
+              func `warm build loads the resource bundle`() {
+                  #expect(CodexBarCoreResources.bundle != nil)
+              }
+          }
+          SWIFT
+          git add -- "$file"
+
       - name: Identify SwiftPM build context
         id: build-context
-        run: python3 Scripts/ci_swiftpm_cache.py context --lane xcode27-arm64
+        run: |
+          python3 Scripts/ci_swiftpm_cache.py context --lane xcode27-arm64
+          if [[ "$CACHE_TRIAL" == seed ]]; then
+            echo "namespace=trial-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-" >> "$GITHUB_OUTPUT"
+          elif [[ -n "$CACHE_TRIAL" ]]; then
+            echo "namespace=${SEED_NAMESPACE:?}" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Restore compiled SwiftPM cache
         id: compiled-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
-          key: ${{ steps.build-context.outputs.prefix }}${{ github.sha }}
-          restore-keys: ${{ steps.build-context.outputs.prefix }}
+          key: ${{ steps.build-context.outputs.namespace }}${{ steps.build-context.outputs.prefix }}${{ github.sha }}
+          restore-keys: ${{ steps.build-context.outputs.namespace }}${{ steps.build-context.outputs.prefix }}
 
       - name: Restore legacy dependency cache on a compiled-cache miss
         if: ${{ !steps.compiled-cache.outputs.cache-matched-key }}
@@ -185,22 +225,43 @@ jobs:
             CODEXBAR_TEST_RETRY_NON_TIMEOUT_FAILURES=0 \
             ./Scripts/test.sh --direct-workers 4 --swift-command ./Scripts/ci_swift.sh
 
+      - name: Check warm discovery against the cold inventory
+        if: env.CACHE_TRIAL != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          sqlite3 -readonly .build/build.db "
+            SELECT key, round(end-start, 2) FROM rule_results JOIN key_names ON key_id=id
+            WHERE built_at >= (SELECT iteration-1 FROM info)
+              AND (key='CPackageStructure' OR key LIKE 'CC.%.module' OR key LIKE 'CC.%.test');"
+          if [[ "$CACHE_TRIAL" == seed ]]; then
+            cp "$RUNNER_TEMP/inventory" .build/cold-inventory
+          else
+            grep -F 'CodexBarTests.IncrementalDiscoveryTests/' "$RUNNER_TEMP/inventory"
+            grep -Fv 'CodexBarTests.IncrementalDiscoveryTests/' "$RUNNER_TEMP/inventory" | diff -u .build/cold-inventory -
+            # An identical inventory alone cannot distinguish incremental reuse from a full rebuild.
+            object=.build/arm64-apple-macosx/debug/CodexBarCore.build/CodexBarCoreResources.swift.o
+            [[ -f "$object" && "$object" -ot "$RUNNER_TEMP/codexbar-tests-started" ]]
+          fi
+
       - name: Provider plugin engine A/B goldens
         run: ./Scripts/test-plugin-engines.sh ./Scripts/ci_swift.sh
 
       - name: Verify checkout before publishing compiled cache
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || env.CACHE_TRIAL == 'seed'
         run: git diff --exit-code HEAD --
 
-      - name: Save successful main build for subsequent checkouts
+      - name: Save verified build for subsequent checkouts
         # GNU tar's default format truncates SwiftPM product and dependency mtimes to seconds.
         env:
           TAR_OPTIONS: --format=posix
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.compiled-cache.outputs.cache-hit != 'true' }}
+        if: >-
+          ((github.event_name == 'push' && github.ref == 'refs/heads/main') || env.CACHE_TRIAL == 'seed') &&
+          steps.compiled-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
-          key: ${{ steps.build-context.outputs.prefix }}${{ github.sha }}
+          key: ${{ steps.build-context.outputs.namespace }}${{ steps.build-context.outputs.prefix }}${{ github.sha }}
 
       - name: Collect crash reports on failure
         if: ${{ failure() }}
@@ -228,6 +289,20 @@ jobs:
             printf '| Xcode | `%s` |\n' "${xcode_version:-unknown}"
             printf '| Compiled cache | `%s` |\n' "${COMPILED_CACHE_KEY:-miss}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  verify-warm-build:
+    needs: [changes, swift-test-macos]
+    if: needs.changes.outputs.cache-trial == 'seed'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        change: [edit, add]
+    env:
+      CACHE_TRIAL: ${{ matrix.change }}
+      SEED_NAMESPACE: ${{ needs.swift-test-macos.outputs.cache-namespace }}
+    steps: *macos-test-steps
 
   prune-swiftpm-caches:
     needs: [swift-test-macos]
