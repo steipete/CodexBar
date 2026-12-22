@@ -1480,6 +1480,7 @@
 "Account switched; restart the Codex background server manually." = "계정이 전환되었습니다. Codex 백그라운드 서버를 수동으로 다시 시작합니다.";
 "Allow reading Claude Code's credentials" = "Claude Code의 자격 증명 읽기 허용";
 "Amp CLI" = "Amp CLI";
+"Ark CLI" = "Ark CLI";
 "Authentication" = "인증";
 "Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "선택되거나 삽입된 Google 계정에 대해 계정 ID가 없는 agy 보고서를 자동으로 건너뜁니다. 로컬 앱을 사용하려면 로컬 API / agy CLI를 사용해 보세요. 또는 agy의 로그인 계정이 다를 수 있습니다.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "자동은 먼저 Factory API 키를 시도한 다음 인증 또는 복구 가능한 API 오류가 발생하면 cookies/WorkOS로 대체됩니다.";

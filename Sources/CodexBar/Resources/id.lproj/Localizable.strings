@@ -1515,6 +1515,7 @@
 "Account switched; restart the Codex background server manually." = "Akun dialihkan; restart server latar belakang Codex secara manual.";
 "Allow reading Claude Code's credentials" = "Izinkan membaca kredensial Claude Code";
 "Amp CLI" = "Amp CLI";
+"Ark CLI" = "Ark CLI";
 "Authentication" = "Otentikasi";
 "Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "Lewati otomatis laporan agy tanpa identitas akun untuk akun Google yang dipilih atau dimasukkan. Coba Lokal API / agy CLI untuk menggunakan aplikasi lokal atau akun masuk agy, yang mungkin berbeda.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Otomatis mencoba kunci Factory API terlebih dahulu, lalu kembali ke cookies/WorkOS saat autentikasi atau kegagalan API yang dapat dipulihkan.";

@@ -1512,6 +1512,7 @@
 "Account switched; restart the Codex background server manually." = "Аккаунт переключен; перезапустите фоновый сервер Codex вручную.";
 "Allow reading Claude Code's credentials" = "Разрешить чтение учетных данных Claude Code";
 "Amp CLI" = "Amp CLI";
+"Ark CLI" = "Ark CLI";
 "Authentication" = "Аутентификация";
 "Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "Автоматически пропускает отчеты agy без идентификации учетной записи для выбранных или внедренных учетных записей Google. Попробуйте Local API / agy CLI, чтобы использовать локальное приложение или учетную запись agy, которая может отличаться.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Сначала автоматически пробуется ключ Factory API, затем возвращается к cookies/WorkOS при сбоях аутентификации или восстанавливаемом API.";

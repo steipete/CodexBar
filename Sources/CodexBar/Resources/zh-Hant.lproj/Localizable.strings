@@ -1538,6 +1538,7 @@
 "Account switched; restart the Codex background server manually." = "已切換帳戶，請手動重啓 Codex 後台服務。";
 "Allow reading Claude Code's credentials" = "允許讀取 Claude Code 的憑證";
 "Amp CLI" = "Amp CLI";
+"Ark CLI" = "Ark CLI";
 "Authentication" = "認證";
 "Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "選定或注入 Google 帳戶時，自動模式會跳過缺少帳戶身份的 agy 報告。可嘗試“本地 API / agy CLI”讀取本地應用或 agy 已登入的帳戶；該帳戶可能與所選帳戶不同。";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "自動先嘗試 Factory API 金鑰，然後在驗證或可復原的 API 失敗時回退到 cookies/WorkOS。";

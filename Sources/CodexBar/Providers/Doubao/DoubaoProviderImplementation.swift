@@ -27,7 +27,7 @@ struct DoubaoProviderImplementation: ProviderImplementation {
             ProviderSettingsPickerDescriptor(
                 id: "doubao-usage-source",
                 title: "Usage source",
-                subtitle: "Auto honors configured API credentials first, otherwise uses arkcli.",
+                subtitle: "",
                 binding: Binding(
                     get: { self.resolvedSourceMode(settings: context.settings).rawValue },
                     set: { raw in
@@ -38,8 +38,8 @@ struct DoubaoProviderImplementation: ProviderImplementation {
                     }),
                 options: [
                     .init(id: ProviderSourceMode.auto.rawValue, title: "Auto"),
-                    .init(id: ProviderSourceMode.cli.rawValue, title: "CLI (arkcli)"),
-                    .init(id: ProviderSourceMode.api.rawValue, title: "API"),
+                    .init(id: ProviderSourceMode.cli.rawValue, title: "Ark CLI"),
+                    .init(id: ProviderSourceMode.api.rawValue, title: "API key"),
                 ],
                 isVisible: nil,
                 onChange: nil),

@@ -1510,6 +1510,7 @@
 "Account switched; restart the Codex background server manually." = "Changement de compte ; redémarrez manuellement le serveur d'arrière-plan Codex.";
 "Allow reading Claude Code's credentials" = "Autoriser la lecture des informations d'identification de Claude Code";
 "Amp CLI" = "Amp CLI";
+"Ark CLI" = "Ark CLI";
 "Authentication" = "Authentification";
 "Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "Ignore automatiquement les rapports agy sans identité de compte pour les comptes Google sélectionnés ou injectés. Essayez Local API / agy CLI pour utiliser l'application locale ou le compte connecté de agy, qui peut différer.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Auto essaie d'abord une clé Factory API, puis revient à cookies/WorkOS en cas d'échec d'authentification ou de API récupérable.";
