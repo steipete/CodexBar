@@ -314,7 +314,7 @@ class DirectSwiftTestGroupsTests(unittest.TestCase):
                         patch.object(runner.sys, "argv", args), \
                         patch.object(runner, "run_group", side_effect=run_serial):
                     self.assertEqual(runner.main(), 0)
-                for workers in [2, 3]:
+                for workers in [2, 3, 4]:
                     with self.subTest(shard_count=shard_count, shard_index=shard_index, workers=workers):
                         def execute(command, timeout):
                             manifest = json.loads(Path(command[-1]).read_text())
