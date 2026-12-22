@@ -21,7 +21,12 @@ public enum MiniMaxProviderDescriptor {
             placeholder: "Cookie: …",
             injection: .cookieHeader,
             requiresManualCookieSource: true,
-            cookieName: nil),
+            cookieName: nil,
+            environmentScrubber: { environment, _ in
+                for key in MiniMaxAPISettingsReader.apiTokenEnvironmentKeys + MiniMaxSettingsReader.cookieHeaderKeys {
+                    environment.removeValue(forKey: key)
+                }
+            }),
         diagnosticSummary: { _, _, environment, settings in
             let apiToken = MiniMaxAPISettingsReader.apiToken(environment: environment)
             let cookie = Self.cookieOverride(environment: environment, settings: settings?.minimax)?.cookieHeader
@@ -33,7 +38,8 @@ public enum MiniMaxProviderDescriptor {
         configValidator: ProviderCredentialAdapter.regionValidator(
             displayName: "MiniMax",
             isValid: { MiniMaxAPIRegion(rawValue: $0) != nil }),
-        missingCredentialMessage: { _ in MiniMaxAPISettingsError.missingToken.errorDescription })
+        missingCredentialMessage: { _ in MiniMaxAPISettingsError.missingToken.errorDescription },
+        selectedAccountSourceModeResolver: { base, account, _ in account == nil ? base : .web })
 
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(

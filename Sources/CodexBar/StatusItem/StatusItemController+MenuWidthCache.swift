@@ -10,7 +10,7 @@ extension StatusItemController {
         descriptor: MenuDescriptor) -> CGFloat
     {
         guard self.shouldMergeIcons, !providers.isEmpty,
-              self.switcherProviderIDs(enabledFirstPartyProviders: providers).count > 1
+              providers.count + self.topLevelUserProviderPlugins().count > 1
         else { return self.measuredMenuCardWidth(for: [(selectedProvider, descriptor.sections)]) }
 
         return self.measuredMenuCardWidth(for: providers.map { provider in
@@ -96,7 +96,7 @@ extension StatusItemController {
             "font=\(Self.menuCardHeightTextScaleToken())",
             self.menuLocalizationSignature(),
         ]
-        for section in sections {
+        for section in sections where section.entries.contains(where: \.isActionable) {
             parts.append("[")
             for entry in section.entries {
                 parts.append(self.measuredStandardMenuWidthCacheToken(for: entry))
@@ -110,71 +110,25 @@ extension StatusItemController {
         switch entry {
         case let .text(text, style):
             "text:\(style):\(text)"
+        case .action(_, .focusAgentSession):
+            // Fixed-width rows and child menus do not affect the parent menu's width.
+            "session"
+        case .action(_, .refresh):
+            "persistentRefresh"
         case let .action(title, action):
-            // Fixed-width session rows change title on every scan without affecting popup width.
-            if case .focusAgentSession = action {
-                self.measuredStandardMenuWidthCacheToken(for: action)
-            } else {
-                "action:\(title):\(self.measuredStandardMenuWidthCacheToken(for: action))"
-            }
-        case let .unavailable(title, tooltip):
-            "unavailable:\(title):\(tooltip ?? "")"
-        case let .submenu(title, systemImageName, submenuItems):
-            "submenu:\(title):\(systemImageName ?? ""):" + submenuItems.map { item in
-                [
-                    item.title,
-                    item.isEnabled ? "1" : "0",
-                    item.isChecked ? "1" : "0",
-                    item.action.map(self.measuredStandardMenuWidthCacheToken(for:)) ?? "",
-                ].joined(separator: ":")
-            }.joined(separator: ",")
+            [
+                "action",
+                title,
+                action.systemImageName ?? "",
+                self.shortcutKey(for: action) ?? "",
+                self.menuActionSubtitle(for: action) ?? "",
+            ].joined(separator: ":")
+        case let .unavailable(title, _):
+            "unavailable:\(title)"
+        case let .submenu(title, systemImageName, _):
+            "submenu:\(title):\(systemImageName ?? "")"
         case .divider:
             "divider"
-        }
-    }
-
-    private func measuredStandardMenuWidthCacheToken(for action: MenuDescriptor.MenuAction) -> String {
-        switch action {
-        case .installUpdate:
-            "installUpdate"
-        case .checkForUpdates:
-            "checkForUpdates"
-        case .refresh:
-            "refresh"
-        case .refreshAugmentSession:
-            "refreshAugmentSession"
-        case .dashboard:
-            "dashboard"
-        case .statusPage:
-            "statusPage"
-        case .changelog:
-            "changelog"
-        case .addCodexAccount:
-            "addCodexAccount:\(self.codexAddAccountSubtitle() ?? "")"
-        case let .requestCodexSystemPromotion(id):
-            "requestCodexSystemPromotion:\(id)"
-        case let .addProviderAccount(provider):
-            "addProviderAccount:\(provider.rawValue)"
-        case let .switchAccount(provider):
-            "switchAccount:\(provider.rawValue):\(self.switchAccountSubtitle(for: provider) ?? "")"
-        case let .openTerminal(command):
-            "openTerminal:\(command)"
-        case let .loginToProvider(url):
-            "loginToProvider:\(url)"
-        case .openCodexWorkspaces, .openOpenAILiveUsage:
-            self.windowMenuAction(for: action).1
-        case .settings:
-            "settings"
-        case let .providerSettings(provider):
-            "providerSettings:\(provider.rawValue)"
-        case .about:
-            "about"
-        case .quit:
-            "quit"
-        case let .copyError(message):
-            "copyError:\(message)"
-        case let .focusAgentSession(session, remoteHost):
-            "focusAgentSession:\(remoteHost ?? "local"):\(session.id)"
         }
     }
 }

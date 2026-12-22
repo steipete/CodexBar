@@ -270,6 +270,36 @@ struct QwenCloudTeamPluginTests {
         #expect((resolved as? ProviderFetchClassifiedError) == original)
     }
 
+    @Test(arguments: [
+        QwenCloudSettingsError.missingCookie(details: "No browser cookies"),
+        QwenCloudSettingsError.invalidCookie,
+    ])
+    func `cookie resolution errors stop pipeline without repeating cookie import in Individual`(
+        settingsError: QwenCloudSettingsError) async
+    {
+        let attempts = CookieAttempts()
+        let strategy = QwenCloudTeamFetchStrategy(
+            transport: ProviderHTTPTransportHandler { _ in
+                Issue.record("No HTTP request should run when cookie resolution fails")
+                throw URLError(.cancelled)
+            },
+            cookieResolver: { _, allowCached in
+                attempts.append(allowCached)
+                throw settingsError
+            })
+        let pipeline = ProviderFetchPipeline(
+            resolveStrategies: { _ in [strategy, IndividualFixture()] },
+            resolveFallbackError: QwenCloudTeamFetchStrategy.fallbackError)
+        let outcome = await pipeline.fetch(context: Self.context(), provider: .qwencloud)
+        #expect(attempts.values == [true])
+        #expect(outcome.attempts.count == 1)
+        if case let .failure(error) = outcome.result {
+            #expect(error is QwenCloudSettingsError)
+        } else {
+            Issue.record("Cookie resolution error must fail without falling back")
+        }
+    }
+
     private struct IndividualFixture: ProviderFetchStrategy {
         let id = "individual.fixture"
         let kind: ProviderFetchKind = .web

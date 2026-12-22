@@ -217,6 +217,69 @@ struct UsageStoreCodexCostCatchUpPublicationTests {
         #expect(next.historyCoverageIsEstablished)
     }
 
+    @Test
+    func `finished file rows update a partial card while older discovery still prevents final coverage`() async throws {
+        let store = try Self.makeStore(suite: "finished-files")
+        let now = Date()
+        let partial = Self.snapshot(tokens: 13, now: now.addingTimeInterval(-60), complete: false)
+        store.publishTokenSnapshot(partial, for: .codex)
+        store._test_widgetSnapshotSaveOverride = { _ in }
+        var advanced = false
+        store._test_codexCostCatchUpActiveDuration = 2
+        store._test_codexCostCatchUpStatusOverride = { _ in
+            .init(
+                pending: true,
+                progressKey: advanced ? "history" : "first",
+                completedFiles: advanced ? 359 : 1,
+                totalFiles: 359)
+        }
+        store._test_cachedCodexTokenSnapshotLoaderOverride = { _, _, _ in
+            guard advanced else { return nil }
+            return (Self.snapshot(tokens: 52, now: now, complete: false), now, nil)
+        }
+        store._test_codexCostCatchUpAdvanceOverride = { _, _, _ in
+            advanced = true
+            return .init(pending: true, progressKey: "history", completedFiles: 359, totalFiles: 359)
+        }
+        store._test_codexCostCatchUpSleepOverride = { delay in
+            if delay > 0 { throw CancellationError() }
+        }
+        store.startCodexCostCatchUpIfNeeded()
+        await store.codexCostCatchUpTask?.value
+        await store.widgetSnapshotPersistTask?.value
+        let current = try #require(store.tokenSnapshot(for: .codex))
+        #expect(current.last30DaysTokens == 52)
+        #expect(!current.historyIsFullyScanned)
+        #expect(store.lastTokenFetchAt[.codex] == nil)
+    }
+
+    @Test
+    func `a ledger completed before the worker starts replaces the first partial estimate`() async throws {
+        let store = try Self.makeStore(suite: "finished-before-start")
+        let now = Date()
+        let partial = Self.snapshot(tokens: 13, now: now.addingTimeInterval(-60), complete: false)
+        store.publishTokenSnapshot(partial, for: .codex)
+        store._test_widgetSnapshotSaveOverride = { _ in }
+        store._test_codexCostCatchUpStatusOverride = { _ in
+            .init(pending: false, progressKey: "done", completedFiles: 359, totalFiles: 359)
+        }
+        store._test_cachedCodexTokenSnapshotLoaderOverride = { _, _, _ in
+            (Self.snapshot(tokens: 52, now: now), now, nil)
+        }
+        store._test_codexCostCatchUpAdvanceOverride = { _, _, _ in
+            Issue.record("An already completed ledger must not trigger another scan")
+            return .init(pending: false, progressKey: "unexpected")
+        }
+
+        store.startCodexCostCatchUpIfNeeded()
+        await store.codexCostCatchUpTask?.value
+        await store.widgetSnapshotPersistTask?.value
+        let current = try #require(store.tokenSnapshot(for: .codex))
+        #expect(current.last30DaysTokens == 52)
+        #expect(current.historyIsFullyScanned)
+        #expect(store.codexCostCatchUpActivity?.phase == .complete)
+    }
+
     @Test(arguments: ["missing", "pending", "incomplete"])
     func `unavailable completed history preserves prior publication and freshness`(kind: String) async throws {
         let store = try Self.makeStore(suite: "unavailable-\(kind)")
