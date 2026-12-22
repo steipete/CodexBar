@@ -56,7 +56,13 @@ public enum LongCatProviderDescriptor {
             cli: ProviderCLIConfig(
                 name: "longcat",
                 aliases: ["long-cat", "lc"],
-                versionDetector: nil))
+                versionDetector: nil,
+                browserSupportExemption: { sourceMode, environment, settings in
+                    sourceMode.usesWeb &&
+                        Self.resolvedManualCookieHeader(
+                            environment: environment ?? [:],
+                            settings: settings?.longcat) != nil
+                }))
     }
 }
 
@@ -78,11 +84,21 @@ extension LongCatProviderDescriptor {
         let settings = context.settings?.longcat
         let source = settings?.cookieSource ?? .auto
         guard source != .off else { return .init(cookieSource: .off, manualCookieHeader: nil) }
-        let manual = source == .manual ? settings?.manualCookieHeader : nil
-        let raw = manual?.isEmpty == false ? manual : LongCatSettingsReader.cookieHeader(environment: context.env)
-        if let header = CookieHeaderNormalizer.normalize(raw), header.contains("=") {
+        if let header = self.resolvedManualCookieHeader(environment: context.env, settings: settings) {
             return .init(cookieSource: .manual, manualCookieHeader: header)
         }
         return .init(cookieSource: source, manualCookieHeader: nil)
+    }
+
+    private static func resolvedManualCookieHeader(
+        environment: [String: String],
+        settings: LongCatProviderSettings?) -> String?
+    {
+        let source = settings?.cookieSource ?? .auto
+        guard source != .off else { return nil }
+        let manual = source == .manual ? settings?.manualCookieHeader : nil
+        let raw = manual?.isEmpty == false ? manual : LongCatSettingsReader.cookieHeader(environment: environment)
+        guard let header = CookieHeaderNormalizer.normalize(raw), header.contains("=") else { return nil }
+        return header
     }
 }
