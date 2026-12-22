@@ -22,17 +22,17 @@ enum KiroDailyCredits {
 
     /// Kiro reports a running total for the month, so a day's spend is the rise since the previous sample.
     /// The first sample ever is only a baseline: spend before it has no known day.
-    /// Each sample is converted with its own plan size. Samples saved without one use the nearest known size,
-    /// then `creditsTotal`, the size reported now.
+    /// Each sample is converted with its own plan size. Older samples saved without one use the first known size,
+    /// or `creditsTotal`, the size reported now.
     static func points(
         histories: [PlanUtilizationSeriesHistory],
         creditsTotal: Double?,
         now: Date,
         timeZone: TimeZone = .current) -> [WidgetSnapshot.DailyUsagePoint]
     {
-        guard let entries = histories.first(where: { $0.name == .monthly })?.entries.filter({ $0.capturedAt <= now }),
-              let baseline = entries.first,
-              var planTotal = entries.lazy.compactMap(\.planTotal).first ?? creditsTotal
+        guard let creditsTotal,
+              let entries = histories.first(where: { $0.name == .monthly })?.entries.filter({ $0.capturedAt <= now }),
+              let baseline = entries.first
         else { return [] }
 
         // Day keys are Gregorian whatever calendar the Mac displays.
@@ -41,14 +41,17 @@ enum KiroDailyCredits {
 
         var spent: [Date: Double] = [:]
         var firstDay: Date?
+        var planTotal = entries.lazy.compactMap(\.planTotal).first ?? creditsTotal
         var hasKnownTotal = baseline.planTotal != nil
         var peak = baseline.usedPercent
         var reset = self.upcomingReset(baseline)
         for entry in entries.dropFirst() {
+            // Once sizes are saved, a reading without one is ambiguous; the next complete one covers its spend.
+            if hasKnownTotal, entry.planTotal == nil { continue }
+            let isKnownPlan = hasKnownTotal
             let previousTotal = planTotal
             planTotal = entry.planTotal ?? planTotal
-            let isKnownPlan = hasKnownTotal && entry.planTotal != nil
-            hasKnownTotal = hasKnownTotal || entry.planTotal != nil
+            hasKnownTotal = entry.planTotal != nil
 
             if self.startsNewCycle(entry, after: reset, peak: peak) {
                 peak = 0

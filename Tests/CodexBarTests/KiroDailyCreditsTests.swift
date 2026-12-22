@@ -258,6 +258,28 @@ struct KiroDailyCreditsTests {
         #expect(points.map { ($0.credits ?? -1).rounded() } == [5, 50])
     }
 
+    @Test(arguments: [
+        ([80.0, 8, 8], [1000.0, nil, 10000], [0.0]),
+        ([5.0, 50, 50], [10000.0, nil, 1000], [0.0]),
+        ([10.0, 4, 12], [1000.0, nil, 1000], [20.0]),
+    ])
+    func `a reading without a plan size waits for the next complete one`(
+        used: [Double],
+        totals: [Double?],
+        expected: [Double]) throws
+    {
+        let reset = "2026-11-01T00:00:00Z"
+        let points = try Self.points(
+            [
+                ("2026-10-02T08:00:00Z", used[0], reset),
+                ("2026-10-03T08:00:00Z", used[1], reset),
+                ("2026-10-04T08:00:00Z", used[2], reset),
+            ],
+            now: "2026-10-04T12:00:00Z",
+            planTotals: totals)
+        #expect(points.map { ($0.credits ?? -1).rounded() } == expected)
+    }
+
     @Test
     func `history saves the plan size and still reads older samples`() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
