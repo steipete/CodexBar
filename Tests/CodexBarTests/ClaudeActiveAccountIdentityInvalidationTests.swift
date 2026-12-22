@@ -557,8 +557,7 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
         settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
         settings.claudeUsageDataSource = source
-        #expect(settings.enabledProvidersOrdered(metadataByProvider: ProviderRegistry.shared.metadata)
-            == [UsageProvider.claude.instanceID])
+        #expect(settings.enabledProviderOrder == [UsageProvider.claude.instanceID])
         #expect(settings.claudeUsageDataSource == source)
         #expect(settings.refreshFrequency == .manual)
         #expect(settings.statusChecksEnabled == false)

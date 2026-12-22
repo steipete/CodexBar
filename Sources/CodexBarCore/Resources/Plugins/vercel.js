@@ -76,12 +76,11 @@ defineProvider({
     const pass = data.token_pass;
     if (pass == null) return snapshot;
     if (!record(pass)) return fail();
+    const remaining = pass.remaining == null ? null : credit(pass.remaining);
+    const monthlyReset = timestamp(pass.resets_at);
     const rows = [
-      {
-        label: "Remaining credit",
-        value: pass.remaining == null ? "Unavailable" : ctx.format.usd(credit(pass.remaining)),
-      },
-      { label: "Monthly reset", value: ctx.format.monthDay(timestamp(pass.resets_at)) },
+      { label: "Remaining credit", value: remaining == null ? "Unavailable" : ctx.format.usd(remaining) },
+      { label: "Monthly reset", value: ctx.format.monthDay(monthlyReset) },
     ];
     details.push({ title: "Token Pass", rows });
 
@@ -91,16 +90,17 @@ defineProvider({
     const limit = credit(window.limit);
     const used = credit(window.used);
     if (window.started_at != null) timestamp(window.started_at);
-    const resetsAt = window.resets_at == null ? undefined : timestamp(window.resets_at);
+    const windowReset = window.resets_at == null ? undefined : timestamp(window.resets_at);
     const amounts = `${ctx.format.usd(used)} / ${ctx.format.usd(limit)}`;
     rows.push({ label: "5-hour window", value: amounts });
     if (limit > 0) {
+      const monthlyLimited = remaining != null && remaining < limit && remaining <= Math.max(0, limit - used);
       snapshot.primary = {
         title: "Token Pass 5-hour",
-        usedPercent: ctx.pct(used, limit),
+        usedPercent: ctx.pct(monthlyLimited ? limit - remaining : used, limit),
         windowMinutes: 300,
-        resetsAt,
-        resetDescription: resetsAt ? amounts : undefined,
+        resetsAt: monthlyLimited ? monthlyReset : windowReset,
+        resetDescription: !monthlyLimited && windowReset ? amounts : undefined,
       };
     }
     return snapshot;
