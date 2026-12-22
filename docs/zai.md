@@ -18,6 +18,7 @@ z.ai and China-mainland GLM Coding Plan are API-token based. No browser cookies.
    - `~/.config/bigmodel/api_key`
    - `~/.config/zhipu/api_key`
 
+`codexbar diagnose --provider zai` uses the configured region when reporting API credentials.
 BigModel aliases and relay files are never considered for the Global `api.z.ai` route.
 
 ### Config location

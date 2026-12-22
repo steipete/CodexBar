@@ -29,34 +29,18 @@ struct ZaiProviderTests {
     @Test
     func `diagnostic auth summary honors bigmodel-cn region for regional environment keys`() throws {
         let adapter = try #require(ZaiProviderDescriptor.descriptor.credentials)
-        let bigmodelSettings = ProviderSettingsSnapshot.make(
-            zai: ZaiProviderSettings(apiRegion: .bigmodelCN, account: nil))
-        let globalSettings = ProviderSettingsSnapshot.make(
-            zai: ZaiProviderSettings(apiRegion: .global, account: nil))
-
-        let bigmodelSummary = adapter.diagnosticAuthSummary(
-            account: nil,
-            config: ProviderConfig(id: .zai, region: ZaiAPIRegion.bigmodelCN.rawValue),
-            environment: ["BIGMODEL_API_KEY": "fixture-key"],
-            settings: bigmodelSettings)
-        #expect(bigmodelSummary.configured)
-        #expect(bigmodelSummary.modes == ["api"])
-
-        let zhipuSummary = adapter.diagnosticAuthSummary(
-            account: nil,
-            config: ProviderConfig(id: .zai, region: ZaiAPIRegion.bigmodelCN.rawValue),
-            environment: ["ZHIPU_API_KEY": "fixture-key"],
-            settings: bigmodelSettings)
-        #expect(zhipuSummary.configured)
-        #expect(zhipuSummary.modes == ["api"])
-
-        let globalSummary = adapter.diagnosticAuthSummary(
-            account: nil,
-            config: ProviderConfig(id: .zai, region: ZaiAPIRegion.global.rawValue),
-            environment: ["BIGMODEL_API_KEY": "fixture-key"],
-            settings: globalSettings)
-        #expect(!globalSummary.configured)
-        #expect(globalSummary.modes.isEmpty)
+        for region in [ZaiAPIRegion.bigmodelCN, .global] {
+            let settings = ProviderSettingsSnapshot.make(zai: .init(apiRegion: region, account: nil))
+            for key in ZaiSettingsReader.bigModelAPITokenKeys {
+                let summary = adapter.diagnosticAuthSummary(
+                    account: nil,
+                    config: ProviderConfig(id: .zai, region: region.rawValue),
+                    environment: [key: "fixture-key"],
+                    settings: settings)
+                #expect(summary.configured == (region == .bigmodelCN))
+                #expect(summary.modes == (region == .bigmodelCN ? ["api"] : []))
+            }
+        }
 
         let inferredSummary = adapter.diagnosticAuthSummary(
             account: nil,
