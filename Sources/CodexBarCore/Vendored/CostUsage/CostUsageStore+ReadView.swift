@@ -141,10 +141,11 @@ struct CostUsageStoreReadView: Sendable {
         for path in lookback.pendingFilePaths {
             let resolvedPath = Self.resolvedCodexPath(URL(fileURLWithPath: path, isDirectory: false))
             guard let usage = filesByResolvedPath[resolvedPath] else { return .unavailable }
+            // Discovery pads both ends by a day. Only billed days in the report can change its migrated total.
             if lookback.cacheWideMigrationQueueActive == true,
                usage.touchesCodexScanWindow(
-                   sinceKey: range.scanSinceKey,
-                   untilKey: range.scanUntilKey,
+                   sinceKey: range.sinceKey,
+                   untilKey: range.untilKey,
                    calendar: range.calendar)
             {
                 return .unavailable

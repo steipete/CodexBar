@@ -416,6 +416,8 @@ cross-process locking. Removing the source file manually does not delete state. 
 cookies, and tokens belong in secure settings. Storage does not alter `ctx.cache` or the settings `persist` allowlist.
 
 Bundled first-party providers that have cut over to JavaScript use the shared runtime's 20-second hung-script watchdog.
+If a bundled strategy receives a nonpositive or nonfinite timeout, it uses that default. Positive provider-specific
+budgets and the separate HTTP request limits still apply.
 Default API plugin descriptors retain a strategy for each declared timeout, reusing its initialized runtime across
 refreshes. Each fetch still reads current settings and credentials and requests fresh usage. Overlapping fetches use
 separate temporary runtimes so one account cannot consume another account's fetch deadline. Web strategies keep
@@ -773,8 +775,10 @@ cookie. This never forwards the first host's cookie to its sibling and never per
 Qwen Cloud's cross-origin dashboard navigation remains outside this contract.
 
 Bundled plugins that declare multiple cookie domains use separate Keychain-backed cache scopes for each requested
-domain under the default header policy. Single-domain plugins retain their existing provider cache. Automatic imports query only the requested domain;
-the default browser is Chrome, with existing provider browser-order overrides preserved. Manual headers bypass the
+domain under the default header policy. Single-domain plugins retain their existing provider cache.
+Declare the request host and any shared parents, then ask for the request host. The broker treats a declared
+parent of another cookie domain as a discovery scope only and refuses raw headers for it before cache access.
+Use request-URL cookie selection for sites that need both hosts as destinations. Manual headers bypass the
 cache and browser import, and Off fails before either is accessed.
 
 Call `ctx.browser.rejectCookie(domain)` after the server rejects a session. The host checks the declared domain and

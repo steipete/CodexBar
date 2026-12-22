@@ -130,13 +130,13 @@ public enum KimiProviderDescriptor {
                     blockingQuota: ("kimi-monthly", "Blocked by monthly limit"))),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .api, .web],
+                hasDirectWebSource: KimiWebFetchStrategy.hasDirectCredential,
                 pipeline: ProviderFetchPipeline(resolveStrategies: self.resolveStrategies)),
             cli: ProviderCLIConfig(
                 name: "kimi",
                 aliases: ["kimi-ai"],
                 versionDetector: { _ in ProviderVersionDetector.kimiVersion() },
                 browserSupportExemption: { sourceMode, environment, settings in
-                    if settings?.kimi?.cookieSource == .manual { return true }
                     guard sourceMode == .auto else { return false }
                     return environment.map { environment in
                         ProviderTokenResolver.token(for: .kimi, kind: .secondary, environment: environment) != nil ||
@@ -325,9 +325,13 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
         self.browserTokens = browserTokens
     }
 
+    static func hasDirectCredential(_ context: ProviderFetchContext) -> Bool {
+        KimiCookieHeader.resolveCookieOverride(context: context) != nil ||
+            ProviderTokenResolver.token(for: .kimi, environment: context.env) != nil
+    }
+
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        if KimiCookieHeader.resolveCookieOverride(context: context) != nil ||
-            ProviderTokenResolver.token(for: .kimi, environment: context.env) != nil { return true }
+        if Self.hasDirectCredential(context) { return true }
         guard KimiBrowserImportPolicy.allowsImport(context) else { return false }
         let region = context.settings?.kimi?.region ?? .china
         return self.desktopCredential(region) != nil || !self.browserTokens(region).isEmpty
