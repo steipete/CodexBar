@@ -6,7 +6,7 @@ struct NotificationsPane: View {
 
     var body: some View {
         Form {
-            Section {
+            Section(L("section_alerts")) {
                 Toggle(
                     L("credential_expiry_notifications_title"),
                     subtitle: L("credential_expiry_notifications_subtitle"),
@@ -50,18 +50,14 @@ struct NotificationsPane: View {
                         settings: self.settings,
                         showsThresholdControls: warningSettingsVisibility.showsThresholdControls)
                 }
-            } header: {
-                Text(L("section_alerts"))
             }
 
-            Section {
+            Section(L("section_celebrations")) {
                 SettingsMenuPicker(selection: self.$settings.confettiCelebrationOption, optionTitle: \.label) {
                     SettingsRowLabel(
                         L("confetti_on_reset_title"),
                         subtitle: L("confetti_on_reset_subtitle"))
                 }
-            } header: {
-                Text(L("section_celebrations"))
             }
         }
         .settingsFormStyle()
