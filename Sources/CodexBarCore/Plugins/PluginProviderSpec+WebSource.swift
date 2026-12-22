@@ -63,6 +63,7 @@ extension PluginProviderSpec {
         public let manual: Text
         public let off: Text
         public var showsRefreshAction = false
+        public var cacheScope: CookieHeaderCache.Scope?
     }
 
     func webStrategy(_ web: WebSource, context: ProviderFetchContext) -> ScriptFetchStrategy {
