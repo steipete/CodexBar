@@ -33,8 +33,9 @@ muse login
 ```
 
 **Auto** keeps using OAuth when the current login is silently readable, including the optional
-browser team lookup. If CodexBar cannot read a Keychain login silently, it tries
-`muse usage --json` (Muse CLI 1.4.13 or later).
+browser team lookup. If CodexBar no longer has access to a Keychain login, it tries
+`muse usage --json` (Muse CLI 1.4.13 or later). While the login Keychain is locked it waits for the
+next refresh instead, because starting Muse could show an unlock dialog.
 CodexBar checks that `muse --help` lists the command before running it. Both commands use a shared
 15-second timeout with automatic updates and interactive sign-in disabled. Muse reads its own login
 and reports the subscription allowance without starting a model turn.
