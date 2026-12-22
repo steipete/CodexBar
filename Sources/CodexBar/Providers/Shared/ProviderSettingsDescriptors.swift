@@ -46,6 +46,28 @@ struct ProviderSettingsContext {
         self.settings.providerConfigBinding(provider: self.provider, field: field)
     }
 
+    func apiWebSourcePicker(apiTitle: String) -> ProviderSettingsPickerDescriptor {
+        ProviderSettingsPickerDescriptor(
+            id: "\(self.provider.rawValue)-usage-source",
+            title: "Usage source",
+            subtitle: "",
+            binding: Binding(
+                get: { self.store.sourceMode(for: self.provider).rawValue },
+                set: { raw in
+                    let mode = ProviderSourceMode(rawValue: raw) ?? .auto
+                    guard mode != (self.settings.providerConfig(for: self.provider)?.source ?? .auto) else { return }
+                    self.store.clearProviderState(self.provider)
+                    self.settings.updateProviderConfig(provider: self.provider) { $0.source = mode }
+                }),
+            options: [
+                .init(id: "auto", title: "Auto"),
+                .init(id: "api", title: apiTitle),
+                .init(id: "web", title: "Web"),
+            ],
+            isVisible: nil,
+            onChange: nil)
+    }
+
     func modelRateLimitsBinding(scope: ProviderModelRateLimitScope) -> Binding<[ProviderModelRateLimit]> {
         Binding(
             get: {

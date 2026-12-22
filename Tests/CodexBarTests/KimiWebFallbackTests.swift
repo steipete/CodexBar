@@ -25,6 +25,15 @@ struct KimiWebFallbackTests {
         #expect(calls.snapshot == ["regional-browser-token"])
     }
 
+    @Test
+    func `quoted lowercase environment token wins before desktop and browser discovery`() async throws {
+        let calls = KimiFallbackCalls()
+        let strategy = Self.strategy(calls: calls) { _ in Self.usage() }
+        let context = Self.context(environment: ["kimi_auth_token": "\"eyJ.fixture.token\""])
+        _ = try await strategy.fetch(context)
+        #expect(calls.snapshot == ["fetch:eyJ.fixture.token"])
+    }
+
     @Test(arguments: ["manual", "environment"])
     func `explicit tokens remain authoritative when rejected`(source: String) async {
         let calls = KimiFallbackCalls()

@@ -85,7 +85,7 @@ codexbar usage --provider sakana --source web                 # optional legacy 
 
 | Error | Meaning |
 |-------|---------|
-| No available fetch strategy | No configured credential is available for the selected source. |
+| Check the usage source and sign-in details for Sakana AI. | Add an API key for API access or a Cookie header for Web. |
 | `authentication-expired` | The bearer key was rejected, or the legacy web session expired. API-source errors point at CodexBar Settings/`CODEXBAR_SAKANA_API_KEY`. |
 | `api-failure` | The usage endpoint or billing page returned a non-`200` status not otherwise classified. |
 | `parse-failure` | The usage response could not be parsed. |

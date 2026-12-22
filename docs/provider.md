@@ -188,6 +188,9 @@ The pipeline resolves to the best available strategy, and falls back on failure 
 Each run returns a `ProviderFetchOutcome` with **attempts + errors** for debug UI and CLI `--verbose`.
 Strategies are available and stop after a fetch error by default, letting fetch-time validation report precise errors.
 Override `isAvailable` for source/configuration guards and `shouldFallback` when another source may be tried.
+If no strategy is available, the shared error names the provider and suggests checking the usage source and
+sign-in details. Use the fetch plan's `unavailableMessage` for a more specific recovery step. The app localizes
+this message when it displays the error. A failed fetch keeps its own error.
 
 ## Host APIs are explicit, small, testable
 Expose a narrow set of protocols/structs that provider implementations can use:
