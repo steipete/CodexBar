@@ -33,7 +33,7 @@ public enum TraeCNProviderDescriptor {
                 manual: .localized("Paste a Cookie header captured from %@.", argument: "api.trae.cn"),
                 off: .localized("%@ cookies are disabled.", argument: "Trae CN"),
                 showsRefreshAction: true,
-                cacheScopes: [.providerVariant("api.trae.cn"), .providerVariant("trae.cn"), nil]),
+                cacheScope: .providerVariant("api.trae.cn")),
             detailLine: "Browser cookies",
             showsVersionInSettings: false,
             loginURL: "https://www.trae.cn/dashboard"))

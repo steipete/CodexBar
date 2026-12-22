@@ -115,7 +115,7 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
                 ProviderCookieRefreshAction.trailingText(
                     provider: self.id,
                     cookieSource: self.source(context.settings),
-                    scopes: picker.cacheScopes,
+                    scope: picker.cacheScope,
                     context: context)
             } : nil),
             trailingActions: picker.showsRefreshAction ? [ProviderCookieRefreshAction.descriptor(
