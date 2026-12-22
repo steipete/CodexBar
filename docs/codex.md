@@ -708,8 +708,9 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
   account, history window, and bucket time zone. An incomplete first scan never borrows another account's totals.
 - During backfill, refreshes revisit today's and yesterday's session folders and check other visible day folders
   for changes. Newly created sessions, queued files from the visible window and appended data get a turn ahead
-  of older work, newest day first. Files rotate within each day. When both groups have work, the scanner reserves
-  a quarter of its byte and remaining time budgets for the older queue. The queue survives restarts.
+  of older work. The scanner reserves a quarter of its byte and remaining time budgets for historical work.
+  The newest day goes first and shares the remaining allowance with earlier visible days. Waiting files
+  keep their turn across refreshes and restarts.
 - Parent-session discovery also resumes within those limits after the requesting fork files leave both scan roots.
   Stale pending path associations are reconciled in the existing cache. Once bounded discovery confirms a parent is
   missing, fully read forks stop keeping catch-up pending, including descendants of an orphaned fork. Their unresolved

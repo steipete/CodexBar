@@ -30,6 +30,16 @@ struct CostUsageCache: Codable, Equatable, @unchecked Sendable {
     var roots: [String: Int64]?
 }
 
+struct CostUsageCodexLiveDiscovery: Codable, Equatable, Sendable {
+    struct Directory: Codable, Equatable, Sendable {
+        let path: String
+        let modifiedSince: Int64
+    }
+
+    var directories: [Directory] = []
+    var offset: Int64 = 0
+}
+
 struct CostUsageCodexActiveLookbackState: Codable, Equatable {
     var scanSinceKey: String
     var rootPaths: [String]
@@ -45,6 +55,7 @@ struct CostUsageCodexActiveLookbackState: Codable, Equatable {
     var completedCurrentWindowFlatRootPaths: [String]?
     var cacheWideMigrationQueueActive: Bool?
     var nextLiveFileIndex: Int?
+    var liveDiscovery: CostUsageCodexLiveDiscovery?
 }
 
 struct CostUsageCodexSessionDiscovery: Codable, Equatable {
@@ -386,20 +397,6 @@ struct CostUsageCodexPreviousReport: Codable, Equatable {
     }
 }
 
-extension CostUsageDailyReport {
-    static func advancesCodexDays(_ entries: [Entry], from previous: [Entry]) -> Bool {
-        let byDay = Dictionary(entries.map { ($0.date, $0) }, uniquingKeysWith: { first, _ in first })
-        var increased = entries.count > previous.count
-        for old in previous {
-            guard let new = byDay[old.date],
-                  (new.totalTokens ?? 0) >= (old.totalTokens ?? 0),
-                  (new.costUSD ?? 0) >= (old.costUSD ?? 0) else { return false }
-            if (new.totalTokens ?? 0) > (old.totalTokens ?? 0) { increased = true }
-        }
-        return increased
-    }
-}
-
 extension CostUsageTokenSnapshot {
     package func retainsCodexHistory(over next: Self) -> Bool {
         guard !next.historyCoverageIsEstablished, !next.hasSettledMissingParentGap else { return false }
@@ -412,12 +409,22 @@ extension CostUsageTokenSnapshot {
     package func advancesCodexSubtotal(from previous: Self) -> Bool {
         guard self.updatedAt >= previous.updatedAt else { return false }
         let calendar = self.bucketCalendar ?? .current
-        if calendar.isDate(self.updatedAt, inSameDayAs: previous.updatedAt) {
-            return CostUsageDailyReport.advancesCodexDays(self.daily, from: previous.daily)
+        // A retained report may keep its write timestamp when the reporting day rolls over.
+        let end = self.historyEndDate ?? self.updatedAt
+        let order = calendar.compare(end, to: previous.historyEndDate ?? previous.updatedAt, toGranularity: .day)
+        guard order != .orderedAscending else { return false }
+        let rolled = order == .orderedDescending
+        let prior = rolled ? CostReportingPeriod.rolling(days: self.historyDays).entries(
+            previous.daily, now: end, calendar: calendar) : previous.daily
+        let byDay = Dictionary(self.daily.map { ($0.date, $0) }, uniquingKeysWith: { first, _ in first })
+        var advanced = rolled || self.daily.count > prior.count
+        for old in prior {
+            guard let new = byDay[old.date],
+                  (new.totalTokens ?? 0) >= (old.totalTokens ?? 0),
+                  (new.costUSD ?? 0) >= (old.costUSD ?? 0) else { return false }
+            if (new.totalTokens ?? 0) > (old.totalTokens ?? 0) { advanced = true }
         }
-        let prior = CostReportingPeriod.rolling(days: self.historyDays).entries(
-            previous.daily, now: self.historyEndDate ?? self.updatedAt, calendar: calendar)
-        return CostUsageDailyReport.advancesCodexDays(self.daily, from: prior)
+        return advanced
     }
 }
 

@@ -28,6 +28,7 @@ enum CostUsageScanner {
 
     static func resetCodexDirectoryCursorsForTesting(under root: URL) {
         self.codexDirectoryCursorRegistry.reset(under: root)
+        self.codexLiveDirectoryCursors.reset(under: root)
     }
 
     final class CodexSessionHeadParseObserverStore: @unchecked Sendable {
@@ -217,6 +218,14 @@ enum CostUsageScanner {
         enum Admission {
             case allow(Int64)
             case deferBudget
+        }
+
+        /// Leave most of the remaining time for parsing both queues.
+        func liveDiscoveryLimit() -> () -> Bool {
+            guard let deadline else { return { false } }
+            let start = self.now()
+            let limit = start + start.duration(to: deadline) / 4
+            return { self.now() >= limit }
         }
 
         /// Even a continuously growing rollout must leave a turn for the durable queue.
@@ -2721,6 +2730,13 @@ enum CostUsageScanner {
         let workRecorder: CodexScanWorkRecorder?
         let listingMetadata: CodexListingMetadataReader
 
+        func hasTail(_ url: URL, usage: CostUsageFileUsage) -> Bool {
+            guard usage.codexArchived != true, !usage.hasPendingCodexForkRetry else { return false }
+            let metadata = self.listingMetadata(url)
+            return usage.codexScanFileId == metadata.fileId &&
+                CostUsageScanner.codexLogicalTargetHasUnconsumedTail(metadata: metadata, cached: usage)
+        }
+
         func candidates(_ files: [URL]) -> [URL] {
             files.compactMap { file in
                 let url = URL(fileURLWithPath: CostUsageScanner.codexResolvedPath(file))
@@ -2736,88 +2752,149 @@ enum CostUsageScanner {
         }
     }
 
+    private static let codexLiveDirectoryCursors = CodexDirectoryCursorRegistry()
+
     /// The main cursor can spend hours in older partitions. Check only directory mtimes for
     /// earlier visible days, and always revisit today and yesterday across midnight.
     private static func refreshCodexLiveDays(
         state: inout CostUsageCodexActiveLookbackState,
         cache: CostUsageCache,
-        range: CostUsageDayRange,
+        discovery: CodexPageDiscovery,
         listed: [URL]?,
-        checkCancellation: CancellationCheck?) throws -> [String: Int]
+        shouldStop: () throws -> Bool) throws -> [String: Int]
     {
+        let range = discovery.range
         let calendar = range.calendar
         guard let today = Self.parseDayKey(range.untilKey, calendar: calendar),
               let yesterday = calendar.date(byAdding: .day, value: -1, to: today) else { return [:] }
         var directories: [String: Int] = [:]
-        var queued = Set(state.pendingFilePaths)
+        var cursor = state.liveDiscovery ?? CostUsageCodexLiveDiscovery()
+        let waiting = Set(cursor.directories.map(\.path))
+        let since = Self.parseDayKey(range.sinceKey, calendar: calendar)
+        // A later pass must check each waiting folder against its original scan timestamp.
         for path in state.rootPaths {
             let root = URL(fileURLWithPath: path, isDirectory: true)
-            let first = Self.firstPartitionDate(root: root, sinceKey: range.sinceKey, calendar: calendar)
-            guard first <= today else { continue }
+            let first = if let since, since.timeIntervalSince1970 >= 0 {
+                since
+            } else {
+                Self.firstPartitionDate(root: root, sinceKey: range.sinceKey, calendar: calendar)
+            }
             var date = today
             var age = 0
             while date >= min(first, yesterday) {
-                try checkCancellation?()
                 let directory = Self.codexPartitionDirectory(root: root, date: date, calendar: calendar)
-                directories[directory.path] = age
-                if listed == nil,
-                   age < 2 || Self.codexFileMetadata(fileURL: directory).mtimeUnixMs >= cache.lastScanUnixMs,
-                   let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path)
-                {
-                    let prefix = directory.path + "/"
-                    for name in names where !name.hasPrefix(".") && name.lowercased().hasSuffix(".jsonl") {
-                        guard cache.files[prefix + name] == nil, !queued.contains(prefix + name) else { continue }
-                        let file = Self.codexResolvedPath(directory.appendingPathComponent(name, isDirectory: false))
-                        guard file.hasPrefix(path + "/"), cache.files[file] == nil, queued.insert(file).inserted else {
-                            continue
-                        }
-                        state.pendingFilePaths.append(file)
-                    }
+                let key = directory.path
+                directories[key] = age
+                if listed == nil, !waiting.contains(key) {
+                    cursor.directories.append(.init(path: key, modifiedSince: cache.lastScanUnixMs))
                 }
                 guard let prior = calendar.date(byAdding: .day, value: -1, to: date) else { break }
                 date = prior
                 age += 1
             }
         }
-        if let listed {
-            let discovered = listed.filter { file in
-                cache.files[file.path] == nil && !queued.contains(file.path) &&
-                    directories[file.deletingLastPathComponent().path] != nil
-            }
-            Self.appendCodexActiveLookbackPaths(discovered, state: &state)
+        if try shouldStop() {
+            state.liveDiscovery = cursor
+            return [:]
         }
+        var queued = Set(state.pendingFilePaths)
+        func enqueue(_ url: URL, age: Int) {
+            guard !queued.contains(url.path) else { return }
+            // A session may append again just after its turn in the rotating metadata scan.
+            if let usage = cache.files[url.path], age >= 2 || !discovery.hasTail(url, usage: usage) { return }
+            let file = Self.codexResolvedPath(url)
+            guard file == url.path || cache.files[file] == nil,
+                  state.rootPaths.contains(where: { file.hasPrefix($0 + "/") }),
+                  queued.insert(file).inserted else { return }
+            state.pendingFilePaths.append(file)
+        }
+        if let listed {
+            for file in listed {
+                if let age = Self.codexLiveAge(file.path, directories: directories) {
+                    enqueue(file, age: age)
+                }
+            }
+            state.liveDiscovery = nil
+            return directories
+        }
+
+        // Resume the entire round, including other roots, before revisiting a busy day.
+        var remaining = cursor.directories[...]
+        while let folder = remaining.first {
+            if try shouldStop() { break }
+            let directory = URL(fileURLWithPath: folder.path, isDirectory: true)
+            if let age = directories[folder.path], age < 2 || cursor.offset > 0 ||
+                Self.codexFileMetadata(fileURL: directory).mtimeUnixMs >= folder.modifiedSince
+            {
+                let page = Self.codexLiveDirectoryCursors.page(
+                    directoryURL: directory,
+                    resumeOffset: cursor.offset,
+                    visitLimit: 64,
+                    filter: { !$0.hasPrefix(".") && $0.lowercased().hasSuffix(".jsonl") },
+                    workRecorder: discovery.workRecorder)
+                for url in page.files {
+                    enqueue(url, age: age)
+                }
+                if let offset = page.nextOffset {
+                    cursor.offset = offset
+                    continue
+                }
+            }
+            cursor.offset = 0
+            remaining = remaining.dropFirst()
+        }
+        cursor.directories = Array(remaining)
+        state.liveDiscovery = remaining.isEmpty ? nil : cursor
         return directories
+    }
+
+    private static func codexLiveAge(_ path: String, directories: [String: Int]) -> Int? {
+        guard let slash = path.lastIndex(of: "/") else { return nil }
+        return directories[String(path[..<slash])]
     }
 
     private static func promoteCodexLiveFiles(
         _ appends: [String],
         directories: [String: Int],
-        state: inout CostUsageCodexActiveLookbackState) -> Int
+        state: inout CostUsageCodexActiveLookbackState) -> [Int]
     {
-        guard !appends.isEmpty || !directories.isEmpty else { return 0 }
-        // Preserve service order within each day. New arrivals join behind waiting sessions.
-        let tails = Set(appends)
-        if !tails.isEmpty {
+        guard !appends.isEmpty || !directories.isEmpty else { return [] }
+        if !appends.isEmpty {
             let queued = Set(state.pendingFilePaths)
             state.pendingFilePaths.append(contentsOf: appends.filter { !queued.contains($0) })
         }
-        var byAge: [Int: [String]] = [:]
+
+        // Keep FIFO within each queue so that new arrivals cannot displace waiting files.
+        let tails = Set(appends)
+        var visible: [(path: String, age: Int)] = []
         var history: [String] = []
         for path in state.pendingFilePaths {
-            if let slash = path.lastIndex(of: "/"), let age = directories[String(path[..<slash])] {
-                byAge[age, default: []].append(path)
+            if let age = Self.codexLiveAge(path, directories: directories) {
+                visible.append((path, age))
             } else if tails.contains(path) {
-                byAge[0, default: []].append(path)
+                visible.append((path, 0))
             } else {
                 history.append(path)
             }
         }
-        guard !byAge.isEmpty else { return 0 }
-        let visible = byAge.keys.sorted().flatMap { byAge[$0] ?? [] }
-        let count = min(visible.count, Self.codexCatchUpScanCandidateLimit / 2)
-        // Overflow must not consume the turn reserved for historical work.
-        state.pendingFilePaths = Array(visible.prefix(count)) + history + visible.dropFirst(count)
-        return history.isEmpty ? 0 : count
+        guard let newest = visible.map(\.age).min() else { return [] }
+        let recent = visible.compactMap { $0.age == newest ? $0.path : nil }
+        let older = visible.compactMap { $0.age == newest ? nil : $0.path }
+        let limit = Self.codexCatchUpScanCandidateLimit / (history.isEmpty ? 1 : 2)
+        let first = min(recent.count, limit - min(older.count, limit / 4))
+        let second = min(older.count, limit - first)
+        var ordered = Array(recent.prefix(first))
+        ordered.append(contentsOf: older.prefix(second))
+        ordered.append(contentsOf: history)
+        ordered.append(contentsOf: recent.dropFirst(first))
+        ordered.append(contentsOf: older.dropFirst(second))
+        state.pendingFilePaths = ordered
+
+        // Only split the budget where another group is actually waiting.
+        var boundaries: [Int] = []
+        if second > 0 { boundaries.append(first) }
+        if !history.isEmpty { boundaries.append(first + second) }
+        return boundaries
     }
 
     private static func advanceCodexCurrentWindow(
@@ -5851,30 +5928,40 @@ enum CostUsageScanner {
 
             // Discovery skips known migration paths, including growing sessions already drained
             // from the queue. Rotate metadata probes through the visible window on timed passes.
-            var liveCount = 0
+            var liveBoundaries: [Int] = []
             if catchingUp {
+                let stopDiscovery = scanBudget.liveDiscoveryLimit()
+                let directories = refreshLiveDays ? try Self.refreshCodexLiveDays(
+                    state: &activeLookbackState,
+                    cache: cache,
+                    discovery: discovery,
+                    listed: shouldPageDiscovery ? nil : files,
+                    shouldStop: {
+                        try checkCancellation?()
+                        return stopDiscovery()
+                    }) : [:]
                 let candidates = cache.files.compactMap { path, usage -> String? in
                     guard usage.codexArchived != true, !usage.hasPendingCodexForkRetry,
                           usage.codexScanComplete == true || cache.codexPreviousReport != nil,
                           usage.days.keys.contains(where: {
                               range.contains($0) || $0 == cache.codexPreviousReport?.scanUntilKey
-                          }) else { return nil }
+                          }) || (usage.days.isEmpty && Self.codexLiveAge(path, directories: directories) != nil)
+                    else { return nil }
                     return path
                 }.sorted(by: >)
                 let offset = activeLookbackState.nextLiveFileIndex ?? 0
                 let start = candidates.indices.contains(offset) ? offset : 0
                 let limit = Self.codexCatchUpScanCandidateLimit
                 var live: [String] = []
+                let stopProbing = scanBudget.liveDiscoveryLimit()
                 for index in candidates.indices.dropFirst(start).prefix(limit) {
                     try checkCancellation?()
-                    if scanBudget.shouldStopBeforeNextFile() { break }
+                    if stopProbing() { break }
                     activeLookbackState.nextLiveFileIndex = index + 1
                     let path = candidates[index]
                     guard let usage = cache.files[path] else { continue }
                     let url = URL(fileURLWithPath: path, isDirectory: false)
-                    let metadata = listingMetadata(url)
-                    guard Self.codexLogicalTargetHasUnconsumedTail(metadata: metadata, cached: usage),
-                          usage.codexScanFileId == metadata.fileId,
+                    guard discovery.hasTail(url, usage: usage),
                           Self.isWithinCodexRoots(fileURL: url, roots: plan.roots) else { continue }
                     live.append(Self.codexResolvedPath(url))
                     if live.count == limit / 2 { break }
@@ -5882,13 +5969,8 @@ enum CostUsageScanner {
                 if activeLookbackState.nextLiveFileIndex == candidates.count {
                     activeLookbackState.nextLiveFileIndex = nil
                 }
-                let directories = refreshLiveDays ? try Self.refreshCodexLiveDays(
-                    state: &activeLookbackState,
-                    cache: cache,
-                    range: range,
-                    listed: shouldPageDiscovery ? nil : files,
-                    checkCancellation: checkCancellation) : [:]
-                liveCount = Self.promoteCodexLiveFiles(live, directories: directories, state: &activeLookbackState)
+                liveBoundaries = Self.promoteCodexLiveFiles(
+                    live, directories: directories, state: &activeLookbackState)
             }
 
             let materializedPendingPathCount = Self.appendPendingCodexActiveLookbackFiles(
@@ -6032,7 +6114,7 @@ enum CostUsageScanner {
                 workRecorder: options.codexScanWorkRecorderForTesting)
             let scanResult = try Self.scanCodexFiles(
                 filesScheduledForRefresh,
-                liveCount: liveCount,
+                liveBoundaries: liveBoundaries,
                 context: scanContext,
                 cache: &cache)
             filePathsInScan.formUnion(scanResult.scannedPaths.map {
@@ -6418,7 +6500,7 @@ enum CostUsageScanner {
 
     private static func scanCodexFiles(
         _ files: [URL],
-        liveCount: Int,
+        liveBoundaries: [Int],
         context: CodexFileScanContext,
         cache: inout CostUsageCache) throws -> CodexFileScanResult
     {
@@ -6446,19 +6528,21 @@ enum CostUsageScanner {
             if Self.shouldRetryBufferedCodexFork(usage) { bufferedForkRetries.append(fileURL) }
         }
 
-        let reserved = liveCount < files.count ? liveCount : 0
-        if reserved > 0 {
-            try context.scanBudget?.withLiveScanBudget {
-                for fileURL in files.prefix(reserved) {
-                    if context.scanBudget?.shouldStopBeforeNextFile() == true { break }
-                    try scan(fileURL, state: &scanState)
+        // Reserve history's quarter first, then share the live allowance between
+        // the newest day and older visible files. There are at most two boundaries.
+        func scanGroups(through end: Int, boundaries: ArraySlice<Int>) throws {
+            let start = boundaries.last ?? 0
+            if start > 0 {
+                try context.scanBudget?.withLiveScanBudget {
+                    try scanGroups(through: start, boundaries: boundaries.dropLast())
                 }
             }
+            for fileURL in files[start..<end] {
+                if context.scanBudget?.shouldStopBeforeNextFile() == true { break }
+                try scan(fileURL, state: &scanState)
+            }
         }
-        for fileURL in files.dropFirst(reserved) {
-            if context.scanBudget?.shouldStopBeforeNextFile() == true { break }
-            try scan(fileURL, state: &scanState)
-        }
+        try scanGroups(through: files.count, boundaries: liveBoundaries.prefix { $0 < files.count })
 
         // Parents outside the requested history window are discovered only after parsing their
         // children. Scan those dependencies through the same budgeted path and retain their cache
