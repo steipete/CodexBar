@@ -2679,8 +2679,7 @@
 "Monthly allowance" = "Quota mensual";
 "Google AI Ultra cost summary is not available." = "El resum de costos de Google AI Ultra no està disponible.";
 "Proton Lumo" = "Proton Lumo";
-"Show Proton Lumo balance" = "Show Proton Lumo balance";
-"Proton Lumo cost summary is not available." = "Proton Lumo cost summary is not available.";
+"Show Proton Lumo usage" = "Mostra l’ús de Proton Lumo";
 "cache_savings_title" = "Estalvi de memòria cau a preus de catàleg de l’API";
 "cache_savings_help" = "Estimació dels mateixos prompts facturats com a entrada normal a preus de catàleg de l’API, separada de la subscripció. Si es desconeix la durada d’escriptura, s’aplica la tarifa d’una hora. Se n’exclouen les sol·licituds sense preu o sense preu d’API.";
 "cache_savings_ratio" = "Estalvi / cost API de les mateixes sol·licituds: %@×.";

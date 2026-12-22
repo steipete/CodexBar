@@ -5,6 +5,6 @@ struct LumoProviderImplementation: ProviderImplementation {
 
     @MainActor
     func isAvailable(context: ProviderAvailabilityContext) -> Bool {
-        (try? LumoSession.resolve(environment: context.environment)) != nil
+        LumoSession.read(context.environment) != nil
     }
 }

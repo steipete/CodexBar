@@ -18,7 +18,7 @@ script. Settings-derived origins include the private-network HTTP policy for LLM
 `converted` means the bundled conversion is present behind `CODEXBAR_JS_PROVIDERS=1`. `cut-over` means the script is
 authoritative on its supported engines; each row states whether a Linux native core remains. Totals count only the
 70 audit rows below, excluding the separately listed plugin-first additions. The registry now contains 120 providers:
-70 audit rows, 40 additional plugin-first rows, and 10 providers not yet classified in this matrix (CodeRabbit,
+70 audit rows, 41 additional plugin-first rows, and 9 providers not yet classified in this matrix (CodeRabbit,
 Hugging Face, IBM Bob, Muse, Nous, Pi, Replicate, TypeSafe, and v0).
 
 `needs-cookie-import` now means **additional cookie/session capability**, not absence of cookie import. The current
@@ -57,8 +57,8 @@ Abacus, Muse, LongCat, Replicate, and TypeSafe unchanged.
 | `needs-pty/webview/native` | 9 |
 | `needs-host-extension` | 4 |
 | **Audit total** | **70** |
-| Additional plugin-first providers | 40 |
-| Registered providers not yet classified here | 10 |
+| Additional plugin-first providers | 41 |
+| Registered providers not yet classified here | 9 |
 | **Registry total** | **120** |
 
 ## Matrix
@@ -184,5 +184,6 @@ Abacus, Muse, LongCat, Replicate, and TypeSafe unchanged.
 | morse | `cut-over` | QuickJS + JavaScriptCore | Fixed-origin bearer GET of the current key's micro-dollar balance or spend limit, without inferred quotas, on both engines. |
 | meshy | `cut-over` | QuickJS + JavaScriptCore | Fixed-origin bearer GET for spendable credits, without inferred quotas or dollar conversions, on both engines. |
 | higgsfield | `cut-over` | QuickJS + JavaScriptCore | One bearer GET for the selected workspace on both engines. Swift reads the existing CLI session and leaves renewal to Higgsfield. |
+| lumo | `cut-over` | QuickJS + JavaScriptCore | One dashboard GET with a Lumo Code file session or a single manual AUTH cookie. Lumo Code owns renewal. |
 
 <!-- End generated provider additions -->

@@ -157,7 +157,7 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Higgsfield, Google AI Ultra and Proton Lumo extend the audited palette without changing existing provider colors.
+        // Proton Lumo extends the audited palette without changing existing provider colors.
         #expect(widgetFingerprint == 15_388_638_396_435_547_294)
         #expect(burnDownFingerprint == 8_810_502_854_486_254_897)
     }

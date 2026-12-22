@@ -2653,8 +2653,7 @@
 "Monthly allowance" = "每月額度";
 "Google AI Ultra cost summary is not available." = "Google AI Ultra 成本摘要無法使用。";
 "Proton Lumo" = "Proton Lumo";
-"Show Proton Lumo balance" = "Show Proton Lumo balance";
-"Proton Lumo cost summary is not available." = "Proton Lumo cost summary is not available.";
+"Show Proton Lumo usage" = "顯示 Proton Lumo 用量";
 "cache_savings_title" = "依 API 牌價估算的快取節省";
 "cache_savings_help" = "估算相同提示詞作為一般輸入依 API 牌價計費的差額，與訂閱費用分開。快取寫入時長不明時使用一小時費率。未定價或不適用 API 價格的請求不計入。";
 "cache_savings_ratio" = "節省額 / 同批請求的 API 估算費用：%@ 倍。";

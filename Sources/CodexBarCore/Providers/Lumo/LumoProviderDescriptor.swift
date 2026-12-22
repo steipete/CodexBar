@@ -1,75 +1,48 @@
 import Foundation
 
 public enum LumoProviderDescriptor {
-    public static let descriptor = ProviderDescriptor(
+    public static let spec = PluginProviderSpec(
         id: .lumo,
-        credentials: Self.credentials,
-        metadata: ProviderMetadata(
-            id: .lumo,
-            displayName: "Proton Lumo",
-            sessionLabel: "Balance",
-            weeklyLabel: "Balance",
-            opusLabel: nil,
-            supportsOpus: false,
-            supportsCredits: false,
-            creditsHint: "",
-            toggleTitle: "Show Proton Lumo balance",
-            cliName: "lumo",
-            defaultEnabled: false,
-            widgetSelectable: false,
-            burnDownWidgetSelectable: false,
-            isPrimaryProvider: false,
-            usesAccountFallback: false,
-            balanceOnly: true,
-            browserCookieOrder: nil,
-            dashboardURL: "https://lumo.proton.me/docs/api#api-usage",
-            statusPageURL: nil),
-        branding: ProviderBranding(
-            iconStyle: .init(provider: .lumo),
-            iconResourceName: "ProviderIcon-lumo",
-            color: ProviderColor(hex: 0x6D4AFF),
-            confettiPalette: [
-                ProviderColor(hex: 0x6D4AFF),
-                ProviderColor(hex: 0x4A2DC5),
-                ProviderColor(hex: 0xEFEBFF),
-            ]),
-        tokenCost: ProviderTokenCostConfig(
-            supportsTokenCost: false,
-            noDataMessage: { "Proton Lumo cost summary is not available." }),
+        displayName: "Proton Lumo",
+        sessionLabel: "Balance",
+        weeklyLabel: "Balance",
+        balanceOnly: true,
+        dashboardURL: "https://lumo.proton.me/docs/api#api-usage",
+        color: ProviderColor(hex: 0x6D4AFF),
+        confetti: [0x6D4AFF, 0x4A2DC5, 0xEFEBFF],
+        noDataMessage: "No cost history data.",
+        history: .unavailable,
+        burnDownWidgetSelectable: false,
         presentation: ProviderUsagePresentation(menuBarBalanceDetailLabels: ["Balance"]),
+        aliases: ["proton-lumo", "lumo-code"])
+
+    public static let descriptor = Self.spec.makeDescriptor(
+        credentials: ProviderCredentialAdapter(
+            environmentProjections: [.cookieHeader("LUMO_COOKIE")],
+            authDetector: { environment, _ in
+                guard let session = LumoSession.read(environment) else { return [] }
+                return [session.clientID == nil ? "web" : "cli"]
+            },
+            missingCredentialMessage: { _ in Self.signIn }),
         fetchPlan: ProviderFetchPlan(
             sourceModes: [.auto, .web],
-            pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [LumoFetchStrategy()] })),
-        cli: ProviderCLIConfig(name: "lumo", aliases: ["proton-lumo", "lumo-code"], versionDetector: nil))
+            // Both routes use direct HTTP. Even setup errors need no browser on Linux.
+            hasDirectWebSource: { _ in true },
+            pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [Self.strategy] })))
 
-    /// Projects the configured manual cookie into `LUMO_COOKIE`. The Lumo Code file login is read at fetch time.
-    private static let credentials = ProviderCredentialAdapter(
-        environmentProjections: [.cookieHeader(LumoSession.cookieEnvironmentKey)],
-        authDetector: { environment, _ in
-            guard let session = try? LumoSession.resolve(environment: environment) else { return [] }
-            switch session.source {
-            case .cli: return ["cli"]
-            case .cookie: return ["cookie"]
-            }
+    private static let signIn = "Use a Lumo Code file login or set LUMO_COOKIE to one AUTH-<UID>=<value> cookie."
+
+    private static let strategy = ScriptFetchStrategy(
+        id: "lumo.js",
+        provider: .lumo,
+        bundledPlugin: "lumo",
+        kind: .web,
+        transport: UserProviderPluginHTTPClient(maximumResponseBytes: 65536),
+        resolveValues: { context in
+            guard let session = LumoSession.read(context.env) else { return .init() }
+            return .init(
+                settings: session.clientID.map { ["CLIENT_ID": $0] } ?? [:],
+                secrets: ["UID": session.uid, "TOKEN": session.token])
         },
-        missingCredentialMessage: { _ in LumoUsageError.signIn })
-}
-
-struct LumoFetchStrategy: ProviderFetchStrategy {
-    let id = "lumo.session"
-    let kind = ProviderFetchKind.web
-    var transport: any ProviderHTTPTransport = ProviderHTTPClient.shared
-
-    // Always available so a missing or invalid login reports the setup guidance instead of a generic error.
-
-    func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        do {
-            let session = try LumoSession.resolve(environment: context.env)
-            let usage = try await LumoUsageFetcher(transport: self.transport).fetch(session: session)
-            let label = if case .cli = session.source { "Lumo Code" } else { "cookie" }
-            return self.makeResult(usage: usage, sourceLabel: label)
-        } catch let error as LumoUsageError {
-            throw error.classified
-        }
-    }
+        isEnabled: { _ in true })
 }
