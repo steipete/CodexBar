@@ -32,7 +32,8 @@ public enum TraeCNProviderDescriptor {
                 auto: .localized("Automatic imports browser cookies."),
                 manual: .localized("Paste a Cookie header captured from %@.", argument: "api.trae.cn"),
                 off: .localized("%@ cookies are disabled.", argument: "Trae CN"),
-                showsRefreshAction: true),
+                showsRefreshAction: true,
+                cacheScope: .providerVariant("api.trae.cn")),
             detailLine: "Browser cookies",
             showsVersionInSettings: false,
             loginURL: "https://www.trae.cn/dashboard"))

@@ -106,6 +106,30 @@ struct SiliconFlowWebPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `host only parent cookies without another session report missing credential`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let cookie = try #require(HTTPCookie(properties: [
+            .name: "parent-only", .value: "synthetic", .domain: "siliconflow.cn", .path: "/", .secure: "TRUE",
+        ]))
+        let record = ProviderPluginCookieRecord(cookie: cookie)
+        #expect(record.hostOnly)
+        let session = ProviderPluginCookieSession(
+            header: "", source: "Synthetic", origin: "https://cloud.siliconflow.cn", records: [record])
+        let fixture = Fixture(wallet: Self.wallet(), firstSession: session, maxSessions: 1)
+        let rejected = Recorder()
+        await #expect {
+            try await Self.fetch(engine, fixture, rejected: rejected)
+        } throws: { error in
+            guard let error = error as? ProviderFetchClassifiedError else { return false }
+            return error.kind == .missingCredential
+                && error.message == "Sign in to cloud.siliconflow.cn in your browser, then refresh CodexBar."
+        }
+        #expect(await fixture.requests.isEmpty)
+        #expect(rejected.ids == [session.id])
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `expired sessions ask for a browser sign in without exposing the redirect`(
         engine: ProviderPluginEngineKind) async
     {
@@ -281,6 +305,7 @@ struct SiliconFlowWebPluginTests {
         let location: String?
         let loginRedirectSessions: Set<Int>
         let firstSession: ProviderPluginCookieSession?
+        let maxSessions: Int
         var sessions = 0
         var requests: [Request] = []
 
@@ -291,7 +316,8 @@ struct SiliconFlowWebPluginTests {
             pageStatus: Int = 200,
             location: String? = nil,
             loginRedirectSessions: Set<Int> = [],
-            firstSession: ProviderPluginCookieSession? = nil)
+            firstSession: ProviderPluginCookieSession? = nil,
+            maxSessions: Int = 2)
         {
             self.wallet = wallet
             self.walletStatus = walletStatus
@@ -300,11 +326,12 @@ struct SiliconFlowWebPluginTests {
             self.location = location
             self.loginRedirectSessions = loginRedirectSessions
             self.firstSession = firstSession
+            self.maxSessions = maxSessions
         }
 
         func nextSession() -> ProviderPluginCookieSession? {
             self.sessions += 1
-            guard self.sessions <= 2 else { return nil }
+            guard self.sessions <= self.maxSessions else { return nil }
             if self.sessions == 1, let firstSession { return firstSession }
             return .init(
                 header: "__SF_auth.session-token=sf-session-\(self.sessions)",
