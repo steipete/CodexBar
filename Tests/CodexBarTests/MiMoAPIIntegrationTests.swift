@@ -83,6 +83,30 @@ struct MiMoAPIIntegrationTests {
         }
     }
 
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `MiMo routes cleaned regions and defaults blanks to China`(engine: ProviderPluginEngineKind) async throws {
+        for (raw, region) in [(" \"SGP\" ", "sgp"), (" CN ", "cn"), ("   ", "cn")] {
+            let context = ProviderCutoverTestSupport.context(environment: [
+                "MIMO_API_KEY": "tp-fixture",
+                "MIMO_TOKEN_PLAN_REGION": raw,
+            ])
+            let values = try #require(MiMoProviderDescriptor.apiStrategy().resolveValues(context))
+            let transport = ProviderHTTPTransportHandler { request in
+                let url = try #require(request.url)
+                #expect(url.host == "token-plan-\(region).xiaomimimo.com")
+                let body = """
+                {"object":"token_plan","period":{},
+                 "quota":{"total_credits":1000,"used_credits":250,"remaining_credits":750}}
+                """
+                return try (Data(body.utf8), #require(HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+            }
+            let runtime = try BundledPluginTestSupport.runtime("mimo", engine: engine, transport: transport)
+            let snapshot = try await runtime.fetchUsage(settings: values.settings, secrets: values.secrets)
+            #expect(snapshot.primary?.quotaLimit == 1000)
+        }
+    }
+
     @Test
     func `MiMo usage source picker updates app sourceMode and clamps unsupported config values`() throws {
         let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(

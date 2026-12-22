@@ -9,6 +9,7 @@ extension CostUsageScanner {
     struct CodexCanonicalPricingRows {
         let rows: [CodexUsageRow]
         let unresolvedGroups: Set<CodexDayModelKey>
+        let acceptedGroups: Set<CodexDayModelKey>
     }
 
     struct CodexPricingModeEvidence {
@@ -38,6 +39,7 @@ extension CostUsageScanner {
         }
         var canonicalRows: [CodexUsageRow] = []
         var unresolvedGroups = Set<CodexDayModelKey>()
+        var acceptedGroups = Set<CodexDayModelKey>()
 
         for day in usage.days.keys.sorted() {
             guard let models = usage.days[day] else { continue }
@@ -55,11 +57,13 @@ extension CostUsageScanner {
                     unresolvedGroups.insert(key)
                     continue
                 }
+                if !rows.isEmpty { acceptedGroups.insert(key) }
                 canonicalRows.append(contentsOf: rows)
             }
         }
 
-        return CodexCanonicalPricingRows(rows: canonicalRows, unresolvedGroups: unresolvedGroups)
+        return CodexCanonicalPricingRows(
+            rows: canonicalRows, unresolvedGroups: unresolvedGroups, acceptedGroups: acceptedGroups)
     }
 
     static func codexPricingModeEvidence(
@@ -78,7 +82,7 @@ extension CostUsageScanner {
         // so retention is judged against both splits and only a group that matches neither counts
         // as mismatched. A wrongly retained row set still fails both, because the persisted totals
         // are canonical for the file and neither classification changes how many tokens the rows carry.
-        let retainedModeTokens = self.codexModeTokenMaps(
+        let retainedModeTokens = priorityTurns.isEmpty ? reconciledModeTokens : self.codexModeTokenMaps(
             rows: reconciledRows,
             range: range,
             priorityTurns: [:])
@@ -123,35 +127,6 @@ extension CostUsageScanner {
             priorityGroups.insert(CodexDayModelKey(day: row.day, model: row.model))
         }
         return CodexPricingModeEvidence(mismatchGroups: mismatchGroups, priorityGroups: priorityGroups)
-    }
-
-    static func codexIncompletePricingEvidenceGroups(
-        usage: CostUsageFileUsage,
-        range: CostUsageDayRange,
-        priorityTurns: [String: CodexPriorityTurnMetadata],
-        modelsDevCatalog: ModelsDevCatalog?,
-        modelsDevCacheRoot: URL?,
-        customPricing: CostUsageCustomPricing? = nil,
-        pricingResolver: CostUsagePricing.CodexResolver? = nil) -> Set<CodexDayModelKey>
-    {
-        let rowsByGroup = Dictionary(grouping: usage.codexRows ?? []) {
-            CodexDayModelKey(day: $0.day, model: $0.model)
-        }
-        return Set(rowsByGroup.compactMap { group, rows in
-            guard CostUsageDayRange.isInRange(
-                dayKey: group.day,
-                since: range.sinceKey,
-                until: range.untilKey)
-            else { return nil }
-            let breakdown = self.codexRowCostBreakdown(
-                rows: rows,
-                priorityTurns: priorityTurns,
-                modelsDevCatalog: modelsDevCatalog,
-                modelsDevCacheRoot: modelsDevCacheRoot,
-                customPricing: customPricing,
-                pricingResolver: pricingResolver)
-            return breakdown.hasIncompletePricing ? group : nil
-        })
     }
 
     private struct CodexRowTokenTotals: Equatable {
@@ -200,5 +175,91 @@ extension CostUsageScanner {
         }
         // Matching a suffix to aggregate tokens cannot establish the original request boundaries.
         return nil
+    }
+}
+
+extension CostUsageScanner.CodexReportDayPricingContext {
+    /// Keep file evidence separate. One ambiguous group can affect a project's cost without changing
+    /// the price shown for an independently owned session.
+    mutating func include(_ file: Self) {
+        self.unresolvedRowGroups.formUnion(file.unresolvedRowGroups)
+        self.modeOwnershipMismatchGroups.formUnion(file.modeOwnershipMismatchGroups)
+        self.requestPricingEvidenceGroups.formUnion(file.requestPricingEvidenceGroups)
+        self.incompletePricingEvidenceGroups.formUnion(file.incompletePricingEvidenceGroups)
+        self.authoritativeCostEvidenceGroups.formUnion(file.authoritativeCostEvidenceGroups)
+        for (day, models) in file.rowsByDayModel {
+            for (model, batches) in models {
+                self.rowsByDayModel[day, default: [:]][model, default: []].append(contentsOf: batches)
+            }
+        }
+    }
+
+    func preparedFile(
+        _ usage: CostUsageFileUsage,
+        range: CostUsageScanner.CostUsageDayRange) -> Self
+    {
+        #if DEBUG
+        CostUsageStoreTestHooks.current.readWorkRecorder?.recordReportFile()
+        #endif
+        var result = self
+        var usage = usage
+        if CostUsageScanner.needsCodexPricingMetadata(usage, range: range) {
+            usage = CostUsageScanner.codexFileUsageWithPricingMetadata(
+                usage, range: range, priorityTurns: self.priorityTurns)
+        }
+        // Apply the free Auto-review policy to report copies; never overwrite saved request prices.
+        if usage.codexSession?.hasCreatorAccount == true {
+            for (index, row) in (usage.codexRows ?? []).enumerated() {
+                guard row.knownCostNanos == nil, row.eventIndex != nil, (row.unpricedTokens ?? 0) == 0,
+                      CostUsageScanner.codexAutoReviewIsIncludedInPlan(
+                          model: row.model, timestampUnixMs: row.timestampUnixMs, hasCreatorAccount: true),
+                      self.customPricing.rates(
+                          providerID: CostUsagePricing.codexModelsDevProviderID,
+                          model: CostUsageScanner.codexPricedModel(
+                              for: row, priorityTurns: self.priorityTurns)) == nil
+                else { continue }
+                usage.codexRows?[index].isIncludedInPlan = true
+            }
+        }
+        let reconciled = CostUsageScanner.codexCanonicalPricingRows(usage)
+        result.unresolvedRowGroups = reconciled.unresolvedGroups
+        let mode = CostUsageScanner.codexPricingModeEvidence(
+            usage: usage, reconciledRows: reconciled.rows, range: range, priorityTurns: self.priorityTurns)
+        result.modeOwnershipMismatchGroups = mode.mismatchGroups
+        result.requestPricingEvidenceGroups = mode.priorityGroups
+        var groups: [CostUsageScanner.CodexDayModelKey: [CostUsageScanner.CodexReportRequest]] = [:]
+        let rows = usage.codexRows ?? []
+        for (index, row) in rows.enumerated() where range.contains(row.day)
+            && OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: row.model)
+        {
+            let group = CostUsageScanner.CodexDayModelKey(day: row.day, model: row.model)
+            if row.knownCostNanos != nil {
+                result.authoritativeCostEvidenceGroups.insert(group)
+            }
+            if row.isIncludedInPlan == true || (row.pricingModel != nil && row.pricingModel != row.model) {
+                result.requestPricingEvidenceGroups.insert(group)
+            }
+            let cost = CostUsageScanner.codexResolvedCostUSD(
+                for: row,
+                priorityTurns: self.priorityTurns,
+                modelsDevCatalog: self.modelsDevCatalog,
+                modelsDevCacheRoot: self.modelsDevCacheRoot,
+                customPricing: self.customPricing,
+                pricingResolver: self.pricingResolver)
+            if (row.unpricedTokens ?? 0) > 0 || (cost == nil && (row.input > 0 || row.cached > 0 || row.output > 0)) {
+                result.incompletePricingEvidenceGroups.insert(group)
+            }
+            // Reconciliation accepts whole groups only. Rejected rows still supply the evidence above.
+            guard reconciled.acceptedGroups.contains(group) else { continue }
+            groups[group, default: []].append(.init(
+                rows: rows,
+                index: index,
+                cost: cost,
+                savings: CostUsageScanner.codexCacheSavings(row: row, pricing: self)))
+        }
+        for (group, requests) in groups {
+            result.rowsByDayModel[group.day, default: [:]][group.model] = [requests]
+        }
+        return result
     }
 }

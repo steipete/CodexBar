@@ -11,8 +11,12 @@ extension SettingsStore {
     var stepfunUsername: String {
         get { self.configSnapshot.providerConfig(for: .stepfun)?.sanitizedAPIKey ?? "" }
         set {
+            let normalized = self.normalizedConfigValue(newValue)
             self.updateProviderConfig(provider: .stepfun) { entry in
-                entry.apiKey = self.normalizedConfigValue(newValue)
+                entry.apiKey = normalized
+                if normalized == nil {
+                    entry.stepfunPassword = nil
+                }
             }
             self.logProviderModeChange(
                 provider: .stepfun,

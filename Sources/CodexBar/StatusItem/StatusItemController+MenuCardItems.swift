@@ -29,6 +29,25 @@ extension StatusItemController {
         }
     }
 
+    func makeUsageCardItem(
+        _ model: UsageMenuCardView.Model,
+        context: MenuCardContext,
+        id: String = "menuCard",
+        scope: String? = nil,
+        layoutModel: UsageMenuCardView.Model? = nil,
+        planAction: (() -> Void)? = nil,
+        onClick: (() -> Void)? = nil) -> NSMenuItem
+    {
+        self.makeMenuCardItem(
+            UsageMenuCardView(model: model, layoutModel: layoutModel, width: context.menuWidth, planAction: planAction),
+            id: id,
+            width: context.menuWidth,
+            heightCacheScope: scope ?? context.currentProvider.rawValue,
+            heightCacheFingerprint: (layoutModel ?? model).heightFingerprint(section: "card"),
+            containsInteractiveControls: true,
+            onClick: onClick)
+    }
+
     func makeMenuCardItem(
         _ view: some View,
         id: String,
@@ -43,26 +62,24 @@ extension StatusItemController {
         onClick: (() -> Void)? = nil) -> NSMenuItem
     {
         let allowsMenuHighlight = submenu != nil || onClick != nil
-        if !self.menuCardRenderingEnabledForController {
-            let item = NSMenuItem()
-            item.title = ""
-            item.isEnabled = allowsMenuHighlight
-            item.representedObject = id
-            item.submenu = submenu
-            if submenu != nil {
-                item.target = self
-                item.action = #selector(self.menuCardNoOp(_:))
-            }
-            return item
+        let item = self.menuCardRenderingEnabledForController ? MenuCardMenuItem() : NSMenuItem()
+        // Tahoe paints the default title during view swaps.
+        item.title = ""
+        item.isEnabled = allowsMenuHighlight
+        item.representedObject = id
+        item.submenu = submenu
+        if submenu != nil {
+            item.target = self
+            item.action = #selector(self.menuCardNoOp(_:))
         }
+        guard self.menuCardRenderingEnabledForController else { return item }
 
         // Content is erased so every row shares one outer AppKit class. Tab switches can replant
         // standard and GPU-selection payloads in place instead of detaching `item.view`.
         // Every hosted card row gets the action handler, so Overview and account layouts can open details too.
-        let actionTarget = MenuCardActionTarget()
-        let cardAction = ProviderCardAction(perform: { [weak self, actionTarget] action in
+        let cardAction = ProviderCardAction(perform: { [weak self, weak item] action in
             guard let self else { return }
-            actionTarget.item?.menu?.cancelTracking()
+            item?.menu?.cancelTracking()
             let (selector, object) = self.selector(for: action)
             let sender = NSMenuItem()
             sender.representedObject = object
@@ -80,11 +97,8 @@ extension StatusItemController {
             usesGPUSelection: usesGPUSelection,
             onClick: onClick)
         let hosting: ErasedMenuCardHostingView
-        if let recycled = self.takeRecyclableMenuCardView(
-            for: id,
-            as: ErasedMenuCardHostingView.self)
-        {
-            self.replantMenuCardRowPayload(payload, into: recycled)
+        if let recycled = self.takeRecyclableMenuCardView(for: id) {
+            recycled.replant(payload, refreshMonitor: self.menuCardRefreshMonitor)
             hosting = recycled
         } else {
             hosting = MenuRowContainerView(
@@ -100,20 +114,8 @@ extension StatusItemController {
             self.menuCardHeight(for: hosting, width: width)
         }
         hosting.applyMeasuredSize(width: width, height: height)
-        let item = MenuCardMenuItem()
-        // NSMenuItem()'s default title is the literal string "NSMenuItem"; Tahoe's
-        // NSMenu paints that fallback title for frames where a row's view is
-        // detached mid-mutation. Keep the fallback render blank instead.
-        item.title = ""
         item.view = hosting
         item.isEnabled = allowsMenuHighlight || containsInteractiveControls
-        item.representedObject = id
-        item.submenu = submenu
-        if submenu != nil {
-            item.target = self
-            item.action = #selector(self.menuCardNoOp(_:))
-        }
-        actionTarget.item = item
         return item
     }
 
@@ -123,10 +125,4 @@ extension StatusItemController {
 
         return max(1, ceil(view.measuredHeight(width: width) + basePadding + descenderSafety))
     }
-}
-
-/// Resolves the hosting menu when a card action fires, so tracking ends from whichever menu shows the row.
-@MainActor
-final class MenuCardActionTarget {
-    weak var item: NSMenuItem?
 }

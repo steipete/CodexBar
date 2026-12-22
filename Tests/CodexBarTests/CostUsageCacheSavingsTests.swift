@@ -208,7 +208,10 @@ extension CostUsageCacheSavingsTests {
             input: 1000,
             cached: 900,
             output: 100)
-        let result = CostUsageScanner.codexCacheSavings(rows: [request, vendor, included, legacy], pricing: pricing)
+        var result = CostUsageCacheSavings()
+        for row in [request, vendor, included, legacy] {
+            result.merge(CostUsageScanner.codexCacheSavings(row: row, pricing: pricing))
+        }
         #expect(abs(result.savedUSD - 0.0010125) < 1e-12)
         #expect(abs(result.pricedCostUSD - 0.0012375) < 1e-12)
         #expect(result.isPartial)

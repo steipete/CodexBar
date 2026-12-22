@@ -53,6 +53,29 @@ struct ProviderPluginMemoryTests {
         #expect(objects.liveCount == 0)
     }
 
+    @Test
+    func `late registration cannot retain a retired JavaScriptCore context`() throws {
+        let objects = TrackedObjects()
+        try autoreleasepool {
+            let engine = try JavaScriptCoreProviderPluginEngine.make(
+                source: """
+                defineProvider({id: "synthetic", name: "Fixture", endpoints: ["https://example.test"],
+                  settings: [], fetchUsage() { return {}; }});
+                Object.defineProperty(globalThis, "late", {get() { defineProvider({}); }});
+                """,
+                preludeSource: "(ctx => ctx)",
+                transport: ProviderHTTPTransportHandler { _ in throw URLError(.unsupportedURL) },
+                responseSizeLimit: 1024,
+                enforcesUserResponsePolicy: false,
+                allowsDynamicID: false)
+            let context = try #require(
+                Mirror(reflecting: engine).children.first { $0.label == "context" }?.value as? JSContext)
+            objects.record(context)
+            _ = try engine.globalType(of: "late")
+        }
+        #expect(objects.liveCount == 0)
+    }
+
     @Test(arguments: [ProviderPluginEngineKind.quickJS, .javaScriptCore])
     func `completed fetches release retired runtimes before their timeout`(
         engine: ProviderPluginEngineKind) async throws

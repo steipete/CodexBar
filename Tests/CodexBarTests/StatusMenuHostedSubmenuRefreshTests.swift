@@ -714,11 +714,7 @@ struct StatusMenuHostedSubmenuRefreshTests {
     }
 
     private static func enableOnly(_ settings: SettingsStore, provider enabledProvider: UsageProvider) {
-        let registry = ProviderRegistry.shared
-        for provider in UsageProvider.allCases {
-            guard let metadata = registry.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == enabledProvider)
-        }
+        enableTestProviders([enabledProvider], settings: settings)
     }
 
     private static func seedClaudeSnapshots(in store: UsageStore) {

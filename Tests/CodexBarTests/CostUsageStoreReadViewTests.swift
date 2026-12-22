@@ -72,6 +72,15 @@ extension CostUsageStoreReadWorkTests {
             try await CostUsageStoreTestHooks.$current.withValue(unrecordedHooks) {
                 #expect(await fixture.store.readSnapshot() == persisted)
             }
+
+            let scan = fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
+            scan.release()
+            recorder.reset()
+            let reused = try #require(fixture.store.syncRetainedCodexReportView(calendar: fixture.calendar))
+            #expect(reused.hasPendingScan)
+            #expect(recorder.snapshot().usageRowDecodeAttempts == 0)
+            fixture.store.syncReleaseIdleCodexScan()
+            #expect(fixture.store.syncRetainedCodexReportView(calendar: fixture.calendar) == nil)
         }
     }
 

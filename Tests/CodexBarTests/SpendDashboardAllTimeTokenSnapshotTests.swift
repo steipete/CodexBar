@@ -104,12 +104,9 @@ struct SpendDashboardAllTimeTokenSnapshotTests {
     }
 
     private static func store(provider: UsageProvider) -> (SettingsStore, UsageStore) {
-        let settings = testSettingsStore(suiteName: "SpendDashboardAllTimeTokenSnapshotTests-\(provider.rawValue)")
-        settings.costUsageEnabled = true
-        for candidate in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[candidate] else { continue }
-            settings.setProviderEnabled(provider: candidate, metadata: metadata, enabled: candidate == provider)
-        }
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardAllTimeTokenSnapshotTests-\(provider.rawValue)",
+            provider: provider)
         let store = SpendDashboardTestStore.make(settings: settings)
         return (settings, store)
     }

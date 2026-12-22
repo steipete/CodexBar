@@ -6,6 +6,18 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct StatusItemBlinkGatingTests {
+    @Test
+    func `blink scheduling only allocates state for the visible provider`() {
+        let harness = Harness(merged: false)
+        let controller = harness.controller
+        defer { controller.releaseStatusItemsForTesting() }
+
+        controller.updateBlinkingState()
+
+        #expect(controller.blinkStates.count == 1)
+        #expect(controller.blinkStates[.codex] != nil)
+    }
+
     @Test(arguments: [false, true])
     func `loading frames preserve both meter lanes and the combined morph fallback`(merged: Bool) throws {
         let harness = Harness(merged: merged)
@@ -185,14 +197,7 @@ struct StatusItemBlinkGatingTests {
             self.settings.selectedMenuProvider = .codex
             self.settings.randomBlinkEnabled = false
             self.settings.menuBarShowsBrandIconWithPercent = false
-            for provider in UsageProvider.allCases {
-                if let metadata = ProviderRegistry.shared.metadata[provider] {
-                    self.settings.setProviderEnabled(
-                        provider: provider,
-                        metadata: metadata,
-                        enabled: provider == .codex || (merged && provider == .openrouter))
-                }
-            }
+            enableTestProviders(merged ? [.codex, .openrouter] : [.codex], settings: self.settings)
             let fetcher = UsageFetcher(environment: [:])
             self.store = UsageStore(
                 fetcher: fetcher,

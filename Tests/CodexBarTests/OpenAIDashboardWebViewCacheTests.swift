@@ -150,6 +150,8 @@ struct OpenAIDashboardWebViewCacheTests {
             let acquireA = fixture.start()
             let pausedA = await fixture.preparation.next()
             fixture.cache.evict(websiteDataStore: fixture.store)
+            let hostA = try #require(fixture.hosts[ObjectIdentifier(pausedA.webView)])
+            #expect(WebKitTeardown.isScheduledForTesting(hostA))
             let acquireB = fixture.start()
             let pausedB = await fixture.preparation.next()
             #expect(pausedA.webView !== pausedB.webView)
@@ -178,7 +180,7 @@ struct OpenAIDashboardWebViewCacheTests {
         let start = Date(timeIntervalSinceReferenceDate: 1000)
         let deadline = start.addingTimeInterval(10)
 
-        let remaining = try OpenAIDashboardWebViewCache.remainingNavigationTimeout(
+        let remaining = try OpenAIDashboardFetcher.requiredRemainingTimeout(
             until: deadline,
             now: start.addingTimeInterval(9.75))
 
@@ -190,7 +192,7 @@ struct OpenAIDashboardWebViewCacheTests {
         let deadline = Date(timeIntervalSinceReferenceDate: 1000)
 
         do {
-            _ = try OpenAIDashboardWebViewCache.remainingNavigationTimeout(
+            _ = try OpenAIDashboardFetcher.requiredRemainingTimeout(
                 until: deadline,
                 now: deadline)
             Issue.record("Expected deadline timeout")
@@ -1110,7 +1112,7 @@ private final class WebViewAcquisitionFixture {
             Issue.record("Missing host", sourceLocation: sourceLocation)
             return
         }
-        #expect(WebKitTeardown.isScheduledForTesting(host), sourceLocation: sourceLocation)
+        // The scheduled marker expires after 250 ms. The count survives suspension and teardown.
         #expect(OpenAIDashboardWebViewCache.cleanupRequestCountForTesting(host) == 1, sourceLocation: sourceLocation)
     }
 }
