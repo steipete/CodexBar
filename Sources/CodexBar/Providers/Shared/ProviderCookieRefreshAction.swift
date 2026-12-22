@@ -31,9 +31,23 @@ enum ProviderCookieRefreshAction {
         scope: CookieHeaderCache.Scope? = nil,
         context: ProviderSettingsContext) -> String?
     {
+        self.trailingText(provider: provider, cookieSource: cookieSource, scopes: [scope], context: context)
+    }
+
+    static func trailingText(
+        provider: UsageProvider,
+        cookieSource: ProviderCookieSource,
+        scopes: [CookieHeaderCache.Scope?],
+        context: ProviderSettingsContext) -> String?
+    {
         guard cookieSource != .manual else { return nil }
-        return context.statusText(self.statusID(provider)) ?? ProviderCookieSourceUI
-            .cachedTrailingText(provider: provider, scope: scope)
+        if let status = context.statusText(self.statusID(provider)) {
+            return status
+        }
+        let entries = scopes.compactMap { CookieHeaderCache.loadForDisplay(provider: provider, scope: $0) }
+        return entries.max(by: { $0.storedAt < $1.storedAt }).map {
+            ProviderCookieSourceUI.cachedTrailingText(entry: $0)
+        }
     }
 
     static func refresh(
