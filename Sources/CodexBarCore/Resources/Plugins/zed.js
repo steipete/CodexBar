@@ -8,16 +8,17 @@ defineProvider({
     { key: "EDITOR_AUTH", title: "Editor credential", type: "secure" },
   ],
   capabilities: ["browser-cookies", "http-status"],
-  cookieDomains: ["zed.dev"],
+  cookieDomains: ["cloud.zed.dev", "zed.dev"],
   async fetchUsage(ctx) {
+    const domain = "cloud.zed.dev";
     const web = ctx.settings.get("SOURCE") === "web";
-    const url = web ? "https://cloud.zed.dev/frontend/billing/usage" : ctx.settings.get("API_URL");
+    const url = web ? `https://${domain}/frontend/billing/usage` : ctx.settings.get("API_URL");
     const headers = { Accept: "application/json" };
     if (web) {
-      if (ctx.browser.availability("zed.dev") === "off") {
+      if (ctx.browser.availability(domain) === "off") {
         throw ctx.fail.missingCredential("Enable Zed browser cookies or paste a Cookie header to read token spend.");
       }
-      headers.Cookie = await ctx.browser.cookieHeader("zed.dev");
+      headers.Cookie = await ctx.browser.cookieHeader(domain);
     } else {
       headers.Authorization = ctx.settings.getSecret("EDITOR_AUTH");
       if (!url || !headers.Authorization)
@@ -25,7 +26,7 @@ defineProvider({
     }
     const response = await ctx.http.get(url, { headers });
     if (response.status === 401 || response.status === 403) {
-      if (web) ctx.browser.rejectCookie("zed.dev");
+      if (web) ctx.browser.rejectCookie(domain);
       throw ctx.fail.authenticationExpired(
         web
           ? "Zed browser session expired. Sign in to zed.dev in a supported browser or update the Cookie header."

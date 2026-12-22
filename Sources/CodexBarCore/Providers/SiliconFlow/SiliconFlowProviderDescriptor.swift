@@ -17,6 +17,11 @@ public enum SiliconFlowProviderDescriptor {
 
     public static let descriptor = Self.spec.makeDescriptor(fetchPlan: ProviderFetchPlan(
         sourceModes: [.auto, .web, .api],
+        hasDirectWebSource: { context in
+            // Auto is API-only, even when the key is missing.
+            context.sourceMode == .auto ||
+                context.settings?[SiliconFlowProviderSettingsKey.self]?.cookieSource == .manual
+        },
         pipeline: ProviderFetchPipeline(resolveStrategies: { context in
             // Auto must retain API-key authority; browser identity requires explicit Web selection.
             let china = SiliconFlowSettingsReader.baseURL(environment: context.env)
@@ -79,9 +84,6 @@ public enum SiliconFlowProviderDescriptor {
         webSource: .init(
             settingsSection: .init(SiliconFlowProviderSettingsKey.self, cookieSettings: CookieProviderSettings.self),
             browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
-            browserSupportExemption: { _, _, settings in
-                settings?[SiliconFlowProviderSettingsKey.self]?.cookieSource == .manual
-            },
             field: .init(
                 id: "siliconflow-cookie-header",
                 title: "Cookie header",

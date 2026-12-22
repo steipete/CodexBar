@@ -124,8 +124,9 @@ extension ProviderImplementation {
     }
 
     @MainActor
-    func defaultSourceLabel(context _: ProviderSourceLabelContext) -> String? {
-        nil
+    func defaultSourceLabel(context: ProviderSourceLabelContext) -> String? {
+        guard context.settings.providerConfig(for: self.id)?.source != nil else { return nil }
+        return context.store.sourceMode(for: self.id).rawValue
     }
 
     @MainActor
@@ -134,8 +135,10 @@ extension ProviderImplementation {
     }
 
     @MainActor
-    func sourceMode(context _: ProviderSourceModeContext) -> ProviderSourceMode {
-        .auto
+    func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
+        guard let stored = context.settings.providerConfig(for: self.id)?.source else { return .auto }
+        let supported = ProviderDescriptorRegistry.descriptor(for: self.id).fetchPlan.sourceModes
+        return supported.contains(stored) ? stored : .auto
     }
 
     func detectVersion(context: ProviderVersionContext) async -> String? {

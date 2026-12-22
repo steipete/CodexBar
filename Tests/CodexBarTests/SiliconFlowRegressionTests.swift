@@ -17,6 +17,18 @@ struct SiliconFlowRegressionTests {
     }
 
     @Test
+    func `unsupported configured source mode falls back to auto`() throws {
+        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(
+            suite: "SiliconFlowRegressionTests-unsupported-source")
+        fixture.settings.updateProviderConfig(provider: .siliconflow) { $0.source = .cli }
+        let implementation = try #require(ProviderCatalog.implementation(for: .siliconflow))
+        let mode = implementation.sourceMode(context: ProviderSourceModeContext(
+            provider: .siliconflow,
+            settings: fixture.settings))
+        #expect(mode == .auto)
+    }
+
+    @Test
     func `official SiliconFlow symbol is shared across app website and serve`() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

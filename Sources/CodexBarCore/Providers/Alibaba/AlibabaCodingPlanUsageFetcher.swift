@@ -196,6 +196,8 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         let response = try await transport.response(for: request)
         let data = response.data
         guard response.statusCode == 200 else {
+            if authMode == .webSession,
+               response.response.isAlibabaLoginRedirect { throw AlibabaCodingPlanUsageError.loginRequired }
             if response.statusCode == 401 || response.statusCode == 403 {
                 throw authMode == .apiKey ? AlibabaCodingPlanUsageError.invalidCredentials : .loginRequired
             }
