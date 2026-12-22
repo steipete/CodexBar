@@ -72,6 +72,7 @@ extension ClaudeOAuthCredentialsStore {
         @discardableResult
         func withCacheTransaction(
             profileIdentifier: String,
+            markPendingOnLockFailure _: Bool = true,
             includingGeneration operation: (inout Bool, inout Bool, inout Bool, inout String?) -> Void) -> Bool
         {
             self.lock.lock()
