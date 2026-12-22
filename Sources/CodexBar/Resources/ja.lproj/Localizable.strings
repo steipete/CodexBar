@@ -714,7 +714,7 @@
 "Image Generation" = "画像生成";
 "No local data found" = "ローカルデータが見つかりません";
 "Credits unavailable; keep Codex running to refresh." = "クレジット情報を取得できません。更新するには Codex を実行したままにしてください。";
-"No available fetch strategy for minimax." = "minimax に利用可能な取得戦略がありません。";
+"Check the usage source and sign-in details for %@." = "%@ の使用状況データの取得元とログイン情報を確認してください。";
 "No OpenCode session cookies found in browsers." = "ブラウザに OpenCode のセッション Cookie が見つかりません。";
 "Today" = "今日";
 "Today tokens" = "今日のトークン";
