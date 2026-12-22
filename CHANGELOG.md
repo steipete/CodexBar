@@ -37,7 +37,7 @@
 - CLI: `codexbar diagnose` recognizes environment and saved credentials for Alibaba Coding Plan, DeepSeek, Doubao, LongCat and StepFun (#5715, #5697). Thanks @LeoLin990405!
 - Muse Code: stop repeated Keychain prompts after a login renewal by asking Muse for usage when direct access is gone, and add a Usage source setting (#5714). Thanks @zichenzheng!
 - Claude: keep a login CodexBar manages when the app and `codexbar serve` or the CLI refresh it at the same time (#5730).
-- Muse Code: never start Muse in the background while the login Keychain is locked, which could show an unlock dialog (#5731).
+- Muse Code: with the usage source on Auto, wait while the login Keychain is locked instead of starting Muse, which could show an unlock dialog (#5731).
 
 ## 0.88.0 — 2026-12-22
 
