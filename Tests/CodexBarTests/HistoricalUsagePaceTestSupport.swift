@@ -225,6 +225,21 @@ extension HistoricalUsagePaceTests {
         }
     }
 
+    static func recordWeek(
+        into store: HistoricalUsageHistoryStore,
+        resetsAt: Date,
+        samples: [(u: Double, used: Double)]) async
+    {
+        let duration: TimeInterval = 7 * 24 * 60 * 60
+        let windowStart = resetsAt.addingTimeInterval(-duration)
+        for sample in samples {
+            _ = await store.recordCodexWeekly(
+                window: paceWindow(sample.used, minutes: 10080, resetsAt: resetsAt),
+                sampledAt: windowStart.addingTimeInterval(sample.u * duration),
+                accountKey: nil)
+        }
+    }
+
     static func waitForHistoricalRecords(
         at fileURL: URL,
         minimumCount: Int,

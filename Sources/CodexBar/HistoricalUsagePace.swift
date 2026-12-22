@@ -518,7 +518,10 @@ actor HistoricalUsageHistoryStore {
         let hasEndCoverage = samples.contains { sample in
             sample.sampledAt >= endBoundary && sample.sampledAt <= resetsAt
         }
-        return hasStartCoverage && hasEndCoverage
+        // A limit reset or account switch ends sampling early. If the week was already depleted, its curve is complete.
+        let latestSample = samples.filter { $0.sampledAt <= resetsAt }.max(by: HistoricalUsageRecord.precedes)
+        let endedDepleted = (latestSample?.usedPercent ?? 0) >= 100
+        return hasStartCoverage && (hasEndCoverage || endedDepleted)
     }
 
     private nonisolated static func scopedRawKeysRelevantToCodexUnscopedHistory(
