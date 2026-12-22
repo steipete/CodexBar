@@ -191,6 +191,9 @@ Alternatively, set the `KIMI_AUTH_TOKEN` environment variable:
 export KIMI_AUTH_TOKEN="jwt-token-here"
 ```
 
+Auto and Web accept `KIMI_MANUAL_COOKIE` or `KIMI_AUTH_TOKEN` (also `kimi_auth_token`) on Linux without browser
+import. A quoted JWT works like an unquoted one. A manual environment cookie takes priority over the token.
+
 ## Authentication Priority
 
 When multiple sources are available, CodexBar uses this order:
