@@ -29,8 +29,11 @@ values fail the refresh; they do not become zero. The shared HTTP host bounds re
 In the Team credits view, when the team has an active [Token Pass](https://vercel.com/docs/ai-gateway/token-pass), the
 response's `token_pass` object adds a separate **Token Pass** detail section with the remaining Token Pass credit, its
 monthly reset date, and, when present, the fixed 5-hour window's used / limit amounts. The 5-hour window is also
-reported as the primary quota window: its percentage comes from `window.used` / `window.limit`, its cadence is 300
-minutes, and its reset comes from `window.resets_at`. Token Pass Plus, legacy plans, and teams without a pass report no
+the primary quota. Its available percentage is capped by the remaining monthly credit when known. For example,
+with $1 left for the month, at most 25% of a $4 window is available. When monthly credit limits availability,
+the countdown shows the monthly reset. Otherwise it uses `window.resets_at`. The detail row keeps the actual
+window amounts. Once either limit is reached, standard credentials draw on team
+AI Gateway credits for eligible requests. Token Pass Plus, legacy plans, and teams without a pass report no
 5-hour window. A null `remaining` value displays as unavailable. An idle window can show zero usage without a
 reset time. An absent or null `token_pass` leaves team credits unchanged. Malformed amounts and invalid calendar
 dates fail the refresh. If `/v1/credits` returns HTTP 403, check that you are using a team AI Gateway key.
