@@ -98,6 +98,7 @@ public enum MiMoProviderDescriptor {
                 planRow: ProviderPlanRowPresentation(stripsBalancePrefix: true)),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .api, .web],
+                hasDirectWebSource: { MiMoWebFetchStrategy.resolveManualCookieHeader(context: $0) != nil },
                 pipeline: ProviderFetchPipeline(resolveStrategies: { context in
                     if context.sourceMode == .api || (context.sourceMode == .auto && Self.apiKey(context.env) != nil) {
                         return [Self.apiStrategy()]
@@ -110,17 +111,7 @@ public enum MiMoProviderDescriptor {
             cli: ProviderCLIConfig(
                 name: "mimo",
                 aliases: ["xiaomi-mimo"],
-                versionDetector: nil,
-                browserSupportExemption: { sourceMode, environment, settings in
-                    if sourceMode.usesWeb,
-                       settings?.mimo?.cookieSource == .manual,
-                       MiMoCookieHeader.normalizedHeader(from: settings?.mimo?.manualCookieHeader) != nil
-                    {
-                        return true
-                    }
-                    guard sourceMode == .auto, let environment else { return false }
-                    return MiMoLocalUsageFallback.cacheExists(environment: environment)
-                }))
+                versionDetector: nil))
     }
 }
 
@@ -219,7 +210,7 @@ struct MiMoWebFetchStrategy: ProviderFetchStrategy {
         Self.shouldFallbackToLocal(error: error)
     }
 
-    private static func resolveManualCookieHeader(context: ProviderFetchContext) -> String? {
+    fileprivate static func resolveManualCookieHeader(context: ProviderFetchContext) -> String? {
         guard context.settings?.mimo?.cookieSource == .manual else { return nil }
         return MiMoCookieHeader.normalizedHeader(from: context.settings?.mimo?.manualCookieHeader)
     }

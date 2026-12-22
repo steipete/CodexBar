@@ -82,22 +82,12 @@ public enum AlibabaTokenPlanProviderDescriptor {
                 menuCard: ProviderMenuCardPresentation(showsPrimaryBalanceDescription: true)),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .cli, .web],
+                hasDirectWebSource: { AlibabaTokenPlanWebFetchStrategy.explicitCookie($0) != nil },
                 pipeline: ProviderFetchPipeline(resolveStrategies: self.resolveStrategies)),
             cli: ProviderCLIConfig(
                 name: "alibaba-token-plan",
                 aliases: ["alibaba-token", "bailian-token-plan", "qwen-cn", "qianwen", "qianwenai"],
-                versionDetector: nil,
-                browserSupportExemption: { sourceMode, environment, settings in
-                    if sourceMode == .auto || sourceMode == .cli {
-                        return true
-                    }
-                    // Manual or environment cookies use plain URLSession; only browser import is platform-bound.
-                    if settings?.alibabaTokenPlan?.cookieSource == .manual {
-                        return true
-                    }
-                    guard settings?.alibabaTokenPlan?.cookieSource != .off, let environment else { return false }
-                    return AlibabaTokenPlanSettingsReader.cookieHeader(environment: environment) != nil
-                }))
+                versionDetector: nil))
     }
 
     static func resolveStrategies(context: ProviderFetchContext) async -> [any ProviderFetchStrategy] {
@@ -168,19 +158,16 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
         self.fetchUsage = fetchUsage
     }
 
+    static func explicitCookie(_ context: ProviderFetchContext) -> String? {
+        let settings = context.settings?.alibabaTokenPlan
+        return (settings?.cookieSource ?? .auto).explicitAlibabaCookie(
+            manual: settings?.manualCookieHeader,
+            environment: AlibabaTokenPlanSettingsReader.cookieHeader(environment: context.env))
+    }
+
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        guard context.settings?.alibabaTokenPlan?.cookieSource != .off else { return false }
-
-        if AlibabaTokenPlanSettingsReader.cookieHeader(environment: context.env) != nil {
-            return true
-        }
-
-        if let settings = context.settings?.alibabaTokenPlan,
-           settings.cookieSource == .manual
-        {
-            return CookieHeaderNormalizer.normalize(settings.manualCookieHeader) != nil
-        }
-
+        if Self.explicitCookie(context) != nil { return true }
+        guard (context.settings?.alibabaTokenPlan?.cookieSource ?? .auto) == .auto else { return false }
         #if os(macOS)
         return true
         #else
@@ -235,27 +222,16 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
         allowCached: Bool,
         region: AlibabaTokenPlanAPIRegion = .international) throws -> AlibabaTokenPlanCookieHeaders
     {
-        if let settings = context.settings?.alibabaTokenPlan,
-           settings.cookieSource == .manual
-        {
-            guard let headers = AlibabaTokenPlanCookieHeaders(singleHeader: settings.manualCookieHeader) else {
-                self.log.warning("Alibaba Token Plan manual cookie header is invalid")
-                throw AlibabaTokenPlanSettingsError.invalidCookie
-            }
+        let source = context.settings?.alibabaTokenPlan?.cookieSource ?? .auto
+        if let header = Self.explicitCookie(context) {
+            let headers = AlibabaTokenPlanCookieHeaders(apiCookieHeader: header, dashboardCookieHeader: header)
             Self.log.info(
-                "Alibaba Token Plan using manual cookie header",
-                metadata: self.cookieMetadata(headers))
+                "Alibaba Token Plan using explicit cookie header",
+                metadata: self.cookieMetadata(headers, source: source == .manual ? "manual" : "environment"))
             return headers
         }
-
-        if let envCookie = AlibabaTokenPlanSettingsReader.cookieHeader(environment: context.env),
-           let headers = AlibabaTokenPlanCookieHeaders(singleHeader: envCookie)
-        {
-            Self.log.info(
-                "Alibaba Token Plan using environment cookie header",
-                metadata: self.cookieMetadata(headers))
-            return headers
-        }
+        if source == .manual { throw AlibabaTokenPlanSettingsError.invalidCookie }
+        if source == .off { throw AlibabaTokenPlanSettingsError.missingCookie() }
 
         #if os(macOS)
         let useCache = self.usesRegionalCache(context)
