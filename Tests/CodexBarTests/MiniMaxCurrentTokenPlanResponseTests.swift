@@ -42,19 +42,22 @@ struct MiniMaxCurrentTokenPlanResponseTests {
         #expect(services[1].limit == 150)
     }
 
-    @Test
-    func `current web percent schema marks unlimited windows`() throws {
+    @Test(arguments: [false, true])
+    func `current web percent schema keeps unlimited windows with or without timestamps`(
+        includeTimestamps: Bool) throws
+    {
+        let timestamps = includeTimestamps ? #""start_time":1780282340000,"end_time":1780300340000,"# : ""
         let json = """
         {"base_resp":{"status_code":0},"model_remains":[{"model_name":"general",
+          \(timestamps)
           "current_interval_used_percent":"0%", "current_interval_total_percent":"0%",
           "current_interval_status":3, "current_weekly_used_percent":"0%",
           "current_weekly_total_percent":"100%", "current_weekly_status":3}]}
         """
         let snapshot = try MiniMaxUsageParser.parseCodingPlanRemains(data: Data(json.utf8))
         let services = try #require(snapshot.services)
-        #expect(services.count == 2)
-        #expect(services[0].isUnlimited)
-        #expect(services[1].isUnlimited)
+        #expect(services.map(\.windowType) == ["5 hours", "Weekly"])
+        #expect(services.map(\.isUnlimited) == [true, true])
     }
 
     @Test

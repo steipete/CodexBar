@@ -110,6 +110,7 @@ struct ProviderSettingsPickerRowView: View {
                 .pickerStyle(.menu)
                 .fixedSize()
             }
+            .layoutPriority(1)
         } label: {
             SettingsRowLabel(
                 L(self.picker.title),

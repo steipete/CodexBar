@@ -3,6 +3,26 @@ import Testing
 @testable import CodexBarCore
 
 struct PluginStrategyReuseTests {
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `zero web timeout loads the Gemini and SiliconFlow plugins with the runtime default`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let context = ProviderFetchTestFixture.make(runtime: .cli, sourceMode: .web, webTimeout: 0)
+        for descriptor in [GeminiProviderDescriptor.descriptor, SiliconFlowProviderDescriptor.descriptor] {
+            let strategies = await descriptor.fetchPlan.pipeline.resolveStrategies(context)
+            let web = try #require(strategies.first as? ScriptFetchStrategy)
+            #expect(web.timeout == ProviderPluginRuntime.defaultTimeout)
+            try web.prepareRuntime(contextOptions: .production, engine: engine)
+        }
+        #expect(throws: ProviderPluginError.self) {
+            try ProviderPluginRuntime(
+                bundledPlugin: "gemini-web",
+                timeout: 0,
+                contextOptions: .production,
+                engine: engine)
+        }
+    }
+
     @Test
     func `API refreshes reuse their strategy while resolving current credentials`() async throws {
         let descriptor = LLMManProviderDescriptor.spec.makeDescriptor()

@@ -3238,13 +3238,6 @@ struct ProviderArchitectureGatekeeperTests {
             expectedReferenceFingerprint: ["minimax@0", "minimax@1"],
             reason: "This exact shared provider integration dispatches a capability owned by the provider descriptor or adapter."),
         AllowedProviderConstruct(
-            path: "Sources/CodexBarCore/Providers/ProviderFetchPlan.swift",
-            anchor: "if provider == .kiro {",
-            expectedProviderIDs: ["kiro"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["kiro@0"],
-            reason: "This exact shared provider integration dispatches a capability owned by the provider descriptor or adapter."),
-        AllowedProviderConstruct(
             path: "Sources/CodexBarCore/SessionWindowFocuser.swift",
             anchor: "case (.claude, .desktopApp): \"com.anthropic.claudefordesktop\"",
             expectedProviderIDs: ["claude", "codex"],

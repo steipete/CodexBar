@@ -725,7 +725,7 @@
 "Image Generation" = "Generowanie obrazów";
 "No local data found" = "Nie znaleziono danych lokalnych";
 "Credits unavailable; keep Codex running to refresh." = "Kredyty są niedostępne; pozostaw Codex uruchomiony, aby je odświeżyć.";
-"No available fetch strategy for minimax." = "Brak dostępnej strategii pobierania dla minimax.";
+"Check the usage source and sign-in details for %@." = "Sprawdź źródło danych o użyciu i dane logowania do %@.";
 "No OpenCode session cookies found in browsers." = "Nie znaleziono w przeglądarkach plików cookie sesji OpenCode.";
 "Today" = "Dziś";
 "Today tokens" = "Dzisiejsze tokeny";

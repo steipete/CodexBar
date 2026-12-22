@@ -41,9 +41,8 @@ defineProvider({
       // rate_limits does not report the consumption currency. Venice spends DIEM
       // before USD, so the currency is DIEM while DIEM remains and USD otherwise,
       // including a zero or negative USD balance.
-      const diem = Number(data.balances.DIEM);
-      const rawUSD = data.balances.USD;
-      const hasUSD = rawUSD !== null && rawUSD !== undefined && rawUSD !== "" && Number.isFinite(Number(rawUSD));
+      const diem = ctx.finiteNumber(data.balances.DIEM);
+      const hasUSD = ctx.finiteNumber(data.balances.USD) !== undefined;
       const consumptionCurrency = diem > 0 ? "DIEM" : hasUSD ? "USD" : null;
       return {
         canConsume: data.accessPermitted,
@@ -64,9 +63,9 @@ defineProvider({
     }
 
     function optionalNumber(value, field) {
-      if (value === null || value === undefined || value === "") return null;
-      const number = typeof value === "number" ? value : typeof value === "string" ? Number(value.trim()) : Number.NaN;
-      if (!Number.isFinite(number)) throw new Error(`Failed to parse Venice response: ${field} must be numeric`);
+      if (value == null || (typeof value === "string" && !value.trim())) return null;
+      const number = ctx.finiteNumber(value);
+      if (number === undefined) throw new Error(`Failed to parse Venice response: ${field} must be numeric`);
       return number;
     }
 

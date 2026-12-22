@@ -716,7 +716,7 @@
 "Image Generation" = "Bildgenerering";
 "No local data found" = "Inga lokala data hittades";
 "Credits unavailable; keep Codex running to refresh." = "Krediter är inte tillgängliga. Håll Codex igång för att uppdatera.";
-"No available fetch strategy for minimax." = "Ingen tillgänglig hämtningsstrategi för minimax.";
+"Check the usage source and sign-in details for %@." = "Kontrollera källan till användningsdata och inloggningsuppgifterna för %@.";
 "No OpenCode session cookies found in browsers." = "Inga OpenCode-sessionscookies hittades i webbläsare.";
 "Today" = "Idag";
 "Today tokens" = "Token idag";
