@@ -5,6 +5,11 @@
 ### Changed
 
 - Providers: the Mac app now honors a usage source saved in the config file, as the CLI already did, so a provider may switch to a source you chose earlier. Xiaomi MiMo gains a Usage source picker (#5688, #5687, #5689, #5690). Thanks @LeoLin990405!
+- Performance: keep animation state only for visible icons, skip rebuilding menus that are already up to date, and reuse layout measurements when switching providers (#5721).
+- Performance: plugin-based providers no longer leave a timer running after each refresh, and use less memory after loading (#5723).
+- Performance: Codex looks up accounts once per refresh, reads dashboard charts in one pass, and uses one timer to close idle dashboard pages (#5722).
+- Performance: Settings panes redraw only when a switch they show changes, and the window opens with less repeated work (#5724).
+- Codex: use much less CPU and memory when loading and refreshing large local cost histories (#5725).
 
 ### Fixed
 
@@ -26,6 +31,7 @@
 - Xiaomi MiMo: accept quoted, padded and uppercase Token Plan region values (#5707, #5706). Thanks @LeoLin990405!
 - Alibaba Coding Plan, Alibaba Token Plan and MiniMax: recover from expired web sessions that redirect to sign-in (#5715, #5696). Thanks @LeoLin990405!
 - CLI: `codexbar diagnose` recognizes environment and saved credentials for Alibaba Coding Plan, DeepSeek, Doubao, LongCat and StepFun (#5715, #5697). Thanks @LeoLin990405!
+- Muse Code: stop repeated Keychain prompts after a login renewal by asking Muse for usage when direct access is gone, and add a Usage source setting (#5714). Thanks @zichenzheng!
 
 ## 0.88.0 — 2026-12-22
 
