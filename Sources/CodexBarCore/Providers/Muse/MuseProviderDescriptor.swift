@@ -91,7 +91,7 @@ public enum MuseProviderDescriptor {
                 pipeline: ProviderFetchPipeline(resolveStrategies: { context in
                     switch context.sourceMode {
                     case .auto:
-                        [MuseCLIFetchStrategy(), MuseOAuthFetchStrategy()]
+                        [MuseOAuthFetchStrategy(), MuseCLIFetchStrategy()]
                     case .cli:
                         [MuseCLIFetchStrategy()]
                     case .oauth:
@@ -99,7 +99,7 @@ public enum MuseProviderDescriptor {
                     default:
                         []
                     }
-                }, resolveFallbackError: MuseCLIFetchStrategy.fallbackError)),
+                })),
             cli: ProviderCLIConfig(
                 name: "muse",
                 aliases: ["muse-code"],
@@ -116,8 +116,18 @@ struct MuseOAuthFetchStrategy: ProviderFetchStrategy {
         MuseCredentials.hasLogin(environment: context.env)
     }
 
+    /// Keep working OAuth and browser-team lookups on their original path. Muse may rewrite its
+    /// login even for an empty allowance, so only consult the CLI when silent access fails.
+    func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
+        guard context.sourceMode == .auto, let error = error as? MuseUsageError else { return false }
+        switch error {
+        case .keychainAccessNotGranted, .keychainUnavailable, .missingCredentials: return true
+        case .keychainAccessDisabled, .invalidCredentials, .parseFailed: return false
+        }
+    }
+
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        // Auto must not turn a missing CLI or a quota fallback into another Keychain prompt.
+        // Only the app’s explicit OAuth mode can request a grant on a manual refresh.
         let token = try MuseCredentials.accessToken(
             environment: context.env, allowKeychainPrompt: context.sourceMode == .oauth)
         // The key request (15 s) and the bounded dev.meta.ai fallback (5 × 8 s) fit one 60 s deadline.

@@ -21,28 +21,6 @@ struct MuseCLIFetchStrategy: ProviderFetchStrategy {
         return self.makeResult(usage: snapshot, sourceLabel: "cli", observedAt: snapshot.updatedAt)
     }
 
-    func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
-        guard context.sourceMode == .auto, let error = error as? MuseCLIError else { return false }
-        switch error {
-        case .unsupported:
-            return true
-        case .noUsage:
-            // The existing opt-in team lookup can fill a window omitted by the CLI.
-            return (context.settings?[MuseProviderSettingsKey.self]?.cookieSource ?? .off) != .off
-        case .noAllowance, .malformed, .failed:
-            return false
-        }
-    }
-
-    /// A silent OAuth fallback cannot repair a denied grant. Keep the actionable CLI diagnostic.
-    static func fallbackError(previous: Error?, current: Error) -> Error {
-        guard let previous = previous as? MuseCLIError else { return current }
-        switch current as? MuseUsageError {
-        case .keychainAccessNotGranted, .keychainUnavailable, .missingCredentials: return previous
-        default: return current
-        }
-    }
-
     static func executable(environment: [String: String]) -> String? {
         if let path = SettingsValue.cleaned(environment["MUSE_CLI_PATH"]) {
             guard path.hasPrefix("/"), FileManager.default.isExecutableProgram(atPath: path) else { return nil }

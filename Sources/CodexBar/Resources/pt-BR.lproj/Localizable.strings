@@ -298,6 +298,9 @@
 "Updates unavailable in this build." = "Atualizações indisponíveis nesta build.";
 "Usage" = "Uso";
 "Usage breakdown" = "Detalhamento de uso";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "Para solicitar acesso direto, selecione OAuth e clique em Atualizar.";
 "Usage source" = "Fonte de uso";
 "Use international or China mainland console gateways for quota fetches." = "Usa gateways de console internacionais ou da China continental para buscar cotas.";
 "Version" = "Versão";

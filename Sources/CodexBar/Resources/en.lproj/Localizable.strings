@@ -270,6 +270,9 @@
 "Updates unavailable in this build." = "Updates unavailable in this build.";
 "Usage" = "Usage";
 "Usage breakdown" = "Usage breakdown";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "To request direct access, choose OAuth and click Refresh.";
 "Usage source" = "Usage source";
 "Use Account" = "Use Account";
 "Use international or China mainland console gateways for quota fetches." = "Use international or China mainland console gateways for quota fetches.";

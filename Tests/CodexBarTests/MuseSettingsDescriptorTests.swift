@@ -5,6 +5,32 @@ import Testing
 
 extension ProviderSettingsDescriptorTests {
     @Test
+    func `Muse usage source reaches manual OAuth recovery and can return to Auto`() throws {
+        let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-muse-recovery")
+        let context = fixture.settingsContext(provider: .muse)
+        let pickers = MuseProviderImplementation().settingsPickers(context: context)
+        let source = try #require(pickers.first { $0.id == "muse-usage-source" })
+        let cookies = try #require(pickers.first { $0.id == "muse-cookie-source" })
+        let team = try #require(pickers.first { $0.id == "muse-web-team-id" })
+        #expect(source.binding.wrappedValue == "auto")
+        #expect(source.options.map(\.id) == ["auto", "cli", "oauth"])
+        cookies.binding.wrappedValue = "auto"
+        for mode in [ProviderSourceMode.cli, .oauth, .auto] {
+            source.binding.wrappedValue = mode.rawValue
+            let resolved = ProviderRegistry.resolvedSourceMode(
+                provider: .muse,
+                settings: fixture.settings,
+                account: nil)
+            #expect(resolved == mode)
+            #expect(source.binding.wrappedValue == mode.rawValue)
+            #expect(cookies.isVisible?() == (mode != .cli))
+            #expect(team.isVisible?() == (mode != .cli))
+        }
+        #expect(fixture.settings.providerConfig(for: .muse)?.source == nil)
+        #expect(cookies.binding.wrappedValue == "auto")
+    }
+
+    @Test
     func `Muse defaults to Auto and displays the actual refresh source`() throws {
         let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-muse-source")
         let implementation = MuseProviderImplementation()
@@ -26,7 +52,8 @@ extension ProviderSettingsDescriptorTests {
         let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-muse")
         let implementation = MuseProviderImplementation()
         let context = fixture.settingsContext(provider: .muse)
-        let picker = try #require(implementation.settingsPickers(context: context).first)
+        let picker = try #require(implementation.settingsPickers(context: context)
+            .first { $0.id == "muse-cookie-source" })
         let team = try #require(implementation.settingsPickers(context: context).first { $0.id == "muse-web-team-id" })
         let snapshotContext = ProviderSettingsSnapshotContext(settings: fixture.settings, tokenOverride: nil)
         #expect(picker.binding.wrappedValue == "off")

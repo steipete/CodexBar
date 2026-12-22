@@ -32,7 +32,9 @@ Sign in with the Muse CLI:
 muse login
 ```
 
-For a Keychain-backed login, **Auto** prefers `muse usage --json` (Muse CLI 1.4.13 or later).
+**Auto** keeps using OAuth when the current login is silently readable, including the optional
+browser team lookup. If CodexBar cannot read a Keychain login silently, it tries
+`muse usage --json` (Muse CLI 1.4.13 or later).
 CodexBar checks that `muse --help` lists the command before running it. Both commands use a shared
 15-second timeout with automatic updates and interactive sign-in disabled. Muse reads its own login
 and reports the subscription allowance without starting a model turn.
@@ -41,17 +43,23 @@ so granting CodexBar **Always Allow** on that item may only help until the next 
 
 - `codexbar usage --provider muse --source cli` queries only the CLI. CodexBar searches the login and process
   paths, `~/.local/bin` and Homebrew locations. Set `MUSE_CLI_PATH` to an absolute executable path to override it.
-- Auto uses the existing OAuth plugin for an inline `providers.meta.access_token` in `~/.config/muse/auth.json`.
-  Login detection and the CLI use the same file. `MUSE_AUTH_PATH` takes precedence over
-  `$XDG_CONFIG_HOME/muse/auth.json` and then `$HOME/.config/muse/auth.json`.
-- If the CLI is missing or does not support the usage command, Auto can use OAuth with a silent credential
-  read. When the server omits usage and browser team lookup is enabled, Auto can also use this path.
-  A signed-out response or a plan without an allowance stops the lookup. Neither fallback asks
-  macOS to grant CodexBar access to the Muse login. Timeouts, malformed output and unexpected command failures
-  return an error without retrying the login.
+- Auto uses the existing OAuth plugin for an inline `providers.meta.access_token`.
+  An explicit `MUSE_AUTH_PATH` always wins. CodexBar preserves an existing `.config/muse/auth.json`
+  in the original user home across upgrades, even if `XDG_CONFIG_HOME` or `HOME` changes.
+  On a fresh setup it checks `$XDG_CONFIG_HOME/muse/auth.json` and then `$HOME/.config/muse/auth.json`.
+  The CLI receives the selected path. CodexBar doesn't copy or rewrite the login.
+- Auto never asks for a grant to the Muse login. A missing CLI leaves the silent login error visible.
+  A CLI timeout, unexpected response or missing allowance stops the lookup. In particular, Muse may
+  report `no_allowance` without any percentages. CodexBar does not turn this into zero usage or infer
+  the status of your subscription. Explicit OAuth remains available for recovery.
 - `--source oauth` selects the existing plugin directly. It uses the CLI's device-code login to request
   subscription data from `api.meta.ai`. **Disable Keychain access** blocks both the owner CLI and direct
   Keychain reads. An inline login still works through OAuth.
+
+For manual recovery with a missing or older CLI, open **Settings → Providers → Muse Code → Usage source**,
+select **OAuth**, and click **Refresh** in the menu. If a grant is needed, CodexBar explains the request
+before macOS prompts. Background and settings refreshes stay silent. The normal one-read limit and
+denial cooldown apply. Switch back to **Auto** to resume silent refreshes.
 
 ## Data shown
 

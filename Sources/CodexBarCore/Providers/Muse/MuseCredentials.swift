@@ -60,15 +60,21 @@ public enum MuseCredentials {
         environment: [String: String],
         homeDirectory: URL) -> URL
     {
-        // Use the same file as the Muse launcher, including when the CLI runs with a custom HOME.
         if let override = SettingsValue.cleaned(environment[self.authPathEnvironmentKey]) {
             return URL(fileURLWithPath: override)
         }
-        if let config = SettingsValue.cleaned(environment["XDG_CONFIG_HOME"]), config.hasPrefix("/") {
-            return URL(fileURLWithPath: config, isDirectory: true).appendingPathComponent("muse/auth.json")
-        }
+        // Keep the account selected by earlier CodexBar releases. Discover relocated logins only
+        // on fresh setups. The chosen path is passed to Muse without moving or copying any login.
+        let original = homeDirectory.appendingPathComponent(".config/muse/auth.json")
+        if FileManager.default.fileExists(atPath: original.path) { return original }
         let home = Self.homeDirectory(environment: environment, fallback: homeDirectory)
-        return home.appendingPathComponent(".config/muse/auth.json")
+        let processFile = home.appendingPathComponent(".config/muse/auth.json")
+        guard let config = SettingsValue.cleaned(environment["XDG_CONFIG_HOME"]),
+              config.hasPrefix("/") else { return processFile }
+        let xdgFile = URL(fileURLWithPath: config, isDirectory: true).appendingPathComponent("muse/auth.json")
+        if !FileManager.default.fileExists(atPath: xdgFile.path),
+           FileManager.default.fileExists(atPath: processFile.path) { return processFile }
+        return xdgFile
     }
 
     static func homeDirectory(

@@ -71,7 +71,7 @@ struct MuseCLIUsageTests {
         let updated = try second.result.get().usage
         #expect(updated.primary?.usedPercent == 71)
         #expect(updated.secondary == nil)
-        #expect(fixture.preflights.value == 0)
+        #expect(fixture.preflights.value == 2)
     }
 
     @Test(arguments: [
@@ -113,9 +113,9 @@ struct MuseCLIUsageTests {
             #expect(fetched.sourceLabel == "cli")
             #expect(fetched.observedAt == fetched.usage.updatedAt)
             #expect(fetched.usage.secondary?.usedPercent == 90)
-            #expect(outcome.attempts.map(\.strategyID) == ["muse.cli"])
+            #expect(outcome.attempts.map(\.strategyID) == ["muse.oauth", "muse.cli"])
         }
-        #expect(fixture.preflights.value == 0)
+        #expect(fixture.preflights.value == 2)
     }
 
     @Test(arguments: [
@@ -134,8 +134,8 @@ struct MuseCLIUsageTests {
         let outcome = await fixture.refresh()
         guard case let .failure(error) = outcome.result else { Issue.record("Unexpected success"); return }
         #expect(!error.localizedDescription.contains("private-fixture"))
-        #expect(outcome.attempts.map(\.strategyID) == ["muse.cli"])
-        #expect(fixture.preflights.value == 0)
+        #expect(outcome.attempts.map(\.strategyID) == ["muse.oauth", "muse.cli"])
+        #expect(fixture.preflights.value == 1)
     }
 
     @Test(arguments: [
@@ -143,11 +143,11 @@ struct MuseCLIUsageTests {
         "echo \"error: unrecognized subcommand 'usage'\" >&2; exit 2",
         #"echo '{"schemaVersion":1,"allowance":null,"reason":"no_usage"}'"#,
     ])
-    func `old CLI or browser team fallback cannot request a new grant`(script: String) async throws {
+    func `old CLI and absent quota cannot trigger a new grant`(script: String) async throws {
         let fixture = try Fixture(script: script)
         defer { fixture.remove() }
         let result = await fixture.refresh()
-        #expect(result.attempts.map(\.strategyID) == ["muse.cli", "muse.oauth"])
+        #expect(result.attempts.map(\.strategyID) == ["muse.oauth", "muse.cli"])
         #expect(fixture.preflights.value == 1)
         #expect(throws: MuseCLIError.self) { try result.result.get() }
         let cliOnly = await fixture.refresh(mode: .cli)
@@ -181,18 +181,18 @@ struct MuseCLIUsageTests {
         defer { fixture.remove() }
         let result = await fixture.refresh()
         #expect(throws: MuseUsageError.missingCredentials) { try result.result.get() }
-        #expect(fixture.preflights.value == 0)
+        #expect(fixture.preflights.value == 1)
     }
 
     @Test
-    func `no quota with browser access turned off never requests OAuth`() async throws {
+    func `no quota with browser access turned off never retries OAuth`() async throws {
         let fixture =
             try Fixture(script: #"echo '{"schemaVersion":1,"allowance":null,"reason":"server_sent_no_usage"}'"#)
         defer { fixture.remove() }
         let result = await fixture.refresh(cookieSource: .off)
         #expect(throws: MuseCLIError.self) { try result.result.get() }
-        #expect(result.attempts.map(\.strategyID) == ["muse.cli"])
-        #expect(fixture.preflights.value == 0)
+        #expect(result.attempts.map(\.strategyID) == ["muse.oauth", "muse.cli"])
+        #expect(fixture.preflights.value == 1)
     }
 
     @Test
@@ -200,14 +200,28 @@ struct MuseCLIUsageTests {
         let fixture = try Fixture(script: "exit 9")
         defer { fixture.remove() }
         let disabled = await fixture.refresh(disabled: true)
-        #expect(disabled.attempts.first?.wasAvailable == false)
+        #expect(disabled.attempts.map(\.strategyID) == ["muse.oauth"])
         #expect(throws: MuseUsageError.keychainAccessDisabled) { try disabled.result.get() }
         let inline = #"{"providers":{"meta":{"mechanism":"oauth","access_token":"invalid-fixture"}}}"#
         try Data(inline.utf8).write(to: fixture.auth)
         let file = await fixture.refresh()
-        #expect(file.attempts.first?.wasAvailable == false)
+        #expect(file.attempts.map(\.strategyID) == ["muse.oauth"])
         #expect(throws: MuseUsageError.invalidCredentials) { try file.result.get() }
         #expect(fixture.preflights.value == 0)
+    }
+
+    @Test
+    func `a silently readable login stays on OAuth without starting the CLI`() async throws {
+        let fixture = try Fixture(script: "exit 91")
+        defer { fixture.remove() }
+        let result = await fixture.refresh(silentRead: true)
+        // Stop at a malformed synthetic credential, before OAuth can reach the network.
+        #expect(throws: MuseUsageError.invalidCredentials) { try result.result.get() }
+        #expect(result.attempts.map(\.strategyID) == ["muse.oauth"])
+        #expect(fixture.preflights.value == 1)
+        let cli = await fixture.refresh(mode: .cli, silentRead: true)
+        #expect(cli.attempts.map(\.strategyID) == ["muse.cli"])
+        #expect(fixture.preflights.value == 1)
     }
 
     @Test
@@ -216,7 +230,7 @@ struct MuseCLIUsageTests {
         defer { fixture.remove() }
         try FileManager.default.removeItem(at: fixture.binary)
         let outcome = await fixture.refresh()
-        #expect(outcome.attempts.first?.wasAvailable == false)
+        #expect(outcome.attempts.last?.wasAvailable == false)
         #expect(throws: MuseUsageError.keychainAccessNotGranted) { try outcome.result.get() }
         #expect(fixture.preflights.value == 1)
     }
@@ -276,6 +290,7 @@ extension MuseCLIUsageTests {
             interaction: ProviderInteraction = .userInitiated,
             mode: ProviderSourceMode = .auto,
             cookieSource: ProviderCookieSource = .auto,
+            silentRead: Bool = false,
             disabled: Bool = false) async -> ProviderFetchOutcome
         {
             let context = ProviderFetchTestFixture.make(
@@ -291,14 +306,18 @@ extension MuseCLIUsageTests {
                 settings: .make(muse: .init(cookieSource: cookieSource, manualCookieHeader: nil, webTeamID: "42")),
                 browserDetection: BrowserDetection(homeDirectory: self.root.path))
             let prompt: (KeychainPromptContext) -> Void = { _ in Issue.record("Unexpected prompt") }
-            let read: @Sendable ([String: Any]) -> (OSStatus, Data?) = { _ in
+            let read: @Sendable ([String: Any]) -> (OSStatus, Data?) = { query in
+                if silentRead {
+                    #expect(query[kSecUseAuthenticationContext as String] != nil)
+                    return (errSecSuccess, Data(#"{"access_token":"invalid-fixture"}"#.utf8))
+                }
                 Issue.record("Unexpected credential read")
                 return (errSecAuthFailed, nil)
             }
             return await KeychainAccessGate.withTaskOverrideForTesting(disabled) {
                 await KeychainAccessPreflight.withPartitionCheckOverrideForTesting { _, _, _ in
                     self.preflights.setValue(self.preflights.value + 1)
-                    return .interactionRequired
+                    return silentRead ? .allowed : .interactionRequired
                 } operation: {
                     await KeychainPromptHandler.withHandlerForTesting(prompt) {
                         await MuseCredentials.$keychainReadOverrideForTesting.withValue(read) {
