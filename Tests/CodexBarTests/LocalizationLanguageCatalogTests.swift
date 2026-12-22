@@ -768,6 +768,7 @@ struct LocalizationLanguageCatalogTests {
         "Meshy",
         "NaN Builders",
         "No",
+        "OMP Pass",
         "Oasis-Token",
         "Oasis-Token=…",
         "OpenCodex",

@@ -2573,6 +2573,13 @@
 "Meshy is rate limiting requests. Try again later." = "Meshy 正在限制請求頻率。請稍後再試。";
 "Meshy request failed. Try refreshing later." = "Meshy 請求失敗。請稍後嘗試重新整理。";
 "Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy 傳回了無法辨識的回應。請更新 CodexBar 後再試。";
+"OMP Pass" = "OMP Pass";
+"Show OMP Pass usage" = "顯示 OMP Pass 用量";
+"OMP Pass is rate limiting requests. Try again later." = "OMP Pass 正在限制請求頻率。請稍後再試。";
+"OMP Pass request failed. Try refreshing later." = "OMP Pass 請求失敗。請稍後嘗試重新整理。";
+"OMP Pass returned an unrecognized response. Update CodexBar and try again." = "OMP Pass 傳回了無法辨識的回應。請更新 CodexBar 後再試。";
+"Store multiple OMP Pass API keys." = "保存多個 OMP Pass API 密鑰。";
+"No active OMP Pass on this account." = "此帳號沒有有效的 OMP Pass。";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "授權 GitHub 裝置代碼以儲存 Copilot 權杖帳號。";

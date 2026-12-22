@@ -2595,6 +2595,13 @@
 "Meshy is rate limiting requests. Try again later." = "Meshy begrenzt die Anzahl der Anfragen. Versuche es später erneut.";
 "Meshy request failed. Try refreshing later." = "Die Anfrage an Meshy ist fehlgeschlagen. Versuche es später erneut.";
 "Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy hat eine unbekannte Antwort zurückgegeben. Aktualisiere CodexBar und versuche es erneut.";
+"OMP Pass" = "OMP Pass";
+"Show OMP Pass usage" = "Nutzung von OMP Pass anzeigen";
+"OMP Pass is rate limiting requests. Try again later." = "OMP Pass begrenzt die Anzahl der Anfragen. Versuche es später erneut.";
+"OMP Pass request failed. Try refreshing later." = "Die Anfrage an OMP Pass ist fehlgeschlagen. Versuche es später erneut.";
+"OMP Pass returned an unrecognized response. Update CodexBar and try again." = "OMP Pass hat eine unbekannte Antwort zurückgegeben. Aktualisiere CodexBar und versuche es erneut.";
+"Store multiple OMP Pass API keys." = "Speichern Sie mehrere OMP Pass API-Schlüssel.";
+"No active OMP Pass on this account." = "Für dieses Konto ist kein OMP Pass aktiv.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Autorisiere den Gerätecode von GitHub, um ein Copilot-Tokenkonto zu speichern.";

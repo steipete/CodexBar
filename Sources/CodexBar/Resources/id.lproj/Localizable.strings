@@ -2599,6 +2599,13 @@
 "Meshy is rate limiting requests. Try again later." = "Meshy membatasi frekuensi permintaan. Coba lagi nanti.";
 "Meshy request failed. Try refreshing later." = "Permintaan Meshy gagal. Coba segarkan lagi nanti.";
 "Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
+"OMP Pass" = "OMP Pass";
+"Show OMP Pass usage" = "Tampilkan penggunaan OMP Pass";
+"OMP Pass is rate limiting requests. Try again later." = "OMP Pass membatasi frekuensi permintaan. Coba lagi nanti.";
+"OMP Pass request failed. Try refreshing later." = "Permintaan OMP Pass gagal. Coba segarkan lagi nanti.";
+"OMP Pass returned an unrecognized response. Update CodexBar and try again." = "OMP Pass mengembalikan respons yang tidak dikenali. Perbarui CodexBar dan coba lagi.";
+"Store multiple OMP Pass API keys." = "Simpan beberapa kunci OMP Pass API.";
+"No active OMP Pass on this account." = "Tidak ada OMP Pass aktif di akun ini.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Otorisasi kode perangkat GitHub untuk menyimpan akun token Copilot.";

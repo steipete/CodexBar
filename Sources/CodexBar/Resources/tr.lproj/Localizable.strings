@@ -2600,6 +2600,13 @@
 "Meshy is rate limiting requests. Try again later." = "Meshy istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
 "Meshy request failed. Try refreshing later." = "Meshy isteği başarısız oldu. Daha sonra yeniden yenileyin.";
 "Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
+"OMP Pass" = "OMP Pass";
+"Show OMP Pass usage" = "OMP Pass kullanımını göster";
+"OMP Pass is rate limiting requests. Try again later." = "OMP Pass istek sıklığını sınırlıyor. Daha sonra tekrar deneyin.";
+"OMP Pass request failed. Try refreshing later." = "OMP Pass isteği başarısız oldu. Daha sonra yeniden yenileyin.";
+"OMP Pass returned an unrecognized response. Update CodexBar and try again." = "OMP Pass tanınmayan bir yanıt döndürdü. CodexBar’ı güncelleyip tekrar deneyin.";
+"Store multiple OMP Pass API keys." = "Birden fazla OMP Pass API anahtarını saklayın.";
+"No active OMP Pass on this account." = "Bu hesapta etkin OMP Pass yok.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Bir Copilot belirteç hesabı kaydetmek için GitHub cihaz kodunu onaylayın.";

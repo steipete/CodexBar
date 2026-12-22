@@ -157,9 +157,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Higgsfield and Google AI Ultra extend the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 10_699_652_111_102_531_234)
-        #expect(burnDownFingerprint == 17_470_765_375_180_903_474)
+        // OMP Pass extends the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 13_031_368_329_541_702_980)
+        #expect(burnDownFingerprint == 3_319_376_440_676_412_023)
     }
 
     @Test

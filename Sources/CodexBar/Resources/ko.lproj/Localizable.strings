@@ -2565,6 +2565,13 @@
 "Meshy is rate limiting requests. Try again later." = "Meshy가 요청 빈도를 제한하고 있습니다. 나중에 다시 시도하세요.";
 "Meshy request failed. Try refreshing later." = "Meshy 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";
 "Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy가 알 수 없는 응답을 반환했습니다. CodexBar를 업데이트하고 다시 시도하세요.";
+"OMP Pass" = "OMP Pass";
+"Show OMP Pass usage" = "OMP Pass 사용량 표시";
+"OMP Pass is rate limiting requests. Try again later." = "OMP Pass가 요청 빈도를 제한하고 있습니다. 나중에 다시 시도하세요.";
+"OMP Pass request failed. Try refreshing later." = "OMP Pass 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";
+"OMP Pass returned an unrecognized response. Update CodexBar and try again." = "OMP Pass가 알 수 없는 응답을 반환했습니다. CodexBar를 업데이트하고 다시 시도하세요.";
+"Store multiple OMP Pass API keys." = "여러 OMP Pass API 키를 저장합니다.";
+"No active OMP Pass on this account." = "이 계정에 활성 OMP Pass가 없습니다.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "GitHub 기기 코드를 승인하여 Copilot 토큰 계정을 저장하세요.";

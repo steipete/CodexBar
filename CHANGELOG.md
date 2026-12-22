@@ -23,6 +23,7 @@
 - Settings: press Command-F to reveal the sidebar and focus Search settings (#5610). Thanks @dnicolson!
 - Grok: estimate API-equivalent costs from local Grok CLI sessions in the menu, Usage & Spend and `codexbar cost`, with custom pricing and partial-history marking (#5605). Thanks @MadanChaollaPark!
 - Vercel AI Gateway: show Token Pass credit, monthly reset and five-hour usage alongside team credits (#5620). Thanks @huaxel!
+- OMP Pass: new opt-in provider showing five-hour and weekly limits, plan renewal and limit reset credits, with multiple API-key accounts.
 
 ### Changed
 

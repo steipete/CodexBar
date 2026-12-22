@@ -2598,6 +2598,13 @@
 "Meshy is rate limiting requests. Try again later." = "Meshy đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
 "Meshy request failed. Try refreshing later." = "Yêu cầu Meshy không thành công. Hãy thử làm mới sau.";
 "Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+"OMP Pass" = "OMP Pass";
+"Show OMP Pass usage" = "Hiển thị mức sử dụng OMP Pass";
+"OMP Pass is rate limiting requests. Try again later." = "OMP Pass đang giới hạn tần suất yêu cầu. Hãy thử lại sau.";
+"OMP Pass request failed. Try refreshing later." = "Yêu cầu OMP Pass không thành công. Hãy thử làm mới sau.";
+"OMP Pass returned an unrecognized response. Update CodexBar and try again." = "OMP Pass trả về phản hồi không nhận dạng được. Hãy cập nhật CodexBar rồi thử lại.";
+"Store multiple OMP Pass API keys." = "Lưu trữ nhiều khóa OMP Pass API.";
+"No active OMP Pass on this account." = "Tài khoản này không có OMP Pass nào đang hoạt động.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Ủy quyền mã thiết bị GitHub để lưu tài khoản mã thông báo Copilot.";
