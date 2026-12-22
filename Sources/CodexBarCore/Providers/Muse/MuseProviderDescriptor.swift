@@ -119,12 +119,13 @@ struct MuseOAuthFetchStrategy: ProviderFetchStrategy {
     }
 
     /// Keep working OAuth and browser-team lookups on their original path. Muse may rewrite its
-    /// login even for an empty allowance, so only consult the CLI when silent access fails.
+    /// login even for an empty allowance, so only consult the CLI when CodexBar's own grant is gone.
+    /// Muse reads the same Keychain: while that is locked, starting it in the background could show an unlock dialog.
     func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
         guard context.sourceMode == .auto, let error = error as? MuseUsageError else { return false }
         switch error {
-        case .keychainAccessNotGranted, .keychainUnavailable, .missingCredentials: return true
-        case .keychainAccessDisabled, .invalidCredentials, .parseFailed: return false
+        case .keychainAccessNotGranted, .missingCredentials: return true
+        case .keychainUnavailable, .keychainAccessDisabled, .invalidCredentials, .parseFailed: return false
         }
     }
 
