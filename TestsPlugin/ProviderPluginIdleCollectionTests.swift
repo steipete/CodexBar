@@ -3,6 +3,24 @@ import Testing
 @testable import CodexBarCore
 
 struct ProviderPluginIdleCollectionTests {
+    @Test
+    func `QuickJS releases the registration object while keeping the fetch function`() async throws {
+        let runtime = try ProviderPluginRuntime(source: """
+        function fetchUsage() {
+          return {primary: {usedPercent: registration.deref() === undefined ? 7 : 99}};
+        }
+        let registration;
+        (() => {
+          const definition = {id: "synthetic", name: "Fixture", endpoints: ["https://example.test"],
+                              settings: [], fetchUsage};
+          registration = new WeakRef(definition);
+          defineProvider(definition);
+        })();
+        """, engine: .quickJS)
+        _ = try await runtime.fetchUsage()
+        #expect(try await runtime.fetchUsage().primary?.usedPercent == 7)
+    }
+
     @Test(arguments: [false, true])
     func `idle QuickJS runtimes release unreachable response cycles`(fails: Bool) async throws {
         let runtime = try ProviderPluginRuntime(source: """

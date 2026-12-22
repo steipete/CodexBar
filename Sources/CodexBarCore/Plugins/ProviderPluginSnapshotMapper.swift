@@ -3,6 +3,11 @@ import Foundation
 enum ProviderPluginSnapshotMapper {
     private static let maximumStringBytes = 256
     private static let maximumJavaScriptSafeInteger = 9_007_199_254_740_991.0
+    private static let usageKeys: Set<String> = [
+        "primary", "secondary", "tertiary", "extraWindows", "cost", "costUsage", "details",
+        "identity", "iconProvider", "menuBarItems",
+        "subscriptionRenewsAt", "subscriptionExpiresAt", "dataConfidence", "empty",
+    ]
 
     private struct CostUsageParsedEntry {
         let date: String
@@ -36,22 +41,15 @@ enum ProviderPluginSnapshotMapper {
 
     static func map(
         _ value: any ProviderPluginValue,
+        keys: Set<String>? = nil,
         provider: ProviderInstanceID,
-        now: Date = Date(),
-        percentPolicy: ProviderPluginPercentPolicy = .clamp) throws -> UsageSnapshot
+        now: Date,
+        percentPolicy: ProviderPluginPercentPolicy) throws -> UsageSnapshot
     {
         guard value.isObject, !value.isArray, !value.isNull else {
             throw ProviderPluginError.invalidSnapshot("fetchUsage must resolve to an object")
         }
-
-        try self.object(
-            value,
-            allowed: [
-                "primary", "secondary", "tertiary", "extraWindows", "cost", "costUsage", "details",
-                "identity", "iconProvider", "menuBarItems",
-                "subscriptionRenewsAt", "subscriptionExpiresAt", "dataConfidence", "empty",
-            ],
-            path: "usage")
+        try self.validateKeys(keys ?? self.objectKeys(value, path: "usage"), allowed: self.usageKeys, path: "usage")
 
         let primary = try self.window(value, property: "primary", percentPolicy: percentPolicy)
         let secondary = try self.window(value, property: "secondary", percentPolicy: percentPolicy)
@@ -109,17 +107,14 @@ enum ProviderPluginSnapshotMapper {
 
     private static func menuBarItems(_ root: any ProviderPluginValue) throws -> [ProviderMenuBarItem] {
         guard let value = root.optionalProperty("menuBarItems") else { return [] }
-        guard value.isArray else { throw ProviderPluginError.invalidSnapshot("menuBarItems must be an array") }
-        let count = try self.boundedArrayCount(value, maximum: ProviderMenuBarItem.maximumItems, path: "menuBarItems")
-        return try (0..<count).map { index in
-            let path = "menuBarItems[\(index)]"
-            let item = try self.objectElement(value, at: index, path: path)
-            try self.object(item, allowed: ["title", "iconProvider", "windowID"], path: path)
-            return try ProviderMenuBarItem(
-                title: self.requiredDetailString(item, property: "title", path: path),
-                iconProvider: self.iconProvider(item),
-                windowID: self.optionalDetailString(item, property: "windowID", path: path))
-        }
+        return try self
+            .mapObjects(value, maximum: ProviderMenuBarItem.maximumItems, path: "menuBarItems") { item, path in
+                try self.object(item, allowed: ["title", "iconProvider", "windowID"], path: path)
+                return try ProviderMenuBarItem(
+                    title: self.requiredDetailString(item, property: "title", path: path),
+                    iconProvider: self.iconProvider(item),
+                    windowID: self.optionalDetailString(item, property: "windowID", path: path))
+            }
     }
 
     private static func hasMeaningfulIdentity(_ identity: ProviderIdentitySnapshot?) -> Bool {
@@ -141,28 +136,14 @@ enum ProviderPluginSnapshotMapper {
 
     private static func details(_ root: any ProviderPluginValue) throws -> [ProviderDetailSection] {
         guard let value = root.optionalProperty("details") else { return [] }
-        guard value.isArray else {
-            throw ProviderPluginError.invalidSnapshot("details must be an array")
-        }
-        let count = try self.boundedArrayCount(
-            value,
-            maximum: ProviderDetailSection.maximumSectionsPerSnapshot,
-            path: "details")
-        return try (0..<count).map { index in
-            let path = "details[\(index)]"
-            let section = try self.objectElement(value, at: index, path: path)
+        return try self.mapObjects(
+            value, maximum: ProviderDetailSection.maximumSectionsPerSnapshot, path: "details")
+        { section, path in
             let title = try self.optionalDetailString(section, property: "title", path: path)
-            guard let rowsValue = section.property("rows"), rowsValue.isArray else {
-                throw ProviderPluginError.invalidSnapshot("\(path).rows must be an array")
-            }
-            let rowCount = try self.boundedArrayCount(
-                rowsValue,
-                maximum: ProviderDetailSection.maximumRowsPerSection,
-                path: "\(path).rows")
-            let rows = try (0..<rowCount).map { rowIndex in
-                let rowPath = "\(path).rows[\(rowIndex)]"
-                let row = try self.objectElement(rowsValue, at: rowIndex, path: rowPath)
-                return try ProviderDetailSection.Row(
+            let rows = try self.mapObjects(
+                section.property("rows"), maximum: ProviderDetailSection.maximumRowsPerSection, path: "\(path).rows")
+            { row, rowPath in
+                try ProviderDetailSection.Row(
                     label: self.requiredDetailString(row, property: "label", path: rowPath),
                     value: self.requiredDetailString(row, property: "value", path: rowPath),
                     secondaryValue: self.optionalDetailString(row, property: "secondaryValue", path: rowPath),
@@ -218,17 +199,10 @@ enum ProviderPluginSnapshotMapper {
         }
         let title = try self.optionalDetailString(chart, property: "title", path: chartPath)
         let unit = try self.optionalDetailString(chart, property: "unit", path: chartPath)
-        guard let pointsValue = chart.property("points"), pointsValue.isArray else {
-            throw ProviderPluginError.invalidSnapshot("\(chartPath).points must be an array")
-        }
-        let pointCount = try self.boundedArrayCount(
-            pointsValue,
-            maximum: ProviderDetailSection.maximumPointsPerChart,
-            path: "\(chartPath).points")
-        let points = try (0..<pointCount).map { pointIndex in
-            let pointPath = "\(chartPath).points[\(pointIndex)]"
-            let point = try self.objectElement(pointsValue, at: pointIndex, path: pointPath)
-            return try ProviderDetailSection.Chart.Point(
+        let points = try self.mapObjects(
+            chart.property("points"), maximum: ProviderDetailSection.maximumPointsPerChart, path: "\(chartPath).points")
+        { point, pointPath in
+            try ProviderDetailSection.Chart.Point(
                 label: self.requiredDetailString(point, property: "label", path: pointPath),
                 value: self.requiredFiniteNumber(point, property: "value", path: pointPath))
         }
@@ -305,13 +279,7 @@ enum ProviderPluginSnapshotMapper {
         _ root: any ProviderPluginValue, percentPolicy: ProviderPluginPercentPolicy) throws -> [NamedRateWindow]?
     {
         guard let value = root.optionalProperty("extraWindows") else { return nil }
-        guard value.isArray else {
-            throw ProviderPluginError.invalidSnapshot("extraWindows must be an array")
-        }
-        let count = try self.boundedArrayCount(value, maximum: 64, path: "extraWindows")
-        return try (0..<count).map { index in
-            let path = "extraWindows[\(index)]"
-            let item = try self.objectElement(value, at: index, path: path)
+        return try self.mapObjects(value, maximum: 64, path: "extraWindows") { item, path in
             let id = try self.requiredString(item, property: "id", path: path)
             let title = try self.requiredString(item, property: "title", path: path)
             let windowValue = item.property("window")
@@ -330,15 +298,25 @@ enum ProviderPluginSnapshotMapper {
         }
     }
 
-    private static func objectElement(
-        _ array: any ProviderPluginValue,
-        at index: Int,
-        path: String) throws -> any ProviderPluginValue
+    private static func mapObjects<Element>(
+        _ array: (any ProviderPluginValue)?,
+        maximum: Int,
+        path: String,
+        transform: (any ProviderPluginValue, String) throws -> Element) throws -> [Element]
     {
-        guard let value = array.element(at: index), value.isObject, !value.isArray else {
-            throw ProviderPluginError.invalidSnapshot("\(path) must be an object")
+        guard let array, array.isArray else {
+            throw ProviderPluginError.invalidSnapshot("\(path) must be an array")
         }
-        return value
+        guard let length = array.property("length")?.doubleValue(),
+              let count = Int(exactly: length), (0...maximum).contains(count)
+        else { throw ProviderPluginError.invalidSnapshot("\(path) exceeds \(maximum) entries") }
+        return try (0..<count).map { index in
+            let itemPath = "\(path)[\(index)]"
+            guard let value = array.element(at: index), value.isObject, !value.isArray else {
+                throw ProviderPluginError.invalidSnapshot("\(itemPath) must be an object")
+            }
+            return try transform(value, itemPath)
+        }
     }
 
     private static func currency(_ value: any ProviderPluginValue, path: String) throws -> String {
@@ -396,16 +374,9 @@ enum ProviderPluginSnapshotMapper {
             byAdding: .day,
             value: -(historyDays - 1),
             to: windowEndDate) ?? windowEndDate
-        guard let entriesValue = value.property("entries"), entriesValue.isArray else {
-            throw ProviderPluginError.invalidSnapshot("costUsage.entries must be an array")
-        }
-        let count = try self.boundedArrayCount(entriesValue, maximum: 10000, path: "costUsage.entries")
-
         let parsedEntries = try self.costUsageEntries(
-            entriesValue,
-            count: count,
-            windowStartDate: windowStartDate,
-            windowEndDate: windowEndDate)
+            value.property("entries"),
+            within: windowStartDate...windowEndDate)
         let aggregation = try self.aggregateCostUsageEntries(parsedEntries)
         let meteredCost = aggregation.totalCost - aggregation.totalEstimatedCost
         let provenance: CostProvenance = if aggregation.totalEstimatedCost > 0 {
@@ -445,16 +416,11 @@ enum ProviderPluginSnapshotMapper {
     }
 
     private static func costUsageEntries(
-        _ entriesValue: any ProviderPluginValue,
-        count: Int,
-        windowStartDate: Date,
-        windowEndDate: Date) throws -> [CostUsageParsedEntry]
+        _ entries: (any ProviderPluginValue)?, within window: ClosedRange<Date>) throws -> [CostUsageParsedEntry]
     {
-        try (0..<count).map { index in
-            let path = "costUsage.entries[\(index)]"
-            let entry = try self.objectElement(entriesValue, at: index, path: path)
+        try self.mapObjects(entries, maximum: 10000, path: "costUsage.entries") { entry, path in
             let (date, entryDate) = try self.historyDate(entry, property: "date", path: path)
-            guard entryDate >= windowStartDate, entryDate <= windowEndDate else {
+            guard window.contains(entryDate) else {
                 throw ProviderPluginError.invalidSnapshot("\(path).date falls outside the declared history window")
             }
             let inputTokens = try self.requiredNonnegativeInteger(entry, property: "inputTokens", path: path)
