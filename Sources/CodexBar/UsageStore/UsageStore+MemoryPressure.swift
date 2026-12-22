@@ -3,16 +3,13 @@ import Foundation
 @MainActor
 extension UsageStore {
     func scheduleMemoryPressureRelief() {
-        guard self.memoryPressureReliefTask == nil else { return }
-
-        self.memoryPressureReliefTask = Task.detached(priority: .utility) { [weak self] in
+        // Restart a running cycle: state retained after its last pass would otherwise stay resident.
+        self.memoryPressureReliefTask?.cancel()
+        self.memoryPressureReliefTask = Task.detached(priority: .utility) {
             for delay in [Duration.seconds(2), .seconds(8), .seconds(20)] {
                 try? await Task.sleep(for: delay)
                 guard !Task.isCancelled else { return }
-                MemoryPressureRelief.releaseFreeMallocPages()
-            }
-            await MainActor.run { [weak self] in
-                self?.memoryPressureReliefTask = nil
+                MemoryPressureRelief.releaseIdleMemory()
             }
         }
     }

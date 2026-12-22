@@ -50,7 +50,7 @@ final class MemoryPressureMonitor {
     init(
         trimAppCaches: @escaping CacheTrimHandler = { MemoryPressureCacheTrimSummary() },
         releaseFreeMallocPages: @escaping @Sendable () -> Void = {
-            MemoryPressureRelief.releaseFreeMallocPages()
+            MemoryPressureRelief.releaseIdleMemory()
         })
     {
         self.trimAppCaches = trimAppCaches
