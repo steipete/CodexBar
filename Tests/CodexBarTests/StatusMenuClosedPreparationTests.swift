@@ -31,6 +31,32 @@ private final class ClosedMenuManualRefreshGate {
 
 extension StatusMenuTests {
     @Test
+    func `fresh split menu does not schedule a delayed rebuild`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = false
+        enableTestProviders([.codex], settings: settings)
+        let controller = StatusItemController(
+            store: self.makeCodexStore(settings: settings, dashboardAuthorized: false),
+            settings: settings,
+            account: AccountInfo(email: nil, plan: nil),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+        controller.menuRefreshEnabledOverrideForTesting = true
+        let menu = try #require(controller.providerMenus[.codex])
+        controller.markMenuFresh(menu)
+        controller.cancelAllClosedMenuRebuilds()
+
+        controller.prepareAttachedClosedMenusIfNeeded()
+
+        #expect(controller.closedMenuRebuildTasks.isEmpty)
+    }
+
+    @Test
     func `stale data refresh suppresses icon attached closed menu preparation`() async {
         self.disableMenuCardsForTesting()
         let settings = self.makeSettings()

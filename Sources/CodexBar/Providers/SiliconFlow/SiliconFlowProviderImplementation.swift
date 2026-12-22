@@ -27,16 +27,6 @@ struct SiliconFlowProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func defaultSourceLabel(context: ProviderSourceLabelContext) -> String? {
-        context.settings.providerConfig(for: self.id)?.source?.rawValue
-    }
-
-    @MainActor
-    func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
-        context.settings.providerConfig(for: self.id)?.source ?? .auto
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         self.plugin.settingsSnapshot(context: context)
     }
@@ -53,25 +43,7 @@ struct SiliconFlowProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsPickers(context: ProviderSettingsContext) -> [ProviderSettingsPickerDescriptor] {
-        let source = ProviderSettingsPickerDescriptor(
-            id: "siliconflow-usage-source",
-            title: "Usage source",
-            subtitle: "",
-            binding: Binding(
-                get: { context.settings.providerConfig(for: self.id)?.source?.rawValue ?? "auto" },
-                set: { raw in
-                    let mode = ProviderSourceMode(rawValue: raw) ?? .auto
-                    guard mode != (context.settings.providerConfig(for: self.id)?.source ?? .auto) else { return }
-                    context.store.clearProviderState(self.id)
-                    context.settings.updateProviderConfig(provider: self.id) { $0.source = mode }
-                }),
-            options: [
-                .init(id: "auto", title: "Auto"),
-                .init(id: "api", title: "API key"),
-                .init(id: "web", title: "Web"),
-            ],
-            isVisible: nil,
-            onChange: nil)
+        let source = context.apiWebSourcePicker(apiTitle: "API key")
         return [source] + (context.settings.providerConfig(for: self.id)?.source == .web
             ? self.plugin.settingsPickers(context: context) : [])
     }

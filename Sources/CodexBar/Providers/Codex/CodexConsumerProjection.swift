@@ -305,9 +305,10 @@ struct CodexConsumerProjection {
                 AutomaticQuotaSelection.Candidate(window: window, paceSlot: self.rateCandidatesByLane[lane]?.paceSlot)
             }
         }
-        let eligible = if let weekly = candidates.first(where: {
-            $0.window == self.menuBarSelectableRateWindow(for: .weekly)
-        }), candidates.contains(where: { $0.window.windowMinutes.map { $0 > Self.weeklyWindowMinutes } ?? false }) {
+        let weeklyWindow = self.menuBarSelectableRateWindow(for: .weekly)
+        let eligible = if let weekly = candidates.first(where: { $0.window == weeklyWindow }),
+                          candidates.contains(where: { ($0.window.windowMinutes ?? 0) > Self.weeklyWindowMinutes })
+        {
             [weekly]
         } else {
             candidates
@@ -359,8 +360,8 @@ struct CodexConsumerProjection {
     }
 
     var hasBindingWeeklyCap: Bool {
-        Self.weeklyCapsSession(
-            weekly: self.rateCandidatesByLane[.weekly]?.window,
+        Self.isExhausted(
+            self.rateCandidatesByLane[.weekly]?.window,
             evaluationTime: self.evaluationTime)
     }
 
@@ -379,8 +380,8 @@ struct CodexConsumerProjection {
     }
 
     private static func dashboardVisibility(surface: Surface, context: Context) -> DashboardVisibility {
-        guard surface != .overrideCard else { return .hidden }
-        guard context.dashboardRequiresLogin == false, context.liveDashboard != nil else { return .hidden }
+        guard surface != .overrideCard, context.dashboardRequiresLogin == false,
+              context.liveDashboard != nil else { return .hidden }
         return context.dashboardAttachmentAuthorized ? .attached : .displayOnly
     }
 
@@ -446,12 +447,9 @@ struct CodexConsumerProjection {
         }
     }
 
-    /// When Codex's weekly lane is exhausted, it is the binding cap: session quota cannot be used until
-    /// the weekly window resets, even if the API still reports room in the 5-hour bucket.
-    private static func weeklyCapsSession(weekly: RateWindow?, evaluationTime: Date) -> Bool {
-        guard let weekly else { return false }
-        guard weekly.remainingPercent <= 0 else { return false }
-        return weekly.resetsAt.map { $0 > evaluationTime } ?? true
+    private static func isExhausted(_ window: RateWindow?, evaluationTime: Date) -> Bool {
+        guard let window, window.remainingPercent <= 0 else { return false }
+        return window.resetsAt.map { $0 > evaluationTime } ?? true
     }
 
     private static func sessionDisplayWindow(
@@ -459,7 +457,8 @@ struct CodexConsumerProjection {
         weekly: RateWindow?,
         evaluationTime: Date) -> RateWindow
     {
-        guard self.weeklyCapsSession(weekly: weekly, evaluationTime: evaluationTime) else {
+        // Weekly exhaustion blocks session quota until the binding reset.
+        guard let weekly, self.isExhausted(weekly, evaluationTime: evaluationTime) else {
             return session
         }
         let reset = self.bindingReset(
@@ -477,13 +476,10 @@ struct CodexConsumerProjection {
 
     private static func bindingReset(
         session: RateWindow,
-        weekly: RateWindow?,
+        weekly: RateWindow,
         evaluationTime: Date) -> (date: Date?, description: String?)
     {
-        guard let weekly else { return (nil, nil) }
-        let sessionIsExhausted = session.remainingPercent <= 0 &&
-            (session.resetsAt.map { $0 > evaluationTime } ?? true)
-        guard sessionIsExhausted else {
+        guard self.isExhausted(session, evaluationTime: evaluationTime) else {
             return (weekly.resetsAt, weekly.resetDescription)
         }
         guard let sessionReset = session.resetsAt, let weeklyReset = weekly.resetsAt else {
@@ -514,7 +510,7 @@ struct CodexConsumerProjection {
 
     var hasExhaustedRateLane: Bool {
         self.rateCandidatesByLane.values.contains {
-            $0.window.remainingPercent <= 0 && ($0.window.resetsAt.map { $0 > self.evaluationTime } ?? true)
+            Self.isExhausted($0.window, evaluationTime: self.evaluationTime)
         }
     }
 }
@@ -571,8 +567,7 @@ extension UsageStore {
             dashboardAttachmentAuthorized: self.openAIDashboardAttachmentAuthorized,
             dashboardRequiresLogin: self.openAIDashboardRequiresLogin,
             now: now,
-            showOptionalCreditsAndExtraUsage:
-            optionalUsageOverride ?? self.settings.showOptionalCreditsAndExtraUsage)
+            showOptionalCreditsAndExtraUsage: optionalUsageOverride ?? self.settings.showOptionalCreditsAndExtraUsage)
         return CodexConsumerProjection.make(surface: surface, context: context)
     }
 
@@ -590,12 +585,12 @@ extension UsageStore {
             surface: .menuBar,
             snapshotOverride: snapshot,
             now: now)
-        let windows = projection.displayedRateLanes(
+        lazy var windows = projection.displayedRateLanes(
             showOptionalCreditsAndExtraUsage: self.settings.showOptionalCreditsAndExtraUsage).compactMap {
             projection.menuBarSelectableRateWindow(for: $0)
         }
-        let first = windows.first
-        let second = windows.dropFirst().first
+        lazy var first = windows.first
+        lazy var second = windows.dropFirst().first
 
         switch self.settings.menuBarMetricPreference(for: .codex, snapshot: snapshot) {
         case .secondary, .tertiary:

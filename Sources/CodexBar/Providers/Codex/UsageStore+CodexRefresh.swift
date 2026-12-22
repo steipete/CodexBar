@@ -123,16 +123,10 @@ extension UsageStore {
         }
         do {
             let credits = try await self.loadLatestCodexCredits(expectedGuard: expectedGuard)
-            guard !Task.isCancelled else { return }
-            guard let applyGuard = self.codexScopedNonUsageSuccessApplyGuard(
+            guard !Task.isCancelled, let applyGuard = self.codexScopedNonUsageSuccessApplyGuard(
                 expectedGuard: expectedGuard) else { return }
             self.reconcileCodexPublishedUsageOwner(with: applyGuard)
-            self.credits = credits
-            self.lastCreditsError = nil
-            self.lastCreditsSnapshot = credits
-            self.lastCreditsSnapshotAccountKey = applyGuard.accountKey
-            self.lastCreditsSnapshotOwnerGuard = applyGuard
-            self.lastCreditsSource = credits == nil ? .none : .api
+            self.publishCodexCredits(credits, owner: applyGuard, source: credits == nil ? .none : .api)
             self.creditsFailureStreak = 0
             self.lastCodexAccountScopedRefreshGuard = applyGuard
             self.persistPublishedCodexCreditsIntoAccountSnapshotsIfNeeded()
@@ -253,11 +247,7 @@ extension UsageStore {
                 }
             }
             guard let snapshot = await self.waitForCodexSnapshot(
-                minimumUpdatedAt: minimumSnapshotUpdatedAt, stopAfterRefresh: false)
-            else {
-                return
-            }
-            guard !Task.isCancelled else { return }
+                minimumUpdatedAt: minimumSnapshotUpdatedAt, stopAfterRefresh: false), !Task.isCancelled else { return }
             #if DEBUG
             self._test_codexPlanHistoryBackfillWillRecord?()
             #endif
@@ -282,12 +272,7 @@ extension UsageStore {
             existingCredits: self.credits,
             persistedCredits: persistedCredits)
         else { return }
-        self.credits = credits
-        self.lastCreditsError = nil
-        self.lastCreditsSnapshot = credits
-        self.lastCreditsSnapshotAccountKey = ownerGuard.accountKey
-        self.lastCreditsSnapshotOwnerGuard = ownerGuard
-        self.lastCreditsSource = .api
+        self.publishCodexCredits(credits, owner: ownerGuard, source: .api)
     }
 
     func shouldPublishSelectedCodexCredits(
@@ -330,8 +315,8 @@ extension UsageStore {
         matchesPublishedCreditsAccountKey accountKey: String,
         refreshGuard: CodexAccountScopedRefreshGuard) -> Bool
     {
-        guard CodexIdentityResolver.normalizeEmail(row.account.email) == accountKey else { return false }
-        guard row.account.selectionSource == refreshGuard.source else { return false }
+        guard CodexIdentityResolver.normalizeEmail(row.account.email) == accountKey,
+              row.account.selectionSource == refreshGuard.source else { return false }
         switch refreshGuard.identity {
         case let .providerAccount(id):
             return CodexOpenAIWorkspaceResolver.normalizeWorkspaceAccountID(row.account.workspaceAccountID)

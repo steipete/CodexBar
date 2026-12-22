@@ -2,6 +2,13 @@
 import Foundation
 import WebKit
 
+private let clearSubscriptionResponse = """
+  window.__codexbarSubscriptionResponseStatus = null;
+  window.__codexbarSubscriptionResponseSettled = false;
+  window.__codexbarSubscriptionMetadata = null;
+  window.__codexbarSubscriptionMetadataParseState = null;
+"""
+
 /// Captures only the renewal fields from ChatGPT's own subscription request.
 /// The response remains in the authenticated page; no cookies, IDs, or raw payloads
 /// are passed back to CodexBar.
@@ -10,10 +17,7 @@ let openAISubscriptionCaptureScript = """
   if (window.__codexbarSubscriptionCaptureInstalled) return;
   window.__codexbarSubscriptionCaptureInstalled = true;
   window.__codexbarSubscriptionCaptureGeneration = 0;
-  window.__codexbarSubscriptionResponseStatus = null;
-  window.__codexbarSubscriptionResponseSettled = false;
-  window.__codexbarSubscriptionMetadata = null;
-  window.__codexbarSubscriptionMetadataParseState = null;
+  \(clearSubscriptionResponse)
   const originalFetch = window.fetch.bind(window);
   let latestRequest = 0;
   window.fetch = async (...args) => {
@@ -24,10 +28,7 @@ let openAISubscriptionCaptureScript = """
       const requestURL = new URL(String(input && input.url ? input.url : input), window.location.href);
       if (requestURL.origin === window.location.origin && requestURL.pathname === '/backend-api/subscriptions') {
         request = ++latestRequest;
-        window.__codexbarSubscriptionResponseStatus = null;
-        window.__codexbarSubscriptionResponseSettled = false;
-        window.__codexbarSubscriptionMetadata = null;
-        window.__codexbarSubscriptionMetadataParseState = null;
+        \(clearSubscriptionResponse)
       }
     } catch (_) {}
     const response = await originalFetch(...args);
@@ -41,17 +42,13 @@ let openAISubscriptionCaptureScript = """
       };
       try {
         response.clone().json().then(payload => {
-          const hasActiveUntil = payload &&
-            (Object.prototype.hasOwnProperty.call(payload, 'active_until') ||
-             Object.prototype.hasOwnProperty.call(payload, 'activeUntil'));
-          const hasWillRenew = payload &&
-            (Object.prototype.hasOwnProperty.call(payload, 'will_renew') ||
-             Object.prototype.hasOwnProperty.call(payload, 'willRenew'));
-          const activeUntil = Object.prototype.hasOwnProperty.call(payload || {}, 'active_until')
-            ? payload.active_until : payload?.activeUntil;
-          const willRenew = Object.prototype.hasOwnProperty.call(payload || {}, 'will_renew')
-            ? payload.will_renew : payload?.willRenew;
-          const valid = hasActiveUntil && hasWillRenew &&
+          const field = (key, alias) => {
+            if (Object.prototype.hasOwnProperty.call(payload || {}, key)) return payload[key];
+            if (Object.prototype.hasOwnProperty.call(payload || {}, alias)) return payload[alias];
+          };
+          const activeUntil = field('active_until', 'activeUntil');
+          const willRenew = field('will_renew', 'willRenew');
+          const valid =
             (activeUntil === null || typeof activeUntil === 'string') &&
             (willRenew === null || typeof willRenew === 'boolean');
           publish(valid ? { activeUntil, willRenew } : null, valid);
@@ -67,10 +64,7 @@ let openAISubscriptionResetScript = """
 (() => {
   const generation = Number(window.__codexbarSubscriptionCaptureGeneration || 0) + 1;
   window.__codexbarSubscriptionCaptureGeneration = generation;
-  window.__codexbarSubscriptionResponseStatus = null;
-  window.__codexbarSubscriptionResponseSettled = false;
-  window.__codexbarSubscriptionMetadata = null;
-  window.__codexbarSubscriptionMetadataParseState = null;
+  \(clearSubscriptionResponse)
   return generation;
 })();
 """

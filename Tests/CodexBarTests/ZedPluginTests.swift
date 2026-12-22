@@ -20,10 +20,11 @@ struct ZedPluginTests {
                 #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
                 return try Self.response(request, body: Self.billing)
             })
+        #expect(runtime.manifest.cookieDomains == ["cloud.zed.dev", "zed.dev"])
         let snapshot = try await runtime.fetchUsage(
             settings: ["SOURCE": "web"],
             cookieResolver: { _, domain in
-                #expect(domain == "zed.dev")
+                #expect(domain == "cloud.zed.dev")
                 return "zed.session=fixture-session"
             })
         #expect(snapshot.providerCost?.used == 2.5)
@@ -96,7 +97,7 @@ struct ZedPluginTests {
                 cookieInvalidator: { domain in invalidated.setValue(invalidated.value + [domain]) },
                 cookieResolver: { _, _ in "zed.session=fixture-session" })
         }
-        #expect(invalidated.value == ["zed.dev"])
+        #expect(invalidated.value == ["cloud.zed.dev"])
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)

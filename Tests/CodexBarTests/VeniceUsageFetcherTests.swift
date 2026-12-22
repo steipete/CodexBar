@@ -95,6 +95,17 @@ struct VenicePluginGoldenTests {
         #expect(snapshot.primary?.resetDescription == expected)
     }
 
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `blank USD does not hide a known DIEM balance`(engine: ProviderPluginEngineKind) async throws {
+        let body = #"{"canConsume":false,"consumptionCurrency":"USD","balances":{"usd":"  ","diem":3}}"#
+        let runtime = try BundledPluginTestSupport.runtime(
+            "venice",
+            engine: engine,
+            transport: Self.transport(body: body))
+        let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "fixture-key"])
+        #expect(snapshot.primary?.resetDescription == "DIEM 3.00")
+    }
+
     @Test
     func `identity stays scoped to Venice`() async throws {
         let snapshot = try await Self.fetch("""
