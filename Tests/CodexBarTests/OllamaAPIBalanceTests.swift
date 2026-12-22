@@ -12,6 +12,26 @@ struct OllamaAPIBalanceTests {
     """
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `API activity adds model details without changing monthly usage`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let runtime = try BundledPluginTestSupport.runtime(
+            "ollama-api", engine: engine, transport: ProviderHTTPTransportHandler { request in
+                let isUsage = request.url?.path == "/api/usage"
+                let body = isUsage
+                    ? #"{"totals":{"groups":[{"model":"model-a","request_count":4,"usage_usd":1.25}]}}"#
+                    : Self.fixture
+                let response = try #require(HTTPURLResponse(
+                    url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil))
+                return (Data(body.utf8), response)
+            })
+        let usage = try await runtime.fetchUsage(secrets: ["OLLAMA_API_KEY": "fixture-key"])
+        #expect(usage.primary?.usedPercent == 12.5)
+        #expect(usage.detailRow(label: "model-a")?.value == "4 requests · $1.25")
+        #expect(usage.details.contains { $0.title == "Models (last 30 days)" })
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `API key refresh supplies included usage and purchased balance`(
         engine: ProviderPluginEngineKind) async throws
     {
@@ -244,6 +264,12 @@ struct OllamaAPIBalanceTests {
 
     static func transport(_ body: String, status: Int = 200) -> ProviderHTTPTransportHandler {
         ProviderHTTPTransportHandler { request in
+            if request.url?.path == "/api/usage" {
+                #expect(["range=30d&group_by=model", "range=24h&group_by=model"].contains(request.url?.query))
+                let response = try #require(HTTPURLResponse(
+                    url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil))
+                return (Data(#"{"totals":{"groups":[]}}"#.utf8), response)
+            }
             #expect(request.url?.absoluteString == "https://ollama.com/api/balance")
             #expect(request.httpMethod == "GET")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-key")

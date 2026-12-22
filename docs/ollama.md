@@ -21,6 +21,7 @@ The Ollama provider reads included usage and purchased credits through an API ke
 - **Legacy usage**: Reads API `session` / `weekly` remaining percentages as used percentages, and retains older settings-page meters.
 - **Reset timestamps**: API-key mode uses `included.session.resets_at` / `included.weekly.resets_at` for the legacy shape and `included.period.until` for the monthly shape; the settings page uses the `data-time` attribute on the “Resets in …” elements.
 - **API key auth**: Reads `https://ollama.com/api/balance` with `OLLAMA_API_KEY` or a configured key. The monthly `allowance_usd` / `balance_usd` shape becomes the primary **Monthly** bar, while the legacy `session` / `weekly` percent shape becomes the **Session** and **Weekly** bars. Purchased credits appear as **Credit balance** in the same **Credits** section used by browser cookies.
+- **Model activity**: API-key refreshes also request rolling 24-hour and 30-day model breakdowns. Model rows show recorded request counts, costs and available input, cached-input and output token counts in compact form. Cached input is included in input tokens. These rolling windows are activity, not billing-cycle quotas; reporting can be delayed or omit fields. Ollama returns up to ten named models and combines additional models under **Other models**. If activity cannot be fetched, the balance remains available.
 - **Browser cookie auth**: Reads the settings page without an API key, including older session/hourly and weekly meters.
 
 ## Setup
@@ -44,7 +45,7 @@ Keychain access is disabled in Advanced settings. CodexBar does not switch cooki
 
 ## How it works
 
-- API-key mode uses the bundled `ollama-api.ts` plugin to send one bearer-authenticated GET to `https://ollama.com/api/balance`. It no longer probes search or fetches the public model catalog during refresh.
+- API-key mode uses the bundled `ollama-api.ts` plugin to request `https://ollama.com/api/balance` and optional model-grouped activity for 24 hours and 30 days. It does not probe search or fetch the public model catalog during refresh.
 - The API's `included.allowance_usd - included.balance_usd` supplies **Monthly credits used** and the primary utilization percentage. `included.period.until` supplies its reset. The monthly classification and calendar pace match the cookie path; the shared window model does not store `period.from` as a separate start date.
 - `purchased.balance_usd` supplies **Credit balance**, including Balance layouts. It is never added to the included allowance. Both numeric and decimal-string amounts are supported; absent purchased credits stay absent. Purchased-only accounts get balance details without a quota bar, and a zero allowance does not create a percentage.
 - `included.session.remaining_percent` and `included.weekly.remaining_percent` supply **Session** (300 minutes) and **Weekly** (10,080 minutes) utilization as `100 - remaining_percent`, with the matching `resets_at` as the window reset. Percentages outside 0–100, or an unparseable `resets_at`, fail parsing. When a snapshot contains both shapes, the legacy session/weekly windows win; the monthly shape remains the fallback.
