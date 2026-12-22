@@ -82,4 +82,37 @@ struct MiMoAPIIntegrationTests {
             }
         }
     }
+
+    @Test
+    func `MiMo API strategy trims quotes, whitespace, and case on MIMO_TOKEN_PLAN_REGION`() async throws {
+        let cases: [(raw: String, expectedRegion: String, expectedHost: String)] = [
+            (" SGP ", "sgp", "token-plan-sgp.xiaomimimo.com"),
+            ("\"SGP\"", "sgp", "token-plan-sgp.xiaomimimo.com"),
+            (" CN ", "cn", "token-plan-cn.xiaomimimo.com"),
+            ("   ", "cn", "token-plan-cn.xiaomimimo.com"),
+            ("", "cn", "token-plan-cn.xiaomimimo.com"),
+        ]
+
+        for testCase in cases {
+            let context = ProviderCutoverTestSupport.context(environment: [
+                "MIMO_API_KEY": "tp-fixture",
+                "MIMO_TOKEN_PLAN_REGION": testCase.raw,
+            ])
+            let values = try #require(MiMoProviderDescriptor.apiStrategy().resolveValues(context))
+            #expect(values.settings["REGION"] == testCase.expectedRegion)
+
+            let result = try await MiMoProviderDescriptor
+                .apiStrategy(transport: ProviderHTTPTransportHandler { request in
+                    #expect(request.url?.host == testCase.expectedHost)
+                    let body = #"""
+                    {"object":"token_plan","plan_code":"lite","period":{"end_at":"2026-12-11 23:59:59"},
+                     "quota":{"total_credits":1000,"used_credits":250,"remaining_credits":750}}
+                    """#
+                    let url = try #require(request.url)
+                    return try (Data(body.utf8), #require(HTTPURLResponse(
+                        url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+                }).fetch(context)
+            #expect(result.usage.primary?.quotaLimit == 1000)
+        }
+    }
 }
