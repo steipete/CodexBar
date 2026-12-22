@@ -52,6 +52,7 @@ public enum LongCatProviderDescriptor {
                     secondaryDescriptionMode: .detailWhenResetDatePresent)),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .web],
+                hasDirectWebSource: { Self.cookieSettings($0).manualCookieHeader != nil },
                 pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [Self.webStrategy()] })),
             cli: ProviderCLIConfig(
                 name: "longcat",
