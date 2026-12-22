@@ -41,7 +41,7 @@ struct UsageCommandOutput {
     var exitCode: ExitCode = .success
 }
 
-private struct UsageSuccessRenderInput {
+private struct UsageRenderInput {
     let provider: UsageProvider
     let accountLabel: String?
     let cacheAccountKey: String?
@@ -55,8 +55,8 @@ private struct UsageSuccessRenderInput {
     let command: UsageCommandContext
     let diagnostic: String?
     let notes: [String]
-    /// Set when the usage came from the menu bar app's cache: seconds since its fetch.
     var ageSeconds: Int?
+    var error: ProviderErrorPayload?
 }
 
 extension UsageCommandOutput {
@@ -184,9 +184,16 @@ extension CodexBarCLI {
                 let usage = active.snapshot
             {
                 let diagnostic = active.error.map(CLIClaudeSwapText.sanitizeDiagnostic)
+                let now = Date()
+                var notes = diagnostic.map { [$0] } ?? []
+                let age = active.usesLastKnownUsage ? max(0, Int(now.timeIntervalSince(usage.updatedAt))) : nil
+                if age != nil {
+                    notes.append(CLICardsRenderer.lastKnownUsageNote(capturedAt: usage.updatedAt, now: now))
+                }
+                let unavailable = active.usesLastKnownUsage && !usage.hasRateLimitWindows && usage.providerCost == nil
                 var result = UsageCommandOutput()
-                Self.appendSuccessRenderOutput(
-                    UsageSuccessRenderInput(
+                Self.appendUsageRenderOutput(
+                    UsageRenderInput(
                         provider: provider,
                         accountLabel: CLIClaudeSwapText.sanitizeLabel(active.displayLabel),
                         cacheAccountKey: nil,
@@ -199,7 +206,10 @@ extension CodexBarCLI {
                         effectiveSourceMode: .auto,
                         command: command,
                         diagnostic: diagnostic,
-                        notes: diagnostic.map { [$0] } ?? []),
+                        notes: notes,
+                        ageSeconds: age,
+                        error: unavailable ? Self.makeErrorPayload(
+                            code: .failure, message: diagnostic ?? "Usage unavailable.", kind: .provider) : nil),
                     output: &result)
                 return result
             }
@@ -351,10 +361,11 @@ extension CodexBarCLI {
         return output
     }
 
-    private static func appendSuccessRenderOutput(
-        _ input: UsageSuccessRenderInput,
+    private static func appendUsageRenderOutput(
+        _ input: UsageRenderInput,
         output: inout UsageCommandOutput)
     {
+        if input.error != nil { output.exitCode = .failure }
         switch input.command.format {
         case .text:
             if input.command.cardsLayout {
@@ -402,7 +413,7 @@ extension CodexBarCLI {
                 credits: input.credits,
                 antigravityPlanInfo: nil,
                 openaiDashboard: input.dashboard,
-                error: nil,
+                error: input.error,
                 diagnostic: input.diagnostic,
                 pace: CLIRenderer.providerPacePayload(
                     provider: input.provider, snapshot: input.usage, weeklyWorkDays: input.command.weeklyWorkDays))
@@ -515,8 +526,8 @@ extension CodexBarCLI {
                 resolvedSourceLabel: source,
                 dataConfidence: usage.dataConfidence) + (result.diagnostic.map { [$0] } ?? [])
 
-            Self.appendSuccessRenderOutput(
-                UsageSuccessRenderInput(
+            Self.appendUsageRenderOutput(
+                UsageRenderInput(
                     provider: provider,
                     accountLabel: account?.label ?? codexVisibleAccount?.menuDisplayName,
                     cacheAccountKey: cacheAccountKey,
@@ -542,8 +553,8 @@ extension CodexBarCLI {
                 let source = "codexbar-app" + command.sourceLabelSuffix
                 let appNote = "Cached by the CodexBar app (the keychain was unavailable here). "
                     + UsageFormatter.updatedString(from: usage.updatedAt)
-                Self.appendSuccessRenderOutput(
-                    UsageSuccessRenderInput(
+                Self.appendUsageRenderOutput(
+                    UsageRenderInput(
                         provider: provider,
                         accountLabel: nil,
                         cacheAccountKey: nil,
@@ -695,6 +706,7 @@ extension CodexBarCLI {
         context: ProviderFetchContext) async -> Bool
     {
         let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
+        guard context.sourceMode.usesWeb, !descriptor.fetchPlan.hasDirectWebSource(context) else { return false }
         if descriptor.cli.isBrowserSupportExempt(
             sourceMode: context.sourceMode,
             environment: context.env,
@@ -702,19 +714,13 @@ extension CodexBarCLI {
         {
             return false
         }
-        switch context.sourceMode {
-        case .web:
-            return true
-        case .auto:
-            guard descriptor.fetchPlan.sourceModes.contains(.web) else { return false }
-            let strategies = await descriptor.fetchPlan.pipeline.resolveStrategies(context)
-            for strategy in strategies where strategy.kind != .web && strategy.kind != .webDashboard {
-                if await strategy.isAvailable(context) { return false }
-            }
-            return true
-        case .cli, .oauth, .api, .statusline:
-            return false
+        if context.sourceMode == .web { return true }
+        guard descriptor.fetchPlan.sourceModes.contains(.web) else { return false }
+        let strategies = await descriptor.fetchPlan.pipeline.resolveStrategies(context)
+        for strategy in strategies where strategy.kind != .web && strategy.kind != .webDashboard {
+            if await strategy.isAvailable(context) { return false }
         }
+        return true
     }
 }
 

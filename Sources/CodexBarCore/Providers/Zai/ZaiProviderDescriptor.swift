@@ -13,6 +13,14 @@ public enum ZaiProviderDescriptor {
             requiresManualCookieSource: false,
             cookieName: nil,
             showsTeamModeControls: true),
+        authDetector: { environment, settings in
+            let token = if let region = settings?.zai?.apiRegion {
+                ZaiSettingsReader.apiToken(for: region, environment: environment)
+            } else {
+                ZaiSettingsReader.apiToken(environment: environment)
+            }
+            return token == nil ? [] : ["api"]
+        },
         usesRegion: true,
         configValidator: { config in
             var issues = ProviderCredentialAdapter.regionValidator(

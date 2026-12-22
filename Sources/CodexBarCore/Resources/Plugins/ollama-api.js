@@ -24,10 +24,21 @@ defineProvider({
   name: "Ollama",
   endpoints: ["https://ollama.com"],
   auth: { type: "bearer", secret: "OLLAMA_API_KEY" },
-  settings: [{ key: "OLLAMA_API_KEY", title: "Ollama API key", type: "secure" }],
+  settings: [
+    { key: "OLLAMA_API_KEY", title: "Ollama API key", type: "secure" },
+    { key: "OPTIONAL_USAGE", title: "Usage", type: "plain" },
+  ],
   capabilities: ["http-status"],
   async fetchUsage(ctx) {
-    const response = await ctx.http.get("https://ollama.com/api/balance");
+    const balanceURL = "https://ollama.com/api/balance";
+    const usageURL = "https://ollama.com/api/usage";
+    const [response, recent] =
+      ctx.settings.get("OPTIONAL_USAGE") === "true"
+        ? await Promise.all([
+            ctx.http.getWithOptional(balanceURL, `${usageURL}?range=30d&group_by=model`, { optionalBudgetSeconds: 1 }),
+            ctx.http.get(`${usageURL}?range=24h&group_by=model`, { timeoutSeconds: 1 }).catch(() => null),
+          ])
+        : [{ ...(await ctx.http.get(balanceURL)), optional: null }, null];
     const message = `Ollama returned HTTP ${response.status}.`;
     if (response.status === 401 || response.status === 403)
       throw ctx.fail.authenticationExpired("Ollama API key is invalid or expired.");
@@ -98,10 +109,104 @@ defineProvider({
         primary = { usedPercent: Math.min(100, (used / allowance) * 100), windowMinutes: 43200, resetsAt };
     }
     if (!rows.length && !primary && !secondary) return fail();
+    const details = rows.length ? [{ title: "Credits", rows }] : [];
+
+    function count(value) {
+      return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+    }
+    const units = ["", "K", "M", "B", "T"];
+    function compact(value) {
+      let scale = 0;
+      while (value >= 999.95 && scale < units.length - 1) {
+        value /= 1000;
+        scale++;
+      }
+      return Math.round(value * 10) / 10 + units[scale];
+    }
+    function modelRow(label, group) {
+      if (!count(_optionalChain([group, "optionalAccess", (_4) => _4.request_count])) || !group.request_count) return;
+      let value = group.request_count === 1 ? "1 request" : `${compact(group.request_count)} requests`;
+      const cost = group.usage_usd;
+      if (typeof cost === "number" && Number.isFinite(cost) && cost >= 0) {
+        const usd =
+          cost === 0 || cost >= 0.01
+            ? `$${cost.toFixed(2)}`
+            : cost < 0.000001
+              ? "<$0.000001"
+              : `$${cost.toFixed(6).replace(/0+$/, "")}`;
+        value += ` · ${usd}`;
+      }
+      const tokens = [];
+      if (count(group.input_tokens)) tokens.push(`${compact(group.input_tokens)} in`);
+      if (count(group.cached_input_tokens)) tokens.push(`${compact(group.cached_input_tokens)} cached`);
+      if (count(group.output_tokens)) tokens.push(`${compact(group.output_tokens)} out`);
+      return { label, value, secondaryValue: tokens.length ? tokens.join(" · ") : undefined };
+    }
+
+    function addActivity(activity, range) {
+      if (_optionalChain([activity, "optionalAccess", (_5) => _5.status]) !== 200) return;
+      let report;
+      try {
+        report = JSON.parse(activity.bodyText);
+      } catch (error) {
+        void error;
+        return;
+      }
+      if (
+        !report ||
+        (report.range != null && report.range !== range) ||
+        (report.scope != null && report.scope !== "self") ||
+        (report.group_by != null && report.group_by !== "model")
+      )
+        return;
+      const groups = _optionalChain([report, "access", (_6) => _6.totals, "optionalAccess", (_7) => _7.groups]);
+      if (Array.isArray(groups)) {
+        const modelRows = [];
+        for (const group of groups.slice(0, 10)) {
+          // Model IDs must not alias the wallet's "Credit balance" row or inject CLI controls.
+          if (
+            typeof _optionalChain([group, "optionalAccess", (_8) => _8.model]) !== "string" ||
+            !/^[a-zA-Z0-9._:/-]{1,120}$/.test(group.model)
+          )
+            continue;
+          const row = modelRow(group.model, group);
+          if (row) modelRows.push(row);
+        }
+        const remainder = modelRow("Other models", report.totals.remainder);
+        if (remainder) modelRows.push(remainder);
+        if (modelRows.length)
+          details.push({
+            title: range === "24h" ? "Models (last 24 hours)" : "Models (last 30 days)",
+            rows: modelRows,
+          });
+      }
+      if (
+        range !== "30d" ||
+        !Array.isArray(report.buckets) ||
+        (report.granularity != null && report.granularity !== "day")
+      )
+        return;
+      const points = [];
+      for (const bucket of report.buckets.slice(0, 31)) {
+        if (
+          typeof _optionalChain([bucket, "optionalAccess", (_9) => _9.from]) !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}T00:00:00Z$/.test(bucket.from) ||
+          !count(bucket.request_count)
+        )
+          continue;
+        const date = new Date(bucket.from);
+        if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === bucket.from.slice(0, 10))
+          points.push({ label: bucket.from.slice(0, 10), value: bucket.request_count });
+      }
+      if (points.length)
+        details.push({ title: "Daily requests (UTC)", rows: [], chart: { kind: "bars", unit: "requests", points } });
+    }
+    addActivity(recent, "24h");
+    addActivity(response.optional, "30d");
     return {
       primary,
       secondary,
-      details: rows.length ? [{ title: "Credits", rows }] : undefined,
+      details: details.length ? details : undefined,
       identity: { loginMethod: "API key" },
     };
   },

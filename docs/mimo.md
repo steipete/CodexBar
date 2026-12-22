@@ -47,6 +47,7 @@ The bundled `mimo.ts` plugin reads `GET https://token-plan-{cn|sgp}.xiaomimimo.c
 with bearer authentication. It maps the reported credit counts and UTC billing-period end without treating quota
 credits as money. An inference API key for the ordinary console API is not a Token Plan key.
 
+The app and CLI share the saved `source` setting (`auto`, `api`, or `web`).
 Auto uses the API when a key is configured; API failures remain visible and never switch to a browser account.
 Auto without a key retains the console/local fallback. Explicit Web retains the console source, including its
 separate cash balance. API data contains no cash wallet balance. No browser cookies or Keychain reads are needed
@@ -59,6 +60,9 @@ Contract: [Xiaomi Query Token Plan Credits](https://mimo.mi.com/docs/en-US/api/a
 1. Open `https://mimo.mi.com/platform/console/balance`
 2. Copy a `Cookie:` header from your browser’s Network tab
 3. Paste it into **Xiaomi MiMo → Cookie source → Manual**
+
+On Linux, Auto and Web accept a manual header with both `mimo-mi-st_serviceToken` and `userId`.
+Auto still prefers a configured Token Plan API key. Browser import requires macOS.
 
 If you saved a header from `platform.xiaomimimo.com`, replace it with one from the new console.
 CodexBar does not send old `api-platform_*` credentials to `mimo.mi.com`.

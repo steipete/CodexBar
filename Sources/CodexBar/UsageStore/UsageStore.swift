@@ -611,7 +611,7 @@ final class UsageStore {
 
     /// Enabled providers without availability filtering. Used for display (switcher, merge-icons).
     func enabledProvidersForDisplay() -> [ProviderInstanceID] {
-        self.settings.enabledProvidersOrdered(metadataByProvider: self.providerMetadata)
+        self.settings.enabledProviderOrder
     }
 
     /// Providers that should actually participate in background refresh/status/token work.

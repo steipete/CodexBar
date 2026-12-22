@@ -156,7 +156,10 @@ struct DoubaoTokenAccountTests {
         #expect(settings.doubaoRegion == "cn-beijing")
         #expect(ProviderRegistry
             .resolvedSourceMode(provider: .doubao, settings: settings, account: nil) == originalSource)
+        #expect(originalSource == .cli)
         #expect(settings.providerConfig(for: .doubao)?.source == .cli)
+        settings.updateProviderConfig(provider: .doubao) { $0.source = .api }
+        #expect(ProviderRegistry.resolvedSourceMode(provider: .doubao, settings: settings, account: nil) == .api)
     }
 
     @Test @MainActor

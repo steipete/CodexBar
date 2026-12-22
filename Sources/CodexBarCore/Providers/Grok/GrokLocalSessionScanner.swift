@@ -302,25 +302,36 @@ public enum GrokLocalSessionScanner {
 
         /// Grok persists session deltas, including child tokens. Long gaps can indicate a resumed session.
         fileprivate mutating func reconcileChildren(in sessions: inout [String: Session], window: Range<Date>) {
-            var kept: [String: [UsageTurn]] = [:]
-            var children: [String: [(id: String, turn: UsageTurn)]] = [:]
+            var children: [String: [String]] = [:]
             for (id, session) in sessions {
                 guard let parent = session.parent, sessions[parent]?.signals == false, parent != id else { continue }
-                kept[id] = []
-                for turn in session.turns where window.contains(turn.endedAt) {
-                    children[parent, default: []].append((id, turn))
-                }
+                children[parent, default: []].append(id)
             }
-            for (parent, rows) in children {
-                guard let ledger = sessions[parent] else { continue }
-                let turns = ledger.turns.filter { window.contains($0.endedAt) }.sorted { $0.endedAt < $1.endedAt }
-                let ordered = rows.sorted { $0.turn.endedAt < $1.turn.endedAt }
+            // Visit parents first. A nested turn can already be priced by a more distant ancestor.
+            var pending = Array(Set(children.keys).subtracting(children.values.joined()))
+            var kept: [String: [UsageTurn]] = [:]
+            var charges: [String: [Int: (date: Date, priced: Bool)]] = [:]
+            while let parent = pending.popLast() {
+                guard let ids = children.removeValue(forKey: parent), let ledger = sessions[parent] else { continue }
+                pending += ids.filter { children[$0] != nil }
+                let inherited = charges.removeValue(forKey: parent)
+                var candidates = ledger.turns.enumerated().filter { window.contains($0.element.endedAt) }
+                    .sorted { $0.element.endedAt < $1.element.endedAt }[...]
+                var ordered: [(id: String, offset: Int, turn: UsageTurn)] = []
+                for id in ids {
+                    guard let session = sessions[id] else { continue }
+                    kept[id] = []
+                    for (offset, turn) in session.turns.enumerated() where window.contains(turn.endedAt) {
+                        ordered.append((id, offset, turn))
+                    }
+                }
+                ordered.sort { $0.turn.endedAt < $1.turn.endedAt }
                 // Check possible later folds once, then allocate each parent's tokens in completion order.
                 if !self.partial {
-                    var remaining = turns[...]
+                    var remaining = candidates
                     var largest: [String: Int] = [:]
-                    for (_, child) in ordered.reversed() where child.totalTokens > 0 {
-                        while let turn = remaining.last, turn.endedAt >= child.endedAt {
+                    for (_, _, child) in ordered.reversed() where child.totalTokens > 0 {
+                        while let turn = remaining.last?.element, turn.endedAt >= child.endedAt {
                             remaining.removeLast()
                             for model in turn.models {
                                 largest[model] = max(largest[model] ?? 0, turn.totalTokens)
@@ -334,23 +345,25 @@ public enum GrokLocalSessionScanner {
                         }
                     }
                 }
-                var index = 0
                 var consumed = 0
-                for (id, child) in ordered {
-                    while index < turns.count, turns[index].endedAt < child.endedAt {
-                        index += 1
+                for (id, offset, child) in ordered {
+                    while let turn = candidates.first?.element, turn.endedAt < child.endedAt {
+                        candidates.removeFirst()
                         consumed = 0
                     }
-                    if index < turns.count, !child.models.isEmpty,
-                       turns[index].endedAt.timeIntervalSince(child.endedAt) <= maximumFoldGap,
-                       child.totalTokens <= turns[index].totalTokens - consumed,
-                       child.models.allSatisfy(turns[index].models.contains)
+                    if let (slot, turn) = candidates.first, !child.models.isEmpty,
+                       turn.endedAt.timeIntervalSince(child.endedAt) <= maximumFoldGap,
+                       child.totalTokens <= turn.totalTokens - consumed,
+                       child.models.allSatisfy(turn.models.contains)
                     {
                         consumed += child.totalTokens
-                        // The parent's aggregate contains the tokens but may lack a price for its own work.
-                        if turns[index].costUSD == nil, let cost = child.costUSD {
+                        let (date, priced) = inherited?[slot] ?? (turn.endedAt, turn.costUSD != nil)
+                        if children[id] != nil {
+                            charges[id, default: [:]][offset] = (date, priced || child.costUSD != nil)
+                        }
+                        if !priced, let cost = child.costUSD {
                             kept[id, default: []].append(UsageTurn(
-                                endedAt: turns[index].endedAt,
+                                endedAt: date,
                                 totalTokens: 0,
                                 models: child.models,
                                 costUSD: cost))
@@ -360,6 +373,7 @@ public enum GrokLocalSessionScanner {
                     kept[id, default: []].append(child)
                 }
             }
+            if !children.isEmpty { self.partial = true }
             for (id, turns) in kept {
                 sessions[id]?.turns = turns
             }

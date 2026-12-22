@@ -96,6 +96,31 @@ struct ClaudeSwapMenuBarSnapshotTests {
         #expect(snapshot.primary?.usedPercent == 55)
     }
 
+    @Test(arguments: [false, true])
+    func `dated unavailable usage drives the bar until its own exhausted window resets`(hasLastGood: Bool) {
+        let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-limit-\(hasLastGood)")
+        var rows = Self.swapRows(count: 2, activeNumber: 1)
+        let reset = Self.now.addingTimeInterval(60)
+        rows[0] = ClaudeSwapAccountRow(
+            number: 1,
+            email: "active@example.com",
+            isActive: true,
+            usageStatus: .unavailable,
+            fiveHour: .init(usedPercent: 100, resetsAt: reset),
+            sevenDay: nil,
+            usageFetchedAt: Self.now.addingTimeInterval(-90),
+            lastGoodUsage: hasLastGood ? .init(
+                measurement: .init(fiveHour: .init(usedPercent: 12, resetsAt: nil), sevenDay: nil),
+                fetchedAt: Self.now.addingTimeInterval(-120)) : nil)
+        let list = ClaudeSwapAccountList(activeAccountNumber: 1, accounts: rows)
+        let id = UsageProvider.claude.instanceID
+        store.claudeSwapAccountSnapshots = ClaudeSwapAccountProjection.accountSnapshots(from: list, now: Self.now)
+        #expect(store.menuBarSnapshot(for: id)?.primary?.usedPercent == 100)
+        store.claudeSwapAccountSnapshots = ClaudeSwapAccountProjection.accountSnapshots(from: list, now: reset)
+        #expect(store.menuBarSnapshot(for: id) == nil)
+        #expect(store.claudeSwapAccountSnapshots.first?.usesLastKnownUsage == true)
+    }
+
     @Test
     func `no swap accounts keeps the ambient snapshot`() throws {
         let store = Self.makeUsageStore(suite: "ClaudeSwapMenuBarSnapshotTests-none")

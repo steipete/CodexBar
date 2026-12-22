@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.88.0 — Unreleased
+## 0.88.1 — Unreleased
+
+## 0.88.0 — 2026-12-22
+
+**Highlights:** Compare up to four Codex accounts side by side in the menu bar, and see Claude Duet credit, Ollama activity by model, Vercel Token Pass and Grok CLI costs. Meshy, Higgsfield and Google AI Ultra join as new providers. CodexBar can use its own proxy, more providers work from the Linux CLI, and background refreshes use less CPU, with much lower memory peaks for large Claude histories.
 
 ### Added
 
@@ -22,7 +26,8 @@
 - Widgets: show Warp monthly and add-on credits in the Usage and Switcher widgets, including unlimited plans (#5614). Thanks @jlorenzetti!
 - Settings: press Command-F to reveal the sidebar and focus Search settings (#5610). Thanks @dnicolson!
 - Grok: estimate API-equivalent costs from local Grok CLI sessions in the menu, Usage & Spend and `codexbar cost`, with custom pricing and partial-history marking (#5605). Thanks @MadanChaollaPark!
-- Vercel AI Gateway: show Token Pass credit, monthly reset and five-hour usage alongside team credits (#5620). Thanks @huaxel!
+- Vercel AI Gateway: show Token Pass credit, monthly reset and five-hour usage alongside team credits, with availability capped by the credit left this month (#5620, #5674). Thanks @huaxel!
+- Ollama: show requests, cost and tokens by model for the last 24 hours and 30 days, with a daily chart, when using an API key (#5667). Thanks @dhabyx!
 
 ### Changed
 
@@ -39,6 +44,8 @@
 - Performance: Muse Code reuses unchanged session logs across refreshes and date ranges, parsing 60% fewer log bytes in a five-query test while keeping incomplete totals marked partial (#5644). Thanks @zichenzheng!
 - Performance: background refreshes no longer re-hash unchanged Usage & Spend history on every read, cutting steady-state refresh CPU by about a fifth in a 30-provider soak (#5649).
 - Performance: background refreshes skip building records for unrelated processes during Pi/OMP session discovery and stop re-parsing every day key in long cost histories, cutting steady-state refresh CPU by about another fifth (#5650).
+- Performance: background refreshes reuse the enabled provider order and weekly quota calculations while nothing has changed, using 12–14% less CPU in a 30-provider test (#5675).
+- Performance: release large Codex cost histories from memory once background scans go quiet, instead of keeping them for as long as the app runs (#5691).
 
 ### Fixed
 
@@ -87,6 +94,14 @@
 - Antigravity: keep both menu bar icon bars on the selected quota family, even when one allowance is unavailable (#5641). Thanks @boulevard-h!
 - StepFun: the CLI works on Linux, cookie-formatted environment tokens are accepted, and Off and selected Token Accounts are honored (#5636, #5635). Thanks @LeoLin990405!
 - Antigravity: show Claude for Claude-only quota groups in the menu, menu bar chips, history and CLI instead of Claude/GPT, keeping saved reset clocks on the same windows (#5647, #5646). Thanks @LeoLin990405!
+- Cost history: keep Codex history when a folder blocks the ledger's new location, and stop counting nested Grok subagent costs twice (#5670).
+- Codex: count weeks that hit 100% before an early limit reset in run-out estimates and risk, instead of learning only from slower weeks (#5651). Thanks @postoso!
+- Settings: stop leaking memory each time General, Menu, Menu Bar or Notifications settings are opened (#5677).
+- Linux CLI: accept manual or environment credentials for MiMo, DeepSeek, LongCat and Alibaba Coding Plan without needing a browser (#5665, #5664, #5662, #5660, #5658). Thanks @LeoLin990405!
+- Qoder: ignore zero and negative reset timestamps so a valid expiry date is shown (#5657, #5656). Thanks @LeoLin990405!
+- Doubao: read millisecond and fractional reset times correctly, and stop a failed AK/SK login from switching to another Ark account (#5655, #5654). Thanks @LeoLin990405!
+- z.ai: `codexbar diagnose` recognizes BigModel CN keys for the selected region (#5653, #5652). Thanks @LeoLin990405!
+- Claude: hide expired quotas and last month's spend for claude-swap accounts that can't refresh, show the reading's age and how to sign in again, and keep reached limits visible until they reset (#5676).
 
 ## 0.87.0 — 2026-12-12
 

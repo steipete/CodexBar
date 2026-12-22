@@ -58,7 +58,7 @@ for the source label and usage-dashboard action.
 - When an organization balance is available, marks the empty plan as exhausted. A positive balance wins over stale used/capacity counters.
 - `isQuotaExceeded` marks the organization balance exhausted only when no remaining counter is available or it is zero.
 - Merges `totalQuota` with `sharedQuota` when Qoder returns both.
-- Uses `refreshAt` / `expiresAt` in Qoder display mode or the plan date in enterprise display mode, falling back to `nextResetAt`.
+- Uses `refreshAt` / `expiresAt` in Qoder display mode or the plan date in enterprise display mode, falling back to `nextResetAt`. Zero and negative timestamps are treated as missing.
 - Token-cost history is not supported.
 
 ## CLI Usage
