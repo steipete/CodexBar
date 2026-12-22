@@ -636,14 +636,15 @@ public struct DoubaoUsageFetcher: Sendable {
         }
 
         var seconds: TimeInterval = 0
-        let pattern = /(\d+)([dhms])/
-        for match in trimmed.matches(of: pattern) {
+        let pattern = /(\d+(?:\.\d+)?)(ms|[dhms])/
+        for match in trimmed.lowercased().matches(of: pattern) {
             guard let num = Double(match.1) else { continue }
             switch match.2 {
             case "d": seconds += num * 86400
             case "h": seconds += num * 3600
             case "m": seconds += num * 60
             case "s": seconds += num
+            case "ms": seconds += num / 1000
             default: break
             }
         }
