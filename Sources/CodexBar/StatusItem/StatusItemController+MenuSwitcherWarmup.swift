@@ -15,9 +15,10 @@ extension StatusItemController {
     /// warmup would only ever fire after the menu closed, i.e. never usefully.
     func scheduleMergedSwitcherSiblingWarmup(for menu: NSMenu) {
         guard self.isMenuRefreshEnabled else { return }
-        guard self.shouldMergeIcons, menu === self.mergedMenu else { return }
-        self.mergedSwitcherWarmupTimer?.invalidate()
         let menuKey = ObjectIdentifier(menu)
+        guard menu === self.mergedMenu, self.menuSession.menuInteractionGeneration(for: menuKey) != nil,
+              self.shouldMergeIcons, menu.items.first?.view is ProviderSwitcherView else { return }
+        self.mergedSwitcherWarmupTimer?.invalidate()
         let timer = Timer(
             timeInterval: Self.mergedSwitcherWarmupDelaySeconds,
             repeats: false)
@@ -41,81 +42,76 @@ extension StatusItemController {
     func warmMergedSwitcherSiblingContent(in menu: NSMenu) {
         guard menu.items.first?.view is ProviderSwitcherView else { return }
         let enabledProviders = self.store.enabledFirstPartyProvidersForDisplay()
-        let switcherProviderIDs = self.switcherProviderIDs(enabledFirstPartyProviders: enabledProviders)
-        guard switcherProviderIDs.count > 1 else { return }
-        let includesOverview = self.includesOverviewTab(enabledProviders: enabledProviders)
-        let currentSelection = self.resolvedSwitcherSelection(
-            enabledProviders: enabledProviders,
-            includesOverview: includesOverview)
-        var selections: [ProviderSwitcherSelection] = switcherProviderIDs.map { .provider($0) }
-        if includesOverview {
+        let switcher = self.mergedSwitcherState(enabledProviders: enabledProviders)
+        guard switcher.ids.count > 1 else { return }
+        var selections: [ProviderSwitcherSelection] = switcher.ids.map { .provider($0) }
+        if switcher.includesOverview {
             selections.insert(.overview, at: 0)
         }
-        for selection in selections where selection != currentSelection {
-            self.warmMergedSwitcherContentIfMissing(
-                for: selection,
-                in: menu,
-                enabledProviders: enabledProviders)
+        // Provider tabs measure the same set of contextual actions. Overview substitutes
+        // its own actions for the selected provider, so it must still measure separately.
+        var descriptors: [UsageProvider: MenuDescriptor] = [:]
+        for provider in enabledProviders {
+            descriptors[provider] = self.makeMenuDescriptor(provider: provider, includeContextualActions: true)
+        }
+        let providerWidth = self.measuredMenuCardWidth(for: descriptors.map { ($0.key, $0.value.sections) })
+        for selection in selections where selection != switcher.selection {
+            let context = self.menuUpdateContext(
+                selection: selection,
+                enabledProviders: enabledProviders,
+                descriptor: selection.provider.flatMap { descriptors[$0] },
+                width: selection == .overview || descriptors.isEmpty ? nil : providerWidth)
+            self.warmMergedSwitcherContentIfMissing(in: menu, context: context)
         }
     }
 
-    private func warmMergedSwitcherContentIfMissing(
-        for selection: ProviderSwitcherSelection,
-        in menu: NSMenu,
-        enabledProviders: [UsageProvider])
+    func menuUpdateContext(
+        selection: ProviderSwitcherSelection?,
+        enabledProviders: [UsageProvider],
+        provider: UsageProvider? = nil,
+        liveMenu: NSMenu? = nil,
+        descriptor: MenuDescriptor? = nil,
+        width: CGFloat? = nil) -> MenuUpdateContext
     {
-        let isOverviewSelected = selection == .overview
-        let selectedProvider = isOverviewSelected
-            ? self.resolvedMenuProvider(enabledProviders: enabledProviders)
-            : selection.provider
+        let selectedProvider: UsageProvider? = switch selection {
+        case .overview: self.resolvedMenuProvider(enabledProviders: enabledProviders)
+        case let .provider(id): id.firstPartyProvider
+        case nil: provider
+        }
         let currentProvider = selectedProvider ?? enabledProviders.first ?? .codex
-        let isPluginSelected = Self.isUserPluginSelection(selection)
-        let codexAccountDisplay = isOverviewSelected || isPluginSelected
-            ? nil
-            : self.codexAccountMenuDisplay(for: currentProvider)
-        let tokenAccountDisplay = isOverviewSelected || isPluginSelected
-            ? nil
-            : self.tokenAccountMenuDisplay(for: currentProvider)
-        let showAllAccounts = (tokenAccountDisplay?.showAll ?? false) || (codexAccountDisplay?.showAll ?? false)
-        let descriptor = self.makeMenuDescriptor(
+        let contextual = selection != .overview && !Self.isUserPluginSelection(selection)
+        var codex = contextual ? self.codexAccountMenuDisplay(for: currentProvider) : nil
+        if contextual, let liveMenu {
+            codex = self.stableCodexAccountMenuDisplay(codex, menu: liveMenu, provider: currentProvider)
+        }
+        let token = contextual ? self.tokenAccountMenuDisplay(for: currentProvider) : nil
+        let descriptor = descriptor ?? self.makeMenuDescriptor(
+            provider: selectedProvider, includeContextualActions: contextual, selection: selection)
+        return MenuUpdateContext(
             provider: selectedProvider,
-            includeContextualActions: !isOverviewSelected && !isPluginSelected,
-            selection: selection)
-        let menuWidth = self.menuCardWidth(
-            for: enabledProviders,
-            selectedProvider: selectedProvider,
+            currentProvider: currentProvider,
+            switcherSelection: selection ?? .provider(currentProvider.instanceID),
+            menuWidth: width ?? self.menuCardWidth(
+                for: enabledProviders, selectedProvider: selectedProvider, descriptor: descriptor),
+            codexAccountDisplay: codex,
+            tokenAccountDisplay: token,
+            openAIContext: self.openAIWebContext(
+                currentProvider: currentProvider, showAllAccounts: token?.showAll == true || codex?.showAll == true),
             descriptor: descriptor)
+    }
+
+    private func warmMergedSwitcherContentIfMissing(in menu: NSMenu, context: MenuUpdateContext) {
         guard self.reusableMergedSwitcherContent(
-            for: selection,
+            for: context.switcherSelection,
             in: menu,
-            menuWidth: menuWidth,
-            codexAccountDisplay: codexAccountDisplay,
-            tokenAccountDisplay: tokenAccountDisplay) == nil
+            menuWidth: context.menuWidth,
+            codexAccountDisplay: context.codexAccountDisplay,
+            tokenAccountDisplay: context.tokenAccountDisplay) == nil
         else { return }
 
-        // Building sibling content updates the "last rendered display" trackers used by
-        // smart-update compatibility checks; restore them so the live tab's state wins.
-        let savedCodexDisplay = self.lastCodexAccountMenuDisplay
-        let savedTokenDisplay = self.lastTokenAccountMenuDisplay
         let scratch = NSMenu()
         scratch.autoenablesItems = false
-        self.addSwitcherScopedMenuContent(
-            into: scratch,
-            captureMenu: menu,
-            context: MenuUpdateContext(
-                provider: selectedProvider,
-                currentProvider: currentProvider,
-                switcherSelection: selection,
-                menuWidth: menuWidth,
-                codexAccountDisplay: codexAccountDisplay,
-                tokenAccountDisplay: tokenAccountDisplay,
-                openAIContext: self.openAIWebContext(
-                    currentProvider: currentProvider,
-                    showAllAccounts: showAllAccounts),
-                descriptor: descriptor))
-        self.lastCodexAccountMenuDisplay = savedCodexDisplay
-        self.lastTokenAccountMenuDisplay = savedTokenDisplay
-
+        self.addSwitcherScopedMenuContent(into: scratch, captureMenu: menu, context: context)
         let items = scratch.items
         scratch.removeAllItems()
         guard !items.isEmpty else { return }
@@ -127,11 +123,11 @@ extension StatusItemController {
         self.cacheMergedSwitcherContent(
             items,
             in: menu,
-            selection: selection,
+            selection: context.switcherSelection,
             context: MergedSwitcherContentCacheContext(
-                menuWidth: menuWidth,
-                codexAccountDisplay: codexAccountDisplay,
-                tokenAccountDisplay: tokenAccountDisplay,
+                menuWidth: context.menuWidth,
+                codexAccountDisplay: context.codexAccountDisplay,
+                tokenAccountDisplay: context.tokenAccountDisplay,
                 contentVersion: self.menuSession.contentVersion))
     }
 }
