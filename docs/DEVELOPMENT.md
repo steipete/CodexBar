@@ -59,6 +59,10 @@ builds retain the menu-backed workaround for disabled picker items when SDK 26 b
 compiler/SDK combinations need separate validation. Keep the workaround until both SDK 26-linked and
 SDK 27-linked builds have verified interactive, persisted selection.
 
+Keep the native picker's option builder independent of its selection binding. SwiftUI caches the tagged
+list through that binding, so capturing the whole picker in `ForEach` keeps its option views alive after
+Settings closes. `SettingsWindowLifetimeTests` checks that the selection is released on teardown.
+
 Usage & Spend measures the ideal width of its time-range and detail pickers. Segmented controls are used when all labels fit; narrower panes use pop-up menus with the same choices and selection bindings. Check the 800-point Settings window with both the default and widest sidebar, and widen it to verify the segmented presentation returns.
 
 Keep large initializer and `#expect` expressions simple: bind intermediate values

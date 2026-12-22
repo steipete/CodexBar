@@ -624,9 +624,9 @@ extension CostUsageTokenSnapshot {
     }
 }
 
-/// Per-snapshot cache of the quota projection. The projection is a pure function of the snapshot's
-/// immutable entries and the bucket time zone, so copies of a snapshot share one memo and it never
-/// participates in equality.
+/// Snapshots built from the same immutable report share a projection for one bucket time zone.
+/// Reset boundaries and publication timestamps are applied separately on every read.
+/// The memo never participates in equality.
 final class CostUsageQuotaProjectionMemo: @unchecked Sendable, Equatable {
     private let lock = NSLock()
     private var cached: (timeZone: TimeZone, days: [CostUsageTokenSnapshot.QuotaProjectionDay])?

@@ -19,7 +19,7 @@ struct AdaptiveRefreshHeuristicsTests {
             let entry = try #require(store.settings.configSnapshot.providerConfig(for: provider.instanceID))
             #expect(entry.enabled == false)
         }
-        #expect(store.settings.enabledProvidersOrdered(metadataByProvider: metadata).isEmpty)
+        #expect(store.settings.enabledProviderOrder.isEmpty)
         #expect(store.settings.refreshFrequency == .adaptive)
         #expect(store.settings.providerDetectionCompleted)
         #expect(store.settings.backgroundWorkLowPowerModePreference == .off)
@@ -35,7 +35,7 @@ struct AdaptiveRefreshHeuristicsTests {
             let entry = try #require(store.settings.configSnapshot.providerConfig(for: provider.instanceID))
             #expect(entry.enabled == (provider == .codex))
         }
-        #expect(store.settings.enabledProvidersOrdered(metadataByProvider: metadata) == [.codex])
+        #expect(store.settings.enabledProviderOrder == [.codex])
         #expect(!store.settings.openAIWebAccessEnabled)
         #expect(store.completedRefreshCountForTesting == 0)
     }
