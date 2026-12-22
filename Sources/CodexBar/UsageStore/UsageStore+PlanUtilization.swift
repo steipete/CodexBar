@@ -225,7 +225,7 @@ extension UsageStore {
         now: Date = Date())
         async
     {
-        guard Self.permitsPlanHistory(for: provider, snapshot: snapshot) else { return }
+        guard ProviderDescriptorRegistry.descriptor(for: provider).history.supportsPlanUtilization else { return }
         let detectorSamples = self.planUtilizationSeriesSamples(
             provider: provider,
             snapshot: snapshot,
@@ -262,11 +262,14 @@ extension UsageStore {
                 snapshot: snapshot,
                 preferredAccount: account)
         }
-        if provider == .claude, isClaudeOAuthSample, detectorAccountKey == nil {
-            // Persisting without a high-entropy owner would merge unrelated OAuth accounts into `unscoped`.
-            if sessionRestoredNotificationPending { self.postSessionQuotaTransitionIfEnabled(
-                .restored,
-                provider: provider) }
+        if (provider == .claude && isClaudeOAuthSample && detectorAccountKey == nil)
+            || !Self.permitsPlanHistory(for: provider, snapshot: snapshot)
+        {
+            // The session baseline already advanced. Deliver its deferred notice before skipping
+            // account-scoped reset detection and history for an observation without a trusted owner.
+            if sessionRestoredNotificationPending {
+                self.postSessionQuotaTransitionIfEnabled(.restored, provider: provider)
+            }
             return
         }
         let detectorContext = LimitResetDetectionContext(
