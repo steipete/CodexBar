@@ -6,10 +6,23 @@ import Testing
 @testable import CodexBarCore
 
 struct OllamaModelUsageTests {
+    private static func suspendUntilCancelled() async throws {
+        let (pending, continuation) = AsyncStream<Void>.makeStream()
+        defer { continuation.finish() }
+        for await _ in pending {}
+        try Task.checkCancellation()
+    }
+
+    private static let collectingOptions = ProviderPluginContextOptions(
+        optionalRequestTimeoutSeconds: nil,
+        waitForOptionalDeadline: { _, _ in try await Self.suspendUntilCancelled() },
+        waitForHTTPDeadline: { _, _ in try await Self.suspendUntilCancelled() })
+
     @Test(arguments: [200, 429])
     func `recent activity reports model cost independently of monthly activity`(recentStatus: Int) async throws {
         let runtime = try ProviderPluginRuntime(
-            bundledPlugin: "ollama-api", transport: ProviderHTTPTransportHandler { request in
+            bundledPlugin: "ollama-api",
+            transport: ProviderHTTPTransportHandler { request in
                 let url = try #require(request.url)
                 let isRecent = url.query?.contains("range=24h") == true
                 let body: String = if isRecent {
@@ -22,7 +35,9 @@ struct OllamaModelUsageTests {
                 let response = try #require(HTTPURLResponse(
                     url: url, statusCode: isRecent ? recentStatus : 200, httpVersion: nil, headerFields: nil))
                 return (Data(body.utf8), response)
-            })
+            },
+            timeout: 120,
+            contextOptions: Self.collectingOptions)
         let usage = try await runtime.fetchUsage(secrets: ["OLLAMA_API_KEY": "fixture-key"])
         #expect(usage.primary?.usedPercent == 25)
         #expect(usage.details.contains { $0.title == "Models (last 30 days)" })
@@ -35,30 +50,60 @@ struct OllamaModelUsageTests {
         }
     }
 
-    @Test
-    func `slow optional model activity does not block the balance`() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func `expired optional model activity does not hide the balance`() async throws {
+        let options = ProviderPluginContextOptions(
+            optionalRequestTimeoutSeconds: nil,
+            waitForOptionalDeadline: { _, budget in
+                #expect(budget == .seconds(1))
+            },
+            waitForHTTPDeadline: { _, budget in
+                if budget == .seconds(1) { return }
+                try await Self.suspendUntilCancelled()
+            })
         let runtime = try ProviderPluginRuntime(
-            bundledPlugin: "ollama-api", transport: ProviderHTTPTransportHandler { request in
+            bundledPlugin: "ollama-api",
+            transport: ProviderHTTPTransportHandler { request in
                 let url = try #require(request.url)
                 if url.path == "/api/usage" {
-                    try await Task.sleep(for: .seconds(5))
+                    try await Self.suspendUntilCancelled()
+                }
+                let response = try #require(HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+                return (Data(#"{"included":{"allowance_usd":60,"balance_usd":45}}"#.utf8), response)
+            },
+            timeout: 120,
+            contextOptions: options)
+        let usage = try await runtime.fetchUsage(secrets: ["OLLAMA_API_KEY": "fixture-key"])
+        #expect(usage.primary?.usedPercent == 25)
+        #expect(!usage.details.contains { $0.title == "Models (last 30 days)" })
+        #expect(!usage.details.contains { $0.title == "Models (last 24 hours)" })
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `production deadlines bound slow model activity`() async throws {
+        let runtime = try ProviderPluginRuntime(
+            bundledPlugin: "ollama-api",
+            transport: ProviderHTTPTransportHandler { request in
+                let url = try #require(request.url)
+                if url.path == "/api/usage" {
+                    try await Task.sleep(for: .seconds(30))
                 }
                 let response = try #require(HTTPURLResponse(
                     url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
                 return (Data(#"{"included":{"allowance_usd":60,"balance_usd":45}}"#.utf8), response)
             })
-        let clock = ContinuousClock()
-        let start = clock.now
+        let started = ContinuousClock.now
         let usage = try await runtime.fetchUsage(secrets: ["OLLAMA_API_KEY": "fixture-key"])
         #expect(usage.primary?.usedPercent == 25)
-        #expect(start.duration(to: clock.now) < .seconds(4))
-        #expect(!usage.details.contains { $0.title == "Models (last 30 days)" })
+        #expect(ContinuousClock.now - started < .seconds(15))
     }
 
     @Test(arguments: [200, 429])
     func `model activity does not disturb monthly balance`(status: Int) async throws {
         let runtime = try ProviderPluginRuntime(
-            bundledPlugin: "ollama-api", transport: ProviderHTTPTransportHandler { request in
+            bundledPlugin: "ollama-api",
+            transport: ProviderHTTPTransportHandler { request in
                 let url = try #require(request.url)
                 let activity = url.path == "/api/usage"
                 let body = activity
@@ -67,7 +112,9 @@ struct OllamaModelUsageTests {
                 let response = try #require(HTTPURLResponse(
                     url: url, statusCode: activity ? status : 200, httpVersion: nil, headerFields: nil))
                 return (Data(body.utf8), response)
-            })
+            },
+            timeout: 120,
+            contextOptions: Self.collectingOptions)
         let usage = try await runtime.fetchUsage(secrets: ["OLLAMA_API_KEY": "fixture-key"])
         #expect(usage.primary?.usedPercent == 25)
         let rows = usage.details.first { $0.title == "Models (last 30 days)" }?.rows
