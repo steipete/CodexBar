@@ -48,13 +48,6 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
-        let stored = context.settings.providerConfig(for: self.id)?.source ?? .auto
-        let supported = ProviderDescriptorRegistry.descriptor(for: self.id).fetchPlan.sourceModes
-        return supported.contains(stored) ? stored : .auto
-    }
-
-    @MainActor
     func tokenAccountsVisibility(context: ProviderSettingsContext, support: TokenAccountSupport) -> Bool {
         !support.requiresManualCookieSource || self.source(context.settings) == .manual
             || !context.settings.tokenAccounts(for: self.id).isEmpty
@@ -113,7 +106,10 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
             onChange: nil,
             trailingText: self.trailingText ?? (picker.showsRefreshAction ? {
                 ProviderCookieRefreshAction.trailingText(
-                    provider: self.id, cookieSource: self.source(context.settings), context: context)
+                    provider: self.id,
+                    cookieSource: self.source(context.settings),
+                    scope: picker.cacheScope,
+                    context: context)
             } : nil),
             trailingActions: picker.showsRefreshAction ? [ProviderCookieRefreshAction.descriptor(
                 provider: self.id, cookieSource: { self.source(context.settings) }, context: context)] : [])]

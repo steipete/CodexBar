@@ -404,6 +404,8 @@ extension UsageStore {
             await Task.yield()
             return
         }
+        // Automatic bursts are followed by a long rest; do not keep the decoded ledger for it.
+        self.scheduleMemoryPressureRelief()
         try await Task.sleep(for: .seconds(seconds))
     }
 }

@@ -39,9 +39,9 @@ public struct ProviderAccountUsageSnapshot: Identifiable, Sendable {
     /// Whether `snapshot` is a last-known measurement the source served because
     /// live usage was unavailable, rather than a current one. Such a snapshot is
     /// fine on a card that shows its age, but must not drive age-less surfaces.
-    public let usesLastKnownUsage: Bool
-    public let snapshot: UsageSnapshot?
-    public let error: String?
+    public private(set) var usesLastKnownUsage: Bool
+    public private(set) var snapshot: UsageSnapshot?
+    public private(set) var error: String?
     public let sourceLabel: String?
 
     public init(
@@ -56,7 +56,8 @@ public struct ProviderAccountUsageSnapshot: Identifiable, Sendable {
         usesLastKnownUsage: Bool = false,
         snapshot: UsageSnapshot?,
         error: String?,
-        sourceLabel: String?)
+        sourceLabel: String?,
+        now: Date? = nil)
     {
         self.id = id
         self.provider = provider
@@ -67,8 +68,53 @@ public struct ProviderAccountUsageSnapshot: Identifiable, Sendable {
         self.isActive = isActive
         self.canActivate = canActivate
         self.usesLastKnownUsage = usesLastKnownUsage
-        self.snapshot = snapshot
+        // Only a refresh supplies a clock. Reconstructing a saved row must preserve the original measurement.
+        if usesLastKnownUsage, error != nil, let now {
+            self.snapshot = snapshot?.unexpiredUsage(at: now)
+        } else {
+            self.snapshot = snapshot
+        }
         self.error = error
         self.sourceLabel = sourceLabel
+    }
+
+    /// A failed list refresh can span a reset without delivering another account row.
+    package mutating func discardExpiredUsage(at now: Date) -> Bool {
+        guard let snapshot else { return false }
+        let current = snapshot.unexpiredUsage(at: now)
+        guard current.primary != snapshot.primary || current.secondary != snapshot.secondary ||
+            current.tertiary != snapshot.tertiary || current.extraRateWindows != snapshot.extraRateWindows ||
+            current.providerCost != snapshot.providerCost else { return false }
+        self.snapshot = current
+        if !self.usesLastKnownUsage {
+            // Provider-specific by design: a surviving Claude limit still drives the bar until its own reset.
+            self.error = self.provider == .claude ? ClaudeSwapAccountProjection
+                .atLimitNote(from: current, now: now) : nil
+            self.usesLastKnownUsage = self.error == nil
+        }
+        return true
+    }
+}
+
+extension UsageSnapshot {
+    /// A duration bounds the age of a fallback, but only a reported reset can prove a limit is still live.
+    func unexpiredUsage(at now: Date, requiringReset: Bool = false) -> Self {
+        func current(_ window: RateWindow?) -> RateWindow? {
+            guard let window else { return nil }
+            if let reset = window.resetsAt { return reset > now ? window : nil }
+            guard !requiringReset else { return nil }
+            guard let minutes = window.windowMinutes, minutes > 0 else { return window }
+            return now.timeIntervalSince(self.updatedAt) < Double(minutes) * 60 ? window : nil
+        }
+        let extras = self.extraRateWindows?.filter { current($0.window) != nil }
+        // Provider-specific by design: only Claude's extra usage follows this UTC monthly spend meter.
+        let costReset = self.providerCost?.resetsAt ??
+            (self.identity?.providerID == .claude ? self.claudeMonthlySpendWindow?.window.resetsAt : nil)
+        return self.replacing(
+            primary: .value(current(self.primary)),
+            secondary: .value(current(self.secondary)),
+            tertiary: .value(current(self.tertiary)),
+            extraRateWindows: .value(extras?.isEmpty == true ? nil : extras),
+            providerCost: .value((costReset ?? .distantFuture) > now ? self.providerCost : nil))
     }
 }

@@ -1,9 +1,25 @@
+import CodexBarCore
 import Foundation
 import Testing
 @testable import CodexBar
 
 @MainActor
 struct ClaudeSwapRichUsageCardTests {
+    @Test
+    func `missing credentials show sign in guidance and age without expired bars`() async throws {
+        let list = try ClaudeSwapListParser.parse(Data(ClaudeSwapRichUsageFixture.expiredList.utf8))
+        let now = try Date("2026-12-21T12:00:00Z", strategy: .iso8601)
+        let account = try #require(ClaudeSwapAccountProjection.accountSnapshots(from: list, now: now).first)
+        try await ClaudeSwapRichUsageFixture.withFixture { fixture in
+            let context = ClaudeSwapAccountMenuDisplay.cardContext(
+                for: account, planLabel: "Active", adapterError: nil, switchError: nil)
+            let model = fixture.store.menuCardModel(for: .claude, context: context, now: now)
+            #expect(model.metrics.isEmpty)
+            #expect(model.subtitleText.contains("Sign in"))
+            #expect(model.lastKnownUsageText?.contains("last-known usage") == true)
+        }
+    }
+
     @Test
     func `adapter last known usage reaches the account card beside its error and age`() async throws {
         try await ClaudeSwapRichUsageFixture.withFixture { fixture in

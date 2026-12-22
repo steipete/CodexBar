@@ -66,7 +66,8 @@ public enum ClaudeSwapAccountProjection {
                 usesLastKnownUsage: projected.usesLastKnownUsage,
                 snapshot: projected.snapshot,
                 error: self.errorText(for: row, source: source, usage: projected, now: now),
-                sourceLabel: source.label)
+                sourceLabel: source.label,
+                now: now)
         }
     }
 
@@ -143,22 +144,9 @@ public enum ClaudeSwapAccountProjection {
         email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
-    private enum ProjectedUsage {
-        case none
-        case live(UsageSnapshot)
-        case lastKnown(UsageSnapshot)
-
-        var snapshot: UsageSnapshot? {
-            switch self {
-            case .none: nil
-            case let .live(snapshot), let .lastKnown(snapshot): snapshot
-            }
-        }
-
-        var usesLastKnownUsage: Bool {
-            if case .lastKnown = self { return true }
-            return false
-        }
+    private struct ProjectedUsage {
+        let snapshot: UsageSnapshot?
+        var usesLastKnownUsage = false
     }
 
     private static func usageSnapshot(
@@ -167,104 +155,47 @@ public enum ClaudeSwapAccountProjection {
         previous: ProviderAccountUsageSnapshot?,
         now: Date) -> ProjectedUsage
     {
-        switch row.usageStatus {
-        case .ok, .unavailable:
-            // claude-swap serves a per-account cache, so an `ok` row can carry a
-            // measurement fetched minutes ago. Prefer its own fetch time over `now`.
-            if let projected = self.snapshot(
+        let identity = self.identitySnapshot(for: row, source: source)
+        var dated: UsageSnapshot?
+        if row.usageStatus == .ok || row.usageStatus == .unavailable {
+            let attached = self.snapshot(
                 from: row.measurement,
-                row: row,
-                source: source,
+                identity: identity,
                 updatedAt: row.usageFetchedAt ?? now)
-            {
-                if row.usageStatus == .ok {
-                    return .live(projected)
-                }
-                if let pruned = self.prunedAtLimitSnapshot(
-                    projected,
-                    identity: projected.identity ?? self.identitySnapshot(for: row, source: source),
-                    now: now)
-                {
-                    return .live(pruned)
-                }
+            if row.usageStatus == .ok { return .init(snapshot: attached) }
+            if let attached, let limit = self.prunedAtLimitSnapshot(attached, now: now) {
+                // Without a capture time, the reset proves the quota is current but says nothing about spend.
+                return .init(snapshot: row.usageFetchedAt == nil ? limit.replacing(providerCost: .value(nil)) : limit)
             }
-            guard row.usageStatus == .unavailable else { return .none }
-            if let reported = self.lastGoodSnapshot(for: row, source: source) {
-                return .lastKnown(reported)
-            }
-            if let retained = self.retainedAtLimitSnapshot(previous, matching: row, source: source, now: now) {
-                // Retaining a fallback must not make it eligible for the age-less icon.
-                return previous?.usesLastKnownUsage == true ? .lastKnown(retained) : .live(retained)
-            }
-            return .none
-        case .tokenExpired, .reloginRequired, .apiKey, .keychainUnavailable, .noCredentials,
-             .foreignCredential, .unknown:
-            guard let reported = self.lastGoodSnapshot(for: row, source: source) else { return .none }
-            return .lastKnown(reported)
+            if row.usageFetchedAt != nil { dated = attached }
         }
-    }
-
-    private static func lastGoodSnapshot(
-        for row: ClaudeSwapAccountRow,
-        source: ClaudeSwapAccountSource) -> UsageSnapshot?
-    {
-        guard let lastGood = row.lastGoodUsage else { return nil }
-        return self.snapshot(
-            from: lastGood.measurement,
-            row: row,
-            source: source,
-            updatedAt: lastGood.fetchedAt)
-    }
-
-    private static func retainedAtLimitSnapshot(
-        _ previous: ProviderAccountUsageSnapshot?,
-        matching row: ClaudeSwapAccountRow,
-        source: ClaudeSwapAccountSource,
-        now: Date) -> UsageSnapshot?
-    {
-        guard let previous, let snapshot = previous.snapshot else { return nil }
-        let previousFingerprint = ClaudeSwapRetainedUsageStore.fingerprint(from: previous)
-        let rowFingerprint = ClaudeSwapRetainedUsageStore.fingerprint(
-            email: row.email,
-            slot: String(row.number))
-        guard let previousFingerprint, let rowFingerprint, previousFingerprint == rowFingerprint else {
-            return nil
+        if let lastGood = row.lastGoodUsage,
+           let reported = self.snapshot(from: lastGood.measurement, identity: identity, updatedAt: lastGood.fetchedAt)
+        {
+            return .init(snapshot: reported, usesLastKnownUsage: true)
         }
-        return self.prunedAtLimitSnapshot(snapshot, identity: self.identitySnapshot(for: row, source: source), now: now)
+        if let dated { return .init(snapshot: dated, usesLastKnownUsage: true) }
+        guard row.usageStatus == .unavailable, let previous, let snapshot = previous.snapshot,
+              let owner = ClaudeSwapRetainedUsageStore.fingerprint(from: previous),
+              owner == ClaudeSwapRetainedUsageStore.fingerprint(email: row.email, slot: String(row.number)),
+              let retained = self.prunedAtLimitSnapshot(snapshot, now: now)
+        else { return .init(snapshot: nil) }
+        // Retaining a fallback must not make it eligible for the age-less icon.
+        return .init(
+            snapshot: retained.replacing(providerCost: .value(nil), identity: .value(identity)),
+            usesLastKnownUsage: previous.usesLastKnownUsage)
     }
 
     /// Drops windows whose reset is in the past so a mixed snapshot cannot keep showing
     /// an already-reset lane as "Resets now" just because a sibling is still exhausted.
-    private static func prunedAtLimitSnapshot(
-        _ snapshot: UsageSnapshot,
-        identity: ProviderIdentitySnapshot?,
-        now: Date) -> UsageSnapshot?
-    {
-        let primary = self.unexpiredWindow(snapshot.primary, now: now)
-        let secondary = self.unexpiredWindow(snapshot.secondary, now: now)
-        let extra = (snapshot.extraRateWindows ?? []).filter { self.unexpiredWindow($0.window, now: now) != nil }
-        let remaining = [primary, secondary].compactMap(\.self) + extra.map(\.window)
-        guard remaining.contains(where: { $0.usedPercent >= self.exhaustedUsedPercent }) else {
-            return nil
-        }
-        return UsageSnapshot(
-            primary: primary,
-            secondary: secondary,
-            extraRateWindows: extra.isEmpty ? nil : extra,
-            updatedAt: snapshot.updatedAt,
-            identity: identity,
-            dataConfidence: snapshot.dataConfidence)
-    }
-
-    private static func unexpiredWindow(_ window: RateWindow?, now: Date) -> RateWindow? {
-        guard let window, let resetsAt = window.resetsAt, resetsAt > now else { return nil }
-        return window
+    private static func prunedAtLimitSnapshot(_ snapshot: UsageSnapshot, now: Date) -> UsageSnapshot? {
+        let current = snapshot.unexpiredUsage(at: now, requiringReset: true)
+        return current.measuredRateWindows.contains { $0.usedPercent >= self.exhaustedUsedPercent } ? current : nil
     }
 
     private static func snapshot(
         from measurement: ClaudeSwapUsageMeasurement,
-        row: ClaudeSwapAccountRow,
-        source: ClaudeSwapAccountSource,
+        identity: ProviderIdentitySnapshot,
         updatedAt: Date) -> UsageSnapshot?
     {
         func rateWindow(_ window: ClaudeSwapUsageWindow?, minutes: Int) -> RateWindow? {
@@ -294,7 +225,7 @@ public enum ClaudeSwapAccountProjection {
             extraRateWindows: scoped.isEmpty ? nil : scoped,
             providerCost: providerCost,
             updatedAt: updatedAt,
-            identity: self.identitySnapshot(for: row, source: source))
+            identity: identity)
     }
 
     private static func historyAccountKey(for row: ClaudeSwapAccountRow, source: ClaudeSwapAccountSource) -> String? {
@@ -348,7 +279,7 @@ public enum ClaudeSwapAccountProjection {
         case .keychainUnavailable:
             "\(tool) could not read the active account's Keychain entry."
         case .noCredentials:
-            "No stored credentials for this account slot."
+            "No stored credentials. Sign in again with \(tool)."
         case .foreignCredential:
             "\(tool) reports the live credential belongs to a different account. " +
                 "Re-authenticate this account in \(tool) to restore its saved login."
@@ -361,7 +292,7 @@ public enum ClaudeSwapAccountProjection {
         }
     }
 
-    private static func atLimitNote(from snapshot: UsageSnapshot?, now: Date) -> String? {
+    static func atLimitNote(from snapshot: UsageSnapshot?, now: Date) -> String? {
         guard let snapshot else { return nil }
         var parts: [String] = []
         if let primary = snapshot.primary {
@@ -383,12 +314,9 @@ public enum ClaudeSwapAccountProjection {
         now: Date,
         to parts: inout [String])
     {
-        guard window.usedPercent >= self.exhaustedUsedPercent else { return }
-        if let reset = UsageFormatter.resetLine(for: window, style: .countdown, now: now) {
-            parts.append("\(name) limit reached. \(reset).")
-        } else {
-            parts.append("\(name) limit reached.")
-        }
+        guard window.usedPercent >= self.exhaustedUsedPercent, let date = window.resetsAt, date > now,
+              let reset = UsageFormatter.resetLine(for: window, style: .countdown, now: now) else { return }
+        parts.append("\(name) limit reached. \(reset).")
     }
 
     private static func scopedLimitName(_ title: String) -> String {
