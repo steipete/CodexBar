@@ -262,7 +262,9 @@ struct QoderTeamsOrgBalanceTests {
             requests: requests)
         let origin = "https://qoder.com.cn"
         let usage = try await runtime.fetchUsage(
-            settings: ["REQUEST_TIMEOUT": "1"], now: Self.now, cookieSource: .manual,
+            settings: ["REQUEST_TIMEOUT": "1"],
+            now: Self.now,
+            cookieSource: .manual,
             cookieSessionResolver: { domain, cachedOnly in
                 guard !cachedOnly, domain == "qoder.com.cn" else { return nil }
                 return .init(header: "session=fixture", source: "manual", origin: origin)
@@ -343,7 +345,10 @@ struct QoderTeamsOrgBalanceTests {
         ] {
             let requests = RequestLog()
             let runtime = try Self.runtime(
-                engine: engine, presentation: Self.enterprise, shared: Self.shared, clockOffsets: offsets,
+                engine: engine,
+                presentation: Self.enterprise,
+                shared: Self.shared,
+                clockOffsets: offsets,
                 requests: requests)
             let usage = try await Self.fetch(runtime, invalidations: Counter())
 
