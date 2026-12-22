@@ -676,13 +676,18 @@ def print_timing_summary(stats: RunStats) -> None:
 
 
 ISOLATED_SUITES = {
+    "CodexBarTests.CodexAccountScopedRefreshTests",
     "CodexBarTests.CostUsageBoundedProgressTests",
     "CodexBarTests.CostUsageCacheWideMigrationTests",
     "CodexBarTests.CostUsageFairSchedulingTests",
     "CodexBarTests.CostUsagePerformanceGateTests",
     "CodexBarTests.KiroStatusProbeTests",
+    "CodexBarTests.SpendDashboardControllerRevisionTests",
+    "CodexBarTests.StatusMenuCodexSwitcherTests",
+    "CodexBarTests.StatusMenuSwitcherWarmupTests",
     "CodexBarTests.StatusMenuTests",
     "CodexBarTests.TTYIntegrationTests",
+    "CodexBarTests.UsageStoreLocalLedgerPublicationTests",
 }
 
 
