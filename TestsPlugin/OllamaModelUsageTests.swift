@@ -10,7 +10,7 @@ struct OllamaModelUsageTests {
     private static let key = ["OLLAMA_API_KEY": "fixture-key"]
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `background refresh requests only the balance`(engine: ProviderPluginEngineKind) async throws {
+    func `disabled optional usage requests only the balance`(engine: ProviderPluginEngineKind) async throws {
         let calls = Counter()
         let runtime = try BundledPluginTestSupport.runtime(
             "ollama-api", engine: engine, transport: ProviderHTTPTransportHandler { request in
@@ -18,7 +18,7 @@ struct OllamaModelUsageTests {
                 #expect(request.url?.absoluteString == "https://ollama.com/api/balance")
                 return try BundledPluginTestSupport.response(request, body: Self.balance)
             })
-        let usage = try await runtime.fetchUsage(secrets: Self.key)
+        let usage = try await runtime.fetchUsage(settings: ["OPTIONAL_USAGE": "false"], secrets: Self.key)
         #expect(usage.primary?.usedPercent == 25)
         #expect(calls.value == 1)
     }
@@ -81,6 +81,7 @@ struct OllamaModelUsageTests {
         let usage = try await runtime.fetchUsage(settings: ["OPTIONAL_USAGE": "true"], secrets: Self.key)
         #expect(usage.primary?.usedPercent == 25)
         #expect(usage.details.map(\.title) == ["Credits"])
+        #expect(usage.detailRow(label: "Monthly credits used")?.value == "$15.00")
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: BundledPluginTestSupport.engines)
@@ -102,5 +103,6 @@ struct OllamaModelUsageTests {
         let usage = try await runtime.fetchUsage(settings: ["OPTIONAL_USAGE": "true"], secrets: Self.key)
         #expect(usage.primary?.usedPercent == 25)
         #expect(usage.details.map(\.title) == ["Credits"])
+        #expect(usage.detailRow(label: "Monthly credits used")?.value == "$15.00")
     }
 }

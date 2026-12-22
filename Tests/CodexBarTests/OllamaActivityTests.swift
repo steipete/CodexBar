@@ -1,4 +1,5 @@
 import AppKit
+import os.lock
 import SwiftUI
 import Testing
 @testable import CodexBar
@@ -19,19 +20,22 @@ struct OllamaActivityTests {
     }
 
     @Test
-    func `background, hidden and diagnostic requests only fetch balance`() async throws {
-        let strategy = OllamaProviderDescriptor.apiStrategy(
-            transport: OllamaAPIBalanceTests.transport(OllamaAPIBalanceTests.fixture))
-        _ = try await strategy.fetch(Self.context())
-        _ = try await strategy.fetch(Self.context(runtime: .cli))
-        _ = try await ProviderInteractionContext.$current.withValue(.userInitiated) {
-            try await strategy.fetch(Self.context(optional: false))
-        }
+    func `disabling optional usage requests only the balance once`() async throws {
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let balance = OllamaAPIBalanceTests.transport(OllamaAPIBalanceTests.fixture)
+        let strategy = OllamaProviderDescriptor.apiStrategy(transport: ProviderHTTPTransportHandler { request in
+            calls.withLock { $0 += 1 }
+            return try await balance.data(for: request)
+        })
+        let usage = try await strategy.fetch(Self.context(optional: false)).usage
+        #expect(calls.withLock { $0 } == 1)
+        #expect(usage.primary?.usedPercent == 12.5)
+        #expect(usage.detailRow(label: "Credit balance")?.value == "$18.25")
     }
 
     @MainActor
     @Test
-    func `explicit usage shows model activity alongside the original quota and wallet`() async throws {
+    func `two consecutive background refreshes keep both model periods and the daily chart`() async throws {
         let strategy = OllamaProviderDescriptor.apiStrategy(transport: ProviderHTTPTransportHandler { request in
             let url = try #require(request.url)
             let body: String
@@ -58,18 +62,28 @@ struct OllamaActivityTests {
             let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
             return (Data(body.utf8), response)
         })
-        let before = try await strategy.fetch(Self.context()).usage
-        let after = try await ProviderInteractionContext.$current.withValue(.userInitiated) {
+        let before = try await strategy.fetch(Self.context(optional: false)).usage
+        let manual = try await ProviderInteractionContext.$current.withValue(.userInitiated) {
             try await strategy.fetch(Self.context()).usage
         }
+        let first = try await strategy.fetch(Self.context()).usage
+        let after = try await strategy.fetch(Self.context()).usage
+        for snapshot in [first, after] {
+            #expect(snapshot.details.map(\.title) == [
+                "Credits", "Models (last 24 hours)", "Models (last 30 days)", "Daily requests (UTC)",
+            ])
+            #expect(snapshot.details == manual.details)
+            #expect(Self.card(snapshot).providerDetails.last?.chart?.points.count == 31)
+        }
         let cli = try await strategy.fetch(Self.context(runtime: .cli, complete: true)).usage
+        let diagnostic = try await strategy.fetch(Self.context(runtime: .cli)).usage
         #expect(cli.details == after.details)
+        #expect(diagnostic.details == after.details)
         #expect(before.details.map(\.title) == ["Credits"])
         #expect(before.primary == after.primary)
         #expect(MenuBarLayoutBalanceResolver.balance(provider: .ollama, snapshot: after) == "$18.25")
         #expect(Self.card(after, optional: false).providerDetails == Self.card(before).providerDetails)
         #expect(Self.card(after).providerDetails.count == 4)
-        #expect(Self.card(after).providerDetails.last?.chart?.points.count == 31)
         guard let path = ProcessInfo.processInfo.environment["CODEXBAR_LAYOUT_OVERRIDE_SCREENSHOT_DIR"] else { return }
         for (stage, snapshot) in [("before", before), ("after", after)] {
             let view = UsageMenuCardView(model: Self.card(snapshot), width: MenuLayoutScreenshotRenderTests.width)

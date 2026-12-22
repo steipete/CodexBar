@@ -121,11 +121,8 @@ public enum OllamaProviderDescriptor {
             },
             resolveValues: { context in
                 guard let key = ProviderTokenResolver.token(for: .ollama, environment: context.env) else { return nil }
-                let requested = context.runtime == .cli
-                    ? context.requiresOptionalUsageCompleteness
-                    : ProviderInteractionContext.current == .userInitiated
                 return .init(
-                    settings: ["OPTIONAL_USAGE": String(context.includeOptionalUsage && requested)],
+                    settings: ["OPTIONAL_USAGE": String(context.includeOptionalUsage)],
                     secrets: ["OLLAMA_API_KEY": key])
             },
             isEnabled: { _ in true })
