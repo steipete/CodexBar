@@ -90,6 +90,71 @@ struct CLIUsageClaudeSwapTests {
     }
 
     @Test
+    func `missing login keeps the active identity and age without expired percentages`() async throws {
+        let list = ClaudeSwapRichUsageFixture.expiredList
+        let output = try await self.fetch(list: list)
+        let payload = try #require(output.payload.first)
+        let usage = try #require(payload.usage)
+        #expect(usage.identity?.accountID == "claude-swap:3")
+        #expect(usage.updatedAt == ISO8601DateParser.parse("2026-08-19T01:00:00Z"))
+        #expect(usage.primary == nil)
+        #expect(usage.secondary == nil)
+        #expect(output.exitCode == .failure)
+        #expect(payload.error?.message.contains("Sign in") == true)
+        #expect((payload.ageSeconds ?? 0) > 0)
+        let text = try await self.fetch(list: list, json: false).sections.joined()
+        #expect(text.contains("Sign in"))
+        #expect(text.contains("2026-08-19"))
+        #expect(!text.contains("%"))
+        #expect(!text.contains("Resets now"))
+    }
+
+    @Test
+    func `old session and monthly spend without resets cannot make a failed refresh succeed`() async throws {
+        let list = """
+        {"schemaVersion":1,"activeAccountNumber":3,"accounts":[
+          {"number":3,"email":"active@example.com","active":true,"usageStatus":"relogin_required",
+           "lastGoodFetchedAt":"2026-08-19T01:00:00Z","lastGoodUsage":{
+             "fiveHour":{"pct":0},"sevenDay":{"pct":54,"resetsAt":"2026-08-24T04:00:00Z"},
+             "spend":{"used":5,"limit":20,"pct":25,"currency":"USD"}}}
+        ]}
+        """
+        let output = try await self.fetch(list: list)
+        let usage = try #require(output.payload.first?.usage)
+        #expect(usage.primary == nil)
+        #expect(usage.secondary == nil)
+        #expect(usage.providerCost == nil)
+        #expect(output.exitCode == .failure)
+    }
+
+    @Test(arguments: [("lastGoodUsage", "lastGoodFetchedAt"), ("usage", "usageFetchedAt")])
+    func `a brief failure keeps unexpired quota and marks it as last known`(
+        measurement: String,
+        timestamp: String) async throws
+    {
+        let now = Date()
+        let list = """
+        {"schemaVersion":1,"activeAccountNumber":3,"accounts":[
+          {"number":3,"email":"active@example.com","active":true,"usageStatus":"unavailable",
+           "\(timestamp)":"\(now.addingTimeInterval(-90).ISO8601Format())","\(measurement)":{
+             "fiveHour":{"pct":100,"resetsAt":"\(now.addingTimeInterval(-30).ISO8601Format())"},
+             "sevenDay":{"pct":54,"resetsAt":"\(now.addingTimeInterval(3600).ISO8601Format())"}}}
+        ]}
+        """
+        let output = try await self.fetch(list: list)
+        let payload = try #require(output.payload.first)
+        #expect(output.exitCode == .success)
+        #expect(payload.error == nil)
+        #expect(payload.usage?.primary == nil)
+        #expect(payload.usage?.secondary?.usedPercent == 54)
+        #expect((payload.ageSeconds ?? 0) >= 90)
+        let text = try await self.fetch(list: list, json: false).sections.joined()
+        #expect(text.contains("Last known usage"))
+        #expect(text.contains("46% left"))
+        #expect(!text.contains("Resets now"))
+    }
+
+    @Test
     func `text output identifies the active slot and adapter fallback`() async throws {
         let active = try await self.fetch(json: false)
         #expect(active.sections.joined().contains("claude-swap"))

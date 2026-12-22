@@ -219,6 +219,7 @@ struct OllamaAPIBalanceTests {
             let context = ProviderFetchTestFixture.make(
                 runtime: .cli,
                 sourceMode: .api,
+                includeOptionalUsage: false,
                 webTimeout: 15,
                 env: [key: "fixture-key"],
                 fetcher: UsageFetcher(),

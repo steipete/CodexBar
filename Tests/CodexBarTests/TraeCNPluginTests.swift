@@ -5,7 +5,7 @@ import Testing
 import FoundationNetworking
 #endif
 #if os(macOS)
-@testable import SweetCookieKit
+@testable import CodexBar
 #endif
 
 struct TraeCNPluginTests {
@@ -20,7 +20,7 @@ struct TraeCNPluginTests {
 
     #if os(macOS)
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `automatic import finds parent-domain-only sessions through the shared broker`(
+    func `both requests use only API host and shared parent cookies`(
         engine: ProviderPluginEngineKind) async throws
     {
         let requests = LockIsolated<[String]>([])
@@ -33,22 +33,68 @@ struct TraeCNPluginTests {
             batches: { domain, batch in
                 imports.setValue(imports.value + [domain])
                 guard batch == 0 else { return nil }
-                let query = ProviderPluginCookieBroker.cookieQuery(domain: domain)
-                guard BrowserCookieDomainMatcher.matches(
-                    domain: ".trae.cn", patterns: query.domains, match: query.domainMatch)
-                else { return [] }
-                let cookie = try #require(HTTPCookie(properties: [
+                let query = ProviderPluginCookieBroker.cookieQuery(
+                    domain: domain,
+                    declaredDomains: runtime.manifest.cookieDomains)
+                #expect(query.domains == ["api.trae.cn", "trae.cn"])
+                let parentCookie = try #require(HTTPCookie(properties: [
                     .domain: ".trae.cn", .path: "/", .name: "sessionid", .value: "fixture-session",
                 ]))
-                let cookies = ProviderPluginCookieBroker.cookiesForRequest([cookie], domain: domain)
+                let hostOnlyApex = try #require(HTTPCookie(properties: [
+                    .domain: "trae.cn", .path: "/", .name: "apex_only", .value: "must-not-leak",
+                ]))
+                let api = try #require(HTTPCookie(properties: [
+                    .domain: "api.trae.cn", .path: "/", .name: "api_only", .value: "fixture",
+                ]))
+                let sibling = try #require(HTTPCookie(properties: [
+                    .domain: "www.trae.cn", .path: "/", .name: "www_only", .value: "fixture",
+                ]))
+                let cookies = ProviderPluginCookieBroker.cookiesForRequest(
+                    [parentCookie, hostOnlyApex, api, sibling],
+                    domain: domain)
                 let header = cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
                 return header.isEmpty ? [] : [(header: header, source: "Synthetic parent-domain browser")]
             })
         let usage = try await Self.fetch(runtime: runtime, cookies: broker)
         #expect(usage.primary?.usedPercent == 20)
-        #expect(imports.value == ["trae.cn"])
-        #expect(requests.value.count == 2)
-        #expect(requests.value.allSatisfy { $0.hasSuffix(" " + Self.cookie) })
+        #expect(imports.value == ["api.trae.cn"])
+        #expect(requests.value == [
+            "/cloudide/api/v3/common/GetUserToken " + Self.cookie + "; api_only=fixture",
+            "/trae/api/v2/pay/user_current_entitlement_list " + Self.cookie + "; api_only=fixture",
+        ])
+    }
+
+    @Test @MainActor
+    func `settings cookie picker reads provider-variant cache scope for Trae CN`() throws {
+        let service = "traecn-settings-cache-\(UUID().uuidString)"
+        let legacy = FileManager.default.temporaryDirectory.appendingPathComponent(service)
+        defer { try? FileManager.default.removeItem(at: legacy) }
+        try KeychainCacheStore.withImplicitTestStoreForTesting {
+            try KeychainCacheStore.withServiceOverrideForTesting(service) {
+                try CookieHeaderCache.withLegacyBaseURLOverrideForTesting(legacy) {
+                    let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(
+                        suite: "TraeCNPluginTests-settings-cache")
+                    let implementation = try #require(ProviderCatalog.implementation(for: .traecn))
+                    let pickers = implementation.settingsPickers(
+                        context: fixture.settingsContext(provider: .traecn))
+                    let picker = try #require(pickers.first { $0.id == "traecn-cookie-source" })
+                    CookieHeaderCache.store(
+                        provider: .traecn,
+                        scope: .providerVariant("trae.cn"),
+                        cookieHeader: "apex_only=fixture",
+                        sourceLabel: "Safari",
+                        now: Date().addingTimeInterval(60))
+                    #expect(picker.trailingText?()?.contains("Safari") != true)
+                    CookieHeaderCache.store(
+                        provider: .traecn,
+                        scope: .providerVariant("api.trae.cn"),
+                        cookieHeader: Self.cookie,
+                        sourceLabel: "Chrome")
+                    let trailing = try #require(picker.trailingText?())
+                    #expect(trailing.contains("Chrome"))
+                }
+            }
+        }
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -146,7 +192,7 @@ struct TraeCNPluginTests {
             now: Self.now,
             cookieSource: .auto,
             cookieSessionResolver: { domain, _ in
-                #expect(domain == "trae.cn")
+                #expect(domain == "api.trae.cn")
                 let index = next.value
                 next.setValue(index + 1)
                 let headers = ["rejected=fixture", Self.cookie, "unused=fixture"]

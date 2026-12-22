@@ -73,6 +73,27 @@ struct DashboardManagedCodexSnapshotTests {
     }
 
     @Test
+    func `failed saved account refresh excludes reset windows without losing capture time`() throws {
+        let captured = self.generatedAt.addingTimeInterval(-300)
+        let account = ProviderAccountUsageSnapshot(
+            id: .init(source: "codex-managed", opaqueID: "fixture"),
+            provider: .codex,
+            displayLabel: "Work",
+            isActive: true,
+            usesLastKnownUsage: true,
+            snapshot: UsageSnapshot(
+                primary: .init(usedPercent: 100, windowMinutes: 300, resetsAt: self.generatedAt, resetDescription: nil),
+                secondary: nil,
+                updatedAt: captured),
+            error: "Saved usage refresh failed.",
+            sourceLabel: nil,
+            now: self.generatedAt)
+        let reading = try #require(account.snapshot)
+        #expect(!reading.hasRateLimitWindows)
+        #expect(reading.updatedAt == captured)
+    }
+
+    @Test
     func `Codex whole adapter failure preserves ambient provider data`() {
         let snapshot = DashboardSnapshotBuilder.makeSnapshot(
             usagePayloads: [self.ambient(.codex)],

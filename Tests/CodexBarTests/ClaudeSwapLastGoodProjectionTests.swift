@@ -67,6 +67,55 @@ struct ClaudeSwapLastGoodProjectionTests {
     }
 
     @Test
+    func `last known usage drops reset scoped limits and spend but keeps an undated session`() throws {
+        let measurement = ClaudeSwapUsageMeasurement(
+            fiveHour: .init(usedPercent: 10, resetsAt: nil),
+            sevenDay: nil,
+            scoped: [.init(name: "Fable", usedPercent: 100, resetsAt: self.now)],
+            spend: .init(used: 9, limit: 10, usedPercent: 90, currencyCode: "USD", resetsAt: self.now))
+        let account = try #require(self.snapshots(for: self.row(
+            status: .unavailable, lastGoodUsage: .init(measurement: measurement, fetchedAt: self.fetchedAt))).first)
+        let snapshot = try #require(account.snapshot)
+        #expect(snapshot.primary?.usedPercent == 10)
+        #expect(snapshot.extraRateWindows == nil)
+        #expect(snapshot.providerCost == nil)
+        #expect(snapshot.updatedAt == self.fetchedAt)
+    }
+
+    @Test
+    func `failed list refresh retires spend at UTC month end and a session after five hours`() throws {
+        let midnight = try Date("2026-09-01T00:00:00Z", strategy: .iso8601)
+        let captured = midnight.addingTimeInterval(-60)
+        var account = try #require(self.snapshots(for: self.row(
+            fiveHour: .init(usedPercent: 0, resetsAt: nil),
+            usageFetchedAt: captured,
+            spend: .init(used: 5, limit: 20, usedPercent: 25, currencyCode: "USD", resetsAt: nil))).first)
+        let changed = account.discardExpiredUsage(at: captured)
+        #expect(!changed)
+        let expiredSpend = account.discardExpiredUsage(at: midnight)
+        #expect(expiredSpend)
+        #expect(account.snapshot?.providerCost == nil)
+        #expect(account.snapshot?.primary?.usedPercent == 0)
+        let expiredSession = account.discardExpiredUsage(at: captured.addingTimeInterval(5 * 3600))
+        #expect(expiredSession)
+        #expect(account.snapshot?.primary == nil)
+    }
+
+    @Test
+    func `dated unavailable usage keeps the open limit and current spend`() throws {
+        let row = self.row(
+            status: .unavailable,
+            fiveHour: .init(usedPercent: 100, resetsAt: self.now.addingTimeInterval(3600)),
+            usageFetchedAt: self.fetchedAt,
+            spend: .init(used: 5, limit: 30, usedPercent: 17, currencyCode: "USD", resetsAt: nil))
+        let account = try #require(self.snapshots(for: row).first)
+        #expect(!account.usesLastKnownUsage)
+        #expect(account.snapshot?.primary?.usedPercent == 100)
+        #expect(account.snapshot?.providerCost?.used == 5)
+        #expect(account.error == "Session limit reached. Resets in 1h.")
+    }
+
+    @Test
     func `a row with neither live nor last known usage still projects to nil`() throws {
         let account = try #require(self.snapshots(for: self.row(
             status: .noCredentials,
