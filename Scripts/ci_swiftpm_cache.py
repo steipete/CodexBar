@@ -9,11 +9,12 @@ from pathlib import Path, PurePosixPath
 import platform
 import re
 import secrets
+import shutil
 import stat
 import subprocess
 import time
 
-SCHEMA = 3
+SCHEMA = 4
 DEFAULT_METADATA = ".build/ci-inputs.json"
 MAX_METADATA_BYTES = 16 * 1024 * 1024
 LANES = ("xcode27-arm64",)
@@ -24,10 +25,37 @@ CONTEXT_INPUTS = (
 )
 BUILD_INPUT_PREFIXES = ("Sources/", "Tests/", "TestsPlugin/", "TestsLinux/", "WidgetExtension/")
 
+# Keep these roots aligned with Package.swift. A manifest change always gets a new context.
+RESOURCE_TARGETS = {
+    "Sources/CodexBar/Resources/": "CodexBar",
+    "Sources/CodexBarCore/Resources/": "CodexBarCore",
+    "Sources/CodexBarWidget/Resources/": "CodexBarWidget",
+    "Tests/CodexBarTests/Fixtures/": "CodexBarTests",
+}
+
 
 def build_inputs(names):
     return {name for name in names if name in {"Package.swift", "Package.resolved"}
             or name.startswith(BUILD_INPUT_PREFIXES)}
+
+
+def input_group(name, mode):
+    """Only regular Swift sources and known resource trees can change paths incrementally."""
+    if mode != "120000":
+        for prefix in RESOURCE_TARGETS:
+            if name.startswith(prefix):
+                return prefix
+        if name.endswith(".swift") and name.startswith(("TestsPlugin/", "TestsLinux/")):
+            return name.split("/", 1)[0] + "/"
+        if name.endswith(".swift") and name.startswith(("Sources/", "Tests/")):
+            parts = name.split("/")
+            if len(parts) >= 3 and "Resources" not in parts and "Fixtures" not in parts:
+                return "/".join(parts[:2]) + "/"
+    return name
+
+
+def build_paths(modes):
+    return {input_group(name, modes[name]) for name in build_inputs(modes)}
 
 
 def build_context(root, lane):
@@ -52,7 +80,7 @@ def build_context(root, lane):
         "build_options": output("swift", "build", "--help"),
         "configuration": "debug-build-tests",
         # Avoid downloading products that restore() would have to clean immediately.
-        "build_paths": sorted(build_inputs(tracked_files(root))),
+        "build_paths": sorted(build_paths(tracked_files(root))),
         "inputs": {
             name: hashlib.sha256((root / name).read_bytes()).hexdigest()
             for name in CONTEXT_INPUTS
@@ -176,7 +204,8 @@ def snapshot(root, metadata, context):
     files = {}
     root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        for name, mode in tracked_files(root).items():
+        tracked = tracked_files(root)
+        for name, mode in tracked.items():
             try:
                 if mode == "120000":
                     files[name] = symlink_record(root_fd, name)
@@ -191,7 +220,10 @@ def snapshot(root, metadata, context):
                 continue
     finally:
         os.close(root_fd)
-    document = {"schema": SCHEMA, "context": context, "files": files}
+    if build_inputs(tracked) != build_inputs(files):
+        raise ValueError("cannot snapshot incomplete package inputs")
+    document = {"schema": SCHEMA, "context": context, "files": files,
+                "package_paths": sorted(build_inputs(files))}
     parent = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     temporary = f".ci-inputs-{secrets.token_hex(8)}"
     try:
@@ -247,7 +279,18 @@ def read_metadata(root_fd, metadata, context):
             raise ValueError("invalid input timestamp")
         if type(record.get("file_mode")) is not int or not 0 <= record["file_mode"] <= 0o7777:
             raise ValueError("invalid input permissions")
+    if document.get("package_paths") != sorted(build_inputs(files)):
+        raise ValueError("incomplete package input metadata")
     return files
+
+
+def remove_bundle(root_fd, target):
+    # .build/debug is a symlink. Use the pinned lane's physical product directory.
+    parent, leaf = open_parent(root_fd, f".build/arm64-apple-macosx/debug/CodexBar_{target}.bundle")
+    try:
+        shutil.rmtree(leaf, dir_fd=parent)
+    finally:
+        os.close(parent)
 
 
 def restore(root, metadata, context):
@@ -262,18 +305,18 @@ def restore(root, metadata, context):
             return {**result, "fallback": str(error)}
 
         cached_inputs, current_inputs = build_inputs(files), build_inputs(tracked)
-        if cached_inputs != current_inputs:
-            # SwiftPM can leave removed .process resources in an old bundle.
-            # Reuse checkouts, but clean products when the input graph changes.
-            return {**result, "missing": len(current_inputs - cached_inputs),
-                    "removed": len(cached_inputs - current_inputs), "fallback": "build input paths changed"}
+        removed = cached_inputs - current_inputs
+        result["removed"] = len(removed)
+        cached_modes = {name: record["git_mode"] for name, record in files.items()}
+        if cached_inputs != current_inputs and build_paths(cached_modes) != build_paths(tracked):
+            return {**result, "missing": len(current_inputs - cached_inputs), "fallback": "build input paths changed"}
 
         # Equal target sizes/mtimes can hide a retargeted link from SwiftPM.
         # Check every package symlink and type transition before restoring any mtimes.
         verified_targets = {name for name, mode in tracked.items()
                             if mode in {"100644", "100755"}
                             and files.get(name, {}).get("git_mode") in {"100644", "100755"}}
-        for name in sorted(current_inputs):
+        for name in sorted(current_inputs & cached_inputs):
             if "120000" not in {tracked[name], files[name]["git_mode"]}:
                 continue
             if tracked[name] != files[name]["git_mode"]:
@@ -290,12 +333,12 @@ def restore(root, metadata, context):
             if git_mode == "120000":
                 continue
             cached = files.get(name)
-            if cached is None:
-                result["missing"] += 1
-                continue
             try:
                 fd = open_input(root_fd, name)
                 try:
+                    if cached is None:
+                        result["missing"] += 1
+                        continue
                     current = input_record(fd, git_mode)
                     if any(current[key] != cached[key] for key in ("sha256", "size", "git_mode", "file_mode")):
                         # Some checkout/copy tools preserve timestamps. A changed input
@@ -314,6 +357,16 @@ def restore(root, metadata, context):
                 result["unavailable"] += 1
         if result["unavailable"]:
             result["fallback"] = "some checkout inputs could not be verified"
+            return result
+        # SwiftPM replans source lists, but .process can leave removed files in a bundle.
+        targets = sorted(target for prefix, target in RESOURCE_TARGETS.items()
+                         if any(name.startswith(prefix) for name in removed))
+        try:
+            for target in targets:
+                remove_bundle(root_fd, target)
+        except (OSError, NotImplementedError, TypeError):
+            return {**result, "fallback": "could not clean resource bundle"}
+        result["cleaned_bundles"] = targets
         return result
     finally:
         os.close(root_fd)

@@ -103,7 +103,70 @@ class SwiftPMCacheTests(unittest.TestCase):
         self.assertEqual(result["restored"], len(self.names))
         self.assertEqual(result["missing"], 1)
 
-    def test_new_inputs_in_every_package_target_require_clean_fallback(self):
+    def test_swift_additions_and_removals_in_existing_targets_keep_products(self):
+        for base in ("Sources/CodexBarCore", "Tests/CodexBarTests"):
+            self.write(base + "/Keep.swift", "let x = 1")
+            self.write(base + "/Old.swift", "let y = 2")
+        self.git("add", "Sources", "Tests")
+        cache.snapshot(self.root, cache.DEFAULT_METADATA, "test-context")
+        self.write("Tests/CodexBarTests/New.swift", "let z = 3")
+        self.git("add", "Tests")
+        added = self.result()
+        self.assertNotIn("fallback", added)
+        self.assertEqual(added["missing"], 1)
+        self.git("rm", "-f", "Sources/CodexBarCore/Old.swift", "Tests/CodexBarTests/Old.swift")
+        removed = self.result()
+        self.assertNotIn("fallback", removed)
+        self.assertEqual(removed["removed"], 2)
+        self.git("rm", "-f", "Sources/CodexBarCore/Keep.swift")
+        self.assertIn("fallback", self.result())
+
+    def test_resource_rename_evicts_only_the_owning_bundle(self):
+        base = "Sources/CodexBarCore/Resources/"
+        debug = ".build/arm64-apple-macosx/debug/"
+        stale = self.write(debug + "CodexBar_CodexBarCore.bundle/old.js", "old")
+        other = self.write(debug + "CodexBar_CodexBar.bundle/keep.txt", "keep")
+        obj = self.write(debug + "CodexBarCore.build/Source.swift.o", "compiled")
+        self.write(base + "old.js", "old")
+        self.git("add", "Sources")
+        cache.snapshot(self.root, cache.DEFAULT_METADATA, "test-context")
+        self.git("mv", base + "old.js", base + "new.js")
+        self.assertNotIn("fallback", self.result())
+        self.assertFalse(stale.parent.exists())
+        self.assertTrue(other.exists())
+        self.assertTrue(obj.exists())
+
+    def test_bundle_cleanup_refuses_symlinked_product_directory(self):
+        base = "Tests/CodexBarTests/Fixtures/"
+        self.write(base + "keep.txt", "keep")
+        self.write(base + "removed.txt", "removed")
+        self.git("add", "Tests")
+        cache.snapshot(self.root, cache.DEFAULT_METADATA, "test-context")
+        self.git("rm", "-f", base + "removed.txt")
+        sentinel = self.write("outside/debug/CodexBar_CodexBarTests.bundle/keep.txt", "keep")
+        (self.root / ".build/arm64-apple-macosx").symlink_to("../outside")
+        self.assertIn("fallback", self.result())
+        self.assertTrue(sentinel.exists())
+
+    def test_incomplete_snapshot_cannot_pass_as_a_new_source(self):
+        self.write("TestsPlugin/Keep.swift", "original")
+        self.write("TestsPlugin/New.swift", "new")
+        self.git("add", "TestsPlugin")
+        cache.snapshot(self.root, cache.DEFAULT_METADATA, "test-context")
+        self.metadata(lambda doc: doc["files"].pop("TestsPlugin/New.swift"))
+        self.assertIn("fallback", self.result())
+
+    def test_added_source_must_be_a_verifiable_regular_file(self):
+        self.write("Sources/CodexBarCore/Keep.swift", "original")
+        self.git("add", "Sources")
+        cache.snapshot(self.root, cache.DEFAULT_METADATA, "test-context")
+        added = self.write("Sources/CodexBarCore/New.swift", "new")
+        self.git("add", "Sources")
+        added.unlink()
+        added.symlink_to("Keep.swift")
+        self.assertIn("fallback", self.result())
+
+    def test_unrecognized_input_paths_require_clean_fallback(self):
         for prefix in cache.BUILD_INPUT_PREFIXES:
             with self.subTest(prefix=prefix):
                 name = prefix + "Added.swift"
@@ -405,7 +468,7 @@ class SwiftPMCacheTests(unittest.TestCase):
             ("xcrun", "--sdk", "macosx", "--show-sdk-version"): "test-sdk",
             ("xcrun", "--sdk", "macosx", "--show-sdk-build-version"): "test-build",
         }
-        tracked = {"Sources/Main.swift": "100644"}
+        tracked = {"Tests/CodexBarTests/Keep.swift": "100644"}
         with patch.object(cache, "tracked_files", return_value=tracked), \
                 patch.object(cache.subprocess, "check_output", side_effect=lambda args, **_: versions[args]), \
                 patch.object(cache.platform, "machine", return_value="arm64"):
@@ -414,6 +477,8 @@ class SwiftPMCacheTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cache.build_context(self.root, "macos15-arm64")
             tracked["docs/guide.md"] = "100644"
+            self.assertEqual(baseline, cache.build_context(self.root, "xcode27-arm64"))
+            tracked["Tests/CodexBarTests/Added.swift"] = "100644"
             self.assertEqual(baseline, cache.build_context(self.root, "xcode27-arm64"))
             tracked["Tests/New.swift"] = "100644"
             self.assertNotEqual(baseline["prefix"], cache.build_context(self.root, "xcode27-arm64")["prefix"])

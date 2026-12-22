@@ -142,16 +142,20 @@ struct DeepSeekProviderDescriptorTests {
 
     @Test
     func `automatic resolution timeout is hard when the resolver ignores cancellation`() async throws {
+        // Compare the order of events. A wall-clock limit fails on a busy runner.
+        let released = LockIsolated(false)
+        let finished = LockIsolated(false)
+        defer { released.setValue(true) }
         let operations = DeepSeekProviderDescriptor.FetchOperations(
             fetchUsage: { _, _, _ in Self.balance },
             resolveAutomaticSession: { _, _, _, _, _, _ in
-                let deadline = ContinuousClock.now.advanced(by: .milliseconds(500))
-                while ContinuousClock.now < deadline {
+                let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+                while !released.value, ContinuousClock.now < deadline {
                     await Task.yield()
                 }
+                finished.setValue(true)
                 return Self.unavailableResolution
             })
-        let startedAt = ContinuousClock.now
 
         let snapshot = try await DeepSeekProviderDescriptor.loadUsage(
             apiKey: "valid",
@@ -160,7 +164,7 @@ struct DeepSeekProviderDescriptorTests {
             operations: operations)
 
         #expect(snapshot.primary?.resetDescription?.contains("$8.06") == true)
-        #expect(startedAt.duration(to: .now) < .milliseconds(200))
+        #expect(!finished.value)
     }
 
     @Test
@@ -400,16 +404,19 @@ struct DeepSeekProviderDescriptorTests {
 
     @Test
     func `browser only resolution timeout is hard when Chrome ignores cancellation`() async {
+        let released = LockIsolated(false)
+        let finished = LockIsolated(false)
+        defer { released.setValue(true) }
         let operations = DeepSeekProviderDescriptor.FetchOperations(
             fetchUsage: { _, _, _ in Self.balance },
             resolveAutomaticSession: { _, _, _, _, _, _ in
-                let deadline = ContinuousClock.now.advanced(by: .milliseconds(500))
-                while ContinuousClock.now < deadline {
+                let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+                while !released.value, ContinuousClock.now < deadline {
                     await Task.yield()
                 }
+                finished.setValue(true)
                 return Self.unavailableResolution
             })
-        let startedAt = ContinuousClock.now
 
         await #expect {
             _ = try await DeepSeekProviderDescriptor.loadPlatformUsage(
@@ -421,7 +428,7 @@ struct DeepSeekProviderDescriptorTests {
             return transport.owner == nil && (transport.underlyingError as NSError).code == NSURLErrorTimedOut &&
                 error.localizedDescription.contains("timed out")
         }
-        #expect(startedAt.duration(to: .now) < .milliseconds(200))
+        #expect(!finished.value)
     }
 
     @Test
