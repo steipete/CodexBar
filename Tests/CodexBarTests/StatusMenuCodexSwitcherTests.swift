@@ -29,11 +29,7 @@ struct StatusMenuCodexSwitcherTests {
     }
 
     private func enableOnlyCodex(_ settings: SettingsStore) {
-        let registry = ProviderRegistry.shared
-        for provider in UsageProvider.allCases {
-            guard let metadata = registry.metadata[provider] else { continue }
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .codex)
-        }
+        enableTestProviders([.codex], settings: settings)
     }
 
     private func makeManagedAccountStoreURL(accounts: [ManagedCodexAccount]) throws -> URL {
@@ -254,14 +250,7 @@ struct StatusMenuCodexSwitcherTests {
         settings.selectedMenuProvider = .codex
         settings.multiAccountMenuLayout = .segmented
 
-        let registry = ProviderRegistry.shared
-        for provider in UsageProvider.allCases {
-            guard let metadata = registry.metadata[provider] else { continue }
-            settings.setProviderEnabled(
-                provider: provider,
-                metadata: metadata,
-                enabled: provider == .codex || provider == .claude)
-        }
+        enableTestProviders([.codex, .claude], settings: settings)
 
         let managedAccountID = try #require(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-111111111111"))
         let managedAccount = ManagedCodexAccount(
@@ -1011,14 +1000,7 @@ extension StatusMenuCodexSwitcherTests {
         settings.selectedMenuProvider = .codex
         settings.multiAccountMenuLayout = .segmented
 
-        let registry = ProviderRegistry.shared
-        for provider in UsageProvider.allCases {
-            guard let metadata = registry.metadata[provider] else { continue }
-            settings.setProviderEnabled(
-                provider: provider,
-                metadata: metadata,
-                enabled: provider == .codex || provider == .claude)
-        }
+        enableTestProviders([.codex, .claude], settings: settings)
 
         let managedAccountID = try #require(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-111111111111"))
         let managedAccount = ManagedCodexAccount(
@@ -1095,14 +1077,7 @@ extension StatusMenuCodexSwitcherTests {
         settings.selectedMenuProvider = .codex
         settings.multiAccountMenuLayout = .segmented
 
-        let registry = ProviderRegistry.shared
-        for provider in UsageProvider.allCases {
-            guard let metadata = registry.metadata[provider] else { continue }
-            settings.setProviderEnabled(
-                provider: provider,
-                metadata: metadata,
-                enabled: provider == .codex || provider == .claude)
-        }
+        enableTestProviders([.codex, .claude], settings: settings)
 
         let managedAccountID = try #require(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-111111111111"))
         let managedAccount = ManagedCodexAccount(

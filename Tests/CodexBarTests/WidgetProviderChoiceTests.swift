@@ -1,55 +1,40 @@
+import CodexBarCore
+import Foundation
 import Testing
-@testable import CodexBarCore
+@testable import CodexBarWidget
 
-/// The widget's ProviderChoice AppEnum must keep a literal caseDisplayRepresentations
-/// dictionary (AppIntents extracts it statically). This pins the literal titles to the
-/// descriptor registry so new or renamed providers fail here instead of drifting.
 struct WidgetProviderChoiceTests {
-    private static let literalTitles: [String: String] = [
-        "codex": "Codex",
-        "claude": "Claude",
-        "gemini": "Gemini",
-        "alibaba": "Alibaba",
-        "alibabatokenplan": "Alibaba Token Plan",
-        "qwencloud": "Qwen Cloud",
-        "antigravity": "Antigravity",
-        "cursor": "Grok Build",
-        "zai": "z.ai / GLM",
-        "copilot": "Copilot",
-        "devin": "Devin",
-        "minimax": "MiniMax",
-        "kilo": "Kilo",
-        "opencode": "OpenCode",
-        "opencodego": "OpenCode Go",
-        "mistral": "Mistral",
-        "kimi": "Kimi Code",
-        "deepseek": "DeepSeek",
-        "openrouter": "OpenRouter",
-        "pi": "Pi",
-        "claudeplatform": "Claude Platform",
-        "warp": "Warp",
-    ]
-
     @Test
-    func `widget literal titles match descriptor registry display names`() throws {
-        for (raw, title) in Self.literalTitles {
-            let provider = try #require(UsageProvider(rawValue: raw))
-            let registryName = ProviderDescriptorRegistry.descriptor(for: provider).metadata.displayName
-            #expect(
-                registryName == title,
-                "Widget literal for \(raw) is \"\(title)\" but registry says \"\(registryName)\"")
+    func `widget titles and saved provider IDs match the selectable descriptors`() throws {
+        let choices = ProviderChoice.caseDisplayRepresentations
+        let selectable = ProviderDescriptorRegistry.all.filter(\.metadata.widgetSelectable)
+        #expect(choices.count == selectable.count)
+        for descriptor in selectable {
+            let choice = try #require(ProviderChoice(rawValue: descriptor.id.rawValue))
+            let display = try #require(choices[choice])
+            #expect(String(localized: display.title) == descriptor.metadata.displayName)
+            #expect(choice.provider == descriptor.id)
         }
     }
 
     @Test
-    func `widget literal covers every widget-selectable provider`() {
-        let selectable = UsageProvider.allCases
-            .filter { ProviderDescriptorRegistry.descriptor(for: $0).metadata.widgetSelectable }
-            .map(\.rawValue)
-        for raw in selectable {
-            #expect(
-                Self.literalTitles[raw] != nil,
-                "Provider \(raw) is widgetSelectable but missing from the widget literal")
+    func `Usage and Switcher reach Kiro without changing a saved Usage selection`() throws {
+        let usage = ProviderSelectionIntent()
+        usage.provider = try #require(ProviderChoice(rawValue: "kiro"))
+        #expect(usage.provider.provider == .kiro)
+
+        let snapshot = WidgetSnapshot(entries: [], enabledProviders: [.warp, .kiro], generatedAt: Date())
+        let providers = CodexBarSwitcherTimelineProvider.supportedProviders(from: snapshot)
+        #expect(providers == [.warp, .kiro])
+        var selected = UsageProvider.warp
+        for expected in [UsageProvider.kiro, .warp] {
+            let pager = try #require(ProviderPager.make(providers: providers, selected: selected))
+            let choice = try #require(ProviderChoice(provider: pager.next))
+            SwitchWidgetProviderIntent(provider: choice).switchProvider(
+                saveSelection: { selected = $0 },
+                reloadTimelines: { #expect($0 == CodexBarSwitcherWidget.kind) })
+            #expect(selected == expected)
         }
+        #expect(usage.provider.provider == .kiro)
     }
 }

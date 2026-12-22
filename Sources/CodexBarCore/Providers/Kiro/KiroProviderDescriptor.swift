@@ -18,7 +18,7 @@ public enum KiroProviderDescriptor {
                 toggleTitle: "Show Kiro usage",
                 cliName: "kiro",
                 defaultEnabled: false,
-                widgetSelectable: false,
+                widgetSelectable: true,
                 debugLogUnavailableMessage: "Kiro debug log not yet implemented",
                 dashboardURL: "https://app.kiro.dev/account/usage",
                 statusPageURL: nil,

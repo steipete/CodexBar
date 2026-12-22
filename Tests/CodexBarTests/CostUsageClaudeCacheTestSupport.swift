@@ -27,12 +27,18 @@ extension CostUsageScanner {
     final class ClaudeScanWorkRecorder: @unchecked Sendable {
         private let lock = NSLock()
         private var metrics = ClaudeScanWorkMetrics()
+        private var inventoryURLs = 0
+        var inventoryURLCount: Int {
+            self.lock.withLock { self.inventoryURLs }
+        }
+
         private var artifactIO = (reads: 0, writes: 0)
 
         func record(_ work: ClaudeScanWork) {
             self.lock.lock()
             defer { self.lock.unlock() }
             switch work {
+            case .inventoryURL: self.inventoryURLs += 1
             case .cacheDecode: self.metrics.cacheDecodes += 1
             case let .transcriptParse(startOffset):
                 self.metrics.transcriptParses += 1
