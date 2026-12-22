@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.88.1 — Unreleased
+
 ## 0.88.0 — 2026-12-22
 
 **Highlights:** Compare up to four Codex accounts side by side in the menu bar, and see Claude Duet credit, Ollama activity by model, Vercel Token Pass and Grok CLI costs. Meshy, Higgsfield and Google AI Ultra join as new providers. CodexBar can use its own proxy, more providers work from the Linux CLI, and background refreshes use less CPU, with much lower memory peaks for large Claude histories.
