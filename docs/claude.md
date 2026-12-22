@@ -565,11 +565,14 @@ The accepted multi-account design in
   quota windows.
 - Slots excluded from claude-swap's automatic rotation are marked `(disabled)` but remain valid explicit switch
   targets. The active account label is emphasized.
-- Display: when claude-swap reports more than one account, its accounts replace ambient/token-account Claude cards.
+- Display: when claude-swap reports multiple accounts, its switcher and cards take precedence over saved token accounts.
   The app honors **Menu → Multi-account layout**: Segmented keeps account buttons in numeric slot order and shows one active account card;
   pending or failed switches show the requested account's details while the active marker stays source-owned.
   Expired or otherwise unavailable accounts remain inspectable without activation; selecting the active account
-  returns to its card. If the adapter reports no active account, the menu says so instead of selecting the first row.
+  returns to its card. If claude-swap reports no active slot,
+  **Claude · Current** shows the current login’s usage separately from saved slots when available. It has no
+  switch action. Inspecting a slot still shows that slot’s own details in Segmented. Stacked and expanded
+  Overview keep the current login alongside the saved accounts. This fallback excludes tcr and saved token accounts.
   Buttons wrap into two rows above three accounts. Hide Personal Info uses stable `Account N` slot labels across
   segmented buttons, native account cards, compact menu rows, and accessibility text, including unavailable accounts.
   These numbers come from validated claude-swap slots and remain stable when accounts are reordered; aliases,
