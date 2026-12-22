@@ -205,9 +205,6 @@ extension HistoricalUsagePaceTests {
         resetsAt: Date,
         accountKey: String?) async
     {
-        let windowMinutes = 10080
-        let duration = TimeInterval(windowMinutes) * 60
-        let windowStart = resetsAt.addingTimeInterval(-duration)
         let samples: [(u: Double, used: Double)] = [
             (0.02, 3),
             (0.10, 10),
@@ -217,9 +214,20 @@ extension HistoricalUsagePaceTests {
             (0.98, 95),
         ]
 
+        await self.recordWeek(into: store, resetsAt: resetsAt, accountKey: accountKey, samples: samples)
+    }
+
+    static func recordWeek(
+        into store: HistoricalUsageHistoryStore,
+        resetsAt: Date,
+        accountKey: String? = nil,
+        samples: [(u: Double, used: Double)]) async
+    {
+        let duration: TimeInterval = 7 * 24 * 60 * 60
+        let windowStart = resetsAt.addingTimeInterval(-duration)
         for sample in samples {
             _ = await store.recordCodexWeekly(
-                window: paceWindow(sample.used, minutes: windowMinutes, resetsAt: resetsAt),
+                window: paceWindow(sample.used, minutes: 10080, resetsAt: resetsAt),
                 sampledAt: windowStart.addingTimeInterval(sample.u * duration),
                 accountKey: accountKey)
         }
