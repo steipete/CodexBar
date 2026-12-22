@@ -706,6 +706,7 @@ extension CodexBarCLI {
         context: ProviderFetchContext) async -> Bool
     {
         let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
+        guard context.sourceMode.usesWeb, !descriptor.fetchPlan.hasDirectWebSource(context) else { return false }
         if descriptor.cli.isBrowserSupportExempt(
             sourceMode: context.sourceMode,
             environment: context.env,
@@ -713,19 +714,13 @@ extension CodexBarCLI {
         {
             return false
         }
-        switch context.sourceMode {
-        case .web:
-            return true
-        case .auto:
-            guard descriptor.fetchPlan.sourceModes.contains(.web) else { return false }
-            let strategies = await descriptor.fetchPlan.pipeline.resolveStrategies(context)
-            for strategy in strategies where strategy.kind != .web && strategy.kind != .webDashboard {
-                if await strategy.isAvailable(context) { return false }
-            }
-            return true
-        case .cli, .oauth, .api, .statusline:
-            return false
+        if context.sourceMode == .web { return true }
+        guard descriptor.fetchPlan.sourceModes.contains(.web) else { return false }
+        let strategies = await descriptor.fetchPlan.pipeline.resolveStrategies(context)
+        for strategy in strategies where strategy.kind != .web && strategy.kind != .webDashboard {
+            if await strategy.isAvailable(context) { return false }
         }
+        return true
     }
 }
 

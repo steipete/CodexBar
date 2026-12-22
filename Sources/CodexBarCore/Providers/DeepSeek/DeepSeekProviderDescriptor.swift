@@ -133,6 +133,7 @@ public enum DeepSeekProviderDescriptor {
                     costSummaryTitles: ["Usage", "Spend"])),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .api, .web],
+                hasDirectWebSource: { Self.platformToken($0) != nil },
                 pipeline: ProviderFetchPipeline(resolveStrategies: self.resolveStrategies)),
             cli: ProviderCLIConfig(
                 name: "deepseek",
@@ -243,22 +244,25 @@ public enum DeepSeekProviderDescriptor {
         }
     }
 
+    private static func platformToken(_ context: ProviderFetchContext) -> String? {
+        DeepSeekSettingsReader.scopedPlatformToken(
+            environment: context.env,
+            selectedTokenAccountID: context.selectedTokenAccountID,
+            apiKey: ProviderTokenResolver.token(for: .deepseek, environment: context.env))
+    }
+
     static func loadPlatformUsage(
         context: ProviderFetchContext,
         resolutionJoinGrace: Duration = DeepSeekProviderDescriptor.platformResolutionJoinGrace,
         operations: FetchOperations = .live) async throws -> UsageSnapshot
     {
-        let apiKey = ProviderTokenResolver.token(for: .deepseek, environment: context.env)
-        if let session = DeepSeekSettingsReader.scopedPlatformToken(
-            environment: context.env,
-            selectedTokenAccountID: context.selectedTokenAccountID,
-            apiKey: apiKey)
-        {
+        if let session = self.platformToken(context) {
             return try await DeepSeekUsageFetcher.fetchPlatformUsage(
                 platformToken: session,
                 includeOptionalUsage: context.includeOptionalUsage).toUsageSnapshot()
         }
 
+        let apiKey = ProviderTokenResolver.token(for: .deepseek, environment: context.env)
         let resolutionTask = self.resolveSession(
             apiKey: apiKey, context: context, includeBalance: true, operations: operations)
         let resolutionJoin = BoundedTaskJoin(sourceTask: resolutionTask)

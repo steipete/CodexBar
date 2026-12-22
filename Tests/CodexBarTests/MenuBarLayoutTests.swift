@@ -768,8 +768,8 @@ struct MenuBarLayoutTests {
             .percent(window: .automatic),
             .separatorDot,
         ]]))
-        #expect(layout.selectedLanes == Set(MenuBarLayoutLane.allCases))
-        #expect(layout.legacyCompatible().selectedLanes.isEmpty)
+        #expect(Set(layout.lines.joined().compactMap(\.selectedLane)) == Set(MenuBarLayoutLane.allCases))
+        #expect(layout.legacyCompatible().lines.joined().compactMap(\.selectedLane).isEmpty)
     }
 
     @Test

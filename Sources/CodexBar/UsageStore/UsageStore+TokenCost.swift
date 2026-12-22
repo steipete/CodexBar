@@ -376,7 +376,7 @@ extension UsageStore {
     func hydrateCachedTokenSnapshots(now: Date = Date()) -> Task<Void, Never>? {
         // Provider-specific by design: only the Codex local ledger hydrates a cached snapshot before the first scan.
         guard self.settings.isCostUsageEffectivelyEnabled(for: .codex),
-              self.settings.enabledProvidersOrdered(metadataByProvider: self.providerMetadata).contains(.codex)
+              self.settings.enabledProviderOrder.contains(.codex)
         else {
             return nil
         }

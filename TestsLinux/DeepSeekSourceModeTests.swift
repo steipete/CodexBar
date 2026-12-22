@@ -17,6 +17,23 @@ struct DeepSeekSourceModeTests {
             .web, provider: .deepseek, environment: ["DEEPSEEK_API_KEY": "synthetic-api-key"]))
         #expect(await !CodexBarCLI.sourceModeRequiresWebSupport(.api, provider: .deepseek, environment: [:]))
     }
+
+    @Test
+    func `Platform token passes the Linux web support gate in auto and web modes`() async {
+        for key in DeepSeekSettingsReader.platformTokenEnvironmentKeys {
+            for mode: ProviderSourceMode in [.auto, .web] {
+                #expect(await !CodexBarCLI.sourceModeRequiresWebSupport(
+                    mode, provider: .deepseek, environment: [key: "synthetic-platform-token"]))
+            }
+        }
+        #expect(await CodexBarCLI.sourceModeRequiresWebSupport(
+            .web,
+            provider: .deepseek,
+            environment: [
+                "DEEPSEEK_API_KEY": "synthetic-api-key",
+                "DEEPSEEK_PLATFORM_TOKEN": "unscoped-platform-token",
+            ]))
+    }
 }
 
 extension CodexBarCLI {
