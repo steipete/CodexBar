@@ -216,11 +216,23 @@ struct ModelsDevProvider: Codable, Equatable {
     }
 }
 
-struct ModelsDevModel: Codable, Equatable {
-    var id: String
-    var name: String?
-    var cost: ModelsDevCost?
-    var limit: ModelsDevLimit?
+/// Keep one reference per dictionary bucket instead of reserving space for all optional rates in empty buckets.
+final class ModelsDevModel: Codable, Equatable, Sendable {
+    let id: String
+    let name: String?
+    let cost: ModelsDevCost?
+    let limit: ModelsDevLimit?
+
+    init(id: String, name: String? = nil, cost: ModelsDevCost? = nil, limit: ModelsDevLimit? = nil) {
+        self.id = id
+        self.name = name
+        self.cost = cost
+        self.limit = limit
+    }
+
+    static func == (lhs: ModelsDevModel, rhs: ModelsDevModel) -> Bool {
+        lhs.id == rhs.id && lhs.name == rhs.name && lhs.cost == rhs.cost && lhs.limit == rhs.limit
+    }
 
     var normalizedID: String {
         ModelsDevModelIDNormalizer.normalize(self.id)

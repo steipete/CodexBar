@@ -4,6 +4,17 @@ import Testing
 
 struct ModelsDevMergeIndexTests {
     @Test
+    func `catalog buckets store one reference and fallback merges reuse model records`() throws {
+        let model = Self.model("historical")
+        let cached = ModelsDevCatalog(providers: ["openai": Self.provider(["old": model])])
+        let fresh = ModelsDevCatalog(providers: ["openai": Self.provider([:])])
+        let merged = fresh.mergingFallbackPricing(from: cached)
+        let fallback = try #require(merged.providers["openai"]?.models["old"])
+        #expect(MemoryLayout<ModelsDevModel>.stride == MemoryLayout<UnsafeRawPointer>.stride)
+        #expect(fallback === model)
+    }
+
+    @Test
     func `indexed merge equals legacy merge with aliases snapshots and key collisions`() {
         let (fresh, cached) = Self.catalogs()
         let merged = fresh.mergingFallbackPricing(from: cached)
