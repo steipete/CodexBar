@@ -780,18 +780,20 @@ Discovery-home cleanup unmounts volumes Xcode mounted beneath that temporary hom
 without following symlinks. Unmount, traversal, and deletion errors still fail discovery.
 
 Each macOS job restores a compiled SwiftPM cache bound to its toolchain, SDK, architecture,
-package state, tracked package paths and build scripts/options. Path changes bypass the compiled
-download because they require clean products. Content-only edits can still reuse a snapshot.
-The helper verifies tracked input contents and permissions
-before restoring unchanged file timestamps. Changed contents invalidate preserved or backdated
-timestamps; added/deleted package paths or changed package symlink targets require clean products.
+package state and build scripts/options. Preserve subsecond product and dependency timestamps
+with POSIX tar. The helper verifies tracked file contents and permissions before restoring unchanged
+timestamps and invalidates changed files even when backdated. Native SwiftPM replans added,
+renamed and deleted regular Swift files within existing targets, including test discovery. Keep
+the resource roots in `Scripts/ci_swiftpm_cache.py` aligned with `Package.swift`. Removing or
+renaming a resource discards its target's debug bundle, since SwiftPM can leave stale files in place.
+A changed manifest, target set, package symlink or unrecognized path change requires clean products.
 Missing, invalid or unverifiable metadata also cleans products before rebuilding. Symlink payloads
 are checked without following them; reuse requires each package link to name a regular tracked file
 in both snapshots, whose contents are verified separately. External, untracked, chained and directory
 targets, including noncanonical paths that could conceal a symlink ancestor, require clean products
 without reading or modifying the target. Only successful main jobs with a clean tracked tree
 save new snapshots, and cleanup keeps one snapshot per active lane and deletes retired lanes. The first main run seeds the cache;
-a cache miss or a changed input graph still requires a cold build.
+a cache miss still requires a cold build.
 
 The adapter includes both public and private platform framework search paths and disables Swift
 Testing during XCTest discovery, matching SwiftPM's launcher. Probe failures print the helper,
