@@ -43,6 +43,18 @@ struct VercelTokenPassPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `five-hour availability cannot exceed monthly credit`(engine: ProviderPluginEngineKind) async throws {
+        let monthlyReset = try #require(ISO8601DateParser.parse("2026-12-01T00:00:00Z"))
+        let partial = try await Self.fetch(Self.active.replacingOccurrences(of: "12.34", with: "1.00"), engine: engine)
+        #expect(partial.primary?.usedPercent == 75)
+        #expect(partial.primary?.resetsAt == monthlyReset)
+        #expect(partial.detailRow(label: "5-hour window")?.value == "$1.25 / $4.00")
+        let spent = try await Self.fetch(Self.active.replacingOccurrences(of: "12.34", with: "0"), engine: engine)
+        #expect(spent.primary?.usedPercent == 100)
+        #expect(spent.primary?.resetsAt == monthlyReset)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `missing pass or window does not create a quota`(engine: ProviderPluginEngineKind) async throws {
         let absent = try await Self.fetch("null", engine: engine)
         #expect(absent.primary == nil)
