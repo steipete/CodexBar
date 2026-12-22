@@ -33,8 +33,7 @@ struct SiliconFlowProviderImplementation: ProviderImplementation {
 
     @MainActor
     func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
-        let configured = context.settings.providerConfig(for: self.id)?.source ?? .auto
-        return SiliconFlowProviderDescriptor.descriptor.fetchPlan.sourceModes.contains(configured) ? configured : .auto
+        context.settings.providerConfig(for: self.id)?.source ?? .auto
     }
 
     @MainActor
