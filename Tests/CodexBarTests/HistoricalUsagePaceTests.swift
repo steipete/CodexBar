@@ -133,6 +133,96 @@ struct HistoricalUsagePaceTests {
     }
 
     @Test
+    func `weeks depleted before an early reset count toward the forecast`() async throws {
+        let store = HistoricalUsageHistoryStore(fileURL: Self.makeTempURL())
+        let duration: TimeInterval = 7 * 24 * 60 * 60
+        let currentReset = Date(timeIntervalSince1970: 1_770_000_000)
+
+        // Three older weeks end at 60%. The three latest reach 100% at u=0.375 and record nothing after that.
+        for weeksBack in (1...6).reversed() {
+            let depleted = weeksBack <= 3
+            let end = depleted ? 0.375 : 1.0
+            // Rounding up puts the first reading of each depleted week just before its normalized start.
+            let reset = currentReset.addingTimeInterval(-duration * Double(weeksBack) - (depleted ? 60 : 0))
+            await Self.recordWeek(
+                into: store,
+                resetsAt: reset,
+                samples: (0...6).map { step in
+                    let progress = Double(step) / 6
+                    return (u: progress * end, used: progress * (depleted ? 100 : 60))
+                })
+        }
+
+        let dataset = try #require(await store.loadCodexDataset(accountKey: nil))
+        #expect(dataset.weeks.count == 6)
+
+        let pace = try #require(CodexHistoricalPaceEvaluator.evaluate(
+            window: paceWindow(50, minutes: 10080, resetsAt: currentReset),
+            now: currentReset.addingTimeInterval(-duration * 0.75),
+            dataset: dataset))
+        #expect(!pace.willLastToReset)
+        #expect(abs(pace.expectedUsedPercent - 25) < 0.001)
+        // The depleted weeks burn 100% in 0.375 of a window, so the remaining 50% lasts 0.1875 of a window,
+        // give or take one hourly grid step.
+        #expect(try abs(#require(pace.etaSeconds) - 0.1875 * duration) <= 3600)
+        // Recency weights exp(-n/3): (1.5978 + 0.5) / (2.1856 + 1).
+        #expect(try abs(#require(pace.runOutProbability) - 0.6585) < 0.001)
+    }
+
+    @Test(arguments: [
+        [0, 20, 40, 60, 80, 94],
+        [0, 20, 40, 60, 80, 99.999999],
+        // A 100% reading that later drops is not a depleted week.
+        [100, 0, 10, 20, 30, 40],
+        [100, 0, 10, 20, 30, 100],
+        [100, 100, 100, 100, 100, 100],
+    ])
+    func `history store drops weeks without end coverage unless they finish depleted`(used: [Double]) async {
+        let store = HistoricalUsageHistoryStore(fileURL: Self.makeTempURL())
+        await Self.recordWeek(
+            into: store,
+            resetsAt: Date(timeIntervalSince1970: 1_770_000_000),
+            samples: used.enumerated().map { (u: 0.02 + Double($0.offset) * 0.08, used: $0.element) })
+
+        #expect(await store.loadCodexDataset(accountKey: nil) == nil)
+    }
+
+    @Test
+    func `history records small changes across the depletion boundary`() async {
+        let store = HistoricalUsageHistoryStore(fileURL: Self.makeTempURL())
+        // The only first-day sample precedes the rounded start by a minute.
+        let reset = Date(timeIntervalSince1970: 1_770_000_000 - 60)
+        await Self.recordWeek(
+            into: store,
+            resetsAt: reset,
+            samples: [(0, 0), (0.15, 20), (0.2, 40), (0.3, 60), (0.4, 99.9), (0.401, 100)])
+        #expect(await store.loadCodexDataset(accountKey: nil)?.weeks.count == 1)
+
+        await Self.recordWeek(into: store, resetsAt: reset, samples: [(0.402, 99.9)])
+        #expect(await store.loadCodexDataset(accountKey: nil) == nil)
+    }
+
+    @Test
+    func `dashboard backfill on the new reset schedule does not count the same depletion twice`() async throws {
+        let store = HistoricalUsageHistoryStore(fileURL: Self.makeTempURL())
+        let day: TimeInterval = 86400
+        let scheduledReset = Date(timeIntervalSince1970: 1_770_000_000)
+        await Self.recordWeek(
+            into: store,
+            resetsAt: scheduledReset,
+            samples: [(0, 0), (0.05, 20), (0.1, 40), (0.2, 60), (0.3, 80), (0.4, 100)])
+
+        let earlyReset = scheduledReset.addingTimeInterval(-4 * day)
+        let now = earlyReset.addingTimeInterval(2 * day)
+        let dataset = try #require(await store.backfillCodexWeeklyFromUsageBreakdown(
+            Self.syntheticBreakdown(endingAt: now, days: 18, dailyCredits: 10),
+            referenceWindow: paceWindow(50, minutes: 10080, resetsAt: earlyReset.addingTimeInterval(7 * day)),
+            now: now,
+            accountKey: nil))
+        #expect(dataset.weeks.map(\.resetsAt) == [earlyReset.addingTimeInterval(-7 * day), scheduledReset])
+    }
+
+    @Test
     func `evaluator applies smoothed probability and hides risk below threshold`() throws {
         let now = Date(timeIntervalSince1970: 0)
         let windowMinutes = 10080

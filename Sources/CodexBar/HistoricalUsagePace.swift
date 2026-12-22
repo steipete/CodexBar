@@ -204,7 +204,7 @@ actor HistoricalUsageHistoryStore {
                     $0.accountKey == accountKey &&
                     $0.resetsAt == reset
             }
-            if Self.isCompleteWeek(samples: existingForWeek, windowStart: start, resetsAt: reset) {
+            if Self.weekCoverage(samples: existingForWeek, windowStart: start, resetsAt: reset) != nil {
                 continue
             }
             var existingRecordKeys = Set(existingForWeek.map {
@@ -263,6 +263,7 @@ actor HistoricalUsageHistoryStore {
         }
 
         if prior.resetsAt != sample.resetsAt { return true }
+        if (prior.usedPercent == 100) != (sample.usedPercent == 100) { return true }
         if sample.sampledAt.timeIntervalSince(prior.sampledAt) >= Self.writeInterval { return true }
         if abs(sample.usedPercent - prior.usedPercent) >= Self.writeDeltaThreshold { return true }
         return false
@@ -384,13 +385,16 @@ actor HistoricalUsageHistoryStore {
         }
 
         var weeks: [HistoricalWeekProfile] = []
+        var estimates: [(week: HistoricalWeekProfile, interval: Range<Date>)] = []
+        var depletions: [(minutes: Int, observed: Range<Date>)] = []
         weeks.reserveCapacity(grouped.count)
 
         for (key, samples) in grouped {
             let duration = TimeInterval(key.windowMinutes) * 60
             guard duration > 0 else { continue }
             let windowStart = key.resetsAt.addingTimeInterval(-duration)
-            guard Self.isCompleteWeek(samples: samples, windowStart: windowStart, resetsAt: key.resetsAt) else {
+            guard let coverage = Self.weekCoverage(samples: samples, windowStart: windowStart, resetsAt: key.resetsAt)
+            else {
                 continue
             }
 
@@ -403,12 +407,28 @@ actor HistoricalUsageHistoryStore {
                 continue
             }
 
-            weeks.append(HistoricalWeekProfile(
+            let week = HistoricalWeekProfile(
                 resetsAt: key.resetsAt,
                 windowMinutes: key.windowMinutes,
-                curve: curve))
+                curve: curve)
+            switch coverage {
+            case .full where samples.contains(where: { $0.source == .backfill }):
+                estimates.append((week, windowStart..<key.resetsAt))
+            case .full:
+                weeks.append(week)
+            case let .depleted(at):
+                depletions.append((key.windowMinutes, windowStart..<at))
+                weeks.append(week)
+            }
         }
 
+        // Backfill follows the new reset schedule and can cover the same usage under a different reset date.
+        for (week, interval) in estimates {
+            if depletions.contains(where: { $0.minutes == week.windowMinutes && $0.observed.overlaps(interval) }) {
+                continue
+            }
+            weeks.append(week)
+        }
         weeks.sort { $0.resetsAt < $1.resetsAt }
         if weeks.isEmpty { return nil }
         return CodexHistoricalDataset(weeks: weeks)
@@ -508,17 +528,37 @@ actor HistoricalUsageHistoryStore {
         return curve
     }
 
-    private static func isCompleteWeek(samples: [HistoricalUsageRecord], windowStart: Date, resetsAt: Date) -> Bool {
-        guard samples.count >= self.minimumWeekSamples else { return false }
-        let startBoundary = windowStart.addingTimeInterval(Self.boundaryCoverageWindow)
+    private enum WeekCoverage {
+        case full
+        case depleted(at: Date)
+    }
+
+    private static func weekCoverage(
+        samples: [HistoricalUsageRecord],
+        windowStart: Date,
+        resetsAt: Date) -> WeekCoverage?
+    {
+        guard samples.count >= self.minimumWeekSamples else { return nil }
         let endBoundary = resetsAt.addingTimeInterval(-Self.boundaryCoverageWindow)
+        let hasEndCoverage = samples.contains { $0.sampledAt >= endBoundary && $0.sampledAt <= resetsAt }
+        // Early resets can leave just one first-day reading. Allow for rounding the reset in either direction.
+        let tolerance = hasEndCoverage ? 0 : Self.resetBucketSeconds / 2
+        let earliestStart = windowStart.addingTimeInterval(-tolerance)
+        let startBoundary = windowStart.addingTimeInterval(Self.boundaryCoverageWindow + tolerance)
         let hasStartCoverage = samples.contains { sample in
-            sample.sampledAt >= windowStart && sample.sampledAt <= startBoundary
+            sample.sampledAt >= earliestStart && sample.sampledAt <= startBoundary
         }
-        let hasEndCoverage = samples.contains { sample in
-            sample.sampledAt >= endBoundary && sample.sampledAt <= resetsAt
-        }
-        return hasStartCoverage && hasEndCoverage
+        guard hasStartCoverage else { return nil }
+        if hasEndCoverage { return .full }
+
+        // An early reset can end sampling at depletion. The forecast extrapolates from the first 100%,
+        // so require an observed rise to the cap with no later drop, even if records arrived out of order.
+        guard let firstCap = samples.lazy.filter({ $0.usedPercent == 100 }).min(by: HistoricalUsageRecord.precedes),
+              let lastBelow = samples.lazy.filter({ $0.usedPercent < 100 }).max(by: HistoricalUsageRecord.precedes),
+              firstCap.sampledAt > windowStart, lastBelow.sampledAt < firstCap.sampledAt,
+              samples.allSatisfy({ $0.source == .live && (earliestStart...resetsAt).contains($0.sampledAt) })
+        else { return nil }
+        return .depleted(at: firstCap.sampledAt)
     }
 
     private nonisolated static func scopedRawKeysRelevantToCodexUnscopedHistory(
