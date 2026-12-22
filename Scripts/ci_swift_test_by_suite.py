@@ -617,11 +617,6 @@ def swift_test_list(swift_command: list[str], inventory: list[str] | None = None
         result.check_returncode()
     if inventory is not None:
         inventory.extend(line.strip() for line in result.stdout.splitlines() if line.strip())
-        if os.environ.get("GITHUB_ACTIONS") and os.environ.get("CACHE_TRIAL"):
-            (Path(os.environ["RUNNER_TEMP"]) / "inventory").write_text("\n".join(sorted(inventory)) + "\n")
-            for line in result.stderr.splitlines():
-                if line.startswith("Build complete!"):
-                    print(line, flush=True)
     selections: set[TestSelection] = set()
     unknown: list[str] = []
     for line in result.stdout.splitlines():
