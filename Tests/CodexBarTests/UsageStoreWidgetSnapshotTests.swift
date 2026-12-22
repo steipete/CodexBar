@@ -5,6 +5,33 @@ import Testing
 
 @MainActor
 struct UsageStoreWidgetSnapshotTests {
+    @Test
+    func `widget writes only notify iCloud when snapshot sync is enabled`() async {
+        let fixture = WidgetSnapshotFixture(config: testConfigWithAllProvidersDisabled())
+        let settings = fixture.store.settings
+        let deviceID = settings.iCloudSyncDeviceID
+        fixture.store._setSnapshotForTesting(
+            UsageSnapshot(primary: nil, secondary: nil, updatedAt: Date()), provider: .zai)
+
+        await confirmation("one sync publication") { published in
+            let observer = NotificationCenter.default.addObserver(
+                forName: .codexbarUsageSnapshotsDidChange, object: nil, queue: nil)
+            { notification in
+                guard let event = notification.object as? UsageSnapshotsDidChangeEvent,
+                      event.snapshots.contains(where: { $0.deviceID == deviceID }) else { return }
+                published()
+            }
+            defer { NotificationCenter.default.removeObserver(observer) }
+            await fixture.persist(reason: "sync-off")
+            settings.iCloudSyncSnapshotsEnabled = false
+            settings.iCloudSyncEnabled = true
+            await fixture.persist(reason: "snapshots-off")
+            settings.iCloudSyncSnapshotsEnabled = true
+            await fixture.persist(reason: "sync-on")
+        }
+        #expect(fixture.snapshots.count == 3)
+    }
+
     @Test(arguments: [300, 43200])
     func `widget snapshot keeps Ollama period labels consistent`(minutes: Int) async throws {
         let fixture = WidgetSnapshotFixture(config: testConfigWithAllProvidersDisabled())

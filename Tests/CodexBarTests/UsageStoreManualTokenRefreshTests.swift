@@ -90,6 +90,23 @@ private actor TokenRefreshRecorder {
 @Suite(.serialized)
 struct UsageStoreManualTokenRefreshTests {
     @Test
+    func `a fresh token cache does not restart the idle relief timer`() async throws {
+        let store = Self.makeStore()
+        store.settings.refreshFrequency = .oneMinute
+        store._test_tokenUsageRefreshOverride = { _, _ in }
+        defer { store.memoryPressureReliefTask?.cancel() }
+
+        await store.refreshTokenUsageNow(force: false)
+        let first = try #require(store.memoryPressureReliefTask)
+        store.installCachedTokenSnapshot(nil, for: .codex)
+        await store.refreshTokenUsageNow(force: false)
+        #expect(store.memoryPressureReliefTask == first)
+
+        await store.refreshTokenUsageNow(force: true)
+        #expect(store.memoryPressureReliefTask != first)
+    }
+
+    @Test
     func `manual refresh waits for token-cost refresh before completing`() async {
         let store = Self.makeStore()
         let gate = TokenRefreshGate()
