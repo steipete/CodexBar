@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import Testing
+@testable import CodexBar
 @testable import CodexBarCore
 
 struct MuseCLIUsageTests {
@@ -10,6 +11,62 @@ struct MuseCLIUsageTests {
     "weekly":{"usedPercent":90,"resetsAtMs":1796601600000},
     "asOfMs":1796435012227,"source":"mint"},"reason":null,"hint":null}
     """
+
+    @MainActor
+    @Test(arguments: [false, true])
+    func `anonymous CLI usage neither inherits nor seeds account history`(hasPriorAccount: Bool) async throws {
+        let store = UsageStorePlanUtilizationTests.makeStore()
+        store.settings.historicalTrackingEnabled = true
+        let first = UsageStorePlanUtilizationTests.makeSnapshot(provider: .muse, email: "first@example.test")
+        let now = Date()
+        if hasPriorAccount {
+            store._setSnapshotForTesting(first, provider: .muse)
+            await store.recordPlanUtilizationHistorySample(provider: .muse, snapshot: first, now: now)
+            #expect(!store.planUtilizationHistory(for: .muse).isEmpty)
+        }
+        let previous = store.planUtilizationHistory[.muse]
+        let anonymous = try MuseCLIUsage.parse(Self.quota)
+        store._setSnapshotForTesting(anonymous, provider: .muse)
+        await store.recordPlanUtilizationHistorySample(
+            provider: .muse, snapshot: anonymous, now: now.addingTimeInterval(3600))
+        #expect(store.planUtilizationHistory[.muse] == previous)
+        #expect(!store.supportsPlanUtilizationHistory(for: .muse))
+        for readOnly in [false, true] {
+            let selection = store.planUtilizationHistorySelection(for: .muse, readOnly: readOnly)
+            #expect(selection.accountKey == nil)
+            #expect(selection.histories.isEmpty)
+        }
+        let second = UsageStorePlanUtilizationTests.makeSnapshot(provider: .muse, email: "second@example.test")
+        store._setSnapshotForTesting(second, provider: .muse)
+        #expect(store.planUtilizationHistory(for: .muse).isEmpty)
+        await store.recordPlanUtilizationHistorySample(
+            provider: .muse, snapshot: second, now: now.addingTimeInterval(7200))
+        #expect(!store.planUtilizationHistory(for: .muse).isEmpty)
+        store._setSnapshotForTesting(first, provider: .muse)
+        #expect(store.planUtilizationHistory(for: .muse) == (previous?.accounts.values.first ?? []))
+    }
+
+    @Test
+    func `Muse reset dates require the same known account`() throws {
+        let now = Date()
+        let first = UsageStorePlanUtilizationTests.makeSnapshot(provider: .muse, email: "first@example.test")
+        let cli = try MuseCLIUsage.parse(#"{"schemaVersion":1,"allowance":{"window":{"usedPercent":12}}}"#)
+        let dated = UsageSnapshot(
+            primary: RateWindow(
+                usedPercent: 7,
+                windowMinutes: 300,
+                resetsAt: now.addingTimeInterval(600),
+                resetDescription: nil),
+            secondary: nil,
+            updatedAt: now,
+            identity: first.identity)
+        #expect(cli.backfillingResetTimesForProvider(.muse, from: dated).primary?.resetsAt == nil)
+        let datedCLI = UsageSnapshot(
+            primary: dated.primary, secondary: nil, updatedAt: now, identity: cli.identity)
+        #expect(first.backfillingResetTimesForProvider(.muse, from: datedCLI).primary?.resetsAt == nil)
+        #expect(cli.backfillingResetTimesForProvider(.muse, from: datedCLI).primary?.resetsAt == nil)
+        #expect(first.backfillingResetTimesForProvider(.muse, from: dated).primary?.resetsAt == dated.primary?.resetsAt)
+    }
 
     @Test
     func `v1 CLI preserves quota units and observation time without inventing an email`() throws {

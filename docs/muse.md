@@ -65,7 +65,9 @@ denial cooldown apply. Switch back to **Auto** to resume silent refreshes.
 
 The CLI reports the tier and percentages used in the current and weekly windows. Reset times and
 the observation time are in milliseconds. A missing window stays absent. The CLI does not report
-an email address, so the CLI result leaves that field blank.
+an email address, so the CLI result leaves that field blank. CodexBar shows these live quotas without
+reading or updating account-specific plan history or filling in reset dates from a previous login.
+Account history is available again when OAuth identifies the account. Local token totals are independent.
 
 The bundled `muse.ts` plugin handles the OAuth response on macOS and Linux. It discards the returned
 inference key and payment metadata. Its subscription fields include the following.

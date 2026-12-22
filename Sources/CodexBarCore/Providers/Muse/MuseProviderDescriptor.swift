@@ -77,6 +77,8 @@ public enum MuseProviderDescriptor {
                 showsHintInProviderDetails: true,
                 chartEstimateDisclaimer: .estimate,
                 presentation: .costWhenAvailable),
+            // Muse CLI reports a tier but no account. The previous OAuth login may belong to someone else.
+            history: .init(alwaysTracksPlanUtilization: false, requiresSnapshotIdentity: true),
             presentation: ProviderUsagePresentation(
                 rateWindowLabeler: { metadata, snapshot, _ in
                     ProviderRateWindowLabels(
