@@ -459,6 +459,7 @@ extension CostUsageStoreReadWorkTests {
         let projectCount = snapshot.snapshot.projects.count
         print("[refresh-work] files=\(fileCount) builds=\(work.reportBuilds) expected=\(1 + fileCount + projectCount)")
         #expect(work.reportBuilds == 1 + fileCount + projectCount)
+        #expect(work.reportFiles == fileCount)
     }
 }
 
@@ -501,7 +502,7 @@ extension CostUsageStoreReadWorkTests {
     }
 
     @Test
-    func `fresh refresh shares file reports after the scan report`() async throws {
+    func `fresh refresh reads the committed ledger once and builds only published reports`() async throws {
         let fixture = try ReadWorkFixture(fileCount: 4, rowsPerFile: 20)
         defer { fixture.remove() }
         let recorder = CostUsageStoreReadWorkRecorder(databaseURL: fixture.store.databaseURL)
@@ -518,8 +519,14 @@ extension CostUsageStoreReadWorkTests {
                 scannerOptions: fixture.options)
         }
         #expect(snapshot == fixture.fullCachedSnapshot())
-        // The scanner also builds its own daily report before the three publication projections.
         print("[fresh-refresh-work] files=4 reportBuilds=\(recorder.snapshot().reportBuilds)")
-        #expect(recorder.snapshot().reportBuilds == 7)
+        #expect(recorder.snapshot().reportBuilds == 6)
+        #expect(recorder.snapshot().usageRowDecodeAttempts == fixture.rowCount)
+
+        let writer = try BaselineSQLiteConnection(url: fixture.store.databaseURL)
+        try writer.execute("UPDATE files SET scan_complete = 0")
+        let changed = try #require(await fixture.cachedSnapshot(details: true))
+        #expect(!changed.snapshot.historyCoverageIsEstablished)
+        #expect(changed.snapshot.last30DaysTokens == snapshot.last30DaysTokens)
     }
 }
