@@ -248,7 +248,7 @@ struct WorkBuddyPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `invalid calendar CycleEndTime does not drop subsequent accounts`(
+    func `null frozen capacity does not discard the balance`(
         engine: ProviderPluginEngineKind) async throws
     {
         let summary = #"""
@@ -256,20 +256,19 @@ struct WorkBuddyPluginTests {
           {"CycleTotalCapacity":"2000","CycleRemainCapacity":"1500","CycleFrozenCapacity":null,"CapacityUnit":"credits"}
         ]}}
         """#
+        let snapshot = try await Self.fetch(engine: engine, routes: [Self.summaryPath: (200, summary)])
+        #expect(snapshot.primary?.usedPercent == 25)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `invalid cycle end does not hide later paid resets`(engine: ProviderPluginEngineKind) async throws {
         let paid = #"""
         {"code":0,"msg":"OK","data":{"Accounts":[
           {"PackageCode":"TCACA_code_002_AkiJS3ZHF5","CapacityUnit":"credits","CycleEndTime":"0000-00-00 00:00:00"},
           {"PackageCode":"TCACA_code_002_AkiJS3ZHF5","CapacityUnit":"credits","CycleEndTime":"2026-11-24 12:44:13"}
         ]}}
         """#
-        let snapshot = try await Self.fetch(
-            engine: engine,
-            routes: [
-                Self.summaryPath: (200, summary),
-                Self.paidPath: (200, paid),
-                Self.freePath: (200, #"{"code":0,"msg":"OK","data":{"Accounts":[]}}"#),
-            ])
-        #expect(snapshot.primary?.usedPercent == 25)
+        let snapshot = try await Self.fetch(engine: engine, routes: [Self.paidPath: (200, paid)])
         #expect(snapshot.primary?.resetsAt == Date(timeIntervalSince1970: 1_795_495_454))
     }
 

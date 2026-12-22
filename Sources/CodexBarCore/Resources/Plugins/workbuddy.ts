@@ -253,9 +253,7 @@ defineProvider({
         if (item.CapacityUnit !== "credits") continue;
         total += amount(item.CycleTotalCapacity, "CycleTotalCapacity");
         remaining += amount(item.CycleRemainCapacity, "CycleRemainCapacity");
-        if (item.CycleFrozenCapacity !== undefined && item.CycleFrozenCapacity !== null) {
-          frozen += amount(item.CycleFrozenCapacity, "CycleFrozenCapacity");
-        }
+        if (item.CycleFrozenCapacity != null) frozen += amount(item.CycleFrozenCapacity, "CycleFrozenCapacity");
       }
       // Credit groups split the same allowance by origin. Rewards are optional, so an unexpected group
       // shape must not discard the balance the dashboard shows.
