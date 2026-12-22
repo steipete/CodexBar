@@ -8,6 +8,11 @@ struct StepFunSourceModeTests {
         for mode: ProviderSourceMode in [.auto, .web] {
             #expect(await !CodexBarCLI.sourceModeRequiresWebSupport(
                 mode, provider: .stepfun, environment: ["STEPFUN_TOKEN": "fixture"]))
+            #expect(await CodexBarCLI.sourceModeRequiresWebSupport(
+                mode,
+                provider: .stepfun,
+                environment: ["STEPFUN_TOKEN": "fixture"],
+                settings: .make(stepfun: .init(cookieSource: .off))))
         }
     }
 
