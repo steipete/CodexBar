@@ -6,10 +6,11 @@ extension UsageStore {
         // Restart a running cycle: state retained after its last pass would otherwise stay resident.
         self.memoryPressureReliefTask?.cancel()
         self.memoryPressureReliefTask = Task.detached(priority: .utility) {
-            for delay in [Duration.seconds(2), .seconds(8), .seconds(20)] {
+            // Scans in the same burst reuse the decoded ledger, so drop it only after 30 quiet seconds.
+            for (delay, isQuiet) in [(Duration.seconds(2), false), (.seconds(8), false), (.seconds(20), true)] {
                 try? await Task.sleep(for: delay)
                 guard !Task.isCancelled else { return }
-                MemoryPressureRelief.releaseIdleMemory()
+                await MemoryPressureRelief.release(includingIdleScans: isQuiet)
             }
         }
     }

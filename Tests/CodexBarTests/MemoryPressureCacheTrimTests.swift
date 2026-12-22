@@ -15,7 +15,7 @@ struct MemoryPressureCacheTrimTests {
                 handlerCalls += 1
                 return MemoryPressureCacheTrimSummary(menuCardHeights: 1)
             },
-            releaseFreeMallocPages: {
+            releaseMemory: {
                 releaseProbe.signal()
             })
 
@@ -37,11 +37,12 @@ struct MemoryPressureCacheTrimTests {
             home: fixture.env.codexStoreHome,
             calendar: fixture.calendar)
 
-        MemoryPressureRelief.releaseIdleMemory()
+        await MemoryPressureRelief.release()
         #expect(await load.store.keepsDecodedScan, "An active scan keeps its rows")
         load.release()
+        await MemoryPressureRelief.release(includingIdleScans: false)
         #expect(await load.store.keepsDecodedScan)
-        MemoryPressureRelief.releaseIdleMemory()
+        await MemoryPressureRelief.release()
         #expect(await !load.store.keepsDecodedScan)
     }
 
@@ -289,5 +290,7 @@ private final class MemoryPressureEventHandlerProbe: @unchecked Sendable {
 }
 
 extension CostUsageStore {
-    fileprivate var keepsDecodedScan: Bool { self.retainedCodexScan != nil }
+    fileprivate var keepsDecodedScan: Bool {
+        self.retainedCodexScan != nil
+    }
 }
