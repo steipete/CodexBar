@@ -58,6 +58,7 @@ For Team accounts, use the same procedure from `https://home.qwencloud.com/analy
   and [Team client](https://q.alcasset.com/code/qwen-cloud/console-home/1.1.44/assets/analytics.js).
 - Team requests use host-encoded forms and an opaque, origin-scoped cookie session. Existing native cookie selection
   and the Individual fetch path remain in place; this is not a full Individual-provider plugin conversion.
+- If the shared cookie lookup fails, the refresh stops there. Individual would repeat the same lookup.
 - Team login redirects and expired automatic sessions trigger one fresh browser lookup before Individual fallback.
   Manual and environment cookies are never retried through the browser or used to replace a cached session.
 - Calls Qwen Cloud's current individual Token Plan APIs through the `sfm_bailian` console gateway:

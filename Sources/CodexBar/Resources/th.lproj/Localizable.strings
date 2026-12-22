@@ -723,7 +723,7 @@
 "Image Generation" = "การสร้างภาพ";
 "No local data found" = "ไม่พบข้อมูลในเครื่อง";
 "Credits unavailable; keep Codex running to refresh." = "ไม่มีเครดิต Codex ทํางานต่อไปเพื่อรีเฟรช";
-"No available fetch strategy for minimax." = "ไม่มีกลยุทธ์การดึงข้อมูลสําหรับ minimax";
+"Check the usage source and sign-in details for %@." = "ตรวจสอบแหล่งข้อมูลการใช้งานและรายละเอียดการลงชื่อเข้าใช้ของ %@";
 "No OpenCode session cookies found in browsers." = "ไม่พบคุกกี้เซสชัน OpenCode ในเบราว์เซอร์";
 "Today" = "วันนี้";
 "Today tokens" = "โทเค็นวันนี้";

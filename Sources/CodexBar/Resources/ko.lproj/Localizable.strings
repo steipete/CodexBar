@@ -689,7 +689,7 @@
 "Image Generation" = "이미지 생성";
 "No local data found" = "로컬 데이터를 찾을 수 없음";
 "Credits unavailable; keep Codex running to refresh." = "크레딧을 사용할 수 없습니다. 새로 고치려면 Codex를 계속 실행하세요.";
-"No available fetch strategy for minimax." = "minimax에 사용할 수 있는 가져오기 전략이 없습니다.";
+"Check the usage source and sign-in details for %@." = "%@의 사용량 데이터 출처와 로그인 정보를 확인하세요.";
 "No OpenCode session cookies found in browsers." = "브라우저에서 OpenCode 세션 쿠키를 찾을 수 없습니다.";
 "Today" = "오늘";
 "Today tokens" = "오늘 토큰";

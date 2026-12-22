@@ -670,7 +670,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
                 self.attachMenus()
             }
         } else {
-            UsageProvider.allCases.forEach { self.applyIcon(for: $0, phase: phase) }
+            self.applySplitIcons(phase: phase)
             self.attachMenus(fallback: self.fallbackProvider)
         }
         self.updateAnimationState()
@@ -769,33 +769,29 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     }
 
     private func attachMenus(fallback: UsageProvider?) {
+        let eligible = Set(self.menuBarEligibleProviders())
         for provider in UsageProvider.allCases {
-            // Only access/create the status item if it's actually needed
-            let shouldHaveItem = (self.isEnabled(provider) || fallback == provider) &&
-                (provider != CodexMenuBarPin.provider || self.codexPinItems.isEmpty)
-
-            if shouldHaveItem {
-                let item = self.lazyStatusItem(for: provider)
-
-                if self.isEnabled(provider) {
-                    if self.providerMenus[provider.instanceID] == nil {
-                        self.providerMenus[provider.instanceID] = self.makeMenu(for: provider)
-                    }
-                    let menu = self.providerMenus[provider.instanceID]
-                    if item.menu !== menu {
-                        item.menu = menu
-                    }
-                } else if fallback == provider {
-                    if self.fallbackMenu == nil {
-                        self.fallbackMenu = self.makeMenu(for: nil)
-                    }
-                    if item.menu !== self.fallbackMenu {
-                        item.menu = self.fallbackMenu
-                    }
-                }
-            } else if let item = self.statusItems[provider.instanceID] {
-                item.menu = nil
+            let enabled = eligible.contains(provider)
+            guard enabled || fallback == provider,
+                  provider != CodexMenuBarPin.provider || self.codexPinItems.isEmpty
+            else {
+                self.statusItems[provider.instanceID]?.menu = nil
+                continue
             }
+
+            let item = self.lazyStatusItem(for: provider)
+            let menu = enabled ? self.providerMenus[provider.instanceID] : self.fallbackMenu
+            if let menu {
+                if item.menu !== menu { item.menu = menu }
+                continue
+            }
+            let newMenu = self.makeMenu(for: enabled ? provider : nil)
+            if enabled {
+                self.providerMenus[provider.instanceID] = newMenu
+            } else {
+                self.fallbackMenu = newMenu
+            }
+            item.menu = newMenu
         }
         self.prepareAttachedClosedMenusIfNeeded()
     }

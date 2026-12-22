@@ -106,8 +106,6 @@ extension StatusItemController {
     {
         let plan = rendering.plan
         let idPrefix = rendering.idPrefix
-        let cardModel = rendering.cardModel
-        let planAction = rendering.planAction
         let provider = context.currentProvider
         let accountsByID = Dictionary(uniqueKeysWithValues: rendering.accounts.map { ($0.id, $0) })
         let progressColor = UsageMenuCardView.Model.progressColor(for: provider)
@@ -116,23 +114,19 @@ extension StatusItemController {
             switch row {
             case let .card(accountID):
                 guard let account = accountsByID[accountID],
-                      let model = cardModel(account) else { continue }
+                      let model = rendering.cardModel(account) else { continue }
                 if index > 0 {
                     menu.addItem(.separator())
                 }
                 let collapseClick: (() -> Void)? = account.isActive ? nil : { [weak self, weak captureMenu] in
                     self?.toggleCompactAccountExpansion(accountID, menu: captureMenu)
                 }
-                menu.addItem(self.makeMenuCardItem(
-                    UsageMenuCardView(
-                        model: model,
-                        width: context.menuWidth,
-                        planAction: planAction?(account)),
+                menu.addItem(self.makeUsageCardItem(
+                    model,
+                    context: context,
                     id: "\(idPrefix)Card-\(accountID.opaqueID)",
-                    width: context.menuWidth,
-                    heightCacheScope: "\(idPrefix)-card-\(accountID.opaqueID)",
-                    heightCacheFingerprint: model.heightFingerprint(section: "card"),
-                    containsInteractiveControls: true,
+                    scope: "\(idPrefix)-card-\(accountID.opaqueID)",
+                    planAction: rendering.planAction?(account),
                     onClick: collapseClick))
                 previousRowWasCard = true
             case let .compact(compactRow):
@@ -195,33 +189,17 @@ extension StatusItemController {
     {
         if cards.isEmpty, let model = self.menuCardModel(for: context.selectedProvider) {
             let renderedModel = self.menuCardRefreshMonitor.model(for: model.provider, fallback: model)
-            menu.addItem(self.makeMenuCardItem(
-                UsageMenuCardView(model: model, layoutModel: renderedModel, width: context.menuWidth),
-                id: "menuCard",
-                width: context.menuWidth,
-                heightCacheScope: context.currentProvider.rawValue,
-                heightCacheFingerprint: renderedModel.heightFingerprint(section: "card"),
-                containsInteractiveControls: true))
+            menu.addItem(self.makeUsageCardItem(model, context: context, layoutModel: renderedModel))
             menu.addItem(.separator())
-        } else {
-            for (index, model) in cards.enumerated() {
-                menu.addItem(self.makeMenuCardItem(
-                    UsageMenuCardView(
-                        model: model,
-                        width: context.menuWidth,
-                        planAction: planAction?(index)),
-                    id: "menuCard-\(index)",
-                    width: context.menuWidth,
-                    heightCacheScope: "\(context.currentProvider.rawValue)-\(index)",
-                    heightCacheFingerprint: model.heightFingerprint(section: "card"),
-                    containsInteractiveControls: true))
-                if index < cards.count - 1 {
-                    menu.addItem(.separator())
-                }
-            }
-            if !cards.isEmpty {
-                menu.addItem(.separator())
-            }
+        }
+        for (index, model) in cards.enumerated() {
+            menu.addItem(self.makeUsageCardItem(
+                model,
+                context: context,
+                id: "menuCard-\(index)",
+                scope: "\(context.currentProvider.rawValue)-\(index)",
+                planAction: planAction?(index)))
+            menu.addItem(.separator())
         }
         if self.addStorageMenuCardSection(to: menu, provider: context.currentProvider, width: context.menuWidth) {
             menu.addItem(.separator())
@@ -312,9 +290,7 @@ extension StatusItemController {
 
     private func toggleCompactAccountExpansion(_ accountID: ProviderAccountIdentity, menu: NSMenu?) {
         self.advanceMenuInteraction(for: menu)
-        if self.compactAccountExpandedIDs.contains(accountID) {
-            self.compactAccountExpandedIDs.remove(accountID)
-        } else {
+        if self.compactAccountExpandedIDs.remove(accountID) == nil {
             self.compactAccountExpandedIDs.insert(accountID)
         }
         self.invalidateMenus(refreshOpenMenus: true)
