@@ -82,7 +82,8 @@ extension UsageStore {
         let allAccounts = self.settings.mergedOverviewAllAccounts
         if let display = self.claudeSwapMenuDisplay(for: provider, inspectedAccountID: inspectedAccountID) {
             let accounts = allAccounts ? display.accounts : display.displayedAccount.map { [$0] } ?? []
-            return accounts.map { account in
+            let includeCosts = !allAccounts && self.settings.claudeSwapCostDeclarations.isEmpty
+            var rows = accounts.map { account in
                 // Provider-specific by design: claude-swap and tcr expose the same Claude account projection.
                 let model = self.menuCardModel(for: .claude, context: ClaudeSwapAccountMenuDisplay.cardContext(
                     for: account,
@@ -91,10 +92,16 @@ extension UsageStore {
                     switchError: self.claudeSwapTransientState.lastErrorAccountID == account.id
                         ? self.claudeSwapTransientState.lastError : nil,
                     historySelection: self.claudeSwapPlanUtilizationHistorySelection(for: account),
-                    includesStoredTokenCosts: !allAccounts && self.settings.claudeSwapCostDeclarations.isEmpty))
+                    includesStoredTokenCosts: includeCosts))
                 let id = allAccounts ? account.id.source + ":" + account.id.opaqueID : nil
                 return row(id: id, model: model, snapshot: account.snapshot)
             }
+            if allAccounts || accounts.isEmpty,
+               let current = self.claudeCurrentLoginCard(for: display, includesStoredTokenCosts: includeCosts)
+            {
+                rows.insert(row(id: nil, model: current, snapshot: self.presentationSnapshot(for: provider)), at: 0)
+            }
+            return rows
         }
         guard allAccounts else { return [] }
         // Provider-specific by design: managed Codex accounts use the cached visible-account inventory.

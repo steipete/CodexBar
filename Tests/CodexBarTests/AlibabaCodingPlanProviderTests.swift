@@ -845,6 +845,27 @@ struct AlibabaCodingPlanRegionTests {
 @Suite(.serialized)
 struct AlibabaCodingPlanUsageFetcherRequestTests {
     @Test
+    func `login redirects reject only web sessions`() async {
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(
+                url: url,
+                statusCode: 302,
+                httpVersion: nil,
+                headerFields: ["Location": "https://passport.alibabacloud.com/login"]))
+            return (Data(), response)
+        }
+        await #expect(throws: AlibabaCodingPlanUsageError.loginRequired) {
+            try await AlibabaCodingPlanUsageFetcher.fetchUsage(
+                cookieHeader: "sec_token=fixture", region: .chinaMainland, environment: [:], transport: transport)
+        }
+        await #expect(throws: AlibabaCodingPlanUsageError.apiError("HTTP 302")) {
+            try await AlibabaCodingPlanUsageFetcher.fetchUsage(
+                apiKey: "fixture", region: .chinaMainland, environment: [:], transport: transport)
+        }
+    }
+
+    @Test
     func `api401 maps to invalid credentials`() async {
         let transport = ProviderHTTPTransportHandler { request in
             guard let url = request.url else { throw URLError(.badURL) }

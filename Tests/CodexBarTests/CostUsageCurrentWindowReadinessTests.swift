@@ -41,6 +41,40 @@ extension CostUsageStoreReadWorkTests {
         #expect(status.pending)
     }
 
+    @Test
+    func `migration on the scan padding day does not hide the measured report window`() async throws {
+        let fixture = try CodexCurrentWindowFixture(kind: .paddingDay)
+        defer { fixture.base.remove() }
+        let cached = await fixture.strictSnapshot()
+        #expect(cached?.snapshot.last30DaysTokens == 52)
+        #expect(cached?.snapshot.historyCoverageIsEstablished == true)
+        let fresh = try #require(await fixture.base.cachedSnapshot())
+        #expect(fresh.snapshot.last30DaysTokens == 52)
+        #expect(fresh.staleSnapshotUpdatedAt == nil)
+        let status = await CostUsageFetcher(scannerOptions: fixture.base.options).codexScanCatchUpStatus()
+        #expect(status.pending)
+        var options = fixture.base.options
+        let instant = ContinuousClock.now
+        let expired = LockIsolated(false)
+        options.codexScanBudgetForTesting = .init(
+            maxFileBytes: 0, maxBytesPerRefresh: 0, maxDuration: 2, now: {
+                defer { expired.setValue(true) }
+                return instant.advanced(by: .seconds(expired.value ? 3 : 0))
+            })
+        let refreshed = try await CostUsageFetcher.loadTokenSnapshot(
+            provider: .codex,
+            environment: [:],
+            now: fixture.base.now,
+            forceRefresh: true,
+            historyDays: 1,
+            allowPricingRefresh: false,
+            includePiSessions: false,
+            bypassScannerDebounce: true,
+            scannerOptions: options)
+        #expect(refreshed.last30DaysTokens == 52)
+        #expect(refreshed.historyCoverageIsEstablished)
+    }
+
     @Test(arguments: ["session", "head", "idle"])
     func `pending session discovery blocks publication while an idle index permits it`(work: String) async throws {
         let fixture = try CodexCurrentWindowFixture(kind: .historical)
@@ -116,6 +150,15 @@ extension CostUsageStoreReadWorkTests {
         #expect(cached.snapshot.last30DaysTokens == 52)
         #expect(!cached.snapshot.historyCoverageIsEstablished)
         #expect(await fixture.strictSnapshot() == nil)
+        let progress = await CostUsageFetcher(scannerOptions: fixture.base.options).loadCachedCodexTokenSnapshotResult(
+            now: fixture.base.now,
+            historyDays: 1,
+            includePiSessions: false,
+            requireCompleteHistory: true,
+            allowPartialNativeHistory: true,
+            environment: [:])
+        #expect(progress?.snapshot.last30DaysTokens == 52)
+        #expect(progress?.snapshot.historyIsFullyScanned == false)
     }
 
     @Test
@@ -183,7 +226,7 @@ extension CostUsageStoreReadWorkTests {
 struct CodexCurrentWindowFixture {
     enum Kind: Sendable {
         case historical, unresolved, subagent, missingParent, incompleteCost, unknownCost, unparsedSuffix
-        case staleParser, currentMigration
+        case staleParser, currentMigration, paddingDay
     }
 
     let base: ReadWorkFixture
@@ -196,7 +239,7 @@ struct CodexCurrentWindowFixture {
             var cache = base.canonical
             let path = try #require(cache.files.keys.max())
             let url = URL(fileURLWithPath: path)
-            let oldDay = "2026-06-01"
+            let oldDay = kind == .paddingDay ? base.range.scanSinceKey : "2026-06-01"
             let hasCurrentEvents = [.unresolved, .subagent, .missingParent, .currentMigration].contains(kind)
             let eventDay = hasCurrentEvents ? ReadWorkFixture.day : oldDay
             let header = #"{"type":"session_meta","timestamp":"2026-06-01T12:00:00Z","# +
@@ -268,7 +311,7 @@ struct CodexCurrentWindowFixture {
                 usage.parsedBytes = Int64(prefix.utf8.count)
                 usage.codexScanComplete = false
             case .staleParser: usage.codexParserRevision = nil
-            case .historical, .currentMigration: break
+            case .historical, .currentMigration, .paddingDay: break
             }
             cache.files[path] = usage
             cache.days = [:]

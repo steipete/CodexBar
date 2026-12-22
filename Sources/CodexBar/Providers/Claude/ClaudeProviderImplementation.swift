@@ -449,10 +449,8 @@ struct ClaudeProviderImplementation: ProviderImplementation {
             return true
         }
 
-        guard error == ProviderFetchError.noAvailableStrategy(.claude).localizedDescription else { return false }
-        return context.store.fetchAttempts(for: .claude).contains {
-            $0.strategyID == "claude.web" && !$0.wasAvailable
-        }
+        let attempts = context.store.fetchAttempts(for: .claude)
+        return !attempts.contains(where: \.wasAvailable) && attempts.contains { $0.strategyID == "claude.web" }
     }
 
     @MainActor
