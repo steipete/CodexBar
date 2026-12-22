@@ -111,12 +111,12 @@ public struct CLIUsageCache: Codable, Sendable {
     }
 
     public func hit(for provider: UsageProvider, now: Date = Date()) -> Hit? {
-        guard let entry = self.entries.first(where: { $0.provider == provider.rawValue }),
-              entry.usage.hasRateLimitWindows
-        else { return nil }
+        guard let entry = self.entries.first(where: { $0.provider == provider.rawValue }) else { return nil }
         let age = now.timeIntervalSince(entry.usage.updatedAt)
-        guard (0...Self.maximumAge).contains(age) else { return nil }
-        return Hit(entry: entry, ageSeconds: Int(age))
+        guard (0...Self.maximumAge).contains(age),
+              let current = Entry(provider: provider, usage: entry.usage.unexpiredUsage(at: now))
+        else { return nil }
+        return Hit(entry: current, ageSeconds: Int(age))
     }
 
     /// Serves cached usage after a failed fetch, only in a non-GUI session (local behavior there is unchanged), only
