@@ -313,10 +313,8 @@ struct UsageStoreLocalLedgerPublicationTests {
             settings.refreshFrequency = .manual
             settings.openAIWebAccessEnabled = false
             settings.providerDetectionCompleted = true
-            for provider in UsageProvider.allCases {
-                let metadata = try #require(ProviderRegistry.shared.metadata[provider])
-                settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == .codex)
-            }
+            try #require(UsageProvider.allCases.allSatisfy { ProviderRegistry.shared.metadata[$0] != nil })
+            enableTestProviders([.codex], settings: settings)
             let environment = ["HOME": self.root.path, "CODEX_HOME": self.root.appendingPathComponent("codex").path]
             self.store = UsageStore(
                 fetcher: UsageFetcher(environment: environment),

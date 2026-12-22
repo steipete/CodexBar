@@ -228,10 +228,8 @@ struct AntigravityLocalPublicationTests {
         settings.costUsageEnabled = true
         settings.refreshFrequency = .manual
         settings.openAIWebAccessEnabled = false
-        for provider in UsageProvider.allCases {
-            let metadata = try #require(ProviderRegistry.shared.metadata[provider])
-            settings.setProviderEnabled(provider: provider, metadata: metadata, enabled: provider == selectedProvider)
-        }
+        try #require(UsageProvider.allCases.allSatisfy { ProviderRegistry.shared.metadata[$0] != nil })
+        enableTestProviders([selectedProvider], settings: settings)
         let store = UsageStore(
             fetcher: UsageFetcher(environment: environment),
             browserDetection: BrowserDetection(homeDirectory: root.path, cacheTTL: 0),
