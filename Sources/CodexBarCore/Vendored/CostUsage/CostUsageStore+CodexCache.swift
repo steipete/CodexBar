@@ -1436,11 +1436,8 @@ package enum CostUsageStoreAccess {
         /// decoded scan/read state and idle SQLite connections cannot grow with every path seen.
         private let capacity = 4
 
-        func releaseIdleScanState() {
-            let stores = self.lock.withLock { self.entries.map(\.store) }
-            for store in stores {
-                store.syncReleaseIdleCodexScan()
-            }
+        var stores: [CostUsageStore] {
+            self.lock.withLock { self.entries.map(\.store) }
         }
 
         func store(cacheRoot: URL?, home: String) -> CostUsageStore {
@@ -1467,7 +1464,22 @@ package enum CostUsageStoreAccess {
 
     /// Heap relief can discard warm rows after their scanner releases its receipt; SQLite stays authoritative.
     package static func releaseIdleScanState() {
-        self.sharedScanStores.releaseIdleScanState()
+        for store in self.sharedScanStores.stores {
+            store.syncReleaseIdleCodexScan()
+        }
+    }
+
+    /// The app's variant waits for a busy store without blocking a cooperative thread.
+    package static func releaseIdleScans() async {
+        #if DEBUG
+        if let store = CostUsageStoreTestHooks.current.scanStoreOverride {
+            await store.releaseIdleCodexScan()
+            return
+        }
+        #endif
+        for store in self.sharedScanStores.stores {
+            await store.releaseIdleCodexScan()
+        }
     }
 
     static func readView(
