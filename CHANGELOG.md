@@ -22,7 +22,7 @@
 - Widgets: show Warp monthly and add-on credits in the Usage and Switcher widgets, including unlimited plans (#5614). Thanks @jlorenzetti!
 - Settings: press Command-F to reveal the sidebar and focus Search settings (#5610). Thanks @dnicolson!
 - Grok: estimate API-equivalent costs from local Grok CLI sessions in the menu, Usage & Spend and `codexbar cost`, with custom pricing and partial-history marking (#5605). Thanks @MadanChaollaPark!
-- Vercel AI Gateway: show Token Pass credit, monthly reset and five-hour usage alongside team credits (#5620). Thanks @huaxel!
+- Vercel AI Gateway: show Token Pass credit, monthly reset and five-hour usage alongside team credits, with availability capped by the credit left this month (#5620, #5674). Thanks @huaxel!
 
 ### Changed
 
@@ -87,6 +87,7 @@
 - Antigravity: keep both menu bar icon bars on the selected quota family, even when one allowance is unavailable (#5641). Thanks @boulevard-h!
 - StepFun: the CLI works on Linux, cookie-formatted environment tokens are accepted, and Off and selected Token Accounts are honored (#5636, #5635). Thanks @LeoLin990405!
 - Antigravity: show Claude for Claude-only quota groups in the menu, menu bar chips, history and CLI instead of Claude/GPT, keeping saved reset clocks on the same windows (#5647, #5646). Thanks @LeoLin990405!
+- Cost history: keep Codex history when a folder blocks the ledger's new location, and stop counting nested Grok subagent costs twice (#5670).
 
 ## 0.87.0 — 2026-12-12
 
