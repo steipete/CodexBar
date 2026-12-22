@@ -263,6 +263,7 @@ actor HistoricalUsageHistoryStore {
         }
 
         if prior.resetsAt != sample.resetsAt { return true }
+        if (prior.usedPercent == 100) != (sample.usedPercent == 100) { return true }
         if sample.sampledAt.timeIntervalSince(prior.sampledAt) >= Self.writeInterval { return true }
         if abs(sample.usedPercent - prior.usedPercent) >= Self.writeDeltaThreshold { return true }
         return false
@@ -515,13 +516,19 @@ actor HistoricalUsageHistoryStore {
         let hasStartCoverage = samples.contains { sample in
             sample.sampledAt >= windowStart && sample.sampledAt <= startBoundary
         }
-        let hasEndCoverage = samples.contains { sample in
-            sample.sampledAt >= endBoundary && sample.sampledAt <= resetsAt
+        guard hasStartCoverage else { return false }
+        if samples.contains(where: { $0.sampledAt >= endBoundary && $0.sampledAt <= resetsAt }) { return true }
+
+        // An early reset can end sampling at depletion. The forecast extrapolates from the first 100%,
+        // so require an observed rise to the cap with no later drop, even if records arrived out of order.
+        guard let firstCap = samples.lazy.filter({ $0.usedPercent == 100 }).min(by: HistoricalUsageRecord.precedes),
+              let lastBelow = samples.lazy.filter({ $0.usedPercent < 100 }).max(by: HistoricalUsageRecord.precedes)
+        else { return false }
+        // Rounding the reset can move the inferred start past the first live reading.
+        let earliestStart = windowStart.addingTimeInterval(-Self.resetBucketSeconds / 2)
+        return lastBelow.sampledAt < firstCap.sampledAt && samples.allSatisfy {
+            $0.source == .live && (earliestStart...resetsAt).contains($0.sampledAt)
         }
-        // A limit reset or account switch ends sampling early. If the week was already depleted, its curve is complete.
-        let latestSample = samples.filter { $0.sampledAt <= resetsAt }.max(by: HistoricalUsageRecord.precedes)
-        let endedDepleted = (latestSample?.usedPercent ?? 0) >= 100
-        return hasStartCoverage && (hasEndCoverage || endedDepleted)
     }
 
     private nonisolated static func scopedRawKeysRelevantToCodexUnscopedHistory(

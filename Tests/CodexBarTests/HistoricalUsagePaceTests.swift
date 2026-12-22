@@ -142,9 +142,11 @@ struct HistoricalUsagePaceTests {
         for weeksBack in (1...6).reversed() {
             let depleted = weeksBack <= 3
             let end = depleted ? 0.375 : 1.0
+            // Rounding up puts the first reading of each depleted week just before its normalized start.
+            let reset = currentReset.addingTimeInterval(-duration * Double(weeksBack) - (depleted ? 60 : 0))
             await Self.recordWeek(
                 into: store,
-                resetsAt: currentReset.addingTimeInterval(-duration * Double(weeksBack)),
+                resetsAt: reset,
                 samples: (0...6).map { step in
                     let progress = Double(step) / 6
                     return (u: progress * end, used: progress * (depleted ? 100 : 60))
@@ -159,6 +161,7 @@ struct HistoricalUsagePaceTests {
             now: currentReset.addingTimeInterval(-duration * 0.75),
             dataset: dataset))
         #expect(!pace.willLastToReset)
+        #expect(abs(pace.expectedUsedPercent - 25) < 0.001)
         // The depleted weeks burn 100% in 0.375 of a window, so the remaining 50% lasts 0.1875 of a window,
         // give or take one hourly grid step.
         #expect(try abs(#require(pace.etaSeconds) - 0.1875 * duration) <= 3600)
@@ -171,6 +174,8 @@ struct HistoricalUsagePaceTests {
         [0, 20, 40, 60, 80, 99.999999],
         // A 100% reading that later drops is not a depleted week.
         [100, 0, 10, 20, 30, 40],
+        [100, 0, 10, 20, 30, 100],
+        [100, 100, 100, 100, 100, 100],
     ])
     func `history store drops weeks without end coverage unless they finish depleted`(used: [Double]) async {
         let store = HistoricalUsageHistoryStore(fileURL: Self.makeTempURL())
@@ -179,6 +184,20 @@ struct HistoricalUsagePaceTests {
             resetsAt: Date(timeIntervalSince1970: 1_770_000_000),
             samples: used.enumerated().map { (u: 0.02 + Double($0.offset) * 0.08, used: $0.element) })
 
+        #expect(await store.loadCodexDataset(accountKey: nil) == nil)
+    }
+
+    @Test
+    func `history records small changes across the depletion boundary`() async {
+        let store = HistoricalUsageHistoryStore(fileURL: Self.makeTempURL())
+        let reset = Date(timeIntervalSince1970: 1_770_000_000)
+        await Self.recordWeek(
+            into: store,
+            resetsAt: reset,
+            samples: [(0, 0), (0.1, 20), (0.2, 40), (0.3, 60), (0.4, 99.9), (0.401, 100)])
+        #expect(await store.loadCodexDataset(accountKey: nil)?.weeks.count == 1)
+
+        await Self.recordWeek(into: store, resetsAt: reset, samples: [(0.402, 99.9)])
         #expect(await store.loadCodexDataset(accountKey: nil) == nil)
     }
 
