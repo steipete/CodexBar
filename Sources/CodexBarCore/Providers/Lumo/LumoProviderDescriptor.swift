@@ -39,6 +39,8 @@ public enum LumoProviderDescriptor {
         presentation: ProviderUsagePresentation(menuBarBalanceDetailLabels: ["Balance"]),
         fetchPlan: ProviderFetchPlan(
             sourceModes: [.auto, .web],
+            // Lumo reads a copied Lumo Code login or a manual cookie over plain HTTP, never a browser.
+            hasDirectWebSource: { _ in true },
             pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [LumoFetchStrategy()] })),
         cli: ProviderCLIConfig(name: "lumo", aliases: ["proton-lumo", "lumo-code"], versionDetector: nil))
 
