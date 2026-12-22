@@ -279,6 +279,98 @@ struct CostUsageClaudeReportContextTests {
         #expect(fixture.loadLegacy(days: 30).summary?.totalInputTokens == 7)
     }
 
+    @Test
+    func `menu and all history share a changed transcript and recover window winners`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let mixed = try fixture.event(day: fixture.now, id: "duplicate", input: 10)
+            + fixture.event(day: fixture.day(-120), id: "duplicate", input: 20)
+        _ = try fixture.env.writeClaudeProjectFile(relativePath: "mixed.jsonl", contents: mixed)
+        _ = try fixture.write(path: "a.jsonl", day: fixture.day(-120), id: "copy", input: 40)
+        _ = try fixture.write(path: "b.jsonl", day: fixture.now, id: "copy", input: 30)
+        let recent = try fixture.write(path: "recent.jsonl", day: fixture.now, id: "recent", input: 1)
+        func load(_ context: CostUsageReportContext) throws -> ClaudeReportProjections {
+            let days = context == .regular ? 30 : CostReportingPeriod.allTime.days(
+                now: fixture.now, calendar: fixture.options.calendar)
+            return try CostUsageScanner.loadClaudeReportProjectionsCancellable(
+                since: fixture.day(1 - days),
+                until: fixture.now,
+                now: fixture.now,
+                options: fixture.options,
+                reportContext: context,
+                checkCancellation: nil)
+        }
+        _ = try load(.regular)
+        _ = try load(.spendDashboard)
+        let handle = try FileHandle(forWritingTo: recent)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(fixture.event(day: fixture.now, id: "append", input: 2).utf8))
+        try handle.close()
+        let recorder = CostUsageScanner.ClaudeScanWorkRecorder()
+        let (menu, history) = try CostUsageScanner.withClaudeScanWorkRecorderForTesting(recorder) {
+            try (load(.regular), load(.spendDashboard))
+        }
+        #expect(menu.daily.summary?.totalInputTokens == 43)
+        #expect(history.daily.summary?.totalInputTokens == 63)
+        #expect(menu.sessions.first?.totalTokens == 43)
+        #expect(history.projects.first?.totalTokens == 63)
+        try fixture.expectColdOracle(menu.daily, days: 30)
+        let work = recorder.snapshot()
+        #expect(work.cacheDecodes == 1)
+        #expect(work.cacheEncodes == 1)
+        #expect(work.incrementalTranscriptParses == 1)
+
+        _ = try fixture.write(path: "other.jsonl", day: fixture.now, id: "unrelated", input: 4)
+        let fresh = CostUsageScanner.ClaudeScanWorkRecorder()
+        let next = try CostUsageClaudeReportMemo.$shared.withValue(CostUsageClaudeReportMemo()) {
+            try CostUsageScanner.withClaudeScanWorkRecorderForTesting(fresh) { try load(.regular) }
+        }
+        #expect(next.daily.summary?.totalInputTokens == 47)
+        #expect(fresh.snapshot().transcriptParses == 1)
+        try fixture.expectColdOracle(next.daily, days: 30)
+    }
+
+    @Test
+    func `whole transcripts share winner selection and prices without hiding the next append`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let recent = try fixture.write(path: "recent.jsonl", day: fixture.now, id: "now", input: 7)
+        _ = try fixture.write(path: "old.jsonl", day: fixture.day(-70), id: "old", input: 5)
+        let days = CostReportingPeriod.allTime.days(now: fixture.now, calendar: fixture.options.calendar)
+        func load(_ context: CostUsageReportContext) throws -> ClaudeReportProjections {
+            try CostUsageScanner.loadClaudeReportProjectionsCancellable(
+                since: fixture.day(context == .regular ? -29 : 1 - days),
+                until: fixture.now,
+                now: fixture.now,
+                options: fixture.options,
+                reportContext: context,
+                checkCancellation: nil)
+        }
+        func append(_ id: String) throws {
+            let handle = try FileHandle(forWritingTo: recent)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(fixture.event(day: fixture.now, id: id, input: 2).utf8))
+        }
+        _ = try load(.spendDashboard)
+        try append("first")
+        let recorder = CostUsageScanner.ClaudeScanWorkRecorder()
+        let (menu, history) = try CostUsageScanner.withClaudeScanWorkRecorderForTesting(recorder) {
+            try (load(.regular), load(.spendDashboard))
+        }
+        #expect(menu.daily.summary?.totalTokens == 9)
+        #expect(history.daily.summary?.totalTokens == 14)
+        #expect(recorder.snapshot().reconciliations == 1)
+        #expect(recorder.snapshot().repricedRows == 3)
+        #expect(recorder.snapshot().incrementalTranscriptParses == 1)
+        try append("second")
+        #expect(try load(.spendDashboard).daily.summary?.totalTokens == 16)
+        let menuOnly = CostUsageScanner.ClaudeScanWorkRecorder()
+        let refreshed = try CostUsageScanner.withClaudeScanWorkRecorderForTesting(menuOnly) { try load(.regular) }
+        #expect(refreshed.daily.summary?.totalTokens == 11)
+        #expect(menuOnly.snapshot().repricedRows == 3)
+    }
+
     struct Fixture {
         let env: CostUsageTestEnvironment
         let now: Date

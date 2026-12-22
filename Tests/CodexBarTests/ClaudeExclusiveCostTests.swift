@@ -38,7 +38,7 @@ struct ClaudeExclusiveCostTests {
                 since: day, until: day, now: day, options: options, reportContext: nil, checkCancellation: nil)
         }
         #expect(work.snapshot().transcriptParses == 0)
-        #expect(work.snapshot().groupedRowCopies == 0)
+        #expect(work.snapshot().repricedRows == 6)
         #expect(work.snapshot().identifierTrims == 2) // Once per copy, including the loser.
         #expect(split.daily.summary == baseline.summary)
         #expect(split.daily.hourly == baseline.hourly)

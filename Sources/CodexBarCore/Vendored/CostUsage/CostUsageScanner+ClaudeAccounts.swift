@@ -20,7 +20,7 @@ extension CostUsageScanner {
                 : owners.first ?? ClaudeCostDeclaration.unassigned
         }
 
-        var emptyGroups: [String: [Int]] {
+        var emptyGroups: [String: [Int32]] {
             let keys = Set(self.available.filter { !$0.roots.isEmpty }.map(\.key))
                 .union([ClaudeCostDeclaration.shared, ClaudeCostDeclaration.unassigned])
             return Dictionary(uniqueKeysWithValues: keys.map { ($0, []) })
@@ -44,7 +44,8 @@ extension CostUsageScanner {
         for (key, indexes) in rows.indexesByAccount where !indexes.isEmpty {
             let report = Self.buildClaudeReportFromCache(
                 cache: cache,
-                rows: indexes.lazy.map { rows[$0] },
+                rows: rows,
+                indexes: indexes,
                 range: range,
                 pricingResolver: pricingResolver,
                 hasCompleteRows: true,

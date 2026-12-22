@@ -1283,7 +1283,7 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "This provider-owned integration passes its fixed identity to a shared helper."),
         SuppressedProviderReference(
             path: "Sources/CodexBarCore/Vendored/CostUsage/CostUsageScanner+Claude.swift",
-            anchor: "provider: .claude,",
+            anchor: "let provider: UsageProvider = .claude",
             expectedProviderIDs: ["claude"],
             reason: "The Claude projection entry point selects its own provider in the shared transcript scanner."),
         SuppressedProviderReference(

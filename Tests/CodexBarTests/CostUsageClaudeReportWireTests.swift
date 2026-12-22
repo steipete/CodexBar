@@ -150,6 +150,13 @@ struct CostUsageClaudeReportWireTests {
             try #require(fixture.load())
         }
         #expect(reopened.report.quotaSlices == legacy.report.quotaSlices)
+        let snapshot = CostUsageFetcher.tokenSnapshot(from: reopened.report, now: Date())
+        guard case let .packed(block) = snapshot.quotaEvents else {
+            Issue.record("Expected the reopened snapshot to retain packed quota events")
+            return
+        }
+        #expect(block.eventsV1.count == 12000 * 25)
+        #expect(snapshot.quotaSlices == fixture.envelope.report.quotaSlices)
         #expect(counter.snapshot()[0] == 0)
 
         var envelope = try claudeMemoObjectForTesting(at: fixture.memoURL)

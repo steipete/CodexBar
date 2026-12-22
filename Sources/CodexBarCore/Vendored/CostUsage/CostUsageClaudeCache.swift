@@ -100,10 +100,12 @@ struct CostUsageClaudeReportMemoKey: Equatable, Sendable, Codable {
 }
 
 final class CostUsageClaudeReportMemo: @unchecked Sendable {
+    typealias BoundaryWinners = [String: [CostUsageScanner.ClaudeUsageRow]]
+
     struct Entry {
         let sourceInventory: [String: CostUsageClaudeFileStamp]
         let reportKey: CostUsageClaudeReportMemoKey
-        let report: CostUsageDailyReport
+        var report: CostUsageDailyReport
         let breakdowns: ClaudeReportBreakdowns?
         /// Established by a full rebuild or continuation of certified rows for this memo's scan window.
         let hasWindowScopedRows: Bool
@@ -111,6 +113,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         var metadataStamp: CostUsageClaudeFileStamp?
         var needsMetadataSave = false
         var contentFingerprint: Data?
+        var boundaryWinners: BoundaryWinners?
 
         func certifiesWindow(reportKey: CostUsageClaudeReportMemoKey, cache: CostUsageCache) -> Bool {
             self.certifiesStoredWindow(reportKey: reportKey, cache: cache)
@@ -146,9 +149,10 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         var reportKey: CostUsageClaudeReportMemoKey
         var report: CostUsageDailyReport
         var hourly: [CostUsageCodexPreviousReport.HourlyEntry]?
-        var quotaSlices: QuotaSlices?
+        var quotaSlices: CostUsageQuotaEvents?
         var hasWindowScopedRows: Bool?
         var breakdowns: ClaudeReportBreakdowns?
+        var boundaryWinners: BoundaryWinners?
     }
 
     private struct RefreshMetadata: Codable {
@@ -162,117 +166,6 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         let report: CostUsageDailyReport
         let hourly: [CostUsageCodexPreviousReport.HourlyEntry]
         let breakdowns: ClaudeReportBreakdowns?
-    }
-
-    private struct QuotaSlices: Codable {
-        let values: [CostUsageTimedEntry]
-
-        init(values: [CostUsageTimedEntry]) {
-            self.values = values
-        }
-
-        init(from decoder: Decoder) throws {
-            guard var container = try? decoder.unkeyedContainer() else {
-                self.values = try Packed(from: decoder).unpack()
-                return
-            }
-            var values: [CostUsageTimedEntry] = []
-            values.reserveCapacity(container.count ?? 0)
-            while !container.isAtEnd {
-                let wire = try container.decode(CostUsageCodexPreviousReport.QuotaSlice.self)
-                #if DEBUG
-                CostUsageClaudeReportMemo.observeWireEntriesForTesting?(1)
-                #endif
-                values.append(wire.timedValue)
-            }
-            self.values = values
-        }
-
-        func encode(to encoder: Encoder) throws {
-            if self.values.count > 4096 {
-                try Packed(self.values).encode(to: encoder)
-                return
-            }
-            #if DEBUG
-            CostUsageScanner.recordClaudeScanWork(.quotaEncodingBatch(self.values.count))
-            #endif
-            var container = encoder.unkeyedContainer()
-            for value in self.values {
-                let wire = CostUsageCodexPreviousReport.QuotaSlice(value)
-                #if DEBUG
-                CostUsageClaudeReportMemo.observeWireEntriesForTesting?(1)
-                #endif
-                try container.encode(wire)
-            }
-        }
-
-        /// Keep the existing JSON array for small reports. A large array builds a JSON object index per
-        /// event on every launch. Pack just those events, preserving the original millisecond and cost bits.
-        private struct Packed: Codable {
-            let eventsV1: Data
-            let checksum: Data
-
-            static let stride = 25
-
-            init(_ values: [CostUsageTimedEntry]) throws {
-                var data = Data(count: values.count * Self.stride)
-                try data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
-                    for (index, value) in values.enumerated() {
-                        guard value.costUSD?.isFinite != false,
-                              let milliseconds = Int64(exactly: (value.timestamp.timeIntervalSince1970 * 1000)
-                                  .rounded())
-                        else { throw CocoaError(.fileWriteUnknown) }
-                        let offset = index * Self.stride
-                        bytes.storeBytes(of: milliseconds.littleEndian, toByteOffset: offset, as: Int64.self)
-                        bytes.storeBytes(
-                            of: Int64(value.totalTokens ?? 0).littleEndian,
-                            toByteOffset: offset + 8,
-                            as: Int64.self)
-                        bytes.storeBytes(
-                            of: (value.costUSD ?? 0).bitPattern.littleEndian,
-                            toByteOffset: offset + 16,
-                            as: UInt64.self)
-                        var flags: UInt8 = 0
-                        if value.totalTokens != nil { flags |= 1 }
-                        if value.costUSD != nil { flags |= 2 }
-                        if value.tokensAreComplete { flags |= 4 }
-                        if value.costIsComplete { flags |= 8 }
-                        bytes[offset + 24] = flags
-                    }
-                }
-                self.eventsV1 = data
-                self.checksum = Data(SHA256.hash(data: data))
-            }
-
-            func unpack() throws -> [CostUsageTimedEntry] {
-                guard self.eventsV1.count.isMultiple(of: Self.stride),
-                      self.checksum == Data(SHA256.hash(data: self.eventsV1))
-                else { throw CocoaError(.fileReadCorruptFile) }
-                return try self.eventsV1.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
-                    var values: [CostUsageTimedEntry] = []
-                    values.reserveCapacity(bytes.count / Self.stride)
-                    for offset in Swift.stride(from: 0, to: bytes.count, by: Self.stride) {
-                        let flags = bytes[offset + 24]
-                        let time = Int64(littleEndian: bytes.loadUnaligned(fromByteOffset: offset, as: Int64.self))
-                        let tokens = Int64(littleEndian: bytes.loadUnaligned(
-                            fromByteOffset: offset + 8,
-                            as: Int64.self))
-                        let bits = UInt64(littleEndian: bytes.loadUnaligned(
-                            fromByteOffset: offset + 16,
-                            as: UInt64.self))
-                        let cost = Double(bitPattern: bits)
-                        guard flags < 16, cost.isFinite else { throw CocoaError(.fileReadCorruptFile) }
-                        values.append(CostUsageTimedEntry(
-                            timestamp: Date(timeIntervalSince1970: Double(time) / 1000),
-                            totalTokens: flags & 1 == 0 ? nil : Int(tokens),
-                            costUSD: flags & 2 == 0 ? nil : cost,
-                            tokensAreComplete: flags & 4 != 0,
-                            costIsComplete: flags & 8 != 0))
-                    }
-                    return values
-                }
-            }
-        }
     }
 
     private let lock = NSLock()
@@ -291,6 +184,27 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         }
     }
 
+    func menuProjection(
+        path: String,
+        key: CostUsageClaudeReportMemoKey,
+        inventory: [String: CostUsageClaudeFileStamp],
+        cacheRoot: URL?) -> ClaudeReportProjections?
+    {
+        var key = key
+        var menu = self.entry(provider: key.provider, canonicalCachePath: path)
+        // On upgrade both released memos can still be current. Keep using them until the first change.
+        if menu == nil {
+            let url = CostUsageClaudeCacheIO.cacheFileURL(provider: key.provider, cacheRoot: cacheRoot)
+            key.cacheArtifactStamp = CostUsageClaudeFileStamp.read(at: url)
+            let legacy = self.entry(
+                provider: key.provider, canonicalCachePath: url.standardizedFileURL.resolvingSymlinksInPath().path)
+            if legacy?.hasWindowScopedRows == true { menu = legacy }
+        }
+        guard let menu, menu.reportKey == key, menu.sourceInventory == inventory,
+              let breakdowns = menu.breakdowns else { return nil }
+        return ClaudeReportProjections(daily: menu.report, breakdowns: breakdowns)
+    }
+
     @discardableResult
     func store(
         provider: UsageProvider,
@@ -299,15 +213,21 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         reportKey: CostUsageClaudeReportMemoKey,
         report: CostUsageDailyReport,
         breakdowns: ClaudeReportBreakdowns? = nil,
-        hasWindowScopedRows: Bool = false) -> Entry
+        hasWindowScopedRows: Bool = false,
+        boundaryWinners: BoundaryWinners? = nil) -> Entry
     {
         let key = "\(provider.rawValue)|\(canonicalCachePath)"
+        var report = report
+        if case let .entries(entries) = report.quotaEvents {
+            report.quotaEvents = .compacting(entries)
+        }
         let entry = Entry(
             sourceInventory: sourceInventory,
             reportKey: reportKey,
             report: report,
             breakdowns: breakdowns,
-            hasWindowScopedRows: hasWindowScopedRows)
+            hasWindowScopedRows: hasWindowScopedRows,
+            boundaryWinners: boundaryWinners)
         let url = Self.reportMemoFileURL(cacheFileURL: URL(fileURLWithPath: canonicalCachePath))
         let metadataURL = url.appendingPathExtension("metadata")
         let shared = self.lock.withLock {
@@ -330,7 +250,8 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
             if let prior, reportIsCurrent, let stamp = prior.persistedStamp,
                let fingerprint = persisted.contentFingerprint,
                fingerprint == (prior.contentFingerprint ?? Self.contentFingerprint(prior)),
-               Self.sameQuotaSlices(prior.report.quotaSlices, entry.report.quotaSlices)
+               prior.boundaryWinners == entry.boundaryWinners,
+               Self.sameQuotaSlices(prior.report.quotaEvents, entry.report.quotaEvents)
             {
                 // Progress records change source stamps without changing accounting. Keep the large report
                 // immutable and bind its new refresh metadata to that exact committed artifact.
@@ -363,27 +284,14 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
 
     private func installUnlocked(key: String, entry: Entry) -> Entry {
         var shared = entry
-        if !entry.report.quotaSlices.isEmpty, let prior = self.entries.last(where: {
+        if !entry.report.quotaEvents.isEmpty, let prior = self.entries.last(where: {
             // Reports retain their own window certificates; only identical event sequences share storage.
             $0.entry.reportKey.scanConfiguration == entry.reportKey.scanConfiguration
                 && $0.entry.reportKey.pricingArtifactStamp == entry.reportKey.pricingArtifactStamp
                 && $0.entry.sourceInventory == entry.sourceInventory
-                && Self.sameQuotaSlices($0.entry.report.quotaSlices, entry.report.quotaSlices)
+                && Self.sameQuotaSlices($0.entry.report.quotaEvents, entry.report.quotaEvents)
         })?.entry {
-            shared = Entry(
-                sourceInventory: entry.sourceInventory,
-                reportKey: entry.reportKey,
-                report: CostUsageDailyReport(
-                    data: entry.report.data,
-                    summary: entry.report.summary,
-                    hourly: entry.report.hourly,
-                    quotaSlices: prior.report.quotaSlices),
-                breakdowns: entry.breakdowns,
-                hasWindowScopedRows: entry.hasWindowScopedRows,
-                persistedStamp: entry.persistedStamp,
-                metadataStamp: entry.metadataStamp,
-                needsMetadataSave: entry.needsMetadataSave,
-                contentFingerprint: entry.contentFingerprint)
+            shared.report.quotaEvents = prior.report.quotaEvents
         }
         self.entries.removeAll { $0.key == key }
         self.entries.append((key: key, entry: shared))
@@ -418,11 +326,11 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
             report: CostUsageDailyReport(
                 data: envelope.report.data,
                 summary: envelope.report.summary,
-                hourly: (envelope.hourly ?? []).map(\.hourlyValue),
-                quotaSlices: envelope.quotaSlices?.values ?? []),
+                hourly: (envelope.hourly ?? []).map(\.hourlyValue)),
             breakdowns: envelope.breakdowns,
             hasWindowScopedRows: envelope.hasWindowScopedRows == true,
             persistedStamp: stamp)
+        entry.report.quotaEvents = envelope.quotaSlices ?? .entries([])
         let metadataURL = url.appendingPathExtension("metadata")
         if let stamp, let metadataStamp = CostUsageClaudeFileStamp.read(at: metadataURL),
            let loaded: (RefreshMetadata, [String: CostUsageClaudeFileStamp]) = try? CostUsageClaudeFragments.shared
@@ -442,11 +350,15 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
                 persistedStamp: stamp,
                 metadataStamp: metadataStamp)
         }
+        entry.boundaryWinners = envelope.boundaryWinners
         return entry
     }
 
-    private static func sameQuotaSlices(_ lhs: [CostUsageTimedEntry], _ rhs: [CostUsageTimedEntry]) -> Bool {
-        lhs == rhs && zip(lhs, rhs).allSatisfy { lhs, rhs in
+    private static func sameQuotaSlices(_ lhs: CostUsageQuotaEvents, _ rhs: CostUsageQuotaEvents) -> Bool {
+        if case let .packed(a) = lhs, case let .packed(b) = rhs { return a.eventsV1 == b.eventsV1 }
+        let left = lhs.values
+        let right = rhs.values
+        return left == right && zip(left, right).allSatisfy { lhs, rhs in
             lhs.timestamp.timeIntervalSince1970.bitPattern == rhs.timestamp.timeIntervalSince1970.bitPattern
                 && lhs.costUSD?.bitPattern == rhs.costUSD?.bitPattern
         }
@@ -455,10 +367,11 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
     private static func contentFingerprint(_ entry: Entry) -> Data? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        return try? encoder.encode(ReportContent(
+        guard let data = try? encoder.encode(ReportContent(
             report: entry.report,
             hourly: entry.report.hourly.map(CostUsageCodexPreviousReport.HourlyEntry.init),
-            breakdowns: entry.breakdowns))
+            breakdowns: entry.breakdowns)) else { return nil }
+        return Data(SHA256.hash(data: data))
     }
 
     private static func persistMetadata(
@@ -489,9 +402,10 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
             reportKey: entry.reportKey,
             report: entry.report,
             hourly: entry.report.hourly.map(CostUsageCodexPreviousReport.HourlyEntry.init),
-            quotaSlices: QuotaSlices(values: entry.report.quotaSlices),
+            quotaSlices: entry.report.quotaEvents,
             hasWindowScopedRows: entry.hasWindowScopedRows,
-            breakdowns: entry.breakdowns)
+            breakdowns: entry.breakdowns,
+            boundaryWinners: entry.boundaryWinners)
         return try? CostUsageClaudeFragments.shared.save(
             header: envelope,
             values: entry.sourceInventory,
@@ -512,7 +426,6 @@ extension CostUsageScanner {
         case artifactWrite
         case reprice
         case quotaEncodingBatch(Int)
-        case groupedRowCopies(Int)
         case normalizationCacheMiss
         case identifierTrim
         case vertexMetadataWalk
@@ -791,5 +704,157 @@ enum CostUsageClaudeCacheIO {
         if let readForTesting { return readForTesting(url, options) }
         #endif
         return try? Data(contentsOf: url, options: options)
+    }
+}
+
+/// Keep large Claude event blocks in their validated wire representation until a quota consumer asks for them.
+enum CostUsageQuotaEvents: Sendable, Codable, Equatable {
+    case entries([CostUsageTimedEntry])
+    case packed(Packed)
+
+    static func compacting(_ entries: [CostUsageTimedEntry]) -> Self {
+        guard entries.count > 4096, let packed = try? Packed(entries) else { return .entries(entries) }
+        return .packed(packed)
+    }
+
+    var isEmpty: Bool {
+        switch self {
+        case let .entries(entries): entries.isEmpty
+        case let .packed(packed): packed.eventsV1.isEmpty
+        }
+    }
+
+    var values: [CostUsageTimedEntry] {
+        switch self {
+        case let .entries(entries): entries
+        case let .packed(block): block.unpack()
+        }
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        if case let .packed(a) = lhs, case let .packed(b) = rhs, a.eventsV1 == b.eventsV1 { return true }
+        return lhs.values == rhs.values
+    }
+
+    init(from decoder: Decoder) throws {
+        guard var container = try? decoder.unkeyedContainer() else {
+            let packed = try Packed(from: decoder)
+            try packed.validate()
+            self = .packed(packed)
+            return
+        }
+        var values: [CostUsageTimedEntry] = []
+        values.reserveCapacity(container.count ?? 0)
+        while !container.isAtEnd {
+            let wire = try container.decode(CostUsageCodexPreviousReport.QuotaSlice.self)
+            #if DEBUG
+            CostUsageClaudeReportMemo.observeWireEntriesForTesting?(1)
+            #endif
+            values.append(wire.timedValue)
+        }
+        self = Self.compacting(values)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        if case let .packed(packed) = self {
+            try packed.encode(to: encoder)
+            return
+        }
+
+        let values = self.values
+        if values.count > 4096 {
+            try Packed(values, requireExactTime: false).encode(to: encoder)
+            return
+        }
+        #if DEBUG
+        CostUsageScanner.recordClaudeScanWork(.quotaEncodingBatch(values.count))
+        #endif
+        var container = encoder.unkeyedContainer()
+        for value in values {
+            let wire = CostUsageCodexPreviousReport.QuotaSlice(value)
+            #if DEBUG
+            CostUsageClaudeReportMemo.observeWireEntriesForTesting?(1)
+            #endif
+            try container.encode(wire)
+        }
+    }
+
+    /// Keep the existing JSON array for small reports. A large array builds a JSON object index per
+    /// event on every launch. Pack just those events, preserving the original millisecond and cost bits.
+    struct Packed: Codable, Sendable {
+        let eventsV1: Data
+        let checksum: Data
+
+        static let stride = 25
+
+        init(_ values: [CostUsageTimedEntry], requireExactTime: Bool = true) throws {
+            var data = Data(count: values.count * Self.stride)
+            try data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+                for (index, value) in values.enumerated() {
+                    guard value.costUSD?.isFinite != false,
+                          let milliseconds = Int64(exactly: (value.timestamp.timeIntervalSince1970 * 1000)
+                              .rounded()),
+                          !requireExactTime || Date(timeIntervalSince1970: Double(milliseconds) / 1000) == value
+                              .timestamp
+                    else { throw CocoaError(.fileWriteUnknown) }
+                    let offset = index * Self.stride
+                    bytes.storeBytes(of: milliseconds.littleEndian, toByteOffset: offset, as: Int64.self)
+                    bytes.storeBytes(
+                        of: Int64(value.totalTokens ?? 0).littleEndian,
+                        toByteOffset: offset + 8,
+                        as: Int64.self)
+                    bytes.storeBytes(
+                        of: (value.costUSD ?? 0).bitPattern.littleEndian,
+                        toByteOffset: offset + 16,
+                        as: UInt64.self)
+                    var flags: UInt8 = 0
+                    if value.totalTokens != nil { flags |= 1 }
+                    if value.costUSD != nil { flags |= 2 }
+                    if value.tokensAreComplete { flags |= 4 }
+                    if value.costIsComplete { flags |= 8 }
+                    bytes[offset + 24] = flags
+                }
+            }
+            self.eventsV1 = data
+            self.checksum = Data(SHA256.hash(data: data))
+        }
+
+        func validate() throws {
+            guard self.eventsV1.count.isMultiple(of: Self.stride),
+                  self.checksum == Data(SHA256.hash(data: self.eventsV1))
+            else { throw CocoaError(.fileReadCorruptFile) }
+            try self.eventsV1.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+                for offset in Swift.stride(from: 0, to: bytes.count, by: Self.stride) {
+                    let bits = bytes.loadUnaligned(fromByteOffset: offset + 16, as: UInt64.self)
+                    guard bytes[offset + 24] < 16, Double(bitPattern: UInt64(littleEndian: bits)).isFinite
+                    else { throw CocoaError(.fileReadCorruptFile) }
+                }
+            }
+        }
+
+        func unpack() -> [CostUsageTimedEntry] {
+            self.eventsV1.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+                var entries: [CostUsageTimedEntry] = []
+                entries.reserveCapacity(bytes.count / Self.stride)
+                for offset in Swift.stride(from: 0, to: bytes.count, by: Self.stride) {
+                    let flags = bytes[offset + 24]
+                    let time = Int64(littleEndian: bytes.loadUnaligned(fromByteOffset: offset, as: Int64.self))
+                    let tokens = Int64(littleEndian: bytes.loadUnaligned(
+                        fromByteOffset: offset + 8,
+                        as: Int64.self))
+                    let bits = UInt64(littleEndian: bytes.loadUnaligned(
+                        fromByteOffset: offset + 16,
+                        as: UInt64.self))
+                    let cost = Double(bitPattern: bits)
+                    entries.append(CostUsageTimedEntry(
+                        timestamp: Date(timeIntervalSince1970: Double(time) / 1000),
+                        totalTokens: flags & 1 == 0 ? nil : Int(tokens),
+                        costUSD: flags & 2 == 0 ? nil : cost,
+                        tokensAreComplete: flags & 4 != 0,
+                        costIsComplete: flags & 8 != 0))
+                }
+                return entries
+            }
+        }
     }
 }

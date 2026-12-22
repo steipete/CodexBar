@@ -219,7 +219,11 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     /// Hour-aligned buckets for spend charts and legacy quota history.
     public let hourly: [CostUsageHourlyEntry]
     /// Exact event-time slices for quota-window projection. Empty for legacy/coarse providers.
-    public private(set) var quotaSlices: [CostUsageTimedEntry]
+    public var quotaSlices: [CostUsageTimedEntry] {
+        self.quotaEvents.values
+    }
+
+    var quotaEvents: CostUsageQuotaEvents
     public let updatedAt: Date
     /// A projected window's end; the source observation timestamp stays unchanged.
     public internal(set) var historyEndDate: Date?
@@ -272,14 +276,14 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         self.projects = projects
         self.sessions = sessions
         self.hourly = hourly
-        self.quotaSlices = quotaSlices
+        self.quotaEvents = .entries(quotaSlices)
         self.updatedAt = updatedAt
     }
 
     package func droppingQuotaSlices() -> Self {
-        guard !self.quotaSlices.isEmpty else { return self }
+        guard !self.quotaEvents.isEmpty else { return self }
         var copy = self
-        copy.quotaSlices = []
+        copy.quotaEvents = .entries([])
         // The shared memo belongs to the original immutable entries, including their exact slices.
         copy.quotaProjectionMemo = CostUsageQuotaProjectionMemo()
         return copy
@@ -820,7 +824,11 @@ public struct CostUsageDailyReport: Sendable, Codable {
     public let data: [Entry]
     public let summary: Summary?
     public let hourly: [CostUsageHourlyEntry]
-    public let quotaSlices: [CostUsageTimedEntry]
+    public var quotaSlices: [CostUsageTimedEntry] {
+        self.quotaEvents.values
+    }
+
+    var quotaEvents: CostUsageQuotaEvents
     let quotaProjectionMemo = CostUsageQuotaProjectionMemo()
 
     private enum CodingKeys: String, CodingKey {
@@ -834,7 +842,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.hourly = []
-        self.quotaSlices = []
+        self.quotaEvents = .entries([])
 
         if container.contains(.type) {
             _ = try container.decode(String.self, forKey: .type)
@@ -857,7 +865,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
         self.data = data
         self.summary = summary
         self.hourly = hourly
-        self.quotaSlices = quotaSlices
+        self.quotaEvents = .entries(quotaSlices)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -1097,12 +1105,12 @@ extension CostUsageDailyReport {
     {
         let entries = self.mergedEntries(from: reports.lazy.flatMap(\.data), calendar: calendar)
         let mergedHourly = self.mergedHourly(from: reports, calendar: calendar)
-        let mergedQuotaSlices = self.mergedQuotaSlices(from: reports)
-        return CostUsageDailyReport(
+        var merged = CostUsageDailyReport(
             data: entries,
             summary: entries.isEmpty ? nil : self.summary(for: reports.lazy.flatMap(\.data)),
-            hourly: mergedHourly,
-            quotaSlices: mergedQuotaSlices)
+            hourly: mergedHourly)
+        merged.quotaEvents = self.mergedQuotaSlices(from: reports)
+        return merged
     }
 
     private static func mergedHourly(
@@ -1142,13 +1150,13 @@ extension CostUsageDailyReport {
     }
 
     private static func mergedQuotaSlices(
-        from reports: [CostUsageDailyReport]) -> [CostUsageTimedEntry]
+        from reports: [CostUsageDailyReport]) -> CostUsageQuotaEvents
     {
-        let contributors = reports.filter { !$0.quotaSlices.isEmpty }
-        guard let slices = contributors.first?.quotaSlices else { return [] }
+        let contributors = reports.filter { !$0.quotaEvents.isEmpty }
+        guard let slices = contributors.first?.quotaEvents else { return .entries([]) }
         if contributors.count == 1 {
             var previousTimestamp = -Double.infinity
-            let isNormalized = slices.allSatisfy { entry in
+            let isNormalized = slices.values.allSatisfy { entry in
                 let timestamp = entry.timestamp.timeIntervalSinceReferenceDate
                 defer { previousTimestamp = timestamp }
                 // Single-entry accumulation preserves nils and completeness, but changes invalid values and -0.
@@ -1164,9 +1172,9 @@ extension CostUsageDailyReport {
                 buckets[entry.timestamp, default: CostUsageTemporalTotals()].add(entry)
             }
         }
-        return buckets.keys.sorted().map { timestamp in
+        return .entries(buckets.keys.sorted().map { timestamp in
             buckets[timestamp, default: CostUsageTemporalTotals()].timedEntry(timestamp: timestamp)
-        }
+        })
     }
 
     static func mergedEntries(

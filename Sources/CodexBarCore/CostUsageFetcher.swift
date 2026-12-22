@@ -1761,8 +1761,8 @@ public struct CostUsageFetcher: Sendable {
             sessions: sessions,
             detailsAreComplete: detailsAreComplete,
             hourly: daily.hourly,
-            quotaSlices: daily.quotaSlices,
             updatedAt: updatedAt ?? now)
+        snapshot.quotaEvents = daily.quotaEvents
         snapshot.quotaProjectionMemo = daily.quotaProjectionMemo
         snapshot.hasSettledMissingParentGap = hasSettledMissingParentGap
         if let updatedAt, !calendar.isDate(updatedAt, inSameDayAs: now) {

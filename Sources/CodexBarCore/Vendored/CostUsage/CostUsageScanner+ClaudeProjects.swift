@@ -157,7 +157,8 @@ extension CostUsageScanner {
         func groupReport(_ indexes: [Int32]) -> CostUsageDailyReport {
             Self.buildClaudeReportFromCache(
                 cache: cache,
-                rows: indexes.lazy.map { rows[Int($0)] },
+                rows: rows,
+                indexes: indexes,
                 range: range,
                 pricingResolver: pricingResolver,
                 hasCompleteRows: true,

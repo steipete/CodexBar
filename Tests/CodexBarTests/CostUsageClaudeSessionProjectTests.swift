@@ -289,7 +289,7 @@ struct CostUsageClaudeSessionProjectTests {
     }
 
     @Test
-    func `single conversation projects reuse their conversation report`() throws {
+    func `session and project reports reuse the daily prices`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let day = try env.makeLocalNoon(year: 2026, month: 3, day: 10)
@@ -317,9 +317,8 @@ struct CostUsageClaudeSessionProjectTests {
         #expect(rowCount == 5)
         #expect(work.transcriptParses == 1)
         try self.expectPartition(changed)
-        // The two beta rows need daily and session passes; only alpha needs a separate project pass.
         print("[claude-projection-work] rows=\(rowCount) repriced=\(work.repricedRows)")
-        #expect(work.repricedRows == 2 * rowCount + 3)
+        #expect(work.repricedRows == rowCount)
     }
 
     @Test
