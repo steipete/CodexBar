@@ -111,7 +111,7 @@ struct SpendDashboardSessionRowTests {
         #expect(rows.count == 2)
         #expect(Set(rows.map(\.id)).count == 2)
         #expect(Set(rows.map(\.sourceID)) == ["claude-account", "codex-account"])
-        #expect(rows.allSatisfy { $0.usage?.sessionID == "same-id" && $0.usage?.totalTokens == 10 })
+        #expect(rows.allSatisfy { $0.usage.sessionID == "same-id" && $0.usage.totalTokens == 10 })
     }
 
     @Test
@@ -201,9 +201,8 @@ struct SpendDashboardSessionRowTests {
         #expect(row.title == "Refactor parser")
         #expect(row.projectName == "alpha")
         #expect(row.projectPath == "/Users/test/projects/alpha")
-        #expect(row.toolActivitySource == nil)
-        #expect(row.usage?.toolActivitySource == nil)
-        #expect(row.usage?.turnPerformanceSamples.isEmpty == true)
+        #expect(row.usage.toolActivitySource == nil)
+        #expect(row.usage.turnPerformanceSamples.isEmpty)
         #expect(group.projects.map(\.projectName) == ["alpha"])
     }
 
@@ -223,24 +222,20 @@ struct SpendDashboardSessionRowTests {
         #expect(rows.count == count)
         #expect(rows.first?.sessionID == "s\(count)")
         #expect(rows.last?.sessionID == "s1")
-        #expect(rows.last?.usage?.sessionID == "s1")
+        #expect(rows.last?.usage.sessionID == "s1")
     }
 
     @Test
-    func `session privacy masks thread names and projects but keeps model and date`() {
-        let row = SpendDashboardModel.SessionRow(
-            id: "codex:019f79b9-1790-7921-8d6f-258a1e92b191",
-            rank: 1,
-            sessionID: "019f79b9-1790-7921-8d6f-258a1e92b191",
-            sourceID: "codex",
-            provider: .codex,
+    func `session privacy masks thread names and projects but keeps model and date`() throws {
+        let session = Self.session(
+            id: "019f79b9-1790-7921-8d6f-258a1e92b191",
+            cost: 1,
+            tokens: 10,
             title: "private thread name",
-            projectName: "private-project",
             projectPath: "/Users/example/Projects/private-project",
-            lastActivity: Self.now,
-            totalTokens: 10,
-            totalCost: 1,
             modelName: "gpt-5.4")
+        let model = SpendDashboardModel.build(inputs: [Self.sessionInput(sessions: [session])], now: Self.now)
+        let row = try #require(model.groups.first?.sessions.first)
         let date = SpendActivityDateFormatting.mediumDateString(Self.now)
         let masked = L("Session %@", "019f...1e92b191")
 
@@ -257,20 +252,10 @@ struct SpendDashboardSessionRowTests {
     }
 
     @Test
-    func `untitled sessions fall back to the short session ID`() {
-        let row = SpendDashboardModel.SessionRow(
-            id: "codex:019f79b9-1790-7921-8d6f-258a1e92b191",
-            rank: 1,
-            sessionID: "019f79b9-1790-7921-8d6f-258a1e92b191",
-            sourceID: "codex",
-            provider: .codex,
-            title: nil,
-            projectName: nil,
-            projectPath: nil,
-            lastActivity: Self.now,
-            totalTokens: 10,
-            totalCost: 1,
-            modelName: nil)
+    func `untitled sessions fall back to the short session ID`() throws {
+        let session = Self.session(id: "019f79b9-1790-7921-8d6f-258a1e92b191", cost: 1, tokens: 10)
+        let model = SpendDashboardModel.build(inputs: [Self.sessionInput(sessions: [session])], now: Self.now)
+        let row = try #require(model.groups.first?.sessions.first)
 
         #expect(row.displayIdentity(hidePersonalInfo: false).name == L("Session %@", "019f...1e92b191"))
         #expect(row.displaySubtitle(hidePersonalInfo: false, calendar: .current)
@@ -409,6 +394,7 @@ struct SpendDashboardSessionRowTests {
         tokens: Int,
         title: String? = nil,
         projectPath: String? = nil,
+        modelName: String? = nil,
         lastActivity: Date = Self.now,
         performance: [CostUsageTurnPerformanceSample] = []) -> CostUsageSessionBreakdown
     {
@@ -421,7 +407,7 @@ struct SpendDashboardSessionRowTests {
             totalTokens: tokens,
             requestCount: 1,
             costUSD: cost,
-            modelBreakdowns: [],
+            modelBreakdowns: modelName.map { [.init(modelName: $0, costUSD: cost, totalTokens: tokens)] } ?? [],
             projectPath: projectPath,
             projectName: projectPath.map { URL(fileURLWithPath: $0).lastPathComponent },
             title: title,

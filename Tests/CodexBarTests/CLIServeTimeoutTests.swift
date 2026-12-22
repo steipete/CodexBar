@@ -612,7 +612,7 @@ struct CLIServeTimeoutTests {
                 configFingerprint: "config-a",
                 deadline: deadline,
                 operations: operations)
-            { provider in
+            { provider, _ in
                 if provider == .claude {
                     return await blocked.run(UsageCommandOutput(sections: ["late:claude"]))
                 }
@@ -637,7 +637,7 @@ struct CLIServeTimeoutTests {
                 configFingerprint: "config-a",
                 deadline: deadline.advanced(by: .seconds(30)),
                 operations: operations)
-            { _ in
+            { _, _ in
                 await blocked.run(UsageCommandOutput(sections: ["overlap"]))
             }
         }
