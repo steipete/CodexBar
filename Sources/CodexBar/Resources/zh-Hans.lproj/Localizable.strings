@@ -678,7 +678,7 @@
 "Image Generation" = "图像生成";
 "No local data found" = "未找到本地数据";
 "Credits unavailable; keep Codex running to refresh." = "额度暂不可用；请保持 Codex 运行后再刷新。";
-"No available fetch strategy for minimax." = "没有可用的 MiniMax 抓取策略。";
+"Check the usage source and sign-in details for %@." = "请检查 %@ 的用量数据来源和登录信息。";
 "No OpenCode session cookies found in browsers." = "在浏览器中未找到 OpenCode 会话 Cookie。";
 "Today" = "今日";
 "Today tokens" = "今日 token 用量";

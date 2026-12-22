@@ -271,10 +271,13 @@ public enum ProviderFetchError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case let .noAvailableStrategy(provider):
-            if provider == .kiro {
-                return "Kiro usage requires the Kiro CLI. Install it from https://kiro.dev/docs/cli/ and run 'kiro-cli login' first."
+            let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
+            if let message = descriptor.fetchPlan.unavailableMessage {
+                return UsageFormatter.localized(message)
             }
-            return "No available fetch strategy for \(provider.rawValue)."
+            return String(
+                format: UsageFormatter.localized("Check the usage source and sign-in details for %@."),
+                descriptor.metadata.displayName)
         }
     }
 }
@@ -514,6 +517,7 @@ enum ProviderFetchDelayedRetry {
 }
 
 public struct ProviderFetchPlan: Sendable {
+    public let unavailableMessage: String?
     public let sourceModes: Set<ProviderSourceMode>
     public let pipeline: ProviderFetchPipeline
 
@@ -522,10 +526,12 @@ public struct ProviderFetchPlan: Sendable {
 
     public init(
         sourceModes: Set<ProviderSourceMode>,
+        unavailableMessage: String? = nil,
         hasDirectWebSource: @escaping @Sendable (ProviderFetchContext) -> Bool = { _ in false },
         pipeline: ProviderFetchPipeline)
     {
         self.hasDirectWebSource = hasDirectWebSource
+        self.unavailableMessage = unavailableMessage
         self.sourceModes = sourceModes
         self.pipeline = pipeline
     }

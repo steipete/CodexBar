@@ -17,6 +17,19 @@ extension URLSession {
     }
 }
 
+extension HTTPURLResponse {
+    /// A blocked sign-in redirect can indicate an expired web session. Other redirects keep their HTTP status.
+    func isLoginRedirect(to hosts: Set<String>) -> Bool {
+        guard [301, 302, 303, 307, 308].contains(self.statusCode),
+              let location = self.value(forHTTPHeaderField: "Location"),
+              let target = URL(string: location, relativeTo: self.url)?.absoluteURL,
+              target.scheme?.lowercased() == "https", target.user == nil, target.password == nil,
+              (target.port ?? 443) == 443, let host = target.host?.lowercased(),
+              host != self.url?.host?.lowercased() else { return false }
+        return hosts.contains(host)
+    }
+}
+
 public struct ProviderHTTPResponse: Sendable {
     public let data: Data
     public let response: HTTPURLResponse

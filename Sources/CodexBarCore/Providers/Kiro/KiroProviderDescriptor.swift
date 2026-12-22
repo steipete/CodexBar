@@ -46,6 +46,8 @@ public enum KiroProviderDescriptor {
                 menuCard: ProviderMenuCardPresentation(primaryDetailKind: .kiroCredits)),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .cli],
+                unavailableMessage: "Kiro usage requires the Kiro CLI. " +
+                    "Install it from https://kiro.dev/docs/cli/ and run 'kiro-cli login' first.",
                 pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [KiroCLIFetchStrategy()] })),
             cli: ProviderCLIConfig(
                 name: "kiro",

@@ -725,7 +725,7 @@
 "Image Generation" = "Pembuatan Gambar";
 "No local data found" = "Tidak ada data lokal ditemukan";
 "Credits unavailable; keep Codex running to refresh." = "Kredit tidak tersedia; biarkan Codex berjalan untuk menyegarkan.";
-"No available fetch strategy for minimax." = "Tidak ada strategi pengambilan tersedia untuk minimax.";
+"Check the usage source and sign-in details for %@." = "Periksa sumber data penggunaan dan detail masuk untuk %@.";
 "No OpenCode session cookies found in browsers." = "Cookie sesi OpenCode tidak ditemukan di browser.";
 "Today" = "Hari ini";
 "Today tokens" = "Token hari ini";
