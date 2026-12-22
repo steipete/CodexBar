@@ -156,7 +156,36 @@ struct DoubaoTokenAccountTests {
         #expect(settings.doubaoRegion == "cn-beijing")
         #expect(ProviderRegistry
             .resolvedSourceMode(provider: .doubao, settings: settings, account: nil) == originalSource)
+        #expect(originalSource == .cli)
         #expect(settings.providerConfig(for: .doubao)?.source == .cli)
+    }
+
+    @Test @MainActor
+    func `Doubao usage source picker updates app sourceMode and clamps unsupported config values`() throws {
+        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(
+            suite: "DoubaoTokenAccountTests-usage-source")
+        let context = fixture.settingsContext(provider: .doubao)
+        let implementation = DoubaoProviderImplementation()
+        let picker = try #require(
+            implementation.settingsPickers(context: context).first { $0.id == "doubao-usage-source" })
+
+        #expect(picker.binding.wrappedValue == "auto")
+        #expect(ProviderRegistry
+            .resolvedSourceMode(provider: .doubao, settings: fixture.settings, account: nil) == .auto)
+
+        picker.binding.wrappedValue = "cli"
+        #expect(fixture.settings.providerConfig(for: .doubao)?.source == .cli)
+        #expect(ProviderRegistry
+            .resolvedSourceMode(provider: .doubao, settings: fixture.settings, account: nil) == .cli)
+
+        picker.binding.wrappedValue = "api"
+        #expect(fixture.settings.providerConfig(for: .doubao)?.source == .api)
+        #expect(ProviderRegistry
+            .resolvedSourceMode(provider: .doubao, settings: fixture.settings, account: nil) == .api)
+
+        fixture.settings.updateProviderConfig(provider: .doubao) { $0.source = .web }
+        #expect(ProviderRegistry
+            .resolvedSourceMode(provider: .doubao, settings: fixture.settings, account: nil) == .auto)
     }
 
     @Test @MainActor
