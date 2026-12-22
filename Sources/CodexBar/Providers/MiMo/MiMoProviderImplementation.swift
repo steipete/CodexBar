@@ -13,43 +13,9 @@ struct MiMoProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func defaultSourceLabel(context: ProviderSourceLabelContext) -> String? {
-        self.resolvedSourceMode(settings: context.settings).rawValue
-    }
-
-    @MainActor
-    func sourceMode(context: ProviderSourceModeContext) -> ProviderSourceMode {
-        self.resolvedSourceMode(settings: context.settings)
-    }
-
-    @MainActor
-    private func resolvedSourceMode(settings: SettingsStore) -> ProviderSourceMode {
-        let configured = settings.providerConfig(for: self.id)?.source ?? .auto
-        return MiMoProviderDescriptor.descriptor.fetchPlan.sourceModes.contains(configured) ? configured : .auto
-    }
-
-    @MainActor
     func settingsPickers(context: ProviderSettingsContext) -> [ProviderSettingsPickerDescriptor] {
         [
-            ProviderSettingsPickerDescriptor(
-                id: "mimo-usage-source",
-                title: "Usage source",
-                subtitle: "Auto uses the API key when configured, otherwise browser cookies.",
-                binding: Binding(
-                    get: { self.resolvedSourceMode(settings: context.settings).rawValue },
-                    set: { raw in
-                        let mode = ProviderSourceMode(rawValue: raw) ?? .auto
-                        guard mode != self.resolvedSourceMode(settings: context.settings) else { return }
-                        context.store.clearProviderState(self.id)
-                        context.settings.updateProviderConfig(provider: self.id) { $0.source = mode }
-                    }),
-                options: [
-                    .init(id: ProviderSourceMode.auto.rawValue, title: "Auto"),
-                    .init(id: ProviderSourceMode.api.rawValue, title: "API"),
-                    .init(id: ProviderSourceMode.web.rawValue, title: "Web"),
-                ],
-                isVisible: nil,
-                onChange: nil),
+            context.apiWebSourcePicker(apiTitle: "API"),
             ProviderSettingsPickerDescriptor(
                 id: "mimo-api-region",
                 title: "API region",

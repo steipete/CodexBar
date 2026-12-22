@@ -95,7 +95,10 @@ struct MiMoAPIIntegrationTests {
         #expect(picker.binding.wrappedValue == "auto")
         #expect(ProviderRegistry.resolvedSourceMode(provider: .mimo, settings: fixture.settings, account: nil) == .auto)
 
+        fixture.store.lastSourceLabels[.mimo] = "api"
         picker.binding.wrappedValue = "web"
+        #expect(fixture.store.lastSourceLabels[.mimo] == nil)
+        #expect(fixture.store.sourceLabel(for: .mimo) == "web")
         #expect(fixture.settings.providerConfig(for: .mimo)?.source == .web)
         #expect(ProviderRegistry.resolvedSourceMode(provider: .mimo, settings: fixture.settings, account: nil) == .web)
 
