@@ -383,6 +383,11 @@ struct WidgetUsageRow: Identifiable, Equatable {
                 }
                 rows[index].resetDescription = nil
             }
+            // Provider-specific by design: Kiro bonus credits expire on their date instead of resetting.
+            if provider == .kiro, let bonus = rows.firstIndex(where: { $0.id == "secondary" }) {
+                rows[bonus].resetsAt = nil
+                rows[bonus].resetDescription = nil
+            }
         }
         guard let limit else { return rows }
         // Provider-specific by design: Antigravity medium widgets select one constrained row per model family.

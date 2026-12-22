@@ -120,7 +120,7 @@ func codexCostCatchUpProgressText(_ activity: CodexCostCatchUpActivity) -> Strin
 @MainActor
 struct SpendDashboardPane: View {
     @Bindable var settings: SettingsStore
-    @Bindable var store: UsageStore
+    let store: UsageStore
     @State private var isVisible = false
     @State private var userSelectedBackground = false
     @State private var isDataControlsExpanded = true
@@ -157,7 +157,7 @@ struct SpendDashboardPane: View {
         .background(FocusResigningBackground())
         .onAppear {
             self.isVisible = true
-            self.controller.update(configuration: self.configuration)
+            self.controller.update(configuration: configuration)
             self.controller.refreshIfStale()
             self.synchronizeIfIdle()
         }
@@ -516,9 +516,7 @@ struct SpendDashboardPane: View {
     }
 
     private var periodBinding: Binding<CostReportingPeriod> {
-        Binding(
-            get: { self.controller.selectedPeriod },
-            set: { self.controller.selectPeriod($0) })
+        Binding(get: { self.controller.selectedPeriod }, set: self.controller.selectPeriod)
     }
 }
 
@@ -1090,7 +1088,7 @@ struct SpendSessionRows: View {
 }
 
 private struct SpendDashboardSourceFilter: View {
-    @Bindable var settings: SettingsStore
+    let settings: SettingsStore
     let model: SpendDashboardModel
 
     var body: some View {

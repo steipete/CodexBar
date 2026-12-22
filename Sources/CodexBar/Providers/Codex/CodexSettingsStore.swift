@@ -78,10 +78,8 @@ extension SettingsStore {
     }
 
     func profileCodexHomePath(forActiveSource source: CodexActiveSource) -> String? {
-        guard case let .profileHome(path) = source else {
-            return nil
-        }
-        guard let normalizedPath = CodexHomeScope.normalizedHomePath(path),
+        guard case let .profileHome(path) = source,
+              let normalizedPath = CodexHomeScope.normalizedHomePath(path),
               self.codexProfileHomePaths.contains(normalizedPath)
         else {
             return nil
@@ -220,19 +218,7 @@ extension SettingsStore {
         }
 
         let snapshot = self.codexAccountSnapshotLoader(activeSource: activeSource)()
-        let loadedAt = Date()
-        if cacheInterval > 0 {
-            self.cachedCodexAccountReconciliationSnapshot = CachedCodexAccountReconciliationSnapshot(
-                activeSource: activeSource,
-                loadedAt: loadedAt,
-                snapshot: snapshot)
-        }
-        if activeSource == self.codexPersistedActiveSource {
-            self.cachedCodexAccountMenuProjection = CachedCodexAccountMenuProjection(
-                activeSource: activeSource,
-                loadedAt: loadedAt,
-                projection: CodexVisibleAccountProjection.make(from: snapshot))
-        }
+        self.cacheCodexAccounts(snapshot, activeSource: activeSource)
         return snapshot
     }
 
@@ -271,22 +257,26 @@ extension SettingsStore {
             return .discarded
         }
 
-        let now = Date()
-        let projection = CodexVisibleAccountProjection.make(from: snapshot)
         let previousProjection = self.cachedCodexAccountMenuProjection.flatMap { cached in
             cached.activeSource == activeSource ? cached.projection : nil
         }
-        self.cachedCodexAccountMenuProjection = CachedCodexAccountMenuProjection(
-            activeSource: activeSource,
-            loadedAt: now,
-            projection: projection)
+        self.cacheCodexAccounts(snapshot, activeSource: activeSource)
+        return previousProjection == self.cachedCodexAccountMenuProjection?.projection ? .unchanged : .updated
+    }
+
+    private func cacheCodexAccounts(_ snapshot: CodexAccountReconciliationSnapshot, activeSource: CodexActiveSource) {
+        let now = Date()
         if Self.codexAccountReconciliationSnapshotCacheInterval > 0 {
             self.cachedCodexAccountReconciliationSnapshot = CachedCodexAccountReconciliationSnapshot(
                 activeSource: activeSource,
                 loadedAt: now,
                 snapshot: snapshot)
         }
-        return previousProjection == projection ? .unchanged : .updated
+        guard activeSource == self.codexPersistedActiveSource else { return }
+        self.cachedCodexAccountMenuProjection = CachedCodexAccountMenuProjection(
+            activeSource: activeSource,
+            loadedAt: now,
+            projection: CodexVisibleAccountProjection.make(from: snapshot))
     }
 
     @concurrent
@@ -298,8 +288,9 @@ extension SettingsStore {
     }
 
     var codexVisibleAccountProjection: CodexVisibleAccountProjection {
-        CodexVisibleAccountProjection.make(from: self.codexAccountReconciliationSnapshot)
-            .applyingCustomNames(self.codexAccountNames)
+        let snapshot = self.codexAccountReconciliationSnapshot
+        return self.codexVisibleAccountProjectionForMenuDisplay ??
+            CodexVisibleAccountProjection.make(from: snapshot).applyingCustomNames(self.codexAccountNames)
     }
 
     var codexVisibleAccounts: [CodexVisibleAccount] {
@@ -309,7 +300,6 @@ extension SettingsStore {
     @discardableResult
     func selectCodexVisibleAccount(id: String) -> Bool {
         guard let source = self.codexVisibleAccountProjection.source(forVisibleAccountID: id) else { return false }
-        self.invalidateCodexAccountReconciliationSnapshotCache()
         self.codexActiveSource = source
         return true
     }
@@ -321,15 +311,14 @@ extension SettingsStore {
     }
 
     func selectAuthenticatedManagedCodexAccount(_ account: ManagedCodexAccount) {
-        if let visibleAccountID = self.codexVisibleAccountProjection.visibleAccounts
-            .first(where: { $0.storedAccountID == account.id })?
-            .id,
-            self.selectCodexVisibleAccount(id: visibleAccountID)
+        let projection = self.codexVisibleAccountProjection
+        if let visible = projection.visibleAccounts.first(where: { $0.storedAccountID == account.id }),
+           let source = projection.source(forVisibleAccountID: visible.id)
         {
+            self.codexActiveSource = source
             return
         }
 
-        self.invalidateCodexAccountReconciliationSnapshotCache()
         self.codexActiveSource = .managedAccount(id: account.id)
         _ = self.persistResolvedCodexActiveSourceCorrectionIfNeeded()
     }
@@ -441,6 +430,8 @@ private enum CodexManagedRemoteHomeTestingOverride {
     @MainActor
     static func update(for settings: SettingsStore, _ change: (inout Override) -> Void) {
         let key = ObjectIdentifier(settings)
+        settings.invalidateCodexAccountReconciliationSnapshotCache()
+        settings.cachedCodexAccountMenuProjection = nil
         var override = self.value(for: settings)
         change(&override)
         if override.isEmpty {
@@ -471,15 +462,9 @@ private struct CodexManagedRemoteHomeTestingSystemObserver: CodexSystemAccountOb
 }
 
 extension SettingsStore {
-    private func invalidateCodexAccountReconciliationCachesForTesting() {
-        self.invalidateCodexAccountReconciliationSnapshotCache()
-        self.cachedCodexAccountMenuProjection = nil
-    }
-
     var _test_activeManagedCodexRemoteHomePath: String? {
         get { CodexManagedRemoteHomeTestingOverride.value(for: self).homePath }
         set {
-            self.invalidateCodexAccountReconciliationCachesForTesting()
             CodexManagedRemoteHomeTestingOverride.update(for: self) { $0.homePath = newValue }
         }
     }
@@ -487,7 +472,6 @@ extension SettingsStore {
     var _test_activeManagedCodexAccount: ManagedCodexAccount? {
         get { CodexManagedRemoteHomeTestingOverride.value(for: self).account }
         set {
-            self.invalidateCodexAccountReconciliationCachesForTesting()
             CodexManagedRemoteHomeTestingOverride.update(for: self) { $0.account = newValue }
         }
     }
@@ -495,7 +479,6 @@ extension SettingsStore {
     var _test_unreadableManagedCodexAccountStore: Bool {
         get { CodexManagedRemoteHomeTestingOverride.value(for: self).unreadableStore }
         set {
-            self.invalidateCodexAccountReconciliationCachesForTesting()
             CodexManagedRemoteHomeTestingOverride.update(for: self) { $0.unreadableStore = newValue }
         }
     }
@@ -503,7 +486,6 @@ extension SettingsStore {
     var _test_managedCodexAccountStoreURL: URL? {
         get { CodexManagedRemoteHomeTestingOverride.value(for: self).managedStoreURL }
         set {
-            self.invalidateCodexAccountReconciliationCachesForTesting()
             CodexManagedRemoteHomeTestingOverride.update(for: self) { $0.managedStoreURL = newValue }
         }
     }
@@ -511,7 +493,6 @@ extension SettingsStore {
     var _test_liveSystemCodexAccount: ObservedSystemCodexAccount? {
         get { CodexManagedRemoteHomeTestingOverride.value(for: self).liveSystemAccount }
         set {
-            self.invalidateCodexAccountReconciliationCachesForTesting()
             CodexManagedRemoteHomeTestingOverride.update(for: self) { $0.liveSystemAccount = newValue }
         }
     }
@@ -519,7 +500,6 @@ extension SettingsStore {
     var _test_codexReconciliationEnvironment: [String: String]? {
         get { CodexManagedRemoteHomeTestingOverride.value(for: self).reconciliationEnvironment }
         set {
-            self.invalidateCodexAccountReconciliationCachesForTesting()
             CodexManagedRemoteHomeTestingOverride.update(for: self) { $0.reconciliationEnvironment = newValue }
         }
     }

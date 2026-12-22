@@ -25,7 +25,7 @@ extension StatusItemController {
     }
 
     func activeLoadingAnimationPhase() -> Double? {
-        guard self.needsMenuBarIconAnimation(), self.animationDriver != nil else { return nil }
+        guard self.animationDriver != nil, self.needsMenuBarIconAnimation() else { return nil }
         return self.animationPhase
     }
 
@@ -33,12 +33,17 @@ extension StatusItemController {
         #if DEBUG
         guard !self.isReleasedForTesting else { return }
         #endif
-        guard self.isBlinkingAllowed(), !self.needsMenuBarIconAnimation(), !self.blinkingProviders().isEmpty else {
+        guard self.isBlinkingAllowed(), !self.needsMenuBarIconAnimation() else {
             self.stopBlinking()
             return
         }
+        let providers = self.blinkingProviders()
+        guard !providers.isEmpty else {
+            self.stopBlinking()
+            return
+        }
+        self.seedBlinkStatesIfNeeded(for: providers)
         guard self.blinkTask == nil else { return }
-        self.seedBlinkStatesIfNeeded()
         let sleep = self.blinkSleep
         self.blinkTask = Task { [weak self] in
             while !Task.isCancelled, let delay = self?.blinkTickSleepDuration() {
@@ -54,7 +59,7 @@ extension StatusItemController {
         let merged = self.shouldMergeIcons
         let providers = merged
             ? [self.primaryProviderForUnifiedIcon()].compactMap(\.firstPartyProvider)
-            : UsageProvider.allCases.filter(self.isVisible)
+            : self.statusItems.keys.compactMap(\.firstPartyProvider).filter(self.isVisible)
         return providers.filter { provider in
             guard !merged || self.isEnabled(provider),
                   !self.shouldAnimate(provider: provider) else { return false }
@@ -65,11 +70,10 @@ extension StatusItemController {
         }
     }
 
-    private func seedBlinkStatesIfNeeded() {
-        let now = self.blinkNow()
-        for provider in UsageProvider.allCases where self.blinkStates[provider.instanceID] == nil {
+    private func seedBlinkStatesIfNeeded(for providers: [UsageProvider]) {
+        for provider in providers where self.blinkStates[provider.instanceID] == nil {
             self.blinkStates[provider.instanceID] = BlinkState(
-                nextBlink: now.addingTimeInterval(BlinkState.randomDelay()))
+                nextBlink: self.blinkNow().addingTimeInterval(BlinkState.randomDelay()))
         }
     }
 
@@ -85,9 +89,14 @@ extension StatusItemController {
         if self.shouldMergeIcons {
             self.applyIcon(phase: phase)
         } else {
-            for provider in UsageProvider.allCases {
-                self.applyIcon(for: provider, phase: phase)
-            }
+            self.applySplitIcons(phase: phase)
+        }
+    }
+
+    func applySplitIcons(phase: Double?) {
+        for (id, item) in self.statusItems {
+            guard let provider = id.firstPartyProvider else { continue }
+            _ = self.applyIcon(for: provider, phase: phase, statusItem: item, merged: false)
         }
     }
 
@@ -231,18 +240,18 @@ extension StatusItemController {
             self.noteIconPerfRender(skipped: true)
             return true
         }
-        defer {
-            let providers = self.stackedMergeIconProvidersIfActive()?.providers
-                ?? self.primaryProviderForUnifiedIcon().firstPartyProvider.map { [$0] } ?? []
-            self.updateMenuBarSourceDescription(for: button, providers: providers)
-        }
-
-        if let rows = self.stackedMergeIconProvidersIfActive(),
+        let rows = self.stackedMergeIconProvidersIfActive()
+        if let rows,
            let result = self.applyStoredStackedMenuBarLayoutIfNeeded(rows: rows)
         {
+            self.updateMenuBarSourceDescription(for: button, providers: rows.providers)
             return result
         }
         let selected = self.primaryProviderForUnifiedIcon()
+        defer {
+            let providers = rows?.providers ?? selected.firstPartyProvider.map { [$0] } ?? []
+            self.updateMenuBarSourceDescription(for: button, providers: providers)
+        }
         guard let provider = selected.firstPartyProvider else {
             guard let plugin = UserProviderPluginRegistry.plugin(for: selected) else { return false }
             let snapshot = self.store.menuBarSnapshot(for: selected)
@@ -554,8 +563,8 @@ extension StatusItemController {
     }
 
     func quotaWarningFlashActive(provider: UsageProvider, now: Date = Date()) -> Bool {
-        guard !self.menuBarUsageSource(for: provider).isFleet,
-              let until = self.quotaWarningFlashUntil[provider.instanceID] else { return false }
+        guard let until = self.quotaWarningFlashUntil[provider.instanceID],
+              !self.menuBarUsageSource(for: provider).isFleet else { return false }
         if until > now {
             return true
         }
@@ -748,6 +757,15 @@ extension StatusItemController {
         }
 
         let percentWindow = self.menuBarMetricWindow(for: provider, snapshot: snapshot, now: now)
+        if mode == .resetTime {
+            return MenuBarDisplayText.displayText(
+                mode: mode,
+                percentWindow: percentWindow,
+                showUsed: self.settings.usageBarsShowUsed,
+                estimated: snapshot?.dataConfidence == .estimated,
+                resetTimeDisplayStyle: self.settings.resetTimeDisplayStyle,
+                now: now)
+        }
         let isFleet = self.menuBarUsageSource(for: provider).isFleet
         let codexProjection = isFleet ? nil : self.store.codexConsumerProjectionIfNeeded(
             for: provider,
@@ -761,31 +779,22 @@ extension StatusItemController {
             for: provider, snapshot: snapshot, projection: codexProjection)
 
         let pace: UsagePace?
-        switch mode {
-        case .percent:
-            pace = nil
-        case .pace, .both:
+        if !isFleet, mode == .pace || mode == .both {
             let paceWindow = self.menuBarPaceWindow(
                 for: provider,
                 snapshot: snapshot,
                 projection: codexProjection,
                 combinedLanes: combinedLanes,
                 percentWindow: percentWindow)
-            pace = isFleet ? nil : paceWindow.flatMap { window in
+            pace = paceWindow.flatMap { window in
                 self.store.weeklyPace(
                     provider: provider,
                     window: window,
                     dataConfidence: snapshot?.dataConfidence ?? .unknown,
                     now: now)
             }
-        case .resetTime:
-            return MenuBarDisplayText.displayText(
-                mode: mode,
-                percentWindow: percentWindow,
-                showUsed: self.settings.usageBarsShowUsed,
-                estimated: snapshot?.dataConfidence == .estimated,
-                resetTimeDisplayStyle: self.settings.resetTimeDisplayStyle,
-                now: now)
+        } else {
+            pace = nil
         }
         if mode == .percent,
            !self.settings.usageBarsShowUsed,
@@ -980,6 +989,10 @@ extension StatusItemController {
             return self.menuBarLayoutResetDates(for: provider, now: now)
         }
         let mode = self.settings.menuBarDisplayMode
+        if mode == .resetTime {
+            let window = self.menuBarMetricWindow(for: provider, snapshot: snapshot, now: now)
+            return window?.resetsAt.map { [$0] } ?? []
+        }
 
         let projection = source.isFleet
             ? nil : self.store.codexConsumerProjectionIfNeeded(
@@ -987,36 +1000,26 @@ extension StatusItemController {
                 surface: .menuBar,
                 snapshotOverride: snapshot,
                 now: now)
+        let window: RateWindow?
         if let lanes = self.combinedSessionWeeklyLanes(
             for: provider, snapshot: snapshot, projection: projection),
             lanes.session != nil || lanes.weekly != nil
         {
-            switch mode {
-            case .percent:
+            if mode == .percent {
                 // Percent renders both lanes independently, so schedule every exhausted reset.
-                return [lanes.session, lanes.weekly]
-                    .compactMap(\.self)
-                    .filter { $0.remainingPercent <= 0 }
-                    .compactMap(\.resetsAt)
-            case .pace, .both:
-                // Pace/both render one usage lane alongside the weekly pace. Use that exact lane rather
-                // than `menuBarMetricWindow`, whose tie-breaking can select the other exhausted window.
-                let window = Self.combinedDisplayPercentWindow(
-                    lanes: lanes,
-                    fallback: self.menuBarMetricWindow(for: provider, snapshot: snapshot, now: now))
-                guard let window, window.remainingPercent <= 0 else { return [] }
-                return window.resetsAt.map { [$0] } ?? []
-            case .resetTime:
-                break
+                return [lanes.session, lanes.weekly].compactMap { lane in
+                    guard let lane, lane.remainingPercent <= 0 else { return nil }
+                    return lane.resetsAt
+                }
             }
+            // Pace and both use the displayed lane, even if the metric window breaks a tie differently.
+            window = Self.combinedDisplayPercentWindow(
+                lanes: lanes,
+                fallback: self.menuBarMetricWindow(for: provider, snapshot: snapshot, now: now))
+        } else {
+            window = self.menuBarMetricWindow(for: provider, snapshot: snapshot, now: now)
         }
-
-        guard let window = self.menuBarMetricWindow(for: provider, snapshot: snapshot, now: now)
-        else { return [] }
-        // Outside reset-time mode the reset text is only visible once the quota is exhausted.
-        if mode != .resetTime, window.remainingPercent > 0 {
-            return []
-        }
+        guard let window, window.remainingPercent <= 0 else { return [] }
         return window.resetsAt.map { [$0] } ?? []
     }
 
@@ -1152,7 +1155,7 @@ extension StatusItemController {
         guard !providers.isEmpty else { return }
         let now = self.blinkNow()
         self.blinkForceUntil = now.addingTimeInterval(0.6)
-        self.seedBlinkStatesIfNeeded()
+        self.seedBlinkStatesIfNeeded(for: providers)
 
         for provider in providers {
             guard var state = self.blinkStates[provider.instanceID] else { continue }
@@ -1173,13 +1176,11 @@ extension StatusItemController {
     }
 
     func shouldAnimate(provider: UsageProvider) -> Bool {
-        guard !self.menuBarUsageSource(for: provider).isFleet else { return false }
-        if self.store.debugForceAnimation {
-            return true
-        }
-
         // The only visible disabled provider is the empty-install placeholder (#269, #139).
-        guard self.store.isEnabled(provider), !self.store.hasSatisfiedUsageFetch(for: provider) else { return false }
+        let force = self.store.debugForceAnimation
+        guard force || (self.store.isEnabled(provider) && !self.store.hasSatisfiedUsageFetch(for: provider)),
+              !self.menuBarUsageSource(for: provider).isFleet else { return false }
+        if force { return true }
         // Provider-specific by design: Warp animates while its first remote refresh is still in flight.
         if provider == .warp, self.store.refreshingProviders.contains(provider.instanceID) {
             return true

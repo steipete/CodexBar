@@ -111,19 +111,10 @@ extension StatusItemController {
             guard let settings = self?.settings else { return }
             let result = await settings.revalidateCodexAccountMenuProjection()
             guard let self else { return }
-            guard !Task.isCancelled else {
-                self.codexAccountMenuProjectionRevalidationTask = nil
-                return
-            }
             self.codexAccountMenuProjectionRevalidationTask = nil
-
-            switch result {
-            case .updated:
-                if self.renderCodexPins() { self.scheduleMenuBarCountdownRefreshIfNeeded() }
-                self.invalidateMenus(refreshOpenMenus: false)
-            case .discarded, .skipped, .unchanged:
-                break
-            }
+            guard !Task.isCancelled, case .updated = result else { return }
+            if self.renderCodexPins() { self.scheduleMenuBarCountdownRefreshIfNeeded() }
+            self.invalidateMenus(refreshOpenMenus: false)
         }
     }
 

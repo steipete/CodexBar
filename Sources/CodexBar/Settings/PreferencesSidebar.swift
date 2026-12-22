@@ -5,8 +5,8 @@ import SwiftUI
 /// System Settings-style sidebar: fixed app panes on top, one row per provider below.
 @MainActor
 struct SettingsSidebarView: View {
-    @Bindable var settings: SettingsStore
-    @Bindable var store: UsageStore
+    let settings: SettingsStore
+    let store: UsageStore
     @Binding var selection: SettingsPane
     var onSelectAbout: () -> Void = {}
     var showsSortToolbar = true
@@ -86,6 +86,7 @@ struct SettingsSidebarView: View {
 
     private var filteredAppPanes: [SettingsSidebarAppPane] {
         let available = Self.appPanes.filter { $0.pane != .debug || self.settings.debugMenuEnabled }
+        guard !self.searchText.isEmpty else { return available }
         let matching = Set(SettingsSearch.filteredPanes(available.map(\.pane), query: self.searchText))
         return available.filter { matching.contains($0.pane) }
     }
@@ -96,16 +97,18 @@ struct SettingsSidebarView: View {
                 if item.pane == .about {
                     SettingsSidebarAboutRow(onSelect: self.onSelectAbout)
                 } else {
-                    SettingsSidebarPaneRow(pane: item.pane, systemImage: item.systemImage, color: item.color)
+                    item
                 }
             }
         }
     }
 
     private var providersSection: some View {
-        let ordered = self.orderedProviders
-        let visibleProviders = self.filteredProviders(ordered)
-        let enabledCount = ordered.count { self.isEnabled($0) }
+        let enabled = self.store.enabledFirstPartyProvidersForDisplay()
+        let visibleProviders = ProvidersPane.filteredProviders(
+            self.orderedProviders(enabled: enabled),
+            query: self.searchText,
+            displayName: { self.store.metadata(for: $0).displayName })
         return Section {
             ForEach(visibleProviders, id: \.self) { provider in
                 self.providerRow(provider)
@@ -133,7 +136,7 @@ struct SettingsSidebarView: View {
             HStack(spacing: 4) {
                 Text(L("tab_providers"))
                 Spacer()
-                Text(String(format: L("providers_on_count"), enabledCount))
+                Text(String(format: L("providers_on_count"), enabled.count))
                     .foregroundStyle(.tertiary)
                     .monospacedDigit()
                     .padding(.trailing, 10)
@@ -154,30 +157,21 @@ struct SettingsSidebarView: View {
         if self.settings.restoreDefaultProviderOrder() { self.settings.registerProviderOrderUndo(in: self.undoManager) }
     }
 
-    private var orderedProviders: [UsageProvider] {
+    private func orderedProviders(enabled: [UsageProvider]) -> [UsageProvider] {
+        let onlyEnabled = self.settings.providersEnabledOnly
         if self.settings.providersSortedByWeeklyReset {
-            let ordered = self.settings.orderedFirstPartyProviders()
-            let enabled = Set(self.store.enabledProvidersForDisplay())
-            let active = ordered.map(\.instanceID).filter(enabled.contains)
-            return self.store.providersOrderedByWeeklyReset(active).compactMap(\.firstPartyProvider)
-                + ordered.filter { !enabled.contains($0.instanceID) }
+            let active = self.store.providersOrderedByWeeklyReset(enabled.map(\.instanceID))
+                .compactMap(\.firstPartyProvider)
+            guard !onlyEnabled else { return active }
+            let enabledSet = Set(enabled)
+            return active + self.settings.orderedFirstPartyProviders().filter { !enabledSet.contains($0) }
         }
         guard self.settings.providersSortedAlphabetically else {
-            return self.settings.orderedFirstPartyProviders()
+            return onlyEnabled ? enabled : self.settings.orderedFirstPartyProviders()
         }
-        return CodexBarConfig.alphabeticalProviderOrder(enablement: self.isEnabled)
-    }
-
-    private func isEnabled(_ provider: UsageProvider) -> Bool {
-        self.settings.isProviderEnabled(provider: provider, metadata: self.store.metadata(for: provider))
-    }
-
-    private func filteredProviders(_ ordered: [UsageProvider]) -> [UsageProvider] {
-        let providers = self.settings.providersEnabledOnly ? ordered.filter { self.isEnabled($0) } : ordered
-        return ProvidersPane.filteredProviders(
-            providers,
-            query: self.searchText,
-            displayName: { self.store.metadata(for: $0).displayName })
+        let enabledSet = Set(enabled)
+        let sorted = CodexBarConfig.alphabeticalProviderOrder(enablement: enabledSet.contains)
+        return onlyEnabled ? sorted.filter(enabledSet.contains) : sorted
     }
 
     private var hasSearchQuery: Bool {
@@ -217,14 +211,7 @@ extension SettingsStore {
     }
 }
 
-private struct SettingsSidebarAppPane: Hashable {
-    let pane: SettingsPane
-    let systemImage: String
-    let color: Color
-}
-
-@MainActor
-private struct SettingsSidebarPaneRow: View {
+private struct SettingsSidebarAppPane: View {
     let pane: SettingsPane
     let systemImage: String
     let color: Color
@@ -266,30 +253,24 @@ private struct SettingsSidebarAboutRow: View {
 @MainActor
 struct SettingsSidebarProviderRow: View {
     let provider: UsageProvider
-    @Bindable var store: UsageStore
+    let store: UsageStore
     @Binding var isEnabled: Bool
 
     var body: some View {
+        let enabled = self.isEnabled
         let name = self.store.metadata(for: self.provider).displayName
         let indicator = self.store.status(for: self.provider)?.indicator
         HStack(spacing: 8) {
-            Group {
-                if let brand = ProviderBrandIcon.image(for: self.provider) {
-                    Image(nsImage: brand)
-                        .resizable()
-                        .scaledToFit()
-                } else {
-                    Image(systemName: "circle.dotted")
-                        .resizable()
-                        .scaledToFit()
-                }
-            }
-            .frame(width: 16, height: 16)
-            .foregroundStyle(self.isEnabled ? .primary : .secondary)
-            .accessibilityHidden(true)
+            let icon = ProviderBrandIcon.image(for: self.provider).map(Image.init(nsImage:))
+                ?? Image(systemName: "circle.dotted")
+            icon.resizable()
+                .scaledToFit()
+                .frame(width: 16, height: 16)
+                .foregroundStyle(enabled ? .primary : .secondary)
+                .accessibilityHidden(true)
 
             Text(name)
-                .foregroundStyle(self.isEnabled ? .primary : .secondary)
+                .foregroundStyle(enabled ? .primary : .secondary)
 
             Spacer(minLength: 4)
 
@@ -298,7 +279,7 @@ struct SettingsSidebarProviderRow: View {
                     .controlSize(.mini)
             }
 
-            if self.isEnabled, self.store.statusChecksEnabled {
+            if enabled, self.store.statusChecksEnabled {
                 Circle()
                     .fill(Self.statusColor(for: indicator))
                     .frame(width: 6, height: 6)
@@ -306,15 +287,15 @@ struct SettingsSidebarProviderRow: View {
                     .accessibilityHidden(true)
             }
         }
-        .opacity(self.isEnabled ? 1 : 0.62)
+        .opacity(enabled ? 1 : 0.62)
         .contextMenu {
-            Button(self.isEnabled ? L("Disable") : L("Enable")) {
+            Button(enabled ? L("Disable") : L("Enable")) {
                 self.isEnabled.toggle()
             }
         }
         .accessibilityLabel(Self.accessibilityLabel(
             name: name,
-            isEnabled: self.isEnabled,
+            isEnabled: enabled,
             statusChecksEnabled: self.store.statusChecksEnabled,
             indicator: indicator))
     }
@@ -461,7 +442,7 @@ private struct SettingsSidebarSortToolbar: ToolbarContent {
 }
 
 private struct SettingsSidebarSortToggle: View {
-    @Bindable var settings: SettingsStore
+    let settings: SettingsStore
     @Binding var isOn: Bool
     let title: String
     let help: String

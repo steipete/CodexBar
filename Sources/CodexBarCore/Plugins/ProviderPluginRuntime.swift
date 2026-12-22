@@ -19,6 +19,15 @@ public final class ProviderPluginRuntime: @unchecked Sendable {
     public static let engineEnvironmentKey = "CODEXBAR_PLUGIN_ENGINE"
     public static let javaScriptCoreRollbackDefaultsKey = "debugUseJavaScriptCorePluginEngine"
 
+    private static let bundledPrelude = try? CodexBarCoreResources.bundle.map(ProviderPluginRuntime.readPrelude)
+
+    private static func readPrelude(_ bundle: Bundle) throws -> String {
+        guard let url = bundle.url(forResource: "provider-plugin-prelude", withExtension: "js") else {
+            throw ProviderPluginError.load("provider plugin prelude was not found")
+        }
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
     public let manifest: ProviderPluginManifest
 
     let timeout: TimeInterval
@@ -126,16 +135,10 @@ public final class ProviderPluginRuntime: @unchecked Sendable {
         guard let resourceBundle else {
             throw ProviderPluginError.load(CodexBarCoreResources.missingBundleMessage)
         }
-        guard let preludeURL = resourceBundle.url(
-            forResource: "provider-plugin-prelude",
-            withExtension: "js")
-        else {
-            throw ProviderPluginError.load("provider plugin prelude was not found")
-        }
-
         self.timeout = timeout
         self.contextOptions = contextOptions
-        let preludeSource = try String(contentsOf: preludeURL, encoding: .utf8)
+        let preludeSource = try (resourceBundle === CodexBarCoreResources.bundle ? Self.bundledPrelude : nil)
+            ?? Self.readPrelude(resourceBundle)
         let engineKind = Self.resolveEngineKind(engine)
         self.makeWorker = {
             try ProviderPluginEngineFactory.make(
@@ -248,9 +251,13 @@ public final class ProviderPluginRuntime: @unchecked Sendable {
         }
         return try await withTaskCancellationHandler {
             try Task.checkCancellation()
+            let watchdog = Task.detached { [timeout = self.timeout, wait = contextOptions.waitForFetchDeadline] in
+                do { try await wait(timeout) } catch { return }
+                finish(.failure(ProviderPluginError.timedOut))
+            }
+            defer { watchdog.cancel() }
             return try await withCheckedThrowingContinuation { continuation in
-                gate.install(continuation)
-                guard !Task.isCancelled else { return }
+                guard gate.install(continuation), !Task.isCancelled else { return }
                 worker.fetch(ProviderPluginFetchInput(
                     settings: sanitizedSettings,
                     secrets: sanitizedSecrets,
@@ -259,10 +266,6 @@ public final class ProviderPluginRuntime: @unchecked Sendable {
                     contextOptions: contextOptions,
                     cookieResolver: cookieResolver,
                     instanceCookieResolver: instanceCookieResolver), completion: finish)
-                Task.detached { [timeout = self.timeout, wait = contextOptions.waitForFetchDeadline] in
-                    do { try await wait(timeout) } catch { return }
-                    finish(.failure(ProviderPluginError.timedOut))
-                }
             }
         } onCancel: {
             finish(.failure(CancellationError()))
@@ -368,16 +371,17 @@ private final class ProviderPluginCompletionGate<Value: Sendable>: @unchecked Se
     private var pendingResult: Result<Value, Error>?
     private var finished = false
 
-    func install(_ continuation: CheckedContinuation<Value, Error>) {
+    func install(_ continuation: CheckedContinuation<Value, Error>) -> Bool {
         self.lock.lock()
         if let result = self.pendingResult {
             self.pendingResult = nil
             self.lock.unlock()
             continuation.resume(with: result)
-            return
+            return false
         }
         self.continuation = continuation
         self.lock.unlock()
+        return true
     }
 
     func finish(_ result: Result<Value, Error>, beforeResume: () -> Void) {
@@ -398,21 +402,13 @@ private final class ProviderPluginCompletionGate<Value: Sendable>: @unchecked Se
 }
 
 #if canImport(JavaScriptCore)
-private final class ProviderPluginJSValueBox: @unchecked Sendable {
-    let value: JSValue
-
-    init(_ value: JSValue) {
-        self.value = value
-    }
-}
-
-private struct ProviderPluginHTTPRequestCallbacks: @unchecked Sendable {
-    let wantsJSON: Bool
-    let resolve: ProviderPluginJSValueBox
-    let reject: ProviderPluginJSValueBox
-}
-
 final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked Sendable {
+    /// Only invoke these on the owning engine's queue.
+    private struct Callbacks: @unchecked Sendable {
+        let resolve: JSValue
+        let reject: JSValue
+    }
+
     private typealias HTTPBlock = @convention(block) (String, JSValue, String, Bool, JSValue, JSValue) -> Void
     private typealias CookieBlock = @convention(block) (String, Bool, JSValue, JSValue) -> Void
 
@@ -483,9 +479,10 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
 
         // The context owns this block; its captured value must not keep the context alive.
         var definition: JSValue?
+        var registering = true
         defer { definition = nil }
         let defineProvider: @convention(block) (JSValue) -> Void = { value in
-            definition = value
+            if registering { definition = value }
         }
         context.setObject(defineProvider, forKeyedSubscript: "defineProvider" as NSString)
 
@@ -495,6 +492,7 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
         self.applyPrelude = applyPrelude
 
         _ = context.evaluateScript(source)
+        registering = false
         if let message = Self.exceptionMessage(context) {
             throw ProviderPluginError.load(message)
         }
@@ -694,10 +692,7 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
             guard let self else { return "off" }
             do {
                 _ = try self.manifest.cookieDomain(rawDomain)
-                return input.contextOptions.cookieSource.pluginAvailability(
-                    hasResolver: input.contextOptions.cookieSessionResolver != nil
-                        || (self.manifest.id.firstPartyProvider != nil && input.cookieResolver != nil)
-                        || input.instanceCookieResolver != nil)
+                return input.cookieAvailability(for: self.manifest.id)
             } catch {
                 self.context.exception = JSValue(newErrorFromMessage: error.localizedDescription, in: self.context)
                 return "off"
@@ -729,19 +724,12 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
         }
         host.setObject(acceptCookie, forKeyedSubscript: "acceptCookie" as NSString)
 
-        let cookieHeader = self.makeCookieBlock(
-            source: input.contextOptions.cookieSource,
-            resolver: input.cookieResolver,
-            instanceResolver: input.instanceCookieResolver,
-            redactionValues: redactionValues)
-        host.setObject(cookieHeader, forKeyedSubscript: "cookieHeader" as NSString)
-        let cookieSession = self.makeCookieBlock(
-            source: input.contextOptions.cookieSource,
-            resolver: nil,
-            instanceResolver: nil,
-            sessionResolver: input.contextOptions.cookieSessionResolver,
-            redactionValues: redactionValues)
-        host.setObject(cookieSession, forKeyedSubscript: "cookieSession" as NSString)
+        host.setObject(
+            self.makeCookieBlock(input, session: false, redactionValues: redactionValues),
+            forKeyedSubscript: "cookieHeader" as NSString)
+        host.setObject(
+            self.makeCookieBlock(input, session: true, redactionValues: redactionValues),
+            forKeyedSubscript: "cookieSession" as NSString)
 
         self.installMemoryCache(on: host)
 
@@ -804,10 +792,8 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
                 method: method,
                 input: input,
                 redactionValues: redactionValues,
-                callbacks: ProviderPluginHTTPRequestCallbacks(
-                    wantsJSON: wantsJSON,
-                    resolve: ProviderPluginJSValueBox(resolve),
-                    reject: ProviderPluginJSValueBox(reject)))
+                wantsJSON: wantsJSON,
+                callbacks: Callbacks(resolve: resolve, reject: reject))
         }
     }
 
@@ -819,7 +805,8 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
         method: String,
         input: ProviderPluginFetchInput,
         redactionValues: ProviderPluginRedactionValues,
-        callbacks: ProviderPluginHTTPRequestCallbacks)
+        wantsJSON: Bool,
+        callbacks: Callbacks)
     {
         let request: ProviderPluginHTTPResponse.Request
         do {
@@ -856,14 +843,14 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
                 let payload = try await ProviderPluginHTTPResponse.fetch(
                     request,
                     transport: worker.transport,
-                    wantsJSON: callbacks.wantsJSON,
+                    wantsJSON: wantsJSON,
                     responseSizeLimit: worker.responseSizeLimit,
                     enforcesUserResponsePolicy: worker.enforcesUserResponsePolicy,
                     rejectsNonSuccessResponses: worker.rejectsNonSuccessResponses,
                     contextOptions: input.contextOptions)
                 worker.queue.async {
                     let value = JSValue(object: payload.value, in: worker.context) ?? JSValue(nullIn: worker.context)
-                    _ = callbacks.resolve.value.call(withArguments: [value as Any])
+                    _ = callbacks.resolve.call(withArguments: [value as Any])
                 }
             } catch {
                 let message = redactionValues.redact(error.localizedDescription)
@@ -879,75 +866,42 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
     }
 
     private func makeCookieBlock(
-        source: ProviderCookieSource,
-        resolver: ProviderPluginRuntime.CookieResolver?,
-        instanceResolver: ProviderPluginRuntime.InstanceCookieResolver?,
-        sessionResolver: ProviderPluginRuntime.CookieSessionResolver? = nil,
+        _ input: ProviderPluginFetchInput,
+        session: Bool,
         redactionValues: ProviderPluginRedactionValues) -> CookieBlock
     {
         { [weak self] rawDomain, cachedOnly, resolve, reject in
             guard let self else { return }
-            guard let domain = try? self.manifest.cookieDomain(rawDomain)
-            else {
-                self.reject(
-                    ProviderPluginJSValueBox(reject),
-                    error: ProviderPluginError.secretAccess("cookie domain is not declared"))
-                return
-            }
-            guard source != .off else {
-                self.reject(
-                    ProviderPluginJSValueBox(reject),
-                    error: ProviderPluginError.secretAccess("browser cookies are disabled for this provider"))
-                return
-            }
-            let resolveCookie: @Sendable () async throws -> (header: String, payload: String)
-            guard sessionResolver != nil || !self.manifest.usesCookieJar else {
-                self.reject(
-                    ProviderPluginJSValueBox(reject),
-                    error: ProviderPluginError.secretAccess("cookie jars do not expose headers"))
-                return
-            }
-            if let sessionResolver {
-                resolveCookie = {
-                    guard let session = try await sessionResolver(domain, cachedOnly) else { return ("", "null") }
-                    guard session.origin == "https://\(domain)" else {
-                        throw ProviderPluginError.secretAccess("cookie session origin does not match its domain")
-                    }
-                    for value in session.redactionValues {
-                        redactionValues.insert(value)
-                    }
-                    return try (session.header, session.json(opaque: self.manifest.usesCookieJar))
+            let resolveCookie: @Sendable () async throws -> String
+            do {
+                let domain = try self.manifest.cookieDomain(rawDomain)
+                guard input.contextOptions.cookieSource != .off else {
+                    throw ProviderPluginError.secretAccess("browser cookies are disabled for this provider")
                 }
-            } else if let provider = self.manifest.id.firstPartyProvider, let resolver {
-                resolveCookie = { let header = try await resolver(provider, domain); return (header, header) }
-            } else if let instanceResolver {
-                resolveCookie = {
-                    let header = try await instanceResolver(self.manifest.id, domain)
-                    return (header, header)
-                }
-            } else {
-                self.reject(
-                    ProviderPluginJSValueBox(reject),
-                    error: ProviderPluginError.secretAccess("browser cookie access is unavailable"))
+                guard !self.manifest.usesCookieJar || (session && input.contextOptions.cookieSessionResolver != nil)
+                else { throw ProviderPluginError.secretAccess("cookie jars do not expose headers") }
+                resolveCookie = try input.cookieRequest(
+                    domain: domain,
+                    manifest: self.manifest,
+                    session: session,
+                    cachedOnly: cachedOnly,
+                    redactionValues: redactionValues)
+            } catch {
+                self.reject(reject, error: error)
                 return
             }
             let worker = self
-            let resolveBox = ProviderPluginJSValueBox(resolve)
-            let rejectBox = ProviderPluginJSValueBox(reject)
+            let callbacks = Callbacks(resolve: resolve, reject: reject)
             Task.detached {
                 do {
-                    let (header, payload) = try await resolveCookie()
-                    redactionValues.insert(header)
-                    for pair in CookieHeaderNormalizer.pairs(from: header) {
-                        redactionValues.insert(pair.value)
-                    }
+                    let payload = try await resolveCookie()
                     worker.queue.async {
-                        _ = resolveBox.value.call(withArguments: [payload])
+                        _ = callbacks.resolve.call(withArguments: [payload])
                     }
                 } catch {
                     let failure = ProviderPluginError.secretAccess(redactionValues.redact(error.localizedDescription))
                     worker.queue.async {
-                        worker.reject(rejectBox, error: failure)
+                        worker.reject(callbacks.reject, error: failure)
                     }
                 }
             }
@@ -955,7 +909,7 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
     }
 
     private func reject(
-        _ reject: ProviderPluginJSValueBox,
+        _ reject: JSValue,
         error: Error,
         message: String? = nil,
         transportErrors: ProviderPluginHTTPResponse.TransportErrors? = nil)
@@ -968,7 +922,7 @@ final class JavaScriptCoreProviderPluginEngine: ProviderPluginEngine, @unchecked
         for (key, field) in payload {
             value?.setObject(field, forKeyedSubscript: key as NSString)
         }
-        _ = reject.value.call(withArguments: [value as Any])
+        _ = reject.call(withArguments: [value as Any])
     }
 
     private func message(from value: JSValue) -> String {

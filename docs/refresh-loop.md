@@ -18,6 +18,11 @@ read_when:
 ## Behavior
 - Background refresh runs off-main and updates `UsageStore` (usage + credits + optional web scrape).
 - Manual “Refresh now” always available in the menu.
+- A token-cost cache hit leaves scheduled memory relief alone. Completing a scan restarts the quiet period
+  before the app releases idle scan data.
+- Widget publication builds iCloud account payloads only when both iCloud sync and usage snapshot sync are on.
+  User plugins save reset detector state only for windows with a new observation. Removing a plugin still clears
+  both session and weekly state.
 - Stale/error states dim the icon and surface status in-menu.
 - Optional provider-storage scans run only when “Show provider storage usage” is enabled. They are scheduled in the
   background, coalesced/throttled during automatic refreshes, and forced by manual refresh without blocking the usage

@@ -9,7 +9,7 @@ struct ProviderDetailView<SupplementaryContent: View>: View {
     }
 
     let provider: UsageProvider
-    @Bindable var store: UsageStore
+    let store: UsageStore
     @Binding var isEnabled: Bool
     let subtitle: String
     let model: UsageMenuCardView.Model
@@ -93,31 +93,26 @@ struct ProviderDetailView<SupplementaryContent: View>: View {
                     }
                 }
                 if let diagnostic = self.openAIWebDiagnostic {
-                    Section {
+                    Section(L("OpenAI web extras")) {
                         Text(diagnostic).font(.footnote).foregroundStyle(.secondary)
-                    } header: {
-                        Text(L("OpenAI web extras"))
                     }
                 }
             } else {
-                Section {
+                Section(L("Usage")) {
                     ProviderMetricsInlineView(
                         provider: self.provider,
                         model: self.model,
                         openAIWebDiagnostic: self.openAIWebDiagnostic,
                         isEnabled: self.isEnabled,
                         isRefreshing: self.store.refreshingProviders.contains(self.provider.instanceID))
-                } header: {
-                    Text(L("Usage"))
                 }
             }
 
             // Provider-specific by design: this opt-in augments only the ambient Codex cost ledger.
             if self.provider == .codex {
                 Section {
-                    Toggle(L("OpenCode local history"), isOn: Binding(
-                        get: { self.store.settings.openCodeLocalHistoryEnabled },
-                        set: { self.store.settings.openCodeLocalHistoryEnabled = $0 }))
+                    @Bindable var settings = self.store.settings
+                    Toggle(L("OpenCode local history"), isOn: $settings.openCodeLocalHistoryEnabled)
                 } footer: {
                     SettingsSectionFooter(L(
                         // swiftlint:disable:next line_length
@@ -139,8 +134,7 @@ struct ProviderDetailView<SupplementaryContent: View>: View {
                             format: L("last_fetch_failed_with_provider"),
                             self.store.metadata(for: self.provider).displayName),
                         display: errorDisplay,
-                        isExpanded: self.$isErrorExpanded,
-                        onCopy: { copySettingsText(errorDisplay.full) })
+                        isExpanded: self.$isErrorExpanded)
                 }
             }
 
@@ -150,25 +144,21 @@ struct ProviderDetailView<SupplementaryContent: View>: View {
                 snapshot: self.store.snapshot(for: self.provider.instanceID))
 
             if !menuBarPickers.isEmpty {
-                Section {
+                Section(L("provider_section_menu_bar")) {
                     ForEach(menuBarPickers) { picker in
                         ProviderSettingsPickerRowView(picker: picker)
                     }
-                } header: {
-                    Text(L("provider_section_menu_bar"))
                 }
             }
 
             if !connectionPickers.isEmpty || !self.settingsActions.isEmpty {
-                Section {
+                Section(L("provider_section_connection")) {
                     ForEach(connectionPickers) { picker in
                         ProviderSettingsPickerRowView(picker: picker)
                     }
                     ForEach(self.settingsActions) { descriptor in
                         ProviderSettingsActionsRowView(descriptor: descriptor)
                     }
-                } header: {
-                    Text(L("provider_section_connection"))
                 }
             }
 
@@ -202,12 +192,10 @@ struct ProviderDetailView<SupplementaryContent: View>: View {
             ProviderQuotaWarningSettingsView(provider: self.provider, settings: self.store.settings)
 
             if !self.settingsToggles.isEmpty {
-                Section {
+                Section(L("Options")) {
                     ForEach(self.settingsToggles) { toggle in
                         ProviderSettingsToggleRowView(toggle: toggle)
                     }
-                } header: {
-                    Text(L("Options"))
                 }
             }
         }
@@ -219,7 +207,7 @@ struct ProviderDetailView<SupplementaryContent: View>: View {
 @MainActor
 struct ProviderUsageItemVisibilitySettingsView: View {
     let provider: UsageProvider
-    @Bindable var settings: SettingsStore
+    let settings: SettingsStore
     let items: [ProviderUsageItemDescriptor]
 
     var body: some View {
@@ -262,7 +250,7 @@ struct ProviderUsageItemVisibilitySettingsView: View {
 @MainActor
 struct ProviderDetailHeaderRow: View {
     let provider: UsageProvider
-    @Bindable var store: UsageStore
+    let store: UsageStore
     @Binding var isEnabled: Bool
     let subtitle: String
     let onRefresh: () -> Void
@@ -328,7 +316,7 @@ private struct ProviderDetailBrandIcon: View {
 @MainActor
 struct ProviderDetailInfoRows: View {
     let provider: UsageProvider
-    @Bindable var store: UsageStore
+    let store: UsageStore
     let versionText: String?
     let model: UsageMenuCardView.Model
     let showsAccountInfo: Bool

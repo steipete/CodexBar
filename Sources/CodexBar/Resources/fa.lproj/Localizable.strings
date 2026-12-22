@@ -283,6 +283,9 @@
 "Updates unavailable in this build." = "به روزرسانی ها در این نسخه در دسترس نیستند.";
 "Usage" = "کاربرد";
 "Usage breakdown" = "تفکیک استفاده";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "برای درخواست دسترسی مستقیم، OAuth را انتخاب کنید و روی «تازه سازی» کلیک کنید.";
 "Usage source" = "منبع استفاده";
 "Use Account" = "استفاده از حساب";
 "Use international or China mainland console gateways for quota fetches." = "برای دریافت سهمیه از دروازه های کنسول بین المللی یا چین استفاده کنید.";

@@ -9,6 +9,7 @@ struct WidgetProviderMarkAssetTests {
         .codex, .claude, .cursor, .copilot, .gemini, .antigravity, .devin, .kilo, .kimi,
         .minimax, .mistral, .opencode, .opencodego, .qwencloud, .zai, .alibaba, .alibabatokenplan,
         .warp,
+        .kiro,
     ]
 
     private static var repositoryRoot: URL {

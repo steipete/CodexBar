@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "0b6b97f655230b83", // Report projection changes leave persisted requests and checkpoints intact.
         "7457803cf546683f", // Shared scanner accounting preserves native rows and retained reports.
         "119fd7ab8773d0c9", // The main branch before ledger relocation used the same parsed rows.
         "f3b3b3fcfc6a655f", // The original migration build differs only in scanner comments.
@@ -220,6 +221,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "0b6b97f655230b83",
             "7457803cf546683f",
             "119fd7ab8773d0c9",
             "f3b3b3fcfc6a655f",
@@ -401,6 +403,27 @@ extension CostUsageStore {
     {
         self.syncWithStoreIsolation { store in
             store.loadCodexReadView(calendar: calendar, purpose: purpose, sourceScope: sourceScope)
+        }
+    }
+
+    nonisolated func syncRetainedCodexReportView(calendar: Calendar) -> CostUsageStoreReadView? {
+        self.syncWithStoreIsolation { store in
+            // Publish only a committed snapshot. A writer, replacement, or idle release falls back to SQLite.
+            guard let scan = store.retainedCodexScan,
+                  scan.decoded.timeZoneIdentifier == calendar.timeZone.identifier,
+                  scan.decoded.files.count == scan.persistence.files.count,
+                  let database = store.connection?.handle,
+                  let retries = try? Self.readRetryBufferPresence(
+                      database, home: store.home, recorder: store.scopedReadWorkRecorderForTesting),
+                  store.codexBaselineIsCurrent(scan)
+            else { return nil }
+            // A malformed retry payload still blocks coverage, even if the scanner dropped its body.
+            var cache = scan.decoded
+            for (path, presence) in retries {
+                cache.files[path]?.codexReadRetryBufferPresence = presence
+            }
+            return CostUsageStoreReadView(
+                cache: Self.reconciledCodexCache(cache, persistence: scan.persistence), purpose: .report)
         }
     }
 

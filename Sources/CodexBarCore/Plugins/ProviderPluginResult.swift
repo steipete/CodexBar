@@ -88,14 +88,13 @@ extension ProviderPluginSnapshotMapper {
         _ value: any ProviderPluginValue,
         provider: ProviderInstanceID,
         now: Date,
-        allowsProviderExtensions: Bool = true,
-        percentPolicy: ProviderPluginPercentPolicy = .clamp) throws -> ProviderPluginResult
+        allowsProviderExtensions: Bool,
+        percentPolicy: ProviderPluginPercentPolicy) throws -> ProviderPluginResult
     {
         let keys = try self.objectKeys(value, path: "result")
-        let envelope = keys.contains("usage")
-        guard envelope else {
+        guard keys.contains("usage") else {
             return try ProviderPluginResult(
-                usage: self.map(value, provider: provider, now: now, percentPolicy: percentPolicy),
+                usage: self.map(value, keys: keys, provider: provider, now: now, percentPolicy: percentPolicy),
                 sourceLabel: nil,
                 persist: [:])
         }
@@ -145,13 +144,6 @@ extension ProviderPluginSnapshotMapper {
 
     static func object(_ value: any ProviderPluginValue, allowed: Set<String>, path: String) throws {
         try self.validateKeys(self.objectKeys(value, path: path), allowed: allowed, path: path)
-    }
-
-    static func boundedArrayCount(_ value: any ProviderPluginValue, maximum: Int, path: String) throws -> Int {
-        guard value.isArray, let length = value.property("length")?.doubleValue(),
-              length.isFinite, length >= 0, length <= Double(maximum), length.rounded() == length
-        else { throw ProviderPluginError.invalidSnapshot("\(path) exceeds \(maximum) entries") }
-        return Int(length)
     }
 
     static func resultString(_ value: any ProviderPluginValue, path: String) throws -> String {

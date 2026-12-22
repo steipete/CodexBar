@@ -403,6 +403,7 @@ public struct CostUsageFetcher: Sendable {
                 until: now,
                 now: now,
                 options: options,
+                buildCodexReport: false,
                 checkCancellation: checkCancellation)
             try checkCancellation()
             var status = Self.codexScanCatchUpStatus(
@@ -871,6 +872,7 @@ public struct CostUsageFetcher: Sendable {
                         now: now,
                         options: scanner,
                         reportContext: options.reportContext,
+                        buildCodexReport: false,
                         checkCancellation: checkCancellation)
                 }
                 daily = try scan(options.scanOptions)

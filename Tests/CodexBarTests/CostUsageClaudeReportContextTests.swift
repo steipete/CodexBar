@@ -259,6 +259,26 @@ struct CostUsageClaudeReportContextTests {
         #expect(work == CostUsageScanner.ClaudeScanWorkMetrics())
     }
 
+    @Test
+    func `inventory skips unrelated files before constructing URLs`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write(path: "project/kept.JSONL", day: fixture.now, id: "kept", input: 7)
+        _ = try fixture.write(path: "project/.hidden.jsonl", day: fixture.now, id: "hidden", input: 19)
+        for index in 0..<32 {
+            _ = try fixture.env.writeClaudeProjectFile(relativePath: "project/asset-\(index).txt", contents: "asset")
+        }
+        let recorder = CostUsageScanner.ClaudeScanWorkRecorder()
+        let report = CostUsageScanner.withClaudeScanWorkRecorderForTesting(recorder) {
+            fixture.loadLegacy(days: 30)
+        }
+        #expect(report.summary?.totalInputTokens == 7)
+        #expect(recorder.inventoryURLCount == 2)
+
+        _ = try fixture.write(path: "project/Example.app/skip.jsonl", day: fixture.now, id: "package", input: 23)
+        #expect(fixture.loadLegacy(days: 30).summary?.totalInputTokens == 7)
+    }
+
     struct Fixture {
         let env: CostUsageTestEnvironment
         let now: Date
