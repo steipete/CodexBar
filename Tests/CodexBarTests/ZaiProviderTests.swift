@@ -26,6 +26,46 @@ struct ZaiProviderTests {
             .absoluteString == "https://proxy.test/balance")
     }
 
+    @Test
+    func `diagnostic auth summary honors bigmodel-cn region for regional environment keys`() throws {
+        let adapter = try #require(ZaiProviderDescriptor.descriptor.credentials)
+        let bigmodelSettings = ProviderSettingsSnapshot.make(
+            zai: ZaiProviderSettings(apiRegion: .bigmodelCN, account: nil))
+        let globalSettings = ProviderSettingsSnapshot.make(
+            zai: ZaiProviderSettings(apiRegion: .global, account: nil))
+
+        let bigmodelSummary = adapter.diagnosticAuthSummary(
+            account: nil,
+            config: ProviderConfig(id: .zai, region: ZaiAPIRegion.bigmodelCN.rawValue),
+            environment: ["BIGMODEL_API_KEY": "fixture-key"],
+            settings: bigmodelSettings)
+        #expect(bigmodelSummary == ProviderDiagnosticAuthSummary(configured: true, modes: ["api"]))
+
+        let zhipuSummary = adapter.diagnosticAuthSummary(
+            account: nil,
+            config: ProviderConfig(id: .zai, region: ZaiAPIRegion.bigmodelCN.rawValue),
+            environment: ["ZHIPU_API_KEY": "fixture-key"],
+            settings: bigmodelSettings)
+        #expect(zhipuSummary == ProviderDiagnosticAuthSummary(configured: true, modes: ["api"]))
+
+        let globalSummary = adapter.diagnosticAuthSummary(
+            account: nil,
+            config: ProviderConfig(id: .zai, region: ZaiAPIRegion.global.rawValue),
+            environment: ["BIGMODEL_API_KEY": "fixture-key"],
+            settings: globalSettings)
+        #expect(globalSummary == ProviderDiagnosticAuthSummary(configured: false, modes: []))
+
+        let inferredSummary = adapter.diagnosticAuthSummary(
+            account: nil,
+            config: nil,
+            environment: [
+                ZaiSettingsReader.apiHostKey: "open.bigmodel.cn",
+                "BIGMODEL_API_KEY": "fixture-key",
+            ],
+            settings: nil)
+        #expect(inferredSummary == ProviderDiagnosticAuthSummary(configured: true, modes: ["api"]))
+    }
+
     @Test(arguments: BundledPluginTestSupport.engines, [
         "",
         #"{"type":"FUTURE_LIMIT","unit":3,"number":5,"percentage":40}"#,
