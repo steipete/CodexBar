@@ -1372,8 +1372,8 @@ enum MiniMaxUsageParser {
     }
 
     private static func isUnavailableQuotaPlaceholder(_ input: ServiceUsageInput) -> Bool {
-        // Status 3 with an empty quota marks a lane excluded from the subscription, except unlimited weekly text.
-        if let windowType = input.windowTypeOverride, self.isUnlimitedQuotaWindow(input, windowType: windowType) {
+        // Status 3 with an empty quota marks a lane excluded from the subscription, except unlimited windows.
+        if self.isUnlimitedQuotaWindow(input, windowType: input.windowTypeOverride ?? "") {
             return false
         }
         return input.status == 3 &&
