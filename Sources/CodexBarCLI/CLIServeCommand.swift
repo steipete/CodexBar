@@ -725,6 +725,7 @@ extension CodexBarCLI {
             case let .accounts(id):
                 return Self.serveAccountsRoute(request, id: id, runtime: runtime)
             case let .usage(provider, allAccounts):
+                // Check auth before any cache access: an unauthenticated request must not warm, read or join it.
                 guard !runtime.dataRoutesRequireAuth || runtime.dashboardAuth.authorize(request) else {
                     return Self.serveUnauthorizedResponse()
                 }
@@ -1099,11 +1100,10 @@ extension CodexBarCLI {
             context: context)
         { provider, cursorCookieHeaderOverride in
             do {
+                let providerConfig = config.providerConfig(for: provider.instanceID)
                 let snapshot = try await fetcher.loadTokenSnapshot(
                     provider: provider,
-                    antigravityAdditionalProfileHomes: config.providerConfig(for: provider.instanceID)?
-                        .antigravityAdditionalProfileHomes ?? [
-                        ],
+                    antigravityAdditionalProfileHomes: providerConfig?.antigravityAdditionalProfileHomes ?? [],
                     now: context.snapshotDate,
                     forceRefresh: false,
                     historyDays: context.period.days(
