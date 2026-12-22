@@ -503,9 +503,11 @@ struct UsageHistoryChart: View {
     let currencyCode: String?
 
     var body: some View {
+        let isCreditsMode = UsageHistoryChartMode.isCreditsMode(self.points)
         let isCostMode = UsageHistoryChartMode.isCostMode(self.points)
         let values = self.points.map { point -> Double in
-            isCostMode ? (point.costUSD ?? 0) : Double(point.totalTokens ?? 0)
+            if isCreditsMode { return point.credits ?? 0 }
+            return isCostMode ? (point.costUSD ?? 0) : Double(point.totalTokens ?? 0)
         }
         let scale = UsageChartScale(values: values)
         VStack(alignment: .leading, spacing: 4) {
@@ -518,6 +520,7 @@ struct UsageHistoryChart: View {
                 if let peak = UsageHistoryChartCopy.peak(
                     maximum: scale.maximum,
                     isCostMode: isCostMode,
+                    isCreditsMode: isCreditsMode,
                     currencyCode: self.currencyCode)
                 {
                     Text(peak)
@@ -577,8 +580,14 @@ enum UsageHistoryChartCopy {
         dayCount > 0 ? W("Last %d days", dayCount) : W("Daily usage")
     }
 
-    static func peak(maximum: Double, isCostMode: Bool, currencyCode: String?) -> String? {
+    static func peak(
+        maximum: Double,
+        isCostMode: Bool,
+        isCreditsMode: Bool = false,
+        currencyCode: String?) -> String?
+    {
         guard maximum > 0 else { return nil }
+        if isCreditsMode { return W("Peak %@", WidgetFormat.credits(maximum.rounded())) }
         if isCostMode {
             guard let currencyCode else { return nil }
             return W(
@@ -600,6 +609,10 @@ enum UsageHistoryChartCopy {
 }
 
 enum UsageHistoryChartMode {
+    static func isCreditsMode(_ points: [WidgetSnapshot.DailyUsagePoint]) -> Bool {
+        !points.isEmpty && points.allSatisfy { $0.credits != nil }
+    }
+
     static func isCostMode(_ points: [WidgetSnapshot.DailyUsagePoint]) -> Bool {
         !points.isEmpty && points.allSatisfy { $0.costUSD != nil }
     }

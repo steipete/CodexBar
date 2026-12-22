@@ -295,12 +295,13 @@ extension UsageStore {
             return nil
         }
 
-        let dailyUsage = tokenSnapshot?.daily.map { entry in
-            WidgetSnapshot.DailyUsagePoint(
-                dayKey: entry.date,
-                totalTokens: entry.totalTokens,
-                costUSD: entry.costUSD)
-        } ?? []
+        let dailyUsage = self.kiroWidgetDailyUsage(for: provider, snapshot: snapshot, now: now)
+            ?? tokenSnapshot?.daily.map { entry in
+                WidgetSnapshot.DailyUsagePoint(
+                    dayKey: entry.date,
+                    totalTokens: entry.totalTokens,
+                    costUSD: entry.costUSD)
+            } ?? []
 
         let tokenUsage = Self.widgetTokenUsageSummary(from: tokenSnapshot, provider: provider)
         let usageRows: [WidgetSnapshot.WidgetUsageRowSnapshot]

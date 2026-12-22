@@ -162,11 +162,14 @@ public struct WidgetSnapshot: Codable, Sendable {
         public let dayKey: String
         public let totalTokens: Int?
         public let costUSD: Double?
+        /// Plan credits spent that day, for providers that meter credits instead of tokens or dollars.
+        public let credits: Double?
 
-        public init(dayKey: String, totalTokens: Int?, costUSD: Double?) {
+        public init(dayKey: String, totalTokens: Int?, costUSD: Double?, credits: Double? = nil) {
             self.dayKey = dayKey
             self.totalTokens = totalTokens
             self.costUSD = costUSD
+            self.credits = credits
         }
     }
 

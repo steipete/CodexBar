@@ -117,8 +117,11 @@ separate lanes. The headline follows Warp's consumption order: monthly credits w
 then available add-on credits. Widgets omit credit counts and add-on expiry. Unlimited monthly
 plans stay on the Credits lane at a full remaining bar and show **Unlimited** as detail text.
 History and Metric widgets do not currently provide Warp data.
-Kiro supports Usage and Switcher widgets, showing monthly **Credits** and, when present, **Bonus** credits
-as separate lanes. History and Metric widgets do not currently provide Kiro data.
+Kiro supports Usage, Switcher, and History widgets. Usage and Switcher show monthly **Credits** and, when
+present, **Bonus** credits as separate lanes. With **Historical tracking** on, History and the large Usage
+and Switcher sizes chart plan credits spent per day, estimated from saved monthly percentages. Overage and
+bonus credits are not charted. Spend while CodexBar is closed appears on the day it reopens, and a plan
+change restarts the chart. The Metric widget does not currently provide Kiro data.
 
 Providers without a `ProviderChoice` case can still be present in the app snapshot, but they are not selectable from the widget configuration UI yet.
 
