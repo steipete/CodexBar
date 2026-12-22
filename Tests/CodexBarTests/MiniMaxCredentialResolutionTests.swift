@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import CodexBarCLI
 @testable import CodexBarCore
@@ -47,5 +48,61 @@ struct MiniMaxCredentialResolutionTests {
             #expect(await CodexBarCLI.sourceModeRequiresWebSupport(provider: .minimax, context: context) == !available)
             #expect(await MiniMaxCodingPlanFetchStrategy().isAvailable(context) == available)
         }
+    }
+
+    @Test
+    func `standard sk-api keys do not resolve to apiToken auth mode or hide cookies`() throws {
+        let credentials = try #require(MiniMaxProviderDescriptor.descriptor.credentials)
+        #expect(MiniMaxAuthMode.resolve(apiToken: "sk-api-standard123", cookieHeader: nil) == .none)
+        #expect(MiniMaxAuthMode.resolve(apiToken: "sk-api-standard123", cookieHeader: "HERTZ-SESSION=abc") == .cookie)
+        #expect(MiniMaxAuthMode.resolve(apiToken: "sk-cp-coding123", cookieHeader: nil) == .apiToken)
+
+        let standardOnly = credentials.diagnosticAuthSummary(
+            account: nil,
+            config: nil,
+            environment: ["MINIMAX_API_KEY": "sk-api-standard123"],
+            settings: nil)
+        #expect(!standardOnly.configured)
+        #expect(standardOnly.modes.isEmpty)
+
+        let standardWithCookie = credentials.diagnosticAuthSummary(
+            account: nil,
+            config: nil,
+            environment: [
+                "MINIMAX_API_KEY": "sk-api-standard123",
+                "MINIMAX_COOKIE": "HERTZ-SESSION=abc",
+            ],
+            settings: nil)
+        #expect(standardWithCookie.configured)
+        #expect(standardWithCookie.modes == ["cookie"])
+    }
+
+    @Test
+    func `selected MiniMax cookie token account routes to web and scrubs ambient API keys`() throws {
+        let credentials = try #require(MiniMaxProviderDescriptor.descriptor.credentials)
+        let account = ProviderTokenAccount(
+            id: UUID(),
+            label: "Work",
+            token: "HERTZ-SESSION=work-cookie",
+            addedAt: 0,
+            lastUsed: nil)
+
+        #expect(credentials.selectedAccountSourceMode(base: .auto, account: nil, config: nil) == .auto)
+        #expect(credentials.selectedAccountSourceMode(base: .auto, account: account, config: nil) == .web)
+        #expect(credentials.selectedAccountSourceMode(base: .api, account: account, config: nil) == .web)
+
+        let environment = [
+            "MINIMAX_CODING_API_KEY": "sk-cp-ambient",
+            "MINIMAX_API_KEY": "sk-api-ambient",
+            "MINIMAX_COOKIE": "HERTZ-SESSION=ambient",
+            "MINIMAX_COOKIE_HEADER": "HERTZ-SESSION=legacy",
+            "KEEP_ME": "1",
+        ]
+        let resolved = ProviderEnvironmentResolver.resolve(
+            base: environment,
+            provider: .minimax,
+            config: ProviderConfig(id: .minimax, apiKey: "sk-cp-saved"),
+            selectedAccount: account)
+        #expect(resolved == ["KEEP_ME": "1"])
     }
 }

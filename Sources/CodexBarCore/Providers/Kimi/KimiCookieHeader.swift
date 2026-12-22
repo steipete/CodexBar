@@ -16,13 +16,11 @@ public enum KimiCookieHeader {
             return self.override(from: manual)
         }
         return self.override(from: context.env["KIMI_MANUAL_COOKIE"])
-            ?? self.override(from: context.env["KIMI_AUTH_TOKEN"])
+            ?? self.override(from: KimiSettingsReader.authToken(environment: context.env))
     }
 
     public static func override(from raw: String?) -> KimiCookieOverride? {
-        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
-            return nil
-        }
+        guard let raw = SettingsValue.cleaned(raw) else { return nil }
 
         if let token = CookieHeaderNormalizer.extractHeader(from: raw, patterns: [
             #"(?i)kimi-auth=([A-Za-z0-9._\-+=/]+)"#,

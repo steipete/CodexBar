@@ -723,7 +723,7 @@
 "Image Generation" = "توليد الصور";
 "No local data found" = "لم يتم العثور على بيانات محلية";
 "Credits unavailable; keep Codex running to refresh." = "الاعتمادات غير متوفرة؛ استمر في Codex لتجديد النشاط.";
-"No available fetch strategy for minimax." = "لا توجد استراتيجية جلب متاحة للمينيماكس.";
+"Check the usage source and sign-in details for %@." = "تحقق من مصدر بيانات الاستخدام وبيانات تسجيل الدخول إلى %@.";
 "No OpenCode session cookies found in browsers." = "لا توجد ملفات تعريف الارتباط للجلسة OpenCode في المتصفحات.";
 "Today" = "اليوم";
 "Today tokens" = "الرموز اليوم";
