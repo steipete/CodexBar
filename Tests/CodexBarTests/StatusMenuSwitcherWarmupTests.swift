@@ -23,14 +23,7 @@ final class StatusMenuSwitcherWarmupTests: XCTestCase {
         settings.mergeIcons = true
         settings.selectedMenuProvider = selectedProvider.instanceID
         settings.mergedMenuLastSelectedWasOverview = false
-        let registry = ProviderRegistry.shared
-        for provider in UsageProvider.allCases {
-            guard let metadata = registry.metadata[provider] else { continue }
-            settings.setProviderEnabled(
-                provider: provider,
-                metadata: metadata,
-                enabled: [.claude, .codex, .grok].contains(provider))
-        }
+        enableTestProviders([.claude, .codex, .grok], settings: settings)
 
         let fetcher = UsageFetcher()
         let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
