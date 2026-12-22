@@ -458,29 +458,21 @@ extension CostUsageStore {
                 return fallback
             }
         }
-        do {
-            let database = try self.ensureDatabase()
-            return try self.performDatabaseOperation(database, operation)
-        } catch {
-            guard Self.shouldRebuild(after: error) else {
-                self.recoverConnectionAfterFailure()
-                Self.log.warning("cost-usage store operation failed; keeping database: \(error)")
-                return fallback
-            }
-            self.rebuildDatabase(reason: "operation failed: \(error)")
+        for attempt in 0...1 {
             do {
                 let database = try self.ensureDatabase()
                 return try self.performDatabaseOperation(database, operation)
             } catch {
-                if Self.shouldRebuild(after: error) {
-                    self.rebuildDatabase(reason: "retry failed: \(error)")
-                } else {
+                let stage = attempt == 0 ? "operation" : "retry"
+                guard Self.shouldRebuild(after: error) else {
                     self.recoverConnectionAfterFailure()
-                    Self.log.warning("cost-usage store retry failed; keeping database: \(error)")
+                    Self.log.warning("cost-usage store \(stage) failed; keeping database: \(error)")
+                    return fallback
                 }
-                return fallback
+                self.rebuildDatabase(reason: "\(stage) failed: \(error)")
             }
         }
+        return fallback
     }
 
     /// Opens the save cycle's all-or-nothing transaction: a single BEGIN IMMEDIATE spanning
@@ -548,13 +540,17 @@ extension CostUsageStore {
         }
     }
 
+    private func invalidateRetainedHistory() {
+        self.retainedCodexBaseline = nil
+        self.retainedCodexRead = nil
+        self.retainedCodexScan = nil
+    }
+
     /// After a preserved (non-rebuild) failure the connection may still hold an open
     /// transaction if ROLLBACK itself failed. Roll back, or drop the connection so the
     /// next access reopens the intact file.
     func recoverConnectionAfterFailure() {
-        self.retainedCodexBaseline = nil
-        self.retainedCodexRead = nil
-        self.retainedCodexScan = nil
+        self.invalidateRetainedHistory()
         self.failureGeneration = UUID()
         guard let handle = self.connection?.handle else { return }
         if sqlite3_get_autocommit(handle) == 0,
@@ -632,9 +628,7 @@ extension CostUsageStore {
         let changes = sqlite3_total_changes64(database)
         defer {
             if sqlite3_total_changes64(database) != changes {
-                self.retainedCodexBaseline = nil
-                self.retainedCodexRead = nil
-                self.retainedCodexScan = nil
+                self.invalidateRetainedHistory()
             } else if let retained = self.retainedCodexBaseline,
                       (try? Self.scalarInt(database, "PRAGMA schema_version")) != retained.baseline.stamp.schemaVersion
                       || (try? Self.scalarInt(database, "PRAGMA user_version")) != retained.baseline.stamp.userVersion
@@ -645,9 +639,7 @@ extension CostUsageStore {
         do {
             return try operation(database)
         } catch {
-            self.retainedCodexBaseline = nil
-            self.retainedCodexRead = nil
-            self.retainedCodexScan = nil
+            self.invalidateRetainedHistory()
             self.failureGeneration = UUID()
             throw error
         }
@@ -655,9 +647,7 @@ extension CostUsageStore {
 
     #if DEBUG
     func closeConnectionForTesting() {
-        self.retainedCodexBaseline = nil
-        self.retainedCodexRead = nil
-        self.retainedCodexScan = nil
+        self.invalidateRetainedHistory()
         self.connection?.close()
         self.connection = nil
     }
@@ -669,9 +659,7 @@ extension CostUsageStore {
             if !self.requiresReadReopen, (try? self.connectionMatchesPath(database)) == true {
                 return database
             }
-            self.retainedCodexBaseline = nil
-            self.retainedCodexRead = nil
-            self.retainedCodexScan = nil
+            self.invalidateRetainedHistory()
             // Never reopen underneath a transaction (including its COMMIT/ROLLBACK).
             guard sqlite3_get_autocommit(database) != 0 else { throw StoreError.sqlite(SQLITE_IOERR) }
             self.connection?.close()
@@ -701,6 +689,10 @@ extension CostUsageStore {
             }
             #endif
             existingType = try CostUsageStoreLocation.fileType(at: self.databaseURL, followLinks: true)
+            // Rebuilding over a blocked Application Support path would delete it and mask the legacy ledger.
+            if self.databaseURL != self.location.cacheURL, let existingType, existingType != .typeRegular {
+                throw CocoaError(.fileWriteFileExists)
+            }
         } catch {
             // Preserve both stores and allow the same instance to retry a failed first open.
             throw StoreError.sqlite(SQLITE_IOERR)
@@ -914,9 +906,7 @@ extension CostUsageStore {
     }
 
     private func rebuildDatabase(reason: String) {
-        self.retainedCodexBaseline = nil
-        self.retainedCodexRead = nil
-        self.retainedCodexScan = nil
+        self.invalidateRetainedHistory()
         self.connection?.close()
         self.connection = nil
         for suffix in ["", "-wal", "-shm"] {
@@ -1144,11 +1134,7 @@ extension CostUsageStore {
     }
 
     static func execute(_ database: OpaquePointer, _ sql: String) throws {
-        var message: UnsafeMutablePointer<CChar>?
-        let result = sqlite3_exec(database, sql, nil, nil, &message)
-        if let message {
-            sqlite3_free(message)
-        }
+        let result = sqlite3_exec(database, sql, nil, nil, nil)
         guard result == SQLITE_OK else { throw StoreError.sqlite(result) }
     }
 
