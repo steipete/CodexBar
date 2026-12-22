@@ -20,7 +20,7 @@ package enum CostUsageIncompleteRequests {
     /// Reject malformed persisted counts at decode boundaries. Saturate combined reports so
     /// overflow cannot erase the incomplete marker or crash a consumer.
     package static func sum(_ counts: some Sequence<Int>) -> Int {
-        CheckedSum.integers(counts.map { max(0, $0) }) ?? Int.max
+        CheckedSum.integers(counts.lazy.map { max(0, $0) }) ?? Int.max
     }
 }
 
@@ -341,33 +341,19 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         periods: [Int] = [7, 30, 90],
         calendar: Calendar = .current) -> [CostUsageWindowSummary]
     {
-        Array(Set(periods.map { max(1, $0) }))
+        Set(periods.map { max(1, $0) })
             .filter { $0 < self.historyDays }
             .sorted()
             .map { self.summary(forLastDays: $0, calendar: calendar) }
     }
 
     public static func latestEntry(in entries: [CostUsageDailyReport.Entry]) -> CostUsageDailyReport.Entry? {
-        entries.compactMap { entry -> (entry: CostUsageDailyReport.Entry, date: Date)? in
-            guard let date = CostUsageDateParser.parse(entry.date) else { return nil }
-            return (entry, date)
+        func rank(_ entry: CostUsageDailyReport.Entry, date: Date) -> (Date, Double, Int, String) {
+            (date, entry.costUSD ?? -1, entry.totalTokens ?? -1, entry.date)
         }
-        .max { lhs, rhs in
-            if lhs.date != rhs.date {
-                return lhs.date < rhs.date
-            }
-            let lCost = lhs.entry.costUSD ?? -1
-            let rCost = rhs.entry.costUSD ?? -1
-            if lCost != rCost {
-                return lCost < rCost
-            }
-            let lTokens = lhs.entry.totalTokens ?? -1
-            let rTokens = rhs.entry.totalTokens ?? -1
-            if lTokens != rTokens {
-                return lTokens < rTokens
-            }
-            return lhs.entry.date < rhs.entry.date
-        }?.entry
+        return entries.lazy.compactMap { entry in
+            CostUsageDateParser.parse(entry.date).map { (entry, rank(entry, date: $0)) }
+        }.max { $0.1 < $1.1 }?.0
     }
 
     public static func entry(
@@ -501,7 +487,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
         /// the store's enums, resolved from the registration at read time.
         public let sourceRecorded: Bool?
 
-        private enum CodingKeys: String, CodingKey {
+        private enum DecodingKeys: String, CodingKey {
             case modelName
             case costUSD
             case cost
@@ -522,7 +508,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
         }
 
         public init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let container = try decoder.container(keyedBy: DecodingKeys.self)
             self.modelName = try container.decode(String.self, forKey: .modelName)
             self.costUSD =
                 try container.decodeIfPresent(Double.self, forKey: .costUSD)
@@ -576,25 +562,6 @@ public struct CostUsageDailyReport: Sendable, Codable {
             self.priorityTokens = priorityTokens
             self.incompleteRequestCount = incompleteRequestCount
             self.sourceRecorded = sourceRecorded
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(self.modelName, forKey: .modelName)
-            try container.encodeIfPresent(self.costUSD, forKey: .costUSD)
-            try container.encodeIfPresent(self.totalTokens, forKey: .totalTokens)
-            try container.encodeIfPresent(self.requestCount, forKey: .requestCount)
-            try container.encodeIfPresent(self.inputTokens, forKey: .inputTokens)
-            try container.encodeIfPresent(self.outputTokens, forKey: .outputTokens)
-            try container.encodeIfPresent(self.cacheReadTokens, forKey: .cacheReadTokens)
-            try container.encodeIfPresent(self.cacheCreationTokens, forKey: .cacheCreationTokens)
-            try container.encodeIfPresent(self.reasoningTokens, forKey: .reasoningTokens)
-            try container.encodeIfPresent(self.standardCostUSD, forKey: .standardCostUSD)
-            try container.encodeIfPresent(self.priorityCostUSD, forKey: .priorityCostUSD)
-            try container.encodeIfPresent(self.standardTokens, forKey: .standardTokens)
-            try container.encodeIfPresent(self.priorityTokens, forKey: .priorityTokens)
-            try container.encodeIfPresent(self.incompleteRequestCount, forKey: .incompleteRequestCount)
-            try container.encodeIfPresent(self.sourceRecorded, forKey: .sourceRecorded)
         }
 
         /// Accumulation key keeping source-recorded and priced breakdowns of the SAME
@@ -679,7 +646,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
             return CostUsageCoverageCounts()
         }
 
-        private enum CodingKeys: String, CodingKey {
+        private enum DecodingKeys: String, CodingKey {
             case cacheSavings
             case claudeAccountCosts
             case date
@@ -706,7 +673,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
         }
 
         public init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let container = try decoder.container(keyedBy: DecodingKeys.self)
             self.cacheSavings = try container.decodeIfPresent(CostUsageCacheSavings.self, forKey: .cacheSavings)
             self.claudeAccountCosts = try container.decodeIfPresent([String: Entry].self, forKey: .claudeAccountCosts)
             self.date = try container.decode(String.self, forKey: .date)
@@ -770,28 +737,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
             self.pricedRequestCount = pricedRequestCount
         }
 
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encodeIfPresent(self.cacheSavings, forKey: .cacheSavings)
-            try container.encodeIfPresent(self.claudeAccountCosts, forKey: .claudeAccountCosts)
-            try container.encode(self.date, forKey: .date)
-            try container.encodeIfPresent(self.inputTokens, forKey: .inputTokens)
-            try container.encodeIfPresent(self.cacheReadTokens, forKey: .cacheReadTokens)
-            try container.encodeIfPresent(self.cacheCreationTokens, forKey: .cacheCreationTokens)
-            try container.encodeIfPresent(self.outputTokens, forKey: .outputTokens)
-            try container.encodeIfPresent(self.reasoningTokens, forKey: .reasoningTokens)
-            try container.encodeIfPresent(self.totalTokens, forKey: .totalTokens)
-            try container.encodeIfPresent(self.requestCount, forKey: .requestCount)
-            try container.encodeIfPresent(self.costUSD, forKey: .costUSD)
-            try container.encodeIfPresent(self.modelsUsed, forKey: .modelsUsed)
-            try container.encodeIfPresent(self.modelBreakdowns, forKey: .modelBreakdowns)
-            try container.encodeIfPresent(self.unpricedRequestCount, forKey: .unpricedRequestCount)
-            try container.encodeIfPresent(self.pricedRequestCount, forKey: .pricedRequestCount)
-            try container.encodeIfPresent(self.unmeteredRequestCount, forKey: .unmeteredRequestCount)
-            try container.encodeIfPresent(self.estimatedRequestCount, forKey: .estimatedRequestCount)
-        }
-
-        private static func decodeModelsUsed(from container: KeyedDecodingContainer<CodingKeys>) -> [String]? {
+        private static func decodeModelsUsed(from container: KeyedDecodingContainer<DecodingKeys>) -> [String]? {
             if let names = try? container.decode([String].self, forKey: .modelsUsed) {
                 return names
             }
@@ -818,7 +764,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
         public let totalTokens: Int?
         public let totalCostUSD: Double?
 
-        private enum CodingKeys: String, CodingKey {
+        private enum DecodingKeys: String, CodingKey {
             case totalInputTokens
             case totalOutputTokens
             case cacheReadTokens
@@ -854,7 +800,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
         }
 
         fileprivate init(from decoder: Decoder, legacy: Bool) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let container = try decoder.container(keyedBy: DecodingKeys.self)
             self.totalInputTokens = try container.decodeIfPresent(Int.self, forKey: .totalInputTokens)
             self.totalOutputTokens = try container.decodeIfPresent(Int.self, forKey: .totalOutputTokens)
             self.cacheReadTokens =
@@ -868,17 +814,6 @@ public struct CostUsageDailyReport: Sendable, Codable {
             self.totalCostUSD =
                 try (legacy ? nil : container.decodeIfPresent(Double.self, forKey: .totalCostUSD))
                 ?? container.decodeIfPresent(Double.self, forKey: .totalCost)
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encodeIfPresent(self.totalInputTokens, forKey: .totalInputTokens)
-            try container.encodeIfPresent(self.totalOutputTokens, forKey: .totalOutputTokens)
-            try container.encodeIfPresent(self.cacheReadTokens, forKey: .cacheReadTokens)
-            try container.encodeIfPresent(self.cacheCreationTokens, forKey: .cacheCreationTokens)
-            try container.encodeIfPresent(self.reasoningTokens, forKey: .reasoningTokens)
-            try container.encodeIfPresent(self.totalTokens, forKey: .totalTokens)
-            try container.encodeIfPresent(self.totalCostUSD, forKey: .totalCostUSD)
         }
     }
 
@@ -1173,8 +1108,6 @@ extension CostUsageDailyReport {
         from reports: [CostUsageDailyReport],
         calendar: Calendar) -> [CostUsageHourlyEntry]
     {
-        let hasHourly = reports.contains { !$0.hourly.isEmpty || !$0.quotaSlices.isEmpty }
-        guard hasHourly else { return [] }
         var buckets: [Date: CostUsageTemporalTotals] = [:]
         for report in reports {
             var reportHours = Set<Date>()
@@ -1192,23 +1125,14 @@ extension CostUsageDailyReport {
             // event aggregation (not a daily/midnight synthesis) and ensures merged hourly is a
             // superset before quota projection subtracts exact values to find legacy residuals.
             var exactByHour: [Date: CostUsageTemporalTotals] = [:]
+            var hourMemo = CostUsageHourStartMemo()
             for entry in report.quotaSlices {
-                let hour = calendar.dateInterval(of: .hour, for: entry.timestamp)?.start
-                    ?? entry.timestamp
+                let hour = hourMemo.start(for: entry.timestamp, calendar: calendar)
                 guard !reportHours.contains(hour) else { continue }
-                exactByHour[hour, default: CostUsageTemporalTotals()].add(
-                    totalTokens: entry.totalTokens,
-                    costUSD: entry.costUSD,
-                    tokensAreComplete: entry.tokensAreComplete,
-                    costIsComplete: entry.costIsComplete)
+                exactByHour[hour, default: CostUsageTemporalTotals()].add(entry)
             }
             for (hour, exact) in exactByHour {
-                let entry = exact.timedEntry(timestamp: hour)
-                buckets[hour, default: CostUsageTemporalTotals()].add(
-                    totalTokens: entry.totalTokens,
-                    costUSD: entry.costUSD,
-                    tokensAreComplete: entry.tokensAreComplete,
-                    costIsComplete: entry.costIsComplete)
+                buckets[hour, default: CostUsageTemporalTotals()].add(exact.timedEntry(timestamp: hour))
             }
         }
         return buckets.keys.sorted().map { hour in
@@ -1236,11 +1160,7 @@ extension CostUsageDailyReport {
         var buckets: [Date: CostUsageTemporalTotals] = [:]
         for report in reports {
             for entry in report.quotaSlices {
-                buckets[entry.timestamp, default: CostUsageTemporalTotals()].add(
-                    totalTokens: entry.totalTokens,
-                    costUSD: entry.costUSD,
-                    tokensAreComplete: entry.tokensAreComplete,
-                    costIsComplete: entry.costIsComplete)
+                buckets[entry.timestamp, default: CostUsageTemporalTotals()].add(entry)
             }
         }
         return buckets.keys.sorted().map { timestamp in
@@ -1292,6 +1212,16 @@ extension CostUsageDailyReport {
             if lhsRank != rhsRank { return lhsRank > rhsRank }
             return lhs.modelName > rhs.modelName
         }
+    }
+}
+
+extension CostUsageTemporalTotals {
+    mutating func add(_ entry: CostUsageTimedEntry) {
+        self.add(
+            totalTokens: entry.totalTokens,
+            costUSD: entry.costUSD,
+            tokensAreComplete: entry.tokensAreComplete,
+            costIsComplete: entry.costIsComplete)
     }
 }
 

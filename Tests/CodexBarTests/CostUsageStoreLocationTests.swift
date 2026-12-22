@@ -20,6 +20,27 @@ final class CostUsageTemporaryHome: FileManager, @unchecked Sendable {
 
 struct CostUsageStoreLocationTests {
     @Test
+    func `a directory blocking first import survives and the same store retries`() async throws {
+        let fm = CostUsageTemporaryHome()
+        defer { try? fm.removeItem(at: fm.root) }
+        let location = CostUsageStoreLocation(cacheRoot: nil, fileManager: fm)
+        let legacy = CostUsageStore(cacheRoot: location.cacheRoot, home: "fixture")
+        var metadata = CostUsageStoreMetadata.empty
+        metadata.lastScanUnixMs = 123
+        try #require(await legacy.setMetadata(metadata))
+        try fm.createDirectory(at: location.databaseURL, withIntermediateDirectories: true)
+        let marker = location.databaseURL.appendingPathComponent("keep")
+        try Data().write(to: marker)
+
+        let store = CostUsageStore(location: location, home: "fixture")
+        #expect(await store.fetchMetadata() == .empty)
+        #expect(await store.rebuildCount == 0)
+        try #require(fm.fileExists(atPath: marker.path))
+        try fm.removeItem(at: location.databaseURL)
+        #expect(await store.fetchMetadata() == metadata)
+    }
+
+    @Test
     func `import includes committed WAL writes and survives cache loss`() throws {
         let fm = CostUsageTemporaryHome()
         defer { try? fm.removeItem(at: fm.root) }

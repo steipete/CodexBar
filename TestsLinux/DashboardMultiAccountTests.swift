@@ -250,7 +250,7 @@ struct DashboardMultiAccountTests {
                 configFingerprint: "fixture",
                 deadline: deadline,
                 operations: operations)
-            { _ in
+            { _, _ in
                 Issue.record("A joined request must not start another account fetch")
                 return UsageCommandOutput()
             }
@@ -268,7 +268,7 @@ struct DashboardMultiAccountTests {
             configFingerprint: "different-account-configuration",
             deadline: deadline.advanced(by: .seconds(30)),
             operations: operations)
-        { _ in
+        { _, _ in
             Issue.record("A new configuration must not overlap the retained source")
             return UsageCommandOutput()
         }
