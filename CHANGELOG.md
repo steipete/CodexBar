@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.87.1 — Unreleased
+## 0.88.0 — Unreleased
 
 ### Added
 
