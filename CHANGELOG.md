@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.88.1 — Unreleased
+
 ## 0.88.0 — 2026-12-22
 
 **Highlights:** Compare up to four Codex accounts side by side in the menu bar, and see Claude Duet credit, Ollama activity by model, Vercel Token Pass and Grok CLI costs. Meshy, Higgsfield and Google AI Ultra join as new providers. CodexBar can use its own proxy, more providers work from the Linux CLI, and background refreshes use less CPU, with much lower memory peaks for large Claude histories.
@@ -43,6 +45,7 @@
 - Performance: background refreshes no longer re-hash unchanged Usage & Spend history on every read, cutting steady-state refresh CPU by about a fifth in a 30-provider soak (#5649).
 - Performance: background refreshes skip building records for unrelated processes during Pi/OMP session discovery and stop re-parsing every day key in long cost histories, cutting steady-state refresh CPU by about another fifth (#5650).
 - Performance: background refreshes reuse the enabled provider order and weekly quota calculations while nothing has changed, using 12–14% less CPU in a 30-provider test (#5675).
+- Performance: release large Codex cost histories from memory once background scans go quiet, instead of keeping them for as long as the app runs (#5691).
 
 ### Fixed
 
