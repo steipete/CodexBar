@@ -57,7 +57,7 @@ public struct ProviderAccountUsageSnapshot: Identifiable, Sendable {
         snapshot: UsageSnapshot?,
         error: String?,
         sourceLabel: String?,
-        now: Date = Date())
+        now: Date? = nil)
     {
         self.id = id
         self.provider = provider
@@ -68,8 +68,12 @@ public struct ProviderAccountUsageSnapshot: Identifiable, Sendable {
         self.isActive = isActive
         self.canActivate = canActivate
         self.usesLastKnownUsage = usesLastKnownUsage
-        // Keep identity and measurement time even when every cached window has reset.
-        self.snapshot = usesLastKnownUsage && error != nil ? snapshot?.unexpiredUsage(at: now) : snapshot
+        // Only a refresh supplies a clock. Reconstructing a saved row must preserve the original measurement.
+        if usesLastKnownUsage, error != nil, let now {
+            self.snapshot = snapshot?.unexpiredUsage(at: now)
+        } else {
+            self.snapshot = snapshot
+        }
         self.error = error
         self.sourceLabel = sourceLabel
     }
