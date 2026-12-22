@@ -283,6 +283,9 @@
 "Updates unavailable in this build." = "Aktualizacje niedostępne w tej wersji.";
 "Usage" = "Zużycie";
 "Usage breakdown" = "Podział użycia";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "Aby poprosić o bezpośredni dostęp, wybierz OAuth i kliknij Odśwież.";
 "Usage source" = "Źródło użycia";
 "Use Account" = "Użyj konta";
 "Use international or China mainland console gateways for quota fetches." = "Używaj międzynarodowych lub chińskich bram konsoli do pobierania limitów.";

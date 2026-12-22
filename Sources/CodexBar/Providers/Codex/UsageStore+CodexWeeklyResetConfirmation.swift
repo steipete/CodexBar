@@ -71,28 +71,11 @@ extension UsageStore {
         let initialDecision = CodexWeeklyResetConfirmation.initialDecision(
             previous: publicationBaseline,
             initial: rawInitialSnapshot)
-        if initialDecision != .publishInitial {
-            self.logCodexWeeklyResetPublicationDecision(
-                stage: "initial", decision: String(describing: initialDecision), trace: trace())
+        if initialDecision == .publishInitial {
+            return CodexWeeklyResetPublicationAdmission(outcome: publicationInitialOutcome, pendingCandidate: nil)
         }
-        switch initialDecision {
-        case .publishInitial:
-            return CodexWeeklyResetPublicationAdmission(
-                outcome: publicationInitialOutcome,
-                pendingCandidate: nil)
-        case .preservePrevious:
-            return CodexWeeklyResetPublicationAdmission(
-                outcome: nil,
-                pendingCandidate: Self.codexCandidateAfterPreservedInitial(
-                    candidateForRetry,
-                    previousSnapshot: previousSnapshot,
-                    initialSnapshot: rawInitialSnapshot,
-                    initialResult: rawInitialResult,
-                    observedAt: observedAt),
-                withheldSuccess: rawInitialResult)
-        case .requiresConfirmation:
-            break
-        }
+        self.logCodexWeeklyResetPublicationDecision(
+            stage: "initial", decision: String(describing: initialDecision), trace: trace())
 
         if let pendingCandidate = candidateForRetry {
             let evaluation = CodexWeeklyResetConfirmation.evaluateDelayedCandidate(
@@ -101,6 +84,16 @@ extension UsageStore {
                 current: rawInitialSnapshot,
                 currentIsExactOAuth: Self.isExactCodexOAuthResult(rawInitialResult),
                 observedAt: observedAt)
+            if initialDecision == .preservePrevious {
+                Self.logCodexWeeklyResetCandidateDecision(
+                    stage: "preservedInitialCandidate",
+                    decision: String(describing: evaluation.decision),
+                    reason: evaluation.reason)
+                return CodexWeeklyResetPublicationAdmission(
+                    outcome: nil,
+                    pendingCandidate: evaluation.decision == .discardCandidate ? nil : pendingCandidate,
+                    withheldSuccess: rawInitialResult)
+            }
             Self.logCodexWeeklyResetPublicationDecision(
                 stage: "delayedConfirmation",
                 decision: String(describing: evaluation.decision),
@@ -119,6 +112,9 @@ extension UsageStore {
             case .discardCandidate:
                 candidateForRetry = nil
             }
+        } else if initialDecision == .preservePrevious {
+            return CodexWeeklyResetPublicationAdmission(
+                outcome: nil, pendingCandidate: nil, withheldSuccess: rawInitialResult)
         }
 
         guard !Task.isCancelled else {
@@ -222,27 +218,6 @@ extension UsageStore {
             return withheld
         }
         return CodexWeeklyResetPublicationAdmission(outcome: outcome, pendingCandidate: nil)
-    }
-
-    private nonisolated static func codexCandidateAfterPreservedInitial(
-        _ candidate: CodexWeeklyResetPublicationCandidate?,
-        previousSnapshot: UsageSnapshot?,
-        initialSnapshot: UsageSnapshot,
-        initialResult: ProviderFetchResult,
-        observedAt: Date) -> CodexWeeklyResetPublicationCandidate?
-    {
-        guard let candidate else { return nil }
-        let evaluation = CodexWeeklyResetConfirmation.evaluateDelayedCandidate(
-            previous: previousSnapshot,
-            candidate: candidate,
-            current: initialSnapshot,
-            currentIsExactOAuth: Self.isExactCodexOAuthResult(initialResult),
-            observedAt: observedAt)
-        Self.logCodexWeeklyResetCandidateDecision(
-            stage: "preservedInitialCandidate",
-            decision: String(describing: evaluation.decision),
-            reason: evaluation.reason)
-        return evaluation.decision == .discardCandidate ? nil : candidate
     }
 
     private nonisolated static func isExactCodexOAuthResult(_ result: ProviderFetchResult) -> Bool {

@@ -299,6 +299,9 @@
 "Updates unavailable in this build." = "Uppdateringar är inte tillgängliga i det här bygget.";
 "Usage" = "Användning";
 "Usage breakdown" = "Användningsuppdelning";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "Välj OAuth och klicka på Uppdatera för att begära direktåtkomst.";
 "Usage source" = "Användningskälla";
 "Use international or China mainland console gateways for quota fetches." = "Använd internationella gatewayar eller gatewayar för Fastlandskina vid kvothämtning.";
 "Version" = "Version";

@@ -51,14 +51,15 @@ extension CostUsageScanner {
     }
 
     static func addCodexHourly(
-        rows: [CodexUsageRow],
+        requests: some Sequence<CodexReportRequest>,
         pricing: CodexReportDayPricingContext,
         allowIncluded: Bool,
         calendar: Calendar,
         into buckets: inout TemporalBuckets,
         onPricedRow: ((CodexUsageRow, Double?, Bool) -> Void)? = nil)
     {
-        for row in rows {
+        for request in requests {
+            let row = request.row
             let timestamp = self.date(fromUnixMs: row.timestampUnixMs)
             guard timestamp != nil || onPricedRow != nil else { continue }
             let group = CodexDayModelKey(day: row.day, model: row.model)
@@ -70,14 +71,7 @@ extension CostUsageScanner {
             // An authoritative amount (including zero) survives incomplete request evidence.
             // Estimated prices require a stable request boundary and unambiguous ownership.
             let cost = row.knownCostNanos != nil || hasStablePricing
-                ? self.codexResolvedCostUSD(
-                    for: row,
-                    priorityTurns: pricing.priorityTurns,
-                    modelsDevCatalog: pricing.modelsDevCatalog,
-                    modelsDevCacheRoot: pricing.modelsDevCacheRoot,
-                    customPricing: pricing.customPricing,
-                    pricingResolver: pricing.pricingResolver)
-                : nil
+                ? request.cost : nil
             onPricedRow?(row, cost, !hasUnpricedTokens)
             guard let timestamp else { continue }
             let hour = self.hourStart(for: timestamp, calendar: calendar)

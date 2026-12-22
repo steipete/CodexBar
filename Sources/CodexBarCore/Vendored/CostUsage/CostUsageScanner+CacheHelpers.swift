@@ -67,16 +67,25 @@ extension CostUsageScanner {
         }
     }
 
+    struct CodexReportRequest {
+        // Keep one reference to the file's existing row storage instead of copying every wide request.
+        let rows: [CodexUsageRow]
+        let index: Int
+        let cost: Double?
+        let savings: CostUsageCacheSavings
+
+        var row: CodexUsageRow {
+            self.rows[self.index]
+        }
+    }
+
     static func codexRowCostBreakdown(
-        rows: [CodexUsageRow],
-        priorityTurns: [String: CodexPriorityTurnMetadata],
-        modelsDevCatalog: ModelsDevCatalog?,
-        modelsDevCacheRoot: URL?,
-        customPricing: CostUsageCustomPricing? = nil,
-        pricingResolver: CostUsagePricing.CodexResolver? = nil) -> CodexRowCostBreakdown
+        requests: some Sequence<CodexReportRequest>,
+        priorityTurns: [String: CodexPriorityTurnMetadata]) -> CodexRowCostBreakdown
     {
         var breakdown = CodexRowCostBreakdown()
-        for row in rows {
+        for request in requests {
+            let row = request.row
             let (tokenCount, tokenOverflow) = max(0, row.input).addingReportingOverflow(max(0, row.output))
             let hasTokens = row.input > 0 || row.cached > 0 || row.output > 0
             if tokenOverflow {
@@ -105,14 +114,7 @@ extension CostUsageScanner {
                 breakdown.hasTokenOverflow = breakdown.hasTokenOverflow || overflow
             }
             // Retained history without proven pricing stays unknown; current list prices are not its price.
-            guard !isMarkedUnpriced, let cost = self.codexResolvedCostUSD(
-                for: row,
-                priorityTurns: priorityTurns,
-                modelsDevCatalog: modelsDevCatalog,
-                modelsDevCacheRoot: modelsDevCacheRoot,
-                customPricing: customPricing,
-                pricingResolver: pricingResolver)
-            else {
+            guard !isMarkedUnpriced, let cost = request.cost else {
                 breakdown.hasIncompletePricing = breakdown.hasIncompletePricing || hasTokens
                 if hasTokens { breakdown.unpricedRequestCount += 1 }
                 continue
@@ -1105,6 +1107,8 @@ extension CostUsageScanner {
         pricingResolver: CostUsagePricing.CodexResolver? = nil,
         customPricing: CostUsageCustomPricing? = nil,
         onPricedRow: ((CodexUsageRow, Double?, Bool) -> Void)? = nil,
+        preparedFiles: [String: CodexReportDayPricingContext]? = nil,
+        includeTemporal: Bool = true,
         modelsDevCatalogLoader: (URL?) -> ModelsDevCatalog? = {
             CostUsagePricing.modelsDevCatalog(cacheRoot: $0)
         }) -> CostUsageDailyReport
@@ -1114,28 +1118,6 @@ extension CostUsageScanner {
         #endif
         let priorityTurns = priorityTurns ?? cache.codexResolvedPriorityTurns ?? [:]
         let customPricing = customPricing ?? CostUsagePricing.customPricingOverlay()
-        var reportCache = cache
-        for (path, usage) in cache.files where self.needsCodexPricingMetadata(usage, range: range) {
-            reportCache.files[path] = self.codexFileUsageWithPricingMetadata(
-                usage,
-                range: range,
-                priorityTurns: priorityTurns)
-        }
-        // Apply the free Auto-review policy to report copies; never overwrite saved request prices.
-        for (path, usage) in reportCache.files where usage.codexSession?.hasCreatorAccount == true {
-            for (index, row) in (usage.codexRows ?? []).enumerated() {
-                guard row.knownCostNanos == nil, row.eventIndex != nil, (row.unpricedTokens ?? 0) == 0,
-                      Self.codexAutoReviewIsIncludedInPlan(
-                          model: row.model,
-                          timestampUnixMs: row.timestampUnixMs,
-                          hasCreatorAccount: usage.codexSession?.hasCreatorAccount == true),
-                      customPricing.rates(
-                          providerID: CostUsagePricing.codexModelsDevProviderID,
-                          model: Self.codexPricedModel(for: row, priorityTurns: priorityTurns)) == nil
-                else { continue }
-                reportCache.files[path]?.codexRows?[index].isIncludedInPlan = true
-            }
-        }
         var entries: [CostUsageDailyReport.Entry] = []
         var temporalBuckets = TemporalBuckets()
         var totalInput = CostUsageDailyReport.OptionalCountAccumulator(0)
@@ -1145,64 +1127,24 @@ extension CostUsageScanner {
         var totalTokens = CostUsageDailyReport.OptionalCountAccumulator(0)
         var (totalCost, costSeen) = (0.0, false)
 
-        let unmeteredByDay = Self.unresolvedForkUnmeteredCounts(cache: reportCache, range: range)
-        let dayKeys = Set(reportCache.days.keys).union(unmeteredByDay.keys).filter(range.contains).sorted()
         let catalog = modelsDevCatalog
             ?? modelsDevCatalogLoader(modelsDevCacheRoot)
             ?? ModelsDevCatalog(providers: [:])
-        var pricing = CodexReportDayPricingContext(
-            rowsByDayModel: [:],
-            unresolvedRowGroups: [],
-            modeOwnershipMismatchGroups: [],
-            requestPricingEvidenceGroups: [],
-            incompletePricingEvidenceGroups: [],
-            authoritativeCostEvidenceGroups: [],
+        let context = CodexReportDayPricingContext(
             priorityTurns: priorityTurns,
             modelsDevCatalog: catalog,
             modelsDevCacheRoot: modelsDevCacheRoot,
             customPricing: customPricing,
             pricingResolver: pricingResolver ?? CostUsagePricing.CodexResolver(catalog: catalog))
-        for usage in reportCache.files.values {
-            let reconciled = self.codexCanonicalPricingRows(usage)
-            pricing.unresolvedRowGroups.formUnion(reconciled.unresolvedGroups)
-            let modeEvidence = self.codexPricingModeEvidence(
-                usage: usage,
-                reconciledRows: reconciled.rows,
-                range: range,
-                priorityTurns: priorityTurns)
-            pricing.modeOwnershipMismatchGroups.formUnion(modeEvidence.mismatchGroups)
-            pricing.requestPricingEvidenceGroups.formUnion(modeEvidence.priorityGroups)
-            pricing.incompletePricingEvidenceGroups.formUnion(self.codexIncompletePricingEvidenceGroups(
-                usage: usage,
-                range: range,
-                priorityTurns: priorityTurns,
-                modelsDevCatalog: catalog,
-                modelsDevCacheRoot: modelsDevCacheRoot,
-                customPricing: pricing.customPricing,
-                pricingResolver: pricing.pricingResolver))
-            for row in usage.codexRows ?? [] {
-                let group = CodexDayModelKey(day: row.day, model: row.model)
-                if row.knownCostNanos != nil {
-                    pricing.authoritativeCostEvidenceGroups.insert(group)
-                }
-                if let pricingModel = row.pricingModel, pricingModel != row.model {
-                    pricing.requestPricingEvidenceGroups.insert(group)
-                }
-                if row.isIncludedInPlan == true {
-                    pricing.requestPricingEvidenceGroups.insert(group)
-                }
-            }
-            for row in reconciled.rows
-                where range.contains(row.day)
-                && OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: row.model)
-            {
-                pricing.rowsByDayModel[row.day, default: [:]][row.model, default: []].append(row)
-            }
+        var pricing = context
+        for (path, usage) in cache.files {
+            pricing.include(preparedFiles?[path] ?? context.preparedFile(usage, range: range))
         }
-
+        let unmeteredByDay = Self.unresolvedForkUnmeteredCounts(cache: cache, range: range)
+        let dayKeys = Set(cache.days.keys).union(unmeteredByDay.keys).filter(range.contains).sorted()
         for day in dayKeys {
             let unmetered = unmeteredByDay[day] ?? 0
-            guard let models = reportCache.days[day] else {
+            guard let models = cache.days[day] else {
                 if let entry = Self.unmeteredForkReportEntry(day: day, unmetered: unmetered) {
                     entries.append(entry)
                 }
@@ -1222,11 +1164,13 @@ extension CostUsageScanner {
                 totalOutput.add(packed[safe: 2])
                 totalTokens.add(packed[safe: 0])
                 totalTokens.add(packed[safe: 2])
-                for row in pricing.rowsByDayModel[day]?[breakdown.modelName] ?? [] {
-                    totalReasoning.add(row.reasoning)
+                let requests = (pricing.rowsByDayModel[day]?[breakdown.modelName] ?? []).joined()
+                for request in requests {
+                    totalReasoning.add(request.row.reasoning)
                 }
+                guard includeTemporal else { continue }
                 Self.addCodexHourly(
-                    rows: pricing.rowsByDayModel[day]?[breakdown.modelName] ?? [],
+                    requests: requests,
                     pricing: pricing,
                     allowIncluded: breakdown.costUSD != nil,
                     calendar: range.calendar,

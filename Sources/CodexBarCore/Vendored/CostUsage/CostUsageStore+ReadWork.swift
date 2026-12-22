@@ -14,6 +14,7 @@ struct CostUsageStoreReadWorkMetrics: Codable, Equatable, Sendable {
     var usageRows = 0
     var materializedUsageRows = 0
     var reportBuilds = 0
+    var reportFiles = 0
     var bufferedLines = 0
     var usagePayloadBytes = 0
     var bufferedPayloadBytes = 0
@@ -69,6 +70,10 @@ final class CostUsageStoreReadWorkRecorder: @unchecked Sendable {
             self.metrics.usageRows += 1
             self.metrics.usagePayloadBytes += payloadBytes
         }
+    }
+
+    func recordReportFile() {
+        self.lock.withLock { self.metrics.reportFiles += 1 }
     }
 
     func recordReportBuild() {

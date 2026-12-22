@@ -175,10 +175,6 @@ private final class QuickJSPluginValue: ProviderPluginValue {
 final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendable {
     static let memoryLimitBytes = 64 * 1024 * 1024
 
-    static func transpileTypeScript(source: String, sucraseSource: String) throws -> String {
-        try QuickJSTypeScriptTranspiler.transpile(source: source, sucraseSource: sucraseSource)
-    }
-
     private struct FetchState {
         let input: ProviderPluginFetchInput
         let redactionValues: ProviderPluginRedactionValues
@@ -197,6 +193,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     private let interruptionLock = NSLock()
     private var interrupted = false
     private var watchdog: OpaquePointer?
+    private var registering = true
     private var definition: JSValue?
     private var applyPrelude: JSValue?
     private var fetchUsage: JSValue?
@@ -276,14 +273,10 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     deinit {
         let runtime = self.runtime
         let context = self.context
-        let definition = self.definition
         let applyPrelude = self.applyPrelude
         let fetchUsage = self.fetchUsage
         let watchdog = self.watchdog
         let teardown = {
-            if let definition {
-                cqjs_free_value(context, definition)
-            }
             if let applyPrelude {
                 cqjs_free_value(context, applyPrelude)
             }
@@ -355,10 +348,15 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
             1)
         _ = JS_SetPropertyStr(self.context, global, "defineProvider", defineProvider)
 
+        defer {
+            if let definition { cqjs_free_value(self.context, definition) }
+            self.definition = nil
+        }
         self.applyPrelude = try self.evaluate(preludeSource, filename: "provider-plugin-prelude.js")
         let sourceResult = try self.evaluate(source, filename: "provider-plugin.js")
+        self.registering = false
         cqjs_free_value(self.context, sourceResult)
-        guard let definition = self.definition else {
+        guard let definition else {
             throw ProviderPluginError.invalidManifest("plugin did not call defineProvider(...)")
         }
         let fetchUsage = JS_GetPropertyStr(self.context, definition, "fetchUsage")
@@ -550,10 +548,10 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
         guard let value = values.first else {
             throw ProviderPluginError.invalidManifest("defineProvider(...) requires an object")
         }
-        if let definition = self.definition {
-            cqjs_free_value(self.context, definition)
+        if self.registering {
+            if let definition { cqjs_free_value(self.context, definition) }
+            self.definition = cqjs_dup_value(self.context, value)
         }
-        self.definition = cqjs_dup_value(self.context, value)
         return cqjs_undefined()
     }
 
@@ -623,10 +621,7 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
     private func hostCookieAvailability(_ values: UnsafeBufferPointer<JSValue>) throws -> JSValue {
         _ = try self.manifest.cookieDomain(values.first.map { try self.string(from: $0) } ?? "")
         guard let state = self.fetchState else { return self.makeString("off") }
-        return self.makeString(state.input.contextOptions.cookieSource.pluginAvailability(
-            hasResolver: state.input.contextOptions.cookieSessionResolver != nil
-                || (self.manifest.id.firstPartyProvider != nil && state.input.cookieResolver != nil)
-                || state.input.instanceCookieResolver != nil))
+        return self.makeString(state.input.cookieAvailability(for: self.manifest.id))
     }
 
     private func hostAcceptCookie(_ values: UnsafeBufferPointer<JSValue>) throws {
@@ -650,35 +645,13 @@ final class QuickJSProviderPluginEngine: ProviderPluginEngine, @unchecked Sendab
             guard state.input.contextOptions.cookieSource != .off else {
                 throw ProviderPluginError.secretAccess("browser cookies are disabled for this provider")
             }
-            let header: String
-            let payload: String
-            if session, let resolver = state.input.contextOptions.cookieSessionResolver {
-                let cachedOnly = JS_ToBool(self.context, arguments[1]) == 1
-                let candidate = try self.blockingValue { try await resolver(domain, cachedOnly) }
-                guard candidate == nil || candidate?.origin == "https://\(domain)" else {
-                    throw ProviderPluginError.secretAccess("cookie session origin does not match its domain")
-                }
-                header = candidate?.header ?? ""
-                for value in candidate?.redactionValues ?? [] {
-                    state.redactionValues.insert(value)
-                }
-                payload = try candidate?.json(opaque: self.manifest.usesCookieJar) ?? "null"
-            } else if !session, let provider = self.manifest.id.firstPartyProvider,
-                      let resolver = state.input.cookieResolver
-            {
-                header = try self.blockingValue { try await resolver(provider, domain) }
-                payload = header
-            } else if !session, let resolver = state.input.instanceCookieResolver {
-                header = try self.blockingValue { try await resolver(self.manifest.id, domain) }
-                payload = header
-            } else {
-                throw ProviderPluginError.secretAccess("browser cookie access is unavailable")
-            }
-            state.redactionValues.insert(header)
-            for pair in CookieHeaderNormalizer.pairs(from: header) {
-                state.redactionValues.insert(pair.value)
-            }
-            let value = self.makeString(payload)
+            let resolve = try state.input.cookieRequest(
+                domain: domain,
+                manifest: self.manifest,
+                session: session,
+                cachedOnly: JS_ToBool(self.context, arguments[1]) == 1,
+                redactionValues: state.redactionValues)
+            let value = try self.makeString(self.blockingValue(operation: resolve))
             defer { cqjs_free_value(self.context, value) }
             try self.invoke(arguments[2], argument: value)
         } catch {

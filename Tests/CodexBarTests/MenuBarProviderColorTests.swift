@@ -151,12 +151,7 @@ struct MenuBarProviderColorTests {
         settings.menuBarIconStyle = style
         settings.menuBarColorByProvider = true
         settings.menuBarLayout = MenuBarLayout(lines: [[.percent(window: .session)]])
-        for provider in UsageProvider.allCases {
-            if let metadata = ProviderRegistry.shared.metadata[provider] {
-                settings.setProviderEnabled(
-                    provider: provider, metadata: metadata, enabled: provider == .claude || provider == .codex)
-            }
-        }
+        enableTestProviders([.claude, .codex], settings: settings)
         let fetcher = UsageFetcher()
         let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
         store._setSnapshotForTesting(UsageSnapshot(

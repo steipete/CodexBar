@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 
 /// Bounds cover all decoded source timestamps, including rows excluded by the current report window.
@@ -148,33 +149,6 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         var quotaSlices: QuotaSlices?
         var hasWindowScopedRows: Bool?
         var breakdowns: ClaudeReportBreakdowns?
-
-        func encoded(using encoder: JSONEncoder) throws -> Data {
-            let batchSize = 4096
-            guard var slices = self.quotaSlices, slices.values.count > batchSize else {
-                return try encoder.encode(self)
-            }
-            // JSONEncoder retains a dictionary per event until the entire envelope is written.
-            // Keep its exact sorted output, filling only the empty array with bounded batches.
-            var shell = self
-            shell.quotaSlices = QuotaSlices(values: [])
-            let data = try encoder.encode(shell)
-            let marker = Data(#""quotaSlices":[]"#.utf8)
-            guard let match = data.range(of: marker),
-                  data.range(of: marker, in: match.upperBound..<data.endIndex) == nil
-            else { return try encoder.encode(self) }
-
-            let end = match.upperBound - 1
-            var result = Data(data[..<end])
-            for start in stride(from: 0, to: slices.values.count, by: batchSize) {
-                slices.bounds = start..<min(start + batchSize, slices.values.count)
-                let batch = try encoder.encode(slices)
-                if start > 0 { result.append(UInt8(ascii: ",")) }
-                result.append(batch.dropFirst().dropLast())
-            }
-            result.append(data[end...])
-            return result
-        }
     }
 
     private struct RefreshMetadata: Codable {
@@ -192,14 +166,16 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
 
     private struct QuotaSlices: Codable {
         let values: [CostUsageTimedEntry]
-        var bounds: Range<Int>?
 
         init(values: [CostUsageTimedEntry]) {
             self.values = values
         }
 
         init(from decoder: Decoder) throws {
-            var container = try decoder.unkeyedContainer()
+            guard var container = try? decoder.unkeyedContainer() else {
+                self.values = try Packed(from: decoder).unpack()
+                return
+            }
             var values: [CostUsageTimedEntry] = []
             values.reserveCapacity(container.count ?? 0)
             while !container.isAtEnd {
@@ -213,17 +189,88 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         }
 
         func encode(to encoder: Encoder) throws {
-            let batch = self.values[self.bounds ?? self.values.indices]
+            if self.values.count > 4096 {
+                try Packed(self.values).encode(to: encoder)
+                return
+            }
             #if DEBUG
-            CostUsageScanner.recordClaudeScanWork(.quotaEncodingBatch(batch.count))
+            CostUsageScanner.recordClaudeScanWork(.quotaEncodingBatch(self.values.count))
             #endif
             var container = encoder.unkeyedContainer()
-            for value in batch {
+            for value in self.values {
                 let wire = CostUsageCodexPreviousReport.QuotaSlice(value)
                 #if DEBUG
                 CostUsageClaudeReportMemo.observeWireEntriesForTesting?(1)
                 #endif
                 try container.encode(wire)
+            }
+        }
+
+        /// Keep the existing JSON array for small reports. A large array builds a JSON object index per
+        /// event on every launch. Pack just those events, preserving the original millisecond and cost bits.
+        private struct Packed: Codable {
+            let eventsV1: Data
+            let checksum: Data
+
+            static let stride = 25
+
+            init(_ values: [CostUsageTimedEntry]) throws {
+                var data = Data(count: values.count * Self.stride)
+                try data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+                    for (index, value) in values.enumerated() {
+                        guard value.costUSD?.isFinite != false,
+                              let milliseconds = Int64(exactly: (value.timestamp.timeIntervalSince1970 * 1000)
+                                  .rounded())
+                        else { throw CocoaError(.fileWriteUnknown) }
+                        let offset = index * Self.stride
+                        bytes.storeBytes(of: milliseconds.littleEndian, toByteOffset: offset, as: Int64.self)
+                        bytes.storeBytes(
+                            of: Int64(value.totalTokens ?? 0).littleEndian,
+                            toByteOffset: offset + 8,
+                            as: Int64.self)
+                        bytes.storeBytes(
+                            of: (value.costUSD ?? 0).bitPattern.littleEndian,
+                            toByteOffset: offset + 16,
+                            as: UInt64.self)
+                        var flags: UInt8 = 0
+                        if value.totalTokens != nil { flags |= 1 }
+                        if value.costUSD != nil { flags |= 2 }
+                        if value.tokensAreComplete { flags |= 4 }
+                        if value.costIsComplete { flags |= 8 }
+                        bytes[offset + 24] = flags
+                    }
+                }
+                self.eventsV1 = data
+                self.checksum = Data(SHA256.hash(data: data))
+            }
+
+            func unpack() throws -> [CostUsageTimedEntry] {
+                guard self.eventsV1.count.isMultiple(of: Self.stride),
+                      self.checksum == Data(SHA256.hash(data: self.eventsV1))
+                else { throw CocoaError(.fileReadCorruptFile) }
+                return try self.eventsV1.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+                    var values: [CostUsageTimedEntry] = []
+                    values.reserveCapacity(bytes.count / Self.stride)
+                    for offset in Swift.stride(from: 0, to: bytes.count, by: Self.stride) {
+                        let flags = bytes[offset + 24]
+                        let time = Int64(littleEndian: bytes.loadUnaligned(fromByteOffset: offset, as: Int64.self))
+                        let tokens = Int64(littleEndian: bytes.loadUnaligned(
+                            fromByteOffset: offset + 8,
+                            as: Int64.self))
+                        let bits = UInt64(littleEndian: bytes.loadUnaligned(
+                            fromByteOffset: offset + 16,
+                            as: UInt64.self))
+                        let cost = Double(bitPattern: bits)
+                        guard flags < 16, cost.isFinite else { throw CocoaError(.fileReadCorruptFile) }
+                        values.append(CostUsageTimedEntry(
+                            timestamp: Date(timeIntervalSince1970: Double(time) / 1000),
+                            totalTokens: flags & 1 == 0 ? nil : Int(tokens),
+                            costUSD: flags & 2 == 0 ? nil : cost,
+                            tokensAreComplete: flags & 4 != 0,
+                            costIsComplete: flags & 8 != 0))
+                    }
+                    return values
+                }
             }
         }
     }
@@ -447,7 +494,6 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
             breakdowns: entry.breakdowns)
         return try? CostUsageClaudeFragments.shared.save(
             header: envelope,
-            encodeHeader: { try $1.encoded(using: $0) },
             values: entry.sourceInventory,
             at: url)
     }
@@ -456,6 +502,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
 #if DEBUG
 extension CostUsageScanner {
     enum ClaudeScanWork: Sendable {
+        case inventoryURL
         case cacheDecode
         case transcriptParse(startOffset: Int64)
         case reconcile

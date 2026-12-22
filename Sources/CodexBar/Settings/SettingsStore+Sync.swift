@@ -2,26 +2,6 @@ import CodexBarCore
 import Foundation
 
 extension SettingsStore {
-    var iCloudSyncEnabled: Bool {
-        get { self.defaultsState.iCloudSyncEnabled }
-        set { self.setDefault(\.iCloudSyncEnabled, newValue, key: "iCloudSyncEnabled") }
-    }
-
-    var iCloudSyncIncludeSecrets: Bool {
-        get { self.defaultsState.iCloudSyncIncludeSecrets }
-        set { self.setDefault(\.iCloudSyncIncludeSecrets, newValue, key: "iCloudSyncIncludeSecrets") }
-    }
-
-    var iCloudSyncSnapshotsEnabled: Bool {
-        get { self.defaultsState.iCloudSyncSnapshotsEnabled }
-        set { self.setDefault(\.iCloudSyncSnapshotsEnabled, newValue, key: "iCloudSyncSnapshotsEnabled") }
-    }
-
-    var iCloudSyncShowFleetAccounts: Bool {
-        get { self.defaultsState.iCloudSyncShowFleetAccounts }
-        set { self.setDefault(\.iCloudSyncShowFleetAccounts, newValue, key: "iCloudSyncShowFleetAccounts") }
-    }
-
     var iCloudSyncDeviceID: String {
         get { self.defaultsState.iCloudSyncDeviceID }
         set { self.setDefault(\.iCloudSyncDeviceID, newValue, key: "iCloudSyncDeviceID") }

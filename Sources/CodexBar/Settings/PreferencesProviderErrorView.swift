@@ -10,7 +10,6 @@ struct ProviderErrorView: View {
     let title: String
     let display: ProviderErrorDisplay
     @Binding var isExpanded: Bool
-    let onCopy: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -20,7 +19,7 @@ struct ProviderErrorView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button {
-                    self.onCopy()
+                    copySettingsText(self.display.full)
                 } label: {
                     Image(systemName: "doc.on.doc")
                 }

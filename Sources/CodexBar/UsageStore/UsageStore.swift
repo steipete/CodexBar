@@ -1472,7 +1472,10 @@ extension UsageStore {
         self.lastTokenFetchAt[provider.instanceID] = now
         self.lastTokenFetchScope[provider.instanceID] = costScopeSignature
         self.tokenRefreshInFlight.insert(provider.instanceID)
-        defer { self.tokenRefreshInFlight.remove(provider.instanceID) }
+        defer {
+            self.tokenRefreshInFlight.remove(provider.instanceID)
+            self.scheduleMemoryPressureRelief()
+        }
 
         if let override = self._test_tokenUsageRefreshOverride {
             await override(provider, force)

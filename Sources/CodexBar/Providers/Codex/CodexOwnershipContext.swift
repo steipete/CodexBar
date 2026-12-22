@@ -18,28 +18,21 @@ extension UsageStore {
         snapshot: UsageSnapshot? = nil,
         includeDashboardFallback: Bool = false) -> CodexOwnershipContext
     {
-        let resolvedIdentity = self.currentCodexRuntimeIdentity(
-            source: self.settings.codexResolvedActiveSource,
-            preferCurrentSnapshot: true,
-            allowLastKnownLiveFallback: true)
-        let activeSourceEmail = self.codexAccountScopedRefreshEmail()
+        let reconciliation = self.settings.codexAccountReconciliationSnapshot
+        let account = self.codexRefreshAccount(from: reconciliation, source: reconciliation.resolvedSource)
         let normalizedEmail = CodexIdentityResolver.normalizeEmail(
             preferredEmail ??
-                activeSourceEmail ??
+                account.email ??
                 snapshot?.accountEmail(for: .codex) ??
-                self.snapshots[.codex]?.accountEmail(for: .codex) ??
-                (includeDashboardFallback ? self.codexAccountEmailForOpenAIDashboard() : nil))
-        let attachedDashboardSnapshot = includeDashboardFallback
-            ? self.attachedOpenAIDashboardSnapshot
-            : nil
-        let normalizedDashboardSnapshot = attachedDashboardSnapshot?
-            .toUsageSnapshot(provider: .codex, accountEmail: normalizedEmail)
+                self.snapshots[.codex]?.accountEmail(for: .codex))
         let currentWeeklyResetAt = snapshot?.secondary?.resetsAt
             ?? self.snapshots[.codex]?.secondary?.resetsAt
-            ?? normalizedDashboardSnapshot?.secondary?.resetsAt
+            ?? (includeDashboardFallback ? self.attachedOpenAIDashboardSnapshot?
+                .toUsageSnapshot(provider: .codex, accountEmail: normalizedEmail)?.secondary?.resetsAt : nil)
 
         return self.codexOwnershipContext(
-            identity: resolvedIdentity,
+            reconciliation: reconciliation,
+            identity: account.identity,
             normalizedEmail: normalizedEmail,
             currentWeeklyResetAt: currentWeeklyResetAt,
             includeVisibleAccountVeto: false)
@@ -51,6 +44,7 @@ extension UsageStore {
     {
         let workspaceAccountID = CodexOpenAIWorkspaceResolver.normalizeWorkspaceAccountID(account.workspaceAccountID)
         return self.codexOwnershipContext(
+            reconciliation: self.settings.codexAccountReconciliationSnapshot,
             identity: workspaceAccountID.map { .providerAccount(id: $0) } ?? .unresolved,
             normalizedEmail: CodexIdentityResolver.normalizeEmail(account.email),
             currentWeeklyResetAt: currentWeeklyResetAt,
@@ -58,6 +52,7 @@ extension UsageStore {
     }
 
     private func codexOwnershipContext(
+        reconciliation: CodexAccountReconciliationSnapshot,
         identity: CodexIdentity,
         normalizedEmail: String?,
         currentWeeklyResetAt: Date?,
@@ -73,6 +68,9 @@ extension UsageStore {
         case .providerAccount, .unresolved: normalizedEmail
         }
 
+        let multipleOwners = self.codexHasAdjacentMultiAccountVeto(reconciliation)
+        lazy var accounts = (self.settings.codexVisibleAccountProjectionForMenuDisplay
+            ?? CodexVisibleAccountProjection.make(from: reconciliation)).visibleAccounts
         return CodexOwnershipContext(
             canonicalKey: CodexHistoryOwnership.canonicalKey(for: canonicalIdentity),
             canonicalEmailHashKey: normalizedEmail.map { CodexHistoryOwnership.canonicalEmailHashKey(for: $0) },
@@ -83,16 +81,19 @@ extension UsageStore {
                 Self.codexLegacyPlanUtilizationEmailHashKey(for: $0)
             },
             currentWeeklyResetAt: currentWeeklyResetAt,
-            hasAdjacentMultiAccountVeto: self.codexHasAdjacentMultiAccountVeto() ||
-                (includeVisibleAccountVeto && self.codexVisibleAccountsHaveAdjacentMultiAccountVeto()),
+            hasAdjacentMultiAccountVeto: multipleOwners ||
+                (includeVisibleAccountVeto && self.codexVisibleAccountsHaveAdjacentMultiAccountVeto(accounts)),
             hasAdjacentEmailScopeAmbiguity: normalizedEmail.map {
-                self.codexHasAdjacentMultiAccountVeto(normalizedEmail: $0) ||
-                    self.codexVisibleAccountsHaveAdjacentMultiAccountVeto(normalizedEmail: $0)
+                (multipleOwners && self.codexHasAdjacentMultiAccountVeto(reconciliation, normalizedEmail: $0)) ||
+                    self.codexVisibleAccountsHaveAdjacentMultiAccountVeto(
+                        accounts, snapshot: reconciliation, normalizedEmail: $0)
             } ?? false)
     }
 
-    private func codexHasAdjacentMultiAccountVeto(normalizedEmail: String? = nil) -> Bool {
-        let snapshot = self.settings.codexAccountReconciliationSnapshot
+    private func codexHasAdjacentMultiAccountVeto(
+        _ snapshot: CodexAccountReconciliationSnapshot,
+        normalizedEmail: String? = nil) -> Bool
+    {
         var distinctAccounts: Set<String> = []
 
         if let activeOwner = snapshot.activeStoredAccount ?? snapshot.matchingStoredAccountForLiveSystemAccount,
@@ -135,9 +136,11 @@ extension UsageStore {
         return keys
     }
 
-    private func codexVisibleAccountsHaveAdjacentMultiAccountVeto(normalizedEmail: String? = nil) -> Bool {
-        let snapshot = normalizedEmail == nil ? nil : self.settings.codexAccountReconciliationSnapshot
-        let accounts = self.settings.codexVisibleAccountProjection.visibleAccounts
+    private func codexVisibleAccountsHaveAdjacentMultiAccountVeto(
+        _ accounts: [CodexVisibleAccount],
+        snapshot: CodexAccountReconciliationSnapshot? = nil,
+        normalizedEmail: String? = nil) -> Bool
+    {
         var distinctAccounts: Set<String> = []
         for account in accounts {
             let email = CodexIdentityResolver.normalizeEmail(account.email)

@@ -405,6 +405,27 @@ struct ZaiProviderTests {
             "https://bigmodel.cn/coding-plan/team/usage-stats")
     }
 
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `plugin ignores blank strings and booleans in BigModel balance report`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let balance = #"""
+        {"success":true,"data":{"availableBalance":"","balance":"88.50",
+          "rechargeAmount":"   ","giveAmount":true,"totalSpendAmount":false}}
+        """#
+        let snapshot = try await Self.pluginSnapshot(
+            quotaFixture: Self.quotaFixture, balanceFixture: balance, engine: engine)
+        let row = try #require(snapshot.detailRow(label: "Account balance"))
+        #expect(row.value == "¥88.50")
+        #expect(row.secondaryValue == nil)
+
+        let zero = try await Self.pluginSnapshot(
+            quotaFixture: Self.quotaFixture,
+            balanceFixture: #"{"success":true,"data":{"availableBalance":0,"balance":"88.50"}}"#,
+            engine: engine)
+        #expect(zero.detailRow(label: "Account balance")?.value == "¥0.00")
+    }
+
     private static func context(
         environment: [String: String],
         settings: ProviderSettingsSnapshot? = nil) -> ProviderFetchContext
@@ -429,17 +450,20 @@ struct ZaiProviderTests {
     private static func pluginSnapshot(
         quotaFixture: String,
         modelUsageFixture: String = Self.modelUsageFixture,
+        balanceFixture: String? = nil,
         engine: ProviderPluginEngineKind = .automatic) async throws -> UsageSnapshot
     {
         let transport = ProviderHTTPTransportHandler { request in
-            let body = request.url?.path.hasSuffix("/quota/limit") == true
-                ? quotaFixture
-                : modelUsageFixture
+            let body = switch request.url?.lastPathComponent {
+            case "limit": quotaFixture
+            case "query-customer-account-report": balanceFixture ?? "{}"
+            default: modelUsageFixture
+            }
             return try Self.response(request: request, body: body)
         }
         return try await BundledPluginTestSupport.runtime("zai", engine: engine, transport: transport).fetchUsage(
             settings: [
-                "Z_AI_REGION": "global",
+                "Z_AI_REGION": balanceFixture == nil ? "global" : "bigmodel-cn",
                 "Z_AI_USAGE_SCOPE": "personal",
             ],
             secrets: ["Z_AI_API_KEY": "fixture-key"],

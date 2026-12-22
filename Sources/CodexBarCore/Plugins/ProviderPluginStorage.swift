@@ -31,7 +31,7 @@ final class ProviderPluginStorage: @unchecked Sendable {
     func access(
         _ operation: String,
         key: any ProviderPluginValue,
-        value: (any ProviderPluginValue)?) throws -> String?
+        value: any ProviderPluginValue) throws -> String?
     {
         guard key.isString else { throw ProviderPluginError.script("storage key must be a string") }
         let key = key.stringValue()
@@ -44,7 +44,7 @@ final class ProviderPluginStorage: @unchecked Sendable {
             switch operation {
             case "get": return values[key]
             case "set":
-                guard let value, value.isString else {
+                guard value.isString else {
                     throw ProviderPluginError.script("storage value must be a string")
                 }
                 let text = value.stringValue()

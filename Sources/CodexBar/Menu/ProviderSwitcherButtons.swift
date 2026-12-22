@@ -1,17 +1,7 @@
 import AppKit
 
 final class PaddedToggleButton: NSButton {
-    var contentPadding = NSEdgeInsets(top: 4, left: 7, bottom: 4, right: 7) {
-        didSet {
-            if oldValue.top != self.contentPadding.top ||
-                oldValue.left != self.contentPadding.left ||
-                oldValue.bottom != self.contentPadding.bottom ||
-                oldValue.right != self.contentPadding.right
-            {
-                self.invalidateIntrinsicContentSize()
-            }
-        }
-    }
+    let contentPadding = NSEdgeInsets(top: 4, left: 7, bottom: 4, right: 7)
 
     override var intrinsicContentSize: NSSize {
         let size = super.intrinsicContentSize

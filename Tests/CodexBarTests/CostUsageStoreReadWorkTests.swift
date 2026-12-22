@@ -65,7 +65,7 @@ struct CostUsageStoreReadWorkTests {
             #expect(work.scannerSnapshotReads == 1)
             #expect(work.tokenSnapshotRows == 0)
             #expect(work.integrityChecks == 1)
-            #expect(work.usageRowDecodeAttempts == fixture.rowCount * (retainedReport ? 1 : 2))
+            #expect(work.usageRowDecodeAttempts == fixture.rowCount)
         }
     }
 
@@ -388,6 +388,7 @@ struct CostUsageStoreReadWorkTests {
                 options: options)
             let work = recorder.snapshot()
             #expect(report.summary?.totalTokens == fixture.rowCount * 13)
+            #expect(work.reportBuilds == 1)
             #expect(work.scannerSnapshotReads == 1)
             #expect(work.tokenSnapshotRows == 0)
             #expect(work.usageRows == fixture.rowCount)

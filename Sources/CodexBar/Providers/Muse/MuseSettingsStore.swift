@@ -2,6 +2,19 @@ import CodexBarCore
 import Foundation
 
 extension SettingsStore {
+    var museUsageDataSource: ProviderSourceMode {
+        get {
+            let mode = self.providerConfig(for: .muse)?.source ?? .auto
+            return MuseProviderDescriptor.descriptor.fetchPlan.sourceModes.contains(mode) ? mode : .auto
+        }
+        set {
+            self.updateProviderConfig(provider: .muse) { entry in
+                entry.source = newValue == .auto ? nil : newValue
+            }
+            self.logProviderModeChange(provider: .muse, field: "source", value: newValue.rawValue)
+        }
+    }
+
     var museCookieHeader: String {
         get { self[providerConfig: .muse, field: .cookieHeader] }
         set { self[providerConfig: .muse, field: .cookieHeader] = newValue }

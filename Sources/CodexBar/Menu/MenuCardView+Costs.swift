@@ -323,7 +323,7 @@ extension UsageMenuCardView.Model {
                 : []),
             hintLine: hints.isEmpty ? nil : hints.joined(separator: "\n"),
             errorLine: err,
-            errorCopyText: (error?.isEmpty ?? true) ? nil : error)
+            errorCopyText: err)
     }
 
     static func cursorGrokBotLine(
@@ -505,51 +505,41 @@ extension UsageMenuCardView.Model {
         isClaudeAdminAPI: Bool = false,
         preferredCurrencyCode: String = "auto") -> ProviderCostSection?
     {
-        guard style != .hidden else { return nil }
-        guard let cost else { return nil }
+        guard style != .hidden, let cost else { return nil }
 
         // Formats a cost value using the user's currency preference.
-        func formatCost(_ value: Double, providerCurrency: String? = nil) -> String {
+        func formatCost(_ value: Double) -> String {
             UsageFormatter.convertedCostString(
                 value,
                 preferredCurrency: preferredCurrencyCode,
-                providerCurrency: providerCurrency ?? cost.currencyCode)
+                providerCurrency: cost.currencyCode)
         }
 
-        if style == .extraUsageBalance {
-            let balance = formatCost(cost.used)
-            return ProviderCostSection(
-                title: L("Extra usage"),
+        func balanceSection(_ title: String, _ value: String) -> ProviderCostSection {
+            ProviderCostSection(
+                title: title,
                 percentUsed: nil,
-                spendLine: "\(L("Balance")): \(balance)",
+                spendLine: "\(L("Balance")): \(value)",
                 percentLine: nil)
         }
 
-        if style == .zenBalance {
-            let balance = formatCost(cost.used)
-            return ProviderCostSection(
-                title: L("Zen balance"),
-                percentUsed: nil,
-                spendLine: "\(L("Balance")): \(balance)",
-                percentLine: nil)
-        }
-
-        if style == .pointsBalance {
-            let balance = String(format: "%.0f", cost.used)
-            return ProviderCostSection(
-                title: L("Credits"),
-                percentUsed: nil,
-                spendLine: "\(L("Balance")): \(balance)",
-                percentLine: nil)
-        }
-
-        if style == .prepaidCredits {
-            let balance = UsageFormatter.currencyString(cost.used, currencyCode: cost.currencyCode)
-            return ProviderCostSection(
-                title: L("Credits"),
-                percentUsed: nil,
-                spendLine: "\(L("Balance")): \(balance)",
-                percentLine: nil)
+        switch style {
+        case .extraUsageBalance:
+            return balanceSection(L("Extra usage"), formatCost(cost.used))
+        case .zenBalance:
+            return balanceSection(L("Zen balance"), formatCost(cost.used))
+        case .pointsBalance:
+            return balanceSection(L("Credits"), String(format: "%.0f", cost.used))
+        case .prepaidCredits:
+            return balanceSection(
+                L("Credits"),
+                UsageFormatter.currencyString(cost.used, currencyCode: cost.currencyCode))
+        case .payAsYouGoBalance:
+            return balanceSection(L("metric_mistral_payg"), formatCost(cost.used))
+        case .creditsUsage:
+            return Self.creditsUsageSection(cost: cost, percentStyle: percentStyle)
+        default:
+            break
         }
 
         if style == .payAsYouGoSpend {
@@ -562,19 +552,6 @@ extension UsageMenuCardView.Model {
                 spendLine: "\(periodLabel): \(spend)",
                 percentLine: nil,
                 balanceLine: balanceLine)
-        }
-
-        if style == .payAsYouGoBalance {
-            let balance = formatCost(cost.used)
-            return ProviderCostSection(
-                title: L("metric_mistral_payg"),
-                percentUsed: nil,
-                spendLine: "\(L("Balance")): \(balance)",
-                percentLine: nil)
-        }
-
-        if style == .creditsUsage {
-            return Self.creditsUsageSection(cost: cost, percentStyle: percentStyle)
         }
 
         if style == .apiSpend || (style == .claude && isClaudeAdminAPI) {
@@ -652,7 +629,7 @@ extension UsageMenuCardView.Model {
             title: title,
             percentUsed: percentUsed,
             spendLine: "\(periodLabel): \(used) / \(limit)",
-            percentLine: String(format: L("%.0f%% used"), min(100, max(0, percentUsed))),
+            percentLine: String(format: L("%.0f%% used"), percentUsed),
             balanceLine: style == .claude ? cost.balance.map { "\(L("Balance")): \(formatCost($0))" } : nil,
             personalSpendLine: personalSpendLine,
             showsInProviderDetails: style != .claude,

@@ -44,7 +44,13 @@ extension UsageStore {
 extension UsageSnapshot {
     func backfillingResetTimesForProvider(_ provider: UsageProvider, from cached: UsageSnapshot?) -> UsageSnapshot {
         // Session-bound snapshots report unknown resets explicitly and cannot inherit another login's dates.
-        UsageStore.requiresBrowserSession(provider) ? self : self.backfillingResetTimes(from: cached)
+        guard let cached, !UsageStore.requiresBrowserSession(provider) else { return self }
+        if ProviderDescriptorRegistry.descriptor(for: provider).history.requiresSnapshotIdentity {
+            guard let owner = UsageStore.planUtilizationIdentityAccountKey(provider: provider, snapshot: self),
+                  UsageStore.planUtilizationIdentityAccountKey(provider: provider, snapshot: cached) == owner
+            else { return self }
+        }
+        return self.backfillingResetTimes(from: cached)
     }
 }
 

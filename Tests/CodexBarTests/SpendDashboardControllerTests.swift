@@ -811,13 +811,7 @@ extension SpendDashboardControllerTests {
     func `hidden pi source still owns pi rows in the claude projection`() async throws {
         let settings = testSettingsStore(suiteName: "SpendDashboardControllerTests-pi-hidden-projection")
         settings.costUsageEnabled = true
-        for provider in UsageProvider.allCases {
-            guard let metadata = ProviderRegistry.shared.metadata[provider] else { continue }
-            settings.setProviderEnabled(
-                provider: provider,
-                metadata: metadata,
-                enabled: provider == .claude || provider == .pi)
-        }
+        enableTestProviders([.claude, .pi], settings: settings)
         settings.spendDashboardHiddenSourceIDs = [UsageProvider.pi.rawValue]
         let store = SpendDashboardTestStore.make(settings: settings)
         let inclusive = Self.input(provider: .claude, cost: 9).snapshot
