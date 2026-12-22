@@ -28,6 +28,7 @@ struct WidgetProviderChoiceTests {
         "pi": "Pi",
         "claudeplatform": "Claude Platform",
         "warp": "Warp",
+        "kiro": "Kiro",
     ]
 
     @Test
