@@ -281,6 +281,9 @@
 "Updates unavailable in this build." = "Bu derlemede güncellemeler kullanılamıyor.";
 "Usage" = "Kullanım";
 "Usage breakdown" = "Kullanım dökümü";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "Doğrudan erişim istemek için OAuth’u seçip Yenile’ye tıklayın.";
 "Usage source" = "Kullanım kaynağı";
 "Use Account" = "Hesabı kullan";
 "Use international or China mainland console gateways for quota fetches." = "Kota verilerini almak için uluslararası veya Çin anakarası konsol ağ geçitlerini kullanın.";

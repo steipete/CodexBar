@@ -19,16 +19,28 @@ public enum MuseCredentials {
         self.authFileRecord(environment: environment, homeDirectory: homeDirectory) != nil || self.hasKeychainItem()
     }
 
+    /// An inline login selects a specific account. Never replace it with the CLI's ambient login in Auto.
+    static func usesKeychainLogin(environment: [String: String]) -> Bool {
+        guard !KeychainAccessGate.isDisabled else { return false }
+        if let record = self.authFileRecord(
+            environment: environment, homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
+        {
+            return record.accessToken == nil
+        }
+        return self.hasKeychainItem()
+    }
+
     public static func accessToken(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) throws -> String
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        allowKeychainPrompt: Bool = true) throws -> String
     {
         let authFile = self.authFileRecord(environment: environment, homeDirectory: homeDirectory)
         if let token = authFile?.accessToken {
             return try self.requireAccessToken(token)
         }
         do {
-            if let token = try self.keychainAccessToken() {
+            if let token = try self.keychainAccessToken(allowPrompt: allowKeychainPrompt) {
                 return token
             }
         } catch MuseUsageError.keychainAccessDisabled where authFile == nil {
@@ -48,13 +60,29 @@ public enum MuseCredentials {
         environment: [String: String],
         homeDirectory: URL) -> URL
     {
-        if let override = environment[self.authPathEnvironmentKey]?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-            !override.isEmpty
-        {
+        if let override = SettingsValue.cleaned(environment[self.authPathEnvironmentKey]) {
             return URL(fileURLWithPath: override)
         }
-        return homeDirectory.appendingPathComponent(".config/muse/auth.json")
+        // Keep the account selected by earlier CodexBar releases. Discover relocated logins only
+        // on fresh setups. The chosen path is passed to Muse without moving or copying any login.
+        let original = homeDirectory.appendingPathComponent(".config/muse/auth.json")
+        if FileManager.default.fileExists(atPath: original.path) { return original }
+        let home = Self.homeDirectory(environment: environment, fallback: homeDirectory)
+        let processFile = home.appendingPathComponent(".config/muse/auth.json")
+        guard let config = SettingsValue.cleaned(environment["XDG_CONFIG_HOME"]),
+              config.hasPrefix("/") else { return processFile }
+        let xdgFile = URL(fileURLWithPath: config, isDirectory: true).appendingPathComponent("muse/auth.json")
+        if !FileManager.default.fileExists(atPath: xdgFile.path),
+           FileManager.default.fileExists(atPath: processFile.path) { return processFile }
+        return xdgFile
+    }
+
+    static func homeDirectory(
+        environment: [String: String],
+        fallback: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL
+    {
+        guard let home = environment["HOME"], home.hasPrefix("/") else { return fallback }
+        return URL(fileURLWithPath: home, isDirectory: true)
     }
 
     private static func authFileRecord(
@@ -96,7 +124,7 @@ public enum MuseCredentials {
         #endif
     }
 
-    private static func keychainAccessToken() throws -> String? {
+    private static func keychainAccessToken(allowPrompt: Bool) throws -> String? {
         #if os(macOS)
         guard !KeychainAccessGate.isDisabled else {
             throw MuseUsageError.keychainAccessDisabled
@@ -114,7 +142,7 @@ public enum MuseCredentials {
         case .interactionRequired:
             // Only an explicit user action in the app may earn the grant through the system prompt.
             // Background refreshes and processes without the explanation alert (the CLI) never prompt.
-            guard KeychainPromptHandler.isInstalled,
+            guard allowPrompt, KeychainPromptHandler.isInstalled,
                   BrowserCookieAccessGate.claimCredentialRead(service: self.keychainService),
                   KeychainPromptHandler.notifyIfHandled(
                       KeychainPromptContext(

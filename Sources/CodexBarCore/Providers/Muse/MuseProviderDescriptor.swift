@@ -3,9 +3,7 @@ import Foundation
 public enum MuseProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
 
-    /// OAuth-only login diagnostics. There is no API-key override: usage is minted
-    /// with the Muse CLI's device-code `dca:` token. Detection is prompt-free
-    /// (auth file read plus `KeychainNoUIQuery`-gated Keychain lookup).
+    /// Both quota sources use the Muse CLI login. Detection never executes a command or asks for a secret.
     private static let credentials = ProviderCredentialAdapter(
         requiresAPIKeyForAPISource: false,
         authDetector: { environment, _ in
@@ -14,6 +12,17 @@ public enum MuseProviderDescriptor {
         missingCredentialMessage: { _ in
             "Muse Code login not found. Run `muse login`, then refresh CodexBar."
         })
+
+    /// Keep the subscription details and menu bars in sync when Muse specifies a custom period.
+    static func windowLabel(minutes: Int) -> String {
+        switch minutes {
+        case 300: "5 hours"
+        case 10080: "Weekly"
+        case _ where minutes.isMultiple(of: 1440): "\(minutes / 1440)d"
+        case _ where minutes.isMultiple(of: 60): "\(minutes / 60)h"
+        default: "\(minutes)m"
+        }
+    }
 
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(
@@ -68,11 +77,31 @@ public enum MuseProviderDescriptor {
                 showsHintInProviderDetails: true,
                 chartEstimateDisclaimer: .estimate,
                 presentation: .costWhenAvailable),
+            // Muse CLI reports a tier but no account. The previous OAuth login may belong to someone else.
+            history: .init(alwaysTracksPlanUtilization: false, requiresSnapshotIdentity: true),
             presentation: ProviderUsagePresentation(
+                rateWindowLabeler: { metadata, snapshot, _ in
+                    ProviderRateWindowLabels(
+                        primary: snapshot.primary?.windowMinutes.map(Self.windowLabel) ?? metadata.sessionLabel,
+                        secondary: snapshot.secondary?.windowMinutes.map(Self.windowLabel) ?? metadata.weeklyLabel,
+                        tertiary: metadata.opusLabel ?? "Sonnet",
+                        showsTertiary: metadata.supportsOpus)
+                },
                 menuCard: ProviderMenuCardPresentation(supportsInlineTokenCostDashboard: true)),
             fetchPlan: ProviderFetchPlan(
-                sourceModes: [.auto, .oauth],
-                pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [MuseOAuthFetchStrategy()] })),
+                sourceModes: [.auto, .cli, .oauth],
+                pipeline: ProviderFetchPipeline(resolveStrategies: { context in
+                    switch context.sourceMode {
+                    case .auto:
+                        [MuseOAuthFetchStrategy(), MuseCLIFetchStrategy()]
+                    case .cli:
+                        [MuseCLIFetchStrategy()]
+                    case .oauth:
+                        [MuseOAuthFetchStrategy()]
+                    default:
+                        []
+                    }
+                })),
             cli: ProviderCLIConfig(
                 name: "muse",
                 aliases: ["muse-code"],
@@ -89,8 +118,20 @@ struct MuseOAuthFetchStrategy: ProviderFetchStrategy {
         MuseCredentials.hasLogin(environment: context.env)
     }
 
+    /// Keep working OAuth and browser-team lookups on their original path. Muse may rewrite its
+    /// login even for an empty allowance, so only consult the CLI when silent access fails.
+    func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
+        guard context.sourceMode == .auto, let error = error as? MuseUsageError else { return false }
+        switch error {
+        case .keychainAccessNotGranted, .keychainUnavailable, .missingCredentials: return true
+        case .keychainAccessDisabled, .invalidCredentials, .parseFailed: return false
+        }
+    }
+
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        let token = try MuseCredentials.accessToken(environment: context.env)
+        // Only the app’s explicit OAuth mode can request a grant on a manual refresh.
+        let token = try MuseCredentials.accessToken(
+            environment: context.env, allowKeychainPrompt: context.sourceMode == .oauth)
         // The key request (15 s) and the bounded dev.meta.ai fallback (5 × 8 s) fit one 60 s deadline.
         let runtime = try ProviderPluginRuntime(bundledPlugin: "muse", timeout: 60)
         let cookies = ProviderPluginCookieBroker(

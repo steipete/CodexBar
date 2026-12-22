@@ -309,6 +309,9 @@
 "Updates unavailable in this build." = "此建置無法使用更新功能。";
 "Usage" = "使用量";
 "Usage breakdown" = "使用量明細";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "如需直接存取鑰匙圈，請選擇 OAuth，再按一下「重新整理」。";
 "Usage source" = "使用量來源";
 "Use international or China mainland console gateways for quota fetches." = "使用國際或中國大陸主控台閘道取得配額資料。";
 "Version" = "版本";
