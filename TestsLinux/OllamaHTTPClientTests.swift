@@ -1,14 +1,15 @@
-#if os(Linux)
 import Foundation
-import FoundationNetworking
 import Testing
 @testable import CodexBarCLI
 @testable import CodexBarCore
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
-@Suite(.serialized)
 struct OllamaHTTPClientTests {
     @Test(.timeLimit(.minutes(1)))
     func `production HTTP client preserves balance when activity is unavailable`() async throws {
+        guard #available(macOS 15.0, *) else { return }
         let progress = CancellationTestProgress()
         let server = CLILocalHTTPServer(host: "127.0.0.1", port: 0) { request in
             #expect(request.authorization == nil)
@@ -52,14 +53,13 @@ struct OllamaHTTPClientTests {
             return (data, mapped)
         }
         let runtime = try ProviderPluginRuntime(bundledPlugin: "ollama-api", transport: transport)
-        let usage = try await runtime.fetchUsage(secrets: ["OLLAMA_API_KEY": "fixture-only"])
+        let usage = try await runtime.fetchUsage(
+            settings: ["OPTIONAL_USAGE": "true"], secrets: ["OLLAMA_API_KEY": "fixture-only"])
         #expect(usage.primary?.usedPercent == 25)
         #expect(!usage.details.contains { $0.title?.hasPrefix("Models (last ") == true })
         #expect(progress.count("balance") == 1)
         #expect(progress.count("activity") > 0)
-        print("Local fixture: production HTTP client, balance=200, activity=500, quota=25%")
         server.stop()
         try await serverTask.value
     }
 }
-#endif

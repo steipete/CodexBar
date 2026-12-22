@@ -142,7 +142,8 @@ Provider subprocesses retain the caller's environment on both platforms.
   - Usage JSON includes optional `rateWindowLabels` for present windows from built-in providers. Consumers can use these display labels when a window omits its cadence; missing windows and unknown provider IDs do not gain invented labels.
   - JSON uses the generic `usage.details` array for provider-specific information. Each section contains an optional
     `title`, `rows` (`label`, `value`, and optional `secondaryValue`), and an optional `bars` or `line` chart. The same
-    shape is returned by `GET /usage` from `codexbar serve`.
+    shape is returned by `GET /usage` from `codexbar serve`. Text and full cards keep section titles above the rows
+    and chart points so reporting periods remain distinguishable.
   - Legacy provider-specific keys such as `openRouterUsage`, `clawRouterUsage`, and `sub2APIUsage` are not compatibility
     aliases; clients must read `usage.details`. Unknown legacy keys in cached or iCloud-synced snapshots are ignored
     when decoding.

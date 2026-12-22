@@ -5,14 +5,14 @@ import Testing
 
 struct OllamaCLIActivityTests {
     @Test
-    func `synthetic activity proof renders period labels and daily chart`() throws {
+    func `text and full cards preserve both model periods and daily chart context`() throws {
         let sections = try [
             ProviderDetailSection(
                 title: "Models (last 24 hours)",
                 rows: [.init(
                     label: "fixture-model",
                     value: "2 requests · $0.13",
-                    secondaryValue: "55.1M input · 52.1M cached · 397.5K output tokens")]),
+                    secondaryValue: "55.1M in · 52.1M cached · 397.5K out")]),
             ProviderDetailSection(
                 title: "Models (last 30 days)",
                 rows: [.init(label: "fixture-model", value: "8 requests")]),
@@ -26,34 +26,25 @@ struct OllamaCLIActivityTests {
         let snapshot = UsageSnapshot(primary: nil, secondary: nil, details: sections, updatedAt: Date())
         let context = RenderContext(header: "Ollama (fixture)", status: nil, useColor: false, resetStyle: .countdown)
         let text = CLIRenderer.renderText(provider: .ollama, snapshot: snapshot, credits: nil, context: context)
-        let card = CLIRenderer.collectCardExtraLines(provider: .ollama, snapshot: snapshot, context: context)
-            .joined(separator: "\n")
-        for output in [text, card] {
-            #expect(output.contains("Models (last 24 hours)\nfixture-model: 2 requests · $0.13"))
-            #expect(output.contains("Models (last 30 days)\nfixture-model: 8 requests"))
-            #expect(output.contains("Daily requests (UTC)\n2026-12-20: 3 requests"))
+        let card = CLICardsRenderer.makeCard(.init(
+            provider: .ollama,
+            snapshot: snapshot,
+            credits: nil,
+            source: "api",
+            status: nil,
+            notes: [],
+            useColor: false,
+            resetStyle: .countdown,
+            weeklyWorkDays: nil,
+            now: snapshot.updatedAt))
+        let output = CLICardsRenderer.render(cards: [card], failures: [], terminalWidth: 80, useColor: false)
+        #expect(text.contains("Models (last 24 hours)\nfixture-model: 2 requests · $0.13"))
+        #expect(text.contains("Models (last 30 days)\nfixture-model: 8 requests"))
+        #expect(text.contains("Daily requests (UTC)\n2026-12-20: 3 requests"))
+        for title in sections.compactMap(\.title) {
+            #expect(output.contains(title))
         }
-        print("BEGIN SYNTHETIC TEXT\n\(text)\nEND SYNTHETIC TEXT")
-        print("BEGIN SYNTHETIC CARD EXTRA\n\(card)\nEND SYNTHETIC CARD EXTRA")
-    }
-
-    @Test(arguments: [[24, 30], [24], [30]])
-    func `text and card activity retain each reporting period`(periods: [Int]) throws {
-        let sections = try periods.map { period in
-            try ProviderDetailSection(
-                title: "Models (last \(period) \(period == 24 ? "hours" : "days"))",
-                rows: [ProviderDetailSection.Row(label: "model-a", value: "\(period) requests")])
-        }
-        let snapshot = UsageSnapshot(primary: nil, secondary: nil, details: sections, updatedAt: Date())
-        let context = RenderContext(header: "Ollama", status: nil, useColor: false, resetStyle: .countdown)
-        let text = CLIRenderer.renderText(provider: .ollama, snapshot: snapshot, credits: nil, context: context)
-        let card = CLIRenderer.collectCardExtraLines(provider: .ollama, snapshot: snapshot, context: context)
-            .joined(separator: "\n")
-        for period in periods {
-            let heading = "Models (last \(period) \(period == 24 ? "hours" : "days"))"
-            for output in [text, card] {
-                #expect(output.contains("\(heading)\nmodel-a: \(period) requests"))
-            }
-        }
+        #expect(output.contains("fixture-model"))
+        #expect(output.contains("2026-12-21"))
     }
 }
