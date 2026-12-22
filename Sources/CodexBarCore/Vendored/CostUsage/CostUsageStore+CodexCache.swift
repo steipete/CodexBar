@@ -1498,7 +1498,16 @@ package enum CostUsageStoreAccess {
         home: String = CodexHomeCostStoreScope.key(),
         request: CodexReportViewRequest) -> CostUsageStoreReadView
     {
-        self.sharedReadStores.store(cacheRoot: cacheRoot, home: home)
+        // Strict publication must recheck readiness. Supplemental rows need the native read transaction.
+        if !request.requireCompleteHistory, request.sourceScope == nil {
+            let url = CostUsageStore.databaseURL(cacheRoot: cacheRoot).standardizedFileURL
+            if let writer = self.sharedScanStores.stores.first(where: {
+                $0.home == home && $0.databaseURL.standardizedFileURL == url
+            }), let view = writer.syncRetainedCodexReportView(calendar: request.calendar) {
+                return view.scoped(to: request.roots)
+            }
+        }
+        return self.sharedReadStores.store(cacheRoot: cacheRoot, home: home)
             .syncLoadCodexReportView(request)
     }
 
