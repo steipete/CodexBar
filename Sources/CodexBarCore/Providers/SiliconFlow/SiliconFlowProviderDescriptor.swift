@@ -17,6 +17,11 @@ public enum SiliconFlowProviderDescriptor {
 
     public static let descriptor = Self.spec.makeDescriptor(fetchPlan: ProviderFetchPlan(
         sourceModes: [.auto, .web, .api],
+        hasDirectWebSource: { context in
+            // Auto is API-only, even when the key is missing.
+            context.sourceMode == .auto ||
+                context.settings?[SiliconFlowProviderSettingsKey.self]?.cookieSource == .manual
+        },
         pipeline: ProviderFetchPipeline(resolveStrategies: { context in
             // Auto must retain API-key authority; browser identity requires explicit Web selection.
             let china = SiliconFlowSettingsReader.baseURL(environment: context.env)
@@ -29,13 +34,15 @@ public enum SiliconFlowProviderDescriptor {
         })))
 
     private static func webStrategy(_ context: ProviderFetchContext) -> ScriptFetchStrategy {
-        ScriptFetchStrategy(
+        let timeout = context.webTimeout.isFinite && context.webTimeout > 0
+            ? context.webTimeout : ProviderPluginRuntime.defaultTimeout
+        return ScriptFetchStrategy(
             id: "siliconflow.web",
             provider: .siliconflow,
             bundledPlugin: "siliconflow-web",
             sourceLabel: "web",
             kind: .web,
-            timeout: context.webTimeout,
+            timeout: timeout,
             resolveValues: { .init(settings: Self.spec.scriptSettings($0)) },
             isEnabled: { _ in true })
     }
@@ -79,9 +86,6 @@ public enum SiliconFlowProviderDescriptor {
         webSource: .init(
             settingsSection: .init(SiliconFlowProviderSettingsKey.self, cookieSettings: CookieProviderSettings.self),
             browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
-            browserSupportExemption: { _, _, settings in
-                settings?[SiliconFlowProviderSettingsKey.self]?.cookieSource == .manual
-            },
             field: .init(
                 id: "siliconflow-cookie-header",
                 title: "Cookie header",
