@@ -438,7 +438,7 @@ public struct CostUsageFetcher: Sendable {
         return view.catchUpStatus(roots: roots, rootsFingerprint: rootsFingerprint, requiredRange: requiredRange)
     }
 
-    private static let establishedEmptyCodexDailyReport = CostUsageDailyReport(data: [], summary: nil)
+    private static let emptyDailyReport = CostUsageDailyReport(data: [], summary: nil)
 
     private static func resolvedScannerOptions(
         _ override: CostUsageScanner.Options?,
@@ -531,100 +531,94 @@ public struct CostUsageFetcher: Sendable {
 
         let clampedHistoryDays = max(1, historyDays)
 
-        var remoteSnapshot: CostUsageTokenSnapshot?
-        var remoteError: Error?
-        do {
-            // Provider-specific by design: Bedrock uses AWS billing while Cursor uses its macOS dashboard session.
+        // Provider-specific by design: Bedrock uses AWS billing for the selected reporting period.
+        if provider == .bedrock {
             let calendar = overrideScannerOptions?.calendar ?? .current
-            let since = CostReportingPeriod.rolling(days: clampedHistoryDays).bounds(now: now, calendar: calendar)
-                .lowerBound
-            if provider == .bedrock {
-                let daily = try await Self.loadBedrockDailyReport(
-                    environment: environment,
-                    since: since,
-                    until: now,
-                    forceRefresh: forceRefresh)
-                remoteSnapshot = Self.tokenSnapshot(
-                    from: CostUsageDailyReport(
-                        data: CostReportingPeriod.rolling(days: clampedHistoryDays)
-                            .entries(daily.report.data, now: now, calendar: calendar),
-                        summary: nil),
-                    now: now,
-                    historyDays: clampedHistoryDays,
-                    useCurrentLocalDayForSession: false,
-                    calendar: calendar,
-                    historyCoverageIsEstablished: CostUsageLocalDay.key(from: now, calendar: calendar)
-                        <= CostUsageLocalDay.key(
-                            from: now, calendar: CostUsageBucketTimeZone.calendar(identifier: "UTC")),
-                    costProvenance: .vendorMetered,
-                    updatedAt: daily.updatedAt)
-            }
+            let period = CostReportingPeriod.rolling(days: clampedHistoryDays)
+            let daily = try await Self.loadBedrockDailyReport(
+                environment: environment,
+                since: period.bounds(now: now, calendar: calendar).lowerBound,
+                until: now,
+                forceRefresh: forceRefresh)
+            let snapshot = Self.tokenSnapshot(
+                from: CostUsageDailyReport(
+                    data: period.entries(daily.report.data, now: now, calendar: calendar), summary: nil),
+                now: now,
+                historyDays: clampedHistoryDays,
+                useCurrentLocalDayForSession: false,
+                calendar: calendar,
+                historyCoverageIsEstablished: CostUsageLocalDay.key(from: now, calendar: calendar)
+                    <= CostUsageLocalDay.key(
+                        from: now, calendar: CostUsageBucketTimeZone.calendar(identifier: "UTC")),
+                costProvenance: .vendorMetered,
+                updatedAt: daily.updatedAt)
+            return CostUsageTokenResult(snapshot: snapshot)
+        }
 
-            #if os(macOS)
-            // Provider-specific by design: Cursor retries failed web cost queries against local cache history.
-            if provider == .cursor {
-                remoteSnapshot = try await self.loadCursorTokenSnapshot(
+        #if os(macOS)
+        // Provider-specific by design: only implicit Cursor sessions can fall back to local history.
+        if provider == .cursor {
+            let calendar = overrideScannerOptions?.calendar ?? .current
+            do {
+                let remote = try await self.loadCursorTokenSnapshot(
                     now: now,
-                    since: since,
                     historyDays: clampedHistoryDays,
                     calendar: calendar,
                     cookieHeaderOverride: cursorCookieHeaderOverride)
+                return CostUsageTokenResult(snapshot: remote)
+            } catch {
+                guard cursorCookieHeaderOverride == nil,
+                      let local = await self.loadCursorLocalSnapshot(
+                          now: now,
+                          historyDays: clampedHistoryDays,
+                          calendar: overrideScannerOptions?.calendar ?? .current)
+                else { throw error }
+                return CostUsageTokenResult(snapshot: local)
             }
-            #endif
-        } catch {
-            // Local caches cannot establish the identity of an explicitly selected credential.
-            if provider != .cursor || cursorCookieHeaderOverride != nil {
-                throw error
-            }
-            remoteError = error
         }
-        if let remoteSnapshot {
-            return CostUsageTokenResult(snapshot: remoteSnapshot)
-        }
+        #endif
 
-        // Provider-specific by design: Cursor and Antigravity local readers backfill providers without remote history.
         let scannerOptions = Self.resolvedScannerOptions(
             overrideScannerOptions,
             provider: provider,
             codexHomePath: codexHomePath)
         let fallbackCalendar = scannerOptions.calendar
-        if provider == .cursor {
-            if let local = await self.loadCursorLocalSnapshot(
-                now: now, historyDays: clampedHistoryDays, calendar: fallbackCalendar)
-            {
-                return CostUsageTokenResult(snapshot: local)
-            }
-            if let remoteError {
-                throw remoteError
-            }
-            return CostUsageTokenResult(snapshot: Self.unavailableLocalSnapshot(
-                now: now,
-                historyDays: clampedHistoryDays,
-                calendar: fallbackCalendar))
-        }
-        // Provider-specific by design: Antigravity uses recognized local stores without generic pricing or cache scans.
-        if provider == .antigravity {
-            let pricing = AntigravityPricingOptions(
-                cacheRoot: overrideScannerOptions?.cacheRoot,
-                refresh: PricingRefreshOptions(
-                    provider: .antigravity,
-                    isAllowed: allowPricingRefresh,
-                    retryUnknown: retryUnknownPricing,
-                    inBackground: refreshPricingInBackground || !forceRefresh),
-                client: modelsDevClient)
-            if let local = try await self.loadPricedAntigravityLocalSnapshot(
-                context: .init(environment: environment, additionalProfileHomes: antigravityAdditionalProfileHomes),
+        @Sendable func localResult(_ snapshot: CostUsageTokenSnapshot?) -> CostUsageTokenResult {
+            CostUsageTokenResult(snapshot: snapshot ?? Self.tokenSnapshot(
+                from: Self.emptyDailyReport,
                 now: now,
                 historyDays: clampedHistoryDays,
                 calendar: fallbackCalendar,
-                pricing: pricing)
-            {
-                return CostUsageTokenResult(snapshot: local)
-            }
-            return CostUsageTokenResult(snapshot: Self.unavailableLocalSnapshot(
+                historyCoverageIsEstablished: false))
+        }
+        #if !os(macOS)
+        // Provider-specific by design: Cursor can only use local CSV history on this platform.
+        if provider == .cursor {
+            return await localResult(self.loadCursorLocalSnapshot(
+                now: now, historyDays: clampedHistoryDays, calendar: fallbackCalendar))
+        }
+        #endif
+
+        let canRefreshPricing = allowPricingRefresh && retryUnknownPricing
+        func pricing(for provider: UsageProvider, cacheRoot: URL?, inBackground: Bool) -> PricingRefreshOptions {
+            PricingRefreshOptions(
+                provider: provider,
                 now: now,
+                cacheRoot: cacheRoot,
+                client: modelsDevClient,
+                isAllowed: canRefreshPricing,
+                inBackground: inBackground)
+        }
+        // Provider-specific by design: Antigravity uses recognized local stores without generic pricing or cache scans.
+        if provider == .antigravity {
+            return try await localResult(self.loadPricedAntigravityLocalSnapshot(
+                context: .init(environment: environment, additionalProfileHomes: antigravityAdditionalProfileHomes),
                 historyDays: clampedHistoryDays,
-                calendar: fallbackCalendar))
+                calendar: fallbackCalendar,
+                pricing: pricing(
+                    for: provider,
+                    cacheRoot: scannerOptions.cacheRoot,
+                    inBackground: refreshPricingInBackground || !forceRefresh)))
         }
         // Provider-specific by design: Grok CLI records inclusive token counts per turn.
         if provider == .grok {
@@ -634,9 +628,7 @@ public struct CostUsageFetcher: Sendable {
                 now: now,
                 calendar: fallbackCalendar,
                 forceRefresh: forceRefresh)
-            let snapshot = summary.toCostUsageTokenSnapshot(historyDays: clampedHistoryDays)
-            return CostUsageTokenResult(snapshot: snapshot ?? Self.unavailableLocalSnapshot(
-                now: now, historyDays: clampedHistoryDays, calendar: fallbackCalendar))
+            return localResult(summary.toCostUsageTokenSnapshot(historyDays: clampedHistoryDays))
         }
         // OpenCode Go shares the app's device-local reader and recorded-cost projection.
         if provider == .opencodego {
@@ -650,10 +642,7 @@ public struct CostUsageFetcher: Sendable {
                         historyDays: clampedHistoryDays, calendar: fallbackCalendar))
                 } catch OpenCodeGoLocalUsageError.notDetected {
                     // Remote quota tracking does not require a local OpenCode install.
-                    return CostUsageTokenResult(snapshot: Self.unavailableLocalSnapshot(
-                        now: now,
-                        historyDays: clampedHistoryDays,
-                        calendar: fallbackCalendar))
+                    return localResult(nil)
                 }
             }
         }
@@ -692,15 +681,11 @@ public struct CostUsageFetcher: Sendable {
         // Provider-specific by design: Pi has an independent aggregate token-cost history over its local JSONL logs.
         if provider == .pi {
             let piSince = piOptions.calendar.date(byAdding: .day, value: -(clampedHistoryDays - 1), to: now) ?? now
-            await Self.refreshPricingIfAllowed(
-                options: PricingRefreshOptions(
-                    provider: .claude,
-                    isAllowed: allowPricingRefresh,
-                    retryUnknown: retryUnknownPricing,
-                    inBackground: refreshPricingInBackground),
-                now: now,
+            let refresh = pricing(
+                for: .claude,
                 cacheRoot: piOptions.cacheRoot,
-                client: modelsDevClient)
+                inBackground: refreshPricingInBackground)
+            await Self.refreshPricingIfAllowed(refresh)
             func scanPi() async throws -> PiSessionCostScanner.DailyReportResult {
                 try await CostUsageScanExecutor.run { checkCancellation in
                     try PiSessionCostScanner.loadDailyReportResultCancellable(
@@ -714,17 +699,14 @@ public struct CostUsageFetcher: Sendable {
                 }
             }
             var piScanResult = try await scanPi()
-            if allowPricingRefresh, retryUnknownPricing {
+            if canRefreshPricing {
                 var didRefresh = false
                 // Provider-specific by design: Pi model names reuse the Codex and Claude pricing catalogs.
                 for pricingProvider in [UsageProvider.codex, UsageProvider.claude] {
-                    if let request = Self.unknownPricingRefreshRequest(
+                    if let targets = Self.unknownPricingTargets(
                         provider: pricingProvider,
-                        daily: piScanResult.report,
-                        now: now,
-                        cacheRoot: piOptions.cacheRoot,
-                        client: modelsDevClient),
-                        await Self.refreshUnknownPricingIfNeeded(request, inBackground: refreshPricingInBackground)
+                        daily: piScanResult.report.data),
+                        await Self.refreshUnknownPricingIfNeeded(targets, options: refresh)
                     {
                         didRefresh = true
                     }
@@ -757,15 +739,8 @@ public struct CostUsageFetcher: Sendable {
         let scopedCodexHomePath = codexHomePath?.trimmingCharacters(in: .whitespacesAndNewlines)
         // Provider-specific by design: scoped Codex homes exclude ambient Pi sessions from managed-profile totals.
         let shouldMergePiUsage = provider != .codex || scopedCodexHomePath?.isEmpty != false
-        await Self.refreshPricingIfAllowed(
-            options: PricingRefreshOptions(
-                provider: provider,
-                isAllowed: allowPricingRefresh,
-                retryUnknown: retryUnknownPricing,
-                inBackground: refreshPricingInBackground),
-            now: now,
-            cacheRoot: options.cacheRoot,
-            client: modelsDevClient)
+        let refresh = pricing(for: provider, cacheRoot: options.cacheRoot, inBackground: refreshPricingInBackground)
+        await Self.refreshPricingIfAllowed(refresh)
 
         Self.configureScannerRefresh(
             &options,
@@ -774,34 +749,25 @@ public struct CostUsageFetcher: Sendable {
             forceRefresh: forceRefresh,
             bypassScannerDebounce: bypassScannerDebounce)
         let localScanOptions = LocalTokenScanOptions(
-            allowVertexClaudeFallback: allowVertexClaudeFallback,
             includePiSessions: includePiSessions,
             shouldMergePiUsage: shouldMergePiUsage,
             scanOptions: options,
             environment: environment,
             piOptions: piOptions,
             reportContext: reportContext)
-        var scanResult = try await Self.loadLocalTokenScanResult(
-            provider: provider,
-            since: since,
-            now: now,
-            options: localScanOptions)
-
-        if allowPricingRefresh,
-           retryUnknownPricing,
-           let request = Self.unknownPricingRefreshRequest(
-               provider: provider,
-               daily: scanResult.inclusive.daily,
-               now: now,
-               cacheRoot: options.cacheRoot,
-               client: modelsDevClient),
-           await Self.refreshUnknownPricingIfNeeded(request, inBackground: refreshPricingInBackground)
-        {
-            scanResult = try await Self.loadLocalTokenScanResult(
+        func scan() async throws -> LocalTokenScanResult {
+            try await Self.loadLocalTokenScanResult(
                 provider: provider,
                 since: since,
                 now: now,
                 options: localScanOptions)
+        }
+        var scanResult = try await scan()
+        if canRefreshPricing,
+           let targets = Self.unknownPricingTargets(provider: provider, daily: scanResult.inclusive.daily.data),
+           await Self.refreshUnknownPricingIfNeeded(targets, options: refresh)
+        {
+            scanResult = try await scan()
         }
 
         func snapshot(_ report: LocalTokenScanReport) -> CostUsageTokenSnapshot {
@@ -849,7 +815,6 @@ public struct CostUsageFetcher: Sendable {
     }
 
     private struct LocalTokenScanOptions: Sendable {
-        let allowVertexClaudeFallback: Bool
         let includePiSessions: Bool
         let shouldMergePiUsage: Bool
         let scanOptions: CostUsageScanner.Options
@@ -858,20 +823,6 @@ public struct CostUsageFetcher: Sendable {
         let reportContext: CostUsageReportContext?
     }
 
-    private static func unavailableLocalSnapshot(
-        now: Date,
-        historyDays: Int,
-        calendar: Calendar) -> CostUsageTokenSnapshot
-    {
-        self.tokenSnapshot(
-            from: CostUsageDailyReport(data: [], summary: nil),
-            now: now,
-            historyDays: historyDays,
-            calendar: calendar,
-            historyCoverageIsEstablished: false)
-    }
-
-    // swiftlint:disable:next function_body_length
     private static func loadLocalTokenScanResult(
         provider: UsageProvider,
         since: Date,
@@ -908,34 +859,29 @@ public struct CostUsageFetcher: Sendable {
                 daily = claude.daily
                 projects = claude.projects
                 sessions = claude.sessions
-            } else {
-                daily = try CostUsageScanner.loadDailyReportCancellable(
-                    provider: provider,
-                    since: since,
-                    until: now,
-                    now: now,
-                    options: options.scanOptions,
-                    reportContext: options.reportContext,
-                    checkCancellation: checkCancellation)
-            }
-            try checkCancellation()
-
-            if provider == .vertexai,
-               !options.allowVertexClaudeFallback,
-               options.scanOptions.claudeLogProviderFilter == .vertexAIOnly,
-               daily.data.isEmpty
-            {
-                var fallback = options.scanOptions
-                fallback.claudeLogProviderFilter = .all
-                daily = try CostUsageScanner.loadDailyReportCancellable(
-                    provider: provider,
-                    since: since,
-                    until: now,
-                    now: now,
-                    options: fallback,
-                    reportContext: options.reportContext,
-                    checkCancellation: checkCancellation)
                 try checkCancellation()
+            } else {
+                func scan(_ scanner: CostUsageScanner.Options) throws -> CostUsageDailyReport {
+                    try CostUsageScanner.loadDailyReportCancellable(
+                        provider: provider,
+                        since: since,
+                        until: now,
+                        now: now,
+                        options: scanner,
+                        reportContext: options.reportContext,
+                        checkCancellation: checkCancellation)
+                }
+                daily = try scan(options.scanOptions)
+                try checkCancellation()
+                if provider == .vertexai,
+                   options.scanOptions.claudeLogProviderFilter == .vertexAIOnly,
+                   daily.data.isEmpty
+                {
+                    var fallback = options.scanOptions
+                    fallback.claudeLogProviderFilter = .all
+                    daily = try scan(fallback)
+                    try checkCancellation()
+                }
             }
 
             var piScanIsComplete = true
@@ -945,9 +891,8 @@ public struct CostUsageFetcher: Sendable {
             var historyScanIsPartial = false
             var hasSettledMissingParentGap = false
             if provider == .codex {
-                let roots = CostUsageScanner.codexSessionsRoots(options: options.scanOptions)
-                let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options.scanOptions)
-                let view = Self.codexReportView(options: options.scanOptions, range: range, sourceScope: sourceScope)
+                let (view, roots, rootsFingerprint) = Self.codexReportView(
+                    options: options.scanOptions, range: range, sourceScope: sourceScope)
                 let coverage = view.historyCoverage(
                     range: range,
                     rootsFingerprint: rootsFingerprint)
@@ -1002,21 +947,10 @@ public struct CostUsageFetcher: Sendable {
                     checkCancellation: checkCancellation)
                 try checkCancellation()
                 piScanIsComplete = piScanResult.isComplete
-                if !piScanResult.isComplete,
-                   let piLastScanAt = piScanResult.lastScanAt
-                {
-                    staleSnapshotUpdatedAt = [staleSnapshotUpdatedAt, piLastScanAt]
-                        .compactMap(\.self)
-                        .min()
+                if !piScanIsComplete, let piLastScanAt = piScanResult.lastScanAt {
+                    staleSnapshotUpdatedAt = min(staleSnapshotUpdatedAt ?? piLastScanAt, piLastScanAt)
                 }
-                // Provider-specific by design: only the Codex and Claude local ledgers attribute native rows to
-                // projects, so Pi rows join them as one unknown project and sessions stay native-only.
-                if provider == .codex || provider == .claude {
-                    if let project = Self.unknownProjectBreakdown(from: piScanResult.report) {
-                        projects.append(project)
-                        sessions = []
-                    }
-                }
+                Self.mergePiProject(piScanResult.report, projects: &projects, sessions: &sessions)
                 // The scanner can restore a previous cache scope after an incomplete root
                 // transition; carry the scope that the returned report actually represents.
                 piScope = piScanResult.scopeFingerprint
@@ -1151,12 +1085,12 @@ public struct CostUsageFetcher: Sendable {
     private static func codexReportView(
         options: CostUsageScanner.Options,
         range: CostUsageScanner.CostUsageDayRange,
-        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil,
-        requireCompleteHistory: Bool = false) -> CostUsageStoreReadView
+        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope?,
+        requireCompleteHistory: Bool = false) -> (CostUsageStoreReadView, [URL], [String: Int64])
     {
         let roots = CostUsageScanner.codexSessionsRoots(options: options)
         let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options)
-        return CostUsageStoreAccess.reportView(
+        let view = CostUsageStoreAccess.reportView(
             cacheRoot: options.cacheRoot,
             home: CodexHomeCostStoreScope.key(options: options),
             request: CodexReportViewRequest(
@@ -1166,106 +1100,69 @@ public struct CostUsageFetcher: Sendable {
                 rootsFingerprint: rootsFingerprint,
                 sourceScope: sourceScope,
                 requireCompleteHistory: requireCompleteHistory))
+        return (view, roots, rootsFingerprint)
     }
 
     private struct PricingRefreshOptions: Sendable {
         let provider: UsageProvider
+        let now: Date
+        let cacheRoot: URL?
+        let client: ModelsDevClient
         let isAllowed: Bool
-        let retryUnknown: Bool
         let inBackground: Bool
     }
 
-    private struct AntigravityPricingOptions {
-        let cacheRoot: URL?
-        let refresh: PricingRefreshOptions
-        let client: ModelsDevClient
-    }
-
-    private static func refreshPricingIfAllowed(
-        options: PricingRefreshOptions,
-        now: Date,
-        cacheRoot: URL?,
-        client: ModelsDevClient) async
-    {
+    private static func refreshPricingIfAllowed(_ options: PricingRefreshOptions, backgroundOnly: Bool = false) async {
         guard options.isAllowed,
-              options.retryUnknown,
               options.provider == .codex || options.provider == .claude || options.provider == .antigravity
         else { return }
 
-        if options.inBackground {
-            Task.detached(priority: .utility) {
-                await ModelsDevPricingPipeline.refreshIfNeeded(now: now, cacheRoot: cacheRoot, client: client)
-            }
+        func refresh() async {
+            await ModelsDevPricingPipeline.refreshIfNeeded(
+                now: options.now, cacheRoot: options.cacheRoot, client: options.client)
+        }
+        if backgroundOnly || options.inBackground {
+            Task.detached(priority: .utility) { await refresh() }
         } else {
-            await ModelsDevPricingPipeline.refreshIfNeeded(now: now, cacheRoot: cacheRoot, client: client)
+            await refresh()
         }
     }
 
     private static func loadPricedAntigravityLocalSnapshot(
         context: AntigravityLocalReader.Context,
-        now: Date,
         historyDays: Int,
         calendar: Calendar,
-        pricing: AntigravityPricingOptions) async throws -> CostUsageTokenSnapshot?
+        pricing: PricingRefreshOptions) async throws -> CostUsageTokenSnapshot?
     {
-        let snapshot = try await self.loadAntigravityLocalSnapshot(
-            context: context,
-            now: now,
-            historyDays: historyDays,
-            calendar: calendar,
-            pricingCacheRoot: pricing.cacheRoot)
-        // Provider-specific by design: Antigravity returns before the shared scan path, so it is the
-        // one provider that has to request its own unknown-model pricing refresh; without it a
-        // newly released model stays unpriced forever.
-        guard let snapshot, !snapshot.daily.isEmpty,
-              pricing.refresh.isAllowed,
-              pricing.refresh.retryUnknown
-        else { return snapshot }
-        guard let request = Self.unknownPricingRefreshRequest(
-            provider: .antigravity,
-            daily: CostUsageDailyReport(data: snapshot.daily, summary: nil),
-            now: now,
-            cacheRoot: pricing.cacheRoot,
-            client: pricing.client)
-        else {
-            await self.refreshPricingIfAllowed(
-                options: PricingRefreshOptions(
-                    provider: pricing.refresh.provider, isAllowed: true, retryUnknown: true, inBackground: true),
-                now: now,
-                cacheRoot: pricing.cacheRoot,
-                client: pricing.client)
+        func scan() async throws -> CostUsageTokenSnapshot? {
+            try await self.loadAntigravityLocalSnapshot(
+                context: context,
+                now: pricing.now,
+                historyDays: historyDays,
+                calendar: calendar,
+                pricingCacheRoot: pricing.cacheRoot)
+        }
+        let snapshot = try await scan()
+        guard let snapshot, !snapshot.daily.isEmpty, pricing.isAllowed else { return snapshot }
+        // With no unknown models, normal catalog maintenance is always best effort.
+        guard let targets = Self.unknownPricingTargets(provider: pricing.provider, daily: snapshot.daily) else {
+            await Self.refreshPricingIfAllowed(pricing, backgroundOnly: true)
             return snapshot
         }
-        guard await Self.refreshUnknownPricingIfNeeded(request, inBackground: pricing.refresh.inBackground)
-        else { return snapshot }
-        let repriced = try await self.loadAntigravityLocalSnapshot(
-            context: context,
-            now: now,
-            historyDays: historyDays,
-            calendar: calendar,
-            pricingCacheRoot: pricing.cacheRoot)
+        guard await Self.refreshUnknownPricingIfNeeded(targets, options: pricing) else { return snapshot }
+        let repriced = try await scan()
         // A pricing download must not replace a complete scan with history truncated in the meantime.
         guard let repriced, snapshot.historyScanIsPartial || !repriced.historyScanIsPartial else { return snapshot }
         return repriced
     }
 
-    private struct UnknownPricingRefreshRequest: Sendable {
-        let targets: Set<ModelsDevPricingTarget>
-        let now: Date
-        let cacheRoot: URL?
-        let client: ModelsDevClient
-    }
-
-    private static func unknownPricingRefreshRequest(
+    private static func unknownPricingTargets(
         provider: UsageProvider,
-        daily: CostUsageDailyReport,
-        now: Date,
-        cacheRoot: URL?,
-        client: ModelsDevClient) -> UnknownPricingRefreshRequest?
+        daily: [CostUsageDailyReport.Entry]) -> Set<ModelsDevPricingTarget>?
     {
         guard provider == .codex || provider == .claude || provider == .antigravity else { return nil }
         var targets = Set<ModelsDevPricingTarget>()
-        for entry in daily.data {
+        for entry in daily {
             for breakdown in entry.modelBreakdowns ?? [] {
                 guard breakdown.costUSD == nil else { continue }
                 let pricingTargets: [(providerID: String, modelID: String)]
@@ -1283,41 +1180,35 @@ public struct CostUsageFetcher: Sendable {
                 }
             }
         }
-        guard !targets.isEmpty else { return nil }
-
-        return UnknownPricingRefreshRequest(
-            targets: targets,
-            now: now,
-            cacheRoot: cacheRoot,
-            client: client)
+        return targets.isEmpty ? nil : targets
     }
 
     private static func refreshUnknownPricingIfNeeded(
-        _ request: UnknownPricingRefreshRequest,
-        inBackground: Bool) async -> Bool
+        _ targets: Set<ModelsDevPricingTarget>,
+        options: PricingRefreshOptions) async -> Bool
     {
         func refreshTargets() async -> Bool {
-            let targetsByProvider = Dictionary(grouping: request.targets, by: \.providerID)
+            let targetsByProvider = Dictionary(grouping: targets, by: \.providerID)
             for providerID in targetsByProvider.keys.sorted() {
                 let modelIDs = Set(targetsByProvider[providerID, default: []].map(\.modelID))
                 let outcome = await ModelsDevPricingPipeline.refreshForUnknownModelsIfNeeded(
                     providerID: providerID,
                     modelIDs: modelIDs,
-                    now: request.now,
-                    cacheRoot: request.cacheRoot,
-                    client: request.client)
+                    now: options.now,
+                    cacheRoot: options.cacheRoot,
+                    client: options.client)
                 if outcome == .pricingAvailable {
                     return true
                 }
             }
             // An earlier group may refresh the shared catalog without resolving its own alias.
-            let catalog = ModelsDevCache.load(now: request.now, cacheRoot: request.cacheRoot).artifact?.catalog
-            return request.targets.contains {
+            let catalog = ModelsDevCache.load(now: options.now, cacheRoot: options.cacheRoot).artifact?.catalog
+            return targets.contains {
                 catalog?.pricing(providerID: $0.providerID, modelID: $0.modelID) != nil
             }
         }
 
-        if inBackground {
+        if options.inBackground {
             Task.detached(priority: .utility) {
                 _ = await refreshTargets()
             }
@@ -1445,11 +1336,9 @@ public struct CostUsageFetcher: Sendable {
             let since = CostReportingPeriod.rolling(days: clampedHistoryDays)
                 .bounds(now: now, calendar: options.calendar).lowerBound
             let range = CostUsageScanner.CostUsageDayRange(since: since, until: now, calendar: options.calendar)
-            let roots = CostUsageScanner.codexSessionsRoots(options: options)
-            let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options)
             let sourceScope = OpenCodeLocalHistoryAdapter.readScope(
                 options: options, environment: environment, range: range)
-            let cache = Self.codexReportView(
+            let (cache, roots, rootsFingerprint) = Self.codexReportView(
                 options: options,
                 range: range,
                 sourceScope: sourceScope,
@@ -1510,7 +1399,7 @@ public struct CostUsageFetcher: Sendable {
             // collapsing it back to "unavailable" merely because the cache has no day map.
             // A settled missing parent with no other rows read the whole window too; it stays a lower bound.
             if reports.isEmpty, nativeHistoryCoverage != .unavailable {
-                reports.append(Self.establishedEmptyCodexDailyReport)
+                reports.append(Self.emptyDailyReport)
             } else if reports.isEmpty {
                 nativeScanAt = nil
             }
@@ -1567,10 +1456,7 @@ public struct CostUsageFetcher: Sendable {
                         : .includesPi(scope: scope, native: snapshot(includingPi: false))
                     reports.append(piResult.report)
                     piScanAt = piResult.lastScanAt
-                    if let piProject = Self.unknownProjectBreakdown(from: piResult.report) {
-                        projects.append(piProject)
-                        sessions = []
-                    }
+                    Self.mergePiProject(piResult.report, projects: &projects, sessions: &sessions)
                 }
             }
 
@@ -1673,14 +1559,13 @@ public struct CostUsageFetcher: Sendable {
     /// current local day (so a stale latest entry is never labeled as Today).
     private static func loadCursorTokenSnapshot(
         now: Date,
-        since: Date?,
         historyDays: Int,
         calendar: Calendar,
         cookieHeaderOverride: String? = nil) async throws -> CostUsageTokenSnapshot
     {
         let probe = CursorStatusProbe(browserDetection: BrowserDetection())
         let report = try await probe.fetchCostReport(
-            since: since,
+            since: CostReportingPeriod.rolling(days: historyDays).bounds(now: now, calendar: calendar).lowerBound,
             until: now,
             calendar: calendar,
             cookieHeaderOverride: cookieHeaderOverride)
@@ -1927,16 +1812,22 @@ public struct CostUsageFetcher: Sendable {
             configuredDuration: options.maxCodexScanDurationPerRefresh)
     }
 
-    private static func unknownProjectBreakdown(from daily: CostUsageDailyReport) -> CostUsageProjectBreakdown? {
-        guard !daily.data.isEmpty else { return nil }
-        return CostUsageProjectBreakdown(
+    /// Pi sessions belong to the machine. Their usage joins the unknown project without native session details.
+    private static func mergePiProject(
+        _ daily: CostUsageDailyReport,
+        projects: inout [CostUsageProjectBreakdown],
+        sessions: inout [CostUsageSessionBreakdown])
+    {
+        guard !daily.data.isEmpty else { return }
+        sessions = []
+        projects.append(CostUsageProjectBreakdown(
             name: CostUsageProjectBreakdown.unknownProjectName,
             path: nil,
             totalTokens: daily.summary?.totalTokens,
             totalCostUSD: daily.summary?.totalCostUSD,
             daily: daily.data,
             // The project merge derives model and source rows from the daily entries.
-            modelBreakdowns: nil)
+            modelBreakdowns: nil))
     }
 
     static func mergedProjectBreakdowns(
@@ -2053,6 +1944,13 @@ extension CostUsageFetcher {
         }
 
         if let lookback = cache.codexActiveLookbackState {
+            func combineOffsets(_ offsets: [String: Int64]?) {
+                progressHasher.combine(offsets == nil)
+                for (root, offset) in (offsets ?? [:]).sorted(by: { $0.key < $1.key }) {
+                    progressHasher.combine(root)
+                    progressHasher.combine(offset)
+                }
+            }
             progressHasher.combine(lookback.scanSinceKey)
             progressHasher.combine(lookback.rootPaths.sorted())
             progressHasher.combine("next-day")
@@ -2061,11 +1959,7 @@ extension CostUsageFetcher {
                 progressHasher.combine(dayKey)
             }
             progressHasher.combine("next-directory-offset")
-            progressHasher.combine(lookback.nextDirectoryOffsetByRoot == nil)
-            for (root, offset) in (lookback.nextDirectoryOffsetByRoot ?? [:]).sorted(by: { $0.key < $1.key }) {
-                progressHasher.combine(root)
-                progressHasher.combine(offset)
-            }
+            combineOffsets(lookback.nextDirectoryOffsetByRoot)
             progressHasher.combine(lookback.completedRootPaths.sorted())
             progressHasher.combine(lookback.pendingFilePaths.sorted())
             progressHasher.combine(lookback.legacyRecursivePendingRootPaths.sorted())
@@ -2076,24 +1970,12 @@ extension CostUsageFetcher {
                 progressHasher.combine(dayKey)
             }
             progressHasher.combine("current-window-directory-offset")
-            progressHasher.combine(lookback.currentWindowDirectoryOffsetByRoot == nil)
-            for (root, offset) in (lookback.currentWindowDirectoryOffsetByRoot ?? [:])
-                .sorted(by: { $0.key < $1.key })
-            {
-                progressHasher.combine(root)
-                progressHasher.combine(offset)
-            }
+            combineOffsets(lookback.currentWindowDirectoryOffsetByRoot)
             progressHasher.combine("completed-current-window-roots")
             progressHasher.combine(lookback.completedCurrentWindowRootPaths == nil)
             progressHasher.combine((lookback.completedCurrentWindowRootPaths ?? []).sorted())
             progressHasher.combine("current-window-flat-directory-offset")
-            progressHasher.combine(lookback.currentWindowFlatDirectoryOffsetByRoot == nil)
-            for (root, offset) in (lookback.currentWindowFlatDirectoryOffsetByRoot ?? [:])
-                .sorted(by: { $0.key < $1.key })
-            {
-                progressHasher.combine(root)
-                progressHasher.combine(offset)
-            }
+            combineOffsets(lookback.currentWindowFlatDirectoryOffsetByRoot)
             progressHasher.combine("completed-current-window-flat-roots")
             progressHasher.combine(lookback.completedCurrentWindowFlatRootPaths == nil)
             progressHasher.combine((lookback.completedCurrentWindowFlatRootPaths ?? []).sorted())
