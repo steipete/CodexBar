@@ -137,7 +137,15 @@ public enum DeepSeekProviderDescriptor {
             cli: ProviderCLIConfig(
                 name: "deepseek",
                 aliases: ["deep-seek", "ds"],
-                versionDetector: nil),
+                versionDetector: nil,
+                browserSupportExemption: { sourceMode, environment, _ in
+                    guard sourceMode.usesWeb, let environment else { return false }
+                    let apiKey = ProviderTokenResolver.token(for: .deepseek, environment: environment)
+                    return DeepSeekSettingsReader.scopedPlatformToken(
+                        environment: environment,
+                        selectedTokenAccountID: nil,
+                        apiKey: apiKey) != nil
+                }),
             configNormalizer: { config in
                 config.deepseekProfileID = config.sanitizedDeepSeekProfileID
                 config.deepseekProfileScope = config.sanitizedDeepSeekProfileScope
