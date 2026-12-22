@@ -232,7 +232,7 @@ enum DeepSeekUsageCostParser {
             throw DeepSeekUsageError.parseFailed("Missing amount biz_data")
         }
 
-        let cost = costPayload.data?.bizData?.first
+        let cost = Self.preferredMonthlyCostBlock(costPayload.data?.bizData ?? [])
         let amounts = self.buildMap(from: amountBizData.days ?? [])
         let costs = self.buildMap(from: cost?.days ?? [])
         let dates = self.monthDates(Set(amounts.keys).union(costs.keys), now: now, calendar: calendar)
@@ -585,15 +585,15 @@ enum DeepSeekUsageCostParser {
     private static func decodeByAPIKeyPayloads(amountData: Data, costData: Data) throws
         -> (ByAPIKeyAmountBiz, ByAPIKeyCostBiz)
     {
-        let amount: ByAPIKeyAmountPayload
-        let cost: ByAPIKeyCostPayload
+        let amount: DeepSeekUsagePayload<ByAPIKeyAmountBiz>
+        let cost: DeepSeekUsagePayload<ByAPIKeyCostBiz>
         do {
-            amount = try JSONDecoder().decode(ByAPIKeyAmountPayload.self, from: amountData)
+            amount = try JSONDecoder().decode(DeepSeekUsagePayload<ByAPIKeyAmountBiz>.self, from: amountData)
         } catch {
             throw DeepSeekUsageError.parseFailed("amount: \(self.decodingFailureDescription(error))")
         }
         do {
-            cost = try JSONDecoder().decode(ByAPIKeyCostPayload.self, from: costData)
+            cost = try JSONDecoder().decode(DeepSeekUsagePayload<ByAPIKeyCostBiz>.self, from: costData)
         } catch {
             throw DeepSeekUsageError.parseFailed("cost: \(self.decodingFailureDescription(error))")
         }
@@ -613,6 +613,23 @@ enum DeepSeekUsageCostParser {
         }
 
         return (amount, cost)
+    }
+
+    private static func preferredMonthlyCostBlock(_ blocks: [DeepSeekCostBizDataItem]) -> DeepSeekCostBizDataItem? {
+        func modelSpend(_ models: [DeepSeekModelUsage]?) -> Double {
+            (models ?? []).reduce(0) { total, model in
+                total + (model.usage ?? []).reduce(0) { $0 + ($1.amount.flatMap(Double.init) ?? 0) }
+            }
+        }
+        func spend(_ block: DeepSeekCostBizDataItem) -> Double {
+            let totalSpend = modelSpend(block.total)
+            if totalSpend > 0 { return totalSpend }
+            return (block.days ?? []).reduce(0) { $0 + modelSpend($1.data) }
+        }
+        return blocks.first { $0.currency == "USD" && spend($0) > 0 }
+            ?? blocks.first { spend($0) > 0 }
+            ?? blocks.first { $0.currency == "USD" }
+            ?? blocks.first
     }
 
     private static func preferredCostBlock(_ blocks: [ByAPIKeyCostCurrency]) -> ByAPIKeyCostCurrency? {
@@ -638,17 +655,6 @@ extension String {
     }
 }
 
-private struct ByAPIKeyAmountPayload: Decodable {
-    let code: Int?
-    let data: ByAPIKeyAmountData?
-}
-
-private struct ByAPIKeyAmountData: Decodable {
-    let bizCode: Int?
-    let bizData: ByAPIKeyAmountBiz?
-    enum CodingKeys: String, CodingKey { case bizCode = "biz_code"; case bizData = "biz_data" }
-}
-
 private struct ByAPIKeyAmountBiz: Decodable {
     let series: [ByAPIKeyAmountSeries]?
     let functionSeries: [ByAPIKeyAmountSeries]?
@@ -669,17 +675,6 @@ private struct ByAPIKeyAmountSeries: Decodable {
 private struct ByAPIKeyAmountBucket: Decodable {
     let time: Int
     let usage: [String: ByAPIKeyScalar]?
-}
-
-private struct ByAPIKeyCostPayload: Decodable {
-    let code: Int?
-    let data: ByAPIKeyCostData?
-}
-
-private struct ByAPIKeyCostData: Decodable {
-    let bizCode: Int?
-    let bizData: ByAPIKeyCostBiz?
-    enum CodingKeys: String, CodingKey { case bizCode = "biz_code"; case bizData = "biz_data" }
 }
 
 private struct ByAPIKeyCostBiz: Decodable {

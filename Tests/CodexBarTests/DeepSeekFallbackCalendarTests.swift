@@ -163,4 +163,83 @@ struct DeepSeekFallbackCalendarTests {
                 headerFields: nil)))
         }
     }
+
+    @Test
+    func `monthly fallback selects funded CNY cost block over empty USD block`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 4, day: 15, hour: 12)))
+        let amountData = Data(#"""
+        {"code":0,"data":{"biz_code":0,"biz_data":{
+          "days":[{"date":"2026-04-15","data":[
+            {"model":"deepseek-chat","usage":[{"type":"RESPONSE_TOKEN","amount":"500"}]}
+          ]}],
+          "total":[{"model":"deepseek-chat","usage":[{"type":"RESPONSE_TOKEN","amount":"500"}]}]
+        }}}
+        """#.utf8)
+        let costData = Data(#"""
+        {"code":0,"data":{"biz_code":0,"biz_data":[
+          {"currency":"USD","days":[],"total":[]},
+          {"currency":"CNY",
+           "days":[{"date":"2026-04-15","data":[
+             {"model":"deepseek-chat","usage":[{"type":"RESPONSE_TOKEN","amount":"12.50"}]}
+           ]}],
+           "total":[{"model":"deepseek-chat","usage":[{"type":"RESPONSE_TOKEN","amount":"12.50"}]}]}
+        ]}}
+        """#.utf8)
+
+        let summary = try DeepSeekUsageCostParser.parse(
+            amountData: amountData,
+            costData: costData,
+            now: now,
+            calendar: calendar)
+        #expect(summary.currency == "CNY")
+        #expect(summary.todayCost == 12.5)
+        #expect(summary.currentMonthCost == 12.5)
+        #expect(summary.modelCosts.first?.cost == 12.5)
+    }
+
+    @Test
+    func `by-API-key parser classifies schema-unstable auth error envelopes as invalidPlatformToken`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let now = Date(timeIntervalSince1970: 1_776_254_400)
+        let validCost = Data(#"{"code":0,"data":{"biz_code":0,"biz_data":{"data":[]}}}"#.utf8)
+        let errorPayloads = [
+            Data(#"{"code":40003,"data":[]}"#.utf8),
+            Data(#"{"code":0,"data":{"biz_code":40003,"biz_data":[]}}"#.utf8),
+        ]
+        for payload in errorPayloads {
+            #expect(throws: DeepSeekUsageError.invalidPlatformToken) {
+                _ = try DeepSeekUsageCostParser.parseByAPIKey(
+                    amountData: payload,
+                    costData: validCost,
+                    now: now,
+                    calendar: calendar,
+                    rangeStart: now.addingTimeInterval(-86400),
+                    rangeEnd: now)
+            }
+        }
+    }
+
+    @Test
+    func `fetchUsageSummary does not fall back to monthly endpoints after invalidPlatformToken`() async {
+        let requests = LockIsolated<[String]>([])
+        let transport = ProviderHTTPTransportHandler { request in
+            let url = try #require(request.url)
+            requests.setValue(requests.value + [url.path])
+            return try (Data(), #require(HTTPURLResponse(
+                url: url,
+                statusCode: 401,
+                httpVersion: nil,
+                headerFields: nil)))
+        }
+        await #expect(throws: DeepSeekUsageError.invalidPlatformToken) {
+            _ = try await DeepSeekUsageFetcher.fetchUsageSummary(
+                platformToken: "expired-token",
+                transport: transport)
+        }
+        #expect(requests.value.allSatisfy { $0.contains("by_api_key") })
+        #expect(requests.value.count == 2)
+    }
 }
