@@ -185,7 +185,8 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
      CodexBar estimates overlap when the next parent turn ends within 30 minutes of the linked child
      and the models and token counts fit. This keeps midnight from splitting a single charge while
      avoiding matches to a parent session resumed much later.
-     If only the child has a price, its estimate accompanies the parent's tokens. Possible overlaps
+     If only the child has a price, its estimate accompanies the parent's tokens. For nested subagents,
+     a priced ancestor covers all turns folded into it, even through an unpriced intermediate turn. Possible overlaps
      remain partial even across longer gaps because the ledger does not identify individual folds.
    - Each completed turn in `usage.json` contributes its tokens, models and API-equivalent cost on the day
      of its `endedAt`. The menu, Usage & Spend and `codexbar cost --provider grok` estimate token costs at
