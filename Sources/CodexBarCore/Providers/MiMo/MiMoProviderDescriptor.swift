@@ -111,7 +111,13 @@ public enum MiMoProviderDescriptor {
                 name: "mimo",
                 aliases: ["xiaomi-mimo"],
                 versionDetector: nil,
-                browserSupportExemption: { sourceMode, environment, _ in
+                browserSupportExemption: { sourceMode, environment, settings in
+                    if sourceMode.usesWeb,
+                       settings?.mimo?.cookieSource == .manual,
+                       MiMoCookieHeader.normalizedHeader(from: settings?.mimo?.manualCookieHeader) != nil
+                    {
+                        return true
+                    }
                     guard sourceMode == .auto, let environment else { return false }
                     return MiMoLocalUsageFallback.cacheExists(environment: environment)
                 }))
