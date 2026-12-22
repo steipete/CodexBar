@@ -8,7 +8,7 @@ public enum MiniMaxAuthMode: Sendable {
     public static func resolve(apiToken: String?, cookieHeader: String?) -> MiniMaxAuthMode {
         let cleanedToken = self.cleaned(apiToken)
         let cleanedCookie = self.cleaned(cookieHeader)
-        if cleanedToken != nil {
+        if let cleanedToken, MiniMaxAPISettingsReader.apiKeyKind(token: cleanedToken) != .standard {
             return .apiToken
         }
         if cleanedCookie != nil {
