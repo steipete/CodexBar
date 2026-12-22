@@ -60,7 +60,7 @@ struct CLIDiagnoseCommandTests {
             provider: .minimax,
             account: nil,
             config: nil,
-            environment: [MiniMaxAPISettingsReader.apiTokenKey: "sk-api-demo-token"],
+            environment: [MiniMaxAPISettingsReader.apiTokenKey: "sk-cp-demo-token"],
             settings: settings)
 
         #expect(summary.configured)
