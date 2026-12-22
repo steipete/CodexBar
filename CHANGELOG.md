@@ -13,6 +13,7 @@
 - Claude: open large local histories faster and with less memory (#5727).
 - Performance: background refreshes skip iCloud and notification bookkeeping that nothing needs (#5726).
 - Widgets: pick Kiro in the Usage and Switcher widgets to see monthly and bonus credits (#5716). Thanks @dalestubblefield!
+- Performance: load the model price list once and share it between providers, which lowers memory use after launch (#5728).
 
 ### Fixed
 
@@ -35,6 +36,8 @@
 - Alibaba Coding Plan, Alibaba Token Plan and MiniMax: recover from expired web sessions that redirect to sign-in (#5715, #5696). Thanks @LeoLin990405!
 - CLI: `codexbar diagnose` recognizes environment and saved credentials for Alibaba Coding Plan, DeepSeek, Doubao, LongCat and StepFun (#5715, #5697). Thanks @LeoLin990405!
 - Muse Code: stop repeated Keychain prompts after a login renewal by asking Muse for usage when direct access is gone, and add a Usage source setting (#5714). Thanks @zichenzheng!
+- Claude: keep a login CodexBar manages when the app and `codexbar serve` or the CLI refresh it at the same time (#5730).
+- Muse Code: never start Muse in the background while the login Keychain is locked, which could show an unlock dialog (#5731).
 
 ## 0.88.0 — 2026-12-22
 
