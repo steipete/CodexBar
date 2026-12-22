@@ -891,6 +891,7 @@ struct SpendDashboardRequestTimeTests {
 
 @MainActor
 struct SpendDashboardControllerRevisionTests {
+    #if DEBUG
     @Test
     func `independent history is hashed once per publication across configuration reads`() {
         let (settings, store) = Self.revisionStore(suiteName: "SpendDashboardControllerTests-hash-count")
@@ -908,6 +909,7 @@ struct SpendDashboardControllerRevisionTests {
             #expect(counter.value == 2)
         }
     }
+    #endif
 
     private struct CompletenessReloadCase {
         let name: String

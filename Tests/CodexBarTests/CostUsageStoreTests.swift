@@ -956,6 +956,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "7457803cf546683f", // Shared scanner accounting preserves native rows and retained reports.
         "119fd7ab8773d0c9", // The main branch before ledger relocation used the same parsed rows.
         "f3b3b3fcfc6a655f", // The original migration build differs only in scanner comments.
         "fdcd97c9a8fb5f9d", // File identity and pricing path changes keep parsed rows and reports.
@@ -1121,6 +1122,7 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "7457803cf546683f",
             "119fd7ab8773d0c9",
             "f3b3b3fcfc6a655f",
             "fdcd97c9a8fb5f9d",

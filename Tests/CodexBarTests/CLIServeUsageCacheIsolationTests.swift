@@ -54,7 +54,7 @@ struct CLIServeUsageCacheIsolationTests {
         }))
         let snapshot = try CodexBarCLI.loadServeConfigSnapshot(configStore: store)
         let cache = CLIServeResponseCache()
-        let operation = try CodexBarCLI.serveOperationKey(kind: "usage", provider: nil)
+        let operation = CodexBarCLI.serveOperationKey(kind: "usage", provider: nil)
         for (suffix, count) in [("", 1), (":all-accounts", 2)] {
             let body = try JSONSerialization.data(withJSONObject: (0..<count).map {
                 ["provider": "claude", "account": "synthetic-\($0)", "source": "synthetic"]

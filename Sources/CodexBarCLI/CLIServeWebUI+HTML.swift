@@ -310,16 +310,16 @@ extension CLIServeWebUI {
         .pill {
           flex: none;
           padding: 2px 9px;
-          border: 1px solid;
+          color: var(--level);
+          border: 1px solid color-mix(in srgb, var(--level), transparent 45%);
           border-radius: 999px;
           font-size: 11px;
           font-weight: 650;
         }
 
-        .pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok), transparent 45%); }
-        .pill.warning { color: var(--warning); border-color: color-mix(in srgb, var(--warning), transparent 45%); }
-        .pill.critical { color: var(--critical); border-color: color-mix(in srgb, var(--critical), transparent 45%); }
-        .pill.active { color: var(--ok); border-color: color-mix(in srgb, var(--ok), transparent 45%); }
+        .pill.ok, .pill.active, .dot.ok { --level: var(--ok); }
+        .pill.warning, .dot.warning { --level: var(--warning); }
+        .pill.critical, .dot.critical { --level: var(--critical); }
 
         .card.disabled {
           opacity: 0.55;
@@ -363,23 +363,8 @@ extension CLIServeWebUI {
           width: 8px;
           height: 8px;
           border-radius: 50%;
-          background: var(--unknown);
-          box-shadow: 0 0 0 3px color-mix(in srgb, var(--unknown), transparent 85%);
-        }
-
-        .dot.ok {
-          background: var(--ok);
-          box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok), transparent 85%);
-        }
-
-        .dot.warning {
-          background: var(--warning);
-          box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning), transparent 85%);
-        }
-
-        .dot.critical {
-          background: var(--critical);
-          box-shadow: 0 0 0 3px color-mix(in srgb, var(--critical), transparent 85%);
+          background: var(--level, var(--unknown));
+          box-shadow: 0 0 0 3px color-mix(in srgb, var(--level, var(--unknown)), transparent 85%);
         }
 
         .identity {
@@ -397,50 +382,6 @@ extension CLIServeWebUI {
         .windows {
           display: grid;
           gap: 12px;
-        }
-
-        .accounts {
-          display: grid;
-          gap: 12px;
-        }
-
-        .account {
-          padding: 11px 12px;
-          border: 1px solid var(--line);
-          border-radius: 10px;
-          background: var(--surface-muted);
-        }
-
-        .account.active {
-          border-color: color-mix(in srgb, var(--ok), var(--line) 45%);
-        }
-
-        .account-head {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 10px;
-          margin-bottom: 9px;
-        }
-
-        .account-name {
-          overflow: hidden;
-          font-size: 13px;
-          font-weight: 650;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        }
-
-        .account-badge {
-          flex: none;
-          padding: 1px 8px;
-          border: 1px solid color-mix(in srgb, var(--ok), transparent 45%);
-          border-radius: 999px;
-          color: var(--ok);
-          font-size: 10px;
-          font-weight: 650;
-          letter-spacing: 0.04em;
-          text-transform: uppercase;
         }
 
         .window-head {
@@ -657,55 +598,41 @@ extension CLIServeWebUI {
           version: document.getElementById("version")
         };
 
-        function storedUsageDisplay() {
+        function stored(key) {
           try {
-            const value = localStorage.getItem(usageDisplayKey);
-            return value === "used" || value === "remaining" ? value : "server";
-          } catch (_) {
-            return "server";
+            return localStorage.getItem(key);
+          } catch {
+            return null;
           }
+        }
+
+        function store(key, value) {
+          try {
+            if (value == null) localStorage.removeItem(key);
+            else localStorage.setItem(key, value);
+          } catch {
+            // Tokens and display preferences still work for this page without storage.
+          }
+        }
+
+        function usageDisplay(value) {
+          return value === "used" || value === "remaining" ? value : "server";
+        }
+
+        function storedUsageDisplay() {
+          return usageDisplay(stored(usageDisplayKey));
         }
 
         function changeUsageDisplay() {
-          const value = elements.usageDisplay.value;
-          state.usageDisplay = value === "used" || value === "remaining" ? value : "server";
+          state.usageDisplay = usageDisplay(elements.usageDisplay.value);
           elements.usageDisplay.value = state.usageDisplay;
-          try {
-            if (state.usageDisplay === "server") localStorage.removeItem(usageDisplayKey);
-            else localStorage.setItem(usageDisplayKey, state.usageDisplay);
-          } catch (_) {
-            // The selection still applies for this page when storage is unavailable or full.
-          }
+          store(usageDisplayKey, state.usageDisplay === "server" ? null : state.usageDisplay);
           if (state.snapshot) renderProviders(state.snapshot);
-        }
-
-        function storedToken() {
-          try {
-            return localStorage.getItem(tokenKey) || "";
-          } catch (_) {
-            return "";
-          }
-        }
-
-        function saveToken(token) {
-          try {
-            localStorage.setItem(tokenKey, token);
-          } catch (_) {
-            // The request can still use the submitted token in this browser session.
-          }
-        }
-
-        function clearToken() {
-          try {
-            localStorage.removeItem(tokenKey);
-          } catch (_) {
-            // Nothing else to clear when storage is unavailable.
-          }
         }
 
         function storedSnapshot() {
           try {
-            const snapshot = JSON.parse(localStorage.getItem(snapshotKey) || "null");
+            const snapshot = JSON.parse(stored(snapshotKey));
             return snapshot && snapshot.schemaVersion === 1 && Array.isArray(snapshot.providers)
               ? snapshot
               : null;
@@ -721,21 +648,12 @@ extension CLIServeWebUI {
               providers: (snapshot.providers || []).filter(provider => !provider._pending).map(provider => {
                 const copy = { ...provider };
                 delete copy._pending;
-                delete copy._progressiveError;
                 return copy;
               })
             };
-            localStorage.setItem(snapshotKey, JSON.stringify(persisted));
+            store(snapshotKey, JSON.stringify(persisted));
           } catch (_) {
             // Rendering remains live when storage is unavailable or full.
-          }
-        }
-
-        function clearSnapshot() {
-          try {
-            localStorage.removeItem(snapshotKey);
-          } catch (_) {
-            // Nothing else to clear when storage is unavailable.
           }
         }
 
@@ -789,17 +707,15 @@ extension CLIServeWebUI {
           return `${rounded}%`;
         }
 
+        const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+        const dollarFormat = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" });
+
         function amount(value) {
-          return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(finiteNumber(value));
+          return numberFormat.format(finiteNumber(value));
         }
 
         function dollars(value) {
-          return new Intl.NumberFormat(undefined, {
-            style: "currency",
-            currency: "USD",
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2
-          }).format(finiteNumber(value));
+          return dollarFormat.format(finiteNumber(value));
         }
 
         function accentColor(value) {
@@ -817,7 +733,7 @@ extension CLIServeWebUI {
           const item = node("div", "window");
           const head = node("div", "window-head");
           const showUsed = state.usageDisplay === "server"
-            ? Boolean(state.snapshot && state.snapshot.host && state.snapshot.host.usageBarsShowUsed)
+            ? Boolean(state.snapshot?.host?.usageBarsShowUsed)
             : state.usageDisplay === "used";
           const pct = showUsed
             ? window.usedPercent
@@ -849,7 +765,7 @@ extension CLIServeWebUI {
           const days = history.slice(-30);
           const max = Math.max(...days.map(day => day.cost ?? 0), 0);
           const incomplete = days.reduce((sum, day) => sum + (day.incompleteRequestCount || 0), 0);
-          if ((!(max > 0) && !incomplete) || !days.length) return null;
+          if (!(max > 0) && !incomplete) return null;
 
           const width = 100;
           const height = 36;
@@ -924,22 +840,15 @@ extension CLIServeWebUI {
         }
 
         function renderAccountCard(provider, account) {
-          const card = node("article", "card");
-          card.style.setProperty("--accent", accentColor(provider.display?.accentColor));
+          const name = account.label || account.identity?.accountEmail || "Account";
+          const { card, head } = providerCard(provider, name);
           if (account.active) card.classList.add("active-account");
-
-          const head = node("div", "card-head");
-          const title = node("div", "provider-title");
-          title.append(providerGlyph(provider));
-          title.append(node("span", "provider-name", account.label || account.identity?.accountEmail || "Account"));
-          head.append(title);
           if (account.active) {
             head.append(pill("active", "active"));
           } else {
             const level = worstWindowLevel(visibleWindows(account.windows));
-            if (level) head.append(pill(level, level === "ok" ? "ok" : level === "warning" ? "high" : "critical"));
+            if (level) head.append(pill(level, level === "warning" ? "high" : level));
           }
-          card.append(head);
 
           if (account.updatedAt) {
             const identity = node("div", "identity");
@@ -959,17 +868,21 @@ extension CLIServeWebUI {
           return card;
         }
 
-        function renderProvider(provider) {
-          const card = node("article", provider._pending ? "card pending" : "card");
+        function providerCard(provider, name, pending = false) {
+          const card = node("article", pending ? "card pending" : "card");
           card.style.setProperty("--accent", accentColor(provider.display?.accentColor));
-          if (provider.enabled === false) card.classList.add("disabled");
-          if (provider.error) card.classList.add("error");
-
           const head = node("div", "card-head");
           const title = node("div", "provider-title");
-          title.append(providerGlyph(provider));
-          title.append(node("span", "provider-name", provider.name || provider.id || "Provider"));
+          title.append(providerGlyph(provider), node("span", "provider-name", name));
           head.append(title);
+          card.append(head);
+          return { card, head };
+        }
+
+        function renderProvider(provider) {
+          const { card, head } = providerCard(provider, provider.name || provider.id || "Provider", provider._pending);
+          if (provider.enabled === false) card.classList.add("disabled");
+          if (provider.error) card.classList.add("error");
 
           // Service-health status rides the snapshot only when the collector
           // fetched provider status pages; serve does not, so hide the chip
@@ -985,7 +898,6 @@ extension CLIServeWebUI {
             status.append(dot, node("span", "status-label", statusLabel));
             head.append(status);
           }
-          card.append(head);
 
           if (provider._pending) {
             const lines = node("div", "pending-lines");
@@ -1015,7 +927,7 @@ extension CLIServeWebUI {
           }
 
           const metrics = node("div", "metrics");
-          if (provider.credits?.remaining !== null && provider.credits?.remaining !== undefined) {
+          if (provider.credits?.remaining != null) {
             const unit = provider.credits.unit ? ` ${provider.credits.unit}` : "";
             metrics.append(metric("Remaining", `${amount(provider.credits.remaining)}${unit}`));
           }
@@ -1084,7 +996,7 @@ extension CLIServeWebUI {
           elements.version.textContent = host.codexBarVersion ? `v${host.codexBarVersion}` : "";
           elements.auth.classList.remove("visible");
           elements.error.classList.remove("visible");
-          elements.signOut.classList.toggle("visible", Boolean(storedToken()));
+          elements.signOut.classList.toggle("visible", Boolean(stored(tokenKey)));
 
           renderProviders(snapshot);
           updateFreshness();
@@ -1134,7 +1046,7 @@ extension CLIServeWebUI {
           elements.auth.classList.add("visible");
           elements.generated.textContent = "Authorization required";
           elements.stale.classList.remove("visible");
-          elements.signOut.classList.toggle("visible", Boolean(storedToken()));
+          elements.signOut.classList.toggle("visible", Boolean(stored(tokenKey)));
           elements.token.focus();
         }
 
@@ -1152,7 +1064,7 @@ extension CLIServeWebUI {
         }
 
         function requestHeaders(overrideToken) {
-          const token = overrideToken || storedToken();
+          const token = overrideToken || stored(tokenKey);
           return token ? { Authorization: `Bearer ${token}` } : {};
         }
 
@@ -1165,14 +1077,13 @@ extension CLIServeWebUI {
           const providers = (state.snapshot.providers || []).map(existing => {
             return existing.id === provider.id ? provider : existing;
           });
-          state.snapshot = {
+          renderSnapshot({
             ...state.snapshot,
             generatedAt: snapshot?.generatedAt || state.snapshot.generatedAt,
             staleAfterSeconds: snapshot?.staleAfterSeconds ?? state.snapshot.staleAfterSeconds,
             host: snapshot?.host || state.snapshot.host,
             providers
-          };
-          renderSnapshot(state.snapshot, true);
+          }, true);
           if (persist) persistSnapshot(state.snapshot);
         }
 
@@ -1198,7 +1109,6 @@ extension CLIServeWebUI {
             replaceProgressiveProvider({
               ...provider,
               _pending: false,
-              _progressiveError: true,
               status: null,
               identity: null,
               windows: [],
@@ -1243,8 +1153,7 @@ extension CLIServeWebUI {
               ? { ...cached, name: provider.name, enabled: provider.enabled, display: provider.display }
               : { ...provider, _pending: true };
           });
-          state.snapshot = { ...shell, providers };
-          renderSnapshot(state.snapshot, cachedRows.size > 0);
+          renderSnapshot({ ...shell, providers }, cachedRows.size > 0);
 
           await Promise.allSettled(
             providers.map(provider => fetchProgressiveProvider(provider, headers, generation))
@@ -1278,8 +1187,9 @@ extension CLIServeWebUI {
               if (!Array.isArray(row.daily) || !row.daily.length) continue;
               histories[row.provider] = row.daily
                 .filter(day => day && typeof day.date === "string")
+                .slice(-30)
                 .map(day => ({ date: day.date,
-                  cost: typeof day.totalCost === "number" && Number.isFinite(day.totalCost) ? day.totalCost : null,
+                  cost: Number.isFinite(day.totalCost) ? day.totalCost : null,
                   incompleteRequestCount: Math.max(0, finiteNumber(day.incompleteRequestCount)) }));
             }
             state.costHistories = histories;
@@ -1327,15 +1237,15 @@ extension CLIServeWebUI {
           event.preventDefault();
           const token = elements.token.value.trim();
           if (!token) return;
-          saveToken(token);
+          store(tokenKey, token);
           elements.token.value = "";
           if (state.fillComplete) refresh(token);
           else startProgressiveFill(token);
         });
 
         elements.signOut.addEventListener("click", () => {
-          clearToken();
-          clearSnapshot();
+          store(tokenKey, null);
+          store(snapshotKey, null);
           clearTimeout(state.timer);
           showTokenForm();
         });
