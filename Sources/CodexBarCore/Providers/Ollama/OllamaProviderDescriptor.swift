@@ -73,7 +73,10 @@ public enum OllamaProviderDescriptor {
                         return ProviderUsagePresentation.standardPlanUtilizationSeries(snapshot: snapshot)
                     }
                     return snapshot.secondary == nil ? [.monthly] : [.monthly, .weekly]
-                }),
+                },
+                optionalDetails: .init(hiddenTitlesWithoutOptionalUsage: [
+                    "Models (last 24 hours)", "Models (last 30 days)", "Daily requests (UTC)",
+                ])),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .web, .api],
                 pipeline: ProviderFetchPipeline(resolveStrategies: self.resolveStrategies)),
@@ -116,7 +119,12 @@ public enum OllamaProviderDescriptor {
                     throw OllamaUsageError.missingAPIKey
                 }
             },
-            resolveSecret: { ProviderTokenResolver.token(for: .ollama, environment: $0) },
+            resolveValues: { context in
+                guard let key = ProviderTokenResolver.token(for: .ollama, environment: context.env) else { return nil }
+                return .init(
+                    settings: ["OPTIONAL_USAGE": String(context.includeOptionalUsage)],
+                    secrets: ["OLLAMA_API_KEY": key])
+            },
             isEnabled: { _ in true })
     }
 

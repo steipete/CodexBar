@@ -21,6 +21,7 @@ The Ollama provider reads included usage and purchased credits through an API ke
 - **Legacy usage**: Reads API `session` / `weekly` remaining percentages as used percentages, and retains older settings-page meters.
 - **Reset timestamps**: API-key mode uses `included.session.resets_at` / `included.weekly.resets_at` for the legacy shape and `included.period.until` for the monthly shape; the settings page uses the `data-time` attribute on the “Resets in …” elements.
 - **API key auth**: Reads `https://ollama.com/api/balance` with `OLLAMA_API_KEY` or a configured key. The monthly `allowance_usd` / `balance_usd` shape becomes the primary **Monthly** bar, while the legacy `session` / `weekly` percent shape becomes the **Session** and **Weekly** bars. Purchased credits appear as **Credit balance** in the same **Credits** section used by browser cookies.
+- **Model activity**: In API-key mode, turn on **Show optional credits, spending & billing details** to see requests by model for the last 24 hours and 30 days, reported USD values and token counts when available, and a daily request chart. Both manual and background refreshes update activity. CLI usage and diagnostic reads also request activity.
 - **Browser cookie auth**: Reads the settings page without an API key, including older session/hourly and weekly meters.
 
 ## Setup
@@ -44,7 +45,8 @@ Keychain access is disabled in Advanced settings. CodexBar does not switch cooki
 
 ## How it works
 
-- API-key mode uses the bundled `ollama-api.ts` plugin to send one bearer-authenticated GET to `https://ollama.com/api/balance`. It no longer probes search or fetches the public model catalog during refresh.
+- The bundled `ollama-api.ts` plugin sends a bearer-authenticated GET to `https://ollama.com/api/balance`. With optional details off, this is the only request. With them on, each refresh also requests [Ollama Cloud usage](https://docs.ollama.com/api/cloud-usage) with `group_by=model` for `24h` and `30d` using the same key. The optional reports have a one-second collection budget. Quota and credits remain available even if activity is slow, missing or malformed.
+- Each report covers complete UTC hours or days plus the current partial hour or day. The API ranks up to ten models and groups the rest under **Other models**. USD values include plan-covered usage. Cached tokens are part of the input count. Older requests may have counts only. The chart uses the reported daily buckets, including today so far.
 - The API's `included.allowance_usd - included.balance_usd` supplies **Monthly credits used** and the primary utilization percentage. `included.period.until` supplies its reset. The monthly classification and calendar pace match the cookie path; the shared window model does not store `period.from` as a separate start date.
 - `purchased.balance_usd` supplies **Credit balance**, including Balance layouts. It is never added to the included allowance. Both numeric and decimal-string amounts are supported; absent purchased credits stay absent. Purchased-only accounts get balance details without a quota bar, and a zero allowance does not create a percentage.
 - `included.session.remaining_percent` and `included.weekly.remaining_percent` supply **Session** (300 minutes) and **Weekly** (10,080 minutes) utilization as `100 - remaining_percent`, with the matching `resets_at` as the window reset. Percentages outside 0–100, or an unparseable `resets_at`, fail parsing. When a snapshot contains both shapes, the legacy session/weekly windows win; the monthly shape remains the fallback.

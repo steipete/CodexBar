@@ -187,6 +187,22 @@ struct ClaudeSwapAccountProjectionTests {
     }
 
     @Test
+    func `failed list refresh keeps a confirmed weekly limit live after the session resets`() throws {
+        let reset = self.now.addingTimeInterval(60)
+        let list = self.list(
+            status: .unavailable,
+            session: .init(usedPercent: 100, resetsAt: reset),
+            weekly: .init(usedPercent: 100, resetsAt: reset.addingTimeInterval(3600)))
+        var account = try #require(ClaudeSwapAccountProjection.accountSnapshots(from: list, now: self.now).first)
+        let expired = account.discardExpiredUsage(at: reset)
+        #expect(expired)
+        #expect(account.snapshot?.primary == nil)
+        #expect(account.snapshot?.secondary?.usedPercent == 100)
+        #expect(!account.usesLastKnownUsage)
+        #expect(account.error == "Weekly limit reached. Resets in 1h.")
+    }
+
+    @Test
     func `names each exhausted window including scoped models`() throws {
         let sessionReset = Date(timeIntervalSince1970: 1_782_003_600)
         let weeklyReset = Date(timeIntervalSince1970: 1_782_259_200)

@@ -222,6 +222,17 @@ struct DashboardClaudeSwapSnapshotTests {
     }
 
     @Test
+    func `expired slot keeps its measurement date but has no dashboard windows or pace`() throws {
+        let list = try ClaudeSwapListParser.parse(Data(ClaudeSwapRichUsageFixture.expiredList.utf8))
+        let accounts = ClaudeSwapAccountProjection.accountSnapshots(from: list, now: self.generatedAt)
+        let row = try self.firstAccount(mode: .full, accounts: accounts)
+        #expect((row["windows"] as? [Any])?.isEmpty == true)
+        #expect(row["pace"] is NSNull)
+        #expect(row["updatedAt"] as? String == "2026-08-19T01:00:00Z")
+        #expect((row["error"] as? String)?.contains("Sign in") == true)
+    }
+
+    @Test
     func `per account failure keeps healthy siblings and ambient row intact`() throws {
         let list = ClaudeSwapAccountList(
             activeAccountNumber: 1,

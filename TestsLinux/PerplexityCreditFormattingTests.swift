@@ -70,7 +70,7 @@ struct PerplexityCreditFormattingTests {
             snapshot: usage,
             credits: nil,
             context: RenderContext(header: "Perplexity (web)", status: nil, useColor: false, resetStyle: .countdown))
-        #expect(text == "== Perplexity (web) ==\nAcme Research: $12.35\nSandbox: $0.00\nPlan: Api Console")
+        #expect(text == "== Perplexity (web) ==\nAPI balance\nAcme Research: $12.35\nSandbox: $0.00\nPlan: Api Console")
         let decoded = try JSONDecoder().decode(UsageSnapshot.self, from: JSONEncoder().encode(usage))
         #expect(decoded.details.first?.title == "API balance")
         #expect(decoded.details.first?.rows.map(\.label) == ["Acme Research", "Sandbox"])

@@ -440,6 +440,9 @@ enum CLIRenderer {
         lines: inout [String])
     {
         for section in sections {
+            if let title = section.title, !section.rows.isEmpty || section.chart != nil {
+                lines.append(title)
+            }
             for row in section.rows {
                 let value = [row.value, row.secondaryValue]
                     .compactMap(\.self)

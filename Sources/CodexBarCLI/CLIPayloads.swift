@@ -20,7 +20,7 @@ struct ProviderPayload: Encodable {
     let diagnostic: String?
     let error: ProviderErrorPayload?
     let pace: ProviderPacePayload?
-    /// Seconds since the menu bar app fetched this usage; set only when `source` is `codexbar-app`.
+    /// Seconds since an app cache or last-known adapter reading was measured.
     var ageSeconds: Int?
 
     private enum CodingKeys: String, CodingKey {
