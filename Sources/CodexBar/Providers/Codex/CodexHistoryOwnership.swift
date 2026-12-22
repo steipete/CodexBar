@@ -84,29 +84,18 @@ enum CodexHistoryOwnership {
     {
         guard !hasAdjacentMultiAccountVeto else { return false }
 
-        let normalizedCandidates = Set(scopedRawKeys.compactMap { rawKey in
+        var foundTarget = false
+        for rawKey in scopedRawKeys {
             let owner = self.classifyPersistedKey(rawKey, legacyEmailHash: legacyEmailHash)
-            if self.belongsToTargetContinuity(
+            if owner == .legacyUnscoped { continue }
+            guard self.belongsToTargetContinuity(
                 owner,
                 targetCanonicalKey: targetCanonicalKey,
                 canonicalEmailHashKey: canonicalEmailHashKey)
-            {
-                return targetCanonicalKey
-            }
-
-            switch owner {
-            case .legacyUnscoped:
-                return nil
-            case let .legacyOpaqueScoped(key):
-                return "legacy-opaque:\(key)"
-            case let .legacyEmailHash(hash):
-                return "legacy-email-hash:\(hash)"
-            case let .canonical(key):
-                return key
-            }
-        })
-
-        return normalizedCandidates == [targetCanonicalKey]
+            else { return false }
+            foundTarget = true
+        }
+        return foundTarget
     }
 
     private static func normalizedCanonicalKey(_ rawKey: String) -> String? {

@@ -106,7 +106,8 @@ final class CodexWorkspacesInspectorModel {
     /// Cancels only this window's request. Previously displayed content remains
     /// useful while a later load is pending or after a cancellation.
     func cancelLoading() {
-        self.invalidateCurrentLoad()
+        self.requestGeneration &+= 1
+        self.loadTask?.cancel()
         self.finishLoading()
     }
 
@@ -137,10 +138,7 @@ final class CodexWorkspacesInspectorModel {
             self.selectedSessionID = nil
             return
         }
-        let belongsToSelectedProject = self.sessions(in: snapshot).contains {
-            $0.id == id && $0.projectId == self.selectedProjectID
-        }
-        self.selectedSessionID = belongsToSelectedProject ? id : nil
+        self.selectedSessionID = self.containsSession(id, in: snapshot) ? id : nil
     }
 
     func waitForCurrentLoad() async {
@@ -197,12 +195,6 @@ final class CodexWorkspacesInspectorModel {
         }
     }
 
-    private func invalidateCurrentLoad() {
-        self.requestGeneration &+= 1
-        self.loadTask?.cancel()
-        self.loadTask = nil
-    }
-
     private func publish(
         _ snapshot: CodexLocalProjectUsageSnapshot,
         generation: Int,
@@ -247,9 +239,7 @@ final class CodexWorkspacesInspectorModel {
             self.selectedProjectID = projectIDs.first
         }
 
-        if let selected = self.selectedSessionID, !self.sessions(in: snapshot).contains(where: {
-            $0.projectId == self.selectedProjectID && $0.id == selected
-        }) {
+        if let selected = self.selectedSessionID, !self.containsSession(selected, in: snapshot) {
             self.selectedSessionID = nil
         }
     }
@@ -258,19 +248,24 @@ final class CodexWorkspacesInspectorModel {
         in snapshot: CodexLocalProjectUsageSnapshot,
         rankedProjectIDs: [String]? = nil) -> [String]
     {
-        let availableIDs = Set(snapshot.projects.map(\.id))
+        let projectIDs = snapshot.projects.map(\.id)
+        let availableIDs = Set(projectIDs)
         var seenIDs = Set<String>()
         let rankedIDs = (rankedProjectIDs ?? self.projectIDRanker(snapshot)).filter {
             availableIDs.contains($0) && seenIDs.insert($0).inserted
         }
-        return rankedIDs + snapshot.projects.map(\.id).filter { seenIDs.insert($0).inserted }
+        return rankedIDs + projectIDs.filter { seenIDs.insert($0).inserted }
     }
 
-    private func sessions(in snapshot: CodexLocalProjectUsageSnapshot) -> [CodexLocalSessionUsage] {
-        let indexedProjectIDs = Set(snapshot.sessions.map(\.projectId))
-        let fallbackSessions = snapshot.projects
-            .filter { !indexedProjectIDs.contains($0.id) }
-            .flatMap(\.topSessions)
-        return snapshot.sessions + fallbackSessions
+    private func containsSession(_ id: String, in snapshot: CodexLocalProjectUsageSnapshot) -> Bool {
+        guard let projectID = self.selectedProjectID else { return false }
+        var indexed = false
+        for session in snapshot.sessions where session.projectId == projectID {
+            if session.id == id { return true }
+            indexed = true
+        }
+        return !indexed && snapshot.projects.contains { project in
+            project.id == projectID && project.topSessions.contains { $0.projectId == projectID && $0.id == id }
+        }
     }
 }
