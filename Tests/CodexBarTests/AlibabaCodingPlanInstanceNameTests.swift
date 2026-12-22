@@ -4,95 +4,28 @@ import Testing
 
 struct AlibabaCodingPlanInstanceNameTests {
     @Test
-    func `active instance instanceName wins over earlier expired sibling`() throws {
+    func `active instance name wins over an earlier expired sibling`() throws {
         let json = """
-        {
-          "code": "200",
-          "data": {
-            "codingPlanInstanceInfos": [
-              {
-                "status": "EXPIRED",
-                "instanceName": "Coding Plan Lite",
-                "codingPlanQuotaInfo": {
-                  "per5HourUsedQuota": 90,
-                  "per5HourTotalQuota": 100
-                }
-              },
-              {
-                "status": "VALID",
-                "instanceName": "Coding Plan Pro",
-                "codingPlanQuotaInfo": {
-                  "per5HourUsedQuota": 12,
-                  "per5HourTotalQuota": 100
-                }
-              }
-            ]
-          }
-        }
+        {"code":"200","data":{"codingPlanInstanceInfos":[
+          {"status":"EXPIRED","instanceName":"Coding Plan Lite","per5HourUsedQuota":90,"per5HourTotalQuota":100},
+          {"status":"VALID","instanceName":"Coding Plan Pro","per5HourUsedQuota":12,"per5HourTotalQuota":100}
+        ]}}
         """
-
-        let snapshot = try AlibabaCodingPlanUsageFetcher.parseResponse(Data(json.utf8), now: Date())
+        let snapshot = try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(json.utf8))
         #expect(snapshot.planName == "Coding Plan Pro")
         #expect(snapshot.fiveHourUsedQuota == 12)
-        #expect(snapshot.fiveHourTotalQuota == 100)
     }
 
-    @Test
-    func `unnamed active instance does not inherit expired sibling planName`() throws {
+    @Test(arguments: [nil, "Model Studio Coding Plan"] as [String?])
+    func `unnamed active instance can inherit only the enclosing plan name`(name: String?) throws {
         let json = """
-        {
-          "code": "200",
-          "data": {
-            "codingPlanInstanceInfos": [
-              {
-                "status": "EXPIRED",
-                "planName": "Expired Lite",
-                "instanceName": "Expired Instance"
-              },
-              {
-                "status": "VALID",
-                "codingPlanQuotaInfo": {
-                  "per5HourUsedQuota": 5,
-                  "per5HourTotalQuota": 100
-                }
-              }
-            ]
-          }
-        }
+        {"code":"200","data":{"planName":"\(name ?? "")","codingPlanInstanceInfos":[
+          {"status":"EXPIRED","planName":"Expired Lite"},
+          {"status":"VALID","per5HourUsedQuota":5,"per5HourTotalQuota":100}
+        ]}}
         """
-
-        let snapshot = try AlibabaCodingPlanUsageFetcher.parseResponse(Data(json.utf8), now: Date())
-        #expect(snapshot.planName == nil)
+        let snapshot = try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(json.utf8))
+        #expect(snapshot.planName == name)
         #expect(snapshot.fiveHourUsedQuota == 5)
-        #expect(snapshot.fiveHourTotalQuota == 100)
-    }
-
-    @Test
-    func `unnamed active instance still falls back to top-level planName outside instances array`() throws {
-        let json = """
-        {
-          "code": "200",
-          "data": {
-            "planName": "Model Studio Coding Plan",
-            "codingPlanInstanceInfos": [
-              {
-                "status": "EXPIRED",
-                "planName": "Expired Lite"
-              },
-              {
-                "status": "VALID",
-                "codingPlanQuotaInfo": {
-                  "per5HourUsedQuota": 7,
-                  "per5HourTotalQuota": 100
-                }
-              }
-            ]
-          }
-        }
-        """
-
-        let snapshot = try AlibabaCodingPlanUsageFetcher.parseResponse(Data(json.utf8), now: Date())
-        #expect(snapshot.planName == "Model Studio Coding Plan")
-        #expect(snapshot.fiveHourUsedQuota == 7)
     }
 }

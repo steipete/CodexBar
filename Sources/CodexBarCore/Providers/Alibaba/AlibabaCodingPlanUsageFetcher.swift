@@ -400,18 +400,12 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
 
         let instances = self.instances(in: dictionary)
         let (instanceInfo, active) = self.selectedInstance(instances, now: now)
-        // An active plan must never inherit another instance's counters.
+        // An active plan must never inherit another instance's name or counters.
         let scoped = instances.count > 1 && active
         let quotaInfo = instanceInfo.flatMap(self.findQuotaInfo(in:)) ??
             (scoped ? nil : self.findQuotaInfo(in: dictionary))
-        let planName = instanceInfo.flatMap(self.findInstancePlanName(in:)) ??
-            (scoped
-                ? OneConsoleJSON.findFirstValue(
-                    forExactKeys: ["planName", "plan_name", "packageName", "package_name"],
-                    in: dictionary,
-                    descendingIntoArrays: false,
-                    transform: OneConsoleJSON.string)
-                : self.findPlanName(in: dictionary))
+        let planName = self.findPlanName(
+            in: dictionary, selected: instanceInfo, instances: instances, scoped: scoped)
         if let quota = quotaInfo {
             let snapshot = AlibabaCodingPlanUsageSnapshot(
                 planName: planName,
@@ -468,20 +462,23 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         return infos?.compactMap { $0 as? [String: Any] } ?? []
     }
 
-    private static let instancePlanNameKeys = [
-        "planName", "plan_name", "instanceName", "instance_name", "packageName", "package_name",
-    ]
-
-    private static func findInstancePlanName(in info: [String: Any]) -> String? {
-        self.anyString(for: self.instancePlanNameKeys, in: info) ??
-            self.findFirstString(forKeys: ["planName", "plan_name", "packageName", "package_name"], in: info)
-    }
-
-    private static func findPlanName(in payload: [String: Any]) -> String? {
-        for info in self.instances(in: payload) {
-            if let name = self.findInstancePlanName(in: info) { return name }
+    private static func findPlanName(
+        in payload: [String: Any], selected: [String: Any]?, instances: [[String: Any]], scoped: Bool) -> String?
+    {
+        let keys = ["planName", "plan_name", "instanceName", "instance_name", "packageName", "package_name"]
+        let planKeys = ["planName", "plan_name", "packageName", "package_name"]
+        if let selected,
+           let name = self.anyString(for: keys, in: selected) ?? self.findFirstString(forKeys: planKeys, in: selected)
+        {
+            return name
         }
-        return self.findFirstString(forKeys: ["planName", "plan_name", "packageName", "package_name"], in: payload)
+        if !scoped {
+            for info in instances.dropFirst() {
+                if let name = self.anyString(for: keys, in: info) { return name }
+            }
+        }
+        return OneConsoleJSON.findFirstValue(
+            forExactKeys: planKeys, in: payload, descendingIntoArrays: !scoped, transform: OneConsoleJSON.string)
     }
 
     private static func selectedInstance(
