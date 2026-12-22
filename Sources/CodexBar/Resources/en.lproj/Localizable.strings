@@ -2685,6 +2685,9 @@
 "Show Google AI Ultra usage" = "Show Google AI Ultra usage";
 "Monthly allowance" = "Monthly allowance";
 "Google AI Ultra cost summary is not available." = "Google AI Ultra cost summary is not available.";
+"Proton Lumo" = "Proton Lumo";
+"Show Proton Lumo balance" = "Show Proton Lumo balance";
+"Proton Lumo cost summary is not available." = "Proton Lumo cost summary is not available.";
 "cache_savings_title" = "Cache savings at API list prices";
 "cache_savings_help" = "Estimate for the same prompts billed as plain input at API list prices, separate from subscription charges. Unknown cache-write durations use the one-hour rate. Unpriced and non-API-priced requests are excluded.";
 "cache_savings_ratio" = "Savings / matching API-priced cost: %@×.";

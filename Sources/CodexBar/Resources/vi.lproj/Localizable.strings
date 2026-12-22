@@ -2677,6 +2677,9 @@
 "Show Google AI Ultra usage" = "Hiển thị mức sử dụng Google AI Ultra";
 "Monthly allowance" = "Hạn mức hằng tháng";
 "Google AI Ultra cost summary is not available." = "Không có bản tóm tắt chi phí của Google AI Ultra.";
+"Proton Lumo" = "Proton Lumo";
+"Show Proton Lumo balance" = "Show Proton Lumo balance";
+"Proton Lumo cost summary is not available." = "Proton Lumo cost summary is not available.";
 "cache_savings_title" = "Tiết kiệm bộ nhớ đệm theo giá niêm yết API";
 "cache_savings_help" = "Ước tính cùng các lời nhắc được tính phí như đầu vào thường theo giá niêm yết API, tách biệt với phí đăng ký. Thời hạn ghi bộ nhớ đệm không rõ dùng mức giá một giờ. Loại trừ yêu cầu chưa có giá hoặc không được định giá API.";
 "cache_savings_ratio" = "Tiết kiệm / chi phí API của cùng các yêu cầu: %@×.";

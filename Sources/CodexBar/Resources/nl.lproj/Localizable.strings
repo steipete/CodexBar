@@ -2673,6 +2673,9 @@
 "Show Google AI Ultra usage" = "Google AI Ultra-gebruik tonen";
 "Monthly allowance" = "Maandelijks tegoed";
 "Google AI Ultra cost summary is not available." = "Het kostenoverzicht van Google AI Ultra is niet beschikbaar.";
+"Proton Lumo" = "Proton Lumo";
+"Show Proton Lumo balance" = "Show Proton Lumo balance";
+"Proton Lumo cost summary is not available." = "Proton Lumo cost summary is not available.";
 "cache_savings_title" = "Cachebesparing tegen API-catalogusprijzen";
 "cache_savings_help" = "Schatting voor dezelfde prompts als gewone invoer tegen API-catalogusprijzen, los van abonnementskosten. Bij onbekende schrijfduren geldt het uurtarief. Verzoeken zonder prijs of zonder API-prijs worden uitgesloten.";
 "cache_savings_ratio" = "Besparing / API-kosten van dezelfde verzoeken: %@×.";

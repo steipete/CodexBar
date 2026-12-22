@@ -157,9 +157,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Higgsfield and Google AI Ultra extend the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 10_699_652_111_102_531_234)
-        #expect(burnDownFingerprint == 17_470_765_375_180_903_474)
+        // Higgsfield, Google AI Ultra and Proton Lumo extend the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 15_388_638_396_435_547_294)
+        #expect(burnDownFingerprint == 8_810_502_854_486_254_897)
     }
 
     @Test
@@ -199,7 +199,7 @@ struct ProviderArchitectureGatekeeperTests {
         let descriptors = ProviderDescriptorRegistry.all
         #expect(Set(descriptors.filter(\.metadata.balanceOnly).map(\.id)) == [
             .deepseek, .deepinfra, .moonshot, .poe, .hyper, .atlascloud, .vercel, .lithosai, .xapi, .linkup, .tinyapi,
-            .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo, .meshy, .higgsfield,
+            .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo, .meshy, .higgsfield, .lumo,
         ])
         #expect(Set(descriptors.filter(\.metadata.usesDetailBackedWindow).map(\.id)) == [
             .perplexity,

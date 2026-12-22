@@ -124,5 +124,6 @@ enum ProviderImplementationManifest {
         PluginAPIKeyProviderImplementation(spec: MeshyProviderDescriptor.spec),
         HiggsfieldProviderImplementation(),
         GoogleAIUltraProviderImplementation(),
+        LumoProviderImplementation(),
     ]
 }

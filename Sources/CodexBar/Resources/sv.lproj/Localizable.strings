@@ -2675,6 +2675,9 @@
 "Show Google AI Ultra usage" = "Visa Google AI Ultra-användning";
 "Monthly allowance" = "Månadskvot";
 "Google AI Ultra cost summary is not available." = "Kostnadsöversikten för Google AI Ultra är inte tillgänglig.";
+"Proton Lumo" = "Proton Lumo";
+"Show Proton Lumo balance" = "Show Proton Lumo balance";
+"Proton Lumo cost summary is not available." = "Proton Lumo cost summary is not available.";
 "cache_savings_title" = "Cachebesparing till API-listpriser";
 "cache_savings_help" = "Uppskattning för samma promptar som vanlig indata till API-listpriser, separat från abonnemangsavgifter. Okänd skrivtid använder entimmespriset. Förfrågningar utan pris eller API-pris undantas.";
 "cache_savings_ratio" = "Besparing / API-kostnad för samma förfrågningar: %@×.";
