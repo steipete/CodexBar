@@ -2,6 +2,21 @@
 
 ## 0.88.1 — Unreleased
 
+### Changed
+
+- Providers: the Mac app now honors a usage source saved in the config file, as the CLI already did, so a provider may switch to a source you chose earlier. Xiaomi MiMo gains a Usage source picker (#5688, #5687, #5689, #5690). Thanks @LeoLin990405!
+
+### Fixed
+
+- Trae CN: send only cookies that belong to the API host, and show the matching cached session in Settings (#5682, #5681). Thanks @LeoLin990405!
+- WorkBuddy: keep the balance and the next valid reset when a cycle date is unreadable or frozen credits are missing (#5686, #5685). Thanks @LeoLin990405!
+- Kimi: accept environment tokens and manual cookies on Linux, including quoted values and the lowercase variable (#5684, #5683). Thanks @LeoLin990405!
+- SiliconFlow: run Auto on Linux and tell a missing session apart from an expired one (#5680, #5679). Thanks @LeoLin990405!
+- Helmcode and Zed: send only cookies that belong to the API host; older sessions may need one refresh (#5692).
+- Providers: `--web-timeout 0` uses the default timeout instead of failing in Gemini Web and SiliconFlow, and unavailable sources explain what to check (#5694).
+- Claude: show usage for the login Claude Code is using now, in the menu and Overview, when no claude-swap account is active (#5693).
+- Codex: update cost totals as soon as the shown period has been read, instead of keeping an early partial estimate (#5695).
+
 ## 0.88.0 — 2026-12-22
 
 **Highlights:** Compare up to four Codex accounts side by side in the menu bar, and see Claude Duet credit, Ollama activity by model, Vercel Token Pass and Grok CLI costs. Meshy, Higgsfield and Google AI Ultra join as new providers. CodexBar can use its own proxy, more providers work from the Linux CLI, and background refreshes use less CPU, with much lower memory peaks for large Claude histories.

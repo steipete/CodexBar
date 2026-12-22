@@ -721,7 +721,7 @@
 "Image Generation" = "Görsel üretimi";
 "No local data found" = "Yerel veri bulunamadı";
 "Credits unavailable; keep Codex running to refresh." = "Krediler kullanılamıyor; yenilemek için Codex'i çalışır durumda tutun.";
-"No available fetch strategy for minimax." = "MiniMax için kullanılabilir veri alma stratejisi yok.";
+"Check the usage source and sign-in details for %@." = "%@ için kullanım verisi kaynağını ve oturum açma bilgilerini kontrol edin.";
 "No OpenCode session cookies found in browsers." = "Tarayıcılarda OpenCode oturum çerezleri bulunamadı.";
 "Today" = "Bugün";
 "Today tokens" = "Bugünkü tokenlar";

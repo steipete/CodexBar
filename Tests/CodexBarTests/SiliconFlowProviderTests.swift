@@ -177,6 +177,14 @@ extension SiliconFlowProviderTests {
         #expect(fixture.store.sourceMode(for: .siliconflow) == .auto)
     }
 
+    @Test
+    func `zero web timeout uses the plugin default`() async throws {
+        let context = ProviderFetchTestFixture.make(runtime: .cli, sourceMode: .web, webTimeout: 0)
+        let strategies = await SiliconFlowProviderDescriptor.descriptor.fetchPlan.pipeline.resolveStrategies(context)
+        let web = try #require(strategies.first as? ScriptFetchStrategy)
+        #expect(web.timeout == ProviderPluginRuntime.defaultTimeout)
+    }
+
     private static func context(_ mode: ProviderSourceMode, _ env: [String: String]) -> ProviderFetchContext {
         ProviderFetchTestFixture.make(
             runtime: .cli,

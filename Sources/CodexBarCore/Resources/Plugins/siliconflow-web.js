@@ -90,7 +90,7 @@ defineProvider({
       } catch (error) {
         if (error !== expired && error.failureKind !== "missing-credential") throw error;
         ctx.browser.rejectCookie(domain, session);
-        rejected = true;
+        if (error === expired) rejected = true;
       }
     }
     throw rejected ? expired : ctx.fail.missingCredential(signIn);

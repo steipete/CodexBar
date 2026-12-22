@@ -106,4 +106,31 @@ struct MiMoAPIIntegrationTests {
             #expect(snapshot.primary?.quotaLimit == 1000)
         }
     }
+
+    @Test
+    func `MiMo usage source picker updates app sourceMode and clamps unsupported config values`() throws {
+        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(
+            suite: "MiMoAPIIntegrationTests-usage-source")
+        let context = fixture.settingsContext(provider: .mimo)
+        let implementation = MiMoProviderImplementation()
+        let picker = try #require(
+            implementation.settingsPickers(context: context).first { $0.id == "mimo-usage-source" })
+
+        #expect(picker.binding.wrappedValue == "auto")
+        #expect(ProviderRegistry.resolvedSourceMode(provider: .mimo, settings: fixture.settings, account: nil) == .auto)
+
+        fixture.store.lastSourceLabels[.mimo] = "api"
+        picker.binding.wrappedValue = "web"
+        #expect(fixture.store.lastSourceLabels[.mimo] == nil)
+        #expect(fixture.store.sourceLabel(for: .mimo) == "web")
+        #expect(fixture.settings.providerConfig(for: .mimo)?.source == .web)
+        #expect(ProviderRegistry.resolvedSourceMode(provider: .mimo, settings: fixture.settings, account: nil) == .web)
+
+        picker.binding.wrappedValue = "api"
+        #expect(fixture.settings.providerConfig(for: .mimo)?.source == .api)
+        #expect(ProviderRegistry.resolvedSourceMode(provider: .mimo, settings: fixture.settings, account: nil) == .api)
+
+        fixture.settings.updateProviderConfig(provider: .mimo) { $0.source = .cli }
+        #expect(ProviderRegistry.resolvedSourceMode(provider: .mimo, settings: fixture.settings, account: nil) == .auto)
+    }
 }

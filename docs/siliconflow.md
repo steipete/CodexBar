@@ -27,6 +27,9 @@ using the configured API key and never fall back to a browser account. Cookie co
 codexbar usage --provider siliconflow --source web --json
 ```
 
+On Linux, Web accepts a manual Cookie header. Auto always uses the API route, so a missing key reports an
+API credential error. A zero `--web-timeout` uses the default plugin timeout.
+
 Each refresh walks the browser sessions offered by the shared cookie importer and access gate. For each session:
 
 1. `GET https://cloud.siliconflow.cn/me/expensebill` without a subject. The page body is ignored; the active subject
@@ -36,7 +39,7 @@ Each refresh walks the browser sessions offered by the shared cookie importer an
 
 Traversal stops at the first session whose wallet response parses. Cookies and the subject stay within that
 refresh; this provider never reads or writes a persistent cookie cache. Candidates with no cookies matching the
-request URL are skipped before any network request. HTTP 401, or a redirect to
+request URL are skipped before any network request. If none match, CodexBar reports a missing session. HTTP 401, or a redirect to
 `https://account.siliconflow.cn/login`, rejects that session and tries the next.
 When all fail, CodexBar asks you to sign in again in the browser. HTTP 403 reports that console balance access was
 denied and asks you to check billing access in the console; 429 is rate limiting, and 408/5xx are temporary failures.

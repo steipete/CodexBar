@@ -1048,7 +1048,7 @@
 "Missing DeepSeek API key." = "Falta la clau d'API de DeepSeek.";
 "Music Generation" = "Generació de música";
 "No %@ utilization data yet." = "Encara no hi ha dades d'utilització de %@.";
-"No available fetch strategy for minimax." = "No hi ha cap estratègia d'obtenció disponible per a MiniMax.";
+"Check the usage source and sign-in details for %@." = "Comprova la font de les dades d’ús i les dades d’inici de sessió de %@.";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "No s'ha detectat cap IDE de JetBrains amb AI Assistant. Instal·leu un IDE de JetBrains i activeu l'AI Assistant.";
 "No local data found" = "No s'han trobat dades locals";
 "No OpenCode session cookies found in browsers." = "No s'han trobat galetes de sessió d'OpenCode als navegadors.";
