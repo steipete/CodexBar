@@ -15,8 +15,9 @@ CodexBar uses several credential sources, but three foreign-owned Keychain items
 - Claude OAuth repair can read Claude Code's `Claude Code-credentials` item. Direct access to that foreign item is
   off by default and requires explicit consent in Claude's provider settings. The default prompt policy reserves
   interactive repair for a user action.
-- Muse Code tries a silent OAuth read in Auto. If access to its Keychain login is unavailable,
-  CodexBar asks the Muse CLI for its allowance via `muse usage --json` when supported.
+- Muse Code tries a silent OAuth read in Auto. If CodexBar no longer has access to its Keychain login,
+  it asks the Muse CLI for its allowance via `muse usage --json` when supported. Auto never starts
+  Muse while the login Keychain is locked.
   An explicit OAuth repair has a separate manual grant path.
 
 CodexBar does not need the browser or Claude account password. macOS owns the authorization prompt and should name

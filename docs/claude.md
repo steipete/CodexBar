@@ -218,6 +218,10 @@ state can follow a read suppressed by the selected policy. Refresh retries withi
 
 ## OAuth API (preferred)
 - OAuth refresh form-encodes credential values, preserving literal plus signs and other reserved characters.
+- Overlapping refreshes of the same CodexBar-owned Claude profile share one token exchange per process.
+  Cancelling a caller lets the exchange finish and save the result for the others. The app and bundled CLI
+  can still send separate requests. If one has already saved a new credential, a late `invalid_grant`
+  for the previous credential leaves the new login intact. Claude Code still manages its own refresh tokens.
 - Expiry values outside the diagnostic integer range are reported as `out_of_range` without changing credential expiry or refresh decisions.
 - Credentials:
   - Explicit OAuth environment override, when configured.

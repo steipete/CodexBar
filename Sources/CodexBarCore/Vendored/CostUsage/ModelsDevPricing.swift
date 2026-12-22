@@ -216,11 +216,23 @@ struct ModelsDevProvider: Codable, Equatable {
     }
 }
 
-struct ModelsDevModel: Codable, Equatable {
-    var id: String
-    var name: String?
-    var cost: ModelsDevCost?
-    var limit: ModelsDevLimit?
+/// Keep one reference per dictionary bucket instead of reserving space for all optional rates in empty buckets.
+final class ModelsDevModel: Codable, Equatable, Sendable {
+    let id: String
+    let name: String?
+    let cost: ModelsDevCost?
+    let limit: ModelsDevLimit?
+
+    init(id: String, name: String? = nil, cost: ModelsDevCost? = nil, limit: ModelsDevLimit? = nil) {
+        self.id = id
+        self.name = name
+        self.cost = cost
+        self.limit = limit
+    }
+
+    static func == (lhs: ModelsDevModel, rhs: ModelsDevModel) -> Bool {
+        lhs.id == rhs.id && lhs.name == rhs.name && lhs.cost == rhs.cost && lhs.limit == rhs.limit
+    }
 
     var normalizedID: String {
         ModelsDevModelIDNormalizer.normalize(self.id)
@@ -444,32 +456,37 @@ private final class ModelsDevCacheMemo: @unchecked Sendable {
         case failure(ModelsDevCache.Error)
     }
 
-    private struct Entry {
+    private final class Entry {
         let metadata: ModelsDevCache.FileMetadata
-        let outcome: Outcome
+        let lock = NSLock()
+        var outcome: Outcome?
+
+        init(metadata: ModelsDevCache.FileMetadata) {
+            self.metadata = metadata
+        }
     }
 
     private let lock = NSLock()
     private var entries: [String: Entry] = [:]
 
-    func outcome(path: String, metadata: ModelsDevCache.FileMetadata) -> Outcome? {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        guard let entry = self.entries[path],
-              entry.metadata == metadata
-        else {
-            return nil
+    func outcome(path: String, metadata: ModelsDevCache.FileMetadata, read: () -> Outcome) -> Outcome {
+        let entry = self.lock.withLock {
+            if let entry = self.entries[path], entry.metadata == metadata { return entry }
+            if self.entries.count >= 128, self.entries[path] == nil {
+                self.entries.removeAll(keepingCapacity: true)
+            }
+            let entry = Entry(metadata: metadata)
+            self.entries[path] = entry
+            return entry
         }
-        return entry.outcome
-    }
 
-    func store(path: String, metadata: ModelsDevCache.FileMetadata, outcome: Outcome) {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        if self.entries.count >= 128, self.entries[path] == nil {
-            self.entries.removeAll(keepingCapacity: true)
+        // Only readers of the same file revision wait for its decode. Invalidation detaches this entry.
+        return entry.lock.withLock {
+            if let outcome = entry.outcome { return outcome }
+            let outcome = read()
+            entry.outcome = outcome
+            return outcome
         }
-        self.entries[path] = Entry(metadata: metadata, outcome: outcome)
     }
 
     func invalidate(path: String) {
@@ -566,12 +583,9 @@ enum ModelsDevCache {
         self.metadataReadRecorder?.record()
 
         // Staleness depends on `now`, so the result is always rebuilt; only the read+decode outcome is memoized.
-        if let outcome = Self.memo.outcome(path: url.path, metadata: metadata) {
-            return Self.result(for: outcome, now: now)
+        let outcome = Self.memo.outcome(path: url.path, metadata: metadata) {
+            Self.readOutcome(at: url, metadata: metadata)
         }
-
-        let outcome = Self.readOutcome(at: url, metadata: metadata)
-        Self.memo.store(path: url.path, metadata: metadata, outcome: outcome)
         return Self.result(for: outcome, now: now)
     }
 
