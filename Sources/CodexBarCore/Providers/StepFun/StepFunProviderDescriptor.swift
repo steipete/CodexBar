@@ -24,12 +24,7 @@ public enum StepFunProviderDescriptor {
     public static func settings(_ context: ProviderCredentialSettingsContext) -> StepFunProviderSettings {
         let config = context.config
         let username = config?.sanitizedAPIKey
-        // Older CLI set-cookie wrote the manual token to cookieHeader. With a username or password-region metadata,
-        // cookieHeader holds a login password and must never be reused as an Oasis-Token.
-        let hasPasswordMetadata = config?.extensionValue(StepFunRegion.self, forKey: "stepfunPasswordRegion") != nil
-        let legacyToken = username == nil && !hasPasswordMetadata && config?.cookieSource == .manual
-            ? config?.sanitizedCookieHeader : nil
-        let token = config?.sanitizedRegion ?? legacyToken
+        let token = config?.sanitizedRegion ?? config?.stepfunLegacyToken
         let cookies = ProviderCookieSettingsResolver.resolve(
             provider: .stepfun,
             configuredSource: config?.cookieSource ?? (token == nil ? .auto : .manual),
@@ -110,7 +105,13 @@ public enum StepFunProviderDescriptor {
             cli: ProviderCLIConfig(
                 name: "stepfun",
                 aliases: ["step-fun", "sf"],
-                versionDetector: nil))
+                versionDetector: nil),
+            configNormalizer: { config in
+                // Preserve the token's role before an auth source or username edit changes its meaning.
+                guard let legacy = config.stepfunLegacyToken else { return }
+                config.region = config.sanitizedRegion ?? legacy
+                config.cookieHeader = nil
+            })
     }
 }
 

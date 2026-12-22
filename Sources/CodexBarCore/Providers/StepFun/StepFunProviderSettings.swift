@@ -33,12 +33,17 @@ extension ProviderConfig {
         set { self.setExtensionValue(newValue, forKey: "stepfunRegion") }
     }
 
+    /// Only the old CLI stored a manual token in the password slot.
+    var stepfunLegacyToken: String? {
+        guard self.cookieSource == .manual, self.sanitizedAPIKey == nil,
+              self.extensionValues["stepfunPasswordRegion"] == nil else { return nil }
+        return self.sanitizedCookieHeader
+    }
+
     public var stepfunPassword: String? {
         get {
             let storedOwner = self.extensionValue(StepFunRegion.self, forKey: "stepfunPasswordRegion")
-            if self.sanitizedAPIKey == nil, storedOwner == nil, self.cookieSource == .manual {
-                return nil
-            }
+            guard storedOwner != nil || self.sanitizedAPIKey != nil else { return nil }
             // Before regional selection, every saved password belonged to the mainland gateway.
             let owner = storedOwner ?? .chinaMainland
             guard owner == self.stepfunRegion else { return nil }

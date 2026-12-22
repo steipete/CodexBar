@@ -54,6 +54,21 @@ struct StepFunCredentialAndAvailabilityTests {
     }
 
     @Test
+    func `legacy session stays a token when switching to Auto and entering a username`() {
+        let settings = testSettingsStore(suiteName: #function)
+        settings.updateProviderConfig(provider: .stepfun) {
+            $0.cookieSource = .manual
+            $0.cookieHeader = "legacy-session"
+        }
+        settings.stepfunCookieSource = .auto
+        #expect(settings.stepfunPassword.isEmpty)
+        settings.stepfunUsername = "user@example.invalid"
+        #expect(settings.stepfunSettingsSnapshot(tokenOverride: nil).password.isEmpty)
+        settings.stepfunCookieSource = .manual
+        #expect(settings.stepfunSettingsSnapshot(tokenOverride: nil).manualToken == "legacy-session")
+    }
+
+    @Test
     func `legacy manual token in cookieHeader does not leak into stepfunPassword`() {
         let config = ProviderConfig(
             id: .stepfun,
