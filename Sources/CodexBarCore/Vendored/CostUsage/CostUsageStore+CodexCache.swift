@@ -1471,6 +1471,12 @@ package enum CostUsageStoreAccess {
 
     /// The app's variant waits for a busy store without blocking a cooperative thread.
     package static func releaseIdleScans() async {
+        #if DEBUG
+        if let store = CostUsageStoreTestHooks.current.scanStoreOverride {
+            await store.releaseIdleCodexScan()
+            return
+        }
+        #endif
         for store in self.sharedScanStores.stores {
             await store.releaseIdleCodexScan()
         }

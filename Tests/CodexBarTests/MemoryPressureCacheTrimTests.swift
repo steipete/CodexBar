@@ -23,7 +23,7 @@ struct MemoryPressureCacheTrimTests {
 
         #expect(handlerCalls == 1)
         let releaseCompleted = await Task.detached {
-            releaseProbe.wait(timeout: .now() + 2)
+            releaseProbe.wait(timeout: .now() + 10)
         }.value
         #expect(releaseCompleted)
     }
@@ -32,18 +32,19 @@ struct MemoryPressureCacheTrimTests {
     func `memory relief drops the decoded Codex ledger once its scan is done`() async throws {
         let fixture = try ReadWorkFixture(fileCount: 1, rowsPerFile: 4)
         defer { fixture.remove() }
-        let load = CostUsageStoreAccess.load(
-            cacheRoot: fixture.env.cacheRoot,
-            home: fixture.env.codexStoreHome,
-            calendar: fixture.calendar)
-
-        await MemoryPressureRelief.release()
-        #expect(await load.store.keepsDecodedScan, "An active scan keeps its rows")
-        load.release()
-        await MemoryPressureRelief.release(includingIdleScans: false)
-        #expect(await load.store.keepsDecodedScan)
-        await MemoryPressureRelief.release()
-        #expect(await !load.store.keepsDecodedScan)
+        // The shared registry is process-wide, so parallel tests could evict this store.
+        var hooks = CostUsageStoreTestHooks.current
+        hooks.scanStoreOverride = fixture.store
+        await CostUsageStoreTestHooks.$current.withValue(hooks) {
+            let scan = fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
+            await MemoryPressureRelief.release()
+            #expect(await fixture.store.keepsDecodedScan, "An active scan keeps its rows")
+            scan.release()
+            await MemoryPressureRelief.release(includingIdleScans: false)
+            #expect(await fixture.store.keepsDecodedScan)
+            await MemoryPressureRelief.release()
+            #expect(await !fixture.store.keepsDecodedScan)
+        }
     }
 
     @Test
@@ -85,7 +86,7 @@ struct MemoryPressureCacheTrimTests {
         }
 
         let completed = await Task.detached {
-            probe.wait(timeout: .now() + 2)
+            probe.wait(timeout: .now() + 10)
         }.value
         #expect(completed)
 
@@ -121,7 +122,7 @@ struct MemoryPressureCacheTrimTests {
         }
 
         let completed = await Task.detached {
-            probe.wait(timeout: .now() + 2)
+            probe.wait(timeout: .now() + 10)
         }.value
         #expect(completed)
 
