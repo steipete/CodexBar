@@ -16,8 +16,18 @@ public enum StepFunProviderDescriptor {
             injection: .cookieHeader,
             requiresManualCookieSource: true,
             cookieName: nil),
-        authDetector: { environment, _ in
-            StepFunSettingsReader.token(environment: environment) == nil ? [] : ["api"]
+        authDetector: { environment, settings in
+            let saved = settings?.stepfun
+            switch saved?.cookieSource ?? .auto {
+            case .off: return []
+            case .manual: return StepFunTokenNormalizer.normalize(saved?.manualToken ?? "").isEmpty ? [] : ["web"]
+            case .auto:
+                let login = saved?.username.isEmpty == false && saved?.password.isEmpty == false
+                let envLogin = StepFunSettingsReader.username(environment: environment) != nil &&
+                    StepFunSettingsReader.password(environment: environment) != nil
+                if !login, StepFunSettingsReader.token(environment: environment) != nil { return ["api"] }
+                return login || envLogin ? ["web"] : []
+            }
         },
         manualTokenField: \ProviderConfig.region)
 

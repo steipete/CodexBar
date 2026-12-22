@@ -168,11 +168,19 @@ public struct MiniMaxUsageFetcher: Sendable {
         }
 
         guard response.statusCode == 200 else {
-            let body = String(data: response.data, encoding: .utf8) ?? ""
-            Self.log.error("MiniMax returned \(response.statusCode): \(body)")
             if response.statusCode == 401 || response.statusCode == 403 {
                 throw MiniMaxUsageError.invalidCredentials
             }
+            if request.value(forHTTPHeaderField: "Cookie") != nil,
+               response.response.isLoginRedirect(to: [
+                   "account.minimax.io",
+                   "account.minimax.cn",
+                   "account.minimaxi.com",
+               ])
+            {
+                throw MiniMaxUsageError.invalidCredentials
+            }
+            Self.log.error("MiniMax returned HTTP \(response.statusCode)")
             throw MiniMaxUsageError.apiError("HTTP \(response.statusCode)")
         }
 
