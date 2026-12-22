@@ -4,6 +4,31 @@ import Testing
 
 struct ModelsDevMergeIndexTests {
     @Test
+    func `concurrent cold loads share one decoded catalog`() async throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let root = env.cacheRoot
+        let models = Dictionary(uniqueKeysWithValues: (0..<1024).map { index in
+            ("model-\(index)", Self.model("model-\(index)"))
+        })
+        let catalog = ModelsDevCatalog(providers: ["openai": Self.provider(models)])
+        try #require(ModelsDevCache.save(catalog: catalog, cacheRoot: root))
+
+        let records = await withTaskGroup(of: ModelsDevModel?.self) { group in
+            for _ in 0..<8 {
+                group.addTask {
+                    ModelsDevCache.load(cacheRoot: root).artifact?.catalog.providers["openai"]?.models["model-0"]
+                }
+            }
+            return await group.reduce(into: [ModelsDevModel]()) { records, model in
+                if let model { records.append(model) }
+            }
+        }
+        #expect(records.count == 8)
+        #expect(Set(records.map(ObjectIdentifier.init)).count == 1)
+    }
+
+    @Test
     func `catalog buckets store one reference and fallback merges reuse model records`() throws {
         let model = Self.model("historical")
         let cached = ModelsDevCatalog(providers: ["openai": Self.provider(["old": model])])
