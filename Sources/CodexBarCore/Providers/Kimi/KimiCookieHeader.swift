@@ -15,8 +15,12 @@ public enum KimiCookieHeader {
         {
             return self.override(from: manual)
         }
-        return self.override(from: context.env["KIMI_MANUAL_COOKIE"])
-            ?? self.override(from: context.env["KIMI_AUTH_TOKEN"])
+        return self.environmentCookieOverride(environment: context.env)
+    }
+
+    static func environmentCookieOverride(environment: [String: String]) -> KimiCookieOverride? {
+        self.override(from: environment["KIMI_MANUAL_COOKIE"])
+            ?? self.override(from: KimiSettingsReader.authToken(environment: environment))
     }
 
     public static func override(from raw: String?) -> KimiCookieOverride? {
@@ -31,8 +35,10 @@ public enum KimiCookieHeader {
             return KimiCookieOverride(token: token)
         }
 
-        if raw.hasPrefix("eyJ"), raw.split(separator: ".").count == 3 {
-            return KimiCookieOverride(token: raw)
+        if let cleaned = SettingsValue.cleaned(raw),
+           cleaned.hasPrefix("eyJ"), cleaned.split(separator: ".").count == 3
+        {
+            return KimiCookieOverride(token: cleaned)
         }
 
         return nil

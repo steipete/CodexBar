@@ -137,6 +137,13 @@ public enum KimiProviderDescriptor {
                 versionDetector: { _ in ProviderVersionDetector.kimiVersion() },
                 browserSupportExemption: { sourceMode, environment, settings in
                     if settings?.kimi?.cookieSource == .manual { return true }
+                    if sourceMode.usesWeb,
+                       let environment,
+                       KimiCookieHeader.environmentCookieOverride(environment: environment) != nil ||
+                       ProviderTokenResolver.token(for: .kimi, environment: environment) != nil
+                    {
+                        return true
+                    }
                     guard sourceMode == .auto else { return false }
                     return environment.map { environment in
                         ProviderTokenResolver.token(for: .kimi, kind: .secondary, environment: environment) != nil ||
