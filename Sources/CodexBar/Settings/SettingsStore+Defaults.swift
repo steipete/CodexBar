@@ -86,24 +86,12 @@ extension SettingsStore {
         self.refreshFrequency == .adaptiveAgentAware && self.adaptiveActivityScanConsent == .undecided
     }
 
-    /// When enabled, keeping the menu open through its short refresh delay fetches usage for every
-    /// enabled provider. The periodic refresh clock remains unchanged. See `scheduleOpenMenuRefresh`.
-    var refreshAllProvidersOnMenuOpen: Bool {
-        get { self.defaultsState.refreshAllProvidersOnMenuOpen }
-        set { self.setDefault(\.refreshAllProvidersOnMenuOpen, newValue, key: "refreshAllProvidersOnMenuOpen") }
-    }
-
     var launchAtLogin: Bool {
         get { self.defaultsState.launchAtLogin }
         set {
             self.setDefault(\.launchAtLogin, newValue, key: "launchAtLogin")
             LaunchAtLoginManager.setEnabled(newValue)
         }
-    }
-
-    var debugMenuEnabled: Bool {
-        get { self.defaultsState.debugMenuEnabled }
-        set { self.setDefault(\.debugMenuEnabled, newValue, key: "debugMenuEnabled") }
     }
 
     var debugDisableKeychainAccess: Bool {
@@ -125,12 +113,9 @@ extension SettingsStore {
     }
 
     var debugLogLevel: CodexBarLog.Level {
-        get {
-            let raw = self.defaultsState.debugLogLevelRaw
-            return CodexBarLog.parseLevel(raw) ?? .verbose
-        }
+        get { CodexBarLog.parseLevel(self.defaultsState.debugLogLevelRaw) ?? .verbose }
         set {
-            self.setOptionalDefault(\.debugLogLevelRaw, newValue.rawValue, key: "debugLogLevel")
+            self.setDefault(\.debugLogLevelRaw, newValue.rawValue, key: "debugLogLevel")
             CodexBarLog.setLogLevel(newValue)
         }
     }
@@ -147,19 +132,6 @@ extension SettingsStore {
     var statusChecksEnabled: Bool {
         get { self.defaultsState.statusChecksEnabled }
         set { self.setBackgroundFlag(\.statusChecksEnabled, newValue, key: "statusChecksEnabled") }
-    }
-
-    var stayAwakeEnabled: Bool {
-        get { self.defaultsState.stayAwakeEnabled }
-        set { self.setDefault(\.stayAwakeEnabled, newValue, key: "stayAwakeEnabled") }
-    }
-
-    var credentialExpiryNotificationsEnabled: Bool {
-        get { self.defaultsState.credentialExpiryNotificationsEnabled }
-        set { self.setDefault(
-            \.credentialExpiryNotificationsEnabled,
-            newValue,
-            key: "credentialExpiryNotificationsEnabled") }
     }
 
     var sessionQuotaNotificationsEnabled: Bool {
@@ -182,34 +154,15 @@ extension SettingsStore {
         get { self.defaultsState.predictivePaceWarningNotificationsEnabled }
         set {
             guard self.defaultsState.predictivePaceWarningNotificationsEnabled != newValue else { return }
-            self.setDefault(
+            self.setBackgroundFlag(
                 \.predictivePaceWarningNotificationsEnabled,
                 newValue,
                 key: "predictivePaceWarningNotificationsEnabled")
-            self.noteBackgroundWorkSettingsChanged()
         }
     }
 
-    var limitResetNotificationsEnabled: Bool {
-        get { self.defaultsState.limitResetNotificationsEnabled }
-        set { self.setDefault(\.limitResetNotificationsEnabled, newValue, key: "limitResetNotificationsEnabled") }
-    }
-
-    var codexResetCreditExpiryNotificationsEnabled: Bool {
-        get { self.defaultsState.codexResetCreditExpiryNotificationsEnabled }
-        set { self.setDefault(
-            \.codexResetCreditExpiryNotificationsEnabled,
-            newValue,
-            key: "codexResetCreditExpiryNotificationsEnabled") }
-    }
-
-    var upcomingResetNotificationsEnabled: Bool {
-        get { self.defaultsState.upcomingResetNotificationsEnabled }
-        set { self.setDefault(\.upcomingResetNotificationsEnabled, newValue, key: "upcomingResetNotificationsEnabled") }
-    }
-
     var quotaWarningThresholds: [Int] {
-        get { QuotaWarningThresholds.sanitized(self.defaultsState.quotaWarningThresholdsRaw) }
+        get { self.defaultsState.quotaWarningThresholdsRaw }
         set {
             let sanitized = QuotaWarningThresholds.sanitized(newValue)
             guard self.quotaWarningThresholds != sanitized
@@ -226,12 +179,8 @@ extension SettingsStore {
     }
 
     func quotaWarningThresholds(_ window: QuotaWarningWindow) -> [Int] {
-        switch window {
-        case .session:
-            QuotaWarningThresholds.sanitized(self.defaultsState.quotaWarningSessionThresholdsRaw)
-        case .weekly:
-            QuotaWarningThresholds.sanitized(self.defaultsState.quotaWarningWeeklyThresholdsRaw)
-        }
+        window == .session ? self.defaultsState.quotaWarningSessionThresholdsRaw
+            : self.defaultsState.quotaWarningWeeklyThresholdsRaw
     }
 
     func setQuotaWarningThresholds(_ window: QuotaWarningWindow, thresholds: [Int]) {
@@ -247,12 +196,8 @@ extension SettingsStore {
     }
 
     func quotaWarningWindowEnabled(_ window: QuotaWarningWindow) -> Bool {
-        switch window {
-        case .session:
-            self.defaultsState.quotaWarningSessionEnabled
-        case .weekly:
-            self.defaultsState.quotaWarningWeeklyEnabled
-        }
+        window == .session ? self.defaultsState.quotaWarningSessionEnabled : self.defaultsState
+            .quotaWarningWeeklyEnabled
     }
 
     func setQuotaWarningWindowEnabled(_ window: QuotaWarningWindow, enabled: Bool) {
@@ -295,84 +240,19 @@ extension SettingsStore {
         set { self.setDefault(\.workdayTickAppearanceRaw, newValue.rawValue, key: "workdayTickAppearance") }
     }
 
-    var usageBarsShowUsed: Bool {
-        get { self.defaultsState.usageBarsShowUsed }
-        set { self.setDefault(\.usageBarsShowUsed, newValue, key: "usageBarsShowUsed") }
-    }
-
-    var resetTimesShowBoth: Bool {
-        get { self.defaultsState.resetTimesShowBoth }
-        set { self.setDefault(\.resetTimesShowBoth, newValue, key: "resetTimesShowBoth") }
-    }
-
-    var resetTimesShowAbsolute: Bool {
-        get { self.defaultsState.resetTimesShowAbsolute }
-        set { self.setDefault(\.resetTimesShowAbsolute, newValue, key: "resetTimesShowAbsolute") }
-    }
-
-    var providerChangelogLinksEnabled: Bool {
-        get { self.defaultsState.providerChangelogLinksEnabled }
-        set { self.setDefault(\.providerChangelogLinksEnabled, newValue, key: "providerChangelogLinksEnabled") }
-    }
-
     var highlightMenuCardsOnHover: Bool {
         get { self.defaultsState.highlightMenuCardsOnHover }
         set { self.setDefault(\.highlightMenuCardsOnHover, newValue, key: "highlightMenuCardsOnHover") }
     }
 
-    var menuBarShowsBrandIconWithPercent: Bool {
-        get { self.defaultsState.menuBarShowsBrandIconWithPercent }
-        set { self.setDefault(\.menuBarShowsBrandIconWithPercent, newValue, key: "menuBarShowsBrandIconWithPercent") }
-    }
-
-    var menuBarHidesCritters: Bool {
-        get { self.defaultsState.menuBarHidesCritters }
-        set { self.setDefault(\.menuBarHidesCritters, newValue, key: "menuBarHidesCritters") }
-    }
-
-    var menuBarColorPace: Bool {
-        get { self.defaultsState.menuBarColorPace }
-        set { self.setDefault(\.menuBarColorPace, newValue, key: "menuBarColorPace") }
-    }
-
-    var menuBarPaceReservePositive: Bool {
-        get { self.defaultsState.menuBarPaceReservePositive }
-        set { self.setDefault(\.menuBarPaceReservePositive, newValue, key: "menuBarPaceReservePositive") }
-    }
-
-    var menuBarColorByProvider: Bool {
-        get { self.defaultsState.menuBarColorByProvider }
-        set { self.setDefault(\.menuBarColorByProvider, newValue, key: "menuBarColorByProvider") }
-    }
-
-    var menuBarHighContrastOnInactiveDisplays: Bool {
-        get { self.defaultsState.menuBarHighContrastOnInactiveDisplays }
-        set { self.setDefault(
-            \.menuBarHighContrastOnInactiveDisplays,
-            newValue,
-            key: "menuBarHighContrastOnInactiveDisplays") }
-    }
-
     var menuBarDisplayMode: MenuBarDisplayMode {
-        get { MenuBarDisplayMode(rawValue: self.defaultsState.menuBarDisplayModeRaw ?? "") ?? .percent }
-        set { self.setOptionalDefault(\.menuBarDisplayModeRaw, newValue.rawValue, key: "menuBarDisplayMode") }
-    }
-
-    var menuBarShowsResetTimeWhenExhausted: Bool {
-        get { self.defaultsState.menuBarShowsResetTimeWhenExhausted }
-        set {
-            self.setDefault(\.menuBarShowsResetTimeWhenExhausted, newValue, key: "menuBarShowsResetTimeWhenExhausted")
-        }
+        get { MenuBarDisplayMode(rawValue: self.defaultsState.menuBarDisplayModeRaw) ?? .percent }
+        set { self.setDefault(\.menuBarDisplayModeRaw, newValue.rawValue, key: "menuBarDisplayMode") }
     }
 
     var kiroMenuBarDisplayMode: KiroMenuBarDisplayMode {
-        get { KiroMenuBarDisplayMode(rawValue: self.defaultsState.kiroMenuBarDisplayModeRaw ?? "") ?? .automatic }
-        set { self.setOptionalDefault(\.kiroMenuBarDisplayModeRaw, newValue.rawValue, key: "kiroMenuBarDisplayMode") }
-    }
-
-    var accountWidgetsEnabled: Bool {
-        get { self.defaultsState.accountWidgetsEnabled }
-        set { self.setDefault(\.accountWidgetsEnabled, newValue, key: "accountWidgetsEnabled") }
+        get { KiroMenuBarDisplayMode(rawValue: self.defaultsState.kiroMenuBarDisplayModeRaw) ?? .automatic }
+        set { self.setDefault(\.kiroMenuBarDisplayModeRaw, newValue.rawValue, key: "kiroMenuBarDisplayMode") }
     }
 
     var multiAccountMenuLayout: MultiAccountMenuLayout {
@@ -486,16 +366,6 @@ extension SettingsStore {
         guard self.defaultsState.menuBarLayoutOverridesRaw.removeValue(forKey: instanceID.rawValue) != nil
         else { return }
         self.persistMenuBarLayoutOverrides()
-    }
-
-    var menuBarLayoutMonospacedDigits: Bool {
-        get { self.defaultsState.menuBarLayoutMonospacedDigits }
-        set { self.setDefault(\.menuBarLayoutMonospacedDigits, newValue, key: "menuBarLayoutMonospacedDigits") }
-    }
-
-    var menuBarLayoutShowWindowLabels: Bool {
-        get { self.defaultsState.menuBarLayoutShowWindowLabels }
-        set { self.setDefault(\.menuBarLayoutShowWindowLabels, newValue, key: "menuBarLayoutShowWindowLabels") }
     }
 
     var menuBarLayoutSize: MenuBarLayoutSize {
@@ -651,11 +521,6 @@ extension SettingsStore {
         self.costUsageBucketTimeZoneIdentifier = CostUsageBucketTimeZone.pinIdentifier()
     }
 
-    var costComparisonPeriodsEnabled: Bool {
-        get { self.defaultsState.costComparisonPeriodsEnabled }
-        set { self.setDefault(\.costComparisonPeriodsEnabled, newValue, key: "costComparisonPeriodsEnabled") }
-    }
-
     var costSummaryDisplayStyleRaw: String {
         get { self.defaultsState.costSummaryDisplayStyleRaw }
         set { self.setDefault(\.costSummaryDisplayStyleRaw, newValue, key: "costSummaryDisplayStyle") }
@@ -664,31 +529,6 @@ extension SettingsStore {
     var costSummaryDisplayStyle: CostSummaryDisplayStyle {
         get { CostSummaryDisplayStyle(rawValue: self.costSummaryDisplayStyleRaw) ?? .both }
         set { self.costSummaryDisplayStyleRaw = newValue.rawValue }
-    }
-
-    var hidePersonalInfo: Bool {
-        get { self.defaultsState.hidePersonalInfo }
-        set { self.setDefault(\.hidePersonalInfo, newValue, key: "hidePersonalInfo") }
-    }
-
-    var randomBlinkEnabled: Bool {
-        get { self.defaultsState.randomBlinkEnabled }
-        set { self.setDefault(\.randomBlinkEnabled, newValue, key: "randomBlinkEnabled") }
-    }
-
-    var confettiOnSessionLimitResetsEnabled: Bool {
-        get { self.defaultsState.confettiOnSessionLimitResetsEnabled }
-        set { self.setDefault(
-            \.confettiOnSessionLimitResetsEnabled,
-            newValue,
-            key: "confettiOnSessionLimitResetsEnabled") }
-    }
-
-    var confettiOnWeeklyLimitResetsEnabled: Bool {
-        get { self.defaultsState.confettiOnWeeklyLimitResetsEnabled }
-        set {
-            self.setDefault(\.confettiOnWeeklyLimitResetsEnabled, newValue, key: "confettiOnWeeklyLimitResetsEnabled")
-        }
     }
 
     var menuBarShowsHighestUsage: Bool {
@@ -820,14 +660,6 @@ extension SettingsStore {
         set { self.setDefault(\.claudeDailyRoutinesUsageVisible, newValue, key: "claudeDailyRoutinesUsageVisible") }
     }
 
-    var claudeModelScopedWeeklyUsageVisible: Bool {
-        get { self.defaultsState.claudeModelScopedWeeklyUsageVisible }
-        set { self.setDefault(
-            \.claudeModelScopedWeeklyUsageVisible,
-            newValue,
-            key: "claudeModelScopedWeeklyUsageVisible") }
-    }
-
     var codexSparkUsageVisible: Bool {
         get { self.defaultsState.codexSparkUsageVisible }
         set { self.setDefault(\.codexSparkUsageVisible, newValue, key: "codexSparkUsageVisible") }
@@ -905,24 +737,9 @@ extension SettingsStore {
         set { self.setDefault(\.jetbrainsIDEBasePath, newValue, key: "jetbrainsIDEBasePath") }
     }
 
-    var mergeIcons: Bool {
-        get { self.defaultsState.mergeIcons }
-        set { self.setDefault(\.mergeIcons, newValue, key: "mergeIcons") }
-    }
-
     var mergedOverviewLayout: MergedOverviewLayout {
         get { MergedOverviewLayout(rawValue: self.defaultsState.mergedOverviewLayoutRaw) ?? .detailed }
         set { self.setDefault(\.mergedOverviewLayoutRaw, newValue.rawValue, key: "mergedOverviewLayout") }
-    }
-
-    var mergedOverviewAllAccounts: Bool {
-        get { self.defaultsState.mergedOverviewAllAccounts }
-        set { self.setDefault(\.mergedOverviewAllAccounts, newValue, key: "mergedOverviewAllAccounts") }
-    }
-
-    var switcherShowsIcons: Bool {
-        get { self.defaultsState.switcherShowsIcons }
-        set { self.setDefault(\.switcherShowsIcons, newValue, key: "switcherShowsIcons") }
     }
 
     var mergeIconStackedTopProviderRaw: String? {
@@ -936,26 +753,6 @@ extension SettingsStore {
             \.mergeIconStackedBottomProviderRaw,
             newValue,
             key: "mergeIconStackedBottomProvider") }
-    }
-
-    var mergedMenuLastSelectedWasOverview: Bool {
-        get { self.mergedMenuLastSelectedWasOverviewStorage }
-        set {
-            self.mergedMenuLastSelectedWasOverviewStorage = newValue
-            self.userDefaults.set(newValue, forKey: "mergedMenuLastSelectedWasOverview")
-        }
-    }
-
-    var selectedMenuProvider: ProviderInstanceID? {
-        get { self.selectedMenuProviderRawStorage.flatMap(ProviderInstanceID.init(rawValue:)) }
-        set {
-            self.selectedMenuProviderRawStorage = newValue?.rawValue
-            if let newValue {
-                self.userDefaults.set(newValue.rawValue, forKey: "selectedMenuProvider")
-            } else {
-                self.userDefaults.removeObject(forKey: "selectedMenuProvider")
-            }
-        }
     }
 
     var mergedOverviewSelectedProviders: [ProviderInstanceID] {
@@ -1060,22 +857,6 @@ extension SettingsStore {
         return updatedSelection
     }
 
-    var providerDetectionCompleted: Bool {
-        get { self.defaultsState.providerDetectionCompleted }
-        set { self.setDefault(\.providerDetectionCompleted, newValue, key: "providerDetectionCompleted") }
-    }
-
-    /// Whether the Providers settings pane displays providers sorted alphabetically (enabled on
-    /// top). Defaults to `false`. Purely a display preference — it never rewrites the stored manual
-    /// order, so turning it on sorts the display without losing the user's hand-arranged sequence.
-    var providersSortedAlphabetically: Bool {
-        get { self.defaultsState.providersSortedAlphabetically }
-        set {
-            if newValue != self.providersSortedAlphabetically { self.providerOrderUndo?.restoreSort = nil }
-            self.setDefault(\.providersSortedAlphabetically, newValue, key: "providersSortedAlphabetically")
-        }
-    }
-
     var appLanguage: String {
         get { self.defaultsState.appLanguageRaw ?? "" }
         set {
@@ -1103,16 +884,6 @@ extension SettingsStore {
         set { self.setOptionalDefault(\.terminalAppRaw, newValue.rawValue, key: "terminalApp") }
     }
 
-    var agentSessionsEnabled: Bool {
-        get { self.defaultsState.agentSessionsEnabled }
-        set { self.setDefault(\.agentSessionsEnabled, newValue, key: "agentSessionsEnabled") }
-    }
-
-    var agentSessionsRemoteEnabled: Bool {
-        get { self.defaultsState.agentSessionsRemoteEnabled }
-        set { self.setDefault(\.agentSessionsRemoteEnabled, newValue, key: "agentSessionsRemoteEnabled") }
-    }
-
     var agentSessionLabelStyle: AgentSessionLabelStyle {
         get { AgentSessionLabelStyle(rawValue: self.defaultsState.agentSessionLabelStyleRaw) ?? .project }
         set { self.setDefault(\.agentSessionLabelStyleRaw, newValue.rawValue, key: "agentSessionLabelStyle") }
@@ -1121,11 +892,6 @@ extension SettingsStore {
     var agentSessionsManualHosts: String {
         get { self.defaultsState.agentSessionsManualHosts }
         set { self.setDefault(\.agentSessionsManualHosts, newValue, key: "agentSessionsManualHosts") }
-    }
-
-    var agentSessionsHideUnreachableHosts: Bool {
-        get { self.defaultsState.agentSessionsHideUnreachableHosts }
-        set { self.setDefault(\.agentSessionsHideUnreachableHosts, newValue, key: "agentSessionsHideUnreachableHosts") }
     }
 
     var preferredCurrencyCode: String {

@@ -6,7 +6,7 @@ import ServiceManagement
 import WidgetKit
 #endif
 
-enum RefreshFrequency: String, CaseIterable, Identifiable {
+enum RefreshFrequency: String, CaseIterable {
     case manual
     case oneMinute
     case twoMinutes
@@ -17,10 +17,6 @@ enum RefreshFrequency: String, CaseIterable, Identifiable {
     /// Adaptive plus consent-gated local agent activity. Kept after plain Adaptive so the
     /// privacy-preserving mode remains the first adaptive choice.
     case adaptiveAgentAware
-
-    var id: String {
-        self.rawValue
-    }
 
     /// nil for `.manual` (no timer) and adaptive modes (delay is computed per tick by
     /// `AdaptiveRefreshPolicy`, not a fixed interval).
@@ -60,7 +56,7 @@ enum AdaptiveActivityScanConsent: String, Sendable {
     case declined
 }
 
-enum MenuBarMetricPreference: String, CaseIterable, Identifiable {
+enum MenuBarMetricPreference: String, CaseIterable {
     case automatic
     case primary
     case secondary
@@ -69,10 +65,6 @@ enum MenuBarMetricPreference: String, CaseIterable, Identifiable {
     case extraUsage
     case average
     case monthlyPlan
-
-    var id: String {
-        self.rawValue
-    }
 
     var label: String {
         switch self {
@@ -88,7 +80,7 @@ enum MenuBarMetricPreference: String, CaseIterable, Identifiable {
     }
 }
 
-enum KiroMenuBarDisplayMode: String, CaseIterable, Identifiable {
+enum KiroMenuBarDisplayMode: String, CaseIterable {
     case automatic
     case hidden
     case creditsLeft
@@ -98,10 +90,6 @@ enum KiroMenuBarDisplayMode: String, CaseIterable, Identifiable {
     case overageCreditsWhenExhausted
     case overageCostWhenExhausted
     case overageCreditsAndCostWhenExhausted
-
-    var id: String {
-        self.rawValue
-    }
 
     var label: String {
         switch self {
@@ -118,14 +106,10 @@ enum KiroMenuBarDisplayMode: String, CaseIterable, Identifiable {
     }
 }
 
-enum LowPowerModePreference: String, CaseIterable, Identifiable {
+enum LowPowerModePreference: String, CaseIterable {
     case off
     case on
     case automatic
-
-    var id: String {
-        self.rawValue
-    }
 
     var label: String {
         switch self {
@@ -136,13 +120,9 @@ enum LowPowerModePreference: String, CaseIterable, Identifiable {
     }
 }
 
-enum MultiAccountMenuLayout: String, CaseIterable, Identifiable {
+enum MultiAccountMenuLayout: String, CaseIterable {
     case segmented
     case stacked
-
-    var id: String {
-        self.rawValue
-    }
 
     var label: String {
         switch self {
@@ -152,14 +132,10 @@ enum MultiAccountMenuLayout: String, CaseIterable, Identifiable {
     }
 }
 
-enum WorkdayTickAppearance: String, CaseIterable, Identifiable {
+enum WorkdayTickAppearance: String, CaseIterable {
     case hidden
     case subtle
     case highContrast
-
-    var id: String {
-        self.rawValue
-    }
 
     var label: String {
         switch self {
@@ -170,28 +146,16 @@ enum WorkdayTickAppearance: String, CaseIterable, Identifiable {
     }
 }
 
-enum CostSummaryDisplayStyle: String, CaseIterable, Identifiable {
+enum CostSummaryDisplayStyle: String, CaseIterable {
     case inlineSummary
     case costSubmenu
     case both
-
-    var id: String {
-        self.rawValue
-    }
 
     var label: String {
         switch self {
         case .inlineSummary: L("cost_summary_style_inline")
         case .costSubmenu: L("cost_summary_style_submenu")
         case .both: L("cost_summary_style_both")
-        }
-    }
-
-    var helpText: String {
-        switch self {
-        case .inlineSummary: L("cost_summary_style_inline_help")
-        case .costSubmenu: L("cost_summary_style_submenu_help")
-        case .both: L("cost_summary_style_both_help")
         }
     }
 
@@ -277,10 +241,223 @@ final class SettingsStore {
     @ObservationIgnored var _test_codexAccountSnapshotLoader:
         (@Sendable (CodexActiveSource) -> CodexAccountReconciliationSnapshot)?
     #endif
-    @ObservationIgnored var mergedMenuLastSelectedWasOverviewStorage = false
-    @ObservationIgnored var selectedMenuProviderRawStorage: String?
+    @ObservationIgnored var mergedMenuLastSelectedWasOverview: Bool {
+        didSet {
+            self.userDefaults.set(self.mergedMenuLastSelectedWasOverview, forKey: "mergedMenuLastSelectedWasOverview")
+        }
+    }
+
+    @ObservationIgnored var selectedMenuProvider: ProviderInstanceID? {
+        didSet {
+            if let selectedMenuProvider {
+                self.userDefaults.set(selectedMenuProvider.rawValue, forKey: "selectedMenuProvider")
+            } else {
+                self.userDefaults.removeObject(forKey: "selectedMenuProvider")
+            }
+        }
+    }
+
     @ObservationIgnored private nonisolated(unsafe) var lowPowerModeObserver: NSObjectProtocol?
     var defaultsState: SettingsDefaultsState
+    /// Panes observe individual flags. The menu needs to know about edits to any of them.
+    private(set) var flagRevision = 0
+
+    /// When enabled, keeping the menu open through its short refresh delay fetches usage for every
+    /// enabled provider. The periodic refresh clock remains unchanged. See `scheduleOpenMenuRefresh`.
+    var refreshAllProvidersOnMenuOpen: Bool {
+        didSet { self.persistFlag(self.refreshAllProvidersOnMenuOpen, key: "refreshAllProvidersOnMenuOpen") }
+    }
+
+    var debugMenuEnabled: Bool {
+        didSet { self.persistFlag(self.debugMenuEnabled, key: "debugMenuEnabled") }
+    }
+
+    var stayAwakeEnabled: Bool {
+        didSet { self.persistFlag(self.stayAwakeEnabled, key: "stayAwakeEnabled") }
+    }
+
+    var credentialExpiryNotificationsEnabled: Bool {
+        didSet {
+            self.persistFlag(self.credentialExpiryNotificationsEnabled, key: "credentialExpiryNotificationsEnabled")
+        }
+    }
+
+    var usageBarsShowUsed: Bool {
+        didSet { self.persistFlag(self.usageBarsShowUsed, key: "usageBarsShowUsed") }
+    }
+
+    var resetTimesShowBoth: Bool {
+        didSet { self.persistFlag(self.resetTimesShowBoth, key: "resetTimesShowBoth") }
+    }
+
+    var resetTimesShowAbsolute: Bool {
+        didSet { self.persistFlag(self.resetTimesShowAbsolute, key: "resetTimesShowAbsolute") }
+    }
+
+    var providerChangelogLinksEnabled: Bool {
+        didSet { self.persistFlag(self.providerChangelogLinksEnabled, key: "providerChangelogLinksEnabled") }
+    }
+
+    var menuBarShowsBrandIconWithPercent: Bool {
+        didSet { self.persistFlag(self.menuBarShowsBrandIconWithPercent, key: "menuBarShowsBrandIconWithPercent") }
+    }
+
+    var menuBarHidesCritters: Bool {
+        didSet { self.persistFlag(self.menuBarHidesCritters, key: "menuBarHidesCritters") }
+    }
+
+    var menuBarColorPace: Bool {
+        didSet { self.persistFlag(self.menuBarColorPace, key: "menuBarColorPace") }
+    }
+
+    var menuBarPaceReservePositive: Bool {
+        didSet { self.persistFlag(self.menuBarPaceReservePositive, key: "menuBarPaceReservePositive") }
+    }
+
+    var menuBarColorByProvider: Bool {
+        didSet { self.persistFlag(self.menuBarColorByProvider, key: "menuBarColorByProvider") }
+    }
+
+    var menuBarHighContrastOnInactiveDisplays: Bool {
+        didSet {
+            self.persistFlag(self.menuBarHighContrastOnInactiveDisplays, key: "menuBarHighContrastOnInactiveDisplays")
+        }
+    }
+
+    var menuBarShowsResetTimeWhenExhausted: Bool {
+        didSet {
+            self.persistFlag(self.menuBarShowsResetTimeWhenExhausted, key: "menuBarShowsResetTimeWhenExhausted")
+        }
+    }
+
+    var accountWidgetsEnabled: Bool {
+        didSet { self.persistFlag(self.accountWidgetsEnabled, key: "accountWidgetsEnabled") }
+    }
+
+    var menuBarLayoutMonospacedDigits: Bool {
+        didSet { self.persistFlag(self.menuBarLayoutMonospacedDigits, key: "menuBarLayoutMonospacedDigits") }
+    }
+
+    var menuBarLayoutShowWindowLabels: Bool {
+        didSet { self.persistFlag(self.menuBarLayoutShowWindowLabels, key: "menuBarLayoutShowWindowLabels") }
+    }
+
+    var costComparisonPeriodsEnabled: Bool {
+        didSet { self.persistFlag(self.costComparisonPeriodsEnabled, key: "costComparisonPeriodsEnabled") }
+    }
+
+    var hidePersonalInfo: Bool {
+        didSet { self.persistFlag(self.hidePersonalInfo, key: "hidePersonalInfo") }
+    }
+
+    var randomBlinkEnabled: Bool {
+        didSet { self.persistFlag(self.randomBlinkEnabled, key: "randomBlinkEnabled") }
+    }
+
+    var claudeModelScopedWeeklyUsageVisible: Bool {
+        didSet {
+            self.persistFlag(self.claudeModelScopedWeeklyUsageVisible, key: "claudeModelScopedWeeklyUsageVisible")
+        }
+    }
+
+    var mergeIcons: Bool {
+        didSet { self.persistFlag(self.mergeIcons, key: "mergeIcons") }
+    }
+
+    var mergedOverviewAllAccounts: Bool {
+        didSet { self.persistFlag(self.mergedOverviewAllAccounts, key: "mergedOverviewAllAccounts") }
+    }
+
+    var switcherShowsIcons: Bool {
+        didSet { self.persistFlag(self.switcherShowsIcons, key: "switcherShowsIcons") }
+    }
+
+    var providerDetectionCompleted: Bool {
+        didSet { self.persistFlag(self.providerDetectionCompleted, key: "providerDetectionCompleted") }
+    }
+
+    var agentSessionsEnabled: Bool {
+        didSet { self.persistFlag(self.agentSessionsEnabled, key: "agentSessionsEnabled") }
+    }
+
+    var agentSessionsRemoteEnabled: Bool {
+        didSet { self.persistFlag(self.agentSessionsRemoteEnabled, key: "agentSessionsRemoteEnabled") }
+    }
+
+    var agentSessionsHideUnreachableHosts: Bool {
+        didSet { self.persistFlag(self.agentSessionsHideUnreachableHosts, key: "agentSessionsHideUnreachableHosts") }
+    }
+
+    var providersEnabledOnly: Bool {
+        didSet { self.persistFlag(self.providersEnabledOnly, key: "providersEnabledOnly") }
+    }
+
+    var iCloudSyncEnabled: Bool {
+        didSet { self.persistFlag(self.iCloudSyncEnabled, key: "iCloudSyncEnabled") }
+    }
+
+    var iCloudSyncIncludeSecrets: Bool {
+        didSet { self.persistFlag(self.iCloudSyncIncludeSecrets, key: "iCloudSyncIncludeSecrets") }
+    }
+
+    var iCloudSyncSnapshotsEnabled: Bool {
+        didSet { self.persistFlag(self.iCloudSyncSnapshotsEnabled, key: "iCloudSyncSnapshotsEnabled") }
+    }
+
+    var iCloudSyncShowFleetAccounts: Bool {
+        didSet { self.persistFlag(self.iCloudSyncShowFleetAccounts, key: "iCloudSyncShowFleetAccounts") }
+    }
+
+    var limitResetNotificationsEnabled: Bool {
+        didSet { self.persistFlag(self.limitResetNotificationsEnabled, key: "limitResetNotificationsEnabled") }
+    }
+
+    var upcomingResetNotificationsEnabled: Bool {
+        didSet { self.persistFlag(self.upcomingResetNotificationsEnabled, key: "upcomingResetNotificationsEnabled") }
+    }
+
+    var codexResetCreditExpiryNotificationsEnabled: Bool {
+        didSet {
+            self.persistFlag(
+                self.codexResetCreditExpiryNotificationsEnabled,
+                key: "codexResetCreditExpiryNotificationsEnabled")
+        }
+    }
+
+    var confettiOnSessionLimitResetsEnabled: Bool {
+        didSet {
+            self.persistFlag(self.confettiOnSessionLimitResetsEnabled, key: "confettiOnSessionLimitResetsEnabled")
+        }
+    }
+
+    var confettiOnWeeklyLimitResetsEnabled: Bool {
+        didSet {
+            self.persistFlag(self.confettiOnWeeklyLimitResetsEnabled, key: "confettiOnWeeklyLimitResetsEnabled")
+        }
+    }
+
+    /// Whether the Providers settings pane displays providers sorted alphabetically (enabled on
+    /// top). Defaults to `false`. Purely a display preference — it never rewrites the stored manual
+    /// order, so turning it on sorts the display without losing the user's hand-arranged sequence.
+    var providersSortedAlphabetically: Bool {
+        willSet {
+            if newValue != self.providersSortedAlphabetically { self.providerOrderUndo?.restoreSort = nil }
+        }
+        didSet { self.persistFlag(self.providersSortedAlphabetically, key: "providersSortedAlphabetically") }
+    }
+
+    var providersSortedByWeeklyReset: Bool {
+        willSet {
+            if newValue != self.providersSortedByWeeklyReset { self.providerOrderUndo?.restoreSort = nil }
+        }
+        didSet { self.persistFlag(self.providersSortedByWeeklyReset, key: "providersSortedByWeeklyReset") }
+    }
+
+    private func persistFlag(_ value: Bool, key: String) {
+        self.flagRevision &+= 1
+        self.userDefaults.set(value, forKey: key)
+    }
+
     var codexMenuBarPins: [CodexMenuBarPin]
     var providerSwitcherShortcuts = ProviderSwitcherShortcuts.defaults
     var configRevision: Int = 0
@@ -348,19 +525,7 @@ final class SettingsStore {
         let hadPreviousInstallationState = hadExistingConfig || Self.hadPreviousAppLaunch(userDefaults: userDefaults)
         // Migration tests inject every dependency directly; ordinary settings tests must not discover user state.
         if !Self.isRunningTests {
-            let appGroupID = AppGroupSupport.currentGroupID()
             Self.scheduleAppGroupMigration()
-            let appGroupMigration = AppGroupSupport.MigrationResult(status: .targetUnavailable)
-            let sharedDefaultsAvailable = Self.sharedDefaults != nil
-            CodexBarLog.logger(LogCategories.settings).info(
-                "App group resolved",
-                metadata: [
-                    "groupID": appGroupID,
-                    "sharedDefaultsAvailable": sharedDefaultsAvailable ? "1" : "0",
-                    "migrationStatus": appGroupMigration.status.rawValue,
-                    "migratedSnapshot": appGroupMigration.copiedSnapshot ? "1" : "0",
-                    "migratedDefaults": "\(appGroupMigration.copiedDefaults)",
-                ])
         }
 
         if userDefaults.object(forKey: "openAIWebAccessEnabled") == nil,
@@ -427,15 +592,58 @@ final class SettingsStore {
         self.config = config
         self.configPersistenceCoordinator = SettingsConfigPersistenceCoordinator(data: loaded.data)
         self.configLoading = true
-        let defaultsState = Self.loadDefaultsState(
+        self.defaultsState = Self.loadDefaultsState(
             userDefaults: userDefaults,
             hadPreviousInstallationState: hadPreviousInstallationState)
-        self.defaultsState = defaultsState
+        self.refreshAllProvidersOnMenuOpen = userDefaults.storedBool("refreshAllProvidersOnMenuOpen")
+        self.debugMenuEnabled = userDefaults.storedBool("debugMenuEnabled")
+        self.stayAwakeEnabled = userDefaults.bool(forKey: "stayAwakeEnabled")
+        self.credentialExpiryNotificationsEnabled = userDefaults.bool(forKey: "credentialExpiryNotificationsEnabled")
+        self.usageBarsShowUsed = userDefaults.storedBool("usageBarsShowUsed")
+        self.resetTimesShowBoth = userDefaults.storedBool("resetTimesShowBoth")
+        self.resetTimesShowAbsolute = userDefaults.storedBool("resetTimesShowAbsolute")
+        self.providerChangelogLinksEnabled = userDefaults.storedBool("providerChangelogLinksEnabled")
+        self.menuBarShowsBrandIconWithPercent = userDefaults.storedBool("menuBarShowsBrandIconWithPercent")
+        self.menuBarHidesCritters = userDefaults.storedBool("menuBarHidesCritters")
+        self.menuBarColorPace = userDefaults.storedBool("menuBarColorPace", fallback: true)
+        self.menuBarPaceReservePositive = userDefaults.bool(forKey: "menuBarPaceReservePositive")
+        self.menuBarColorByProvider = userDefaults.bool(forKey: "menuBarColorByProvider")
+        self.menuBarHighContrastOnInactiveDisplays = userDefaults.storedBool("menuBarHighContrastOnInactiveDisplays")
+        self.menuBarShowsResetTimeWhenExhausted = userDefaults.storedBool("menuBarShowsResetTimeWhenExhausted")
+        self.accountWidgetsEnabled = userDefaults.bool(forKey: "accountWidgetsEnabled")
+        self.menuBarLayoutMonospacedDigits = userDefaults.bool(forKey: "menuBarLayoutMonospacedDigits")
+        self.menuBarLayoutShowWindowLabels = userDefaults.storedBool("menuBarLayoutShowWindowLabels", fallback: true)
+        self.costComparisonPeriodsEnabled = userDefaults.storedBool("costComparisonPeriodsEnabled")
+        self.hidePersonalInfo = userDefaults.storedBool("hidePersonalInfo")
+        self.randomBlinkEnabled = userDefaults.storedBool("randomBlinkEnabled")
+        // Model-scoped weekly rows are opt-in: a fresh install keeps widgets on the standard quota lanes.
+        self.claudeModelScopedWeeklyUsageVisible = userDefaults.storedBool("claudeModelScopedWeeklyUsageVisible")
+        self.mergeIcons = userDefaults.storedBool("mergeIcons", fallback: true)
+        self.mergedOverviewAllAccounts = userDefaults.bool(forKey: "mergedOverviewAllAccounts")
+        self.switcherShowsIcons = userDefaults.storedBool("switcherShowsIcons", fallback: true)
+        self.providerDetectionCompleted = userDefaults.storedBool("providerDetectionCompleted")
+        self.agentSessionsEnabled = userDefaults.storedBool("agentSessionsEnabled")
+        self.agentSessionsRemoteEnabled = userDefaults.bool(forKey: "agentSessionsRemoteEnabled")
+        self.agentSessionsHideUnreachableHosts = userDefaults.storedBool("agentSessionsHideUnreachableHosts")
+        self.providersEnabledOnly = userDefaults.bool(forKey: "providersEnabledOnly")
+        self.iCloudSyncEnabled = userDefaults.storedBool("iCloudSyncEnabled")
+        self.iCloudSyncIncludeSecrets = userDefaults.storedBool("iCloudSyncIncludeSecrets", fallback: true)
+        self.iCloudSyncSnapshotsEnabled = userDefaults.storedBool("iCloudSyncSnapshotsEnabled", fallback: true)
+        self.iCloudSyncShowFleetAccounts = userDefaults.storedBool("iCloudSyncShowFleetAccounts", fallback: true)
+        self.limitResetNotificationsEnabled = userDefaults.storedBool("limitResetNotificationsEnabled")
+        self.upcomingResetNotificationsEnabled = userDefaults.storedBool("upcomingResetNotificationsEnabled")
+        self.codexResetCreditExpiryNotificationsEnabled = userDefaults
+            .bool(forKey: "codexResetCreditExpiryNotificationsEnabled")
+        self.confettiOnSessionLimitResetsEnabled = userDefaults.storedBool("confettiOnSessionLimitResetsEnabled")
+        self.confettiOnWeeklyLimitResetsEnabled = userDefaults.storedBool("confettiOnWeeklyLimitResetsEnabled")
+        self.providersSortedAlphabetically = userDefaults.storedBool("providersSortedAlphabetically")
+        self.providersSortedByWeeklyReset = userDefaults.bool(forKey: "providersSortedByWeeklyReset")
         self.providerSwitcherShortcuts = (try? ProviderSwitcherShortcuts.validated(
             userDefaults.dictionary(forKey: "switcherShortcuts") as? [String: String] ?? [:]))
             ?? ProviderSwitcherShortcuts.defaults
-        self.mergedMenuLastSelectedWasOverviewStorage = defaultsState.mergedMenuLastSelectedWasOverview
-        self.selectedMenuProviderRawStorage = defaultsState.selectedMenuProviderRaw
+        self.mergedMenuLastSelectedWasOverview = userDefaults.storedBool("mergedMenuLastSelectedWasOverview")
+        self.selectedMenuProvider = userDefaults.string(forKey: "selectedMenuProvider")
+            .flatMap(ProviderInstanceID.init(rawValue:))
         self.updateProviderState(config: config)
         self.configLoading = false
         CodexBarLog.setFileLoggingEnabled(self.debugFileLoggingEnabled)
@@ -490,6 +698,12 @@ final class SettingsStore {
 
 extension SettingsStore {
     private static func scheduleAppGroupMigration() {
+        CodexBarLog.logger(LogCategories.settings).info(
+            "App group resolved",
+            metadata: [
+                "groupID": AppGroupSupport.currentGroupID(),
+                "sharedDefaultsAvailable": self.sharedDefaults != nil ? "1" : "0",
+            ])
         Task.detached(priority: .utility) {
             let result = AppGroupSupport.migrateLegacyDataIfNeeded()
             CodexBarLog.logger(LogCategories.settings).info(
@@ -526,41 +740,25 @@ extension SettingsStore {
         return codex.sanitizedCookieHeader != nil || hadExistingConfig
     }
 
-    // swiftlint:disable:next function_body_length
     private static func loadDefaultsState(
         userDefaults: UserDefaults,
         hadPreviousInstallationState: Bool) -> SettingsDefaultsState
     {
-        func storedBool(_ key: String, fallback: Bool = false) -> Bool {
-            userDefaults.object(forKey: key) as? Bool ?? fallback
-        }
-
         let refreshFrequency = Self.loadRefreshFrequency(
             userDefaults: userDefaults,
             hadPreviousInstallationState: hadPreviousInstallationState)
-        let adaptiveActivityScanConsent = Self.loadAdaptiveActivityScanConsent(userDefaults: userDefaults)
-        let debugDisableKeychainAccess = Self.loadDebugDisableKeychainAccess(userDefaults: userDefaults)
         let debugLogLevelRaw = userDefaults.string(forKey: "debugLogLevel") ?? CodexBarLog.Level.verbose.rawValue
         if Self.isRunningTests, userDefaults.string(forKey: "debugLogLevel") == nil {
             userDefaults.set(debugLogLevelRaw, forKey: "debugLogLevel")
         }
-        let statusChecksEnabled = storedBool("statusChecksEnabled", fallback: true)
-        let sessionQuotaNotificationsEnabled = Self.loadBoolDefault(
-            "sessionQuotaNotificationsEnabled", fallback: true, from: userDefaults)
-        let predictivePaceWarningNotificationsEnabled = storedBool("predictivePaceWarningNotificationsEnabled")
-        let limitResetNotificationsEnabled = storedBool("limitResetNotificationsEnabled")
-        let upcomingResetNotificationsEnabled = storedBool("upcomingResetNotificationsEnabled")
-        let quotaWarnings = Self.loadQuotaWarningDefaults(userDefaults: userDefaults)
-        let multiAccountMenuLayoutRaw = Self.loadMultiAccountMenuLayoutRaw(userDefaults: userDefaults)
-        let resolvedPreferences = Self.loadMenuBarMetricPreferences(userDefaults: userDefaults)
-        let storedMenuBarLayout = Self.loadMenuBarLayout(userDefaults: userDefaults)
-        let menuBarLayoutConditionals = Self.loadMenuBarLayoutConditionals(userDefaults: userDefaults)
-        let menuBarLayoutOverridesRaw = Self.loadMenuBarLayoutOverrides(userDefaults: userDefaults)
+        let thresholds = userDefaults.warningThresholds(
+            "quotaWarningThresholds",
+            fallback: QuotaWarningThresholds.defaults)
         let rawVerticalAdjustment = userDefaults.object(forKey: "menuBarLayoutVerticalAdjustment") as? Int
         let menuBarLayoutVerticalAdjustment = max(-20, min(20, rawVerticalAdjustment ?? 0))
         let copilotIconSecondaryWindowIDRaw = userDefaults.string(forKey: "copilotIconSecondaryWindowID")
             ?? CopilotIconSecondaryWindowSelection.chat
-        let costUsageEnabled = storedBool("tokenCostUsageEnabled")
+        let costUsageEnabled = userDefaults.storedBool("tokenCostUsageEnabled")
         let costReportingPeriod = CostReportingPeriod.migrated(
             rawValue: userDefaults.string(forKey: CostReportingPeriod.defaultsKey),
             legacyDays: userDefaults.object(forKey: CostReportingPeriod.legacyDaysKey) as? Int)
@@ -574,13 +772,11 @@ extension SettingsStore {
         let costSummaryDisplayStyleRaw = Self.loadCostSummaryDisplayStyleRaw(
             userDefaults: userDefaults,
             costUsageEnabled: costUsageEnabled)
-        let sessionConfetti = storedBool("confettiOnSessionLimitResetsEnabled")
-        let weeklyConfetti = storedBool("confettiOnWeeklyLimitResetsEnabled")
+        // Migrating the legacy read strategy can set the prompt mode. Read that mode only afterwards.
         let claudeOAuthKeychainReadStrategyRaw = Self.loadClaudeOAuthKeychainReadStrategyRaw(userDefaults: userDefaults)
         if Self.isRunningTests, userDefaults.object(forKey: "codexExternalOAuthSourcesAllowed") == nil {
             userDefaults.set(false, forKey: "codexExternalOAuthSourcesAllowed")
         }
-        let backgroundWorkLowPowerModePreference = Self.loadLowPowerModePreference(userDefaults: userDefaults)
         let iCloudSyncDeviceID = userDefaults.string(forKey: "iCloudSyncDeviceID") ?? UUID().uuidString.lowercased()
         if userDefaults.string(forKey: "iCloudSyncDeviceID") == nil {
             userDefaults.set(iCloudSyncDeviceID, forKey: "iCloudSyncDeviceID")
@@ -591,151 +787,104 @@ extension SettingsStore {
         }
         return SettingsDefaultsState(
             refreshFrequency: refreshFrequency,
-            adaptiveActivityScanConsent: adaptiveActivityScanConsent,
-            refreshAllProvidersOnMenuOpen: storedBool("refreshAllProvidersOnMenuOpen"),
-            launchAtLogin: storedBool("launchAtLogin"),
-            debugMenuEnabled: storedBool("debugMenuEnabled"),
-            debugDisableKeychainAccess: debugDisableKeychainAccess,
-            debugFileLoggingEnabled: storedBool("debugFileLoggingEnabled"),
+            adaptiveActivityScanConsent: Self.loadAdaptiveActivityScanConsent(userDefaults: userDefaults),
+            launchAtLogin: userDefaults.storedBool("launchAtLogin"),
+            debugDisableKeychainAccess: Self.loadDebugDisableKeychainAccess(userDefaults: userDefaults),
+            debugFileLoggingEnabled: userDefaults.storedBool("debugFileLoggingEnabled"),
             debugLogLevelRaw: debugLogLevelRaw,
             debugLoadingPatternRaw: userDefaults.string(forKey: "debugLoadingPattern"),
-            debugKeepCLISessionsAlive: storedBool("debugKeepCLISessionsAlive"),
-            statusChecksEnabled: statusChecksEnabled,
-            stayAwakeEnabled: userDefaults.bool(forKey: "stayAwakeEnabled"),
-            credentialExpiryNotificationsEnabled: userDefaults.bool(forKey: "credentialExpiryNotificationsEnabled"),
-            sessionQuotaNotificationsEnabled: sessionQuotaNotificationsEnabled,
-            quotaWarningNotificationsEnabled: quotaWarnings.notificationsEnabled,
-            predictivePaceWarningNotificationsEnabled: predictivePaceWarningNotificationsEnabled,
-            limitResetNotificationsEnabled: limitResetNotificationsEnabled,
-            codexResetCreditExpiryNotificationsEnabled: userDefaults.bool(
-                forKey: "codexResetCreditExpiryNotificationsEnabled"),
-            upcomingResetNotificationsEnabled: upcomingResetNotificationsEnabled,
-            quotaWarningThresholdsRaw: quotaWarnings.thresholdsRaw,
-            quotaWarningSessionThresholdsRaw: quotaWarnings.sessionThresholdsRaw,
-            quotaWarningWeeklyThresholdsRaw: quotaWarnings.weeklyThresholdsRaw,
-            quotaWarningSessionEnabled: quotaWarnings.sessionEnabled,
-            quotaWarningWeeklyEnabled: quotaWarnings.weeklyEnabled,
-            quotaWarningSoundEnabled: quotaWarnings.soundEnabled,
-            quotaWarningOnScreenAlertEnabled: quotaWarnings.onScreenAlertEnabled,
-            quotaWarningMarkersVisible: Self.loadBoolDefault(
-                "quotaWarningMarkersVisible",
-                fallback: true,
-                from: userDefaults),
-            paceVisible: Self.loadBoolDefault("paceVisible", fallback: true, from: userDefaults),
+            debugKeepCLISessionsAlive: userDefaults.storedBool("debugKeepCLISessionsAlive"),
+            statusChecksEnabled: userDefaults.storedBool("statusChecksEnabled", fallback: true),
+            sessionQuotaNotificationsEnabled: userDefaults.initialBool(
+                "sessionQuotaNotificationsEnabled",
+                fallback: true),
+            quotaWarningNotificationsEnabled: userDefaults.storedBool("quotaWarningNotificationsEnabled"),
+            predictivePaceWarningNotificationsEnabled: userDefaults
+                .storedBool("predictivePaceWarningNotificationsEnabled"),
+            quotaWarningThresholdsRaw: thresholds,
+            quotaWarningSessionThresholdsRaw: userDefaults.warningThresholds(
+                "quotaWarningSessionThresholds",
+                fallback: thresholds),
+            quotaWarningWeeklyThresholdsRaw: userDefaults.warningThresholds(
+                "quotaWarningWeeklyThresholds",
+                fallback: thresholds),
+            quotaWarningSessionEnabled: userDefaults.initialBool("quotaWarningSessionEnabled", fallback: true),
+            quotaWarningWeeklyEnabled: userDefaults.initialBool("quotaWarningWeeklyEnabled", fallback: true),
+            quotaWarningSoundEnabled: userDefaults.initialBool("quotaWarningSoundEnabled", fallback: true),
+            quotaWarningOnScreenAlertEnabled: userDefaults.initialBool(
+                "quotaWarningOnScreenAlertEnabled",
+                fallback: false),
+            quotaWarningMarkersVisible: userDefaults.initialBool("quotaWarningMarkersVisible", fallback: true),
+            paceVisible: userDefaults.initialBool("paceVisible", fallback: true),
             weeklyProgressWorkDays: userDefaults.object(forKey: "weeklyProgressWorkDays") as? Int,
             workdayTickAppearanceRaw: userDefaults.string(forKey: "workdayTickAppearance")
                 ?? WorkdayTickAppearance.subtle.rawValue,
-            usageBarsShowUsed: storedBool("usageBarsShowUsed"),
-            resetTimesShowAbsolute: storedBool("resetTimesShowAbsolute"),
-            resetTimesShowBoth: storedBool("resetTimesShowBoth"),
-            providerChangelogLinksEnabled: storedBool("providerChangelogLinksEnabled"),
-            highlightMenuCardsOnHover: Self.loadBoolDefault(
-                "highlightMenuCardsOnHover",
-                fallback: true,
-                from: userDefaults),
-            menuBarShowsBrandIconWithPercent: storedBool("menuBarShowsBrandIconWithPercent"),
-            menuBarHidesCritters: storedBool("menuBarHidesCritters"),
-            menuBarColorPace: storedBool("menuBarColorPace", fallback: true),
-            menuBarPaceReservePositive: userDefaults.bool(forKey: "menuBarPaceReservePositive"),
-            menuBarColorByProvider: userDefaults.bool(forKey: "menuBarColorByProvider"),
-            menuBarHighContrastOnInactiveDisplays: storedBool("menuBarHighContrastOnInactiveDisplays"),
+            highlightMenuCardsOnHover: userDefaults.initialBool("highlightMenuCardsOnHover", fallback: true),
             menuBarDisplayModeRaw: userDefaults.string(forKey: "menuBarDisplayMode")
                 ?? MenuBarDisplayMode.percent.rawValue,
-            menuBarShowsResetTimeWhenExhausted: storedBool("menuBarShowsResetTimeWhenExhausted"),
             kiroMenuBarDisplayModeRaw: userDefaults.string(forKey: "kiroMenuBarDisplayMode")
                 ?? KiroMenuBarDisplayMode.automatic.rawValue,
-            historicalTrackingEnabled: storedBool("historicalTrackingEnabled"),
-            multiAccountMenuLayoutRaw: multiAccountMenuLayoutRaw,
-            accountWidgetsEnabled: userDefaults.bool(forKey: "accountWidgetsEnabled"),
-            menuBarMetricPreferencesRaw: resolvedPreferences,
-            storedMenuBarLayout: storedMenuBarLayout,
-            menuBarLayoutConditionals: menuBarLayoutConditionals,
-            menuBarLayoutOverridesRaw: menuBarLayoutOverridesRaw,
-            menuBarLayoutMonospacedDigits: userDefaults.bool(forKey: "menuBarLayoutMonospacedDigits"),
-            menuBarLayoutShowWindowLabels: storedBool("menuBarLayoutShowWindowLabels", fallback: true),
+            historicalTrackingEnabled: userDefaults.storedBool("historicalTrackingEnabled"),
+            multiAccountMenuLayoutRaw: Self.loadMultiAccountMenuLayoutRaw(userDefaults: userDefaults),
+            menuBarMetricPreferencesRaw: Self.loadMenuBarMetricPreferences(userDefaults: userDefaults),
+            storedMenuBarLayout: Self.loadMenuBarLayout(userDefaults: userDefaults),
+            menuBarLayoutConditionals: Self.loadMenuBarLayoutConditionals(userDefaults: userDefaults),
+            menuBarLayoutOverridesRaw: Self.loadMenuBarLayoutOverrides(userDefaults: userDefaults),
             menuBarLayoutSizeRaw: userDefaults.string(forKey: "menuBarLayoutSize")
                 ?? MenuBarLayoutSize.regular.rawValue,
             menuBarLayoutGapRaw: userDefaults.string(forKey: "menuBarLayoutGap")
                 ?? MenuBarLayoutGap.regular.rawValue,
             menuBarLayoutVerticalAdjustment: menuBarLayoutVerticalAdjustment,
-            copilotBudgetExtrasEnabled: storedBool("copilotBudgetExtrasEnabled"),
+            copilotBudgetExtrasEnabled: userDefaults.storedBool("copilotBudgetExtrasEnabled"),
             copilotIconSecondaryWindowIDRaw: copilotIconSecondaryWindowIDRaw,
             copilotSeatCreditEntitlementRaw: userDefaults.object(
                 forKey: "copilotSeatCreditEntitlement") as? String ?? "",
             costUsageEnabled: costUsageEnabled,
-            codexLocalSessionCostLedgerEnabled: storedBool("codexLocalSessionCostLedgerEnabled"),
-            openCodeLocalHistoryEnabled: storedBool("openCodeLocalHistoryEnabled"),
+            codexLocalSessionCostLedgerEnabled: userDefaults.storedBool("codexLocalSessionCostLedgerEnabled"),
+            openCodeLocalHistoryEnabled: userDefaults.storedBool("openCodeLocalHistoryEnabled"),
             costReportingPeriod: costReportingPeriod,
             costUsageBucketTimeZoneIdentifier: costUsageBucketTimeZoneIdentifier,
-            openCodexUsageLogsEnabled: storedBool("openCodexUsageLogsEnabled"),
-            hideNativeCodexCostWhenOpenCodexPresent: storedBool("hideNativeCodexCostWhenOpenCodexPresent"),
+            openCodexUsageLogsEnabled: userDefaults.storedBool("openCodexUsageLogsEnabled"),
+            hideNativeCodexCostWhenOpenCodexPresent: userDefaults.storedBool("hideNativeCodexCostWhenOpenCodexPresent"),
             spendDashboardHiddenSourceIDs: userDefaults.stringArray(forKey: "spendDashboardHiddenSourceIDs") ?? [],
-            costComparisonPeriodsEnabled: storedBool("costComparisonPeriodsEnabled"),
             costSummaryDisplayStyleRaw: costSummaryDisplayStyleRaw,
-            hidePersonalInfo: storedBool("hidePersonalInfo"),
-            randomBlinkEnabled: storedBool("randomBlinkEnabled"),
-            confettiOnSessionLimitResetsEnabled: sessionConfetti,
-            confettiOnWeeklyLimitResetsEnabled: weeklyConfetti,
-            menuBarShowsHighestUsage: storedBool("menuBarShowsHighestUsage"),
+            menuBarShowsHighestUsage: userDefaults.storedBool("menuBarShowsHighestUsage"),
             unifiedIconSourceRaw: userDefaults.string(forKey: "unifiedIconSource"),
             claudeOAuthKeychainPromptModeRaw: userDefaults.string(forKey: "claudeOAuthKeychainPromptMode"),
             claudeOAuthKeychainReadStrategyRaw: claudeOAuthKeychainReadStrategyRaw,
             // Explicit consent for reading Claude Code's Keychain item (#2634). Default OFF; never enabled silently.
-            claudeOAuthDirectKeychainReadAllowed: storedBool(ClaudeOAuthDirectKeychainReadConsent.userDefaultsKey),
-            claudeWebExtrasEnabledRaw: storedBool("claudeWebExtrasEnabled"),
-            showOptionalCreditsAndExtraUsage: Self.loadBoolDefault(
+            claudeOAuthDirectKeychainReadAllowed: userDefaults
+                .storedBool(ClaudeOAuthDirectKeychainReadConsent.userDefaultsKey),
+            claudeWebExtrasEnabledRaw: userDefaults.storedBool("claudeWebExtrasEnabled"),
+            showOptionalCreditsAndExtraUsage: userDefaults.initialBool(
                 "showOptionalCreditsAndExtraUsage",
-                fallback: true,
-                from: userDefaults),
-            claudeDailyRoutinesUsageVisible: Self.loadBoolDefault(
+                fallback: true),
+            claudeDailyRoutinesUsageVisible: userDefaults.initialBool(
                 "claudeDailyRoutinesUsageVisible",
-                fallback: true,
-                from: userDefaults),
-            // Model-scoped weekly rows are opt-in: a fresh install keeps widgets on the standard quota lanes.
-            claudeModelScopedWeeklyUsageVisible: storedBool("claudeModelScopedWeeklyUsageVisible"),
-            codexSparkUsageVisible: Self.loadBoolDefault("codexSparkUsageVisible", fallback: true, from: userDefaults),
-            codexExternalOAuthSourcesAllowed: storedBool("codexExternalOAuthSourcesAllowed"),
-            openAIWebAccessEnabled: storedBool("openAIWebAccessEnabled"),
-            openAIWebBatterySaverEnabled: Self.loadBoolDefault(
-                "openAIWebBatterySaverEnabled",
-                fallback: false,
-                from: userDefaults),
-            backgroundWorkLowPowerModePreference: backgroundWorkLowPowerModePreference,
-            providerStorageFootprintsEnabled: Self.loadBoolDefault(
+                fallback: true),
+            codexSparkUsageVisible: userDefaults.initialBool("codexSparkUsageVisible", fallback: true),
+            codexExternalOAuthSourcesAllowed: userDefaults.storedBool("codexExternalOAuthSourcesAllowed"),
+            openAIWebAccessEnabled: userDefaults.storedBool("openAIWebAccessEnabled"),
+            openAIWebBatterySaverEnabled: userDefaults.initialBool("openAIWebBatterySaverEnabled", fallback: false),
+            backgroundWorkLowPowerModePreference: Self.loadLowPowerModePreference(userDefaults: userDefaults),
+            providerStorageFootprintsEnabled: userDefaults.initialBool(
                 "providerStorageFootprintsEnabled",
-                fallback: false,
-                from: userDefaults),
+                fallback: false),
             jetbrainsIDEBasePath: userDefaults.string(forKey: "jetbrainsIDEBasePath") ?? "",
-            mergeIcons: storedBool("mergeIcons", fallback: true),
             mergedOverviewLayoutRaw: userDefaults.string(forKey: "mergedOverviewLayout")
                 ?? MergedOverviewLayout.detailed.rawValue,
-            mergedOverviewAllAccounts: userDefaults.bool(forKey: "mergedOverviewAllAccounts"),
-            switcherShowsIcons: storedBool("switcherShowsIcons", fallback: true),
             mergedIconDisplayStyleRaw: userDefaults.string(forKey: "mergedIconDisplayStyle")
                 ?? (userDefaults.bool(forKey: "mergeIconsStacked") ? "stacked" : "switcher"),
             mergeIconStackedTopProviderRaw: userDefaults.string(forKey: "mergeIconStackedTopProvider"),
             mergeIconStackedBottomProviderRaw: userDefaults.string(forKey: "mergeIconStackedBottomProvider"),
-            mergedMenuLastSelectedWasOverview: storedBool("mergedMenuLastSelectedWasOverview"),
             mergedOverviewSelectedProvidersRaw: userDefaults.array(
                 forKey: "mergedOverviewSelectedProviders") as? [String] ?? [],
-            selectedMenuProviderRaw: userDefaults.string(forKey: "selectedMenuProvider"),
-            providerDetectionCompleted: storedBool("providerDetectionCompleted"),
-            providersSortedAlphabetically: storedBool("providersSortedAlphabetically"),
-            providersSortedByWeeklyReset: userDefaults.bool(forKey: "providersSortedByWeeklyReset"),
-            providersEnabledOnly: userDefaults.bool(forKey: "providersEnabledOnly"),
             appLanguageRaw: userDefaults.string(forKey: "appLanguage"),
             terminalAppRaw: userDefaults.string(forKey: "terminalApp"),
-            agentSessionsEnabled: storedBool("agentSessionsEnabled"),
-            agentSessionsRemoteEnabled: userDefaults.bool(forKey: "agentSessionsRemoteEnabled"),
             agentSessionLabelStyleRaw: userDefaults.string(forKey: "agentSessionLabelStyle")
                 ?? AgentSessionLabelStyle.project.rawValue,
             agentSessionsManualHosts: userDefaults.string(forKey: "agentSessionsManualHosts") ?? "",
-            agentSessionsHideUnreachableHosts: storedBool("agentSessionsHideUnreachableHosts"),
             preferredCurrencyCode: userDefaults.string(forKey: "preferredCurrencyCode") ?? "USD",
-            iCloudSyncEnabled: storedBool("iCloudSyncEnabled"),
-            iCloudSyncIncludeSecrets: storedBool("iCloudSyncIncludeSecrets", fallback: true),
-            iCloudSyncSnapshotsEnabled: storedBool("iCloudSyncSnapshotsEnabled", fallback: true),
-            iCloudSyncShowFleetAccounts: storedBool("iCloudSyncShowFleetAccounts", fallback: true),
             iCloudSyncDeviceID: iCloudSyncDeviceID)
     }
 
@@ -918,13 +1067,10 @@ extension SettingsStore {
         return legacyShowAll ? MultiAccountMenuLayout.stacked.rawValue : MultiAccountMenuLayout.segmented.rawValue
     }
 
-    static func loadDebugDisableKeychainAccess(userDefaults: UserDefaults) -> Bool {
-        self.loadDebugDisableKeychainAccess(
-            userDefaults: userDefaults,
-            sharedDefaults: self.sharedDefaults)
-    }
-
-    static func loadDebugDisableKeychainAccess(userDefaults: UserDefaults, sharedDefaults: UserDefaults?) -> Bool {
+    static func loadDebugDisableKeychainAccess(
+        userDefaults: UserDefaults,
+        sharedDefaults: UserDefaults? = SettingsStore.sharedDefaults) -> Bool
+    {
         if let stored = userDefaults.object(forKey: "debugDisableKeychainAccess") as? Bool {
             return stored
         }
@@ -935,51 +1081,6 @@ extension SettingsStore {
             return shared
         }
         return false
-    }
-
-    private struct LoadedQuotaWarningDefaults {
-        var notificationsEnabled: Bool
-        var thresholdsRaw: [Int]
-        var sessionThresholdsRaw: [Int]
-        var weeklyThresholdsRaw: [Int]
-        var sessionEnabled: Bool
-        var weeklyEnabled: Bool
-        var soundEnabled: Bool
-        var onScreenAlertEnabled: Bool
-    }
-
-    private static func loadBoolDefault(_ key: String, fallback: Bool, from defaults: UserDefaults) -> Bool {
-        let stored = defaults.object(forKey: key) as? Bool
-        if Self.isRunningTests, stored == nil {
-            defaults.set(fallback, forKey: key)
-        }
-        return stored ?? fallback
-    }
-
-    private static func loadQuotaWarningDefaults(userDefaults: UserDefaults) -> LoadedQuotaWarningDefaults {
-        let notificationsEnabled = userDefaults.object(forKey: "quotaWarningNotificationsEnabled") as? Bool ?? false
-        func loadThresholds(_ key: String, fallback: [Int]) -> [Int] {
-            let stored = userDefaults.array(forKey: key) as? [Int]
-            let thresholds = QuotaWarningThresholds.sanitized(stored ?? fallback)
-            if Self.isRunningTests, stored != thresholds {
-                userDefaults.set(thresholds, forKey: key)
-            }
-            return thresholds
-        }
-
-        let thresholdsRaw = loadThresholds("quotaWarningThresholds", fallback: QuotaWarningThresholds.defaults)
-        return LoadedQuotaWarningDefaults(
-            notificationsEnabled: notificationsEnabled,
-            thresholdsRaw: thresholdsRaw,
-            sessionThresholdsRaw: loadThresholds("quotaWarningSessionThresholds", fallback: thresholdsRaw),
-            weeklyThresholdsRaw: loadThresholds("quotaWarningWeeklyThresholds", fallback: thresholdsRaw),
-            sessionEnabled: Self.loadBoolDefault("quotaWarningSessionEnabled", fallback: true, from: userDefaults),
-            weeklyEnabled: Self.loadBoolDefault("quotaWarningWeeklyEnabled", fallback: true, from: userDefaults),
-            soundEnabled: Self.loadBoolDefault("quotaWarningSoundEnabled", fallback: true, from: userDefaults),
-            onScreenAlertEnabled: Self.loadBoolDefault(
-                "quotaWarningOnScreenAlertEnabled",
-                fallback: false,
-                from: userDefaults))
     }
 }
 
@@ -1003,10 +1104,13 @@ extension SettingsStore {
         }
         var enablement: [ProviderInstanceID: Bool] = [:]
         enablement.reserveCapacity(defaults.count)
+        // Keep the first match and let discovery recover retained plugin entries that aren't in providers.
+        let indices = Dictionary(zip(order, order.indices), uniquingKeysWith: { first, _ in first })
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         for (instanceID, defaultEnabled) in defaults {
-            let providerConfig = config.providerConfig(for: instanceID) ?? ProviderConfig(id: instanceID)
+            let providerConfig = indices[instanceID].map { config.providers[$0] }
+                ?? config.providerConfig(for: instanceID) ?? ProviderConfig(id: instanceID)
             let isEnabled = providerConfig.enabled ?? defaultEnabled
             if let previous = self.providerEnablement[instanceID], previous != isEnabled {
                 self.providerEnablementRevisions[instanceID, default: 0] &+= 1
@@ -1047,10 +1151,7 @@ extension SettingsStore {
     }
 
     func orderedProviders() -> [ProviderInstanceID] {
-        if self.providerOrder.isEmpty {
-            self.updateProviderState(config: self.configSnapshot)
-        }
-        return self.providerOrder
+        self.providerOrder
     }
 
     func orderedFirstPartyProviders() -> [UsageProvider] {
@@ -1065,8 +1166,7 @@ extension SettingsStore {
         provider: UsageProvider,
         metadataByProvider: [UsageProvider: ProviderMetadata]) -> Bool
     {
-        let defaultEnabled = metadataByProvider[provider]?.defaultEnabled ?? false
-        return self.providerEnablement[provider.instanceID] ?? defaultEnabled
+        self.providerEnablement[provider.instanceID] ?? metadataByProvider[provider]?.defaultEnabled ?? false
     }
 
     func setProviderEnabled(provider: UsageProvider, metadata _: ProviderMetadata, enabled: Bool) {
@@ -1116,11 +1216,6 @@ extension SettingsStore {
             ordered.append(instanceID)
         }
 
-        if ordered.isEmpty {
-            ordered = UsageProvider.allCases.map(\.instanceID)
-            seen = Set(ordered)
-        }
-
         if !seen.contains(.factory), let zaiIndex = ordered.firstIndex(of: .zai) {
             ordered.insert(.factory, at: zaiIndex)
             seen.insert(.factory)
@@ -1142,5 +1237,29 @@ extension SettingsStore {
         }
 
         return ordered
+    }
+}
+
+@MainActor
+extension UserDefaults {
+    fileprivate func warningThresholds(_ key: String, fallback: [Int]) -> [Int] {
+        let stored = self.array(forKey: key) as? [Int]
+        let thresholds = QuotaWarningThresholds.sanitized(stored ?? fallback)
+        if SettingsStore.isRunningTests, stored != thresholds {
+            self.set(thresholds, forKey: key)
+        }
+        return thresholds
+    }
+
+    fileprivate func storedBool(_ key: String, fallback: Bool = false) -> Bool {
+        self.object(forKey: key) as? Bool ?? fallback
+    }
+
+    fileprivate func initialBool(_ key: String, fallback: Bool) -> Bool {
+        let stored = self.object(forKey: key) as? Bool
+        if SettingsStore.isRunningTests, stored == nil {
+            self.set(fallback, forKey: key)
+        }
+        return stored ?? fallback
     }
 }
