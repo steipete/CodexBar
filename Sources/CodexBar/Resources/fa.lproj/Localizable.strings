@@ -723,7 +723,7 @@
 "Image Generation" = "تولید تصویر";
 "No local data found" = "داده محلی یافت نشد";
 "Credits unavailable; keep Codex running to refresh." = "اعتبارها در دسترس نیست؛ Codex را روشن نگه دارید تا تازه شوید.";
-"No available fetch strategy for minimax." = "هیچ استراتژی جمع آوری برای مینیمکس در دسترس نیست.";
+"Check the usage source and sign-in details for %@." = "منبع داده‌های مصرف و اطلاعات ورود به %@ را بررسی کنید.";
 "No OpenCode session cookies found in browsers." = "هیچ کوکی نشست OpenCode در مرورگرها یافت نمی شود.";
 "Today" = "امروز";
 "Today tokens" = "توکن های امروزی";

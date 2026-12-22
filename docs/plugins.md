@@ -416,6 +416,8 @@ cross-process locking. Removing the source file manually does not delete state. 
 cookies, and tokens belong in secure settings. Storage does not alter `ctx.cache` or the settings `persist` allowlist.
 
 Bundled first-party providers that have cut over to JavaScript use the shared runtime's 20-second hung-script watchdog.
+If a bundled strategy receives a nonpositive or nonfinite timeout, it uses that default. Positive provider-specific
+budgets and the separate HTTP request limits still apply.
 Default API plugin descriptors retain a strategy for each declared timeout, reusing its initialized runtime across
 refreshes. Each fetch still reads current settings and credentials and requests fresh usage. Overlapping fetches use
 separate temporary runtimes so one account cannot consume another account's fetch deadline. Web strategies keep
