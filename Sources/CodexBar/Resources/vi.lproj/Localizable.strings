@@ -713,7 +713,7 @@
 "Image Generation" = "Tạo hình ảnh";
 "No local data found" = "Không tìm thấy dữ liệu cục bộ";
 "Credits unavailable; keep Codex running to refresh." = "Không có tín dụng; giữ Codex chạy để làm mới.";
-"No available fetch strategy for minimax." = "Không có chiến lược tìm nạp nào cho minimax.";
+"Check the usage source and sign-in details for %@." = "Kiểm tra nguồn dữ liệu sử dụng và thông tin đăng nhập cho %@.";
 "No OpenCode session cookies found in browsers." = "Không tìm thấy cookie phiên OpenCode trong trình duyệt.";
 "Today" = "Hôm nay";
 "Today tokens" = "Mã thông báo hôm nay";

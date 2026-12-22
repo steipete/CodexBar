@@ -569,6 +569,9 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     after every bounded pass, including when an earlier pass already published a valid snapshot. Fresh validated totals
     replace that earlier snapshot before the next sleep; final reconciliation can still lower totals. Publications use
     actual cache timestamps, and the existing power limits and completeness checks still apply.
+    A pending migration confined to a scan padding day outside the selected dates does not block the report.
+    Refresh and catch-up use the same date check. If all known files are read while discovery is still pending,
+    a newer subtotal can replace an earlier partial estimate. It stays partial until coverage is verified.
     A native scan loads exact usage rows once, deferring raw token history and checkpoints until a file changes
     or a fork needs its ancestors. A single-use receipt binds those deferred reads and saves to the original
     connection, database identity and SQLite change observations,

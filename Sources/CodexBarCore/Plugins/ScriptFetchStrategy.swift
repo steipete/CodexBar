@@ -97,7 +97,7 @@ public final class ScriptFetchStrategy: ProviderFetchStrategy, @unchecked Sendab
         self.kind = kind
         self.secretKey = secretKey
         self.transport = transport
-        self.timeout = timeout
+        self.timeout = timeout.isFinite && timeout > 0 ? timeout : ProviderPluginRuntime.defaultTimeout
         self.legacyCookieCacheDomain = legacyCookieCacheDomain
         self.validateContext = validateContext
         self.cookieImport = cookieImport

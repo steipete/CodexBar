@@ -50,6 +50,8 @@ Environment credentials apply to the selected gateway. Before switching sites, r
    The CLI reads the same saved username and password as the app. `codexbar config set-cookie --provider stepfun`
    switches to Manual without overwriting the password. If you used an older CLI to set a token alongside a
    username, set the token again. The old shared field cannot safely distinguish that token from a password.
+   Clearing the username also clears the saved password. Switching away from Manual keeps an older
+   standalone Oasis-Token in the token field.
 
 2. **Rate limit endpoint**
    - `POST /api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit`
