@@ -75,7 +75,20 @@ public enum AlibabaCodingPlanProviderDescriptor {
             cli: ProviderCLIConfig(
                 name: "alibaba-coding-plan",
                 aliases: ["alibaba", "bailian"],
-                versionDetector: nil))
+                versionDetector: nil,
+                browserSupportExemption: { sourceMode, environment, settings in
+                    guard sourceMode.usesWeb else { return false }
+                    let alibaba = settings?.alibaba
+                    switch alibaba?.cookieSource ?? .auto {
+                    case .off:
+                        return false
+                    case .manual:
+                        return CookieHeaderNormalizer.normalize(alibaba?.manualCookieHeader) != nil
+                    case .auto:
+                        return CookieHeaderNormalizer.normalize(
+                            AlibabaCodingPlanSettingsReader.cookieHeader(environment: environment ?? [:])) != nil
+                    }
+                }))
     }
 
     private static func resolveStrategies(context: ProviderFetchContext) async -> [any ProviderFetchStrategy] {
