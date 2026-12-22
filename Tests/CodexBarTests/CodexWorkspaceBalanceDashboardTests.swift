@@ -156,33 +156,17 @@ struct CodexWorkspaceBalanceDashboardTests {
     @Test
     func `page placeholder cannot replace the API hidden balance state`() {
         let scrape = OpenAIDashboardFetcher.ScrapeResult(
-            loginRequired: false,
-            workspacePicker: false,
-            cloudflareInterstitial: false,
-            href: nil,
             bodyText: "Credits remaining 0",
             signedInEmail: "user@example.com",
-            authStatus: nil,
             accountPlan: nil,
             creditsPurchaseURL: nil,
             rows: [],
             usageBreakdown: [],
-            usageBreakdownDebug: nil,
-            usageBreakdownError: nil,
-            scrollY: 0,
-            scrollHeight: 0,
-            viewportHeight: 0,
-            creditsHeaderPresent: true,
-            creditsHeaderInViewport: true,
-            didScrollToCredits: false)
+            usageBreakdownError: nil)
         #expect(OpenAIDashboardParser.parseCreditsRemaining(bodyText: scrape.bodyText ?? "") == 0)
-        let parsed = OpenAIDashboardFetcher.parseDashboardScrape(
-            scrape,
-            apiData: self.apiData(available: true),
-            verifiedSignedInEmail: "user@example.com")
+        let parsed = OpenAIDashboardFetcher.parseDashboardScrape(scrape, apiData: self.apiData(available: true))
         let page = OpenAIDashboardFetcher.makePageSnapshot(
             dashboardData: parsed,
-            subscriptionResult: .unavailable,
             previousSnapshot: self.snapshot(balance: 1234, available: true, workspace: true))
 
         #expect(parsed.hasReturnableData)

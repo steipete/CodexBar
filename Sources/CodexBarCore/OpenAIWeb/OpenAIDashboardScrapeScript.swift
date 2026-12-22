@@ -13,7 +13,6 @@ let openAIDashboardScrapeScript = """
           if (c.length === 4) {
             return '#' + c[1] + c[1] + c[2] + c[2] + c[3] + c[3];
           }
-          if (c.length === 7) return c;
           return c;
         }
         const m = c.match(/^rgba?\\(([^)]+)\\)$/);
@@ -58,9 +57,8 @@ let openAIDashboardScrapeScript = """
         const queue = [root];
         const seen = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
         let steps = 0;
-        while (queue.length && steps < 250) {
-          const cur = queue.shift();
-          steps++;
+        while (steps < queue.length && steps < 250) {
+          const cur = queue[steps++];
           if (!cur || typeof cur !== 'object') continue;
           if (seen) {
             if (seen.has(cur)) continue;
@@ -69,6 +67,7 @@ let openAIDashboardScrapeScript = """
           if (cur.payload && (cur.dataKey || cur.name || cur.value !== undefined)) return cur;
           const values = Array.isArray(cur) ? cur : Object.values(cur);
           for (const v of values) {
+            if (queue.length === 250) break;
             if (v && typeof v === 'object') queue.push(v);
           }
         }
@@ -242,10 +241,8 @@ let openAIDashboardScrapeScript = """
         const queue = [root];
         const seenObjects = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
         let index = 0;
-        let seen = 0;
-        while (index < queue.length && seen < 6000) {
+        while (index < queue.length && index < 6000) {
           const cur = queue[index++];
-          seen++;
           if (!cur || typeof cur !== 'object') continue;
           if (seenObjects) {
             if (seenObjects.has(cur)) continue;
@@ -264,15 +261,6 @@ let openAIDashboardScrapeScript = """
           }
         }
         return null;
-      };
-      const parseJSONScript = (id) => {
-        try {
-          const node = document.getElementById(id);
-          const raw = node && node.textContent ? String(node.textContent) : '';
-          return raw ? JSON.parse(raw) : null;
-        } catch {
-          return null;
-        }
       };
       const pickLikelyPurchaseButton = (buttons) => {
         if (!buttons || buttons.length === 0) return null;
@@ -363,14 +351,6 @@ let openAIDashboardScrapeScript = """
           null
         );
       };
-      const uniqueUsageChartRoots = (paths) => {
-        const roots = [];
-        for (const path of paths) {
-          const root = usageChartRootForPath(path);
-          if (root && !roots.includes(root)) roots.push(root);
-        }
-        return roots;
-      };
       const usageBreakdownTitleScore = (title) => {
         const lower = String(title || '').trim().toLowerCase().replace(/\\s+/g, ' ');
         if (!lower) return 0;
@@ -389,7 +369,6 @@ let openAIDashboardScrapeScript = """
           return Array.from(scope.querySelectorAll('h1,h2,h3,[role=\"heading\"],div,span,p'))
             .filter(el => {
               const title = textOf(el);
-              const lower = title.toLowerCase();
               const tag = el.tagName ? el.tagName.toLowerCase() : '';
               const isHeading = tag === 'h1' ||
                 tag === 'h2' ||
@@ -397,16 +376,7 @@ let openAIDashboardScrapeScript = """
                 String(el.getAttribute('role') || '').toLowerCase() === 'heading';
               return title.length > 0 &&
                 title.length <= 80 &&
-                (
-                  isHeading ||
-                  usageBreakdownTitleScore(title) !== 0 ||
-                  lower.includes('usage breakdown') ||
-                  lower.includes('threads') ||
-                  lower.includes('turns') ||
-                  lower.includes('client') ||
-                  lower.includes('skill') ||
-                  lower.includes('invocation')
-                );
+                (isHeading || usageBreakdownTitleScore(title) !== 0);
             });
         } catch {
           return [];
@@ -549,152 +519,55 @@ let openAIDashboardScrapeScript = """
         const likelyCodexServiceCount = services.filter(isLikelyCodexUsageService).length;
         return {
           breakdown,
-          pointCount,
-          services,
-          totalCreditsUsed,
-          likelyCodexServiceCount,
           score: likelyCodexServiceCount * 1000 + services.length * 100 + pointCount + totalCreditsUsed / 1000
         };
       };
+      let usageBreakdownError = null;
       const usageBreakdownJSON = (() => {
         try {
           if (window.__codexbarUsageBreakdownJSON) return window.__codexbarUsageBreakdownJSON;
 
           const paths = Array.from(document.querySelectorAll('g.recharts-bar-rectangle path.recharts-rectangle'));
-          let debug = {
-            pathCount: paths.length,
-            chartCount: 0,
-            eligibleCandidateCount: 0,
-            selectedCandidateTitle: null,
-            candidateSummaries: [],
-            sampleReactKeys: null,
-            sampleMetaKeys: null,
-            samplePayloadKeys: null,
-            sampleValuesKeys: null,
-            sampleDayKey: null
-          };
-          try {
-            const sample = paths[0] || null;
-            if (sample) {
-              const names = Object.getOwnPropertyNames(sample);
-              debug.sampleReactKeys = names.filter(k => k.includes('react')).slice(0, 10);
-              const metaSample = barMetaFromElement(sample) || barMetaFromElement(sample.parentElement) || null;
-              if (metaSample) {
-                debug.sampleMetaKeys = Object.keys(metaSample).slice(0, 12);
-                const payload = metaSample.payload || null;
-                if (payload && typeof payload === 'object') {
-                  debug.samplePayloadKeys = Object.keys(payload).slice(0, 12);
-                  debug.sampleDayKey = dayKeyFromPayload(payload);
-                  const values = payload.values || null;
-                  if (values && typeof values === 'object') {
-                    debug.sampleValuesKeys = Object.keys(values).slice(0, 12);
-                  }
-                }
-              }
-            }
-          } catch {}
+          const charts = new Map();
+          for (const path of paths) {
+            const root = usageChartRootForPath(path);
+            if (!root) continue;
+            if (!charts.has(root)) charts.set(root, []);
+            charts.get(root).push(path);
+          }
 
-          const roots = uniqueUsageChartRoots(paths);
-          debug.chartCount = roots.length;
-          const candidates = roots.map(root => {
-            const chartPaths = paths.filter(path => usageChartRootForPath(path) === root);
+          const titles = [];
+          let hasUnknownTitle = false;
+          let best = null;
+          for (const [root, chartPaths] of charts) {
             const title = nearestChartTitleTextForRoot(root);
             const titleScore = usageBreakdownTitleScore(title);
             const parsed = parseUsageBreakdownFromChartPaths(chartPaths, legendMapForUsageChartRoot(root));
-            return {
-              root,
-              title,
-              titleScore,
-              pathCount: chartPaths.length,
-              ...parsed,
-              score: titleScore + parsed.score
-            };
-          }).filter(candidate => candidate.breakdown.length > 0);
-          const rejectedTitleCandidates = candidates.filter(candidate => candidate.titleScore < 0);
-          const titledCandidates = candidates.filter(candidate => candidate.titleScore > 0);
-          const unknownTitleCandidates = candidates.filter(candidate => candidate.titleScore === 0);
-          const eligibleCandidates = titledCandidates;
-          eligibleCandidates.sort((a, b) => b.score - a.score);
-          debug.eligibleCandidateCount = eligibleCandidates.length;
-          debug.selectedCandidateTitle = eligibleCandidates[0] ? eligibleCandidates[0].title : null;
-          if (eligibleCandidates.length === 0 && candidates.length > 0) {
-            if (unknownTitleCandidates.length > 0) {
-              debug.error = 'No English usage breakdown chart title found. Candidate titles: ' +
-                candidates.map(candidate => candidate.title || 'Untitled chart').join(', ');
-            } else if (rejectedTitleCandidates.length > 0) {
-              debug.error = 'Only non-usage chart candidates found: ' +
-                rejectedTitleCandidates.map(candidate => candidate.title || 'Untitled chart').join(', ');
+            if (!parsed.breakdown.length) continue;
+            titles.push(title || 'Untitled chart');
+            if (titleScore === 0) hasUnknownTitle = true;
+            const score = titleScore + parsed.score;
+            if (titleScore > 0 && (!best || score > best.score)) {
+              best = { score, breakdown: parsed.breakdown };
             }
           }
-          debug.candidateSummaries = candidates.slice(0, 6).map(candidate => ({
-            title: candidate.title,
-            titleScore: candidate.titleScore,
-            pathCount: candidate.pathCount,
-            dayCount: candidate.breakdown.length,
-            pointCount: candidate.pointCount,
-            serviceCount: candidate.services.length,
-            likelyCodexServiceCount: candidate.likelyCodexServiceCount,
-            services: candidate.services.slice(0, 8)
-          }));
-
-          const breakdown = eligibleCandidates[0] ? eligibleCandidates[0].breakdown : [];
-          const json = (breakdown.length > 0) ? JSON.stringify(breakdown) : null;
+          if (!best && titles.length) {
+            const reason = hasUnknownTitle
+              ? 'No English usage breakdown chart title found. Candidate titles: '
+              : 'Only non-usage chart candidates found: ';
+            usageBreakdownError = reason + titles.join(', ');
+          }
+          const json = best ? JSON.stringify(best.breakdown) : null;
           window.__codexbarUsageBreakdownJSON = json;
-          window.__codexbarUsageBreakdownDebug = json ? null : JSON.stringify(debug);
           return json;
         } catch {
           return null;
         }
       })();
-      const usageBreakdownDebug = (() => {
-        try {
-          return window.__codexbarUsageBreakdownDebug || null;
-        } catch {
-          return null;
-        }
-      })();
-      const usageBreakdownError = (() => {
-        try {
-          if (!usageBreakdownDebug) return null;
-          const parsed = JSON.parse(usageBreakdownDebug);
-          return parsed && parsed.error ? String(parsed.error) : null;
-        } catch {
-          return null;
-        }
-      })();
       const bodyText = document.body ? String(document.body.innerText || '').trim() : '';
-      const href = window.location ? String(window.location.href || '') : '';
-      const workspacePicker = bodyText.includes('Select a workspace');
-      const title = document.title ? String(document.title || '') : '';
-      const cloudflareInterstitial =
-        title.toLowerCase().includes('just a moment') ||
-        bodyText.toLowerCase().includes('checking your browser') ||
-        bodyText.toLowerCase().includes('cloudflare');
-      const authSelector = [
-        'input[type="email"]',
-        'input[type="password"]',
-        'input[name="username"]'
-      ].join(', ');
-      const hasAuthInputs = !!document.querySelector(authSelector);
-      const lower = bodyText.toLowerCase();
-      const loginCTA =
-        lower.includes('sign in') ||
-        lower.includes('log in') ||
-        lower.includes('continue with google') ||
-        lower.includes('continue with apple') ||
-        lower.includes('continue with microsoft');
-      const loginRequired =
-        href.includes('/auth/') ||
-        href.includes('/login') ||
-        (hasAuthInputs && loginCTA) ||
-        (!hasAuthInputs && loginCTA && href.includes('chatgpt.com'));
-      const scrollY = (typeof window.scrollY === 'number') ? window.scrollY : 0;
       const scrollHeight = document.documentElement ? (document.documentElement.scrollHeight || 0) : 0;
       const viewportHeight = (typeof window.innerHeight === 'number') ? window.innerHeight : 0;
 
-      let creditsHeaderPresent = false;
-      let creditsHeaderInViewport = false;
-      let didScrollToCredits = false;
       let rows = [];
       try {
         const looksLikeCreditsEventRow = (cells) => {
@@ -703,26 +576,19 @@ let openAIDashboardScrapeScript = """
           const amount = String(cells[2] || '');
           return /\\d{4}|\\d{1,2}[\\/.\\-]\\d{1,2}/.test(first) && /\\d/.test(amount);
         };
-        const allTableRows = () => Array.from(document.querySelectorAll('tbody tr')).map(tr => {
-          const cells = Array.from(tr.querySelectorAll('td')).map(td => textOf(td));
-          return cells;
-        }).filter(looksLikeCreditsEventRow);
+        const tableRows = scope => Array.from(scope.querySelectorAll('tbody tr'), tr =>
+          Array.from(tr.querySelectorAll('td'), td => textOf(td)));
+        const allTableRows = () => tableRows(document).filter(looksLikeCreditsEventRow);
         const headings = Array.from(document.querySelectorAll('h1,h2,h3'));
         const header = headings.find(h => textOf(h).toLowerCase() === 'credits usage history');
         if (header) {
-          creditsHeaderPresent = true;
           const rect = header.getBoundingClientRect();
-          creditsHeaderInViewport = rect.top >= 0 && rect.top <= viewportHeight;
+          const creditsHeaderInViewport = rect.top >= 0 && rect.top <= viewportHeight;
 
           // Only scrape rows from the *credits usage history* table. The page can contain other tables,
           // and treating any <table> as credits history can prevent our scroll-to-load logic from running.
           const container = header.closest('section') || header.parentElement || document;
-          const table = container.querySelector('table') || null;
-          const scope = table || container;
-          rows = Array.from(scope.querySelectorAll('tbody tr')).map(tr => {
-            const cells = Array.from(tr.querySelectorAll('td')).map(td => textOf(td));
-            return cells;
-          }).filter(r => r.length >= 3);
+          rows = tableRows(container.querySelector('table') || container).filter(r => r.length >= 3);
           if (rows.length === 0) {
             rows = allTableRows();
           }
@@ -734,21 +600,14 @@ let openAIDashboardScrapeScript = """
             if (creditsHeaderInViewport) {
               window.scrollBy(0, Math.max(220, viewportHeight * 0.6));
             }
-            didScrollToCredits = true;
           }
-        } else if (rows.length === 0 && !window.__codexbarDidScrollToCredits && scrollHeight > viewportHeight * 1.5) {
+        } else if (!window.__codexbarDidScrollToCredits && scrollHeight > viewportHeight * 1.5) {
           rows = allTableRows();
-          if (rows.length > 0) {
-            creditsHeaderPresent = true;
-            creditsHeaderInViewport = true;
+          if (!rows.length) {
+            // Nudge the lazy-loaded history section once.
+            window.__codexbarDidScrollToCredits = true;
+            window.scrollTo(0, Math.max(0, scrollHeight - viewportHeight - 40));
           }
-        }
-        if (rows.length === 0 && !window.__codexbarDidScrollToCredits && scrollHeight > viewportHeight * 1.5) {
-          // The credits history section often isn't part of the DOM until you scroll down. Nudge the page
-          // once so subsequent scrapes can find the header and rows.
-          window.__codexbarDidScrollToCredits = true;
-          window.scrollTo(0, Math.max(0, scrollHeight - viewportHeight - 40));
-          didScrollToCredits = true;
         }
       } catch {}
 
@@ -785,30 +644,11 @@ let openAIDashboardScrapeScript = """
         }
       } catch {}
 
-      let signedInEmail = null;
-      let authStatus = null;
+      \(openAIDashboardAccountScript)
       let accountPlan = null;
       try {
-        const next = window.__NEXT_DATA__ || null;
-        const props = (next && next.props && next.props.pageProps) ? next.props.pageProps : null;
-        const userEmail = (props && props.user) ? props.user.email : null;
-        const sessionEmail = (props && props.session && props.session.user) ? props.session.user.email : null;
-        signedInEmail = userEmail || sessionEmail || null;
+        if (clientBootstrap) accountPlan = findPlan(clientBootstrap);
       } catch {}
-
-      const clientBootstrap = parseJSONScript('client-bootstrap');
-      if (clientBootstrap) {
-        try {
-          authStatus = typeof clientBootstrap.authStatus === 'string' ? clientBootstrap.authStatus : null;
-          if (!signedInEmail) {
-            const session = clientBootstrap.session || null;
-            const user = (session && session.user) || clientBootstrap.user || null;
-            const email = user && typeof user.email === 'string' ? user.email : null;
-            if (email && email.includes('@')) signedInEmail = email;
-          }
-          if (!accountPlan) accountPlan = findPlan(clientBootstrap);
-        } catch {}
-      }
       if (!accountPlan) {
         try {
           accountPlan = findPlan(window.__NEXT_DATA__ || parseJSONScript('__NEXT_DATA__'));
@@ -821,9 +661,8 @@ let openAIDashboardScrapeScript = """
           if (obj) {
             const queue = [obj];
             let seen = 0;
-            while (queue.length && seen < 2000 && !signedInEmail) {
-              const cur = queue.shift();
-              seen++;
+            while (seen < queue.length && seen < 2000 && !signedInEmail) {
+              const cur = queue[seen++];
               if (!cur) continue;
               if (typeof cur === 'string') {
                 if (cur.includes('@')) signedInEmail = cur;
@@ -836,30 +675,18 @@ let openAIDashboardScrapeScript = """
                   signedInEmail = v;
                   break;
                 }
-                if (typeof v === 'object' && v) queue.push(v);
+                if (queue.length < 2000 && typeof v === 'object' && v) queue.push(v);
               }
             }
           }
         } catch {}
       }
 
-      if (!signedInEmail) {
-        try {
-          const emailRe = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/ig;
-          const found = (bodyText.match(emailRe) || []).map(x => String(x).trim().toLowerCase());
-          const unique = Array.from(new Set(found));
-          if (unique.length === 1) {
-            signedInEmail = unique[0];
-          } else if (unique.length > 1) {
-            signedInEmail = unique[0];
-          }
-        } catch {}
-      }
-
+      const firstEmail = text => text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i)?.[0].toLowerCase() || null;
+      if (!signedInEmail) signedInEmail = firstEmail(bodyText);
       if (!signedInEmail) {
         // Last resort: open the account menu so the email becomes part of the DOM text.
         try {
-          const emailRe = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/ig;
           const hasMenu = Boolean(document.querySelector('[role="menu"]'));
           if (!hasMenu) {
             const button =
@@ -870,21 +697,11 @@ let openAIDashboardScrapeScript = """
             }
           }
           const afterText = document.body ? String(document.body.innerText || '').trim() : '';
-          const found = (afterText.match(emailRe) || []).map(x => String(x).trim().toLowerCase());
-          const unique = Array.from(new Set(found));
-          if (unique.length === 1) {
-            signedInEmail = unique[0];
-          } else if (unique.length > 1) {
-            signedInEmail = unique[0];
-          }
+          signedInEmail = firstEmail(afterText);
         } catch {}
       }
 
       return {
-        loginRequired,
-        workspacePicker,
-        cloudflareInterstitial,
-        href,
         bodyText,
         signedInEmail,
         authStatus,
@@ -892,14 +709,7 @@ let openAIDashboardScrapeScript = """
         creditsPurchaseURL,
         rows,
         usageBreakdownJSON,
-        usageBreakdownDebug,
-        usageBreakdownError,
-        scrollY,
-        scrollHeight,
-        viewportHeight,
-        creditsHeaderPresent,
-        creditsHeaderInViewport,
-        didScrollToCredits
+        usageBreakdownError
       };
     })();
 
