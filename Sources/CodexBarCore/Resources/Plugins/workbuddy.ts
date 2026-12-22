@@ -109,9 +109,14 @@ defineProvider({
       if (!raw) return undefined;
       const match = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/.exec(raw);
       if (!match) return undefined;
-      const end = ctx.date.iso(`${match[1]}T${match[2]}+08:00`);
-      // The dashboard refreshes one second after the inclusive end time.
-      return new Date(end.getTime() + 1000);
+      try {
+        const end = ctx.date.iso(`${match[1]}T${match[2]}+08:00`);
+        // The dashboard refreshes one second after the inclusive end time.
+        return new Date(end.getTime() + 1000);
+      } catch (error) {
+        void error;
+        return undefined;
+      }
     };
     // Spent grants stay in the listing until their cycle ends. The dashboard reports the lapse of the
     // grants that still carry credits, so a grant with nothing left must not bound the reward window.
@@ -248,7 +253,9 @@ defineProvider({
         if (item.CapacityUnit !== "credits") continue;
         total += amount(item.CycleTotalCapacity, "CycleTotalCapacity");
         remaining += amount(item.CycleRemainCapacity, "CycleRemainCapacity");
-        if (item.CycleFrozenCapacity !== undefined) frozen += amount(item.CycleFrozenCapacity, "CycleFrozenCapacity");
+        if (item.CycleFrozenCapacity !== undefined && item.CycleFrozenCapacity !== null) {
+          frozen += amount(item.CycleFrozenCapacity, "CycleFrozenCapacity");
+        }
       }
       // Credit groups split the same allowance by origin. Rewards are optional, so an unexpected group
       // shape must not discard the balance the dashboard shows.

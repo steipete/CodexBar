@@ -248,6 +248,32 @@ struct WorkBuddyPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `invalid calendar CycleEndTime does not drop subsequent accounts`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let summary = #"""
+        {"code":0,"msg":"OK","data":{"SubscriptionPackageName":"标准版","Packages":[
+          {"CycleTotalCapacity":"2000","CycleRemainCapacity":"1500","CycleFrozenCapacity":null,"CapacityUnit":"credits"}
+        ]}}
+        """#
+        let paid = #"""
+        {"code":0,"msg":"OK","data":{"Accounts":[
+          {"PackageCode":"TCACA_code_002_AkiJS3ZHF5","CapacityUnit":"credits","CycleEndTime":"0000-00-00 00:00:00"},
+          {"PackageCode":"TCACA_code_002_AkiJS3ZHF5","CapacityUnit":"credits","CycleEndTime":"2026-11-24 12:44:13"}
+        ]}}
+        """#
+        let snapshot = try await Self.fetch(
+            engine: engine,
+            routes: [
+                Self.summaryPath: (200, summary),
+                Self.paidPath: (200, paid),
+                Self.freePath: (200, #"{"code":0,"msg":"OK","data":{"Accounts":[]}}"#),
+            ])
+        #expect(snapshot.primary?.usedPercent == 25)
+        #expect(snapshot.primary?.resetsAt == Date(timeIntervalSince1970: 1_795_495_454))
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `only reward grants with known remaining credits bound the expiry`(
         engine: ProviderPluginEngineKind) async throws
     {
