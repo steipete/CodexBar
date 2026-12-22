@@ -160,7 +160,7 @@ final class StatusMenuClaudeSwapCompactTests: XCTestCase {
         }
     }
 
-    func test_segmentedNoActiveAccountDoesNotDisplayAmbientUsage() {
+    func test_segmentedNoActiveAccountDisplaysCurrentLoginSeparately() {
         let inactive = self.account(slot: 7, email: "inactive@example.com", sessionUsed: 10, weeklyUsed: 20)
         let other = self.account(slot: 9, email: "other@example.com", sessionUsed: 30, weeklyUsed: 40)
         let (controller, store) = self.makeController(accounts: [inactive, other], layout: .segmented)
@@ -169,7 +169,7 @@ final class StatusMenuClaudeSwapCompactTests: XCTestCase {
         let menu = controller.makeMenu(for: .claude)
         controller.menuWillOpen(menu)
         XCTAssertTrue(menu.items.contains { $0.title == "No active account" })
-        XCTAssertFalse(self.representedIDs(in: menu).contains { $0.hasPrefix("menuCard") })
+        XCTAssertEqual(self.representedIDs(in: menu).filter { $0.hasPrefix("menuCard") }, ["menuCard-current"])
     }
 
     func test_segmentedClaudeSwapMenuKeepsSwitchHeadingAndNoActiveNotice() {

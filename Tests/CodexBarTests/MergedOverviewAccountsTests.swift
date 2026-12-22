@@ -198,6 +198,16 @@ struct MergedOverviewAccountsTests {
             #expect(rows.count == 1)
             #expect(rows.first?.accountID == nil)
             #expect(rows.first?.model?.metrics.first?.percent == 42)
+            #expect(rows.first?.model?.providerName == "Claude · Current")
+
+            store.settings.mergedOverviewAllAccounts = true
+            let expanded = store.mergedOverviewRows(for: [.claude])
+            #expect(expanded.count == store.claudeSwapAccountSnapshots.count + 1)
+            #expect(expanded.first?.accountID == nil)
+            #expect(expanded.first?.model?.metrics.first?.percent == 42)
+            #expect(expanded.dropFirst().map(\.accountID) == store.claudeSwapAccountSnapshots.map {
+                "claude-swap:" + $0.id.opaqueID
+            })
         }
     }
 

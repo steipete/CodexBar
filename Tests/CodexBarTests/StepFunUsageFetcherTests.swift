@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import CodexBar
 @testable import CodexBarCore
 
 struct StepFunSettingsReaderTests {
@@ -633,6 +634,36 @@ struct StepFunTokenNormalizerTests {
 
 @Suite(.serialized)
 struct StepFunTokenRefreshTests {
+    @Test(arguments: StepFunRegion.allCases)
+    func `a saved password without a username never reaches either gateway as a manual session`(
+        region: StepFunRegion) async throws
+    {
+        let settings = await MainActor.run {
+            let store = testSettingsStore(suiteName: #function)
+            store.stepfunUsername = "user@example.invalid"
+            store.stepfunPassword = "fixture-password"
+            store.stepfunUsername = ""
+            store.stepfunRegion = region
+            store.stepfunCookieSource = .manual
+            return store.stepfunSettingsSnapshot(tokenOverride: nil)
+        }
+        try await self.withStubProtocol { _ in
+            StepFunStubURLProtocol.handler = { request in
+                let cookie = request.value(forHTTPHeaderField: "Cookie")?.contains("Oasis-Token=fixture-password")
+                let header = request.value(forHTTPHeaderField: "Oasis-Token") == "fixture-password"
+                let url = try #require(request.url)
+                let endpoint = "\(url.host ?? "-") \(url.lastPathComponent)"
+                Issue.record("Unexpected \(endpoint) password cookie=\(cookie == true), header=\(header)")
+                return Self.jsonResponse(for: request, statusCode: 401, body: "{}")
+            }
+            let context = self.makeContext(settings: .make(stepfun: settings))
+            do {
+                _ = try await StepFunWebFetchStrategy().fetch(context)
+                Issue.record("Expected a missing token")
+            } catch StepFunUsageError.missingToken {}
+        }
+    }
+
     @Test
     func `international manual token stays on the same gateway through refresh and plan lookup`() async throws {
         let jwt = try Self.jwt(deviceID: "fixture-device", appID: 20700)

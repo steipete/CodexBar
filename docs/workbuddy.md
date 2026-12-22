@@ -66,7 +66,7 @@ cookies to each request. A session is accepted into the cache only after a succe
 
 - `get-user-resource-summary` (required): `data.Packages[]` with `CycleTotalCapacity`, `CycleRemainCapacity`, and
   optional `CycleFrozenCapacity` (decimal strings), `CapacityUnit` (`credits`), plus `SubscriptionPackageName`.
-  Only `credits` packages are summed. Optional `data.CreditGroups[]` splits the same allowance by origin
+  Missing or null frozen capacity means no reserved amount was reported. Only `credits` packages are summed. Optional `data.CreditGroups[]` splits the same allowance by origin
   (`Kind`: `plan_base`, `plan_bonus`, `addon`, `benefit`); only `benefit` is read, for the reward window, and an
   unexpected group shape is ignored rather than failing the balance.
 - `get-user-resource-paid-packages` and `get-user-resource-free-packages` (optional, `{"PageNumber":1,"PageSize":100,
@@ -75,7 +75,7 @@ cookies to each request. A session is accepted into the cache only after a succe
   the WorkBuddy 5.6.2 client; packages added later are not considered for the reset. A failed or unexpected listing
   keeps the balance, including HTTP 401; a successful listing can still supply the reset if the other listing fails.
   Free packages are queried when no future paid reset is available, and also whenever reward credits exist, because the
-  per-grant expiries live only in the free listing. Reward grants never supply the main allowance’s fallback reset.
+  per-grant expiries live only in the free listing. Unreadable dates are skipped per account. Reward grants never supply the main allowance’s fallback reset.
   For reward expiry, `CycleEndTime` is ignored for accounts whose `PackageCode` is not the
   reward code, so the trial grant that closes with the calendar month cannot bound the reward window.
   Both listings share at most five seconds, capped before the overall fetch deadline; a stalled listing cannot consume
