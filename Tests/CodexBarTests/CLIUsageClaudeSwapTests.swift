@@ -109,6 +109,24 @@ struct CLIUsageClaudeSwapTests {
         #expect(!text.contains("Resets now"))
     }
 
+    @Test
+    func `old session and monthly spend without resets cannot make a failed refresh succeed`() async throws {
+        let list = """
+        {"schemaVersion":1,"activeAccountNumber":3,"accounts":[
+          {"number":3,"email":"active@example.com","active":true,"usageStatus":"relogin_required",
+           "lastGoodFetchedAt":"2026-08-19T01:00:00Z","lastGoodUsage":{
+             "fiveHour":{"pct":0},"sevenDay":{"pct":54,"resetsAt":"2026-08-24T04:00:00Z"},
+             "spend":{"used":5,"limit":20,"pct":25,"currency":"USD"}}}
+        ]}
+        """
+        let output = try await self.fetch(list: list)
+        let usage = try #require(output.payload.first?.usage)
+        #expect(usage.primary == nil)
+        #expect(usage.secondary == nil)
+        #expect(usage.providerCost == nil)
+        #expect(output.exitCode == .failure)
+    }
+
     @Test(arguments: [("lastGoodUsage", "lastGoodFetchedAt"), ("usage", "usageFetchedAt")])
     func `a brief failure keeps unexpired quota and marks it as last known`(
         measurement: String,

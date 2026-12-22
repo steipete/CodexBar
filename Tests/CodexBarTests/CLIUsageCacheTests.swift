@@ -128,6 +128,20 @@ struct CLIUsageCacheTests {
     }
 
     @Test
+    func `cache uses duration only when the reset is unknown`() throws {
+        let usage = UsageSnapshot(
+            primary: .init(usedPercent: 50, windowMinutes: 1, resetsAt: nil, resetDescription: nil),
+            secondary: .init(usedPercent: 30, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
+            tertiary: .init(
+                usedPercent: 10, windowMinutes: 1, resetsAt: Self.now.addingTimeInterval(30), resetDescription: nil),
+            updatedAt: Self.fetchedAt)
+        let hit = try #require(Self.cache(.codex, usage).hit(for: .codex, now: Self.now))
+        #expect(hit.entry.usage.primary == nil)
+        #expect(hit.entry.usage.secondary?.usedPercent == 30)
+        #expect(hit.entry.usage.tertiary?.usedPercent == 10)
+    }
+
+    @Test
     func `future dated entries are rejected`() {
         let cache = Self.cache()
         #expect(cache.hit(for: .claude, now: Self.fetchedAt.addingTimeInterval(-61)) == nil)

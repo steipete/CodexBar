@@ -618,7 +618,9 @@ The accepted multi-account design in
   supported CLI platform (including single-slot lists). An explicit
   Claude provider or `--source auto` remains eligible, while `--account`, `--account-index`, `--all-accounts`, and
   explicit non-auto source flags bypass the adapter. A configured non-auto source also bypasses it for `usage`.
-  If a failed refresh supplies a last-known reading, CodexBar drops each window that has already reset.
+  After a failed refresh, CodexBar drops each window at its reported reset. Without a reset date, a session
+  expires five hours after capture and a weekly window after seven days. Extra usage without a reset expires
+  at the end of the capture month in UTC, the same boundary the monthly spend meter uses.
   The remaining windows keep their original measurement age. If all windows have reset, the account card and
   dashboard keep the diagnostic and capture time without quota bars. Auto `usage` keeps that slot’s identity and
   reports a provider error when no spend remains either. If the slot has no usable reading, Auto falls back to
@@ -633,10 +635,10 @@ The accepted multi-account design in
 - Sentinel statuses (`token_expired`, `relogin_required`, `api_key`, `keychain_unavailable`, `no_credentials`,
   `foreign_credential`, and unknown future values) retain per-account diagnostics. Full cards can show explicitly
   reported last-known usage alongside its age; without it they remain notes-only. Brief terminal cards keep the
-  diagnostic. A dated `usage` on an `unavailable` row also counts as last-known when there is no explicit
-  `lastGoodUsage`. Without either measurement, if a window is still at 100%, CodexBar keeps that slot's last
-  projected usage bars and names the exhausted window (5-hour session, 7-day weekly, and/or a scoped model such as
-  Fable) plus its reset time — not "Usage fetch failed." A first refresh that is already `unavailable` with no
+  diagnostic. If an `unavailable` row’s own `usage` shows a limit at 100% with a future reset, CodexBar keeps
+  that limit on the menu bar and names the exhausted window and reset time on the card. Otherwise, explicit
+  `lastGoodUsage` or dated `usage` appears as last-known. With neither, the same account’s previously observed
+  exhausted windows can remain until reset. A first refresh that is already `unavailable` with no
   retained windows says usage is unavailable, without assuming why the source could not fetch it. Active rows are marked `[active]`; no claude-swap row infers
   a plan badge.
 - Read-only adapters may set top-level `supportsAccountSwitching: false` in their schema-v1 list response. Usage,

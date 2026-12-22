@@ -76,30 +76,41 @@ public struct ProviderAccountUsageSnapshot: Identifiable, Sendable {
 
     /// A failed list refresh can span a reset without delivering another account row.
     package mutating func discardExpiredUsage(at now: Date) -> Bool {
-        guard let snapshot,
-              snapshot.measuredRateWindows.contains(where: { ($0.resetsAt ?? .distantFuture) <= now }) ||
-              (snapshot.providerCost?.resetsAt ?? .distantFuture) <= now else { return false }
-        self.snapshot = snapshot.unexpiredUsage(at: now)
-        // Limit-reached notes describe the old live windows. Keep last-known sign-in diagnostics.
-        if !self.usesLastKnownUsage { self.error = nil }
-        self.usesLastKnownUsage = true
+        guard let snapshot else { return false }
+        let current = snapshot.unexpiredUsage(at: now)
+        guard current.primary != snapshot.primary || current.secondary != snapshot.secondary ||
+            current.tertiary != snapshot.tertiary || current.extraRateWindows != snapshot.extraRateWindows ||
+            current.providerCost != snapshot.providerCost else { return false }
+        self.snapshot = current
+        if !self.usesLastKnownUsage {
+            // Provider-specific by design: a surviving Claude limit still drives the bar until its own reset.
+            self.error = self.provider == .claude ? ClaudeSwapAccountProjection
+                .atLimitNote(from: current, now: now) : nil
+            self.usesLastKnownUsage = self.error == nil
+        }
         return true
     }
 }
 
 extension UsageSnapshot {
-    /// Only a known reset invalidates last-known data. Retaining an exhausted limit as live
-    /// requires positive evidence that the window is still open.
+    /// A duration bounds the age of a fallback, but only a reported reset can prove a limit is still live.
     func unexpiredUsage(at now: Date, requiringReset: Bool = false) -> Self {
-        func keep(_ reset: Date?) -> Bool {
-            reset.map { $0 > now } ?? !requiringReset
+        func current(_ window: RateWindow?) -> RateWindow? {
+            guard let window else { return nil }
+            if let reset = window.resetsAt { return reset > now ? window : nil }
+            guard !requiringReset else { return nil }
+            guard let minutes = window.windowMinutes, minutes > 0 else { return window }
+            return now.timeIntervalSince(self.updatedAt) < Double(minutes) * 60 ? window : nil
         }
-        let extras = self.extraRateWindows?.filter { keep($0.window.resetsAt) }
+        let extras = self.extraRateWindows?.filter { current($0.window) != nil }
+        // Provider-specific by design: only Claude's extra usage follows this UTC monthly spend meter.
+        let costReset = self.providerCost?.resetsAt ??
+            (self.identity?.providerID == .claude ? self.claudeMonthlySpendWindow?.window.resetsAt : nil)
         return self.replacing(
-            primary: .value(keep(self.primary?.resetsAt) ? self.primary : nil),
-            secondary: .value(keep(self.secondary?.resetsAt) ? self.secondary : nil),
-            tertiary: .value(keep(self.tertiary?.resetsAt) ? self.tertiary : nil),
+            primary: .value(current(self.primary)),
+            secondary: .value(current(self.secondary)),
+            tertiary: .value(current(self.tertiary)),
             extraRateWindows: .value(extras?.isEmpty == true ? nil : extras),
-            providerCost: .value(keep(self.providerCost?.resetsAt) ? self.providerCost : nil))
+            providerCost: .value((costReset ?? .distantFuture) > now ? self.providerCost : nil))
     }
 }
