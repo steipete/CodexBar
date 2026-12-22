@@ -15,7 +15,7 @@ final class HelmcodeScreenshotRenderTests: XCTestCase {
     func test_creditPlanRendersASingleCreditsMetric() async throws {
         let snapshot = try await HelmcodePluginTests.fetch(
             engine: .quickJS,
-            available: ["nan.builders"],
+            available: ["cloud-api.nan.builders"],
             usageCredits: HelmcodePluginTests.fixture("credits-usage")).usage
         let model = try Self.model(snapshot)
         XCTAssertEqual(model.metrics.count, 1)
