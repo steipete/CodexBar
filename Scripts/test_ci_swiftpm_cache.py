@@ -405,12 +405,19 @@ class SwiftPMCacheTests(unittest.TestCase):
             ("xcrun", "--sdk", "macosx", "--show-sdk-version"): "test-sdk",
             ("xcrun", "--sdk", "macosx", "--show-sdk-build-version"): "test-build",
         }
-        with patch.object(cache.subprocess, "check_output", side_effect=lambda args, **_: versions[args]), \
+        tracked = {"Sources/Main.swift": "100644"}
+        with patch.object(cache, "tracked_files", return_value=tracked), \
+                patch.object(cache.subprocess, "check_output", side_effect=lambda args, **_: versions[args]), \
                 patch.object(cache.platform, "machine", return_value="arm64"):
             baseline = cache.build_context(self.root, "xcode27-arm64")
             self.assertEqual(baseline, cache.build_context(self.root, "xcode27-arm64"))
             with self.assertRaises(ValueError):
                 cache.build_context(self.root, "macos15-arm64")
+            tracked["docs/guide.md"] = "100644"
+            self.assertEqual(baseline, cache.build_context(self.root, "xcode27-arm64"))
+            tracked["Tests/New.swift"] = "100644"
+            self.assertNotEqual(baseline["prefix"], cache.build_context(self.root, "xcode27-arm64")["prefix"])
+            del tracked["Tests/New.swift"]
             for arguments, version in list(versions.items()):
                 with self.subTest(arguments=arguments):
                     versions[arguments] = version + "-changed"

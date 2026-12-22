@@ -185,14 +185,7 @@ struct StatusItemBlinkGatingTests {
             self.settings.selectedMenuProvider = .codex
             self.settings.randomBlinkEnabled = false
             self.settings.menuBarShowsBrandIconWithPercent = false
-            for provider in UsageProvider.allCases {
-                if let metadata = ProviderRegistry.shared.metadata[provider] {
-                    self.settings.setProviderEnabled(
-                        provider: provider,
-                        metadata: metadata,
-                        enabled: provider == .codex || (merged && provider == .openrouter))
-                }
-            }
+            enableTestProviders(merged ? [.codex, .openrouter] : [.codex], settings: self.settings)
             let fetcher = UsageFetcher(environment: [:])
             self.store = UsageStore(
                 fetcher: fetcher,
