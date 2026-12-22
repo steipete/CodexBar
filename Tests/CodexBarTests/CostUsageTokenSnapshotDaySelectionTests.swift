@@ -3,6 +3,18 @@ import Testing
 @testable import CodexBarCore
 
 struct CostUsageTokenSnapshotDaySelectionTests {
+    @Test(arguments: [Calendar.Identifier.buddhist, .japanese])
+    func `local day keys stay Gregorian across reporting calendars`(_ identifier: Calendar.Identifier) throws {
+        let date = try #require(CostUsageDateParser.parse("2026-05-18"))
+        var calendar = Calendar(identifier: identifier)
+        calendar.timeZone = .current
+        let entry = Self.entry("2026-05-18", tokens: 1, cost: nil)
+        #expect(CostUsageLocalDay.key(from: date, calendar: calendar) == entry.date)
+        #expect(CostUsageTokenSnapshot.localDayKey(for: entry.date, calendar: calendar) == entry.date)
+        #expect(CostUsageTokenSnapshot.entry(in: [entry], forLocalDayContaining: date, calendar: calendar) == entry)
+        #expect(CostReportingPeriod.rolling(days: 1).entries([entry], now: date, calendar: calendar) == [entry])
+    }
+
     @Test
     func `today lookup skips parsing local day keys and preserves the first mixed format match`() throws {
         let now = try Self.localNoon(year: 2026, month: 5, day: 18)

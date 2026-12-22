@@ -563,7 +563,10 @@ public struct DoubaoUsageFetcher: Sendable {
         let headers = response.response.allHeaderFields
         let remaining = Self.intHeader(headers, "x-ratelimit-remaining-requests")
         let limit = Self.intHeader(headers, "x-ratelimit-limit-requests")
-        let resetTime = Self.stringHeader(headers, "x-ratelimit-reset-requests").flatMap(Self.parseResetTime)
+        let updatedAt = Date()
+        let resetTime = Self.stringHeader(headers, "x-ratelimit-reset-requests").flatMap {
+            Self.parseResetTime($0, now: updatedAt)
+        }
 
         var totalTokens: Int?
         if remaining == nil, limit == nil,
@@ -580,7 +583,7 @@ public struct DoubaoUsageFetcher: Sendable {
             remainingRequests: remaining ?? 0,
             limitRequests: limit ?? 0,
             resetTime: resetTime,
-            updatedAt: Date(),
+            updatedAt: updatedAt,
             apiKeyValid: true,
             totalTokens: totalTokens,
             requestLimitsReliable: requestLimitsReliable)
@@ -625,7 +628,7 @@ public struct DoubaoUsageFetcher: Sendable {
         return nil
     }
 
-    private static func parseResetTime(_ value: String) -> Date? {
+    private static func parseResetTime(_ value: String, now: Date) -> Date? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             return nil
@@ -636,22 +639,23 @@ public struct DoubaoUsageFetcher: Sendable {
         }
 
         var seconds: TimeInterval = 0
-        let pattern = /(\d+)([dhms])/
-        for match in trimmed.matches(of: pattern) {
+        let pattern = /(\d+(?:\.\d+)?)(ms|[dhms])/
+        for match in trimmed.lowercased().matches(of: pattern) {
             guard let num = Double(match.1) else { continue }
             switch match.2 {
             case "d": seconds += num * 86400
             case "h": seconds += num * 3600
             case "m": seconds += num * 60
             case "s": seconds += num
+            case "ms": seconds += num / 1000
             default: break
             }
         }
         if seconds > 0 {
-            return Date().addingTimeInterval(seconds)
+            return now.addingTimeInterval(seconds)
         }
 
-        return TimeInterval(trimmed).map { Date().addingTimeInterval($0) }
+        return TimeInterval(trimmed).map(now.addingTimeInterval)
     }
 
     private static func apiErrorSummary(statusCode: Int, data: Data) -> String {

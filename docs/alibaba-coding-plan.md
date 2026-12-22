@@ -15,6 +15,9 @@ Alibaba Coding Plan supports both browser-session and API-key paths, but the sup
 2) Manual cookie header from Settings.
 3) Environment variable `ALIBABA_CODING_PLAN_COOKIE`.
 
+On Linux, Auto and Web can use an explicit cookie without browser import. Manual uses the configured
+header, Automatic reads `ALIBABA_CODING_PLAN_COOKIE`, and Off disables both.
+
 Automatic browser sessions are cached separately for China mainland and International. The old shared
 cache lost cookie domains, so CodexBar rebuilds it from the browser on the next permitted import. If the
 session is missing after an upgrade, sign in to the selected console and refresh manually or paste its

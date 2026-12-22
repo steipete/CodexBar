@@ -91,6 +91,44 @@ struct GrokLocalSessionScannerTests {
     }
 
     @Test
+    func `a priced ancestor already covers the cost of a nested subagent`() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-nested-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let now = Date(timeIntervalSince1970: 1_787_079_600)
+        for (id, parent, tokens) in [("root", "", 100_000), ("middle", "root", 50000), ("leaf", "middle", 10000)] {
+            let directory = home.appendingPathComponent("sessions/project/\(id)")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            if !parent.isEmpty {
+                let link = #"{"session_kind":"subagent_fork","parent_session_id":"\#(parent)"}"#
+                try Data(link.utf8).write(to: directory.appendingPathComponent("summary.json"))
+            }
+            if id == "middle" {
+                try self.writeUsage(in: directory, turns: [(now, tokens, "grok-4.7")], modified: now)
+                continue
+            }
+            let end = ISO8601DateFormatter().string(from: now.addingTimeInterval(id == "root" ? 10 : -10))
+            let usage = """
+            {"turns":[{"endedAt":"\(end)","primaryModelId":"grok-4.7","totalTokens":\(tokens),
+              "inputTokens":\(tokens),"cachedReadTokens":0,"outputTokens":0}]}
+            """
+            try Data(usage.utf8).write(to: directory.appendingPathComponent("usage.json"))
+        }
+        let summary = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path], now: now)
+        #expect(summary.totalTokens == 100_000)
+        #expect(summary.daily.first?.estimatedCount == 1)
+        let cost = try #require(summary.daily.first?.costUSD)
+        #expect(abs(cost - 0.20) < 1e-9)
+
+        // With no priced ancestor, the leaf still contributes its known cost.
+        let root = home.appendingPathComponent("sessions/project/root")
+        try self.writeUsage(in: root, turns: [(now.addingTimeInterval(10), 100_000, "grok-4.7")], modified: now)
+        let fallback = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path], now: now)
+        #expect(fallback.totalTokens == 100_000)
+        let partialCost = try #require(fallback.daily.first?.costUSD)
+        #expect(abs(partialCost - 0.02) < 1e-9)
+    }
+
+    @Test
     func `unchanged turns reuse the scan budget and pricing changes invalidate cached costs`() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-cache-\(UUID())")
         defer { try? FileManager.default.removeItem(at: home) }

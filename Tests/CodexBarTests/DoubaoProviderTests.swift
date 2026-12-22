@@ -391,6 +391,78 @@ struct DoubaoProviderTests {
         #expect(strategies[0].kind == .apiToken)
     }
 
+    @Test
+    func `configured AK SK scrubs ambient Ark API keys`() async throws {
+        let base = [
+            "ARK_API_KEY": "ark-ambient-key",
+            "VOLCENGINE_API_KEY": "volc-ambient-key",
+            "DOUBAO_API_KEY": "doubao-ambient-key",
+            "UNRELATED": "kept",
+        ]
+        let config = ProviderConfig(
+            id: .doubao,
+            apiKey: "AKLT-configured-ak",
+            secretKey: "configured-sk")
+        let adapter = try #require(DoubaoProviderDescriptor.descriptor.credentials)
+        let resolved = adapter.applyConfig(base: base, config: config)
+
+        #expect(resolved[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] == "AKLT-configured-ak")
+        #expect(resolved[DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]] == "configured-sk")
+        for key in DoubaoSettingsReader.apiKeyEnvironmentKeys {
+            #expect(resolved[key] == nil)
+        }
+        #expect(resolved["UNRELATED"] == "kept")
+
+        let strategy = DoubaoAPIFetchStrategy(
+            signedUsageLoader: { _ in throw DoubaoProviderTestError.signedFailed },
+            arkUsageLoader: { _ in throw DoubaoProviderTestError.arkShouldNotRun })
+        await #expect(throws: DoubaoProviderTestError.signedFailed) {
+            try await strategy.fetch(Self.makeContext(environment: resolved))
+        }
+    }
+
+    @Test
+    func `region-only config preserves ambient AK SK and Ark API key`() throws {
+        let base = [
+            "VOLCENGINE_ACCESS_KEY_ID": "AKLT-ambient-ak",
+            "VOLCENGINE_SECRET_ACCESS_KEY": "ambient-sk",
+            "ARK_API_KEY": "ark-ambient-key",
+        ]
+        let config = ProviderConfig(id: .doubao, region: "cn-shanghai")
+        let adapter = try #require(DoubaoProviderDescriptor.descriptor.credentials)
+        let resolved = adapter.applyConfig(base: base, config: config)
+
+        #expect(resolved["ARK_API_KEY"] == "ark-ambient-key")
+        #expect(resolved[DoubaoSettingsReader.regionEnvironmentKeys[0]] == "cn-shanghai")
+    }
+
+    @Test
+    func `rate limit reset header parses milliseconds and fractional durations`() async throws {
+        let cases: [(header: String, expectedSeconds: TimeInterval)] = [
+            ("500ms", 0.5),
+            ("1m30.5s", 90.5),
+            ("1h2m500ms", 3720.5),
+        ]
+        for testCase in cases {
+            let transport = ProviderHTTPTransportStub { request in
+                let url = try #require(request.url)
+                let response = try #require(HTTPURLResponse(
+                    url: url,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: [
+                        "x-ratelimit-limit-requests": "100",
+                        "x-ratelimit-remaining-requests": "80",
+                        "x-ratelimit-reset-requests": testCase.header,
+                    ]))
+                return (Data("{}".utf8), response)
+            }
+            let snapshot = try await DoubaoUsageFetcher.fetchUsage(apiKey: "fixture-key", session: transport)
+            let resetTime = try #require(snapshot.resetTime)
+            #expect(resetTime == snapshot.updatedAt.addingTimeInterval(testCase.expectedSeconds))
+        }
+    }
+
     private static func makeContext(
         sourceMode: ProviderSourceMode = .api,
         environment: [String: String] = [:])

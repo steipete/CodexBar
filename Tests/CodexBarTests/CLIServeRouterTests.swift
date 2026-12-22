@@ -255,8 +255,8 @@ struct CLIServeRouterTests {
         #expect(!firstSnapshot.config.enabledProviders().contains(.opencodego))
         #expect(secondSnapshot.config.enabledProviders().contains(.opencodego))
         #expect(firstSnapshot.cacheToken != secondSnapshot.cacheToken)
-        let operationKey = try CodexBarCLI.serveOperationKey(kind: "usage", provider: nil)
-        #expect(try operationKey == (CodexBarCLI.serveOperationKey(kind: "usage", provider: nil)))
+        let operationKey = CodexBarCLI.serveOperationKey(kind: "usage", provider: nil)
+        #expect(operationKey == CodexBarCLI.serveOperationKey(kind: "usage", provider: nil))
         #expect(
             CodexBarCLI.serveCacheKey(operationKey: operationKey, configToken: firstSnapshot.cacheToken) !=
                 CodexBarCLI.serveCacheKey(operationKey: operationKey, configToken: secondSnapshot.cacheToken))
@@ -322,7 +322,7 @@ struct CLIServeRouterTests {
                 configFingerprint: "fixture",
                 deadline: now + .seconds(30),
                 operations: operations)
-            { provider in
+            { provider, _ in
                 if provider == .claude {
                     await providerStarted.open()
                     await releaseProvider.wait()
@@ -365,8 +365,10 @@ struct CLIServeRouterTests {
     func `serve usage collection adds no join bound when request deadline is disabled`() async {
         let output = await CodexBarCLI.serveCollectUsageOutputs(
             providers: [.codex, .claude],
-            providerTimeout: nil)
-        { provider in
+            configFingerprint: "",
+            deadline: nil,
+            operations: CLIServeOperationCoordinator())
+        { provider, _ in
             if provider == .codex {
                 try? await Task.sleep(for: .milliseconds(25))
             }

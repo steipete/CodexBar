@@ -59,6 +59,40 @@ struct QoderTeamsOrgBalanceTests {
         ])
     }
 
+    @Test(arguments: BundledPluginTestSupport.engines, [0, -1])
+    func `Zero or negative refreshAt falls back to expiresAt`(
+        engine: ProviderPluginEngineKind,
+        refreshAt: Int) async throws
+    {
+        let payload = Self.organizationJSON
+            .replacingOccurrences(of: "\"refreshAt\": 1800000000000", with: "\"refreshAt\": \(refreshAt)")
+            .replacingOccurrences(of: "\"expiresAt\": 1800000000000", with: "\"expiresAt\": 1798732800000")
+        let runtime = try Self.runtime(
+            engine: engine,
+            presentation: Self.reply(payload),
+            requests: RequestLog())
+        let usage = try await Self.fetch(runtime, invalidations: Counter())
+
+        #expect(usage.primary?.resetsAt == Date(timeIntervalSince1970: 1_798_732_800))
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines, [0, -1])
+    func `Zero or negative nextResetAt omits bogus epoch reset date`(
+        engine: ProviderPluginEngineKind,
+        nextResetAt: Int) async throws
+    {
+        let member = Self.nonzeroMemberJSON
+            .replacingOccurrences(of: "\"nextResetAt\": 1800000000000", with: "\"nextResetAt\": \(nextResetAt)")
+        let runtime = try Self.runtime(
+            engine: engine,
+            presentation: Self.reply(Self.organizationJSON),
+            member: member,
+            requests: RequestLog())
+        let usage = try await Self.fetch(runtime, invalidations: Counter())
+
+        #expect(usage.primary?.resetsAt == nil)
+    }
+
     @Test(arguments: BundledPluginTestSupport.engines)
     func `Non-empty member skips the supplemental request`(
         engine: ProviderPluginEngineKind) async throws
@@ -228,7 +262,9 @@ struct QoderTeamsOrgBalanceTests {
             requests: requests)
         let origin = "https://qoder.com.cn"
         let usage = try await runtime.fetchUsage(
-            settings: ["REQUEST_TIMEOUT": "1"], now: Self.now, cookieSource: .manual,
+            settings: ["REQUEST_TIMEOUT": "1"],
+            now: Self.now,
+            cookieSource: .manual,
             cookieSessionResolver: { domain, cachedOnly in
                 guard !cachedOnly, domain == "qoder.com.cn" else { return nil }
                 return .init(header: "session=fixture", source: "manual", origin: origin)
@@ -309,7 +345,10 @@ struct QoderTeamsOrgBalanceTests {
         ] {
             let requests = RequestLog()
             let runtime = try Self.runtime(
-                engine: engine, presentation: Self.enterprise, shared: Self.shared, clockOffsets: offsets,
+                engine: engine,
+                presentation: Self.enterprise,
+                shared: Self.shared,
+                clockOffsets: offsets,
                 requests: requests)
             let usage = try await Self.fetch(runtime, invalidations: Counter())
 
