@@ -365,9 +365,7 @@ struct StatusMenuTests {
                     loginMethod: "Plus Plan")),
             provider: .codex)
 
-        for _ in 0..<50 where controller.menuContentVersion == openedVersion {
-            await Task.yield()
-        }
+        await expectEventually { controller.menuContentVersion != openedVersion }
 
         let staleVersion = controller.menuContentVersion
         controller.refreshOpenMenusIfNeeded()
@@ -601,11 +599,7 @@ struct StatusMenuTests {
 
         settings.usageBarsShowUsed = true
         controller.handleProviderConfigChange(reason: "usageBarsShowUsed")
-        for _ in 0..<20 {
-            await Task.yield()
-        }
-
-        #expect(controller.parentMenuRebuildsDeferredDuringTracking.contains(ObjectIdentifier(menu)))
+        await expectEventually { controller.parentMenuRebuildsDeferredDuringTracking.contains(ObjectIdentifier(menu)) }
         if let initialSwitcherID, let currentSwitcher = menu.items.first?.view as? ProviderSwitcherView {
             #expect(initialSwitcherID == ObjectIdentifier(currentSwitcher))
         }

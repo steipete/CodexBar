@@ -126,7 +126,6 @@
 "Refill" = "Isi ulang";
 "Remaining budget compared with an ideal steady burn rate." = "Anggaran yang tersisa dibandingkan dengan tingkat pembakaran stabil yang ideal.";
 "Requests" = "Permintaan";
-"Reset: %@" = "Atur Ulang: %@";
 "Resets %@" = "Reset %@";
 "Resets in" = "Menyetel ulang";
 "Resets in %@" = "Reset dalam %@";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "Mingguan (7 hari)";
 "Weekly Window" = "Jendela Mingguan";
 "Weekly quota" = "Kuota mingguan";
-"Weekly tokens" = "token mingguan";
 "Window" = "Jendela penggunaan";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "setelah diatur ulang";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "Anggaran Kuota habis";
 "conserving" = "melestarikan Kuota";

@@ -229,14 +229,8 @@ final class OpenAISubscriptionMetadataTests: XCTestCase {
         _ webView: WKWebView,
         condition: (WKWebView) async throws -> Bool) async throws
     {
-        let deadline = Date().addingTimeInterval(2)
-        while Date() < deadline {
-            if try await condition(webView) {
-                return
-            }
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        XCTFail("Timed out waiting for WebKit fixture")
+        let ready = try await pollUntil { try await condition(webView) }
+        XCTAssertTrue(ready, "Timed out waiting for WebKit fixture")
     }
 
     private static func shouldSkipWebKitOnCI() -> Bool {

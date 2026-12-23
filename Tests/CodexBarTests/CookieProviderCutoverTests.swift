@@ -230,6 +230,106 @@ struct CookieProviderCutoverTests {
         }
     }
 
+    private static func loginRedirect(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
+        let url = try #require(request.url)
+        let host = try #require(url.host)
+        let response = try #require(HTTPURLResponse(
+            url: url,
+            statusCode: 302,
+            httpVersion: nil,
+            headerFields: ["Location": "https://\(host)/login?next=usage"]))
+        return (Data(), response)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `Qoder HTTP 302 evicts stale cookie and continues to next session in auto mode`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let service = "cookie-cutover-302-auto-\(UUID().uuidString)"
+        Self.isolated(service) {
+            CookieHeaderCache.store(
+                provider: .qoder,
+                scope: .providerVariant("qoder.com"),
+                cookieHeader: "session=stale-cached",
+                sourceLabel: "Cached Profile",
+                now: Date())
+        }
+        let broker = ProviderPluginCookieBroker(
+            provider: .qoder,
+            domains: ["qoder.com", "qoder.com.cn"],
+            settings: .init(cookieSource: .auto, manualCookieHeader: nil),
+            importer: { domain in [("session=\(domain)-fresh", "Profile 2")] })
+        let requests = LockIsolated<[String]>([])
+        let runtime = try BundledPluginTestSupport.runtime(
+            "qoder", engine: engine, transport: ProviderHTTPTransportHandler { request in
+                let cookie = request.value(forHTTPHeaderField: "Cookie") ?? ""
+                requests.setValue(requests.value + [cookie])
+                if cookie == "session=qoder.com.cn-fresh" {
+                    #expect(request.url?.host == "qoder.com.cn")
+                    return try CookiePluginFixtures.response(request, body: Self.qoderBody)
+                }
+                #expect(request.url?.host == "qoder.com")
+                return try Self.loginRedirect(request)
+            })
+        let usage = try await runtime.fetchUsage(
+            cookieSessionResolver: { domain, cachedOnly in
+                try Self.isolated(service) { try broker.nextSession(domain: domain, cachedOnly: cachedOnly) }
+            },
+            cookieSessionInvalidator: { domain, id in
+                Self.isolated(service) { broker.rejectCookie(domain: domain, id: id) }
+            })
+        #expect(requests.value == [
+            "session=stale-cached",
+            "session=qoder.com-fresh",
+            "session=qoder.com.cn-fresh",
+        ])
+        #expect(usage.identity?.loginMethod == "Profile 2 / qoder.com.cn")
+        Self.isolated(service) {
+            #expect(CookieHeaderCache.load(provider: .qoder, scope: .providerVariant("qoder.com")) == nil)
+            #expect(CookieHeaderCache.load(provider: .qoder, scope: .providerVariant("qoder.com.cn"))?
+                .cookieHeader == "session=qoder.com.cn-fresh")
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `Qoder manual sign-in redirects stay regional and unrelated redirects keep the session`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        for (status, location, expired) in [
+            (302, "https://www.qoder.com/login", true),
+            (302, "//www.qoder.com/login", true),
+            (302, "//qoder.com.cn/login", false),
+            (302, "/login?next=usage", true),
+            (200, "https://qoder.com/signin", true),
+            (302, "https://qoder.com/maintenance", false),
+            (302, "https://qoder.com.invalid/login", false),
+            (302, "https://qoder.com.cn/login", false),
+            (302, "http://qoder.com/login", false),
+            (304, "/login", false),
+        ] {
+            let rejected = LockIsolated(false)
+            let runtime = try BundledPluginTestSupport.runtime(
+                "qoder", engine: engine, transport: ProviderHTTPTransportHandler { request in
+                    #expect(request.url?.host == "qoder.com")
+                    let url = try #require(status == 200 ? URL(string: location) : request.url)
+                    let response = try #require(HTTPURLResponse(
+                        url: url,
+                        statusCode: status,
+                        httpVersion: nil,
+                        headerFields: ["Location": location]))
+                    return (Data(), response)
+                })
+            let manual = self.manualBroker(.qoder, raw: "sid=fixture")
+            await CookiePluginFixtures.expectFailure(expired ? .authenticationExpired : .apiFailure) {
+                try await runtime.fetchUsage(
+                    cookieSource: .manual,
+                    cookieSessionResolver: { try manual.nextSession(domain: $0, cachedOnly: $1) },
+                    cookieSessionInvalidator: { _, _ in rejected.setValue(true) })
+            }
+            #expect(rejected.value == expired)
+        }
+    }
+
     @Test(arguments: BundledPluginTestSupport.engines)
     func `session API enforces declared domain and off policy before resolving`(
         engine: ProviderPluginEngineKind) async throws

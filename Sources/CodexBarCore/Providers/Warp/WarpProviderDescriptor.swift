@@ -53,9 +53,6 @@ public enum WarpProviderDescriptor {
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
                 showsSecondaryBalanceDescription: true,
-                hidesPrimaryResetWithoutDate: true),
-            menu: ProviderMenuDescriptorPresentation(
-                primaryDescriptionIsDetail: { _ in true },
-                secondaryDescriptionMode: .resetOverride)),
+                hidesPrimaryResetWithoutDate: true)),
         aliases: ["warp-ai", "warp-terminal"])
 }

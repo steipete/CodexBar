@@ -17,8 +17,7 @@ public enum LLMManProviderDescriptor {
         presentation: ProviderUsagePresentation(
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
-                hidesPrimaryResetWithoutDate: true),
-            menu: ProviderMenuDescriptorPresentation(primaryDescriptionIsDetail: { _ in true })),
+                hidesPrimaryResetWithoutDate: true)),
         validateContext: { context in
             guard LLMManSettingsReader.baseURL(environment: context.env) != nil else {
                 throw LLMManUsageError.invalidEndpointOverride(LLMManSettingsReader.hostEnvironmentKey)

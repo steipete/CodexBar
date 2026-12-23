@@ -19,19 +19,13 @@ extension SettingsStore {
     }
 
     /// Returns the saved account that currently owns provider fetches and account-scoped state.
-    /// Cursor keeps saved manual credentials when browser login switches back to Automatic, but those credentials
-    /// stay passive until the user explicitly selects one again.
     func effectiveSelectedTokenAccount(for provider: UsageProvider) -> ProviderTokenAccount? {
-        let support = TokenAccountSupportCatalog.support(for: provider)
-        if support?.passiveSourceModes.contains(self.providerConfig(for: provider)?.source ?? .auto) == true {
-            return nil
-        }
-        if support?.selectedAccountRequiresManualCookieSource == true,
-           (self.providerConfig(for: provider)?.cookieSource ?? .auto) == .auto
-        {
-            return nil
-        }
-        return self.selectedTokenAccount(for: provider)
+        guard let support = TokenAccountSupportCatalog.support(for: provider),
+              let config = self.providerConfig(for: provider),
+              !support.passiveSourceModes.contains(config.source ?? .auto),
+              let account = self.selectedTokenAccount(for: provider),
+              !support.isPassive(account, cookieSource: config.cookieSource) else { return nil }
+        return account
     }
 
     func modelRateLimitScope(for provider: UsageProvider) -> ProviderModelRateLimitScope {

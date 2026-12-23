@@ -149,7 +149,7 @@ public struct AugmentStatusSnapshot: Sendable {
 
 // MARK: - Augment Status Probe Error
 
-public enum AugmentStatusProbeError: LocalizedError, Sendable {
+public enum AugmentStatusProbeError: LocalizedError, Sendable, ProviderAuthenticationFailure {
     case notLoggedIn
     case networkError(String)
     case parseFailed(String)
@@ -168,6 +168,13 @@ public enum AugmentStatusProbeError: LocalizedError, Sendable {
             "No Augment session found. Please log in to app.augmentcode.com in \(augmentCookieImportOrder.loginHint)."
         case .sessionExpired:
             "Augment session expired. Please log in again."
+        }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        switch self {
+        case .notLoggedIn, .sessionExpired, .noSessionCookie: true
+        default: false
         }
     }
 }

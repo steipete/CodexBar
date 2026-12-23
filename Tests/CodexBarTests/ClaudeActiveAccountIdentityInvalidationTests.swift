@@ -689,39 +689,15 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
     }
 
     private func waitForReplacementStart(_ outcomes: ClaudeReplacementFetchSequence) async -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(5))
-        while clock.now < deadline {
-            if await outcomes.replacementStarted() {
-                return true
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return false
+        await pollUntil { await outcomes.replacementStarted() }
     }
 
     private func waitForSnapshot(_ updatedAt: Date, in store: UsageStore) async -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(5))
-        while clock.now < deadline {
-            if await MainActor.run(body: { store.snapshot(for: .claude)?.updatedAt == updatedAt }) {
-                return true
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return false
+        await pollUntil { await MainActor.run { store.snapshot(for: .claude)?.updatedAt == updatedAt } }
     }
 
     private func waitForError(in store: UsageStore) async -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(5))
-        while clock.now < deadline {
-            if await MainActor.run(body: { store.error(for: .claude) != nil }) {
-                return true
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return false
+        await pollUntil { await MainActor.run { store.error(for: .claude) != nil } }
     }
 }
 
