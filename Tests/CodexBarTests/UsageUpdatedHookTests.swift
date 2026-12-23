@@ -279,11 +279,8 @@ struct UsageUpdatedHookTests {
         let olderGeneration = try #require(
             store.providerRefreshCoordinator.coalescingState(for: UsageProvider.deepseek.instanceID)?.generation)
         let newerTask = Task { await store.refreshProvider(.deepseek, allowDisabled: true) }
-        for _ in 0..<100 where store.providerRefreshCoordinator.isCurrent(
-            olderGeneration,
-            for: UsageProvider.deepseek.instanceID)
-        {
-            await Task.yield()
+        await expectEventually {
+            !store.providerRefreshCoordinator.isCurrent(olderGeneration, for: UsageProvider.deepseek.instanceID)
         }
         #expect(!store.providerRefreshCoordinator.isCurrent(
             olderGeneration,
@@ -397,24 +394,17 @@ struct UsageUpdatedHookTests {
     }
 
     private static func waitForPayload(at output: URL) async throws -> [String: Any] {
-        for _ in 0..<100 where (try? Data(contentsOf: output).isEmpty) != false {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        guard let data = try? Data(contentsOf: output), !data.isEmpty else {
-            throw CaptureError.hookDidNotRun
-        }
+        try await requireEventually { (try? Data(contentsOf: output).isEmpty) == false }
+        let data = try Data(contentsOf: output)
         return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
     private static func waitForContents(at output: URL, count: Int) async throws -> String {
-        for _ in 0..<100 where (try? Data(contentsOf: output).count) != count {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await requireEventually { (try? Data(contentsOf: output).count) == count }
         return try String(contentsOf: output, encoding: .utf8)
     }
 
     private enum CaptureError: Error {
-        case hookDidNotRun
         case providerFailed
     }
 }

@@ -38,15 +38,15 @@ struct SpendDashboardForceStateMachineTests {
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial)
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         await loader.resume(SpendDashboardLoadResult(inputs: oldInputs, failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         controller.refresh()
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         controller.update(configuration: latest)
         await loader.resume(SpendDashboardLoadResult(inputs: [], failedSourceIDs: failedIDs))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [.refreshMissing, .forceRefresh, .captureOnly])
         #expect(await loader.forces == [false, true])
@@ -79,12 +79,12 @@ struct SpendDashboardForceStateMachineTests {
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial, force: true)
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         controller.update(configuration: latest)
         await loader.resume(SpendDashboardLoadResult(
             inputs: [Self.input(id: "codex:a", provider: .codex, cost: 5)],
             failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [.forceRefresh, .captureOnly])
         #expect(await loader.forces == [true])
@@ -138,19 +138,19 @@ struct SpendDashboardForceStateMachineTests {
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial, force: true)
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         controller.update(configuration: first)
         await loader.resume(SpendDashboardLoadResult(inputs: [], failedSourceIDs: ["openai"]))
-        await Self.waitForBuildGate(firstCaptureGate)
+        await expectEventually { await firstCaptureGate.isSuspended }
         controller.update(configuration: second)
         await firstCaptureGate.resume()
-        await Self.waitForBuildGate(secondCaptureGate)
+        await expectEventually { await secondCaptureGate.isSuspended }
         controller.update(configuration: third)
         await secondCaptureGate.resume()
-        await Self.waitForBuildGate(thirdCaptureGate)
+        await expectEventually { await thirdCaptureGate.isSuspended }
         controller.update(configuration: latest)
         await thirdCaptureGate.resume()
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [
             .forceRefresh,
@@ -184,11 +184,11 @@ struct SpendDashboardForceStateMachineTests {
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial, force: true)
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         await loader.resume(SpendDashboardLoadResult(
             inputs: [Self.input(id: "claude", provider: .claude, cost: 1)],
             failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         let settledGeneration = controller.generation
         controller.update(configuration: latest)
@@ -237,21 +237,21 @@ struct SpendDashboardForceStateMachineTests {
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: firstOwner, force: true)
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         await loader.resume(SpendDashboardLoadResult(
             inputs: [Self.input(id: "codex:a", provider: .codex, cost: 5)],
             failedSourceIDs: []))
-        await Self.waitForBuildGate(learnedEmptyGate)
+        await expectEventually { await learnedEmptyGate.isSuspended }
         controller.update(configuration: firstOwnerLatest)
         await learnedEmptyGate.resume()
-        await Self.waitForBuildGate(oldBarrierGate)
+        await expectEventually { await oldBarrierGate.isSuspended }
 
         controller.update(configuration: secondOwner)
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         await loader.resume(SpendDashboardLoadResult(
             inputs: [Self.input(id: "claude", provider: .claude, cost: 7)],
             failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         await oldBarrierGate.resume()
         await Task.yield()
 
@@ -282,16 +282,16 @@ struct SpendDashboardForceStateMachineTests {
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: configuration)
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         await loader.resume(SpendDashboardLoadResult(inputs: [oldInput], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         controller.refresh()
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         await loader.resume(SpendDashboardLoadResult(
             inputs: [Self.input(id: "claude", provider: .claude, cost: 6)],
             failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [.refreshMissing, .forceRefresh, .captureOnly])
         #expect(await loader.forces == [false, true])
@@ -321,17 +321,17 @@ struct SpendDashboardForceStateMachineTests {
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: configuration)
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         await loader.resume(SpendDashboardLoadResult(inputs: [codexInput], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         controller.refresh()
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         await loader.resume(SpendDashboardLoadResult(
             inputs: [],
             failedSourceIDs: ["codex:a"],
             invalidatedSourceIDs: ["codex:a"]))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [.refreshMissing, .forceRefresh, .captureOnly])
         #expect(await loader.forces == [false, true])
@@ -354,9 +354,9 @@ struct SpendDashboardForceStateMachineTests {
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: configuration)
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         await loader.resume(SpendDashboardLoadResult(inputs: [input], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [.refreshMissing])
         #expect(await loader.forces == [false])
@@ -400,14 +400,14 @@ struct SpendDashboardForceStateMachineTests {
             })
 
         controller.update(configuration: initial)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 4)
 
         controller.refresh()
-        await Self.waitForCodexGate(codexGate)
+        await expectEventually { await codexGate.isSuspended }
         controller.update(configuration: confirmedEmpty)
         await codexGate.resume(codexInput.snapshot)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         let settledGeneration = controller.generation
         let settledLoadCount = await loaderRecorder.count
@@ -469,17 +469,17 @@ struct SpendDashboardForceStateMachineTests {
             })
 
         controller.update(configuration: initial)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 4)
 
         controller.refresh()
-        await Self.waitForCodexGate(codexGate)
+        await expectEventually { await codexGate.isSuspended }
         controller.update(configuration: unavailable)
         await codexGate.resume(codexInput.snapshot)
-        await Self.waitForBuildGate(captureGate)
+        await expectEventually { await captureGate.isSuspended }
         controller.update(configuration: latest)
         await captureGate.resume()
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         let settledGeneration = controller.generation
         controller.update(configuration: latest)
@@ -525,18 +525,18 @@ struct SpendDashboardForceStateMachineTests {
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial)
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         await loader.resume(SpendDashboardLoadResult(inputs: [oldProviderInput], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         controller.refresh()
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         controller.update(configuration: confirmedEmpty)
         await loader.resume(SpendDashboardLoadResult(inputs: [forcedProviderInput], failedSourceIDs: []))
-        await Self.waitForBuildGate(learnedEmptyGate)
+        await expectEventually { await learnedEmptyGate.isSuspended }
         controller.update(configuration: unavailable)
         await learnedEmptyGate.resume()
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         let settledGeneration = controller.generation
         controller.update(configuration: unavailable)
@@ -590,21 +590,21 @@ struct SpendDashboardForceStateMachineTests {
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial)
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         await loader.resume(SpendDashboardLoadResult(inputs: [oldProviderInput], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         controller.refresh()
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         controller.update(configuration: confirmedEmpty)
         await loader.resume(SpendDashboardLoadResult(inputs: [], failedSourceIDs: ["claude"]))
-        await Self.waitForBuildGate(emptyGate)
+        await expectEventually { await emptyGate.isSuspended }
         controller.update(configuration: fresh)
         await emptyGate.resume()
-        await Self.waitForBuildGate(freshGate)
+        await expectEventually { await freshGate.isSuspended }
         controller.update(configuration: unavailable)
         await freshGate.resume()
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         let settledGeneration = controller.generation
         controller.update(configuration: unavailable)
@@ -646,14 +646,14 @@ struct SpendDashboardForceStateMachineTests {
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial)
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         await loader.resume(SpendDashboardLoadResult(inputs: [oldProviderInput], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         controller.refresh()
-        await Self.waitForLoader(loader)
+        await expectEventually { await loader.pendingCount == 1 }
         await loader.resume(SpendDashboardLoadResult(inputs: [], failedSourceIDs: ["claude"]))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [.refreshMissing, .forceRefresh, .captureOnly])
         #expect(await loader.forces == [false, true])
@@ -727,46 +727,6 @@ struct SpendDashboardForceStateMachineTests {
             displayName: provider.rawValue,
             modelProviderName: provider == .codex ? "Codex" : nil,
             snapshot: snapshot)
-    }
-
-    private static func waitForLoader(_ loader: SpendDashboardStateLoaderGate) async {
-        for _ in 0..<1000 {
-            if await loader.pendingCount == 1 {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("Timed out waiting for dashboard loader")
-    }
-
-    private static func waitForBuildGate(_ gate: SpendDashboardStateBuildGate) async {
-        for _ in 0..<1000 {
-            if await gate.isSuspended {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("Timed out waiting for dashboard build gate")
-    }
-
-    private static func waitForCodexGate(_ gate: SpendDashboardStateCodexGate) async {
-        for _ in 0..<1000 {
-            if await gate.isSuspended {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("Timed out waiting for dashboard Codex gate")
-    }
-
-    private static func waitUntil(_ condition: @MainActor () -> Bool) async {
-        for _ in 0..<1000 {
-            if condition() {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("Timed out waiting for dashboard controller")
     }
 }
 

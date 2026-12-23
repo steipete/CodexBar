@@ -74,10 +74,7 @@ public enum KiloProviderDescriptor {
                 menuCard: ProviderMenuCardPresentation(
                     showsPrimaryBalanceDescription: true,
                     showsSecondaryBalanceDescription: true,
-                    hidesPrimaryResetWithoutDate: true),
-                menu: ProviderMenuDescriptorPresentation(
-                    primaryDescriptionIsDetail: { _ in true },
-                    secondaryDescriptionMode: .detailWhenResetDatePresent)),
+                    hidesPrimaryResetWithoutDate: true)),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .api, .cli],
                 pipeline: ProviderFetchPipeline(resolveStrategies: self.resolveStrategies)),

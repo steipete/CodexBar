@@ -141,11 +141,7 @@ final class CodexWorkspacesConfigurationTests: XCTestCase {
     }
 
     private func waitUntil(_ phase: String, _ condition: () -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(5)
-        while !condition(), Date() < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        guard condition() else {
+        guard await pollUntil({ condition() }) else {
             throw NSError(domain: "CodexWorkspacesConfigurationTests", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "\(phase) did not complete in the visible inspector.",
             ])

@@ -46,7 +46,9 @@ shows `organization_pool`. If a balance is available, `/api/v1/me/userplan` supp
 Optional failures keep the member summary and any balance already found.
 
 The selected site controls the `Origin` and `Referer` headers. Automatic mode imports Qoder cookies in the shared browser order
-and caches valid cookie headers. Invalid cached sessions are skipped so a fresh browser cookie can be retried.
+and caches valid cookie headers. A redirect to the same site's HTTPS login or sign-in page counts as an expired session, including when
+the HTTP client has already followed it. Other redirects retain their HTTP error and cached cookies.
+Invalid cached sessions are skipped so a fresh browser cookie can be retried.
 The bundled JavaScript provider performs HTTP requests and quota parsing on both QuickJS and JavaScriptCore. Browser
 profiles are tried in order with separate caches for each domain. The successful candidate's source and site are kept
 for the source label and usage-dashboard action.

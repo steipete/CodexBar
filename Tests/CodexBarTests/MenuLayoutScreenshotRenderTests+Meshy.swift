@@ -82,10 +82,8 @@ extension MenuLayoutScreenshotRenderTests {
             window.close()
         }
         webView.load(URLRequest(url: source))
-        for _ in 0..<100 {
-            try await Task.sleep(for: .milliseconds(100))
-            if !webView.isLoading { break }
-        }
+        let loaded = await pollUntil { !webView.isLoading }
+        XCTAssertTrue(loaded)
         XCTAssertFalse(webView.isLoading)
         try await Task.sleep(for: .seconds(1))
         let snapshot = WKSnapshotConfiguration()

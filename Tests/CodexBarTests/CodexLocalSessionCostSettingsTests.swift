@@ -144,21 +144,11 @@ struct CodexLocalSessionCostSettingsTests {
                         state.statusByID.removeValue(forKey: id)
                     }
                 },
-                lastAppActiveRunAt: { id in state.lastRunAtByID[id] },
-                setLastAppActiveRunAt: { id, date in
-                    if let date {
-                        state.lastRunAtByID[id] = date
-                    } else {
-                        state.lastRunAtByID.removeValue(forKey: id)
-                    }
-                },
-                requestConfirmation: { _ in },
                 runLoginFlow: {})
         }
     }
 
     private final class ProviderSettingsContextState {
         var statusByID: [String: String] = [:]
-        var lastRunAtByID: [String: Date] = [:]
     }
 }

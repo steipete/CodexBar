@@ -65,14 +65,14 @@ struct KimiTokenAccountTests {
     }
 
     @Test(arguments: [ProviderSourceMode.auto, .web], [ProviderCookieSource.auto, .off])
-    func `automatic Kimi cookies still require browser support`(
+    func `only automatic Kimi cookies require browser support`(
         source: ProviderSourceMode, cookies: ProviderCookieSource) async
     {
         #expect(await CodexBarCLI.sourceModeRequiresWebSupport(
             source,
             provider: .kimi,
             environment: [:],
-            settings: .make(kimi: .init(cookieSource: cookies, manualCookieHeader: nil))))
+            settings: .make(kimi: .init(cookieSource: cookies, manualCookieHeader: nil))) == (cookies == .auto))
     }
 
     @Test(arguments: KimiRegion.allCases)

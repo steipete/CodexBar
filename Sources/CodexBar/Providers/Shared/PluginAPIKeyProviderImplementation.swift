@@ -46,7 +46,6 @@ struct PluginAPIKeyProviderImplementation: ProviderImplementation {
                 isVisible: nil,
                 isEnabled: nil,
                 onChange: nil,
-                onAppDidBecomeActive: nil,
                 onAppearWhenEnabled: nil)
         }
     }
