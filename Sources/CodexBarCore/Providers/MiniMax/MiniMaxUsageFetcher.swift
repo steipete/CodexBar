@@ -6,6 +6,7 @@ import FoundationNetworking
 public struct MiniMaxUsageFetcher: Sendable {
     static let log = CodexBarLog.logger(LogCategories.provider(.minimax, scope: "usage"))
     private static let billingHistoryLimit = 100
+    private static let maxBillingHistoryPages = 200
     struct WebFetchContext {
         let cookie: String
         let authorizationToken: String?
@@ -395,6 +396,10 @@ public struct MiniMaxUsageFetcher: Sendable {
             records.append(contentsOf: payload.chargeRecords)
             if MiniMaxBillingHistoryParser.containsRecordBefore30DayWindow(payload.chargeRecords, now: now) { break }
             if let totalCount, records.count >= totalCount { break }
+            // Proxies can return short intermediate pages. Never present a capped subtotal as the full month.
+            guard page < Self.maxBillingHistoryPages else {
+                throw MiniMaxUsageError.apiError("Incomplete billing history")
+            }
             page += 1
         }
 
