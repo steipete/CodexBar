@@ -87,22 +87,12 @@ public enum AugmentCookieImporter {
 
 // MARK: - Augment API Models
 
-public struct AugmentCreditsResponse: Codable, Sendable {
-    public let usageUnitsRemaining: Double?
-    public let usageUnitsConsumedThisBillingCycle: Double?
-    public let usageUnitsAvailable: Double?
-    public let usageBalanceStatus: String?
+struct AugmentCreditsResponse: Decodable {
+    let usageUnitsRemaining: Double?
+    let usageUnitsConsumedThisBillingCycle: Double?
+    let usageUnitsAvailable: Double?
 
-    /// Computed properties for compatibility with existing code
-    public var credits: Double? {
-        self.usageUnitsRemaining
-    }
-
-    public var creditsUsed: Double? {
-        self.usageUnitsConsumedThisBillingCycle
-    }
-
-    public var creditsLimit: Double? {
+    var creditsLimit: Double? {
         if let available = self.usageUnitsAvailable, available > 0 {
             return available
         }
@@ -116,11 +106,10 @@ public struct AugmentCreditsResponse: Codable, Sendable {
     }
 }
 
-public struct AugmentSubscriptionResponse: Codable, Sendable {
-    public let planName: String?
-    public let billingPeriodEnd: String?
-    public let email: String?
-    public let organization: String?
+struct AugmentSubscriptionResponse: Decodable {
+    let planName: String?
+    let billingPeriodEnd: String?
+    let email: String?
 }
 
 // MARK: - Augment Status Snapshot
@@ -372,8 +361,8 @@ public struct AugmentStatusProbe: Sendable {
         }
 
         return AugmentStatusSnapshot(
-            creditsRemaining: credits.credits,
-            creditsUsed: credits.creditsUsed,
+            creditsRemaining: credits.usageUnitsRemaining,
+            creditsUsed: credits.usageUnitsConsumedThisBillingCycle,
             creditsLimit: credits.creditsLimit,
             billingCycleEnd: subscription?.billingPeriodEnd.flatMap { ISO8601DateFormatter().date(from: $0) },
             accountEmail: subscription?.email,

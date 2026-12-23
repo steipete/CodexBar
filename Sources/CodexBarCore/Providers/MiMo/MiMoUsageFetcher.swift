@@ -315,7 +315,6 @@ public enum MiMoUsageFetcher {
 
     private struct TokenPlanDetailResponse: Decodable {
         let code: Int
-        let message: String?
         let data: TokenPlanDetailPayload?
     }
 
@@ -327,7 +326,6 @@ public enum MiMoUsageFetcher {
 
     private struct TokenPlanUsageResponse: Decodable {
         let code: Int
-        let message: String?
         let data: TokenPlanUsagePayload?
     }
 
@@ -336,12 +334,10 @@ public enum MiMoUsageFetcher {
     }
 
     private struct MonthUsage: Decodable {
-        let percent: Double
         let items: [UsageItem]
     }
 
     private struct UsageItem: Decodable {
-        let name: String
         let used: Int
         let limit: Int
         let percent: Double

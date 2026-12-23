@@ -313,7 +313,6 @@ public enum OllamaCookieImporter {
 
 public struct OllamaUsageFetcher: Sendable {
     private static let settingsURL = URL(string: "https://ollama.com/settings")!
-    @MainActor private static var recentDumps: [String] = []
 
     private struct CookieCandidate {
         let cookieHeader: String
@@ -494,16 +493,7 @@ public struct OllamaUsageFetcher: Sendable {
             lines.append("")
             lines.append("Probe Failed: \(error.localizedDescription)")
         }
-        let output = lines.joined(separator: "\n")
-        Task { @MainActor in Self.recordDump(output) }
-        return output
-    }
-
-    public static func latestDumps() async -> String {
-        await MainActor.run {
-            let result = Self.recentDumps.joined(separator: "\n\n---\n\n")
-            return result.isEmpty ? "No Ollama probe dumps captured yet." : result
-        }
+        return lines.joined(separator: "\n")
     }
 
     static func resolveManualCookieHeader(
@@ -572,13 +562,6 @@ public struct OllamaUsageFetcher: Sendable {
 
         let html = String(data: httpResponse.data, encoding: .utf8) ?? ""
         return (html, responseInfo)
-    }
-
-    @MainActor private static func recordDump(_ text: String) {
-        if self.recentDumps.count >= 5 {
-            self.recentDumps.removeFirst()
-        }
-        self.recentDumps.append(text)
     }
 
     private final class RedirectDiagnostics: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
