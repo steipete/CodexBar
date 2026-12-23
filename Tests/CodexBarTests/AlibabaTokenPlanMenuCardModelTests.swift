@@ -14,7 +14,9 @@ struct AlibabaTokenPlanMenuCardModelTests {
             remainingQuota: nil,
             resetsAt: nil,
             fiveHourUsedPercent: 0,
+            fiveHourTotalQuota: 100,
             weeklyUsedPercent: 10,
+            weeklyTotalQuota: 200,
             updatedAt: now)
             .toUsageSnapshot()
         let metadata = try #require(ProviderDefaults.metadata[.alibabatokenplan])
@@ -27,6 +29,8 @@ struct AlibabaTokenPlanMenuCardModelTests {
             hidePersonalInfo: false,
             now: now)
 
+        #expect(model.metrics.compactMap(\.detailText) == ["0 / 100 credits used", "20 / 200 credits used"])
+        #expect(model.metrics.compactMap(\.resetText).isEmpty)
         #expect(model.metrics.map(\.title) == ["5-hour", "7-day"])
     }
 

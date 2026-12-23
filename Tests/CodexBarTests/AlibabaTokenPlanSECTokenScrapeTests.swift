@@ -16,20 +16,20 @@ struct AlibabaTokenPlanSECTokenScrapeTests {
           };
         </script>
         """
-        #expect(AlibabaTokenPlanUsageFetcher.extractSECToken(from: html) == "NwsiCAv9SDsHsNab4Jexample")
+        #expect(OneConsoleSECTokenResolver.alibabaToken(from: html) == "NwsiCAv9SDsHsNab4Jexample")
     }
 
     @Test
     func `still extracts the lower-case secToken and sec_token shapes`() {
         #expect(
-            AlibabaTokenPlanUsageFetcher.extractSECToken(from: #"{"secToken":"abc123"}"#) == "abc123")
+            OneConsoleSECTokenResolver.alibabaToken(from: #"{"secToken":"abc123"}"#) == "abc123")
         #expect(
-            AlibabaTokenPlanUsageFetcher.extractSECToken(from: #"var x = { sec_token: 'def456' };"#) == "def456")
+            OneConsoleSECTokenResolver.alibabaToken(from: #"var x = { sec_token: 'def456' };"#) == "def456")
     }
 
     @Test
     func `returns nil when no token is present`() {
-        #expect(AlibabaTokenPlanUsageFetcher.extractSECToken(from: "<html><body>no token here</body></html>") == nil)
+        #expect(OneConsoleSECTokenResolver.alibabaToken(from: "<html><body>no token here</body></html>") == nil)
     }
 }
 

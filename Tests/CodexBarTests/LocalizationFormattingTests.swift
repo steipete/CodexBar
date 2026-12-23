@@ -24,6 +24,16 @@ struct LocalizationFormattingTests {
         }
     }
 
+    @Test
+    func `Czech quota windows inflect both counts independently`() {
+        CodexBarLocalizationOverride.$appLanguage.withValue("cs") {
+            let key = "≈%d full 5h windows of weekly left · %d windows until reset"
+            #expect(L(key, 1, 3) == "Zbývá ≈1 celé 5h okno z týdenního limitu · 3 okna do obnovení")
+            #expect(L(key, 3, 5) == "Zbývají ≈3 celá 5h okna z týdenního limitu · 5 oken do obnovení")
+            #expect(L(key, 5, 1) == "Zbývá ≈5 celých 5h oken z týdenního limitu · 1 okno do obnovení")
+        }
+    }
+
     @Test(arguments: ["ru", "pl", "ar"])
     func `generic formatter follows the plural rules of the selected resources`(language: String) {
         CodexBarLocalizationOverride.$appLanguage.withValue(language) {

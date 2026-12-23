@@ -158,6 +158,7 @@ public struct QwenCloudUsageFetcher: Sendable {
         } catch OneConsoleSECTokenError.notFound {
             throw QwenCloudUsageError.loginRequired
         } catch {
+            try OneConsole.checkCancellation(error)
             throw QwenCloudUsageError.networkError(error.localizedDescription)
         }
         Self.log.info("Resolved Qwen Cloud sec_token from \(resolved.source.rawValue)")
@@ -176,13 +177,14 @@ public struct QwenCloudUsageFetcher: Sendable {
         } catch let error as QwenCloudUsageError {
             throw error
         } catch {
+            try OneConsole.checkCancellation(error)
             throw QwenCloudUsageError.networkError(error.localizedDescription)
         }
 
-        let subscriptionData = await client.fetchOptional(
+        let subscriptionData = try await client.fetchOptional(
             api: self.subscriptionAPI,
             dataParameters: ["commodityCode": self.productCode])
-        let quotaConfigData = await client.fetchOptional(api: self.quotaConfigAPI)
+        let quotaConfigData = try await client.fetchOptional(api: self.quotaConfigAPI)
 
         do {
             return try QwenCloudUsageParser.parse(

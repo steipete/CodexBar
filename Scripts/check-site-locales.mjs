@@ -68,6 +68,7 @@ const expectedCodes = [
   "gl",
   "ca",
   "sv",
+  "cs",
 ];
 const catalogCodes = localeCatalog.map((locale) => locale.code);
 const appLanguageSource = fs.readFileSync(
