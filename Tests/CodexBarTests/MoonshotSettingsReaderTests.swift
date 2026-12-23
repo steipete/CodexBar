@@ -241,3 +241,68 @@ struct MoonshotProviderTokenResolverTests {
         #expect(!available([:]))
     }
 }
+
+@MainActor
+@Suite(.serialized)
+struct MoonshotRegionBindingAndDashboardTests {
+    @Test
+    func `saving default international key persists region against ambient china env`() {
+        let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
+        #expect(settings.configuredMoonshotRegion == nil)
+
+        // Clearing a keyless entry keeps region nil.
+        settings.moonshotAPIToken = ""
+        #expect(settings.configuredMoonshotRegion == nil)
+        #expect(settings.configSnapshot.providerConfig(for: .moonshot)?.region == nil)
+
+        // Saving a non-empty key binds and persists the default international region.
+        settings.moonshotAPIToken = "intl-saved-token"
+        #expect(settings.configuredMoonshotRegion == .international)
+        #expect(settings.configSnapshot.providerConfig(for: .moonshot)?.region == MoonshotRegion.international.rawValue)
+        #expect(settings.configSnapshot.providerConfig(for: .moonshot)?.apiKeyRegion
+            == MoonshotRegion.international.rawValue)
+
+        let ambientChina = [
+            "MOONSHOT_REGION": "china",
+            "MOONSHOT_API_KEY": "china-env-token",
+        ]
+        let environment = ProviderRegistry.makeEnvironment(
+            base: ambientChina,
+            provider: .moonshot,
+            settings: settings,
+            tokenOverride: nil)
+        #expect(MoonshotSettingsReader.region(environment: environment) == .international)
+        #expect(MoonshotSettingsReader.apiKey(environment: environment) == "intl-saved-token")
+    }
+
+    @Test
+    func `dashboard url follows configured region and falls back to environment region`() {
+        let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = false
+
+        let fetcher = UsageFetcher(environment: [:])
+        let store = UsageStore(
+            fetcher: fetcher,
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings)
+
+        withStatusItemControllerForTesting(store: store, settings: settings, fetcher: fetcher) { controller in
+            #expect(controller.dashboardURL(for: .moonshot, environment: [:])
+                == MoonshotRegion.international.consoleURL)
+            #expect(controller.dashboardURL(for: .moonshot, environment: ["MOONSHOT_REGION": "china"])
+                == MoonshotRegion.china.consoleURL)
+
+            settings.moonshotRegion = .china
+            #expect(controller.dashboardURL(for: .moonshot, environment: [:])
+                == MoonshotRegion.china.consoleURL)
+            #expect(controller.dashboardURL(for: .moonshot, environment: ["MOONSHOT_REGION": "international"])
+                == MoonshotRegion.china.consoleURL)
+
+            settings.moonshotRegion = .international
+            #expect(controller.dashboardURL(for: .moonshot, environment: ["MOONSHOT_REGION": "china"])
+                == MoonshotRegion.international.consoleURL)
+        }
+    }
+}

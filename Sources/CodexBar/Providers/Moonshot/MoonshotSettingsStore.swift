@@ -11,8 +11,14 @@ extension SettingsStore {
         }
         set {
             self.updateProviderConfig(provider: .moonshot) { entry in
+                let region = self.moonshotRegion.rawValue
                 entry.apiKey = self.normalizedConfigValue(newValue)
-                entry.apiKeyRegion = entry.apiKey == nil ? nil : self.moonshotRegion.rawValue
+                if entry.apiKey == nil {
+                    entry.apiKeyRegion = nil
+                } else {
+                    entry.region = entry.sanitizedRegion ?? region
+                    entry.apiKeyRegion = region
+                }
             }
             self.logSecretUpdate(provider: .moonshot, field: "apiKey", value: newValue)
         }

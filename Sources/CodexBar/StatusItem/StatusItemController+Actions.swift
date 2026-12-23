@@ -365,6 +365,10 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         if provider == .kimi {
             return self.settings.kimiRegion.consoleURL
         }
+        if provider == .moonshot {
+            return (self.settings.configuredMoonshotRegion ?? MoonshotSettingsReader.region(environment: environment))
+                .consoleURL
+        }
         if provider == .alibaba {
             return self.settings.alibabaCodingPlanAPIRegion.dashboardURL
         }
