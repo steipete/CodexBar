@@ -2,6 +2,34 @@
 
 ## 0.88.2 — Unreleased
 
+### Added
+
+- Proton Lumo: show remaining API credits using a Lumo Code file login or a manual AUTH cookie (#5734). Thanks @kachapman!
+
+### Changed
+
+- Memory: the app rests at about half the memory of 0.88.1 with a long history, because it gives memory back to macOS right after each refresh (#5795).
+- Cost history: opening long Codex and Claude histories takes less than half the CPU and a third of the peak memory of 0.88.1, and the saved Codex history shrinks by almost half. The first launch converts it once (#5754, #5739).
+- Background refreshes: skip unchanged status, error, history and icon updates, blink timers and forecasts that would not be shown (#5740, #5743, #5745).
+- CLI: `codexbar serve` answers repeat polls with about 98% less CPU, its dashboard stops polling while the tab is in the background, and `codexbar hooks watch` sleeps between checks instead of waking five times a second (#5783, #5738).
+- OpenCode Go: idle refreshes reuse daily totals for unchanged local histories (#5737).
+- Sessions and workspaces: reduce repeated file reads and lookups while scanning local Codex, Pi and OpenCodex sessions (#5741).
+- Performance: Gemini and Antigravity status checks skip Google incidents that have already ended, and browser cookie checks look up installed browsers once instead of dozens of times (#5749).
+- Menu: do less work when opening, switching providers or refreshing, and keep less chart data after closing (#5790).
+
+### Fixed
+
+- Augment: the menu offers "Open Augment (Log Out & Back In)" again when the session is missing or expired, and CodexBar no longer reads browser cookies every minute while the session is healthy (#5753).
+- Claude: rebuild a missing or outdated cost report from the cached history instead of reading every transcript again, which could take over a minute of CPU time (#5786).
+- StepFun: retire the cached session when you change the username or password, and keep it when a refresh is cancelled (#5759, #5760). Thanks @LeoLin990405!
+- Trae CN: try the next browser profile when the token service reports a signed-out session with HTTP 200 (#5763, #5765). Thanks @LeoLin990405!
+- Qoder: retry saved browser sessions after a redirect to the sign-in page, and keep cookies on unrelated redirects (#5766, #5768). Thanks @LeoLin990405!
+- Kimi: stop using a shell token when cookies are Off or the Manual entry can't be read (#5767, #5769). Thanks @LeoLin990405!
+- Kimi: show monthly-only usage in the Automatic menu bar gauge and ignore expired monthly limits (#5772, #5773). Thanks @LeoLin990405!
+- Moonshot: keep saved keys and dashboard links on the selected site when the shell specifies another region (#5779, #5782). Thanks @LeoLin990405!
+- Notifications: report expired sign-ins for MiMo, Doubao, Alibaba Coding Plan, Alibaba Token Plan CLI and Qwen Cloud (#5755, #5791). Thanks @LeoLin990405!
+- Accounts: leave saved cookie accounts inactive when you choose Automatic, so StepFun login and MiniMax keys work without deleting them (#5756, #5791). Thanks @LeoLin990405!
+
 ## 0.88.1 — 2026-12-22
 
 **Highlights:** Today's Codex cost keeps moving while older history is still being indexed, and large Codex and Claude histories open with less CPU and memory. Muse subscriptions load again after a site change, Muse Code stops asking for the Keychain password after each login renewal, Claude shows the login you are using now, and Kiro joins the Usage and Switcher widgets. Many provider login and balance fixes come from @LeoLin990405.

@@ -29,7 +29,7 @@ A missing, zero-byte, or JSON-whitespace-only file (spaces, tabs, carriage retur
 configuration. Reads use defaults without creating or rewriting the file; the next settings save writes valid JSON.
 If the running app sees a blank file, it retains its in-memory settings just as it does when the file is removed.
 Non-empty malformed JSON still reports a decode error in the CLI, blocks usage and config edits, and is not
-replaced by `loadOrCreateDefault()`.
+replaced by a default config.
 
 ## Root shape
 ```json
