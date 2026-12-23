@@ -189,10 +189,21 @@ struct CostUsageClaudeFragmentTests {
             try CostUsageClaudeCache.File.decodeShard(shard + [0], decoder: JSONDecoder())
         }
         let response = CostUsageScanner.ClaudeUsageRow(
-            dayKey: "2026-01-01", model: "claude-sonnet-4-5", sessionId: UUID().uuidString,
-            messageId: "msg_01AbCdEfGhIjKlMnOpQrStUv", requestId: "req_011AbCdEfGhIjKlMnOpQrStUv",
-            timestampUnixMs: 1_780_000_000_000, isSidechain: false, pathRole: .parent, input: 12, cacheRead: 84211,
-            cacheCreate: 1204, cacheCreate1h: 0, output: 512, costNanos: 34_120_000, costPriced: true)
+            dayKey: "2026-01-01",
+            model: "claude-sonnet-4-5",
+            sessionId: UUID().uuidString,
+            messageId: "msg_01AbCdEfGhIjKlMnOpQrStUv",
+            requestId: "req_011AbCdEfGhIjKlMnOpQrStUv",
+            timestampUnixMs: 1_780_000_000_000,
+            isSidechain: false,
+            pathRole: .parent,
+            input: 12,
+            cacheRead: 84211,
+            cacheCreate: 1204,
+            cacheCreate1h: 0,
+            output: 512,
+            costNanos: 34_120_000,
+            costPriced: true)
         let usage = CostUsageFileUsage(
             mtimeUnixMs: 1, size: 1, days: [:], claudeRows: Array(repeating: response, count: 1000))
         let file = try CostUsageClaudeCache.File(

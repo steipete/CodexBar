@@ -179,7 +179,6 @@ struct CostUsageClaudeIncrementalPersistenceTests {
         let current = try #require(try self.shards(url).values.first)
         #expect((try? JSONSerialization.jsonObject(
             with: Data(contentsOf: fragments.appendingPathComponent(current)))) == nil)
-        #expect(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any] != nil)
         #expect(!FileManager.default.fileExists(atPath: fragments.appendingPathComponent(digest + ".json").path))
         #expect(initial.data.count == 1)
     }

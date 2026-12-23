@@ -56,6 +56,30 @@ extension CostUsageClaudeCache.File: CostUsageClaudeShardValue {
         static let vertex = Flags(rawValue: 1 << 11)
         static let cacheCreate1h = Flags(rawValue: 1 << 12)
         static let cacheCreateUnknown = Flags(rawValue: 1 << 13)
+
+        init(rawValue: Int) {
+            self.rawValue = rawValue
+        }
+
+        init(_ row: CostUsageScanner.ClaudeUsageRow) {
+            let present: [(Bool, Flags)] = [
+                (row.sessionId != nil, .session),
+                (row.messageId != nil, .message),
+                (row.requestId != nil, .request),
+                (row.timestampUnixMs != nil, .timestamp),
+                (row.isSidechain, .sidechain),
+                (row.pathRole == .subagent, .subagent),
+                (row.costPriced != nil, .hasPriced),
+                (row.costPriced == true, .priced),
+                (row.isIncomplete != nil, .hasIncomplete),
+                (row.isIncomplete == true, .incomplete),
+                (row.isVertexAI != nil, .hasVertex),
+                (row.isVertexAI == true, .vertex),
+                (row.cacheCreate1h != nil, .cacheCreate1h),
+                (row.cacheCreateUnknown != nil, .cacheCreateUnknown),
+            ]
+            self.rawValue = present.reduce(0) { $1.0 ? $0 | $1.1.rawValue : $0 }
+        }
     }
 
     static func encodeShard(_ values: [String: CostUsageClaudeCache.File], encoder: JSONEncoder) throws -> Data {
@@ -83,20 +107,7 @@ extension CostUsageClaudeCache.File: CostUsageClaudeShardValue {
                 projectPaths: file.projectPaths)
             var previousTimestamp: Int64 = 0
             for row in file.usage?.claudeRows ?? [] {
-                var flags: Flags = []
-                if row.sessionId != nil { flags.insert(.session) }
-                if row.messageId != nil { flags.insert(.message) }
-                if row.requestId != nil { flags.insert(.request) }
-                if row.timestampUnixMs != nil { flags.insert(.timestamp) }
-                if row.isSidechain { flags.insert(.sidechain) }
-                if row.pathRole == .subagent { flags.insert(.subagent) }
-                if let value = row.costPriced { flags.formUnion(value ? [.hasPriced, .priced] : .hasPriced) }
-                if let value = row.isIncomplete {
-                    flags.formUnion(value ? [.hasIncomplete, .incomplete] : .hasIncomplete)
-                }
-                if let value = row.isVertexAI { flags.formUnion(value ? [.hasVertex, .vertex] : .hasVertex) }
-                if row.cacheCreate1h != nil { flags.insert(.cacheCreate1h) }
-                if row.cacheCreateUnknown != nil { flags.insert(.cacheCreateUnknown) }
+                let flags = Flags(row)
                 rows.append(flags.rawValue)
                 rows.append(index(row.dayKey))
                 rows.append(index(row.model))
@@ -249,7 +260,10 @@ struct CostUsagePackedReader {
     mutating func string() throws -> String {
         let count = try self.integer()
         guard count >= 0, count <= self.remaining else { throw CocoaError(.fileReadCorruptFile) }
-        defer { self.offset += count }
-        return String(decoding: self.bytes[self.offset..<self.offset + count], as: UTF8.self)
+        guard let value = String(bytes: self.bytes[self.offset..<self.offset + count], encoding: .utf8) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.offset += count
+        return value
     }
 }
