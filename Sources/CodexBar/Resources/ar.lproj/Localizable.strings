@@ -57,7 +57,6 @@
 "About" = "حول";
 "Account" = "الحساب";
 "Accounts" = "الحسابات";
-"Accounts subtitle" = "العنوان الفرعي للحسابات";
 "Active" = "نشط";
 "Add" = "إضافة";
 "Add Workspace" = "إضافة مساحة العمل";
@@ -145,7 +144,6 @@
 "Disable Keychain access" = "تعطيل Keychain الوصول";
 "Disabled" = "معاق";
 "Dismiss" = "انصرف";
-"Disconnected" = "مفصل";
 "Display" = "العرض";
 "Display mode" = "وضع العرض";
 "Done" = "تم";
@@ -156,7 +154,6 @@
 "False" = "خطأ";
 "Fetching" = "الجلب";
 "Field" = "الميدان";
-"Field subtitle" = "عنوان فرعي للميدان";
 "Finish the current managed account change before switching the system account." = "أكمل تغيير الحساب المدار الحالي قبل تغيير حساب النظام.";
 "Gateway region" = "منطقة البوابة";
 "Gemini CLI not found" = "Gemini CLI لم يعثر عليه";
@@ -186,7 +183,6 @@
 "Local" = "محلي";
 "Logging" = "قطع الأشجار";
 "Login failed" = "فشل تسجيل الدخول";
-"Login timed out" = "انتهى وقت تسجيل الدخول";
 "Managed Codex accounts unavailable" = "الحسابات Codex المدارة غير متاحة";
 "Manual" = "يدوي";
 "Menu bar" = "شريط القوائم";
@@ -198,7 +194,6 @@
 "No cost history data." = "بيانات تاريخ مجانية.";
 "No data available" = "لا توجد بيانات متاحة";
 "Workspaces" = "مساحات العمل";
-"No providers selected" = "لم يتم اختيار أي مقدمي خدمة";
 "No token accounts yet." = "لا توجد حسابات رمزية حتى الآن.";
 "No usage breakdown data." = "لا توجد بيانات تفصيلية للاستخدام.";
 "None" = "لا شيء";
@@ -225,8 +220,6 @@
 "Open token file" = "ملف الرمز المفتوح";
 "OpenAI cookies" = "OpenAI كوكيز";
 "OpenAI web extras" = "OpenAI إضافات الويب";
-"Option A" = "الخيار أ";
-"Option B" = "الخيار ب";
 "Optional override if workspace lookup fails." = "تجاوز اختياري إذا فشل البحث في مساحة العمل.";
 "Options" = "الخيارات";
 "Override auto-detection with a custom IDE base path" = "تجاوز الكشف التلقائي باستخدام مسار IDE الأساسي المخصص";
@@ -238,7 +231,6 @@
 "Paste token…" = "اللصق الرمز...";
 "Personal" = "شخصي";
 "Picker" = "بيكر";
-"Picker subtitle" = "عنوان فرعي لاختيار";
 "Placeholder" = "العنصر المؤقت";
 "Plan" = "الخطة";
 "Plan Usage" = "استخدام الخطة";
@@ -275,7 +267,6 @@
 "terminal_app_title" = "المحطة الافتراضية";
 "The default Codex account on this Mac." = "الحساب الافتراضي Codex على هذا الجهاز.";
 "Toggle" = "التبديل";
-"Toggle subtitle" = "تبديل العنوان الفرعي";
 "Token" = "الرمز";
 "True" = "صحيح";
 "Unsupported" = "غير مدعوم";
@@ -361,9 +352,6 @@
 "cost_summary_style_inline" = "مضمن فقط";
 "cost_summary_style_submenu" = "قائمة فرعية فقط";
 "cost_summary_style_both" = "كلاهما";
-"cost_summary_style_inline_help" = "يعرض ملخص التكلفة مباشرة في القائمة الرئيسية.";
-"cost_summary_style_submenu_help" = "يعرض بدلاً من ذلك قائمة التكلفة الفرعية التفصيلية.";
-"cost_summary_style_both_help" = "يعرض ملخص القائمة الرئيسية وقائمة التكلفة الفرعية التفصيلية.";
 "Month to date" = "من بداية الشهر حتى الآن";
 "cost_history_window_title" = "نافذة التاريخ";
 "cost_history_days_title" = "نافذة التاريخ: %d أيام";
@@ -668,14 +656,7 @@
 "metric_mistral_monthly_plan" = "خطة الاشتراك الشهري";
 
 /* Display modes */
-"display_mode_percent" = "النسبة المئوية";
 "display_mode_pace" = "السرعة";
-"display_mode_both" = "كلاهما";
-"display_mode_reset_time" = "وقت إعادة الضبط";
-"display_mode_percent_desc" = "أظهر النسبة المتبقية /used (مثلا 45%)";
-"display_mode_pace_desc" = "مؤشر السرعة (مثلا +5%)";
-"display_mode_both_desc" = "أظهر كل من النسبة المئوية والسرعة (مثلا 45% · +5%)";
-"display_mode_reset_time_desc" = "عرض وقت إعادة الضبط للمقياس المحدد (مثلا ↻ 3:56 مساء)";
 
 /* Provider status */
 "status_operational" = "التشغيل";
@@ -710,15 +691,11 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "لم يتم اكتشاف أي JetBrains IDE مع مساعدة الذكاء الاصطناعي. قم بتثبيت JetBrains IDE وفعل AI Assistant.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "z.ai API الرمز لم يعثر عليه. اضبط apiKey في ~/.codexbar/config.json أو Z_AI_API_KEY.";
 "Missing DeepSeek API key." = "مفتاح DeepSeek API مفقود.";
-"All Systems Operational" = "جميع الأنظمة تعمل";
 "Last 30 days" = "آخر 30 يوما";
 "This month" = "هذا الشهر";
 "Store multiple OpenAI API keys." = "خزن عدة مفاتيح OpenAI API.";
 "Admin API key" = "مفتاح API الإدارة";
 "Open billing" = "الفوترة المفتوحة";
-"Google accounts" = "حسابات Google";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "تخزين عدة حسابات Antigravity Google OAuth للتبديل السريع.";
-"Add Google Account" = "أضف Google الحساب";
 "Open Token Plan" = "خطة التوكن المفتوحة";
 "Text Generation" = "توليد النصوص";
 "Text to Speech" = "التحويل من النص إلى كلام";
@@ -800,7 +777,6 @@
 "No usage breakdown data available." = "لا توجد بيانات تفصيلية للاستخدام متاحة.";
 
 "Today: %@ · %@ tokens" = "اليوم: %@ · رموز %@";
-"Today: %@" = "اليوم: %@";
 "Est. total (%@): %@" = "التقدير الكلي (%@): %@";
 "Hover a bar for details" = "مرر المؤشر على الشريط لمزيد من التفاصيل";
 "%@: %@ · %@ tokens" = "%@: %@ · رموز %@";
@@ -810,7 +786,6 @@
 "Login with Google" = "تسجيل الدخول عبر Google";
 
 /* Popup panels */
-"No usage configured." = "لا يوجد استخدام محدد.";
 "Quota" = "الحصة";
 "Daily quota" = "الحصة اليومية";
 "Total" = "الإجمالي";
@@ -883,9 +858,7 @@
 "output" = "الإنتاج";
 "Requests" = "الطلبات";
 "Reported by Mistral billing usage." = "تم الإبلاغ عنه حسب استخدام Mistral الفوترة.";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "أضف حسابات عبر تدفق الجهاز GitHub OAuth على المضيف المحدد.";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "يخزن كل حساب Google مسجلا للتبديل السريع Antigravity. يستخدم Antigravity.app OAuth عندما يتوفر البرنامج، أو ANTIGRAVITY_OAUTH_CLIENT_ID و ANTIGRAVITY_OAUTH_CLIENT_SECRET كوسيلة تجاوز.";
 "Manual cleanup: past sessions" = "التنظيف اليدوي: الجلسات السابقة";
 "Clearing removes past resume, continue, and rewind history." = "إزالة الفحص القديم يحذف السيرة الذاتية السابقة، استمر، وإعادة التاريخ إلى الوراء.";
 "Manual cleanup: file checkpoints" = "التنظيف اليدوي: نقاط تفتيش الملفات";
@@ -954,8 +927,6 @@
 "Weekly limit reached" = "تم بلوغ الحد الأسبوعي";
 "antigravity_cli_install" = "ثبّت Antigravity CLI أو حدّثه إلى agy v1.5.22 أو أحدث.";
 "antigravity_cli_run_command" = "شغّل %@ في الطرفية، ثم حدّث بيانات CodexBar.";
-"Antigravity login failed" = "فشل تسجيل الدخول Antigravity";
-"Antigravity login timed out" = "انتهى وقت تسجيل الدخول Antigravity";
 "Auth source" = "المصدر المعتمد";
 "Automatic imports browser cookies from Xiaomi MiMo." = "يقوم الكوكيز تلقائيا باستيراد ملفات تعريف الارتباط من Xiaomi MiMo.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "يقوم الاستيراد التلقائي Windsurf بيانات الجلسة من متصفح Chromium localStorage.";
@@ -993,7 +964,6 @@
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar ستطلب macOS Keychain مفتاح Synthetic API الخاص بك حتى يتمكن من جلب الاستخدام. انقر موافقا للمتابعة.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar سيطلب macOS Keychain رمز z.ai API الخاص بك حتى يتمكن من استدعاء الاستخدام. انقر موافقا للمتابعة.";
 "Could not open Grok Build login in your browser." = "لم أتمكن من فتح Grok Build تسجيل الدخول في متصفحك.";
-"Could not open browser for Antigravity" = "لم أتمكن من فتح المتصفح من Antigravity";
 "Credits used" = "الاعتمادات المستخدمة";
 "Day" = "اليوم";
 "Deployment" = "النشر";
@@ -1025,7 +995,6 @@
 "Open T3 Chat Settings" = "افتح إعدادات T3 Chat";
 "Open Volcengine Ark Console" = "وحدة تحكم فولكموتور المفتوحة";
 "Open projects" = "المشاريع المفتوحة";
-"Open this URL manually to continue login:\n\n%@" = "افتح هذا URL يدويا لمتابعة تسجيل الدخول:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "معرف منظمة اختياري للحسابات المرتبطة بعدة منظمات أنثروبية.";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "اختياري. ينطبق على مفتاح API المسؤول المكون؛ بعض الحسابات الرمزية لا ترث OPENAI_PROJECT_ID.";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "اختياري. هنا يأتي مضيف GitHub Enterprise، على سبيل المثال octocorp.ghe.com. اترك الفراغ github.com.";
@@ -1048,7 +1017,6 @@
 "Paste a full cookie header or the %@ value." = "الصق رأس كوكيز كامل أو قيمة %@.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "الصق رأس كوكي أو التقاط CURL بالكامل من T3 Chat الإعدادات.";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "الصق رأس الكوكي من طلب إلى admin.mistral.ai. يجب أن يحتوي على كوكيز ory_session_*.";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "الصق رمز الواحة من جلسة متصفح مسجلة الدخول على platform.stepfun.com.";
 "Paste the %@ JSON bundle from %@." = "الصق حزمة %@ JSON من %@.";
 "Paste the %@ value or a full Cookie header." = "الصق قيمة %@ أو رأس كوكي كامل.";
 "Personal account" = "الحساب الشخصي";
@@ -1082,7 +1050,6 @@
 "T3 Chat cookie" = "T3 Chat كوكي";
 "Team mode" = "وضع الفريق";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "هذا الحساب لم يعد متاحا في عام CodexBar. قم بتحديث قائمة الحسابات وحاول مرة أخرى.";
-"The browser login did not complete in time. Try Antigravity login again." = "لم يكتمل تسجيل الدخول في المتصفح في الوقت المناسب. حاول تسجيل الدخول Antigravity مرة أخرى.";
 "Timed out waiting for Grok Build login. %@" = "انتهى الوقت في انتظار تسجيل الدخول Grok Build. %@";
 "Timed out waiting for Grok Build login. %@ Last error: %@" = "انتهى الوقت في انتظار تسجيل الدخول Grok Build. %@ آخر خطأ: %@";
 "Today requests" = "طلبات اليوم";
@@ -1519,7 +1486,6 @@
 "Allow reading Claude Code's credentials" = "السماح بقراءة بيانات اعتماد Claude Code";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "المصادقة";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "يتخطى تقارير agy تلقائيًا بدون هوية الحساب لحسابات Google المحددة أو المحقونة. جرب API المحلي / agy CLI لاستخدام التطبيق المحلي أو حساب تسجيل الدخول الخاص بـ agy، والذي قد يختلف.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "يحاول Auto استخدام مفتاح Factory API أولاً، ثم يعود إلى cookies/WorkOS عند المصادقة أو فشل API القابل للاسترداد.";
 "Auto tries the Amp CLI, access token, then browser cookies." = "يحاول تلقائيًا استخدام Amp CLI، ثم الوصول إلى الرموز، ثم المتصفح cookies.";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "يقوم Auto بتجربة Grok CLI، SuperGrok OAuth، المتصفح cookies، ثم الحامل gRPC.";
@@ -1622,7 +1588,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "بوابة Wayfinder المحلية. استقصاء للقراءة فقط للصحة وتقسيم التوجيه والادخار - لا تتم قراءة المطالبات أو إرسالها مطلقًا.";
 "Local session cost estimates" = "تقديرات تكلفة الجلسة المحلية";
 "Login Failed" = "فشل تسجيل الدخول";
-"Login Successful" = "تم تسجيل الدخول بنجاح";
 "Low Power Mode" = "وضع الطاقة المنخفضة";
 "Managed Codex account data is unavailable." = "بيانات حساب Codex المُدارة غير متاحة.";
 "Managed Codex login in progress…" = "تسجيل الدخول المُدار لـ Codex قيد التقدم...";
@@ -1740,7 +1705,6 @@
 "Request quota" = "طلب الحصة";
 "Requesting login…" = "جارٍ طلب تسجيل الدخول…";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "مطلوب. أدخل مفتاح API العادي أو مفتاح إدارة API هنا. تعمل مفاتيح الإدارة أيضًا على تمكين نشاط الحساب على OpenRouter API الرسمي.";
-"Reset: %@" = "إعادة الضبط: %@";
 "Resets every 5 hours" = "إعادة تعيين كل 5 ساعات";
 "Resets in" = "إعادة تعيين في";
 "Runs out" = "النفاد المتوقع";
@@ -1814,8 +1778,6 @@
 "Weekly (7-day)" = "أسبوعيًا (7 أيام)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "عند التشغيل، يتم تشغيل الموفر التلقائي والاستخدام المحلي وتحديث التخزين بمعدل لا يزيد عن كل 30 دقيقة. يظل التحديث اليدوي متاحًا. يتبع الوضع التلقائي إعداد وضع الطاقة المنخفضة للنظام.";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "بدون بيانات اعتماد API التي تم تكوينها، قم بتثبيت ومصادقة \"arkcli\" لاستخدام خطة الترميز/الوكيل. تظل بيانات اعتماد API الحالية موثوقة.";
-"You can close this window and return to CodexBar." = "يمكنك إغلاق هذه النافذة والعودة إلى CodexBar.";
-"You can close this window and try again." = "يمكنك إغلاق هذه النافذة والمحاولة مرة أخرى.";
 "ZoomMate capture" = "التقاط ZoomMate";
 "a1.small-equivalent hours" = "ساعات a1.small المكافئة";
 "after reset" = "بعد إعادة التعيين";
@@ -2048,7 +2010,6 @@
 "Atlas Cloud API key" = "مفتاح Atlas Cloud API";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "تم الحفظ في ملف التكوين المحلي الخاص بـ CodexBar. أو قم بتعيين ATLASCLOUD_API_KEY.";
 "Five-hour quota" = "خمس ساعات الحصة";
-"Weekly tokens" = "أسبوعي الرموز";
 "Synthetic cost summary is not supported." = "ملخص تكلفة Synthetic غير مدعوم.";
 "Unlimited" = "غير محدود";
 "Add-on credits" = "الوظيفة الإضافية الاعتمادات";
@@ -2076,10 +2037,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "قم بتخزين رؤوس Ollama Cookie المتعددة أو قيم الجلسة.";
 "Cookie header or bare session value" = "رأس Cookie أو قيمة الجلسة العارية";
-"Antigravity OAuth credentials JSON" = "Antigravity OAuth بيانات الاعتماد JSON";
 "Gemini Models" = "نماذج Gemini";
 "Claude and GPT" = "Claude وGPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "الميزانية الشخصية";
 "Team budget" = "ميزانية الفريق";

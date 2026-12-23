@@ -78,7 +78,6 @@
 "About" = "정보";
 "Account" = "계정";
 "Accounts" = "계정";
-"Accounts subtitle" = "계정 부제";
 "Active" = "활성";
 "Add" = "추가";
 "Add Workspace" = "작업 공간 추가";
@@ -162,7 +161,6 @@
 "Disable Keychain access" = "키체인 접근 사용 안 함";
 "Disabled" = "사용 안 함";
 "Dismiss" = "무시";
-"Disconnected" = "연결 끊김";
 "Display" = "표시";
 "Display mode" = "표시 모드";
 "Done" = "완료";
@@ -173,7 +171,6 @@
 "False" = "거짓";
 "Fetching" = "가져오는 중";
 "Field" = "필드";
-"Field subtitle" = "필드 부제목";
 "Finish the current managed account change before switching the system account." = "시스템 계정을 전환하기 전에 현재 관리 계정 변경을 완료하세요.";
 "Gateway region" = "게이트웨이 리전";
 "Gemini CLI not found" = "Gemini CLI를 찾을 수 없음";
@@ -203,7 +200,6 @@
 "Local session cost estimates" = "로컬 세션 비용 추정치";
 "Logging" = "로깅";
 "Login failed" = "로그인 실패";
-"Login timed out" = "로그인 시간 초과됨";
 "Managed Codex accounts unavailable" = "관리되는 Codex 계정을 사용할 수 없음";
 "Manual" = "수동";
 "Menu bar" = "메뉴 막대";
@@ -215,7 +211,6 @@
 "No cost history data." = "비용 기록 데이터가 없습니다.";
 "No data available" = "사용 가능한 데이터 없음";
 "Workspaces" = "작업 공간";
-"No providers selected" = "선택된 공급자 없음";
 "No token accounts yet." = "아직 토큰 계정이 없습니다.";
 "No usage breakdown data." = "사용량 분석 데이터가 없습니다.";
 "None" = "없음";
@@ -242,8 +237,6 @@
 "Open token file" = "토큰 파일 열기";
 "OpenAI cookies" = "OpenAI 쿠키";
 "OpenAI web extras" = "OpenAI 웹 추가 항목";
-"Option A" = "옵션 A";
-"Option B" = "옵션 B";
 "Optional override if workspace lookup fails." = "작업 공간 조회에 실패할 경우의 선택적 재정의 값입니다.";
 "Options" = "옵션";
 "Override auto-detection with a custom IDE base path" = "사용자 설정 IDE 기본 경로로 자동 감지 재정의";
@@ -255,7 +248,6 @@
 "Paste token…" = "토큰 붙여넣기…";
 "Personal" = "개인";
 "Picker" = "선택기";
-"Picker subtitle" = "선택기 부제목";
 "Placeholder" = "플레이스홀더";
 "Plan" = "요금제";
 "Plan Usage" = "요금제 사용량";
@@ -291,7 +283,6 @@
 "terminal_app_title" = "기본 터미널";
 "The default Codex account on this Mac." = "이 Mac의 기본 Codex 계정입니다.";
 "Toggle" = "전환";
-"Toggle subtitle" = "부제목 전환";
 "Token" = "토큰";
 "True" = "참";
 "Unsupported" = "지원되지 않음";
@@ -373,9 +364,6 @@
 "cost_summary_style_inline" = "인라인만";
 "cost_summary_style_submenu" = "하위 메뉴만";
 "cost_summary_style_both" = "둘 다";
-"cost_summary_style_inline_help" = "비용 요약을 기본 메뉴에 직접 표시합니다.";
-"cost_summary_style_submenu_help" = "대신 자세한 비용 하위 메뉴를 표시합니다.";
-"cost_summary_style_both_help" = "기본 메뉴 요약과 자세한 비용 하위 메뉴를 모두 표시합니다.";
 "Month to date" = "이번 달 누계";
 "cost_history_window_title" = "기록 범위";
 "cost_history_days_title" = "기록 범위: %d일";
@@ -642,14 +630,7 @@
 "metric_pref_average" = "평균";
 "metric_mistral_payg" = "종량제 청구";
 "metric_mistral_monthly_plan" = "월간 구독 요금제";
-"display_mode_percent" = "백분율";
 "display_mode_pace" = "사용 속도";
-"display_mode_both" = "둘 다";
-"display_mode_reset_time" = "재설정 시간";
-"display_mode_percent_desc" = "남은/사용한 백분율 표시(예: 45%)";
-"display_mode_pace_desc" = "사용 속도 표시기 표시(예: +5%)";
-"display_mode_both_desc" = "백분율과 사용 속도 모두 표시(예: 45% · +5%)";
-"display_mode_reset_time_desc" = "선택한 지표의 재설정 시간 표시(예: ↻ 오후 3:56)";
 "status_operational" = "정상 작동";
 "status_degraded" = "성능 저하";
 "status_partial_outage" = "부분 장애";
@@ -676,15 +657,11 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "AI Assistant가 있는 JetBrains IDE를 찾지 못했습니다. JetBrains IDE를 설치하고 AI Assistant를 사용하세요.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "z.ai API 토큰을 찾을 수 없습니다. ~/.codexbar/config.json에 apiKey를 설정하거나 Z_AI_API_KEY를 설정하세요.";
 "Missing DeepSeek API key." = "DeepSeek API 키가 없습니다.";
-"All Systems Operational" = "모든 시스템 정상 작동";
 "Last 30 days" = "지난 30일";
 "This month" = "이번 달";
 "Store multiple OpenAI API keys." = "여러 OpenAI API 키를 저장합니다.";
 "Admin API key" = "관리자 API 키";
 "Open billing" = "결제 열기";
-"Google accounts" = "Google 계정";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "빠른 전환을 위해 여러 Antigravity Google OAuth 계정을 저장합니다.";
-"Add Google Account" = "Google 계정 추가";
 "Open Token Plan" = "Token Plan 열기";
 "Text Generation" = "텍스트 생성";
 "Text to Speech" = "텍스트 음성 변환";
@@ -765,14 +742,12 @@
 "No data" = "데이터 없음";
 "No usage breakdown data available." = "사용량 분석 데이터가 없습니다.";
 "Today: %@ · %@ tokens" = "오늘: %@ · 토큰 %@개";
-"Today: %@" = "오늘: %@";
 "Est. total (%@): %@" = "예상 합계(%@): %@";
 "Hover a bar for details" = "막대에 마우스를 올리면 세부 정보 표시";
 "%@: %@ · %@ tokens" = "%@: %@ · 토큰 %@개";
 "No providers selected for Overview." = "개요에 선택된 공급자가 없습니다.";
 "No overview data available." = "개요 데이터가 없습니다.";
 "Login with Google" = "Google로 로그인";
-"No usage configured." = "구성된 사용량이 없습니다.";
 "Quota" = "할당량";
 "Daily quota" = "일일 할당량";
 "Total" = "합계";
@@ -842,9 +817,7 @@
 "output" = "출력";
 "Requests" = "요청";
 "Reported by Mistral billing usage." = "Mistral 청구 사용량 기준으로 보고됨";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "선택한 호스트에서 GitHub OAuth 장치 흐름으로 계정을 추가합니다.";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "빠른 Antigravity 전환을 위해 로그인한 각 Google 계정을 저장합니다. 가능한 경우 Antigravity.app OAuth를 사용하며, 재정의하려면 ANTIGRAVITY_OAUTH_CLIENT_ID와 ANTIGRAVITY_OAUTH_CLIENT_SECRET을 사용합니다.";
 "Manual cleanup: past sessions" = "수동 정리: 지난 세션";
 "Clearing removes past resume, continue, and rewind history." = "지우면 지난 재개, 계속, 되감기 기록이 제거됩니다.";
 "Manual cleanup: file checkpoints" = "수동 정리: 파일 체크포인트";
@@ -907,8 +880,6 @@
 "Weekly limit reached" = "주간 한도 도달";
 "antigravity_cli_install" = "Antigravity CLI를 agy v1.5.22 이상으로 설치하거나 업데이트하세요.";
 "antigravity_cli_run_command" = "터미널에서 %@ 명령을 실행한 다음 CodexBar를 새로 고치세요.";
-"Antigravity login failed" = "Antigravity 로그인 실패";
-"Antigravity login timed out" = "Antigravity 로그인 시간 초과";
 "Auth source" = "인증 소스";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Xiaomi MiMo에서 브라우저 쿠키를 자동으로 가져옵니다.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Chromium 브라우저 localStorage에서 Windsurf 세션 데이터를 자동으로 가져옵니다.";
@@ -946,7 +917,6 @@
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar가 사용량을 가져올 수 있도록 macOS 키체인에 Synthetic API 키를 요청합니다. 계속하려면 확인을 클릭하세요.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar가 사용량을 가져올 수 있도록 macOS 키체인에 z.ai API 토큰을 요청합니다. 계속하려면 확인을 클릭하세요.";
 "Could not open Grok Build login in your browser." = "브라우저에서 Grok Build 로그인을 열 수 없습니다.";
-"Could not open browser for Antigravity" = "Antigravity용 브라우저를 열 수 없습니다";
 "Credits used" = "사용한 크레딧";
 "Day" = "일간";
 "Deployment" = "배포";
@@ -978,7 +948,6 @@
 "Open T3 Chat Settings" = "T3 Chat 설정 열기";
 "Open Volcengine Ark Console" = "Volcengine Ark 콘솔 열기";
 "Open projects" = "프로젝트 열기";
-"Open this URL manually to continue login:\n\n%@" = "로그인을 계속하려면 이 URL을 수동으로 여세요:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "여러 Anthropic 조직에 연결된 계정을 위한 선택적 조직 ID입니다.";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "선택 사항입니다. 구성된 Admin API 키에 적용되며, 선택한 토큰 계정은 OPENAI_PROJECT_ID를 상속하지 않습니다.";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "선택 사항입니다. GitHub Enterprise 호스트를 입력하세요. 예: octocorp.ghe.com. github.com을 사용하려면 비워 두세요.";
@@ -1001,7 +970,6 @@
 "Paste a full cookie header or the %@ value." = "전체 쿠키 헤더 또는 %@ 값을 붙여넣으세요.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "T3 Chat 설정에서 쿠키 헤더 또는 전체 cURL 캡처를 붙여넣으세요.";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "admin.mistral.ai에 대한 요청의 Cookie 헤더를 붙여넣으세요. ory_session_* 쿠키가 포함되어야 합니다.";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "platform.stepfun.com에 로그인된 브라우저 세션의 Oasis-Token을 붙여넣으세요.";
 "Paste the %@ JSON bundle from %@." = "%2$@의 %1$@ JSON 번들을 붙여넣으세요.";
 "Paste the %@ value or a full Cookie header." = "%@ 값 또는 전체 Cookie 헤더를 붙여넣으세요.";
 "Personal account" = "개인 계정";
@@ -1035,7 +1003,6 @@
 "T3 Chat cookie" = "T3 Chat 쿠키";
 "Team mode" = "팀 모드";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "해당 계정은 더 이상 CodexBar에서 사용할 수 없습니다. 계정 목록을 새로 고침한 후 다시 시도하세요.";
-"The browser login did not complete in time. Try Antigravity login again." = "브라우저 로그인이 제때 완료되지 않았습니다. Antigravity 로그인을 다시 시도하세요.";
 "Timed out waiting for Grok Build login. %@" = "Grok Build 로그인을 기다리는 중 시간이 초과되었습니다. %@";
 "Timed out waiting for Grok Build login. %@ Last error: %@" = "Grok Build 로그인을 기다리는 중 시간이 초과되었습니다. %@ 마지막 오류: %@";
 "Today requests" = "오늘 요청";
@@ -1484,7 +1451,6 @@
 "Allow reading Claude Code's credentials" = "Claude Code의 자격 증명 읽기 허용";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "인증";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "선택되거나 삽입된 Google 계정에 대해 계정 ID가 없는 agy 보고서를 자동으로 건너뜁니다. 로컬 앱을 사용하려면 로컬 API / agy CLI를 사용해 보세요. 또는 agy의 로그인 계정이 다를 수 있습니다.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "자동은 먼저 Factory API 키를 시도한 다음 인증 또는 복구 가능한 API 오류가 발생하면 cookies/WorkOS로 대체됩니다.";
 "Auto tries the Amp CLI, access token, then browser cookies." = "자동으로 Amp CLI를 시도하고 토큰에 액세스한 다음 브라우저 cookies에 액세스합니다.";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "자동으로 Grok CLI, SuperGrok OAuth, 브라우저 cookies, 베어러 gRPC를 시도합니다.";
@@ -1586,7 +1552,6 @@
 "LOCAL · AGGREGATE ONLY" = "로컬 데이터 · 집계된 통계만";
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "로컬 Wayfinder 게이트웨이. 상태, 라우팅 분할 및 절약에 대한 읽기 전용 폴링 — 프롬프트는 읽거나 전송되지 않습니다.";
 "Login Failed" = "로그인 실패";
-"Login Successful" = "로그인 성공";
 "Low Power Mode" = "저전력 모드";
 "Managed Codex account data is unavailable." = "관리형 Codex 계정 데이터를 사용할 수 없습니다.";
 "Managed Codex login in progress…" = "관리형 Codex 로그인 진행 중…";
@@ -1704,7 +1669,6 @@
 "Request quota" = "할당량 요청";
 "Requesting login…" = "로그인을 요청하는 중…";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "필수입니다. 여기에 일반 API 키 또는 관리 API 키를 입력하세요. 관리 키는 공식 OpenRouter API에서 계정 활동도 활성화합니다.";
-"Reset: %@" = "재설정: %@";
 "Resets every 5 hours" = "5시간마다 재설정";
 "Resets in" = "다음 시간에 재설정됩니다.";
 "Runs out" = "예상 소진 시점";
@@ -1778,8 +1742,6 @@
 "Weekly (7-day)" = "주간(7일)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "켜져 있으면 자동 공급자, 로컬 사용 및 스토리지 새로 고침이 30분 간격으로 실행됩니다. 수동 새로 고침은 계속 사용할 수 있습니다. 자동은 시스템 저전력 모드 설정을 따릅니다.";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "구성된 API 자격 증명 없이 코딩/에이전트 계획 사용을 위해 'arkcli'를 설치하고 인증합니다. 기존 API 자격 증명은 여전히 ​​신뢰할 수 있습니다.";
-"You can close this window and return to CodexBar." = "이 창을 닫고 CodexBar로 돌아갈 수 있습니다.";
-"You can close this window and try again." = "이 창을 닫고 다시 시도해 보세요.";
 "ZoomMate capture" = "ZoomMate 캡처";
 "a1.small-equivalent hours" = "a1.small-등가 시간";
 "after reset" = "재설정 후";
@@ -2012,7 +1974,6 @@
 "Atlas Cloud API key" = "Atlas Cloud API 키";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "CodexBar의 로컬 구성 파일에 저장됩니다. 또는 ATLASCLOUD_API_KEY를 설정하십시오.";
 "Five-hour quota" = "5시간 할당량";
-"Weekly tokens" = "주간 토큰";
 "Synthetic cost summary is not supported." = "Synthetic 비용 요약은 지원되지 않습니다.";
 "Unlimited" = "무제한";
 "Add-on credits" = "애드온 크레딧";
@@ -2040,10 +2001,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "여러 Ollama Cookie 헤더 또는 세션 값을 저장합니다.";
 "Cookie header or bare session value" = "Cookie 헤더 또는 베어 세션 값";
-"Antigravity OAuth credentials JSON" = "Antigravity OAuth 자격 증명 JSON";
 "Gemini Models" = "Gemini 모델";
 "Claude and GPT" = "Claude 및 GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "개인 예산";
 "Team budget" = "팀 예산";

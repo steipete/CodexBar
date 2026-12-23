@@ -57,7 +57,6 @@
 "About" = "Tentang";
 "Account" = "Akun";
 "Accounts" = "Akun";
-"Accounts subtitle" = "Subjudul akun";
 "Active" = "Aktif";
 "Add" = "Tambah";
 "Add Workspace" = "Tambah Workspace";
@@ -145,7 +144,6 @@
 "Disable Keychain access" = "Nonaktifkan akses Keychain";
 "Disabled" = "Nonaktif";
 "Dismiss" = "Tutup";
-"Disconnected" = "Terputus";
 "Display" = "Tampilan";
 "Display mode" = "Mode tampilan";
 "Done" = "Selesai";
@@ -156,7 +154,6 @@
 "False" = "Salah";
 "Fetching" = "Mengambil";
 "Field" = "Bidang";
-"Field subtitle" = "Subjudul bidang";
 "Finish the current managed account change before switching the system account." = "Selesaikan perubahan akun terkelola saat ini sebelum beralih akun sistem.";
 "Gateway region" = "Wilayah gateway";
 "Gemini CLI not found" = "Gemini CLI tidak ditemukan";
@@ -186,7 +183,6 @@
 "Local" = "Lokal";
 "Logging" = "Pencatatan";
 "Login failed" = "Login gagal";
-"Login timed out" = "Login kehabisan waktu";
 "Managed Codex accounts unavailable" = "Akun Codex terkelola tidak tersedia";
 "Manual" = "Manual";
 "Menu bar" = "Bilah menu";
@@ -198,7 +194,6 @@
 "No cost history data." = "Tidak ada data riwayat biaya.";
 "No data available" = "Tidak ada data tersedia";
 "Workspaces" = "Ruang Kerja";
-"No providers selected" = "Tidak ada penyedia dipilih";
 "No token accounts yet." = "Belum ada akun token.";
 "No usage breakdown data." = "Tidak ada data rincian penggunaan.";
 "None" = "Tidak ada";
@@ -225,8 +220,6 @@
 "Open token file" = "Buka file token";
 "OpenAI cookies" = "Cookie OpenAI";
 "OpenAI web extras" = "Ekstra web OpenAI";
-"Option A" = "Opsi A";
-"Option B" = "Opsi B";
 "Optional override if workspace lookup fails." = "Penggantian opsional jika pencarian workspace gagal.";
 "Options" = "Opsi";
 "Override auto-detection with a custom IDE base path" = "Timpa deteksi otomatis dengan path dasar IDE kustom";
@@ -238,7 +231,6 @@
 "Paste token…" = "Tempel token…";
 "Personal" = "Pribadi";
 "Picker" = "Pemilih";
-"Picker subtitle" = "Subjudul pemilih";
 "Placeholder" = "Penampung";
 "Plan" = "Paket";
 "Plan Usage" = "Penggunaan Paket";
@@ -275,7 +267,6 @@
 "terminal_app_title" = "Terminal Bawaan";
 "The default Codex account on this Mac." = "Akun Codex bawaan di Mac ini.";
 "Toggle" = "Alihkan";
-"Toggle subtitle" = "Subjudul alihkan";
 "Token" = "Token";
 "True" = "Benar";
 "Unsupported" = "Tidak didukung";
@@ -363,9 +354,6 @@
 "cost_summary_style_inline" = "Hanya sebaris";
 "cost_summary_style_submenu" = "Hanya submenu";
 "cost_summary_style_both" = "Keduanya";
-"cost_summary_style_inline_help" = "Menampilkan ringkasan biaya langsung di menu utama.";
-"cost_summary_style_submenu_help" = "Menampilkan submenu Biaya terperinci sebagai gantinya.";
-"cost_summary_style_both_help" = "Menampilkan ringkasan menu utama dan submenu Biaya terperinci.";
 "Month to date" = "Bulan ini hingga kini";
 "cost_history_window_title" = "Jendela riwayat";
 "cost_history_days_title" = "Jendela riwayat: %d hari";
@@ -670,14 +658,7 @@
 "metric_mistral_monthly_plan" = "Paket berlangganan bulanan";
 
 /* Display modes */
-"display_mode_percent" = "Persen";
 "display_mode_pace" = "kecepatan";
-"display_mode_both" = "Keduanya";
-"display_mode_reset_time" = "Waktu reset";
-"display_mode_percent_desc" = "Tampilkan persentase sisa/terpakai (mis. 45%)";
-"display_mode_pace_desc" = "Tampilkan indikator pace (mis. +5%)";
-"display_mode_both_desc" = "Tampilkan persentase dan pace (mis. 45% · +5%)";
-"display_mode_reset_time_desc" = "Tampilkan waktu reset untuk metrik yang dipilih (mis. ↻ 3:56 PM)";
 
 /* Provider status */
 "status_operational" = "Operasional";
@@ -712,15 +693,11 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "Tidak ada JetBrains IDE dengan AI Assistant terdeteksi. Pasang JetBrains IDE dan aktifkan AI Assistant.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "Token API z.ai tidak ditemukan. Atur apiKey di ~/.codexbar/config.json atau Z_AI_API_KEY.";
 "Missing DeepSeek API key." = "Kunci API DeepSeek tidak ada.";
-"All Systems Operational" = "Semua Sistem Operasional";
 "Last 30 days" = "30 hari terakhir";
 "This month" = "Bulan ini";
 "Store multiple OpenAI API keys." = "Simpan beberapa kunci API OpenAI.";
 "Admin API key" = "Kunci API Admin";
 "Open billing" = "Buka tagihan";
-"Google accounts" = "Akun Google";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "Simpan beberapa akun Google OAuth Antigravity untuk beralih cepat.";
-"Add Google Account" = "Tambah Akun Google";
 "Open Token Plan" = "Buka Token Plan";
 "Text Generation" = "Pembuatan Teks";
 "Text to Speech" = "Teks ke Suara";
@@ -802,7 +779,6 @@
 "No usage breakdown data available." = "Tidak ada data rincian penggunaan tersedia.";
 
 "Today: %@ · %@ tokens" = "Hari ini: %@ · %@ token";
-"Today: %@" = "Hari ini: %@";
 "Est. total (%@): %@" = "Perkiraan total (%@): %@";
 "Hover a bar for details" = "Arahkan kursor ke bilah untuk detail";
 "%@: %@ · %@ tokens" = "%@: %@ · %@ token";
@@ -812,7 +788,6 @@
 "Login with Google" = "Masuk dengan Google";
 
 /* Popup panels */
-"No usage configured." = "Tidak ada penggunaan dikonfigurasi.";
 "Quota" = "Kuota";
 "Daily quota" = "Kuota harian";
 "Total" = "Jumlah";
@@ -885,9 +860,7 @@
 "output" = "keluaran";
 "Requests" = "Permintaan";
 "Reported by Mistral billing usage." = "Dilaporkan oleh penggunaan tagihan Mistral.";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Tambah akun via GitHub OAuth Device Flow pada host yang dipilih.";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "Menyimpan setiap akun Google yang masuk untuk beralih Antigravity cepat. Menggunakan OAuth Antigravity.app jika tersedia, atau ANTIGRAVITY_OAUTH_CLIENT_ID dan ANTIGRAVITY_OAUTH_CLIENT_SECRET sebagai pengganti.";
 "Manual cleanup: past sessions" = "Pembersihan manual: sesi sebelumnya";
 "Clearing removes past resume, continue, and rewind history." = "Menghapus riwayat lanjutkan, teruskan, dan mundur sebelumnya.";
 "Manual cleanup: file checkpoints" = "Pembersihan manual: checkpoint file";
@@ -956,8 +929,6 @@
 "Weekly limit reached" = "Batas mingguan tercapai";
 "antigravity_cli_install" = "Instal atau perbarui CLI Antigravity ke agy v1.5.22 atau yang lebih baru.";
 "antigravity_cli_run_command" = "Jalankan %@ di terminal, lalu segarkan CodexBar.";
-"Antigravity login failed" = "Login Antigravity gagal";
-"Antigravity login timed out" = "Login Antigravity kehabisan waktu";
 "Auth source" = "Sumber auth";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Otomatis mengimpor cookie browser dari Xiaomi MiMo.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Otomatis mengimpor data sesi Windsurf dari localStorage browser Chromium.";
@@ -996,7 +967,6 @@
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar akan meminta Keychain macOS untuk kunci API Synthetic Anda agar dapat mengambil penggunaan. Klik OK untuk melanjutkan.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar akan meminta Keychain macOS untuk token API z.ai Anda agar dapat mengambil penggunaan. Klik OK untuk melanjutkan.";
 "Could not open Grok Build login in your browser." = "Tidak dapat membuka login Grok Build di browser Anda.";
-"Could not open browser for Antigravity" = "Tidak dapat membuka browser untuk Antigravity";
 "Credits used" = "Kredit terpakai";
 "Day" = "Hari";
 "Deployment" = "Penempatan";
@@ -1028,7 +998,6 @@
 "Open T3 Chat Settings" = "Buka Pengaturan T3 Chat";
 "Open Volcengine Ark Console" = "Buka Konsol Volcengine Ark";
 "Open projects" = "Buka proyek";
-"Open this URL manually to continue login:\n\n%@" = "Buka URL ini secara manual untuk melanjutkan login:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "ID organisasi opsional untuk akun yang terhubung ke beberapa organisasi Anthropic.";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "Opsional. Berlaku untuk kunci API Admin yang dikonfigurasi; akun token yang dipilih tidak mewarisi OPENAI_PROJECT_ID.";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "Opsional. Masukkan host GitHub Enterprise Anda, misalnya octocorp.ghe.com. Biarkan kosong untuk github.com.";
@@ -1051,7 +1020,6 @@
 "Paste a full cookie header or the %@ value." = "Tempel header cookie lengkap atau nilai %@.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "Tempel header Cookie atau tangkapan cURL lengkap dari pengaturan T3 Chat.";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "Tempel header Cookie dari permintaan ke admin.mistral.ai. Harus berisi cookie ory_session_*.";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "Tempel Oasis-Token dari sesi browser yang sudah masuk di platform.stepfun.com.";
 "Paste the %@ JSON bundle from %@." = "Tempel bundel JSON %@ dari %@.";
 "Paste the %@ value or a full Cookie header." = "Tempel nilai %@ atau header Cookie lengkap.";
 "Personal account" = "Akun pribadi";
@@ -1085,7 +1053,6 @@
 "T3 Chat cookie" = "Cookie T3 Chat";
 "Team mode" = "Mode tim";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Akun tersebut tidak lagi tersedia di CodexBar. Segarkan daftar akun dan coba lagi.";
-"The browser login did not complete in time. Try Antigravity login again." = "Login browser tidak selesai tepat waktu. Coba login Antigravity lagi.";
 "Timed out waiting for Grok Build login. %@" = "Kehabisan waktu menunggu login Grok Build. %@";
 "Timed out waiting for Grok Build login. %@ Last error: %@" = "Kehabisan waktu menunggu login Grok Build. %@ Error terakhir: %@";
 "Today requests" = "Permintaan hari ini";
@@ -1519,7 +1486,6 @@
 "Allow reading Claude Code's credentials" = "Izinkan membaca kredensial Claude Code";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "Otentikasi";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "Lewati otomatis laporan agy tanpa identitas akun untuk akun Google yang dipilih atau dimasukkan. Coba Lokal API / agy CLI untuk menggunakan aplikasi lokal atau akun masuk agy, yang mungkin berbeda.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Otomatis mencoba kunci Factory API terlebih dahulu, lalu kembali ke cookies/WorkOS saat autentikasi atau kegagalan API yang dapat dipulihkan.";
 "Auto tries the Amp CLI, access token, then browser cookies." = "Otomatis mencoba Amp CLI, akses token, lalu browser cookies.";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "Otomatis mencoba Grok CLI, SuperGrok OAuth, browser cookies, lalu pembawa gRPC.";
@@ -1622,7 +1588,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "Gerbang Wayfinder lokal. Jajak pendapat kesehatan, pemisahan perutean, dan penghematan yang hanya dapat dibaca — perintah tidak pernah dibaca atau dikirim.";
 "Local session cost estimates" = "Perkiraan biaya sesi lokal";
 "Login Failed" = "Gagal Masuk";
-"Login Successful" = "Masuk Berhasil";
 "Low Power Mode" = "Mode Daya Rendah";
 "Managed Codex account data is unavailable." = "Data akun Codex yang dikelola tidak tersedia.";
 "Managed Codex login in progress…" = "Login Codex terkelola sedang berlangsung…";
@@ -1740,7 +1705,6 @@
 "Request quota" = "Minta Kuota";
 "Requesting login…" = "Meminta masuk…";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "Diperlukan. Masukkan kunci API biasa atau kunci Manajemen API di sini. Kunci manajemen juga mengaktifkan Aktivitas akun di OpenRouter API resmi.";
-"Reset: %@" = "Atur Ulang: %@";
 "Resets every 5 hours" = "Reset setiap 5 jam";
 "Resets in" = "Menyetel ulang";
 "Runs out" = "Perkiraan habis";
@@ -1814,8 +1778,6 @@
 "Weekly (7-day)" = "Mingguan (7 hari)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "Jika aktif, jalankan penyegaran penyedia otomatis, penggunaan lokal, dan penyimpanan tidak lebih dari setiap 30 menit. Penyegaran manual tetap tersedia. Otomatis mengikuti pengaturan Mode Daya Rendah sistem.";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "Tanpa kredensial API yang dikonfigurasi, instal dan autentikasi 'arkcli' untuk penggunaan Coding/Agent Plan. Kredensial API yang ada tetap resmi.";
-"You can close this window and return to CodexBar." = "Anda dapat menutup jendela ini dan kembali ke CodexBar.";
-"You can close this window and try again." = "Anda dapat menutup jendela ini dan mencoba lagi.";
 "ZoomMate capture" = "Pengambilan ZoomMate";
 "a1.small-equivalent hours" = "Jam setara a1.small";
 "after reset" = "setelah diatur ulang";
@@ -2048,7 +2010,6 @@
 "Atlas Cloud API key" = "Kunci Atlas Cloud API";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "Disimpan dalam file konfigurasi lokal CodexBar. Atau atur ATLASCLOUD_API_KEY.";
 "Five-hour quota" = "Kuota lima jam";
-"Weekly tokens" = "token mingguan";
 "Synthetic cost summary is not supported." = "Ringkasan biaya Synthetic tidak didukung.";
 "Unlimited" = "Tanpa batas";
 "Add-on credits" = "Tambahan Kredit";
@@ -2076,10 +2037,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "Simpan beberapa header atau nilai sesi Ollama Cookie.";
 "Cookie header or bare session value" = "Header Cookie atau nilai sesi tanpa header";
-"Antigravity OAuth credentials JSON" = "Antigravity OAuth kredensial JSON";
 "Gemini Models" = "Model Gemini";
 "Claude and GPT" = "Claude dan GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "Anggaran pribadi";
 "Team budget" = "Anggaran tim";

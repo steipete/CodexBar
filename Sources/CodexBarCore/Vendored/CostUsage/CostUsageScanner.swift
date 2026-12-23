@@ -482,8 +482,9 @@ enum CostUsageScanner {
         let cached: Int
         let output: Int
         let reasoning: Int?
-        let responseID: String?
-        let requestMirrorKeys: [String]?
+        /// Compact identities; see `CostUsageIdentity`.
+        var responseID: String?
+        var requestMirrorKeys: [String]?
         /// Set only when the source supplied an authoritative monetary cost.
         /// Estimated model-table pricing is resolved from token classes when reports are read.
         var knownCostNanos: Int64?
@@ -3976,7 +3977,7 @@ enum CostUsageScanner {
             components.append(total.map { String($0.cached) } ?? "")
             components.append(total.map { String($0.output) } ?? "")
             components.append(timestamp ?? "")
-            return components.joined(separator: "\u{1F}")
+            return CostUsageIdentity.compact(components.joined(separator: "\u{1F}"))
         }
 
         func adjacentMirrorKeys(
@@ -4058,7 +4059,7 @@ enum CostUsageScanner {
                   ?? Self.dayKeyFromParsedISO(record.timestamp, calendar: range.calendar)
             else { return nil }
             let usage = record.usage
-            let responseID = record.responseID
+            let responseID = CostUsageIdentity.compact(record.responseID)
             let timestamp = record.timestamp
             let turnID = record.turnID ?? currentTurnID ?? requestLedger.activeTurnID
             var keys = [

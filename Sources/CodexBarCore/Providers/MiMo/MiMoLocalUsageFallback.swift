@@ -31,10 +31,6 @@ public enum MiMoLocalUsageFallback {
         FileManager.default.fileExists(atPath: self.cachePath(environment: environment))
     }
 
-    public static func snapshot(now: Date = Date()) -> MiMoUsageSnapshot? {
-        self.snapshot(cachePath: self.defaultCachePath(), now: now)
-    }
-
     public static func snapshot(cachePath: String, now: Date = Date()) -> MiMoUsageSnapshot? {
         let url = URL(fileURLWithPath: cachePath)
         guard let data = try? Data(contentsOf: url) else { return nil }

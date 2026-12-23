@@ -1164,6 +1164,30 @@ struct CLIServeRouterTests {
     }
 
     @Test
+    @available(macOS 26.0, *)
+    func `idle listener suspends the accepting task without handling requests`() async throws {
+        let requests = LockIsolated(0)
+        let server = CLILocalHTTPServer(host: "127.0.0.1", port: 0) { _ in
+            requests.setValue(requests.value + 1)
+            return Self.response("[]")
+        }
+        // Task.immediate returns at the first suspension. Unblock a regressed synchronous loop.
+        let rescue = DispatchWorkItem { server.stop() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 5, execute: rescue)
+        let finished = LockIsolated(false)
+        let task = Task.immediate {
+            try await server.run()
+            finished.setValue(true)
+        }
+        rescue.cancel()
+        #expect(server.listeningPort != nil)
+        #expect(!finished.value)
+        server.stop()
+        try await task.value
+        #expect(requests.value == 0)
+    }
+
+    @Test
     func `local HTTP server stops its accept loop`() async throws {
         let listening = ServeListeningSignal()
         let server = CLILocalHTTPServer(host: "127.0.0.1", port: 0) { _ in

@@ -3,62 +3,23 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// Shared, lock-guarded ISO8601 formatters for status feeds. Allocating a fresh
-/// `ISO8601DateFormatter` per decoded date field is a measurable share of decoding the
-/// Google Workspace incidents feed, which can run to hundreds of kilobytes (#1399).
-private final class StatusISO8601FormatterBox: @unchecked Sendable {
-    let lock = NSLock()
-    let withFractional: ISO8601DateFormatter = {
-        let fmt = ISO8601DateFormatter()
-        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fmt
-    }()
-
-    let plain: ISO8601DateFormatter = {
-        let fmt = ISO8601DateFormatter()
-        fmt.formatOptions = [.withInternetDateTime]
-        return fmt
-    }()
-}
-
-private enum StatusFeedDateParser {
-    static let box = StatusISO8601FormatterBox()
-
-    static func parse(_ text: String) -> Date? {
-        self.box.lock.lock()
-        defer { self.box.lock.unlock() }
-        return self.box.withFractional.date(from: text) ?? self.box.plain.date(from: text)
-    }
-
-    static func decodingStrategy() -> JSONDecoder.DateDecodingStrategy {
-        .custom { decoder in
-            let container = try decoder.singleValueContainer()
-            let raw = try container.decode(String.self)
-            guard let date = StatusFeedDateParser.parse(raw) else {
-                throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid ISO8601 date")
-            }
-            return date
-        }
-    }
-}
-
 package enum ProviderStatusFetcher {
     /// Status feeds decode off the main actor: the Google Workspace incidents payload alone
-    /// can be hundreds of kilobytes and cost 150-340ms to decode (#1399), and these helpers
-    /// touch no store state.
+    /// can be hundreds of kilobytes (#1399), and these helpers touch no store state.
     @concurrent
     package static func fetchStatus(
         from baseURL: URL,
         transport: any ProviderHTTPTransport = ProviderHTTPClient.shared)
         async throws -> ProviderStatus
     {
-        let apiURL = baseURL.appendingPathComponent("api/v2/status.json")
-        var request = URLRequest(url: apiURL)
+        try await self.parseStatuspageStatus(
+            data: self.load(baseURL.appendingPathComponent("api/v2/status.json"), transport: transport))
+    }
+
+    private static func load(_ url: URL, transport: any ProviderHTTPTransport) async throws -> Data {
+        var request = URLRequest(url: url)
         request.timeoutInterval = 10
-
-        let (data, _) = try await transport.data(for: request)
-
-        return try Self.parseStatuspageStatus(data: data)
+        return try await transport.data(for: request).0
     }
 
     /// Resolves the provider's status and component list.
@@ -76,40 +37,26 @@ package enum ProviderStatusFetcher {
     {
         // incident.io native feed (grouped): https://<host>/proxy/<host>
         if let host = baseURL.host,
-           let proxyURL = URL(string: "https://\(host)/proxy/\(host)")
+           let proxyURL = URL(string: "https://\(host)/proxy/\(host)"),
+           let data = try? await load(proxyURL, transport: transport),
+           let parsed = try? parseIncidentIOSummary(data: data)
         {
-            var proxyRequest = URLRequest(url: proxyURL)
-            proxyRequest.timeoutInterval = 10
-            if let (data, _) = try? await transport.data(for: proxyRequest),
-               let parsed = try? Self.parseIncidentIOSummary(data: data)
-            {
-                // The proxy feed derives the indicator from component leaves but carries no
-                // top-level description or timestamp; fetch the summary endpoint so callers
-                // get the full status banner.
-                let overlay = try? await Self.fetchStatus(from: baseURL, transport: transport)
-                let status = ProviderStatus(
-                    indicator: parsed.status.indicator,
-                    description: overlay?.description,
-                    updatedAt: overlay?.updatedAt)
-                return (status, parsed.components)
-            }
+            // The proxy feed derives the indicator from component leaves but carries no
+            // top-level description or timestamp; fetch the summary endpoint so callers
+            // get the full status banner.
+            let overlay = try? await Self.fetchStatus(from: baseURL, transport: transport)
+            let status = ProviderStatus(
+                indicator: parsed.status.indicator,
+                description: overlay?.description,
+                updatedAt: overlay?.updatedAt)
+            return (status, parsed.components)
         }
 
         // Classic statuspage.io fallback.
-        var summaryRequest = URLRequest(url: baseURL.appendingPathComponent("api/v2/summary.json"))
-        summaryRequest.timeoutInterval = 10
-        var componentsRequest = URLRequest(url: baseURL.appendingPathComponent("api/v2/components.json"))
-        componentsRequest.timeoutInterval = 10
-
-        let (summaryData, _) = try await transport.data(for: summaryRequest)
-        let status = try Self.parseStatuspageStatus(data: summaryData)
-        let components: [ProviderStatusComponent]? = if let (componentsData, _) = try? await transport
-            .data(for: componentsRequest)
-        {
-            try? Self.parseStatuspageComponents(data: componentsData)
-        } else {
-            nil
-        }
+        let summary = try await Self.load(baseURL.appendingPathComponent("api/v2/summary.json"), transport: transport)
+        let status = try Self.parseStatuspageStatus(data: summary)
+        let components = try? await Self.parseStatuspageComponents(
+            data: Self.load(baseURL.appendingPathComponent("api/v2/components.json"), transport: transport))
         return (status, components)
     }
 
@@ -137,20 +84,10 @@ package enum ProviderStatusFetcher {
                 struct Structure: Decodable {
                     struct Item: Decodable {
                         struct Group: Decodable {
-                            struct Child: Decodable {
-                                let componentID: String
-                                let name: String?
-                                let hidden: Bool?
-                                private enum CodingKeys: String, CodingKey {
-                                    case componentID = "component_id"
-                                    case name, hidden
-                                }
-                            }
-
                             let id: String
                             let name: String?
                             let hidden: Bool?
-                            let components: [Child]?
+                            let components: [Component]?
                         }
 
                         struct Component: Decodable {
@@ -238,6 +175,36 @@ package enum ProviderStatusFetcher {
         return (status, topLevel)
     }
 
+    /// Creating these formatters costs several times as much as decoding a whole status page (#1399), so share them.
+    private static let dateFormatterLock = NSLock()
+    private nonisolated(unsafe) static let fractionalSeconds = makeDateFormatter([
+        .withInternetDateTime,
+        .withFractionalSeconds,
+    ])
+    private nonisolated(unsafe) static let wholeSeconds = makeDateFormatter([.withInternetDateTime])
+
+    private static func makeDateFormatter(_ options: ISO8601DateFormatter.Options) -> ISO8601DateFormatter {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = options
+        return formatter
+    }
+
+    private static func dateDecoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let text = try container.decode(String.self)
+            let date = self.dateFormatterLock.withLock {
+                self.fractionalSeconds.date(from: text) ?? self.wholeSeconds.date(from: text)
+            }
+            guard let date else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid ISO8601 date")
+            }
+            return date
+        }
+        return decoder
+    }
+
     package static func parseStatuspageStatus(data: Data) throws -> ProviderStatus {
         struct Response: Decodable {
             struct Status: Decodable {
@@ -257,9 +224,7 @@ package enum ProviderStatusFetcher {
             let status: Status
         }
 
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = StatusFeedDateParser.decodingStrategy()
-        let response = try decoder.decode(Response.self, from: data)
+        let response = try Self.dateDecoder().decode(Response.self, from: data)
         let indicator = ProviderStatusIndicator(rawValue: response.status.indicator) ?? .unknown
         return ProviderStatus(
             indicator: indicator,
@@ -336,42 +301,26 @@ package enum ProviderStatusFetcher {
         guard let url = URL(string: "https://www.google.com/appsstatus/dashboard/incidents.json") else {
             throw URLError(.badURL)
         }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 10
-        let (data, _) = try await transport.data(for: request)
+        let data = try await Self.load(url, transport: transport)
         beforeDecoding?()
         return try Self.parseGoogleWorkspaceStatus(data: data, productID: productID)
     }
 
     package static func parseGoogleWorkspaceStatus(data: Data, productID: String) throws -> ProviderStatus {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        decoder.dateDecodingStrategy = StatusFeedDateParser.decodingStrategy()
-
-        let incidents = try decoder.decode([GoogleWorkspaceIncident].self, from: data)
-        let active = incidents.filter { $0.isRelevant(productID: productID) && $0.isActive }
-        guard !active.isEmpty else {
+        let incidents = try Self.dateDecoder().decode([GoogleWorkspaceFeedEntry].self, from: data)
+            .compactMap(\.active)
+            .filter { $0.isRelevant(productID: productID) }
+            .map { (incident: $0, indicator: Self.workspaceIndicator(status: $0.status, severity: $0.severity)) }
+        // The first of equally severe incidents is the headline.
+        guard let (incident, indicator) = incidents.max(by: {
+            Self.indicatorRank($0.indicator) < Self.indicatorRank($1.indicator)
+        }) else {
             return ProviderStatus(indicator: .none, description: nil, updatedAt: nil)
         }
-
-        var best: (
-            indicator: ProviderStatusIndicator,
-            incident: GoogleWorkspaceIncident,
-            update: GoogleWorkspaceUpdate?)
-        best = (indicator: .none, incident: active[0], update: active[0].mostRecentUpdate ?? active[0].updates?.last)
-
-        for incident in active {
-            let update = incident.mostRecentUpdate ?? incident.updates?.last
-            let indicator = Self.workspaceIndicator(
-                status: update?.status ?? incident.statusImpact,
-                severity: incident.severity)
-            if Self.indicatorRank(indicator) <= Self.indicatorRank(best.indicator) { continue }
-            best = (indicator: indicator, incident: incident, update: update)
-        }
-
-        let description = Self.workspaceSummary(from: best.update?.text ?? best.incident.externalDesc)
-        let updatedAt = best.update?.when ?? best.incident.modified ?? best.incident.begin
-        return ProviderStatus(indicator: best.indicator, description: description, updatedAt: updatedAt)
+        return ProviderStatus(
+            indicator: indicator,
+            description: Self.workspaceSummary(from: incident.latestUpdate?.text ?? incident.externalDesc),
+            updatedAt: incident.latestUpdate?.when ?? incident.modified ?? incident.begin)
     }
 
     private nonisolated static func indicatorRank(_ indicator: ProviderStatusIndicator) -> Int {
@@ -430,9 +379,22 @@ package enum ProviderStatusFetcher {
         return nil
     }
 
+    /// The feed keeps months of ended incidents, each with its full update history. Only incidents without an end
+    /// can affect the status, so the rest are skipped before any of their dates or updates are decoded.
+    private struct GoogleWorkspaceFeedEntry: Decodable {
+        let active: GoogleWorkspaceIncident?
+
+        private enum CodingKeys: String, CodingKey { case end }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let hasEnded = try container.contains(.end) && !container.decodeNil(forKey: .end)
+            self.active = hasEnded ? nil : try GoogleWorkspaceIncident(from: decoder)
+        }
+    }
+
     private struct GoogleWorkspaceIncident: Decodable {
         let begin: Date?
-        let end: Date?
         let modified: Date?
         let externalDesc: String?
         let statusImpact: String?
@@ -442,20 +404,29 @@ package enum ProviderStatusFetcher {
         let mostRecentUpdate: GoogleWorkspaceUpdate?
         let updates: [GoogleWorkspaceUpdate]?
 
-        var isActive: Bool {
-            self.end == nil
+        private enum CodingKeys: String, CodingKey {
+            case begin, modified, severity, updates
+            case externalDesc = "external_desc"
+            case statusImpact = "status_impact"
+            case affectedProducts = "affected_products"
+            case currentlyAffectedProducts = "currently_affected_products"
+            case mostRecentUpdate = "most_recent_update"
+        }
+
+        var latestUpdate: GoogleWorkspaceUpdate? {
+            self.mostRecentUpdate ?? self.updates?.last
+        }
+
+        var status: String? {
+            self.latestUpdate?.status ?? self.statusImpact
         }
 
         func isRelevant(productID: String) -> Bool {
-            if let current = currentlyAffectedProducts {
-                return current.contains(where: { $0.id == productID })
-            }
-            return self.affectedProducts?.contains(where: { $0.id == productID }) ?? false
+            (self.currentlyAffectedProducts ?? self.affectedProducts ?? []).contains { $0.id == productID }
         }
     }
 
     private struct GoogleWorkspaceProduct: Decodable {
-        let title: String?
         let id: String
     }
 

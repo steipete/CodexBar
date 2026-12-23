@@ -12,10 +12,6 @@ extension ProviderSettingsSnapshot {
     public var grok: GrokProviderSettings? {
         self[GrokProviderSettingsKey.self]
     }
-
-    public static func make(grok: GrokProviderSettings?) -> Self {
-        self.make(grok, for: GrokProviderSettingsKey.self)
-    }
 }
 
 extension ProviderSettingsSnapshotContribution {

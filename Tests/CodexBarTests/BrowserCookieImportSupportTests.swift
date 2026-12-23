@@ -12,7 +12,7 @@ struct BrowserCookieImportSupportTests {
             now: { Date(timeIntervalSince1970: 0) },
             fileExists: { _ in true },
             directoryContents: { _ in ["Default"] },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
         var visited: [Browser] = []
         let candidates = try MiMoCookieImporter.importSessions(
