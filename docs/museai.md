@@ -28,7 +28,7 @@ page whose rendered `prelude.user.kind` is `loggedOut` also expires that session
 authentication state rather than a deploy-specific chunk or module name; escaped React flight data is supported.
 
 Discovery recognizes both `_next/static/chunks/` and `_next/static/immutable/chunks/`, including the lazy settings
-loader. Discovery fetches at most 192 page chunks and 32 settings chunks per loader, in batches of at most eight, within the host's
+loader. Discovery fetches at most 192 page chunks and 32 settings chunks, in batches of at most eight, within the host's
 fetch deadline. Static chunks receive no session cookies. After a stale ID, the plugin discovers and retries once;
 if the replacement action also fails, it clears the stale ID and reports that the subscription action changed.
 Website changes beyond the supported loader format produce a clear parse error rather than an unbounded scan.

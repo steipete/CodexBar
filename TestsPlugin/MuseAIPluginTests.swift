@@ -117,7 +117,7 @@ struct MuseAIPluginTests {
         chunks["/_next/static/chunks/action.js"] = Self.chunks["/_next/static/chunks/settings.js"]
         let result = try await Self.fetch(engine: engine, storedID: nil, action: Self.free, chunks: chunks)
         #expect(result.snapshot.primary?.usedPercent == 28)
-        #expect(result.requests.count { $0 == "GET /_next/static/chunks/settings.js" } == 1)
+        #expect(!result.requests.contains("GET /_next/static/chunks/settings.js"))
         #expect(result.requests.last == "POST / \(Self.actionID)")
         #expect(result.storedID == Self.actionID)
     }
