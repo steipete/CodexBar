@@ -126,7 +126,6 @@
 "Refill" = "Поповнення";
 "Remaining budget compared with an ideal steady burn rate." = "Залишок бюджету порівняно з рівномірним очікуваним темпом витрат.";
 "Requests" = "Запити";
-"Reset: %@" = "Скидання: %@";
 "Resets %@" = "Скидання %@";
 "Resets in" = "Скидання через";
 "Resets in %@" = "Скидання через %@";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "Тижневий (7 днів)";
 "Weekly Window" = "Тижневе вікно";
 "Weekly quota" = "Тижнева квота";
-"Weekly tokens" = "Токени за тиждень";
 "Window" = "Вікно використання";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "після скидання";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "витрачено з бюджету";
 "conserving" = "заощадження квоти";

@@ -27,14 +27,14 @@ struct SpendDashboardClockRolloverTests {
         })
 
         controller.update(configuration: configuration)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         controller.selectPeriod(.rolling(days: 7))
         #expect(controller.model.groups.first?.totalCost == 4)
         let generation = controller.generation
 
         clock.setValue(afterRollover)
         controller.refreshDateWindow()
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.generation == generation + 1)
         #expect(loadCount.value == 2)
@@ -64,7 +64,7 @@ struct SpendDashboardClockRolloverTests {
         })
 
         controller.update(configuration: configuration)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         let generation = controller.generation
 
         clock.setValue(laterSameDay)
@@ -100,13 +100,13 @@ struct SpendDashboardClockRolloverTests {
         })
 
         controller.update(configuration: configuration)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.failedSourceCount == 1)
         let generation = controller.generation
 
         clock.setValue(laterSameDay)
         controller.refreshDateWindow()
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.generation == generation + 1)
         #expect(loadCount.value == 2)
@@ -133,15 +133,15 @@ struct SpendDashboardClockRolloverTests {
                 await gate.load(request)
             })
         controller.update(configuration: configuration)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
 
         clock.setValue(afterRollover)
         controller.refreshDateWindow()
-        await Self.waitForPendingCount(2, gate: gate)
+        await expectEventually { await gate.pendingCount == 2 }
 
         await gate.resume(at: 0, result: .init(inputs: [staleInput], failedSourceIDs: []))
         await gate.resume(at: 1, result: .init(inputs: [freshInput], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.generation == 2)
         #expect(controller.model.groups.first?.totalCost == 6)
@@ -169,7 +169,7 @@ struct SpendDashboardClockRolloverTests {
         })
 
         controller.update(configuration: configuration)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         let generation = controller.generation
         #expect(loadCount.value == 1)
         #expect(controller.dashboardSnapshotLoadedAt == loadedAt)
@@ -205,15 +205,15 @@ struct SpendDashboardClockRolloverTests {
             loader: { request in await gate.load(request) })
 
         controller.update(configuration: configuration)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         await gate.resume(at: 0, result: SpendDashboardLoadResult(inputs: [initialInput], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 4)
         let generation = controller.generation
 
         clock.setValue(atTTL)
         controller.refreshIfStale()
-        await Self.waitForPendingCount(2, gate: gate)
+        await expectEventually { await gate.pendingCount == 2 }
 
         // While in-flight, refreshing is active but prior model remains populated (cache-first)
         #expect(controller.isRefreshing)
@@ -227,7 +227,7 @@ struct SpendDashboardClockRolloverTests {
 
         // Resolving the second load updates the model smoothly
         await gate.resume(at: 1, result: SpendDashboardLoadResult(inputs: [refreshedInput], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 9)
         #expect(controller.dashboardSnapshotLoadedAt == atTTL)
 
@@ -257,12 +257,12 @@ struct SpendDashboardClockRolloverTests {
             return SpendDashboardLoadResult(inputs: [input], failedSourceIDs: [])
         })
         controller.update(configuration: configuration)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         clock.setValue(reopenedAt)
         controller.update(configuration: configuration)
         controller.refreshIfStale()
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(loadCount.value == 2)
         #expect(controller.dashboardSnapshotLoadedAt == reopenedAt)
@@ -320,26 +320,6 @@ struct SpendDashboardClockRolloverTests {
             provider: .codex,
             displayName: "Codex",
             snapshot: snapshot)
-    }
-
-    private static func waitUntil(_ condition: @MainActor () -> Bool) async {
-        for _ in 0..<1000 {
-            if condition() {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("Timed out waiting for controller state")
-    }
-
-    private static func waitForPendingCount(_ count: Int, gate: SpendDashboardRolloverGate) async {
-        for _ in 0..<1000 {
-            if await gate.pendingCount == count {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("Timed out waiting for \(count) pending loads")
     }
 }
 

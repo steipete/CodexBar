@@ -22,27 +22,27 @@ final class SpendActivityReadabilityRenderTests: XCTestCase {
             window.contentView = hosting
             defer { window.close() }
             window.layoutIfNeeded()
-            try await self.settle(hosting) { !Self.scrollViews(in: hosting).isEmpty }
+            await self.settle(hosting) { !Self.scrollViews(in: hosting).isEmpty }
             let scroll = try XCTUnwrap(Self.scrollViews(in: hosting).first)
-            try await self.settle(hosting) { abs(scroll.contentView.bounds.minX - 350) < 1 }
+            await self.settle(hosting) { abs(scroll.contentView.bounds.minX - 350) < 1 }
             XCTAssertEqual(scroll.contentView.bounds.minX, 350, accuracy: 1, "\(direction): recent end")
 
             selection.index = 0
-            try await self.settle(hosting) { abs(scroll.contentView.bounds.minX) < 1 }
+            await self.settle(hosting) { abs(scroll.contentView.bounds.minX) < 1 }
             XCTAssertEqual(scroll.contentView.bounds.minX, 0, accuracy: 1, "\(direction): first week")
 
             selection.index = 364
-            try await self.settle(hosting) { scroll.contentView.bounds.maxX >= 688 }
+            await self.settle(hosting) { scroll.contentView.bounds.maxX >= 688 }
             XCTAssertEqual(scroll.contentView.bounds.minX, 350, accuracy: 1, "\(direction): last week")
         }
     }
 
-    private func settle(_ hosting: NSView, until condition: () -> Bool) async throws {
-        for _ in 0..<100 {
+    private func settle(_ hosting: NSView, until condition: () -> Bool) async {
+        let settled = await pollUntil {
             hosting.layoutSubtreeIfNeeded()
-            if condition() { return }
-            try await Task.sleep(for: .milliseconds(10))
+            return condition()
         }
+        XCTAssertTrue(settled)
     }
 
     func test_navigationButtonsPageInBothDirectionsAndStopAtEnds() throws {

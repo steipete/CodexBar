@@ -239,11 +239,14 @@ struct TTYCommandRunnerEnvTests {
             iterationCount: iterationCount,
             concurrencyLimit: concurrencyLimit)
         { iteration in
-            Self.runFastExitIteration(iteration)
+            TTYCommandRunner.withIsolatedActiveProcessRegistryForTesting {
+                let outcome = Self.runFastExitIteration(iteration)
+                #expect(TTYCommandRunner._test_trackedProcessCount() == 0)
+                return outcome
+            }
         }
 
         #expect(outcomes.map(\.iteration).sorted() == Array(0..<iterationCount))
-        #expect(TTYCommandRunner._test_trackedProcessCount() == 0)
         for outcome in outcomes.sorted(by: { $0.iteration < $1.iteration }) {
             #expect(
                 outcome.failureDetails == nil,

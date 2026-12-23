@@ -6,7 +6,6 @@ extension ProvidersPane {
     func settingsPickersForTesting(for provider: UsageProvider) -> [ProviderSettingsPickerDescriptor] {
         guard let impl = ProviderCatalog.implementation(for: provider) else { return [] }
         var statusTextByID: [String: String] = [:]
-        var lastAppActiveRunAtByID: [String: Date] = [:]
         let context = ProviderSettingsContext(
             provider: provider,
             settings: self.settings,
@@ -21,17 +20,6 @@ extension ProvidersPane {
                     statusTextByID.removeValue(forKey: id)
                 }
             },
-            lastAppActiveRunAt: { id in
-                lastAppActiveRunAtByID[id]
-            },
-            setLastAppActiveRunAt: { id, date in
-                if let date {
-                    lastAppActiveRunAtByID[id] = date
-                } else {
-                    lastAppActiveRunAtByID.removeValue(forKey: id)
-                }
-            },
-            requestConfirmation: { _ in },
             runLoginFlow: {})
         return impl.settingsPickers(context: context)
             .filter { $0.isVisible?() ?? true }
@@ -137,7 +125,6 @@ enum ProvidersPaneTestHarness {
             actions: [actionBordered, actionLink],
             isVisible: { true },
             onChange: nil,
-            onAppDidBecomeActive: nil,
             onAppearWhenEnabled: nil)
         let picker = ProviderSettingsPickerDescriptor(
             id: "picker",
@@ -175,7 +162,6 @@ enum ProvidersPaneTestHarness {
             title: "Accounts",
             subtitle: "Accounts subtitle",
             placeholder: "Token",
-            provider: .codex,
             isVisible: { true },
             accounts: { [] },
             activeIndex: { 0 },

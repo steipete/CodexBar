@@ -293,6 +293,29 @@ struct CLIServeWebUITests {
         #expect(context.evaluateScript("state.costHistories.claude[1].incompleteRequestCount")?.toInt32() == 1)
     }
 
+    @Test(arguments: [true, false])
+    func `background polls wait for visibility unless the pane has always been hidden`(
+        alwaysHidden: Bool) throws
+    {
+        let context = try self.recordingContext(storageSetup: "document.hidden = \(alwaysHidden);")
+        context.evaluateScript("""
+        const polls = [];
+        fetch = url => { polls.push(url); return new Promise(() => {}); };
+        scheduleRefresh();
+        document.hidden = true;
+        document.onvisibilitychange?.();
+        state.timer();
+        """)
+        #expect(context.exception == nil)
+        #expect(context.evaluateScript("polls.length")?.toInt32() == (alwaysHidden ? 2 : 0))
+        #expect(context.evaluateScript("intervals.size")?.toInt32() == (alwaysHidden ? 1 : 0))
+
+        context.evaluateScript("document.hidden = false; document.onvisibilitychange?.();")
+        #expect(context.exception == nil)
+        #expect(context.evaluateScript("polls")?.toArray() as? [String] == ["/dashboard/v1/snapshot", "/cost"])
+        #expect(context.evaluateScript("intervals.size")?.toInt32() == 1)
+    }
+
     private func recordingContext(
         costJSON: String? = nil,
         locale: String? = nil,
@@ -310,15 +333,14 @@ struct CLIServeWebUITests {
         }
         let root = try #require(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
             .appendingPathComponent("WebUI")
-        var dom = try String(contentsOf: root.appendingPathComponent("recording-dom.js"), encoding: .utf8)
-        if let costJSON {
-            dom = dom.replacingOccurrences(
-                of: "const fetch = () => new Promise(() => {});",
-                with:
-                "const fetch = url => url === '/cost' ? Promise.resolve({ok:true, json:async()=>\(costJSON)}) "
-                    + ": new Promise(() => {});")
-        }
+        let dom = try String(contentsOf: root.appendingPathComponent("recording-dom.js"), encoding: .utf8)
         context.evaluateScript(dom)
+        if let costJSON {
+            context.evaluateScript("""
+            fetch = url => url === '/cost' ? Promise.resolve({ok:true, json:async()=>\(costJSON)})
+              : new Promise(() => {});
+            """)
+        }
         if let storageSetup { context.evaluateScript(storageSetup) }
         let start = try #require(self.html.range(of: "<script>"))
         let end = try #require(self.html.range(of: "</script>"))
