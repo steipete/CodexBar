@@ -126,7 +126,6 @@
 "Refill" = "เติมเงิน";
 "Remaining budget compared with an ideal steady burn rate." = "งบประมาณที่เหลืออยู่เมื่อเทียบกับอัตราการเผาไหม้ที่มั่นคงในอุดมคติ";
 "Requests" = "คําขอ";
-"Reset: %@" = "รีเซ็ต: %@";
 "Resets %@" = "รีเซ็ต %@";
 "Resets in" = "รีเซ็ตเข้า";
 "Resets in %@" = "รีเซ็ตใน %@";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "รายสัปดาห์ (7 วัน)";
 "Weekly Window" = "หน้าต่างรายสัปดาห์";
 "Weekly quota" = "โควต้า รายสัปดาห์";
-"Weekly tokens" = "โทเค็น รายสัปดาห์";
 "Window" = "หน้าต่างการใช้งาน";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "หลังจากรีเซ็ต";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "งบประมาณ โควต้า หมดลง";
 "conserving" = "อนุรักษ์ โควต้า";

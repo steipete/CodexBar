@@ -44,9 +44,7 @@ enum CopilotZeroAllowanceProof {
                     strategyKind: .web)), attempts: [])
         }
         let refresh = Task { await fixture.store.refreshProvider(.copilot, allowDisabled: true) }
-        while !gate.started {
-            await Task.yield()
-        }
+        await expectEventually { gate.started }
         fixture.store.setCopilotSeatCreditEntitlement("3000")
         gate.resume()
         await refresh.value

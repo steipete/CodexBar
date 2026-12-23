@@ -397,10 +397,7 @@ struct StatusMenuSwitcherClickTests {
 
         let switcher = try #require(menu.items.first?.view as? ProviderSwitcherView)
         #expect(switcher._test_simulateRuntimeClick(buttonTag: 2))
-        for _ in 0..<100 where rebuildCount == 0 {
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await expectEventually { rebuildCount != 0 }
 
         #expect(settings.mergedMenuLastSelectedWasOverview == false)
         #expect(settings.selectedMenuProvider == .claude)
@@ -469,19 +466,13 @@ struct StatusMenuSwitcherClickTests {
         defer { controller._test_openMenuRebuildObserver = nil }
 
         #expect(try menu.performKeyEquivalent(with: Self.arrowKeyEvent(keyCode: 124)) == true)
-        for _ in 0..<100 where rebuildCount == 0 {
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await expectEventually { rebuildCount != 0 }
         #expect(settings.mergedMenuLastSelectedWasOverview == false)
         #expect(settings.selectedMenuProvider == .claude)
         #expect(rebuildCount == 1)
 
         #expect(try menu.performKeyEquivalent(with: Self.arrowKeyEvent(keyCode: 123)) == true)
-        for _ in 0..<100 where rebuildCount == 1 {
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await expectEventually { rebuildCount != 1 }
         #expect(settings.mergedMenuLastSelectedWasOverview == false)
         #expect(settings.selectedMenuProvider == .codex)
         #expect(rebuildCount == 2)

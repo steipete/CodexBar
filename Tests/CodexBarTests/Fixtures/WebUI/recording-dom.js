@@ -7,6 +7,7 @@ class RecordingElement {
     this.attributes = {};
     this.style = {setProperty() {}};
     this.classList = {
+      contains: value => this.className.split(" ").includes(value),
       add: value => this.className = [...new Set([...this.className.split(" "), value])].join(" "),
       remove: value => this.className = this.className.split(" ").filter(item => item !== value).join(" "),
       toggle: (value, enabled) => enabled ? this.classList.add(value) : this.classList.remove(value)
@@ -25,9 +26,11 @@ const document = {
   getElementById: id => recordingElements[id] ||= new RecordingElement("div")
 };
 const localStorage = {getItem: () => null, setItem() {}, removeItem() {}};
-const fetch = () => new Promise(() => {});
-const setTimeout = () => 0;
-const setInterval = () => 0;
+let fetch = () => new Promise(() => {});
+const setTimeout = callback => callback;
+const intervals = new Set();
+const setInterval = callback => { intervals.add(callback); return callback; };
+const clearInterval = callback => intervals.delete(callback);
 const clearTimeout = () => {};
 function recordedNodes(root) {
   return [root, ...root.children.flatMap(recordedNodes)];

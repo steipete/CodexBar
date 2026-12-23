@@ -15,8 +15,6 @@ public enum RaycastProviderDescriptor {
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
                 hidesPrimaryResetWithoutDate: true),
-            menu: ProviderMenuDescriptorPresentation(
-                primaryDescriptionIsDetail: { _ in true }),
             planRow: ProviderPlanRowPresentation(label: "Plan")),
         webSource: .init(
             settingsSection: .init(RaycastProviderSettingsKey.self, cookieSettings: CookieProviderSettings.self),

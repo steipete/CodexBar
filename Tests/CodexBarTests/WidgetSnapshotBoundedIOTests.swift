@@ -2,12 +2,9 @@ import Foundation
 import Testing
 @testable import CodexBarCore
 
-@Suite(.serialized)
 struct WidgetSnapshotBoundedIOTests {
     @Test
     func `snapshot roundtrip completes through bounded file IO`() throws {
-        WidgetSnapshotStore._test_resetBoundedIOState()
-        defer { WidgetSnapshotStore._test_resetBoundedIOState() }
         let directory = try Self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("snapshot.json")
@@ -22,78 +19,40 @@ struct WidgetSnapshotBoundedIOTests {
         #expect(loaded?.generatedAt == snapshot.generatedAt)
     }
 
-    @Test
-    func `bounded operation timeout returns nil and trips the circuit breaker`() {
-        WidgetSnapshotStore._test_resetBoundedIOState()
-        defer { WidgetSnapshotStore._test_resetBoundedIOState() }
-        let counter = LockedCounter()
-
-        let held = HeldWidgetOperation()
-        defer { held.release() }
-        let result: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 0.1) {
-            held.wait()
-            return 1
-        }
-        let afterTimeout: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 1.0) {
-            counter.increment()
-            return 2
-        }
-
-        #expect(result == nil)
-        #expect(afterTimeout == nil)
-        #expect(counter.value == 0)
-    }
-
     @Test(.timeLimit(.minutes(1)))
-    func `tripped circuit breaker skips later loads saves and operations`() throws {
-        WidgetSnapshotStore._test_resetBoundedIOState()
-        defer { WidgetSnapshotStore._test_resetBoundedIOState() }
+    func `tripped circuit breaker skips later loads saves and operations`() async throws {
         let directory = try Self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let existingURL = directory.appendingPathComponent("existing.json")
         let skippedSaveURL = directory.appendingPathComponent("skipped.json")
         let snapshot = Self.snapshot()
         WidgetSnapshotStore.save(snapshot, to: existingURL, timeout: 2.0)
-        let counter = LockedCounter()
+        let counter = CostUsageScanExecutor.LockedState(0)
 
-        let held = HeldWidgetOperation()
-        defer { held.release() }
-        let timedOut: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 0.1) {
-            held.wait()
-            return 1
+        await WidgetSnapshotStore.$boundedIOCircuitBreaker.withValue(.init(false)) {
+            let held = HeldWidgetOperation()
+            defer { held.release() }
+            let timedOut: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 0.1) {
+                held.wait()
+                return 1
+            }
+            let skipped: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 1.0) {
+                counter.withLock { $0 += 1 }
+                return 2
+            }
+            let loaded = WidgetSnapshotStore.load(from: existingURL, timeout: 1.0)
+            WidgetSnapshotStore.save(snapshot, to: skippedSaveURL, timeout: 1.0)
+
+            #expect(timedOut == nil)
+            #expect(skipped == nil)
+            #expect(counter.withLock { $0 } == 0)
+            #expect(loaded == nil)
+            #expect(!FileManager.default.fileExists(atPath: skippedSaveURL.path))
+            // An unrelated task still uses the process default while this breaker is tripped.
+            let independent = await Task.detached { WidgetSnapshotStore.load(from: existingURL) }.value
+            #expect(independent?.generatedAt == snapshot.generatedAt)
         }
-        let skipped: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 1.0) {
-            counter.increment()
-            return 2
-        }
-        let loaded = WidgetSnapshotStore.load(from: existingURL, timeout: 1.0)
-        WidgetSnapshotStore.save(snapshot, to: skippedSaveURL, timeout: 1.0)
-
-        #expect(timedOut == nil)
-        #expect(skipped == nil)
-        #expect(counter.value == 0)
-        #expect(loaded == nil)
-        #expect(!FileManager.default.fileExists(atPath: skippedSaveURL.path))
-    }
-
-    @Test
-    func `reset seam restores bounded operations`() {
-        WidgetSnapshotStore._test_resetBoundedIOState()
-        defer { WidgetSnapshotStore._test_resetBoundedIOState() }
-
-        let held = HeldWidgetOperation()
-        defer { held.release() }
-        let timedOut: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 0.1) {
-            held.wait()
-            return 1
-        }
-        let blocked: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 1.0) { 2 }
-        WidgetSnapshotStore._test_resetBoundedIOState()
-        let restored: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 1.0) { 3 }
-
-        #expect(timedOut == nil)
-        #expect(blocked == nil)
-        #expect(restored == 3)
+        #expect(WidgetSnapshotStore.load(from: existingURL)?.generatedAt == snapshot.generatedAt)
     }
 
     private static func snapshot() -> WidgetSnapshot {
@@ -124,23 +83,6 @@ private final class HeldWidgetOperation: Sendable {
     func release() {
         self.gate.signal()
         #expect(self.finished.wait(timeout: .now() + 30) == .success)
-    }
-}
-
-private final class LockedCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-
-    var value: Int {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        return self.count
-    }
-
-    func increment() {
-        self.lock.lock()
-        self.count += 1
-        self.lock.unlock()
     }
 }
 

@@ -49,23 +49,4 @@ struct CursorProviderImplementation: ProviderImplementation {
     func runLoginFlow(context: ProviderLoginContext) async -> Bool {
         await context.controller.runCursorLoginFlow()
     }
-
-    @MainActor
-    func appendUsageMenuEntries(context: ProviderMenuUsageContext, entries: inout [ProviderMenuEntry]) {
-        guard context.settings.showOptionalCreditsAndExtraUsage,
-              let cost = context.snapshot?.providerCost,
-              cost.currencyCode != "Quota"
-        else { return }
-        func formatted(_ amount: Double) -> String {
-            UsageFormatter.convertedCostString(
-                amount,
-                preferredCurrency: context.settings.preferredCurrencyCode,
-                providerCurrency: cost.currencyCode)
-        }
-        let used = formatted(cost.used)
-        let text = cost.limit > 0
-            ? String(format: L("cursor_on_demand_with_limit"), used, formatted(cost.limit))
-            : String(format: L("cursor_on_demand"), used)
-        entries.append(.text(text, .primary))
-    }
 }

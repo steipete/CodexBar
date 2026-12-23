@@ -47,9 +47,7 @@ enum CopilotStackedAllowanceProof {
             makeFetchContext: spec.makeFetchContext)
         let accounts = fixture.settings.tokenAccounts(for: .copilot)
         let refresh = Task { await fixture.store.refreshTokenAccounts(provider: .copilot, accounts: accounts) }
-        while await !(gate.started) {
-            await Task.yield()
-        }
+        await expectEventually { await gate.started }
         let action = try #require(fixture.field?.actions.first { $0.id == "copilot-clear-default-allowance" })
         await action.perform()
         await gate.release()

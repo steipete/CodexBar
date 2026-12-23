@@ -3,8 +3,10 @@ import Testing
 
 struct ProviderPlanLineParsingTests {
     @Test
-    func `Claude plan matching does not bridge usage lines`() {
+    func `Claude plan matching does not bridge usage lines`() throws {
         let usageText = """
+        Current session
+        3% used
         Skills, subagents, plugins, and MCP servers
         Noattributiondatayet·accumulatesasyouuseClaude
 
@@ -14,15 +16,15 @@ struct ProviderPlanLineParsingTests {
         Usagecreditsareoff·/usage-creditstoturnthemon
         """
 
-        let identity = ClaudeStatusProbe.parseIdentity(usageText: usageText, statusText: nil)
+        let identity = try ClaudeStatusProbe.parse(text: usageText)
 
         #expect(identity.loginMethod == nil)
     }
 
     @Test
-    func `Claude plan matching keeps single line phrases`() {
-        let identity = ClaudeStatusProbe.parseIdentity(
-            usageText: nil,
+    func `Claude plan matching keeps single line phrases`() throws {
+        let identity = try ClaudeStatusProbe.parse(
+            text: "Current session\n3% used",
             statusText: "Sonnet 4.6 · Claude Max · you@example.com")
 
         #expect(identity.loginMethod == "Max")

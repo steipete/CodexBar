@@ -277,10 +277,7 @@ struct PopupLocalizationTests {
             settings: settings,
             store: store,
             statusText: { _ in nil },
-            setStatusText: { _, _ in },
-            lastAppActiveRunAt: { _ in nil },
-            setLastAppActiveRunAt: { _, _ in },
-            requestConfirmation: { _ in })
+            setStatusText: { _, _ in })
         let descriptor = try #require(KiloProviderImplementation().settingsOrganizations(context: context))
         let orgEntry = try #require(descriptor.entries().first { $0.id == "org_cost" })
 

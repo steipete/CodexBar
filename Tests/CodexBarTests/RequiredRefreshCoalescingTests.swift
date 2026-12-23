@@ -43,9 +43,7 @@ extension CodexBackgroundRefreshCoalescingTests {
                 await store.refreshForSettingsChange()
             }
             laterRefreshes.append(task)
-            for _ in 0..<100 where store.requiredRefreshRequestGeneration < expectedGeneration {
-                await Task.yield()
-            }
+            await expectEventually { store.requiredRefreshRequestGeneration >= expectedGeneration }
             #expect(store.requiredRefreshRequestGeneration == expectedGeneration)
         }
         #expect(await providerGate.startedCount() == 1)
@@ -517,14 +515,7 @@ private actor BlockingRequiredProviderRefresh {
     }
 
     func waitUntilStarted(count: Int, timeout: Duration = .seconds(5)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while self.interactions.count < count {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.interactions.count >= count }
     }
 
     func startedCount() -> Int {

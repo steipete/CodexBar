@@ -56,7 +56,7 @@ struct AdaptiveRefreshTimerTests {
         let settings = Self.makeSettingsStore(suite: "AdaptiveRefreshTimerTests-advance", frequency: .adaptive)
         let store = Self.makeUsageStore(settings: settings, startupBehavior: .testing)
         store.restartTimerWithSleepOverrideForTesting(.seconds(10))
-        try await Self.waitUntil { store.adaptiveRefreshScheduledAt != nil }
+        try await requireEventually(timeout: .seconds(30)) { store.adaptiveRefreshScheduledAt != nil }
 
         let longIdleSchedule = try #require(store.adaptiveRefreshScheduledAt)
         let now = Date()
@@ -78,7 +78,7 @@ struct AdaptiveRefreshTimerTests {
         store.isRefreshing = true
         defer { store.isRefreshing = false }
         store.noteMenuOpened()
-        try await Self.waitUntil {
+        try await requireEventually(timeout: .seconds(30)) {
             guard let scheduledAt = store.adaptiveRefreshScheduledAt else { return false }
             return scheduledAt < longIdleSchedule
         }
@@ -98,12 +98,12 @@ struct AdaptiveRefreshTimerTests {
         settings.adaptiveActivityScanConsent = .allowed
         let store = Self.makeUsageStore(settings: settings, startupBehavior: .testing)
         store.restartTimerWithSleepOverrideForTesting(.seconds(10))
-        try await Self.waitUntil { store.adaptiveRefreshScheduledAt != nil }
+        try await requireEventually(timeout: .seconds(30)) { store.adaptiveRefreshScheduledAt != nil }
 
         let longIdleSchedule = try #require(store.adaptiveRefreshScheduledAt)
         let observedAt = Date()
         store.noteCodingActivityObserved(at: observedAt, now: observedAt)
-        try await Self.waitUntil {
+        try await requireEventually(timeout: .seconds(30)) {
             guard let scheduledAt = store.adaptiveRefreshScheduledAt else { return false }
             return scheduledAt < longIdleSchedule
         }
@@ -131,7 +131,7 @@ struct AdaptiveRefreshTimerTests {
         settings.adaptiveActivityScanConsent = .allowed
         let store = Self.makeUsageStore(settings: settings, startupBehavior: .testing)
         store.restartTimerWithSleepOverrideForTesting(.seconds(10))
-        try await Self.waitUntil { store.adaptiveRefreshScheduledAt != nil }
+        try await requireEventually(timeout: .seconds(30)) { store.adaptiveRefreshScheduledAt != nil }
         let scheduledAt = try #require(store.adaptiveRefreshScheduledAt)
 
         store.noteCodingActivityObserved(at: Date())
@@ -204,7 +204,7 @@ struct AdaptiveRefreshTimerTests {
     func `manual mode performs the initial refresh but no recurring ticks`() async throws {
         let settings = Self.makeSettingsStore(suite: "AdaptiveRefreshTimerTests-manual", frequency: .manual)
         let store = Self.makeUsageStore(settings: settings, startupBehavior: .full)
-        try await Self.waitUntil { store.completedRefreshCountForTesting >= 1 }
+        try await requireEventually(timeout: .seconds(30)) { store.completedRefreshCountForTesting >= 1 }
         #expect(store.timerTask == nil)
         #expect(store.completedRefreshCountForTesting == 1)
     }
@@ -317,14 +317,16 @@ struct AdaptiveRefreshTimerTests {
         let settings = Self.makeSettingsStore(suite: "AdaptiveRefreshTimerTests-adaptive", frequency: .adaptive)
         let store = Self.makeUsageStore(settings: settings, startupBehavior: .full)
         store.restartTimerWithSleepOverrideForTesting(.milliseconds(20))
-        try await Self.waitUntil { store.completedRefreshCountForTesting >= 1 }
+        try await requireEventually(timeout: .seconds(30)) { store.completedRefreshCountForTesting >= 1 }
         let countBeforeMenuOpen = store.completedRefreshCountForTesting
 
         store.noteMenuOpened()
 
         // The loop kept looping (recomputing the decision from a fresh Input) after lastMenuOpenAt
         // changed, rather than sleeping once on a captured delay and stopping.
-        try await Self.waitUntil { store.completedRefreshCountForTesting > countBeforeMenuOpen }
+        try await requireEventually(timeout: .seconds(30)) {
+            store.completedRefreshCountForTesting > countBeforeMenuOpen
+        }
     }
 
     @Test
@@ -332,13 +334,13 @@ struct AdaptiveRefreshTimerTests {
         let settings = Self.makeSettingsStore(suite: "AdaptiveRefreshTimerTests-cancel", frequency: .oneMinute)
         let store = Self.makeUsageStore(settings: settings, startupBehavior: .full)
         let timer = try #require(store.timerTask)
-        try await Self.waitUntil { store.completedRefreshCountForTesting >= 1 }
+        try await requireEventually(timeout: .seconds(30)) { store.completedRefreshCountForTesting >= 1 }
 
         let countBeforeSwitch = store.completedRefreshCountForTesting
         settings.refreshFrequency = .manual
 
         // The settings observer restarts the timer before requesting its own refresh.
-        try await Self.waitUntil { store.completedRefreshCountForTesting > countBeforeSwitch }
+        try await requireEventually(timeout: .seconds(30)) { store.completedRefreshCountForTesting > countBeforeSwitch }
         #expect(timer.isCancelled)
         #expect(store.fixedRefreshIntervalForTesting == nil)
     }
@@ -362,21 +364,12 @@ struct AdaptiveRefreshTimerTests {
         let store = Self.makeUsageStore(settings: settings, startupBehavior: .testing)
         store.restartTimerWithSleepOverrideForTesting(nil)
         let pending = try #require(store.timerTask)
-        try await Self.waitUntil { store.adaptiveRefreshScheduledAt != nil }
+        try await requireEventually(timeout: .seconds(30)) { store.adaptiveRefreshScheduledAt != nil }
 
         store.restartTimerWithSleepOverrideForTesting(nil)
         try #require(pending.isCancelled)
         await pending.value
         #expect(store.completedRefreshCountForTesting == 0)
-    }
-
-    /// Count main-actor turns so unrelated work cannot use up the budget while this test is suspended.
-    private static func waitUntil(_ condition: () -> Bool) async throws {
-        for _ in 0..<1500 {
-            if condition() { return }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        try #require(condition(), "Timer state did not advance")
     }
 
     private static func makeSettingsStore(suite: String, frequency: RefreshFrequency) -> SettingsStore {

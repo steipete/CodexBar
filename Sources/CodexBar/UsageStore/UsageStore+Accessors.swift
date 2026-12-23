@@ -106,10 +106,6 @@ extension UsageStore {
         self.deepseekProfileTransition = nil
     }
 
-    var userFacingLastCreditsError: String? {
-        CodexUIErrorMapper.userFacingMessage(self.lastCreditsError)
-    }
-
     func error(for provider: UsageProvider) -> String? {
         self.errors[provider.instanceID]
     }
