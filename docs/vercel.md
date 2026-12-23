@@ -28,11 +28,12 @@ values fail the refresh; they do not become zero. The shared HTTP host bounds re
 
 In the Team credits view, when the team has an active [Token Pass](https://vercel.com/docs/ai-gateway/token-pass), the
 response's `token_pass` object adds a separate **Token Pass** detail section. When `granted` is present, it shows
-monthly usage as `granted - remaining`; granted, remaining, and monthly usage are all validated before display.
-A monthly percentage is published as the named **Token Pass monthly** window only when `granted` is greater than
-zero and `remaining` is known. A present `granted` with a null `remaining` still shows **Monthly usage** as
-Unavailable and does not add a monthly quota. The monthly window stays off the weekly quota-warning and
-`quota_low` hook lanes. The section also shows the remaining credit, its monthly reset
+monthly usage as `granted - remaining`. Remaining credit and the other Token Pass amounts are validated before
+display. A present `granted` that is not a non-negative decimal string leaves **Monthly usage** as Unavailable and
+does not fail the refresh. A monthly percentage is published as the named **Token Pass monthly** window only when
+`granted` is greater than zero and `remaining` is known. A present `granted` with a null `remaining` still shows
+**Monthly usage** as Unavailable and does not add a monthly quota. The monthly window stays off the weekly
+quota-warning and `quota_low` hook lanes. The section also shows the remaining credit, its monthly reset
 date, and, when present, the fixed 5-hour window's used / limit amounts. The 5-hour window is the primary quota. Its
 available percentage is capped by the remaining monthly credit when known. For example, with $1 left for the month, at
 most 25% of a $4 window is available. When monthly credit limits availability, the primary countdown shows the
@@ -40,8 +41,8 @@ monthly reset. Otherwise it uses `window.resets_at`. The detail row keeps the ac
 limit is reached, standard credentials draw on team AI Gateway credits for eligible requests. Token Pass Plus, legacy
 plans, and teams without a pass report no 5-hour window. A null `remaining` value displays as unavailable. An idle
 window can show zero usage without a reset time. An absent or null `token_pass` leaves team credits unchanged.
-Malformed amounts and invalid calendar dates fail the refresh. If `/v1/credits` returns HTTP 403, check that you are
-using a team AI Gateway key.
+Malformed remaining, window, or team-credit amounts and invalid calendar dates fail the refresh. If `/v1/credits`
+returns HTTP 403, check that you are using a team AI Gateway key.
 
 AI Gateway credits have no spending limit or reset date, so the credits view shows amounts without a percentage bar,
 reset countdown, or billing-period estimate. Select the appropriate team's API key to change scope.

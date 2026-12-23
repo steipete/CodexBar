@@ -44,6 +44,12 @@ defineProvider({
       if (amount < 0) return fail();
       return amount;
     }
+    function optionalCredit(value) {
+      if (typeof value !== "string" || !/^\d+(?:\.\d+)?$/.test(value)) return null;
+      const amount = Number(value);
+      if (!Number.isFinite(amount) || amount < 0) return null;
+      return amount;
+    }
     function timestamp(value) {
       if (
         typeof value !== "string" ||
@@ -76,13 +82,14 @@ defineProvider({
     const pass = data.token_pass;
     if (pass == null) return snapshot;
     if (!record(pass)) return fail();
-    const granted = pass.granted == null ? null : credit(pass.granted);
+    const grantedPresent = pass.granted != null;
+    const granted = grantedPresent ? optionalCredit(pass.granted) : null;
     const remaining = pass.remaining == null ? null : credit(pass.remaining);
     const monthlyUsed = granted != null && remaining != null ? Math.max(0, granted - remaining) : null;
     const monthlyReset = timestamp(pass.resets_at);
     const monthlyAmounts = monthlyUsed == null ? null : `${ctx.format.usd(monthlyUsed)} / ${ctx.format.usd(granted)}`;
     const rows = [{ label: "Remaining credit", value: remaining == null ? "Unavailable" : ctx.format.usd(remaining) }];
-    if (granted != null) {
+    if (grantedPresent) {
       rows.push({ label: "Monthly usage", value: monthlyAmounts ?? "Unavailable" });
     }
     rows.push({ label: "Monthly reset", value: ctx.format.monthDay(monthlyReset) });
