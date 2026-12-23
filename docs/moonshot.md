@@ -34,7 +34,9 @@ third-party Kimi relays.
    - International: `https://api.moonshot.ai/v1/users/me/balance`
    - China mainland: `https://api.moonshot.cn/v1/users/me/balance`
    - Configure with Settings → Providers → Moonshot → API region or `MOONSHOT_REGION`.
-   - Availability and `diagnose` use the same regional key as balance requests.
+   - The dashboard, availability and `diagnose` follow the same region as balance requests.
+   - Without a region selection, a saved key uses International. Clearing it restores environment
+     selection. An explicit region choice survives clearing the key.
    - Environment keys default to International. Set `MOONSHOT_REGION=china` alongside a China-issued key.
 3. **Balance endpoint**
    - Request headers: `Authorization: Bearer <api key>`, `Accept: application/json`

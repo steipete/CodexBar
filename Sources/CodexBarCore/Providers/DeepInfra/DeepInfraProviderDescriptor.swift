@@ -37,8 +37,7 @@ public enum DeepInfraProviderDescriptor {
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
                 hidesPrimaryResetWithoutDate: true,
-                movePrimaryDetailToStatus: { _ in true }),
-            menu: ProviderMenuDescriptorPresentation(primaryDescriptionIsDetail: { _ in true })),
+                movePrimaryDetailToStatus: { _ in true })),
         aliases: ["deep-infra", "di"],
         setup: ProviderSetup(routes: [.init(
             id: "api-key",

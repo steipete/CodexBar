@@ -475,12 +475,7 @@ actor SequencedCodexSnapshotLoader {
 
     @discardableResult
     func waitUntilCallCount(_ count: Int, timeout: Duration = .seconds(5)) async -> Bool {
-        let startedAt = ContinuousClock.now
-        while self.startedCallCount < count {
-            guard startedAt.duration(to: .now) < timeout else { return false }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.startedCallCount >= count }
     }
 
     func release(call: Int) {
@@ -490,12 +485,7 @@ actor SequencedCodexSnapshotLoader {
 
     @discardableResult
     func waitUntilCompletedCallCount(_ count: Int, timeout: Duration = .seconds(5)) async -> Bool {
-        let startedAt = ContinuousClock.now
-        while self.completedCallCount < count {
-            guard startedAt.duration(to: .now) < timeout else { return false }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.completedCallCount >= count }
     }
 }
 
@@ -665,14 +655,7 @@ actor BlockingWidgetSnapshotSaver {
     }
 
     func waitUntilStartedWithin(count: Int, timeout: Duration = .seconds(5)) async -> Bool {
-        let startedAt = ContinuousClock.now
-        while self.snapshots.count < count {
-            if startedAt.duration(to: .now) >= timeout {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.snapshots.count >= count }
     }
 
     func startedCount() -> Int {
@@ -698,14 +681,7 @@ actor RecordingWidgetSnapshotSaver {
     }
 
     func waitUntilSavedWithin(count: Int, timeout: Duration = .seconds(5)) async -> Bool {
-        let startedAt = ContinuousClock.now
-        while self.snapshots.count < count {
-            if startedAt.duration(to: .now) >= timeout {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.snapshots.count >= count }
     }
 
     func savedSnapshots() -> [WidgetSnapshot] {

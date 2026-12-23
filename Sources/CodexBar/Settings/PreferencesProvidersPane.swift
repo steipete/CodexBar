@@ -25,7 +25,7 @@ struct ProvidersPane: View {
     @State private var isErrorExpanded = false
     @State private var settingsStatusTextByID: [String: String] = [:]
     @State private var activeConfirmation: ProviderSettingsConfirmation?
-    @State private var codexAccountsNotice: CodexAccountsSectionNotice?
+    @State private var codexAccountsNotice: String?
     @State private var isAuthenticatingLiveCodexAccount = false
 
     init(
@@ -223,7 +223,7 @@ struct ProvidersPane: View {
         guard provider == .codex else { return nil }
         let projection = self.settings.codexVisibleAccountProjection
         let degradedNotice = projection.hasUnreadableAddedAccountStore
-            ? CodexAccountsSectionNotice(text: L("managed_account_storage_unreadable"), tone: .warning)
+            ? L("managed_account_storage_unreadable")
             : nil
 
         return CodexAccountsSectionState(
@@ -257,9 +257,9 @@ struct ProvidersPane: View {
         let result = await self.codexAccountPromotionCoordinator.promote(managedAccountID: managedAccountID)
         switch result {
         case let .failure(error):
-            self.codexAccountsNotice = CodexAccountsSectionNotice(text: error.message, tone: .warning)
+            self.codexAccountsNotice = error.message
         case let .success(promotion):
-            self.codexAccountsNotice = promotion.daemonRestartNote.map { .init(text: $0, tone: .warning) }
+            self.codexAccountsNotice = promotion.daemonRestartNote
         }
     }
 
@@ -369,7 +369,6 @@ struct ProvidersPane: View {
             title: support.title,
             subtitle: support.subtitle,
             placeholder: support.placeholder,
-            provider: provider,
             isVisible: {
                 implementation?.tokenAccountsVisibility(context: context, support: support)
                     ?? (!support.requiresManualCookieSource ||
@@ -464,15 +463,6 @@ struct ProvidersPane: View {
             store: self.store,
             statusText: { self.settingsStatusTextByID[$0] },
             setStatusText: { self.settingsStatusTextByID[$0] = $1 },
-            lastAppActiveRunAt: { _ in nil },
-            setLastAppActiveRunAt: { _, _ in },
-            requestConfirmation: { confirmation in
-                self.activeConfirmation = ProviderSettingsConfirmation(
-                    title: L(confirmation.title),
-                    message: L(confirmation.message),
-                    confirmTitle: L(confirmation.confirmTitle),
-                    onConfirm: confirmation.onConfirm)
-            },
             runLoginFlow: {
                 await self.runProviderLoginFlow(provider)
             })
@@ -493,21 +483,17 @@ struct ProvidersPane: View {
         }
     }
 
-    private func codexAccountsNotice(for error: Error) -> CodexAccountsSectionNotice {
+    private func codexAccountsNotice(for error: Error) -> String {
         if let error = error as? ManagedCodexAccountCoordinatorError,
            error == .authenticationInProgress
         {
-            return CodexAccountsSectionNotice(
-                text: L("managed_login_already_running"),
-                tone: .warning)
+            return L("managed_login_already_running")
         }
 
         if let error = error as? ManagedCodexAccountServiceError {
-            return CodexAccountsSectionNotice(text: error.userFacingMessage, tone: .warning)
+            return error.userFacingMessage
         }
 
-        return CodexAccountsSectionNotice(
-            text: error.localizedDescription,
-            tone: .warning)
+        return error.localizedDescription
     }
 }

@@ -388,7 +388,7 @@ struct UsageStoreCodexCostCatchUpTests {
         }
 
         await store.refreshTokenUsage(.codex, force: true)
-        await Self.waitUntil { store.codexCostCatchUpTask == nil }
+        await expectEventually { store.codexCostCatchUpTask == nil }
 
         #expect(advanceCount == 2)
         #expect(snapshotLoadCount == 1)
@@ -422,7 +422,7 @@ struct UsageStoreCodexCostCatchUpTests {
         }
 
         await store.refreshTokenUsage(.codex, force: true)
-        await Self.waitUntil {
+        await expectEventually {
             store.codexCostCatchUpTask == nil && advanceCount == 1
         }
 
@@ -461,7 +461,7 @@ struct UsageStoreCodexCostCatchUpTests {
         }
 
         await store.refreshTokenUsage(.codex, force: true)
-        await Self.waitUntil {
+        await expectEventually {
             store.codexCostCatchUpTask == nil && advanceCount == 1
         }
         #expect(store.codexCostCatchUpActivity?.phase == .paused)
@@ -477,7 +477,7 @@ struct UsageStoreCodexCostCatchUpTests {
             store.startCodexCostCatchUpIfNeeded(afterRefreshing: .codex)
         }
         #expect(store.codexCostCatchUpTask != nil)
-        await Self.waitUntil {
+        await expectEventually {
             store.codexCostCatchUpTask == nil && advanceCount == 2
         }
         #expect(statusLoadCount == 2)
@@ -504,14 +504,14 @@ struct UsageStoreCodexCostCatchUpTests {
         }
 
         store.startCodexCostCatchUpIfNeeded()
-        await Self.waitUntil { store.codexCostCatchUpTask == nil }
+        await expectEventually { store.codexCostCatchUpTask == nil }
         #expect(store.codexCostCatchUpActivity?.phase == .paused)
         #expect(store.codexCostCatchUpActivity?.pauseReason == (thermal ? .thermal : .lowPower))
 
         store.startCodexCostCatchUpIfNeeded(afterRefreshing: .codex)
 
         #expect(store.codexCostCatchUpTask != nil)
-        await Self.waitUntil { store.codexCostCatchUpTask == nil }
+        await expectEventually { store.codexCostCatchUpTask == nil }
         #expect(sleeps == 2)
         #expect(store.codexCostCatchUpActivity?.pauseReason == (thermal ? .thermal : .lowPower))
     }
@@ -542,7 +542,7 @@ struct UsageStoreCodexCostCatchUpTests {
         store._test_codexCostCatchUpResourceStateOverride = { (.ac, false, .nominal) }
 
         store.startCodexCostCatchUpIfNeeded()
-        await Self.waitUntil { store.codexCostCatchUpTask == nil }
+        await expectEventually { store.codexCostCatchUpTask == nil }
 
         #expect(statusLoadCount == 1)
         #expect(advanceCount == 1)
@@ -550,7 +550,7 @@ struct UsageStoreCodexCostCatchUpTests {
         #expect(!store.codexCostCatchUpRestartRequested)
 
         store.startCodexCostCatchUpIfNeeded()
-        await Self.waitUntil { store.codexCostCatchUpTask == nil }
+        await expectEventually { store.codexCostCatchUpTask == nil }
         #expect(statusLoadCount == 2)
         #expect(advanceCount == 2)
     }
@@ -579,7 +579,7 @@ struct UsageStoreCodexCostCatchUpTests {
         }
 
         store.startCodexCostCatchUpIfNeeded(mode: .accelerated)
-        await Self.waitUntil {
+        await expectEventually {
             store.codexCostCatchUpTask == nil
         }
 
@@ -645,7 +645,7 @@ struct UsageStoreCodexCostCatchUpTests {
         }
 
         store.startCodexCostCatchUpIfNeeded(mode: .accelerated)
-        await Self.waitUntil {
+        await expectEventually {
             store.codexCostCatchUpTask == nil
         }
 
@@ -687,7 +687,7 @@ struct UsageStoreCodexCostCatchUpTests {
 
         store.startCodexCostCatchUpIfNeeded()
         store.startCodexCostCatchUpIfNeeded()
-        await Self.waitUntil {
+        await expectEventually {
             store.codexCostCatchUpTask == nil && statusLoadCount == 3
         }
 
@@ -738,7 +738,7 @@ struct UsageStoreCodexCostCatchUpTests {
         }
 
         store.startCodexCostCatchUpIfNeeded(mode: .accelerated)
-        await Self.waitUntil {
+        await expectEventually {
             store.codexCostCatchUpTask == nil
         }
 
@@ -772,7 +772,7 @@ struct UsageStoreCodexCostCatchUpTests {
         }
 
         store.startCodexCostCatchUpIfNeeded()
-        await Self.waitUntil {
+        await expectEventually {
             store.codexCostCatchUpTask == nil
         }
 
@@ -844,18 +844,6 @@ struct UsageStoreCodexCostCatchUpTests {
                 modelsUsed: nil,
                 modelBreakdowns: nil)],
             updatedAt: now)
-    }
-
-    private static func waitUntil(
-        _ condition: @escaping @MainActor () -> Bool) async
-    {
-        for _ in 0..<1000 {
-            if condition() {
-                return
-            }
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
-        Issue.record("Timed out waiting for Codex cost catch-up task")
     }
 }
 

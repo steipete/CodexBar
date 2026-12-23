@@ -130,7 +130,6 @@ extension UsageMenuCardView.Model.Metric {
             MenuCardHeightFingerprint.field("dailyTarget", self.dailyTargetText),
             self.pacePercent == nil ? "pace=0" : "pace=1",
             self.paceOnTop ? "paceTop=1" : "paceTop=0",
-            self.cardStyle ? "card=1" : "card=0",
             "warningMarkers=\(self.warningMarkerPercents.count)",
             "workdayMarkers=\(self.workdayMarkerPercents.count)",
         ])
@@ -180,7 +179,8 @@ extension InlineUsageDashboardModel {
             MenuCardHeightFingerprint.field("chartTitle", self.chartTitle),
             self.valueStyle.heightFingerprint,
             MenuCardHeightFingerprint.join(self.kpis.map(\.heightFingerprint)),
-            MenuCardHeightFingerprint.join(self.points.map(\.heightFingerprint)),
+            // Both chart layouts reserve a fixed height regardless of the bars or their spoken values.
+            self.points.isEmpty ? "chart=0" : "chart=1",
             MenuCardHeightFingerprint.join(self.quotaWindows.map(\.heightFingerprint)),
             MenuCardHeightFingerprint.join(self.detailLines.map { MenuCardHeightFingerprint.field("detail", $0) }),
         ])
@@ -204,16 +204,6 @@ extension InlineUsageDashboardModel.KPI {
             MenuCardHeightFingerprint.field("title", self.title),
             MenuCardHeightFingerprint.field("value", self.value),
             self.emphasis ? "1" : "0",
-        ])
-    }
-}
-
-extension InlineUsageDashboardModel.Point {
-    fileprivate var heightFingerprint: String {
-        MenuCardHeightFingerprint.join([
-            self.id,
-            MenuCardHeightFingerprint.field("label", self.label),
-            MenuCardHeightFingerprint.field("accessibilityValue", self.accessibilityValue),
         ])
     }
 }

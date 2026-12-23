@@ -653,20 +653,28 @@ swiftlint --strict
 
 ### Allocator policy
 
-The packaged app sets `LSEnvironment.MallocLargeCache=0` before LaunchServices starts it. On recent xzone
-allocators (macOS 26.3 and later published sources), this disables huge-allocation caching and deferred
-reclamation of freed large, tiny, and small storage. Three paired synthetic whole-app runs on macOS 27 reduced
-mean refresh/settled physical footprint by 38%/36%, with less than 1% additional busy CPU. This reduces freed
-allocator storage; it does not establish or fix every memory-growth report.
+The packaged app sets `LSEnvironment.MallocSpaceEfficient=1` before LaunchServices starts it. A cost refresh
+allocates and frees a few hundred megabytes. By default the allocator keeps many of those pages, macOS counts them
+as the app's memory, and `malloc_zone_pressure_relief` returns nothing on macOS 27. This policy hands them back as
+soon as they are free. It replaced `MallocLargeCache=0`, which did less on macOS 27 and nothing on macOS 14.
 
-`MallocLargeCache` is an undocumented Apple allocator control whose meaning varies by OS. On macOS 14/15,
-and the magazine path in 26.0, it only disables the large last-free cache; 26.0's xzone initializer does not
-read it. Those older runtimes have not been benchmarked. Recheck the policy when updating the SDK or OS baseline.
+| One launch with a long local history, macOS 27 | `MallocLargeCache=0` | `MallocSpaceEfficient=1` |
+| --- | ---: | ---: |
+| Physical footprint at rest | 78 MB | 46–50 MB |
+| Peak | 164 MB | 142 MB |
+| CPU, user plus system | 13.0 s | 13.7 s |
+
+A synthetic allocation test on macOS 14.8 (Intel) and macOS 27 (Apple silicon) kept 1–3 MB after freeing
+everything, against 6–47 MB before. One thread ran at about the same speed. Eight threads that did nothing but
+allocate took about half again as long, so keep heavy scans off many parallel threads.
+
+`MallocSpaceEfficient` is an undocumented Apple allocator control. Recheck the policy when updating the SDK or OS
+baseline.
 
 malloc reads the policy before `main`; the app then removes the variable before constructing provider environments,
 so provider CLIs and the HTTP helper retain their normal allocator policy. The separately launched widget has no
 override. Sparkle relaunches through LaunchServices. Direct binary execution does not apply `LSEnvironment`;
-explicitly pass `MallocLargeCache=0` when reproducing the packaged allocator policy from a shell.
+explicitly pass `MallocSpaceEfficient=1` when reproducing the packaged allocator policy from a shell.
 
 ### Local Development Build
 ```bash

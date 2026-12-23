@@ -206,6 +206,64 @@ struct TraeCNPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `HTTP 200 sign-out rejects only the stale Trae CN session`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let stale = ProviderPluginCookieSession(header: "stale=fixture", source: "First", origin: "https://api.trae.cn")
+        let fresh = ProviderPluginCookieSession(header: Self.cookie, source: "Second", origin: stale.origin)
+        let rejected = LockIsolated<[String]>([])
+        let runtime = try Self.runtime(engine: engine, tokenBody: { cookie in
+            cookie == stale.header ? #"{"code":1001}"# : #"{"Result":{"Token":"fixture-jwt"}}"#
+        })
+        let next = LockIsolated(0)
+        let usage = try await runtime.fetchUsage(
+            now: Self.now,
+            cookieSource: .auto,
+            cookieSessionResolver: { _, _ in
+                let index = next.value
+                next.setValue(index + 1)
+                return index == 0 ? stale : (index == 1 ? fresh : nil)
+            },
+            cookieSessionInvalidator: { _, id in rejected.setValue(rejected.value + [id]) })
+        #expect(usage.primary?.usedPercent == 20)
+        #expect(next.value == 2)
+        #expect(rejected.value == [stale.id])
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `unexpected token replies preserve the session unless explicitly signed out`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        for (payload, kind) in [
+            (#"{"code":1001}"#, ProviderFetchClassifiedError.Kind.authenticationExpired),
+            (#"{"ResponseMetadata":{"Error":{"Code":"Unauthorized"}}}"#, .authenticationExpired),
+            (#"{"ResponseMetadata":{"Error":{"Code":"Unavailable"}}}"#, .parseFailure),
+            (#"{"Result":{"Token":""}}"#, .parseFailure),
+            (#"{"Result":{}}"#, .parseFailure),
+            ("null", .parseFailure),
+        ] {
+            let runtime = try Self.runtime(engine: engine, tokenBody: { _ in payload })
+            let rejected = LockIsolated(false)
+            let next = LockIsolated(false)
+            await CookiePluginFixtures.expectFailure(kind) {
+                try await runtime.fetchUsage(
+                    now: Self.now,
+                    cookieSource: .auto,
+                    cookieSessionResolver: { _, _ in
+                        guard !next.value else { return nil }
+                        next.setValue(true)
+                        return ProviderPluginCookieSession(
+                            header: Self.cookie,
+                            source: "Fixture",
+                            origin: "https://api.trae.cn")
+                    },
+                    cookieSessionInvalidator: { _, _ in rejected.setValue(true) })
+            }
+            #expect(rejected.value == (kind == .authenticationExpired))
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `off cookies never import or contact the API`(engine: ProviderPluginEngineKind) async throws {
         let requests = LockIsolated<[String]>([])
         let runtime = try Self.runtime(engine: engine, requests: requests)
@@ -260,7 +318,8 @@ struct TraeCNPluginTests {
         engine: ProviderPluginEngineKind,
         body: String = Self.fixture,
         usageStatus: Int = 200,
-        requests: LockIsolated<[String]> = LockIsolated([])) throws -> ProviderPluginRuntime
+        requests: LockIsolated<[String]> = LockIsolated([]),
+        tokenBody: (@Sendable (String) -> String)? = nil) throws -> ProviderPluginRuntime
     {
         try BundledPluginTestSupport.runtime(
             "traecn",
@@ -289,7 +348,7 @@ struct TraeCNPluginTests {
                     httpVersion: nil,
                     headerFields: ["Content-Type": "application/json"]))
                 let payload = if status == 200 {
-                    isToken ? #"{"Result":{"Token":"fixture-jwt"}}"# : body
+                    isToken ? (tokenBody?(cookie) ?? #"{"Result":{"Token":"fixture-jwt"}}"#) : body
                 } else {
                     "private-response"
                 }

@@ -1,7 +1,7 @@
 import CoreFoundation
 import Foundation
 
-enum AlibabaTokenPlanCLIUsageError: LocalizedError, Sendable, Equatable {
+enum AlibabaTokenPlanCLIUsageError: LocalizedError, Sendable, Equatable, ProviderAuthenticationFailure {
     case unavailable
     case authenticationRequired(AlibabaTokenPlanAPIRegion, oauth: Bool)
     case commandFailed
@@ -22,6 +22,11 @@ enum AlibabaTokenPlanCLIUsageError: LocalizedError, Sendable, Equatable {
         case .invalidOutput:
             "Bailian CLI returned an unsupported Token Plan usage response."
         }
+    }
+
+    var isAuthenticationFailure: Bool {
+        if case .authenticationRequired = self { return true }
+        return false
     }
 }
 

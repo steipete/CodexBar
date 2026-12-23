@@ -118,8 +118,9 @@ struct TokenAccountCLIContext {
             return [data.accounts[index]]
         }
 
-        let clamped = data.clampedActiveIndex()
-        return [data.accounts[clamped]]
+        let account = data.accounts[data.clampedActiveIndex()]
+        if support.isPassive(account, cookieSource: self.providerConfig(for: provider)?.cookieSource) { return [] }
+        return [account]
     }
 
     func settingsSnapshot(

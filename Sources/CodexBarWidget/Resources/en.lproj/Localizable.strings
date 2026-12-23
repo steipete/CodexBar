@@ -126,7 +126,6 @@
 "Refill" = "Refill";
 "Remaining budget compared with an ideal steady burn rate." = "Remaining budget compared with an ideal steady burn rate.";
 "Requests" = "Requests";
-"Reset: %@" = "Reset: %@";
 "Resets %@" = "Resets %@";
 "Resets in" = "Resets in";
 "Resets in %@" = "Resets in %@";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "Weekly (7-day)";
 "Weekly Window" = "Weekly Window";
 "Weekly quota" = "Weekly quota";
-"Weekly tokens" = "Weekly tokens";
 "Window" = "Window";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "after reset";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "budget spent";
 "conserving" = "conserving";

@@ -126,7 +126,6 @@
 "Refill" = "إعادة الملء";
 "Remaining budget compared with an ideal steady burn rate." = "الميزانية المتبقية مقارنة بمعدل حرق ثابت مثالي.";
 "Requests" = "الطلبات";
-"Reset: %@" = "إعادة الضبط: %@";
 "Resets %@" = "إعادة التعيين %@";
 "Resets in" = "إعادة تعيين في";
 "Resets in %@" = "إعادة التعيين في %@";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "أسبوعيًا (7 أيام)";
 "Weekly Window" = "النافذة الأسبوعية";
 "Weekly quota" = "أسبوعي الحصة";
-"Weekly tokens" = "أسبوعي الرموز";
 "Window" = "نافذة الاستخدام";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "بعد إعادة التعيين";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "تم استنفاد ميزانية الحصة";
 "conserving" = "الحفاظ على الحصة";

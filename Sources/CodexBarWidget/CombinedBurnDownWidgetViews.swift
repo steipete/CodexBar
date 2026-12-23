@@ -81,7 +81,7 @@ private struct CombinedBurnDownLayout: View {
                             geom: geom,
                             theme: BurnTheme(
                                 provider: self.provider, status: geom.status, dark: dark, isMonochrome: isMonochrome),
-                            tag: title + " · " + burnCompactWindowLabel(window.windowMinutes, fallback: ""),
+                            tag: title + " · " + burnCompactWindowLabel(window.windowMinutes),
                             periods: window.windowMinutes == 300 ? 5 : 7,
                             showsPace: index != 0,
                             dark: dark,

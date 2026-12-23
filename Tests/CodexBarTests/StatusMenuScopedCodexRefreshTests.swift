@@ -4,43 +4,6 @@ import Testing
 @testable import CodexBar
 
 @MainActor
-private final class ScopedRefreshGate {
-    private var continuation: CheckedContinuation<Void, Never>?
-    private var isOpen = false
-
-    func wait() async {
-        if self.isOpen {
-            self.isOpen = false
-            return
-        }
-        await withCheckedContinuation { continuation in
-            self.continuation = continuation
-        }
-    }
-
-    func resume() {
-        if let continuation = self.continuation {
-            continuation.resume()
-            self.continuation = nil
-        } else {
-            self.isOpen = true
-        }
-    }
-
-    func waitUntilSignaled(timeout: Duration = .seconds(5)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while !self.isOpen {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        self.isOpen = false
-        return true
-    }
-}
-
-@MainActor
 @Suite(.serialized, CodexCredentialFixtures())
 struct StatusMenuScopedCodexRefreshTests {
     @Test
@@ -84,8 +47,8 @@ struct StatusMenuScopedCodexRefreshTests {
             fetcher: fetcher,
             account: account)
         { controller in
-            let creditsStarted = ScopedRefreshGate()
-            let releaseCredits = ScopedRefreshGate()
+            let creditsStarted = ManualRefreshGate()
+            let releaseCredits = ManualRefreshGate()
             let monitor = controller.menuCardRefreshMonitor
             // Exercise a visible card directly, without native menu tracking.
             monitor.isActive = true

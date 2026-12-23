@@ -75,14 +75,7 @@ private actor TokenRefreshRecorder {
     }
 
     func waitForCallCount(_ count: Int, timeout: Duration = .seconds(5)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while self.calls.count < count {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.calls.count >= count }
     }
 }
 

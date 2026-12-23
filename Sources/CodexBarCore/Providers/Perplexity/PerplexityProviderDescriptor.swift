@@ -40,10 +40,7 @@ public enum PerplexityProviderDescriptor {
                 return .resolved(context.snapshot.automaticPerplexityWindow())
             },
             menuCard: ProviderMenuCardPresentation(
-                extraRateWindowUsesResetDescriptionAsDetail: { $0.id == "org-credits" }),
-            menu: ProviderMenuDescriptorPresentation(
-                secondaryDescriptionMode: .resetOverride,
-                tertiaryDescriptionOverridesReset: true)),
+                extraRateWindowUsesResetDescriptionAsDetail: { $0.id == "org-credits" })),
         webSource: .init(
             settingsSection: .init(
                 PerplexityProviderSettingsKey.self,

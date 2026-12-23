@@ -84,7 +84,7 @@ public struct ClaudeUsageSnapshot: Sendable {
     }
 }
 
-public enum ClaudeUsageError: LocalizedError, Sendable {
+public enum ClaudeUsageError: LocalizedError, Sendable, ProviderAuthenticationFailure {
     case claudeNotInstalled
     case signedOut
     case parseFailed(String)
@@ -111,6 +111,18 @@ public enum ClaudeUsageError: LocalizedError, Sendable {
         case let .oauthFailed(details):
             details
         }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        // This legacy wrapper erases the type. Match only our own authentication messages.
+        guard case let .oauthFailed(message) = self else { return false }
+        return (message.hasPrefix("Claude OAuth token refresh failed:") &&
+            ClaudeOAuthCredentialsError.isRejectedRefresh(message)) ||
+            message == ClaudeOAuthFetchError.unauthorized.localizedDescription ||
+            message == ClaudeOAuthCredentialsError.notFound.localizedDescription ||
+            message == ClaudeOAuthCredentialsError.noRefreshToken.localizedDescription ||
+            message.hasPrefix("Claude OAuth token expired") ||
+            message.hasPrefix("Claude OAuth token is still unavailable after delegated Claude CLI refresh.")
     }
 }
 
@@ -202,7 +214,6 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
         Date,
         TimeInterval,
         [String: String]) async -> ClaudeOAuthDelegatedRefreshCoordinator.Outcome)?
-    @TaskLocal static var hasCachedCredentialsOverride: Bool?
     #endif
 
     /// Creates a new ClaudeUsageFetcher.

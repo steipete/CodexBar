@@ -1150,10 +1150,7 @@ extension UsageStoreCoverageTests {
         #expect(refreshedProviders.isEmpty)
 
         settings.codexUsageDataSource = .cli
-        for _ in 0..<20 where !refreshedProviders.contains(.codex) {
-            try? await Task.sleep(nanoseconds: 25_000_000)
-        }
-        #expect(refreshedProviders.contains(.codex))
+        await expectEventually { refreshedProviders.contains(.codex) }
     }
 
     @Test
