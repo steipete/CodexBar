@@ -22,7 +22,7 @@ falls back across the provider's supported web requests when needed.
      for these keys. A selected cookie account uses its own web session even when a Coding Plan key is set.
      Switch Cookie source to Automatic to use the key again without deleting the account.
    - Auto mode can fall back to the web/cookie path when API-token credentials are rejected or the global endpoint
-     returns 404.
+     returns 404. Cancelling the China mainland retry stops the refresh instead.
 
 2) **Cached/imported browser session** (automatic web path)
    - Uses CodexBar's standard cookie cache and browser import flow.
