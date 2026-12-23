@@ -267,6 +267,11 @@ Keep reset, expiry, and persisted-key assertions inside that scope; nested tasks
 The gates retain their normal production defaults domain. Continue serializing shared gate state and same-host
 full-suite runs: isolating these preferences does not isolate every test dependency.
 
+Use `InMemoryUserDefaults` for ordinary settings and migration fixtures. macOS can persist even a UUID suite
+outside a temporary home. Where a test needs cross-process preferences, use an absolute suite path in its
+temporary directory. Pass explicit cache roots or stub the dashboard loaders for synthetic accounts. With the
+test file isolation flags set, debug builds trap on the live Claude OAuth defaults and dashboard ledger paths.
+
 `make test` and `make check` require a `python3` that provides `os.waitid` with `WNOWAIT`. Some macOS Python
 builds, including Apple's `/usr/bin/python3`, do not provide it. The test runner then stops before its initial
 Swift discovery/build and names the interpreter path, its version, and the missing attributes. Earlier
@@ -581,15 +586,15 @@ The optimized child-policy proof above also verifies this fallback, independentl
 
 ### Provider session fixtures
 
-Cursor, Augment, Factory, and Notion session stores select a process-local temporary directory under Swift Testing
-or XCTest, before creating directories, loading saved files, or repairing permissions. The runtime guard is also
-compiled in release builds; allowing real Keychain access does not disable this file isolation. Production filenames
-and owner-only persistence remain unchanged.
+The Claude CLI probe workspace and Cursor, Augment, Factory, and Notion session stores use a process-local
+temporary directory under Swift Testing or XCTest. Isolation applies before creating directories, loading saved
+files, or repairing permissions. This path selection also applies in release builds, even when tests allow real
+Keychain access. Production filenames and owner-only persistence remain unchanged.
 
 Persistence tests should construct stores with an explicitly owned `fileURL` and clean up that fixture. Use fresh
 writer/reader instances to prove disk reloads. The sharded runner exports `CODEXBAR_TEST_SESSION_FILE_ISOLATION=1`
-for child processes; direct test commands that launch children should export it too. This covers these four default
-session stores, not arbitrary file access or provider-owned credential databases.
+for child processes. Direct test commands that launch children should export it too. This covers the probe
+workspace and four default session stores. Provider-owned credential databases need their own isolation.
 
 `bash Scripts/test_provider_session_file_isolation.sh` compiles the actual path policy and runtime detector with
 optimization and without `DEBUG`, then verifies inherited child isolation and unchanged production-relative paths
@@ -832,6 +837,11 @@ runner's process containment. Production command deadlines and termination grace
 Detached SIGTERM-ignoring fixtures use `KiroProcessTestSupport` to watch the test process with kqueue
 `NOTE_EXIT`, with a 120-second backstop. Watch the test process rather than a short-lived fixture parent;
 heartbeat loops also retain an absolute deadline so they cannot wait forever while the owner remains alive.
+
+Serial and direct groups check Swift Testing output after process cleanup. Exit zero requires a passing summary
+for each run and a terminal event for every started test. An explicit cancellation finishes a test. Incomplete
+output follows the existing non-timeout failure policy. Direct XCTest-only commands retain their own exit status.
+
 Test output is buffered per group. A direct runtime failure after execution begins fails the run;
 it does not silently rerun the suite through a different runtime. This opt-in adapter depends on
 SwiftPM's toolchain helper contract and needs compatibility validation when updating Xcode.

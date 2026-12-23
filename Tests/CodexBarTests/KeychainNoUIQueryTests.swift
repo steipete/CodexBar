@@ -162,6 +162,17 @@ struct KeychainNoUIQueryTests {
         #expect(KeychainTestSafety.shouldIsolateUserStateUnderTests(
             processName: "swiftpm-testing-helper",
             environment: [:]))
+        #if DEBUG
+        var isolated = ["CODEXBAR_TEST_SESSION_FILE_ISOLATION": "1"]
+        #expect(KeychainTestSafety.shouldIsolateUserStateUnderTests(processName: "helper", environment: isolated))
+        isolated[KeychainTestSafety.allowAccessEnvironmentKey] = "1"
+        #expect(!KeychainTestSafety.resolveShouldBlockRealKeychainAccess(
+            processName: "swiftpm-testing-helper",
+            environment: isolated))
+        #expect(KeychainTestSafety.shouldIsolateUserStateUnderTests(
+            processName: "swiftpm-testing-helper",
+            environment: isolated))
+        #endif
         #expect(KeychainTestSafety.shouldIsolateUserStateUnderTests(
             processName: "CodexBar",
             environment: [KeychainAccessGate.disableAccessEnvironmentKey: "1"]) == false)

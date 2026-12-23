@@ -11,6 +11,9 @@ cat > "$PROOF_DIR/Proof.swift" <<'SWIFT'
 import Foundation
 
 enum CodexOAuthCredentialsError: Error { case notFound }
+enum DarwinProcessEnumerator {
+    static func arguments(pid: Int32) -> [String]? { fatalError("The file policy must not inspect running processes") }
+}
 enum KeychainAccessGate {
     static let disableAccessEnvironmentKey = "CODEXBAR_DISABLE_KEYCHAIN_ACCESS"
     static var isDisabled: Bool { fatalError("The file policy must not consult Keychain state") }
@@ -81,10 +84,11 @@ struct Proof {
 }
 SWIFT
 
-swiftc -O -parse-as-library \
+swiftc -O -parse-as-library -package-name CodexBar \
   "$ROOT_DIR/Sources/CodexBarCore/CodexCredentialFileAccess.swift" \
   "$ROOT_DIR/Sources/CodexBarCore/CodexPriorityDatabasePath.swift" \
   "$ROOT_DIR/Sources/CodexBarCore/CodexHomeScope.swift" \
   "$ROOT_DIR/Sources/CodexBarCore/KeychainSecurity.swift" \
+  "$ROOT_DIR/Sources/CodexBarCore/TestProcessSafety.swift" \
   "$PROOF_DIR/Proof.swift" -o "$PROOF_DIR/codex-file-child"
 "$PROOF_DIR/codex-file-child" launch "$PROOF_DIR/fixtures"
