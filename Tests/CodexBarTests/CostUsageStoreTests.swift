@@ -956,6 +956,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "8f0b529415c14241",
         "c691a29608ce5462",
         "43b2792388791835",
         "8731babb9b71b705", // Compact identities are derived from the stored full text on read.
@@ -1129,6 +1130,7 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "8f0b529415c14241",
             "c691a29608ce5462",
             "43b2792388791835",
             "8731babb9b71b705",
