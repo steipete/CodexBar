@@ -325,12 +325,23 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
         self.browserTokens = browserTokens
     }
 
+    private static func hasUnparseableManualCookie(_ context: ProviderFetchContext) -> Bool {
+        guard let settings = context.settings?.kimi,
+              settings.cookieSource == .manual,
+              SettingsValue.cleaned(settings.manualCookieHeader) != nil
+        else { return false }
+        return KimiCookieHeader.resolveCookieOverride(context: context) == nil
+    }
+
     static func hasDirectCredential(_ context: ProviderFetchContext) -> Bool {
-        KimiCookieHeader.resolveCookieOverride(context: context) != nil ||
-            ProviderTokenResolver.token(for: .kimi, environment: context.env) != nil
+        guard context.settings?.kimi?.cookieSource != .off else { return false }
+        if KimiCookieHeader.resolveCookieOverride(context: context) != nil { return true }
+        guard !self.hasUnparseableManualCookie(context) else { return false }
+        return ProviderTokenResolver.token(for: .kimi, environment: context.env) != nil
     }
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
+        guard context.settings?.kimi?.cookieSource != .off else { return false }
         if Self.hasDirectCredential(context) { return true }
         guard KimiBrowserImportPolicy.allowsImport(context) else { return false }
         let region = context.settings?.kimi?.region ?? .china
@@ -339,11 +350,17 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         try Task.checkCancellation()
+        guard context.settings?.kimi?.cookieSource != .off else {
+            throw KimiAPIError.missingToken
+        }
         let region = context.settings?.kimi?.region ?? .china
         let snapshot: KimiUsageSnapshot
         if let override = KimiCookieHeader.resolveCookieOverride(context: context) {
             snapshot = try await self.fetchUsage(KimiWebCredential(token: override.token), region)
         } else {
+            guard !Self.hasUnparseableManualCookie(context) else {
+                throw KimiAPIError.missingToken
+            }
             let automatic = KimiBrowserImportPolicy.allowsImport(context)
             snapshot = try await Self.fetchWithFallback(
                 desktopCredential: automatic ? self.desktopCredential(region) : nil,

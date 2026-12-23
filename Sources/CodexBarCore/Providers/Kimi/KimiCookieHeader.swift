@@ -10,8 +10,11 @@ public struct KimiCookieOverride: Sendable {
 
 public enum KimiCookieHeader {
     public static func resolveCookieOverride(context: ProviderFetchContext) -> KimiCookieOverride? {
+        if context.settings?.kimi?.cookieSource == .off {
+            return nil
+        }
         if let settings = context.settings?.kimi, settings.cookieSource == .manual,
-           let manual = settings.manualCookieHeader, !manual.isEmpty
+           let manual = SettingsValue.cleaned(settings.manualCookieHeader)
         {
             return self.override(from: manual)
         }
