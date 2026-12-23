@@ -7,6 +7,60 @@ import Testing
 @Suite(.serialized)
 struct MenuBarIdleCountdownTests {
     @Test
+    func `icon observation resolves windows once across lanes clocks pace and predicates`() {
+        let (settings, store, controller) = Self.makeController()
+        defer { controller.releaseStatusItemsForTesting() }
+        let now = Date()
+        Self.setSnapshot(store, reset: now.addingTimeInterval(3600), now: now)
+        let rule = Self.conditional(token: .resetCountdown)
+        settings.menuBarLayoutConditionals = [rule]
+        let snapshot = store.snapshot(for: .claude)
+        var reads = 0
+        func observe() {
+            _ = controller.storedMenuBarLayoutSignature(
+                for: .claude, snapshot: snapshot, scopedWeekly: nil, isFleet: false)
+            {
+                reads += 1
+                return controller.menuBarLayoutWindows(provider: .claude, snapshot: snapshot, now: now)
+            }
+        }
+
+        settings.menuBarLayout = MenuBarLayout(lines: [[.icon, .providerName]])
+        observe()
+        #expect(reads == 0)
+        settings.menuBarLayout = MenuBarLayout(lines: [[
+            .lanePercent(lane: .primary), .resetCountdown, .pace(window: .session), .conditional(id: rule.id),
+        ]])
+        observe()
+        #expect(reads == 1)
+    }
+
+    @Test
+    func `reset scheduling shares render data and skips static layouts`() {
+        let (settings, store, controller) = Self.makeController()
+        defer { controller.releaseStatusItemsForTesting() }
+        let now = Date()
+        let reset = now.addingTimeInterval(3600)
+        Self.setSnapshot(store, reset: reset, now: now)
+        let rule = Self.conditional(token: .resetCountdown, metric: .sessionResetsIn, threshold: 0.5)
+        settings.menuBarLayoutConditionals = [rule]
+        var reads = 0
+        func renderData() -> MenuBarLayoutRenderData {
+            reads += 1
+            return controller.menuBarLayoutRenderData(for: .claude, now: now)
+        }
+
+        _ = controller.menuBarLayoutResets(layout: MenuBarLayout(lines: [[.icon]]), now: now, renderData: renderData)
+        #expect(reads == 0)
+        let layout = MenuBarLayout(lines: [[.resetCountdown, .resetAbsolute, .conditional(id: rule.id)]])
+        let resets = controller.menuBarLayoutResets(layout: layout, now: now, renderData: renderData)
+        #expect(reads == 1)
+        #expect(resets.dates.map(\.date) == [reset, reset])
+        #expect(resets.dates.map(\.absolute) == [false, true])
+        #expect(resets.delays.count == 1)
+    }
+
+    @Test
     func `hidden reset branches do not schedule countdown work`() {
         let (settings, store, controller) = Self.makeController()
         defer { controller.releaseStatusItemsForTesting() }

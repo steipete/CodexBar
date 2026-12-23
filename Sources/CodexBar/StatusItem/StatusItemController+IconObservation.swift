@@ -50,45 +50,14 @@ extension StatusItemController {
         let creditsRemaining = self.menuBarCreditsRemainingForIcon(provider: provider, snapshot: snapshot)
         let scopedWeekly = MenuBarLayoutSemanticWindowResolver.scopedWeeklyNamedWindow(snapshot: snapshot)
         let displayText = showBrandPercent ? self.menuBarDisplayText(for: provider, snapshot: snapshot) : nil
-        let layoutSignature: String
-        if showBrandPercent {
-            let resolution = self.renderedMenuBarLayoutResolution(for: provider)
-            let tokens: [MenuBarLayoutToken]
-            let metrics: Set<MenuBarConditionalMetric>
-            if resolution.usesLegacyRendering {
-                tokens = []
-                metrics = []
-            } else {
-                tokens = resolution.layout.flattenedTokens(conditionals: self.settings.menuBarLayoutConditionals)
-                metrics = self.referencedConditionalMetrics(resolution: resolution)
-            }
-            let account = tokens.contains(.accountLabel)
-                ? self.menuBarLayoutAccountLabel(provider: provider, snapshot: snapshot) : nil
-            let pace = source.isFleet ? nil : Self.storedMenuBarLayoutPaceSignature(
-                for: provider, snapshot: snapshot, resolution: resolution, store: self.store)
-            { now in
-                self.menuBarLayoutWindows(provider: provider, snapshot: snapshot, now: now)
-            }
-            let fields: [(String, String?)] = [
-                ("layoutCost", self.storedMenuBarLayoutCostSignature(
-                    for: provider, snapshot: snapshot, tokens: tokens, metrics: metrics)),
-                ("layoutAccount", account.map { String($0.hashValue) }),
-                ("layoutPace", pace),
-                ("layoutBalance", self.storedMenuBarLayoutBalanceSignature(
-                    for: provider, snapshot: snapshot, tokens: tokens, metrics: metrics)),
-                ("layoutLanes", self.storedMenuBarLayoutLaneSignature(
-                    for: provider, snapshot: snapshot, tokens: tokens)),
-                ("layoutResets", self.storedMenuBarLayoutResetSignature(
-                    for: provider, snapshot: snapshot, tokens: tokens)),
-                ("layoutCondWindows", self.storedMenuBarLayoutConditionalWindowSignature(
-                    for: provider, snapshot: snapshot, metrics: metrics)),
-                ("layoutSpend", source.isFleet ? nil : self.storedMenuBarLayoutSpendSignature(
-                    for: provider, snapshot: snapshot, tokens: tokens, metrics: metrics)),
-            ]
-            layoutSignature = fields.map { "\($0.0)=\($0.1 ?? "nil")" }.joined(separator: "|")
-        } else {
-            layoutSignature = ""
-        }
+        let layoutSignature = showBrandPercent ? self.storedMenuBarLayoutSignature(
+            for: provider,
+            snapshot: snapshot,
+            scopedWeekly: scopedWeekly?.window,
+            isFleet: source.isFleet)
+        {
+            self.menuBarLayoutWindows(provider: provider, snapshot: snapshot, now: Date())
+        } : ""
 
         return [
             provider.rawValue,
@@ -128,12 +97,57 @@ extension StatusItemController {
             "|error=\(hasError)|source=\(sourceHash)|icon=\(icon)|summary=\(summary ?? 0)"
     }
 
+    func storedMenuBarLayoutSignature(
+        for provider: UsageProvider,
+        snapshot: UsageSnapshot?,
+        scopedWeekly: RateWindow?,
+        isFleet: Bool,
+        resolveWindows: () -> MenuBarLayoutWindows) -> String
+    {
+        let resolution = self.renderedMenuBarLayoutResolution(for: provider)
+        let tokens: [MenuBarLayoutToken]
+        let metrics: Set<MenuBarConditionalMetric>
+        if resolution.usesLegacyRendering {
+            tokens = []
+            metrics = []
+        } else {
+            tokens = resolution.layout.flattenedTokens(conditionals: self.settings.menuBarLayoutConditionals)
+            metrics = self.referencedConditionalMetrics(resolution: resolution)
+        }
+        let account = tokens.contains(.accountLabel)
+            ? self.menuBarLayoutAccountLabel(provider: provider, snapshot: snapshot) : nil
+        // Multiple visible tokens and predicates can read the same projected windows.
+        lazy var windows = resolveWindows()
+        let pace = isFleet ? nil : Self.storedMenuBarLayoutPaceSignature(
+            for: provider, snapshot: snapshot, resolution: resolution, store: self.store)
+        { _ in windows }
+        let fields: [(String, String?)] = [
+            ("layoutCost", self.storedMenuBarLayoutCostSignature(
+                for: provider, snapshot: snapshot, tokens: tokens, metrics: metrics)),
+            ("layoutAccount", account.map { String($0.hashValue) }),
+            ("layoutPace", pace),
+            ("layoutBalance", self.storedMenuBarLayoutBalanceSignature(
+                for: provider, snapshot: snapshot, tokens: tokens, metrics: metrics, windows: windows)),
+            ("layoutLanes", self.storedMenuBarLayoutLaneSignature(
+                for: provider, snapshot: snapshot, tokens: tokens, windows: windows)),
+            ("layoutResets", self.storedMenuBarLayoutResetSignature(
+                snapshot: snapshot, tokens: tokens, windows: windows)),
+            ("layoutCondWindows", self.storedMenuBarLayoutConditionalWindowSignature(
+                scopedWeekly: scopedWeekly, metrics: metrics, windows: windows)),
+            ("layoutSpend", isFleet ? nil : self.storedMenuBarLayoutSpendSignature(
+                for: provider, snapshot: snapshot, tokens: tokens, metrics: metrics)),
+        ]
+        return fields.map { "\($0.0)=\($0.1 ?? "nil")" }.joined(separator: "|")
+    }
+
     private func storedMenuBarLayoutResetSignature(
-        for provider: UsageProvider, snapshot: UsageSnapshot?, tokens: [MenuBarLayoutToken]) -> String?
+        snapshot: UsageSnapshot?,
+        tokens: [MenuBarLayoutToken],
+        windows: @autoclosure () -> MenuBarLayoutWindows) -> String?
     {
         let selections = Set(tokens.compactMap(\.resetWindow))
         guard !selections.isEmpty else { return nil }
-        let windows = self.menuBarLayoutWindows(provider: provider, snapshot: snapshot, now: Date())
+        let windows = windows()
         var hasher = Hasher()
         for selection in PercentWindow.allCases where selections.contains(selection) {
             let window = windows.resetWindow(selection, snapshot: snapshot)
@@ -180,7 +194,8 @@ extension StatusItemController {
         for provider: UsageProvider,
         snapshot: UsageSnapshot?,
         tokens: [MenuBarLayoutToken],
-        metrics: Set<MenuBarConditionalMetric>) -> String?
+        metrics: Set<MenuBarConditionalMetric>,
+        windows: @autoclosure () -> MenuBarLayoutWindows) -> String?
     {
         guard !tokens.isEmpty else { return nil }
         let showsBalance = tokens.contains(.balance) || metrics.contains(.balance)
@@ -191,7 +206,7 @@ extension StatusItemController {
                   MenuBarLayoutBalanceResolver.prepaidBalanceCost(
                       provider: provider, snapshot: snapshot, showsOptionalCredits: showsOptionalCredits) != nil
             else { return nil }
-            let windows = self.menuBarLayoutWindows(provider: provider, snapshot: snapshot, now: Date())
+            let windows = windows()
             return Self.menuBarLayoutAutomaticText(
                 provider: provider,
                 snapshot: snapshot,
@@ -311,13 +326,16 @@ extension StatusItemController {
     /// This covers what the layout *renders*, so it signs the displayed reading.
     /// `storedMenuBarLayoutConditionalWindowSignature` covers what conditionals *read*.
     private func storedMenuBarLayoutLaneSignature(
-        for provider: UsageProvider, snapshot: UsageSnapshot?, tokens: [MenuBarLayoutToken]) -> String?
+        for provider: UsageProvider,
+        snapshot: UsageSnapshot?,
+        tokens: [MenuBarLayoutToken],
+        windows: @autoclosure () -> MenuBarLayoutWindows) -> String?
     {
         let lanes = Set(tokens.compactMap(\.selectedLane))
         let extras = MenuBarLayoutRenderExtra.signature(tokens: tokens, provider: provider, snapshot: snapshot)
         guard !lanes.isEmpty || extras != nil else { return nil }
 
-        let windows = self.menuBarLayoutWindows(provider: provider, snapshot: snapshot, now: Date())
+        let windows = windows()
         let showUsed = self.settings.usageBarsShowUsed
         return MenuBarLayoutLane.allCases
             .filter(lanes.contains)
@@ -338,14 +356,14 @@ extension StatusItemController {
     /// stays pinned at `0.000`. Countdown predicates depend on `resetsAt`, which no token contributes at
     /// all. Signing the raw used percent covers both directions, since remaining is derived from it.
     private func storedMenuBarLayoutConditionalWindowSignature(
-        for provider: UsageProvider, snapshot: UsageSnapshot?, metrics: Set<MenuBarConditionalMetric>) -> String?
+        scopedWeekly: RateWindow?,
+        metrics: Set<MenuBarConditionalMetric>,
+        windows: @autoclosure () -> MenuBarLayoutWindows) -> String?
     {
         let metrics = metrics.filter(\.readsRateWindow)
         guard !metrics.isEmpty else { return nil }
 
-        let windows = self.menuBarLayoutWindows(provider: provider, snapshot: snapshot, now: Date())
-        let scopedWeekly = MenuBarLayoutSemanticWindowResolver
-            .scopedWeeklyNamedWindow(snapshot: snapshot)?.window
+        let windows = windows()
         return MenuBarConditionalMetric.allCases
             .filter(metrics.contains)
             .map { metric in
