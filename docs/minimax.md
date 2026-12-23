@@ -20,9 +20,8 @@ falls back across the provider's supported web requests when needed.
      `MINIMAX_CODING_API_KEY` wins over `MINIMAX_API_KEY` so a standard key cannot mask a coding-plan key.
    - Standard `sk-api-` keys cannot read Coding Plan quota. Settings keeps cookie controls available
      for these keys. A selected cookie account uses its own web session even when a Coding Plan key is set.
-   - Cancelling a China mainland retry stops the refresh without treating the token as invalid or switching to cookies.
    - Auto mode can fall back to the web/cookie path when API-token credentials are rejected or the global endpoint
-     returns 404.
+     returns 404. Cancelling the China mainland retry stops the refresh instead.
 
 2) **Cached/imported browser session** (automatic web path)
    - Uses CodexBar's standard cookie cache and browser import flow.
