@@ -168,11 +168,13 @@ struct CodexHistoryReuseTests {
         func overview(at now: Date) async throws -> (CostUsageTokenSnapshot, scanned: Bool) {
             try await fixture.update(at: now, bypassDebounce: false, historyDays: 3650)
         }
-        // The first overview widens the ledger's window.
-        for offset in 0..<4 {
-            _ = try await overview(at: fixture.day.addingTimeInterval(Double(offset - 10) * 120))
-        }
+        // A ledger that only holds the menu's days is not enough for the overview, which has to scan the rest.
         try await fixture.settle()
+        #expect(fixture.store.syncKeptCodexHistories().count == 1)
+        let (first, widened) = try await overview(at: fixture.day.addingTimeInterval(-30))
+        #expect(widened)
+        #expect(first.daily.compactMap(\.totalTokens).reduce(0, +) == 320)
+        try await fixture.settle(from: fixture.day.addingTimeInterval(-20))
 
         var clock = fixture.day
         for round in 0..<3 {
