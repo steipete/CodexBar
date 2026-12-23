@@ -216,9 +216,18 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
         resolved: ResolvedToken,
         message: String) async throws -> StepFunUsageSnapshot
     {
-        let refreshed = try? await StepFunUsageFetcher.refreshToken(
-            token: resolved.token,
-            region: context.stepfunRegion)
+        let refreshed: String?
+        do {
+            refreshed = try await StepFunUsageFetcher.refreshToken(
+                token: resolved.token,
+                region: context.stepfunRegion)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw error
+        } catch {
+            refreshed = nil
+        }
         let retry: ResolvedToken?
         if let refreshed {
             await self.persistRecoveredToken(refreshed, source: resolved.source, context: context)

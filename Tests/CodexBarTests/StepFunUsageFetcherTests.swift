@@ -1211,6 +1211,93 @@ struct StepFunTokenRefreshTests {
         }
     }
 
+    @Test
+    func `cancelled token refresh rethrows without wiping cached session or logging in`() async throws {
+        CookieHeaderCache.store(
+            provider: .stepfun,
+            cookieHeader: "cached-access...cached-refresh",
+            sourceLabel: "test")
+        defer { CookieHeaderCache.clear(provider: .stepfun) }
+
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"unauthorized"}"#)
+                }
+
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    throw URLError(.cancelled)
+                }
+
+                Issue.record("Cancelled refresh should not fall through to \(path)")
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let context = self.makeContext(
+                settings: .make(stepfun: .init(cookieSource: .auto)),
+                env: [
+                    "STEPFUN_USERNAME": "user@example.invalid",
+                    "STEPFUN_PASSWORD": "fixture-password",
+                ])
+
+            do {
+                _ = try await StepFunWebFetchStrategy().fetch(context)
+                Issue.record("Expected cancellation to propagate")
+            } catch let error as URLError {
+                #expect(error.code == .cancelled)
+            } catch {
+                Issue.record("Expected URLError(.cancelled), got \(error)")
+            }
+
+            #expect(recorder.usageCallCount == 1)
+            #expect(recorder.refreshCallCount == 1)
+            #expect(CookieHeaderCache.load(provider: .stepfun)?.cookieHeader == "cached-access...cached-refresh")
+        }
+    }
+
+    @Test
+    func `cancelled manual token refresh does not misreport auth failure`() async throws {
+        try await self.withStubProtocol { recorder in
+            StepFunStubURLProtocol.handler = { request in
+                let path = request.url?.path ?? ""
+                if path.contains("QueryStepPlanRateLimit") {
+                    _ = recorder.recordUsageCall()
+                    return Self.jsonResponse(for: request, statusCode: 401, body: #"{"error":"unauthorized"}"#)
+                }
+
+                if path.contains("RefreshToken") {
+                    recorder.recordRefreshCall()
+                    throw CancellationError()
+                }
+
+                return Self.jsonResponse(for: request, statusCode: 404, body: #"{"error":"unexpected"}"#)
+            }
+
+            let settings = ProviderSettingsSnapshot.make(
+                stepfun: ProviderSettingsSnapshot.StepFunProviderSettings(
+                    cookieSource: .manual,
+                    manualToken: "old-access...old-refresh"))
+            let context = self.makeContext(settings: settings)
+
+            do {
+                _ = try await StepFunWebFetchStrategy().fetch(context)
+                Issue.record("Expected cancellation to propagate")
+            } catch is CancellationError {
+                // Expected when URLSession propagates CancellationError directly.
+            } catch let error as URLError where error.code == .cancelled {
+                // Expected when URLProtocol bridges CancellationError as URLError(.cancelled).
+            } catch {
+                Issue.record("Expected cancellation error, got \(error)")
+            }
+
+            #expect(recorder.usageCallCount == 1)
+            #expect(recorder.refreshCallCount == 1)
+        }
+    }
+
     private func makeContext(
         settings: ProviderSettingsSnapshot?,
         env: [String: String] = [:],

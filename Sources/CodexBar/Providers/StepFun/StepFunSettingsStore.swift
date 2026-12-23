@@ -11,11 +11,17 @@ extension SettingsStore {
     var stepfunUsername: String {
         get { self.configSnapshot.providerConfig(for: .stepfun)?.sanitizedAPIKey ?? "" }
         set {
+            let previous = self.normalizedConfigValue(self.stepfunUsername)
             let normalized = self.normalizedConfigValue(newValue)
             self.updateProviderConfig(provider: .stepfun) { entry in
                 entry.apiKey = normalized
                 if normalized == nil {
                     entry.stepfunPassword = nil
+                }
+            }
+            if previous != normalized {
+                for region in StepFunRegion.allCases {
+                    CookieHeaderCache.clear(provider: .stepfun, scope: region.cookieCacheScope)
                 }
             }
             self.logProviderModeChange(
@@ -29,8 +35,13 @@ extension SettingsStore {
     var stepfunPassword: String {
         get { self.configSnapshot.providerConfig(for: .stepfun)?.stepfunPassword ?? "" }
         set {
+            let previous = self.normalizedConfigValue(self.stepfunPassword)
+            let normalized = self.normalizedConfigValue(newValue)
             self.updateProviderConfig(provider: .stepfun) { entry in
-                entry.stepfunPassword = self.normalizedConfigValue(newValue)
+                entry.stepfunPassword = normalized
+            }
+            if previous != normalized {
+                CookieHeaderCache.clear(provider: .stepfun, scope: self.stepfunRegion.cookieCacheScope)
             }
             self.logSecretUpdate(provider: .stepfun, field: "password", value: newValue)
         }
