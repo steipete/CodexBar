@@ -60,6 +60,35 @@ struct AugmentKeepaliveLifecycleTests {
         #expect(fixture.effects == Effects())
     }
 
+    @Test(arguments: [true, false])
+    func `idle ticks trust a healthy session and keep looking for a missing one`(hasSession: Bool) async throws {
+        let cookie = try #require(HTTPCookie(properties: [
+            .domain: "app.augmentcode.com", .path: "/", .name: "session", .value: "fixture-session-value",
+            .expires: Date().addingTimeInterval(24 * 60 * 60),
+        ]))
+        var ticks = 0
+        var imports = 0
+        let keepalive = AugmentSessionKeepalive(dependencies: AugmentKeepaliveDependencies(
+            importSession: { _ in
+                imports += 1
+                guard hasSession else { throw AugmentStatusProbeError.noSessionCookie }
+                return .init(cookies: [cookie], sourceLabel: "Synthetic browser")
+            },
+            send: { _ in throw URLError(.notConnectedToInternet) },
+            sleep: { _ in
+                ticks += 1
+                if ticks > 60 { throw CancellationError() }
+            },
+            storeCookies: { _ in },
+            cacheSession: { _ in },
+            openDashboard: {}))
+        keepalive.start()
+        await keepalive.timerTask?.value
+        keepalive.stop()
+        #expect(ticks == 61)
+        #expect(imports == (hasSession ? 1 : 60))
+    }
+
     @Test
     func `stop retires an automatic refresh already inside transport`() async throws {
         let fixture = try Fixture(stage: .transport)

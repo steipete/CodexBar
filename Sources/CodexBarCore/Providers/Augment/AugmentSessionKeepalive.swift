@@ -21,6 +21,9 @@ public final class AugmentSessionKeepalive {
     /// Maximum time to wait for session refresh (default: 30 seconds)
     private let refreshTimeout: TimeInterval = 30
 
+    /// Longest time a healthy session goes without re-reading the browser cookies (default: 30 minutes)
+    private let sessionCheckInterval: TimeInterval = 1800
+
     // MARK: - State
 
     private(set) var timerTask: Task<Void, Never>?
@@ -30,6 +33,8 @@ public final class AugmentSessionKeepalive {
     private let dependencies: AugmentKeepaliveDependencies
     private var lastRefreshAttempt: Date?
     private var lastSuccessfulRefresh: Date?
+    /// The last browser read stays valid until then; nil reads again on the next tick.
+    private var nextSessionCheck: Date?
     var isRefreshing: Bool {
         !self.refreshTasks.isEmpty
     }
@@ -112,6 +117,7 @@ public final class AugmentSessionKeepalive {
     public func stop() {
         self.log("Stopping Augment session keepalive")
         self.stopped = true
+        self.nextSessionCheck = nil
         self.lifecycle = UUID()
         self.timerTask?.cancel()
         self.timerTask = nil
@@ -148,6 +154,9 @@ public final class AugmentSessionKeepalive {
             return
         }
 
+        // Reading the session copies and decrypts browser cookie stores, so idle ticks must not repeat it.
+        if let nextSessionCheck, Date() < nextSessionCheck { return }
+
         // Rate limit: don't refresh too frequently
         if let lastAttempt = self.lastRefreshAttempt {
             let timeSinceLastAttempt = Date().timeIntervalSince(lastAttempt)
@@ -165,6 +174,7 @@ public final class AugmentSessionKeepalive {
     }
 
     private func shouldRefreshSession() -> Bool {
+        self.nextSessionCheck = nil
         do {
             let session = try self.dependencies.importSession(self.logger)
 
@@ -190,11 +200,12 @@ public final class AugmentSessionKeepalive {
                     return true
                 }
                 let elapsed = Date().timeIntervalSince(lastRefresh)
-                if elapsed > 1800 {
+                if elapsed > self.sessionCheckInterval {
                     self.log("   ⚠️ Need periodic refresh (\(Int(elapsed))s since last refresh)")
                     return true
                 }
                 self.log("   ✅ Recently refreshed (\(Int(elapsed))s ago)")
+                self.nextSessionCheck = lastRefresh.addingTimeInterval(self.sessionCheckInterval)
                 return false
             }
 
@@ -206,6 +217,10 @@ public final class AugmentSessionKeepalive {
             self.log("      Time until expiration: \(Int(timeUntilExpiration))s")
             if needsRefresh {
                 self.log("      Refresh threshold: \(Int(self.refreshBufferSeconds))s")
+            } else {
+                self.nextSessionCheck = min(
+                    earliest.addingTimeInterval(-self.refreshBufferSeconds),
+                    Date().addingTimeInterval(self.sessionCheckInterval))
             }
             return needsRefresh
         } catch {
@@ -235,6 +250,7 @@ public final class AugmentSessionKeepalive {
     private func performRefreshPass(forced: Bool, lifecycle: UUID) async {
         guard self.canRun(lifecycle) else { return }
         self.lastRefreshAttempt = Date()
+        self.nextSessionCheck = nil
 
         self.log(forced ? "Performing forced session refresh..." : "Performing automatic session refresh...")
 
