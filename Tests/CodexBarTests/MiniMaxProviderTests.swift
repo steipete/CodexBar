@@ -1118,7 +1118,7 @@ struct MiniMaxUsageParserTests {
         }
     }
 
-    private static let codingPlanJSON = """
+    fileprivate static let codingPlanJSON = """
     {
       "base_resp": { "status_code": 0 },
       "data": {
@@ -1137,7 +1137,7 @@ struct MiniMaxUsageParserTests {
     }
     """
 
-    private static func httpResponse(
+    fileprivate static func httpResponse(
         url: URL,
         body: String,
         statusCode: Int = 200,
@@ -1255,5 +1255,155 @@ struct MiniMaxAPIRegionTests {
         let codingPlan = MiniMaxUsageFetcher.resolveCodingPlanURL(region: .global, environment: env)
         let origin = MiniMaxUsageFetcher.originURL(from: codingPlan)
         #expect(origin.absoluteString == "https://api.minimaxi.com")
+    }
+}
+
+struct MiniMaxBillingHistoryPaginationTests {
+    @Test
+    func `web usage fetch stops billing pagination on short page`() async throws {
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-05-17T12:00:00Z"))
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            if url.path.contains("coding-plan") {
+                return MiniMaxProviderTests.httpResponse(
+                    url: url,
+                    body: MiniMaxProviderTests.codingPlanJSON,
+                    contentType: "application/json")
+            }
+            let body = """
+            {
+              "base_resp": { "status_code": 0 },
+              "total_cnt": 500,
+              "charge_records": [
+                {"consume_token":10,"ymd":"2026-05-17","method":"chat","model":"MiniMax-M1"},
+                {"consume_token":20,"ymd":"2026-05-17","method":"chat","model":"MiniMax-M1"}
+              ]
+            }
+            """
+            return MiniMaxProviderTests.httpResponse(url: url, body: body, contentType: "application/json")
+        }
+
+        let snapshot = try await MiniMaxUsageFetcher.fetchUsage(
+            cookieHeader: "HERTZ-SESSION=abc",
+            region: .global,
+            environment: [:],
+            session: transport,
+            now: now)
+
+        let billingRequests = await transport.requests().filter { $0.url?.path == "/account/amount" }
+        #expect(billingRequests.count == 1)
+        #expect(snapshot.billingSummary?.last30DaysTokens == 30)
+    }
+
+    @Test
+    func `web usage fetch caps billing history pagination at max page limit`() async throws {
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-05-17T12:00:00Z"))
+        let fullPageRecords = (0..<100)
+            .map { _ in
+                #"{"consume_token":1,"ymd":"2026-05-17","method":"chat","model":"MiniMax-M1"}"#
+            }
+            .joined(separator: ",")
+        let fullPageBody = """
+        {
+          "base_resp": { "status_code": 0 },
+          "total_cnt": 100000,
+          "charge_records": [\(fullPageRecords)]
+        }
+        """
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            if url.path.contains("coding-plan") {
+                return MiniMaxProviderTests.httpResponse(
+                    url: url,
+                    body: MiniMaxProviderTests.codingPlanJSON,
+                    contentType: "application/json")
+            }
+            return MiniMaxProviderTests.httpResponse(url: url, body: fullPageBody, contentType: "application/json")
+        }
+
+        let snapshot = try await MiniMaxUsageFetcher.fetchUsage(
+            cookieHeader: "HERTZ-SESSION=abc",
+            region: .global,
+            environment: [:],
+            session: transport,
+            now: now)
+
+        let billingRequests = await transport.requests().filter { $0.url?.path == "/account/amount" }
+        #expect(billingRequests.count == MiniMaxUsageFetcher.maxBillingHistoryPages)
+        #expect(snapshot.billingSummary?.last30DaysTokens == MiniMaxUsageFetcher.maxBillingHistoryPages * 100)
+    }
+
+    @Test
+    func `billing history ignores non-positive created_at and falls back to ymd`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-05-17T12:00:00Z"))
+        let json = """
+        {
+          "base_resp": { "status_code": 0 },
+          "total_cnt": 1,
+          "charge_records": [
+            {
+              "consume_token": 750,
+              "created_at": 0,
+              "ymd": "2026-05-17",
+              "method": "chat",
+              "model": "MiniMax-M1"
+            }
+          ]
+        }
+        """
+
+        let records = try MiniMaxBillingHistoryParser.decodePayload(data: Data(json.utf8)).chargeRecords
+        #expect(!MiniMaxBillingHistoryParser.containsRecordBefore30DayWindow(
+            records,
+            now: now,
+            calendar: calendar))
+
+        let summary = MiniMaxBillingHistoryParser.aggregate(
+            records: records,
+            now: now,
+            calendar: calendar)
+        #expect(summary.todayTokens == 750)
+        #expect(summary.last30DaysTokens == 750)
+        #expect(summary.daily.map(\.day) == ["2026-05-17"])
+    }
+
+    @Test
+    func `billing history falls back to consume_time when ymd is empty or whitespace`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-05-17T12:00:00Z"))
+        let json = """
+        {
+          "base_resp": { "status_code": 0 },
+          "total_cnt": 2,
+          "charge_records": [
+            {
+              "consume_token": 300,
+              "ymd": "",
+              "consume_time": "2026-05-17 08:30:00",
+              "method": "chat",
+              "model": "MiniMax-M1"
+            },
+            {
+              "consume_token": 200,
+              "ymd": "   ",
+              "consume_time": "2026-05-16 09:00:00",
+              "method": "chat",
+              "model": "MiniMax-M1"
+            }
+          ]
+        }
+        """
+
+        let records = try MiniMaxBillingHistoryParser.decodePayload(data: Data(json.utf8)).chargeRecords
+        let summary = MiniMaxBillingHistoryParser.aggregate(
+            records: records,
+            now: now,
+            calendar: calendar)
+        #expect(summary.todayTokens == 300)
+        #expect(summary.last30DaysTokens == 500)
+        #expect(summary.daily.map(\.day) == ["2026-05-16", "2026-05-17"])
     }
 }

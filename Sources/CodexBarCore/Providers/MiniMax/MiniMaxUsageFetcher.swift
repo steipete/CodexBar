@@ -6,6 +6,7 @@ import FoundationNetworking
 public struct MiniMaxUsageFetcher: Sendable {
     static let log = CodexBarLog.logger(LogCategories.provider(.minimax, scope: "usage"))
     private static let billingHistoryLimit = 100
+    static let maxBillingHistoryPages = 50
     struct WebFetchContext {
         let cookie: String
         let authorizationToken: String?
@@ -362,7 +363,7 @@ public struct MiniMaxUsageFetcher: Sendable {
         var totalCount: Int?
 
         var page = 1
-        while true {
+        while page <= Self.maxBillingHistoryPages {
             let url = self.resolveBillingHistoryURL(
                 region: context.region,
                 environment: context.environment,
@@ -387,6 +388,7 @@ public struct MiniMaxUsageFetcher: Sendable {
             records.append(contentsOf: payload.chargeRecords)
             if MiniMaxBillingHistoryParser.containsRecordBefore30DayWindow(payload.chargeRecords, now: now) { break }
             if let totalCount, records.count >= totalCount { break }
+            if payload.chargeRecords.count < Self.billingHistoryLimit { break }
             page += 1
         }
 

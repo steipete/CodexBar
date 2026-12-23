@@ -262,19 +262,21 @@ enum MiniMaxBillingHistoryParser {
     }
 
     private static func recordDate(_ record: MiniMaxBillingRecord, calendar: Calendar) -> Date? {
-        if let createdAt = record.createdAt {
+        if let createdAt = record.createdAt, createdAt > 0 {
             let interval = createdAt > 1_000_000_000_000
                 ? TimeInterval(createdAt) / 1000
                 : TimeInterval(createdAt)
             return Date(timeIntervalSince1970: interval)
         }
-        guard let text = record.ymd ?? record.consumeTime else { return nil }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
+        let trimmedYMD = record.ymd?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ymd = trimmedYMD?.isEmpty == false ? trimmedYMD : nil
+        let trimmedConsumeTime = record.consumeTime?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let consumeTime = trimmedConsumeTime?.isEmpty == false ? trimmedConsumeTime : nil
+        guard let text = ymd ?? consumeTime else { return nil }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         let formats: [String]
-        if record.ymd != nil {
+        if ymd != nil {
             formatter.calendar = calendar
             formatter.timeZone = calendar.timeZone
             formats = ["yyyy-MM-dd", "yyyyMMdd", "yyyy/MM/dd"]
@@ -284,8 +286,8 @@ enum MiniMaxBillingHistoryParser {
         }
         for format in formats {
             formatter.dateFormat = format
-            if let date = formatter.date(from: trimmed) {
-                return record.ymd == nil ? date : calendar.startOfDay(for: date)
+            if let date = formatter.date(from: text) {
+                return ymd == nil ? date : calendar.startOfDay(for: date)
             }
         }
         return nil
