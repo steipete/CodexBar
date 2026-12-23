@@ -193,11 +193,20 @@ public struct DeepSeekDailyUsage: Sendable, Equatable {
 
 enum DeepSeekUsageCostParser {
     static func decodeAmountPayload(data: Data) throws -> DeepSeekUsagePayload<DeepSeekAmountBizData> {
-        try JSONDecoder().decode(DeepSeekUsagePayload<DeepSeekAmountBizData>.self, from: data)
+        try self.decode(data, field: "amount")
     }
 
     static func decodeCostPayload(data: Data) throws -> DeepSeekUsagePayload<[DeepSeekCostBizDataItem]> {
-        try JSONDecoder().decode(DeepSeekUsagePayload<[DeepSeekCostBizDataItem]>.self, from: data)
+        try self.decode(data, field: "cost")
+    }
+
+    private static func decode<Body>(_ data: Data, field: String) throws -> DeepSeekUsagePayload<Body> {
+        do {
+            return try JSONDecoder().decode(DeepSeekUsagePayload<Body>.self, from: data)
+        } catch {
+            let description = error is DecodingError ? String(describing: error) : error.localizedDescription
+            throw DeepSeekUsageError.parseFailed("\(field): \(description)")
+        }
     }
 
     static func parse(
@@ -206,19 +215,8 @@ enum DeepSeekUsageCostParser {
         now: Date = Date(),
         calendar: Calendar = .current) throws -> DeepSeekUsageSummary
     {
-        let amountPayload: DeepSeekUsagePayload<DeepSeekAmountBizData>
-        let costPayload: DeepSeekUsagePayload<[DeepSeekCostBizDataItem]>
-        do {
-            amountPayload = try self.decodeAmountPayload(data: amountData)
-        } catch {
-            throw DeepSeekUsageError.parseFailed("amount: \(self.decodingFailureDescription(error))")
-        }
-        do {
-            costPayload = try self.decodeCostPayload(data: costData)
-        } catch {
-            throw DeepSeekUsageError.parseFailed("cost: \(self.decodingFailureDescription(error))")
-        }
-
+        let amountPayload = try self.decodeAmountPayload(data: amountData)
+        let costPayload = try self.decodeCostPayload(data: costData)
         for (code, field) in [
             (amountPayload.code, "amount code"),
             (amountPayload.data?.bizCode, "amount biz_code"),
@@ -268,13 +266,6 @@ enum DeepSeekUsageCostParser {
             throw DeepSeekUsageError.invalidPlatformToken
         }
         throw DeepSeekUsageError.apiError("\(field) \(code)")
-    }
-
-    private static func decodingFailureDescription(_ error: any Error) -> String {
-        if error is DecodingError {
-            return String(describing: error)
-        }
-        return error.localizedDescription
     }
 
     // MARK: - Aggregation
@@ -585,18 +576,8 @@ enum DeepSeekUsageCostParser {
     private static func decodeByAPIKeyPayloads(amountData: Data, costData: Data) throws
         -> (ByAPIKeyAmountBiz, ByAPIKeyCostBiz)
     {
-        let amount: DeepSeekUsagePayload<ByAPIKeyAmountBiz>
-        let cost: DeepSeekUsagePayload<ByAPIKeyCostBiz>
-        do {
-            amount = try JSONDecoder().decode(DeepSeekUsagePayload<ByAPIKeyAmountBiz>.self, from: amountData)
-        } catch {
-            throw DeepSeekUsageError.parseFailed("amount: \(self.decodingFailureDescription(error))")
-        }
-        do {
-            cost = try JSONDecoder().decode(DeepSeekUsagePayload<ByAPIKeyCostBiz>.self, from: costData)
-        } catch {
-            throw DeepSeekUsageError.parseFailed("cost: \(self.decodingFailureDescription(error))")
-        }
+        let amount: DeepSeekUsagePayload<ByAPIKeyAmountBiz> = try self.decode(amountData, field: "amount")
+        let cost: DeepSeekUsagePayload<ByAPIKeyCostBiz> = try self.decode(costData, field: "cost")
         for (code, field) in [
             (amount.code, "amount code"),
             (cost.code, "cost code"),

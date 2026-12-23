@@ -226,7 +226,7 @@ extension HistoricalUsagePaceTests {
         let duration: TimeInterval = 7 * 24 * 60 * 60
         let windowStart = resetsAt.addingTimeInterval(-duration)
         for sample in samples {
-            _ = await store.recordCodexWeekly(
+            await store.recordCodexWeekly(
                 window: paceWindow(sample.used, minutes: 10080, resetsAt: resetsAt),
                 sampledAt: windowStart.addingTimeInterval(sample.u * duration),
                 accountKey: accountKey)

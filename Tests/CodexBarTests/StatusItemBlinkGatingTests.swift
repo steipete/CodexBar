@@ -7,6 +7,39 @@ import Testing
 @Suite(.serialized)
 struct StatusItemBlinkGatingTests {
     @Test
+    func `plain bars spawn no idle blink task`() {
+        let harness = Harness(merged: false)
+        let controller = harness.controller
+        defer { controller.releaseStatusItemsForTesting() }
+        harness.settings.menuBarHidesCritters = true
+
+        controller.updateBlinkingState()
+
+        #expect(controller.blinkTask == nil)
+        #expect(controller.blinkStates.isEmpty)
+        harness.settings.menuBarHidesCritters = false
+        controller.updateBlinkingState()
+        #expect(controller.blinkTask != nil)
+    }
+
+    @Test
+    func `legacy percent presentation reads its brand once per update`() {
+        let harness = Harness(merged: false)
+        let controller = harness.controller
+        defer { controller.releaseStatusItemsForTesting() }
+        harness.settings.menuBarShowsBrandIconWithPercent = true
+        var reads = 0
+        controller.brandIcon = { [image = harness.image] _ in
+            reads += 1
+            return image
+        }
+
+        controller.applyIcon(for: .codex, phase: nil)
+
+        #expect(reads == 1)
+    }
+
+    @Test
     func `blink scheduling only allocates state for the visible provider`() {
         let harness = Harness(merged: false)
         let controller = harness.controller

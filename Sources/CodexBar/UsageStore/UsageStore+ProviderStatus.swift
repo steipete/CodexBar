@@ -2,12 +2,16 @@ import CodexBarCore
 import Foundation
 
 extension UsageStore {
+    func clearProviderStatus(_ id: ProviderInstanceID) {
+        if self.statuses[id] != nil { self.statuses[id] = nil }
+        if self.statusComponents[id] != nil { self.statusComponents[id] = nil }
+    }
+
     func refreshProviderStatus(_ provider: UsageProvider) async {
         guard self.settings.statusChecksEnabled else { return }
         // Provider-specific by design: Antigravity statusLine reads suppress public status polling.
         if provider == .antigravity, self.settings.antigravityUsageDataSource == .statusline {
-            self.statuses.removeValue(forKey: provider.instanceID)
-            self.statusComponents.removeValue(forKey: provider.instanceID)
+            self.clearProviderStatus(provider.instanceID)
             return
         }
         guard let meta = self.providerMetadata[provider] else { return }
@@ -34,10 +38,15 @@ extension UsageStore {
             // A failed newer request provides no status evidence, so only a successful
             // publication retires earlier requests for this provider.
             self.providerStatusPublishedGenerations[provider.instanceID] = requestGeneration
-            self.statuses[provider.instanceID] = status
+            let prior = self.statuses[provider.instanceID]
+            if prior?.indicator != status.indicator || prior?.description != status.description ||
+                prior?.updatedAt != status.updatedAt
+            {
+                self.statuses[provider.instanceID] = status
+            }
             // A component endpoint is best-effort. Preserve the last good list when the
             // overall status succeeds but the component request or decoding fails.
-            if let components {
+            if let components, self.statusComponents[provider.instanceID] != components {
                 self.statusComponents[provider.instanceID] = components
             }
             self.emitProviderStatusHooks(provider: provider, indicator: status.indicator)

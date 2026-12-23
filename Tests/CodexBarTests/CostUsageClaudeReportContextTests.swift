@@ -91,7 +91,7 @@ struct CostUsageClaudeReportContextTests {
         #expect(report.summary?.totalInputTokens == 10)
         #expect(work.transcriptParses == 1)
         #expect(work.incrementalTranscriptParses == 0)
-        try fixture.expectColdOracle(report, days: 7)
+        try fixture.expectColdOracle(report, context: context, days: 7)
     }
 
     @Test(arguments: [false, true])
@@ -116,7 +116,7 @@ struct CostUsageClaudeReportContextTests {
             #expect(report.summary?.totalInputTokens == expected)
             #expect(work.transcriptParses == 1)
             #expect(work.incrementalTranscriptParses == 1)
-            try fixture.expectColdOracle(report, days: days)
+            try fixture.expectColdOracle(report, context: context, days: days)
         }
         #expect(try fixture.load(context: .regular, days: 30, cold: cold).1.transcriptParses == 0)
         #expect(try fixture.load(context: .spendDashboard, days: 365, cold: cold).1.transcriptParses == 0)
@@ -140,7 +140,7 @@ struct CostUsageClaudeReportContextTests {
         #expect(wideAgain.data == wide.data)
         #expect(wideAgain.summary == wide.summary)
         try fixture.expectColdOracle(narrowAgain, days: 30)
-        try fixture.expectColdOracle(wideAgain, days: 365)
+        try fixture.expectColdOracle(wideAgain, context: .spendDashboard, days: 365)
     }
 
     @Test(arguments: [CostUsageReportContext.regular, .spendDashboard])
@@ -158,12 +158,12 @@ struct CostUsageClaudeReportContextTests {
         #expect(work.transcriptParses == 1)
         #expect(work.incrementalTranscriptParses == 0)
         #expect(report.summary?.totalInputTokens == (context == .regular ? 30 : 60))
-        try fixture.expectColdOracle(report, days: days)
+        try fixture.expectColdOracle(report, context: context, days: days)
 
         try FileManager.default.removeItem(at: file)
         let (deleted, _) = try fixture.load(context: context, days: days, cold: true)
         #expect(deleted.data.isEmpty)
-        try fixture.expectColdOracle(deleted, days: days)
+        try fixture.expectColdOracle(deleted, context: context, days: days)
     }
 
     @Test(arguments: [CostUsageReportContext.regular, .spendDashboard])
@@ -184,7 +184,7 @@ struct CostUsageClaudeReportContextTests {
         #expect(nextWork.incrementalTranscriptParses == 0)
         let (later, _) = try fixture.load(context: context, days: 30, until: fixture.day(2), cold: true)
         #expect(later.summary?.totalInputTokens == 30)
-        try fixture.expectColdOracle(later, days: 30, until: fixture.day(2))
+        try fixture.expectColdOracle(later, context: context, days: 30, until: fixture.day(2))
         #expect(CostUsageClaudeFileStamp.read(at: file) == stamp)
         #expect(try Data(contentsOf: file) == Data(contents.utf8))
     }
@@ -340,13 +340,18 @@ struct CostUsageClaudeReportContextTests {
                 options: options)
         }
 
-        func expectColdOracle(_ report: CostUsageDailyReport, days: Int, until: Date? = nil) throws {
+        func expectColdOracle(
+            _ report: CostUsageDailyReport,
+            context: CostUsageReportContext = .regular,
+            days: Int,
+            until: Date? = nil) throws
+        {
             let root = self.env.root.appendingPathComponent("oracle-\(UUID().uuidString)")
             let (oracle, _) = try self.load(context: .regular, days: days, until: until, cacheRoot: root)
             #expect(report.data == oracle.data)
             #expect(report.summary == oracle.summary)
             #expect(report.hourly == oracle.hourly)
-            #expect(report.quotaSlices == oracle.quotaSlices)
+            #expect(report.quotaSlices == (context == .spendDashboard ? [] : oracle.quotaSlices))
         }
 
         func write(path: String, day: Date, id: String, input: Int) throws -> URL {

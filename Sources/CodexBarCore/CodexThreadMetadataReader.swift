@@ -59,8 +59,12 @@ public struct CodexThreadMetadataReader: Sendable {
         -> [String: CodexThreadMetadata]
     {
         guard !sessionIDs.isEmpty else { return [:] }
-        let scopedIndexedNames = indexedNames.filter { sessionIDs.contains($0.key) }
-        var result = scopedIndexedNames.mapValues { CodexThreadMetadata(title: $0, agentPath: nil) }
+        var result: [String: CodexThreadMetadata] = [:]
+        for id in sessionIDs {
+            if let name = indexedNames[id] {
+                result[id] = CodexThreadMetadata(title: name, agentPath: nil)
+            }
+        }
         #if canImport(SQLite3) || canImport(CSQLite3)
         var database: OpaquePointer?
         guard sqlite3_open_v2(self.databaseURL.path, &database, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
@@ -80,29 +84,24 @@ public struct CodexThreadMetadataReader: Sendable {
         ]
         var statement: OpaquePointer?
         for query in queries where statement == nil {
-            if sqlite3_prepare_v2(database, query, -1, &statement, nil) != SQLITE_OK {
-                statement = nil
-            }
+            statement = try? CostUsageStore.prepare(database, query)
         }
         guard let statement else { return result }
         defer { sqlite3_finalize(statement) }
 
-        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
         for sessionID in sessionIDs {
             sqlite3_reset(statement)
             sqlite3_clear_bindings(statement)
-            sqlite3_bind_text(statement, 1, sessionID, -1, transient)
+            CostUsageStore.bind(sessionID, to: statement, at: 1)
             guard sqlite3_step(statement) == SQLITE_ROW else { continue }
-            let title = scopedIndexedNames[sessionID] ?? Self.string(statement, column: 0)
+            let title = indexedNames[sessionID] ?? Self.string(statement, column: 0)
             let agentPath = Self.string(statement, column: 1)
             if title != nil || agentPath != nil {
                 result[sessionID] = CodexThreadMetadata(title: title, agentPath: agentPath)
             }
         }
-        return result
-        #else
-        return result
         #endif
+        return result
     }
 
     private func sessionIndexNames(for sessionIDs: Set<String>) -> [String: String] {
@@ -115,8 +114,7 @@ public struct CodexThreadMetadataReader: Sendable {
         sessionIDs: Set<String>)
         -> [String: String]
     {
-        guard !sessionIDs.isEmpty else { return [:] }
-        return self.sessionIndexNames(
+        self.sessionIndexNames(
             at: codexHomeDirectory.appendingPathComponent("session_index.jsonl"),
             for: sessionIDs)
     }
@@ -126,6 +124,8 @@ public struct CodexThreadMetadataReader: Sendable {
         for sessionIDs: Set<String>)
         -> [String: String]
     {
+        guard !sessionIDs.isEmpty else { return [:] }
+        let decoder = JSONDecoder()
         var names: [String: String] = [:]
         _ = try? CostUsageJsonl.scan(
             fileURL: sessionIndexURL,
@@ -133,7 +133,7 @@ public struct CodexThreadMetadataReader: Sendable {
             prefixBytes: 64 * 1024)
         { line in
             guard !line.wasTruncated,
-                  let entry = try? JSONDecoder().decode(SessionIndexEntry.self, from: line.bytes),
+                  let entry = try? decoder.decode(SessionIndexEntry.self, from: line.bytes),
                   sessionIDs.contains(entry.id)
             else { return }
             let name = entry.threadName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -154,26 +154,24 @@ public struct CodexThreadMetadataReader: Sendable {
         resolvedWorkingDirectory: URL?)
         -> URL
     {
-        if let configuredPath = configuredSQLiteHome(
-            codexHomeDirectory: codexHomeDirectory)
-        {
-            return configuredPath
-        }
+        self.sqliteHomeResolver(
+            codexHomeDirectory: codexHomeDirectory, environment: environment)(resolvedWorkingDirectory)
+    }
 
-        if let rawPath = environment["CODEX_SQLITE_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !rawPath.isEmpty
-        {
-            let path = rawPath as NSString
-            if path.isAbsolutePath {
-                return URL(fileURLWithPath: rawPath, isDirectory: true)
-            }
-            if let resolvedWorkingDirectory {
-                return resolvedWorkingDirectory
-                    .appendingPathComponent(rawPath, isDirectory: true)
-            }
+    static func sqliteHomeResolver(
+        codexHomeDirectory: URL,
+        environment: [String: String]) -> (URL?) -> URL
+    {
+        if let configured = self.configuredSQLiteHome(codexHomeDirectory: codexHomeDirectory) {
+            return { _ in configured }
         }
-
-        return codexHomeDirectory
+        guard let path = environment["CODEX_SQLITE_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !path.isEmpty else { return { _ in codexHomeDirectory } }
+        if (path as NSString).isAbsolutePath {
+            let home = URL(fileURLWithPath: path, isDirectory: true)
+            return { _ in home }
+        }
+        return { $0?.appendingPathComponent(path, isDirectory: true) ?? codexHomeDirectory }
     }
 
     private static func configuredSQLiteHome(codexHomeDirectory: URL) -> URL? {
@@ -196,18 +194,14 @@ public struct CodexThreadMetadataReader: Sendable {
 
     private static func topLevelSQLiteHome(from contents: String) -> String? {
         let lines = contents.components(separatedBy: .newlines)
-        var multilineQuote: TOMLMultilineQuote?
-        var lineIndex = 0
-        while lineIndex < lines.count {
-            let rawLine = lines[lineIndex]
+        var multilineQuote: Character?
+        for (lineIndex, rawLine) in lines.enumerated() {
             if multilineQuote != nil {
                 multilineQuote = Self.multilineQuote(afterScanning: rawLine, startingWith: multilineQuote)
-                lineIndex += 1
                 continue
             }
             let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty, !line.hasPrefix("#") else {
-                lineIndex += 1
                 continue
             }
             if line.hasPrefix("[") {
@@ -218,7 +212,6 @@ public struct CodexThreadMetadataReader: Sendable {
                   Self.tomlKey(String(parts[0])) == "sqlite_home"
             else {
                 multilineQuote = Self.multilineQuote(afterScanning: rawLine, startingWith: nil)
-                lineIndex += 1
                 continue
             }
             return Self.tomlString(String(parts[1]), followingLines: lines.dropFirst(lineIndex + 1))
@@ -234,87 +227,36 @@ public struct CodexThreadMetadataReader: Sendable {
         return Self.tomlString(key)
     }
 
-    private static func multilineQuote(
-        afterScanning line: String,
-        startingWith multilineQuote: TOMLMultilineQuote?)
-        -> TOMLMultilineQuote?
-    {
+    /// Only triple-quoted values can carry string state across TOML lines. A '#' inside
+    /// either kind of quoted value is content, and only double quotes allow escapes.
+    private static func multilineQuote(afterScanning line: String, startingWith initial: Character?) -> Character? {
         let characters = Array(line)
-        var state: TOMLScanState = switch multilineQuote {
-        case .basic: .multilineBasic
-        case .literal: .multilineLiteral
-        case nil: .normal
-        }
+        var quote = initial
+        var multiline = initial != nil
         var index = 0
-
         while index < characters.count {
             let character = characters[index]
-            switch state {
-            case .normal:
-                Self.advanceNormalTOMLState(characters: characters, state: &state, index: &index)
-            case .basic:
-                if character == "\\" {
-                    index = min(index + 2, characters.count)
-                } else {
-                    state = character == "\"" ? .normal : .basic
-                    index += 1
+            if let delimiter = quote {
+                if delimiter == "\"", character == "\\" {
+                    index += 2
+                    continue
                 }
-            case .literal:
-                state = character == "'" ? .normal : .literal
-                index += 1
-            case .multilineBasic:
-                if character == "\\" {
-                    index = min(index + 2, characters.count)
-                } else if Self.hasTripleQuote("\"", at: index, in: characters) {
-                    state = .normal
-                    index += 3
-                } else {
-                    index += 1
+                if character == delimiter, !multiline || self.hasTripleQuote(delimiter, at: index, in: characters) {
+                    quote = nil
+                    index += multiline ? 3 : 1
+                    continue
                 }
-            case .multilineLiteral:
-                if Self.hasTripleQuote("'", at: index, in: characters) {
-                    state = .normal
-                    index += 3
-                } else {
-                    index += 1
-                }
+            } else if character == "#" {
+                break
+            } else if character == "\"" || character == "'" {
+                quote = character
+                multiline = self.hasTripleQuote(character, at: index, in: characters)
+                index += multiline ? 3 : 1
+                continue
             }
-        }
-
-        return switch state {
-        case .multilineBasic: .basic
-        case .multilineLiteral: .literal
-        case .normal, .basic, .literal: nil
-        }
-    }
-
-    private static func advanceNormalTOMLState(
-        characters: [Character],
-        state: inout TOMLScanState,
-        index: inout Int)
-    {
-        let character = characters[index]
-        if character == "#" {
-            index = characters.count
-        } else if character == "\"" {
-            if Self.hasTripleQuote("\"", at: index, in: characters) {
-                state = .multilineBasic
-                index += 3
-            } else {
-                state = .basic
-                index += 1
-            }
-        } else if character == "'" {
-            if Self.hasTripleQuote("'", at: index, in: characters) {
-                state = .multilineLiteral
-                index += 3
-            } else {
-                state = .literal
-                index += 1
-            }
-        } else {
             index += 1
         }
+        return multiline ? quote : nil
     }
 
     private static func hasTripleQuote(_ quote: Character, at index: Int, in characters: [Character]) -> Bool {
@@ -350,24 +292,14 @@ public struct CodexThreadMetadataReader: Sendable {
         }
 
         var escaped = false
-        var end: String.Index?
-        var index = value.index(after: value.startIndex)
-        while index < value.endIndex {
+        for index in value.indices.dropFirst() {
             let character = value[index]
             if character == "\"", !escaped {
-                end = index
-                break
+                return try? JSONDecoder().decode(String.self, from: Data(value[...index].utf8))
             }
-            if character == "\\" {
-                escaped.toggle()
-            } else {
-                escaped = false
-            }
-            index = value.index(after: index)
+            escaped = character == "\\" && !escaped
         }
-        guard let end else { return nil }
-        let token = String(value[...end])
-        return try? JSONDecoder().decode(String.self, from: Data(token.utf8))
+        return nil
     }
 
     private static func decodeMultilineBasicString(_ value: String) -> String? {
@@ -431,19 +363,6 @@ public struct CodexThreadMetadataReader: Sendable {
             case id
             case threadName = "thread_name"
         }
-    }
-
-    private enum TOMLMultilineQuote {
-        case basic
-        case literal
-    }
-
-    private enum TOMLScanState {
-        case normal
-        case basic
-        case literal
-        case multilineBasic
-        case multilineLiteral
     }
 
     #if canImport(SQLite3) || canImport(CSQLite3)
