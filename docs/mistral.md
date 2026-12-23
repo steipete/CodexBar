@@ -25,7 +25,7 @@ require the `X-CSRFTOKEN` header.
 
 On Linux, browser import is unavailable. For browser-backed billing, set the provider's `cookieSource` to
 `manual` and its `cookieHeader` to the pasted header in `~/.config/codexbar/config.json`. For allowances
-without cookies, use the explicit API source below.
+without cookies, configure an API key and use Auto or API.
 
 Automatic import follows the shared supported-browser order. Safari requires Full Disk Access.
 The shared access gate bounds Keychain prompts. Automatic import reads only unexpired cookies from
@@ -64,7 +64,7 @@ For the console request, CodexBar forwards only the `csrftoken` and `ory_session
 - Daily usage buckets feed the inline usage dashboard.
 - The provider card can show credit balance when the credits endpoint returns it.
 - Allowance amounts derive from Mistral's reported percentage and allowance size, independently of billed API spend. Zero or malformed allowances are omitted without discarding a valid sibling allowance.
-- The Automatic menu bar selection retains API spend; Included API and Monthly Plan select their respective quota percentages.
+- The Automatic menu bar selection shows API spend when available; Included API and Monthly Plan select their respective quota percentages.
 - Token-cost history is supported through the billing web session; no local log scan is used.
 - Unrepresentable billing token totals fail parsing instead of crashing. Display-only model rankings omit an
   overflowing total while retaining valid cost data.
@@ -81,7 +81,7 @@ and keeps following the global layout:
 - **Automatic** and **Included API** show only the API allowance, preserving the existing default.
 - **Monthly Plan** shows only the Vibe allowance, falling back to Included API when the plan is missing or unknown.
 
-Automatic still shows API spend in the menu bar. Changing the metric updates widget rows from the existing snapshot,
+Automatic shows API spend in the menu bar when billing data is available. Changing the metric updates widget rows from the existing snapshot,
 without another request. After a failed refresh, widgets reselect from the last published usage snapshot and keep its
 original measurement time, including across repeated metric changes. This in-memory source is cleared when provider
 or account ownership is invalidated. Burn Down eligibility still requires a known window duration and reset.
@@ -107,8 +107,14 @@ codexbar usage --provider mistral --source api
 
 This works without browser cookies, including on Linux. It reads the current API and Vibe allowances from
 Mistral's [Beta Billing API](https://docs.mistral.ai/api/endpoint/beta/billing). The key must grant
-`see_org_inference_usage`. API mode does not report billed spend, credit balance, or token history and
-cannot be combined with a saved cookie account. Auto and Web retain the existing browser-session path.
+`see_org_inference_usage`. Key-based results show allowances only. Billed spend, credit balance, and token history
+require a billing web session.
+
+**Auto** tries the web session first. If it fails or cookies are off, Auto uses a configured key unless a
+saved cookie account is selected. Cancelling a refresh stops both paths. If both sources fail, CodexBar
+keeps the web recovery instructions unless Mistral rejected the key (HTTP 401 or 403).
+
+**Web** uses only the session. **API** uses only the key and cannot be combined with a saved cookie account.
 
 Store the key with `codexbar config set-api-key --provider mistral --stdin`. A command-line `--source api`
 override applies only to that command. Persisting `"source": "api"` in Mistral's shared config also selects API

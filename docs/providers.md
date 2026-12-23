@@ -128,7 +128,7 @@ complete when the available scan window covers fewer days.
 | Doubao | API key from config/env → Volcengine Ark chat-completions probe (`api`). |
 | Sakana AI | Sakana Code subscription limits and optional balance via a manual Cookie or API key (`web`, `api`). |
 | Abacus AI | Browser cookies → compute points + billing API (`web`). |
-| Mistral | Console billing, credit balance, and Vibe subscription usage via browser cookies (`web`). |
+| Mistral | Console billing, credit balance, and Vibe subscription usage via browser cookies (`web`), with API key fallback for allowances in Auto. |
 | DeepSeek | API key from env or token accounts → balance endpoint (`api`). |
 | [Fireworks](fireworks.md) | API key + account slug → 30-day spend from the billing summary API (`api`). |
 | [Charm Hyper](hyper.md) | Bundled plugin: browser/manual dashboard session → API key from config or `HYPER_API_KEY` → native HC balance; no inferred quota or reset (`auto`, `web`, `api`). |
@@ -561,6 +561,7 @@ provider-specific cookie validation, endpoints, login detection, and error trans
 - Details: `docs/abacus.md`.
 
 ## Mistral
+- Auto prefers web, then tries `MISTRAL_API_KEY` or the configured `apiKey` for allowances alone unless a saved cookie account is selected. Explicit `api` skips the browser.
 - Session cookie (`ory_session_*`) from browser auto-import or manual `Cookie:` header.
 - Cookie import follows the shared supported-browser order and access gate. Safari may require Full Disk Access. Automatic import reads only unexpired cookies from the documented Mistral domains.
 - CSRF token (`csrftoken` cookie) sent as `X-CSRFTOKEN` for billing and fallback Vibe requests.
