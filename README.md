@@ -211,7 +211,7 @@ See [CLI configuration](docs/cli-configuration.md) for the full flow.
 - [Morse](docs/morse.md) — API key for the account's credit balance, or a limited key's remaining spend and limit.
 - [Meshy](docs/meshy.md) — API key for available account or shared team credits from the official balance endpoint.
 - [Higgsfield](docs/higgsfield.md) — Higgsfield CLI session for the selected workspace’s remaining credits and plan.
-- [Google AI Ultra](docs/googleaiultra.md) — Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent CLI.
+- [Google AI Ultra](docs/googleaiultra.md) — Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent or OMP CLI.
 - [Proton Lumo](docs/lumo.md) — Remaining Lumo API credit balance from the read-only Lumo Code file login or a manual AUTH cookie.
 <!-- End generated provider additions -->
 - Open to new providers: [provider authoring guide](docs/provider.md).

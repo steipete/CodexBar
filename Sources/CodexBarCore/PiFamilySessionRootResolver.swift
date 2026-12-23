@@ -204,13 +204,13 @@ struct OMPSessionRootResolver: Sendable {
         }
     }
 
-    private enum ProfileValue {
+    enum ProfileValue {
         case `default`
         case named(String)
         case invalid
     }
 
-    private static func normalizedProfile(_ value: String?) -> ProfileValue {
+    static func normalizedProfile(_ value: String?) -> ProfileValue {
         let normalized = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if normalized.isEmpty || normalized == "default" {
             return .default
