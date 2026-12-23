@@ -1,5 +1,4 @@
 import AppKit
-import CodexBarCore
 
 @MainActor
 extension StatusItemController {

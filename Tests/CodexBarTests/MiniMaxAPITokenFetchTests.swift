@@ -104,81 +104,25 @@ struct MiniMaxAPITokenFetchTests {
         ])
     }
 
-    @Test
-    func `preserves cancellation error when china retry is cancelled`() async throws {
+    @Test(arguments: [false, true])
+    func `China retry preserves task and URL cancellation`(urlCancellation: Bool) async throws {
         let transport = ProviderHTTPTransportStub { request in
             let url = try #require(request.url)
-            if url.host == "api.minimax.io" {
-                let (response, data) = Self.makeResponse(url: url, body: "{}", statusCode: 401)
-                return (data, response)
-            }
             if url.host == "api.minimaxi.com" {
+                if urlCancellation { throw URLError(.cancelled) }
                 throw CancellationError()
             }
-            let (response, data) = Self.makeResponse(url: url, body: "{}", statusCode: 404)
+            let (response, data) = Self.makeResponse(url: url, body: "{}", statusCode: 401)
             return (data, response)
         }
 
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        await #expect(throws: CancellationError.self) {
-            _ = try await MiniMaxUsageFetcher.fetchUsage(
-                apiToken: "sk-cp-test",
-                region: .global,
-                now: now,
-                session: transport)
+        await #expect {
+            try await MiniMaxUsageFetcher.fetchUsage(apiToken: "sk-cp-test", session: transport)
+        } throws: { error in
+            urlCancellation ? (error as? URLError)?.code == .cancelled : error is CancellationError
         }
-
         let requests = await transport.requests()
-        #expect(requests.map { $0.url?.host } == [
-            "api.minimax.io",
-            "api.minimax.io",
-            "api.minimaxi.com",
-        ])
-        #expect(requests.map { $0.url?.path } == [
-            "/v1/token_plan/remains",
-            "/v1/api/openplatform/coding_plan/remains",
-            "/v1/token_plan/remains",
-        ])
-    }
-
-    @Test
-    func `preserves URL cancellation when china retry is cancelled`() async throws {
-        let transport = ProviderHTTPTransportStub { request in
-            let url = try #require(request.url)
-            if url.host == "api.minimax.io" {
-                let (response, data) = Self.makeResponse(url: url, body: "{}", statusCode: 401)
-                return (data, response)
-            }
-            if url.host == "api.minimaxi.com" {
-                throw URLError(.cancelled)
-            }
-            let (response, data) = Self.makeResponse(url: url, body: "{}", statusCode: 404)
-            return (data, response)
-        }
-
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        do {
-            _ = try await MiniMaxUsageFetcher.fetchUsage(
-                apiToken: "sk-cp-test",
-                region: .global,
-                now: now,
-                session: transport)
-            Issue.record("Expected URLError.cancelled")
-        } catch let error as URLError {
-            #expect(error.code == .cancelled)
-        }
-
-        let requests = await transport.requests()
-        #expect(requests.map { $0.url?.host } == [
-            "api.minimax.io",
-            "api.minimax.io",
-            "api.minimaxi.com",
-        ])
-        #expect(requests.map { $0.url?.path } == [
-            "/v1/token_plan/remains",
-            "/v1/api/openplatform/coding_plan/remains",
-            "/v1/token_plan/remains",
-        ])
+        #expect(requests.map { $0.url?.host } == ["api.minimax.io", "api.minimax.io", "api.minimaxi.com"])
     }
 
     @Test

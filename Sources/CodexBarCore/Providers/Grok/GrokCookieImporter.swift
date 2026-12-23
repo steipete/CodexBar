@@ -3,29 +3,14 @@ import Foundation
 #if os(macOS)
 import SweetCookieKit
 
-public enum GrokCookieImporter {
-    private static let importSessionCacheTTL: TimeInterval = 5
-    private static let importSessionCache = ExpiringValueCache<[SessionInfo]>(ttl: importSessionCacheTTL)
+enum GrokCookieImporter {
     private static let log = CodexBarLog.logger(LogCategories.providers)
     private static let cookieClient = BrowserCookieClient()
     private static let cookieDomains = ["grok.com"]
     private static let cookieImportOrder: BrowserCookieImportOrder =
         ProviderDefaults.metadata[.grok]?.browserCookieOrder ?? Browser.defaultImportOrder
 
-    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<GrokCookieImporter>
-
-    public static func importSessions(
-        browserDetection: BrowserDetection = BrowserDetection(),
-        logger: ((String) -> Void)? = nil) throws -> [SessionInfo]
-    {
-        if let cached = self.importSessionCache.load(now: Date()) {
-            return cached
-        }
-
-        let sessions = try Array(self.sessionCandidates(browserDetection: browserDetection, logger: logger))
-        self.importSessionCache.store(sessions, now: Date())
-        return sessions
-    }
+    typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<GrokCookieImporter>
 
     static func sessionCandidates(
         browserDetection: BrowserDetection,
@@ -39,15 +24,6 @@ public enum GrokCookieImporter {
             missingError: GrokWebBillingError.missingCredentials,
             logger: { self.emit($0, logger: logger) },
             load: { try self.sessions(from: $0, logger: logger, loadRecords: loadRecords) })
-    }
-
-    public static func importSessions(
-        from browserSource: Browser,
-        logger: ((String) -> Void)? = nil) throws -> [SessionInfo]
-    {
-        try self.sessions(from: browserSource, logger: logger) {
-            try self.cookieClient.codexBarRecords(matching: $1, in: $0, logger: $2)
-        }
     }
 
     private static func sessions(
@@ -74,34 +50,14 @@ public enum GrokCookieImporter {
         return sessions
     }
 
-    public static func importSession(
-        browserDetection: BrowserDetection = BrowserDetection(),
-        logger: ((String) -> Void)? = nil) throws -> SessionInfo
-    {
-        let sessions = try self.sessionCandidates(browserDetection: browserDetection, logger: logger)
-        guard let first = sessions.first(where: { _ in true }) else { throw GrokWebBillingError.missingCredentials }
-        return first
-    }
-
-    public static func hasSession(
-        browserDetection: BrowserDetection = BrowserDetection(),
-        logger: ((String) -> Void)? = nil) -> Bool
-    {
-        (try? self.importSession(browserDetection: browserDetection, logger: logger)) != nil
+    /// `sessionCandidates` throws unless some browser holds a session, so a returned sequence is never empty.
+    static func hasSession(browserDetection: BrowserDetection) -> Bool {
+        (try? self.sessionCandidates(browserDetection: browserDetection)) != nil
     }
 
     private static func emit(_ message: String, logger: ((String) -> Void)?) {
         logger?("[grok-cookie] \(message)")
         self.log.debug("\(message)")
-    }
-}
-#else
-public enum GrokCookieImporter {
-    public static func hasSession(
-        browserDetection _: BrowserDetection = BrowserDetection(),
-        logger _: ((String) -> Void)? = nil) -> Bool
-    {
-        false
     }
 }
 #endif

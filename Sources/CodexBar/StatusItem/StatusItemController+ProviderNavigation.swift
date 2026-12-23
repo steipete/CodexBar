@@ -20,9 +20,7 @@ extension StatusItemController {
     }
 
     func refreshProviderSelectionDependentUI(deferRendering: Bool = false) {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+        guard !self.hasPreparedForAppShutdown else { return }
         self.advanceMenuInteraction(for: self.mergedMenu)
         self.invalidateMenus()
         if deferRendering {
@@ -95,7 +93,7 @@ extension StatusItemController {
             self.refreshProviderSelectionDependentUI(deferRendering: true)
         }
         if let trackedMenu {
-            self.requestProviderSwitcherMenuRebuild(
+            self.deferSwitcherMenuRebuildIfStillVisible(
                 trackedMenu,
                 provider: menuProvider)
         }

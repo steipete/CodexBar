@@ -16,7 +16,7 @@ final class OpenAIDashboardWebViewCache {
     fileprivate static let log = CodexBarLog.logger(LogCategories.provider(.openai, scope: "webview"))
 
     @MainActor
-    private final class Acquisition {
+    final class Acquisition {
         let key: ObjectIdentifier
         var entry: Entry?
         var isInvalidated = false
@@ -61,7 +61,7 @@ final class OpenAIDashboardWebViewCache {
     }
 
     @MainActor
-    private final class Entry {
+    final class Entry {
         let webView: WKWebView
         let host: OffscreenWebViewHost
         var lastUsedAt: Date
@@ -111,20 +111,20 @@ final class OpenAIDashboardWebViewCache {
         }
     }
 
-    private var entries: [ObjectIdentifier: Entry] = [:]
+    private(set) var entries: [ObjectIdentifier: Entry] = [:]
     /// Explicit invalidation outlives dictionary removal, but only while an acquire is suspended.
-    private var acquisitions: [ObjectIdentifier: Acquisition] = [:]
+    private(set) var acquisitions: [ObjectIdentifier: Acquisition] = [:]
     /// Keep the WebView alive only long enough for immediate retries/menu reopens.
     /// Long-lived hidden ChatGPT tabs still consume noticeable energy on some setups.
-    private let idleTimeout: TimeInterval
+    let idleTimeout: TimeInterval
     private var idlePruneWorkItem: DispatchWorkItem?
     private var idlePruneGeneration = 0
     #if DEBUG
     var prepareForTesting: ((WKWebView, TimeInterval, Bool) async throws -> Void)?
-    var didCreateWebViewForTesting: ((WKWebView, AnyObject) -> Void)?
+    var didCreateWebViewForTesting: ((WKWebView, OffscreenWebViewHost) -> Void)?
     #endif
     /// Reuse the validated analytics page only for the immediate next handoff.
-    private let preservedPageHandoffTimeout: TimeInterval = 5
+    let preservedPageHandoffTimeout: TimeInterval = 5
     private let reusablePageResetScript = """
     (() => {
       try {
@@ -175,58 +175,6 @@ final class OpenAIDashboardWebViewCache {
         self.entries.count
     }
 
-    var activeAcquisitionCountForTesting: Int {
-        self.acquisitions.count
-    }
-
-    static func cleanupRequestCountForTesting(_ host: AnyObject) -> Int? {
-        (host as? OffscreenWebViewHost)?.cleanupRequestCountForTesting
-    }
-
-    func cachedWebViewForTesting(for websiteDataStore: WKWebsiteDataStore) -> WKWebView? {
-        self.entries[ObjectIdentifier(websiteDataStore)]?.webView
-    }
-
-    /// Check if a WebView is cached for the given data store (for testing).
-    func hasCachedEntry(for websiteDataStore: WKWebsiteDataStore) -> Bool {
-        let key = ObjectIdentifier(websiteDataStore)
-        return self.entries[key] != nil
-    }
-
-    /// Force prune with a custom "now" timestamp (for testing idle timeout).
-    func pruneForTesting(now: Date) {
-        self.prune(now: now)
-    }
-
-    var idleTimeoutForTesting: TimeInterval {
-        self.idleTimeout
-    }
-
-    var preservedPageHandoffTimeoutForTesting: TimeInterval {
-        self.preservedPageHandoffTimeout
-    }
-
-    func hasPreservedPageForTesting(for websiteDataStore: WKWebsiteDataStore) -> Bool {
-        let key = ObjectIdentifier(websiteDataStore)
-        return self.entries[key]?.preservedPageExpiresAt != nil
-    }
-
-    func markPreservedPageForTesting(
-        websiteDataStore: WKWebsiteDataStore,
-        expiresAt: Date = .init().addingTimeInterval(5))
-    {
-        let key = ObjectIdentifier(websiteDataStore)
-        guard let entry = self.entries[key] else { return }
-        entry.preservedPageExpiresAt = expiresAt
-        self.scheduleNextIdlePrune()
-    }
-
-    func consumePreservedPageForTesting(websiteDataStore: WKWebsiteDataStore, now: Date = Date()) -> Bool {
-        let key = ObjectIdentifier(websiteDataStore)
-        guard let entry = self.entries[key] else { return false }
-        return entry.consumePreservedPageReuseIfAvailable(now: now)
-    }
-
     /// Seed a cached entry without navigating a real page (for test stability).
     @discardableResult
     func cacheEntryForTesting(
@@ -252,14 +200,6 @@ final class OpenAIDashboardWebViewCache {
         return webView
     }
 
-    /// Clear all cached entries (for test isolation).
-    func clearAllForTesting() {
-        self.evictAll()
-    }
-
-    func resetReusablePageStateForTesting(_ webView: WKWebView) async -> Bool {
-        await self.resetReusablePageState(webView)
-    }
     #endif
 
     func acquire(
@@ -409,9 +349,7 @@ final class OpenAIDashboardWebViewCache {
         self.cancelIdlePrune()
         let existing = self.entries
         self.entries.removeAll()
-        for (_, entry) in existing {
-            entry.close()
-        }
+        existing.values.forEach { $0.close() }
         if !existing.isEmpty {
             Self.log.debug("OpenAI webview evicted all")
         }
@@ -433,7 +371,7 @@ final class OpenAIDashboardWebViewCache {
     }
 
     /// One timer covers both idle eviction and the shorter validated-page handoff.
-    private func scheduleNextIdlePrune() {
+    func scheduleNextIdlePrune() {
         self.cancelIdlePrune()
 
         guard let nextExpiry = self.entries.values.lazy
@@ -461,7 +399,7 @@ final class OpenAIDashboardWebViewCache {
         self.idlePruneWorkItem = nil
     }
 
-    private func prune(now: Date) {
+    func prune(now: Date) {
         let expired = self.entries.filter { _, entry in
             !entry.isBusy && entry.idleExpiry(timeout: self.idleTimeout) <= now
         }
@@ -551,7 +489,7 @@ final class OpenAIDashboardWebViewCache {
         return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorTimedOut
     }
 
-    private func resetReusablePageState(_ webView: WKWebView) async -> Bool {
+    func resetReusablePageState(_ webView: WKWebView) async -> Bool {
         do {
             let any = try await webView.evaluateJavaScript(self.reusablePageResetScript)
             return (any as? Bool) ?? true
@@ -562,7 +500,7 @@ final class OpenAIDashboardWebViewCache {
 }
 
 @MainActor
-private final class OffscreenWebViewHost {
+final class OffscreenWebViewHost {
     private let window: NSWindow
     private weak var webView: WKWebView?
     private(set) var isClosed = false

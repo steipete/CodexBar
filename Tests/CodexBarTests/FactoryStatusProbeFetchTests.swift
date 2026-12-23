@@ -607,7 +607,7 @@ struct FactoryStatusProbeFetchTests {
                 guard path.hasPrefix(home.path) else { return nil }
                 return try? FileManager.default.contentsOfDirectory(atPath: path)
             },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
         let probe = FactoryStatusProbe(
             timeout: 1.0, browserDetection: detection, transport: ChannelFallbackStubTransport())

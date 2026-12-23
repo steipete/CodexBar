@@ -30,11 +30,11 @@ struct WidgetSnapshotBoundedIOTests {
 
         let held = HeldWidgetOperation()
         defer { held.release() }
-        let result: Int? = WidgetSnapshotStore._test_performBounded(timeout: 0.1) {
+        let result: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 0.1) {
             held.wait()
             return 1
         }
-        let afterTimeout: Int? = WidgetSnapshotStore._test_performBounded(timeout: 1.0) {
+        let afterTimeout: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 1.0) {
             counter.increment()
             return 2
         }
@@ -58,11 +58,11 @@ struct WidgetSnapshotBoundedIOTests {
 
         let held = HeldWidgetOperation()
         defer { held.release() }
-        let timedOut: Int? = WidgetSnapshotStore._test_performBounded(timeout: 0.1) {
+        let timedOut: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 0.1) {
             held.wait()
             return 1
         }
-        let skipped: Int? = WidgetSnapshotStore._test_performBounded(timeout: 1.0) {
+        let skipped: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 1.0) {
             counter.increment()
             return 2
         }
@@ -83,13 +83,13 @@ struct WidgetSnapshotBoundedIOTests {
 
         let held = HeldWidgetOperation()
         defer { held.release() }
-        let timedOut: Int? = WidgetSnapshotStore._test_performBounded(timeout: 0.1) {
+        let timedOut: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 0.1) {
             held.wait()
             return 1
         }
-        let blocked: Int? = WidgetSnapshotStore._test_performBounded(timeout: 1.0) { 2 }
+        let blocked: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 1.0) { 2 }
         WidgetSnapshotStore._test_resetBoundedIOState()
-        let restored: Int? = WidgetSnapshotStore._test_performBounded(timeout: 1.0) { 3 }
+        let restored: Int? = WidgetSnapshotStore.performBounded(label: "test", timeout: 1.0) { 3 }
 
         #expect(timedOut == nil)
         #expect(blocked == nil)
@@ -141,5 +141,12 @@ private final class LockedCounter: @unchecked Sendable {
         self.lock.lock()
         self.count += 1
         self.lock.unlock()
+    }
+}
+
+extension WidgetSnapshotStore {
+    static func save(_ snapshot: WidgetSnapshot, to url: URL, timeout: TimeInterval = 10) {
+        guard let data = try? self.encodedData(snapshot) else { return }
+        self.save(data: data, to: url, timeout: timeout)
     }
 }
