@@ -63,6 +63,10 @@ struct VercelTokenPassPluginTests {
         #expect(monthly.window.windowMinutes == nil)
         #expect(monthly.window.resetsAt == monthlyReset)
         #expect(monthly.window.resetDescription == "$7.66 / $20.00")
+        let extras = ProviderDescriptorRegistry.descriptor(for: .vercel)
+            .presentation.extraRateWindows(snapshot: snapshot)
+        #expect(extras.map(\.id) == ["token-pass-monthly"])
+        #expect(extras.first?.title == "Token Pass monthly")
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -138,16 +142,33 @@ struct VercelTokenPassPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `invalid grant keeps remaining credit and the five-hour quota`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        for granted in ["-1", "private-response"] {
+            let snapshot = try await Self.fetch(
+                Self.active.replacingOccurrences(
+                    of: #"{"remaining":"12.34""#,
+                    with: #"{"granted":"\#(granted)","remaining":"12.34""#),
+                engine: engine)
+            #expect(snapshot.details.map(\.title) == ["Team credits", "Token Pass"])
+            #expect(snapshot.detailRow(label: "Available balance")?.value == "$95.50")
+            #expect(snapshot.detailRow(label: "Remaining credit")?.value == "$12.34")
+            #expect(snapshot.detailRow(label: "Monthly usage")?.value == "Unavailable")
+            #expect(snapshot.secondary == nil)
+            #expect(snapshot.extraRateWindows == nil)
+            #expect(snapshot.primary?.usedPercent == 31.25)
+            #expect(snapshot.detailRow(label: "5-hour window")?.value == "$1.25 / $4.00")
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `malformed amounts and impossible dates fail without echoing the payload`(
         engine: ProviderPluginEngineKind) async throws
     {
         for pass in [
             "[]", "{}",
             Self.active.replacingOccurrences(of: "12.34", with: "-1"),
-            Self.active.replacingOccurrences(of: #"{"remaining""#, with: #"{"granted":"-1","remaining""#),
-            Self.active.replacingOccurrences(
-                of: #"{"remaining""#,
-                with: #"{"granted":"private-response","remaining""#),
             Self.active.replacingOccurrences(of: "4.00", with: "private-response"),
             Self.active.replacingOccurrences(of: "2026-12-01", with: "2026-02-30"),
             Self.active.replacingOccurrences(of: "2026-11-15T17", with: "2026-11-31T17"),
