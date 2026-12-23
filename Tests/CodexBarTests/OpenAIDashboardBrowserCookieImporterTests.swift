@@ -6,6 +6,10 @@ private final class CookieCallbackHarness: @unchecked Sendable {
     private let lock = NSLock()
     private var callback: (@Sendable () -> Void)?
 
+    var isPending: Bool {
+        self.lock.withLock { self.callback != nil }
+    }
+
     func capture(_ callback: @escaping @Sendable () -> Void) {
         self.lock.withLock { self.callback = callback }
     }
@@ -278,31 +282,41 @@ struct OpenAIDashboardBrowserCookieImporterTests {
     @Test @MainActor
     func `retry waits for timed out cookie store mutation`() async throws {
         let keyOwner = NSObject()
+        defer { withExtendedLifetime(keyOwner) {} }
         let key = ObjectIdentifier(keyOwner)
         let first = CookieCallbackHarness()
 
-        do {
-            try await OpenAIDashboardBrowserCookieImporter.runSerializedCallback(
-                key: key,
-                deadline: Date().addingTimeInterval(0.05),
-                start: first.capture)
-            Issue.record("Expected first mutation timeout")
-        } catch let error as URLError {
-            #expect(error.code == .timedOut)
-        }
+        defer { first.finish() }
 
-        let secondStarted = CookieCallbackFlag()
-        let second = Task { @MainActor in
-            try await OpenAIDashboardBrowserCookieImporter.runSerializedCallback(
-                key: key,
-                deadline: Date().addingTimeInterval(1))
-            { completion in
-                secondStarted.set()
-                completion()
+        // Fire the first join timeout only once WebKit owns the callback.
+        let expireAfterStart: @Sendable (Duration) async throws -> Void = { _ in
+            await expectEventually { first.isPending }
+        }
+        await #expect(throws: URLError(.timedOut)) {
+            try await BoundedTaskJoinTiming.$sleep.withValue(expireAfterStart) {
+                try await OpenAIDashboardBrowserCookieImporter.runSerializedCallback(
+                    key: key, deadline: Date().addingTimeInterval(60), start: first.capture)
             }
         }
 
-        try await Task.sleep(for: .milliseconds(50))
+        let retryWaiting = CookieCallbackFlag()
+        let secondStarted = CookieCallbackFlag()
+        let observeJoin: @Sendable (Duration) async throws -> Void = { grace in
+            retryWaiting.set()
+            try await Task.sleep(for: grace)
+        }
+        let second = Task { @MainActor in
+            try await BoundedTaskJoinTiming.$sleep.withValue(observeJoin) {
+                try await OpenAIDashboardBrowserCookieImporter.runSerializedCallback(
+                    key: key, deadline: Date().addingTimeInterval(60))
+                { completion in
+                    #expect(!first.isPending)
+                    secondStarted.set()
+                    completion()
+                }
+            }
+        }
+        try await requireEventually { retryWaiting.value }
         #expect(!secondStarted.value)
         first.finish()
         try await second.value
@@ -490,16 +504,12 @@ struct OpenAIDashboardBrowserCookieImporterTests {
                 log: log,
                 probe: {
                     entered.set()
-                    while !released.value {
-                        await Task.yield()
-                    }
+                    await expectEventually { released.value }
                     throw OpenAIDashboardFetcher.FetchError.loginRequired
                 })
         }
 
-        while !entered.value {
-            await Task.yield()
-        }
+        await expectEventually { entered.value }
 
         let newer = Task { @MainActor in
             newerStarted.set()
@@ -511,9 +521,7 @@ struct OpenAIDashboardBrowserCookieImporterTests {
                 probe: { "owner@example.com" })
         }
 
-        while !newerStarted.value {
-            await Task.yield()
-        }
+        await expectEventually { newerStarted.value }
         await Task.yield()
         #expect(jar.owner == "older")
 
@@ -567,16 +575,12 @@ struct OpenAIDashboardBrowserCookieImporterTests {
                 log: log,
                 probe: {
                     entered.set()
-                    while !released.value {
-                        await Task.yield()
-                    }
+                    await expectEventually { released.value }
                     return "owner@example.com"
                 })
         }
 
-        while !entered.value {
-            await Task.yield()
-        }
+        await expectEventually { entered.value }
 
         let newer = Task { @MainActor in
             let result = try await commitTrackedSession(
@@ -589,11 +593,7 @@ struct OpenAIDashboardBrowserCookieImporterTests {
             return result
         }
 
-        while !newerFinished.value {
-            try Task.checkCancellation()
-            await Task.yield()
-        }
-        #expect(newerFinished.value)
+        await expectEventually { newerFinished.value }
         #expect(olderJar.owner == "older")
         #expect(newerJar.owner == "newer")
 
@@ -612,9 +612,7 @@ struct OpenAIDashboardBrowserCookieImporterTests {
                 await withCheckedContinuation { release = $0 }
             }
         }
-        while release == nil {
-            await Task.yield()
-        }
+        await expectEventually { release != nil }
         defer { release?.resume() }
         var touched = false
         do {
@@ -631,9 +629,7 @@ struct OpenAIDashboardBrowserCookieImporterTests {
                 touched = true
             }
         }
-        while !started {
-            await Task.yield()
-        }
+        await expectEventually { started }
         cancelled.cancel()
         do {
             try await cancelled.value

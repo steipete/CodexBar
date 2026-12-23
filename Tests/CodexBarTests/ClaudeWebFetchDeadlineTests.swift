@@ -175,9 +175,7 @@ struct ClaudeWebFetchDeadlineTests {
             }
         }
 
-        while !planningProbe.wasInvoked {
-            await Task.yield()
-        }
+        await expectEventually { planningProbe.wasInvoked }
         fetchTask.cancel()
         let outcome = await fetchTask.value
         planningProbe.release()

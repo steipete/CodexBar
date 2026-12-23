@@ -260,10 +260,11 @@ struct AugmentKeepaliveLifecycleTests {
         func waitFor(
             _ gate: Gate,
             keepalive: AugmentSessionKeepalive,
-            requests: [Task<Void, Never>] = []) async -> Bool
+            requests: [Task<Void, Never>] = [],
+            sourceLocation: SourceLocation = #_sourceLocation) async -> Bool
         {
-            guard await gate.waitUntilEntered() else {
-                Issue.record("Keepalive did not reach its controlled suspension")
+            guard await pollUntil(timeout: .seconds(30), { await gate.entered }) else {
+                Issue.record("Keepalive did not reach its controlled suspension", sourceLocation: sourceLocation)
                 await self.stopAndDrain(keepalive, requests: requests)
                 return false
             }
@@ -285,7 +286,7 @@ struct AugmentKeepaliveLifecycleTests {
     }
 
     private actor Gate {
-        private var entered = false
+        private(set) var entered = false
         private var isOpen = false
         private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -300,15 +301,6 @@ struct AugmentKeepaliveLifecycleTests {
             let waiters = self.waiters
             self.waiters.removeAll()
             waiters.forEach { $0.resume() }
-        }
-
-        func waitUntilEntered() async -> Bool {
-            // Other suites can hold MainActor during synchronous source audits.
-            let deadline = ContinuousClock.now + .seconds(30)
-            while !self.entered, ContinuousClock.now < deadline {
-                do { try await Task.sleep(for: .milliseconds(10)) } catch { return false }
-            }
-            return self.entered
         }
     }
 }
