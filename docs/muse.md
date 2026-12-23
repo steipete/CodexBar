@@ -36,11 +36,9 @@ muse login
 browser team lookup. If CodexBar no longer has access to a Keychain login, it tries
 `muse usage --json` (Muse CLI 1.4.13 or later). While the login Keychain is locked it waits for the
 next refresh instead, because starting Muse could show an unlock dialog.
-CodexBar checks that `muse --help` lists the command before running it. It remembers the result until
-the executable changes or CodexBar quits. Point `MUSE_CLI_PATH` at the binary or a symlink to it.
-If a wrapper switches versions without changing its own file, restart CodexBar to recheck support.
-Both commands share a 15-second timeout with automatic updates and interactive sign-in disabled.
-Muse reads its own login and reports the subscription allowance without starting a model turn.
+CodexBar checks that `muse --help` lists the command before running it. Both commands use a shared
+15-second timeout with automatic updates and interactive sign-in disabled. Muse reads its own login
+and reports the subscription allowance without starting a model turn.
 The CLI can replace the signing-team permissions on `ai.meta.dev.credentials` during token renewal,
 so granting CodexBar **Always Allow** on that item may only help until the next renewal.
 
