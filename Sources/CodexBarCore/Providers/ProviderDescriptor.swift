@@ -415,7 +415,14 @@ public struct ProviderDescriptor: Sendable {
     }
 
     public func fetchOutcome(context: ProviderFetchContext) async -> ProviderFetchOutcome {
-        await self.fetchPlan.fetchOutcome(context: context, provider: self.id)
+        let selection = context.settings.flatMap { settings in
+            self.automaticCookieBrowser(
+                id: settings.browserID, source: self.settingsSection.cookieSettings(from: settings)?.cookieSource)
+        }
+        return await BrowserCookieSelection.$current.withValue(selection) {
+            let outcome = await self.fetchPlan.fetchOutcome(context: context, provider: self.id)
+            return selection?.namingBrowser(in: outcome) ?? outcome
+        }
     }
 
     public func fetch(context: ProviderFetchContext) async throws -> ProviderFetchResult {
