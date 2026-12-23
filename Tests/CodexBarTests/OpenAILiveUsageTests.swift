@@ -72,8 +72,8 @@ struct OpenAILiveUsageTests {
         #expect(all[13].cachedInputTokens == 20)
         #expect(all[13].outputTokens == 85)
         #expect(all[13].requests == 2)
-        #expect(!all[13].isInProgress)
-        #expect(all[14].isInProgress)
+        #expect(!all[13].isPending)
+        #expect(all[14].isPending)
         #expect(result.series(for: .model("model-b"))[13].totalTokens == 30)
         #expect(result.series(for: .model("absent")).allSatisfy { $0.totalTokens == 0 })
         let summary = result.summary(for: .allModels)
@@ -88,8 +88,11 @@ struct OpenAILiveUsageTests {
         #expect(summary.cachedInputTokens == 20)
         #expect(summary.outputTokens == 85)
         #expect(summary.requests == 2)
-        #expect(result.modelRows.first == .init(
-            name: "model-a", latestTPM: 160, peakTPM: 160, totalTokens: 660, requests: 2))
+        let modelA = result.summary(for: .model("model-a"))
+        #expect(modelA.latestTPM == 160)
+        #expect(modelA.peakTPM == 160)
+        #expect(modelA.totalTokens == 660)
+        #expect(modelA.requests == 2)
     }
 
     @Test
@@ -184,7 +187,7 @@ struct OpenAILiveUsageTests {
         #expect(snapshot.summary(for: .allModels).totalTokens == 0)
         #expect(snapshot.summary(for: .allModels).fiveMinuteAverageTPM == 0)
         #expect(snapshot.minutes.map(\.start) == snapshot.minutes.map(\.start).sorted())
-        #expect(snapshot.series(for: .allModels).filter(\.isInProgress).count == 1)
+        #expect(snapshot.series(for: .allModels).filter(\.isPending).count == 1)
         let request = try #require(await transport.requests.first)
         let url = try #require(request.url)
         #expect(!url.absoluteString.contains("project_ids"))
@@ -370,8 +373,6 @@ struct OpenAILiveUsageTests {
         #expect(snapshot.summary(for: .allModels).totalTokens == 1440)
         #expect(snapshot.summary(for: .allModels).batchTokens == 1050)
         #expect(snapshot.stackedByModel().reduce(0) { $0 + $1.tokens } == 1440)
-        #expect(snapshot.modelRows.first?.totalTokens == 1350)
-        #expect(snapshot.modelRows.first?.requests == 101)
         let limits = OpenAIOrgLimitResolver(manual: [
             .init(model: "model-fixture", tokensPerMinute: 400, requestsPerMinute: 8),
             .init(model: "model-second", tokensPerMinute: 100),
@@ -380,8 +381,6 @@ struct OpenAILiveUsageTests {
         #expect(utilization.latestTPMPercent == 50)
         #expect(utilization.peakTPMPercent == 50)
         #expect(utilization.peakRPMPercent == 50)
-        #expect(snapshot.modelRows(limits: limits).first?.peakTPMPercent == 50)
-        #expect(snapshot.modelRows(limits: limits).first?.latestTPMPercent == 50)
         #expect(snapshot.highestUtilization(limits: limits)?.name == "model-second")
         #expect(snapshot.highestUtilization(limits: limits)?.peakTPMPercent == 90)
         #expect(snapshot.throughput.minutes.suffix(3).map(\.totalTokens) == [1100, 340, 0])

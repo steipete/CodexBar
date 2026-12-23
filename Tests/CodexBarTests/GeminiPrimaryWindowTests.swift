@@ -12,7 +12,6 @@ struct GeminiPrimaryWindowTests {
                 GeminiModelQuota(
                     modelId: "gemini-2.5-flash-lite", percentLeft: 60, resetTime: nil, resetDescription: nil),
             ],
-            rawText: "",
             accountEmail: nil,
             accountPlan: nil)
 
@@ -30,7 +29,6 @@ struct GeminiPrimaryWindowTests {
                 GeminiModelQuota(modelId: "gemini-2.5-pro", percentLeft: 30, resetTime: nil, resetDescription: nil),
                 GeminiModelQuota(modelId: "gemini-2.5-flash", percentLeft: 70, resetTime: nil, resetDescription: nil),
             ],
-            rawText: "",
             accountEmail: nil,
             accountPlan: nil)
 

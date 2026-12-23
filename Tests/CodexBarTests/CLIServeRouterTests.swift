@@ -240,7 +240,7 @@ struct CLIServeRouterTests {
     @Test
     func `serve config snapshot reflects provider changes`() throws {
         let store = testConfigStore(suiteName: "CLIServeRouterTests-serve-config-freshness-\(UUID().uuidString)")
-        defer { try? store.deleteIfPresent() }
+        defer { try? FileManager.default.removeItem(at: store.fileURL) }
         var firstConfig = CodexBarConfig.makeDefault()
         firstConfig.setProviderConfig(ProviderConfig(id: .opencodego, enabled: false))
         try store.save(firstConfig)

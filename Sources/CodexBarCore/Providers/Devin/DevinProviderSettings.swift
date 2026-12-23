@@ -24,7 +24,6 @@ public enum DevinProviderSettingsKey: ProviderSettingsSectionKey {
 }
 
 extension ProviderSettingsSnapshot {
-    public typealias DevinProviderSettings = CodexBarCore.DevinProviderSettings
     public var devin: DevinProviderSettings? {
         self[DevinProviderSettingsKey.self]
     }

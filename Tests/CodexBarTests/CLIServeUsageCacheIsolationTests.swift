@@ -48,7 +48,7 @@ struct CLIServeUsageCacheIsolationTests {
     @Test
     func `usage route keeps single and all account responses separate`() async throws {
         let store = testConfigStore(suiteName: "CLIServeUsageCacheIsolationTests-\(UUID().uuidString)")
-        defer { try? store.deleteIfPresent() }
+        defer { try? FileManager.default.removeItem(at: store.fileURL) }
         try store.save(CodexBarConfig(providers: UsageProvider.allCases.map {
             ProviderConfig(id: $0.instanceID, enabled: false)
         }))

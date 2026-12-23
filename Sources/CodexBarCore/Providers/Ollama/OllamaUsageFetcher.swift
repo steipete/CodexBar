@@ -139,45 +139,26 @@ private let ollamaCookieImportOrder: BrowserCookieImportOrder =
 public enum OllamaCookieImporter {
     private static let cookieClient = BrowserCookieClient()
     private static let cookieDomains = ["ollama.com", "www.ollama.com"]
-    static let defaultPreferredBrowsers: [Browser] = [.chrome]
-    static let defaultAllowFallbackBrowsers = true
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<OllamaCookieImporter>
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
-
+    /// Chrome first, then the remaining import order.
     public static func importSessions(
         browserDetection: BrowserDetection,
-        preferredBrowsers: [Browser] = [.chrome],
-        allowFallbackBrowsers: Bool = false,
         logger: ((String) -> Void)? = nil) throws -> [SessionInfo]
     {
         var accessError: OllamaUsageError?
-        let preferredOrder = preferredBrowsers.isEmpty ? ollamaCookieImportOrder : preferredBrowsers
         let preferredSources = self.cookieSources(
-            from: preferredOrder,
+            from: [.chrome],
             browserDetection: browserDetection,
             accessError: &accessError)
-        let canUseFallback = allowFallbackBrowsers && !preferredBrowsers.isEmpty
         return try self.importSessions(
             preferredSources: preferredSources,
-            allowFallbackBrowsers: canUseFallback,
+            allowFallbackBrowsers: true,
             initialAccessError: accessError,
             logger: logger,
             loadFallbackSources: { accessError in
-                let fallbackOrder = ollamaCookieImportOrder.filter { !preferredBrowsers.contains($0) }
-                return self.cookieSources(
-                    from: fallbackOrder,
+                self.cookieSources(
+                    from: ollamaCookieImportOrder.filter { $0 != .chrome },
                     browserDetection: browserDetection,
                     accessError: &accessError)
             },
@@ -313,7 +294,6 @@ public enum OllamaCookieImporter {
 
 public struct OllamaUsageFetcher: Sendable {
     private static let settingsURL = URL(string: "https://ollama.com/settings")!
-    @MainActor private static var recentDumps: [String] = []
 
     private struct CookieCandidate {
         let cookieHeader: String
@@ -429,8 +409,6 @@ public struct OllamaUsageFetcher: Sendable {
         #if os(macOS)
         let sessions = try OllamaCookieImporter.importSessions(
             browserDetection: self.browserDetection,
-            preferredBrowsers: OllamaCookieImporter.defaultPreferredBrowsers,
-            allowFallbackBrowsers: OllamaCookieImporter.defaultAllowFallbackBrowsers,
             logger: logger)
         return sessions.map { session in
             CookieCandidate(cookieHeader: session.cookieHeader, sourceLabel: session.sourceLabel)
@@ -494,16 +472,7 @@ public struct OllamaUsageFetcher: Sendable {
             lines.append("")
             lines.append("Probe Failed: \(error.localizedDescription)")
         }
-        let output = lines.joined(separator: "\n")
-        Task { @MainActor in Self.recordDump(output) }
-        return output
-    }
-
-    public static func latestDumps() async -> String {
-        await MainActor.run {
-            let result = Self.recentDumps.joined(separator: "\n\n---\n\n")
-            return result.isEmpty ? "No Ollama probe dumps captured yet." : result
-        }
+        return lines.joined(separator: "\n")
     }
 
     static func resolveManualCookieHeader(
@@ -572,13 +541,6 @@ public struct OllamaUsageFetcher: Sendable {
 
         let html = String(data: httpResponse.data, encoding: .utf8) ?? ""
         return (html, responseInfo)
-    }
-
-    @MainActor private static func recordDump(_ text: String) {
-        if self.recentDumps.count >= 5 {
-            self.recentDumps.removeFirst()
-        }
-        self.recentDumps.append(text)
     }
 
     private final class RedirectDiagnostics: NSObject, URLSessionTaskDelegate, @unchecked Sendable {

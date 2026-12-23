@@ -1160,7 +1160,7 @@ extension KiroStatusProbe {
                     return try pendingPTY.get()
                 }
                 guard !ptyStarted else { continue }
-                let remaining = Self.timeInterval(from: clock.now.duration(to: deadline))
+                let remaining = clock.now.duration(to: deadline) / .seconds(1)
                 guard remaining > 0 else {
                     if pipeFinishedWithoutAcceptedResult { throw KiroStatusProbeError.timeout }
                     continue
@@ -1227,14 +1227,6 @@ extension KiroStatusProbe {
         result.terminationStatus == 0
             ? self.shouldAcceptPipeResult(result, for: kind)
             : Self.isLoginRequired(result.output)
-    }
-
-    fileprivate static func timeInterval(from duration: Duration) -> TimeInterval {
-        let components = duration.components
-        return max(
-            0,
-            TimeInterval(components.seconds)
-                + TimeInterval(components.attoseconds) / 1_000_000_000_000_000_000)
     }
 }
 
