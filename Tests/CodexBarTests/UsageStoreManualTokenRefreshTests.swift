@@ -132,6 +132,30 @@ struct UsageStoreManualTokenRefreshTests {
     }
 
     @Test
+    func `a launch that ends during a single provider refresh still reads the other histories`() async {
+        let store = Self.makeStore(enabledProviders: [.codex, .claude])
+        let gate = TokenRefreshGate()
+        let recorder = TokenRefreshRecorder()
+        store._test_tokenUsageRefreshOverride = { provider, force in
+            await recorder.record(provider: provider, force: force)
+            if force { await gate.run(provider: provider, force: force) }
+        }
+        store.launchHistories = .waiting
+        defer { store.stopSharedSpendDashboardPublication() }
+
+        let single = Task { @MainActor in await store.refreshTokenUsageNow(for: .codex, force: true) }
+        await gate.waitForStart()
+        store.startHistories()
+        #expect(store.launchHistories == .reading)
+        await gate.release()
+        await single.value
+
+        await store.tokenRefreshSequenceTask?.value
+        #expect(await recorder.calls.map(\.provider).contains(.claude))
+        #expect(store.launchHistories == .read)
+    }
+
+    @Test
     func `manual refresh waits for token-cost refresh before completing`() async {
         let store = Self.makeStore()
         let gate = TokenRefreshGate()

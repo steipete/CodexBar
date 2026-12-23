@@ -122,21 +122,27 @@ extension UsageStore {
         let task = Task(priority: .utility) { @MainActor [weak self] in
             guard let self else { return }
             await self.refreshTokenUsageSequence(providers: providers, force: force)
-            self.completeTokenRefreshSequence(token: token)
+            self.completeTokenRefreshSequence(token: token, allProviders: requestedProviders == nil)
         }
         self.tokenRefreshSequenceTask = task
         return task
     }
 
-    private func completeTokenRefreshSequence(token: UUID) {
+    private func completeTokenRefreshSequence(token: UUID, allProviders: Bool) {
         guard self.tokenRefreshSequenceToken == token else { return }
         self.tokenRefreshSequenceTask = nil
         self.tokenRefreshSequenceToken = nil
         self.tokenRefreshSequenceProvider = nil
         self.tokenRefreshSequenceIsForcedAllPass = false
-        if self.launchHistories == .reading, !Task.isCancelled { self.launchHistories = .read }
         guard !self.startPendingForcedTokenRefreshIfPossible() else { return }
         self.startPendingTokenRefreshRetryIfPossible()
+        guard self.launchHistories == .reading, !Task.isCancelled else { return }
+        if allProviders {
+            self.launchHistories = .read
+        } else {
+            // The launch ended while a single provider was refreshing; the others are still unread.
+            self.scheduleTokenRefresh()
+        }
     }
 
     /// A cancelled sequence lost the slot to a serialized replacement pass, so the request stays
