@@ -80,7 +80,7 @@ enum ProviderTransportRegressionSupport {
             now: { Self.capturedAt },
             fileExists: { _ in false },
             directoryContents: { _ in nil },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
     }
 

@@ -81,7 +81,7 @@ struct MistralVibeUsageTests {
         now: Date.init,
         fileExists: { $0 == "/Applications/Google Chrome.app" },
         directoryContents: { _ in nil },
-        applicationURLs: { _ in [] },
+        applicationURLs: { [] },
         profileAccessIssue: { _ in .accessDenied })
 
     @Test
