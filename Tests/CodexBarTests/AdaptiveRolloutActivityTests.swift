@@ -182,6 +182,35 @@ struct AdaptiveRolloutActivityTests {
     }
 
     @Test
+    func `expired file only sessions keep activity without reading headers`() async throws {
+        let fixture = try Fixture(age: 1801)
+        defer { fixture.remove() }
+        let reads = Counter()
+        let scanner = LocalAgentSessionScanner(
+            processOutputProvider: { _ in "" },
+            cwdProvider: { _, _ in [:] },
+            rolloutMetadataReader: { url in
+                reads.increment()
+                return CodexRolloutFirstLineParser.read(from: url)
+            },
+            directoryScanStartedAt: { .distantFuture })
+        let result = await scanner.scanWithActivity(
+            now: Self.now,
+            environment: fixture.environment,
+            includeFileOnlySessions: true,
+            includeRolloutActivity: true)
+
+        #expect(result.sessions.isEmpty)
+        #expect(result.latestRolloutActivityAt == Self.now.addingTimeInterval(-1801))
+        let expiredReads = reads.count
+        #expect(expiredReads == 0)
+        try fixture.setAge(1800)
+        let boundary = await scanner.scan(now: Self.now, environment: fixture.environment)
+        #expect(boundary.count == 1)
+        #expect(reads.count == 1)
+    }
+
+    @Test
     func `session enrichment and activity share one directory walk`() async throws {
         let fixture = try Fixture(age: 30)
         defer { fixture.remove() }

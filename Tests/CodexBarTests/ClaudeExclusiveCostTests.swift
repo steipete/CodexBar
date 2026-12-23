@@ -39,7 +39,7 @@ struct ClaudeExclusiveCostTests {
         }
         #expect(work.snapshot().transcriptParses == 0)
         #expect(work.snapshot().groupedRowCopies == 0)
-        #expect(work.snapshot().identifierTrims == 2) // Once per copy, including the loser.
+        #expect(work.snapshot().identifierTrims == 4) // Each copy is hashed once and compared once.
         #expect(split.daily.summary == baseline.summary)
         #expect(split.daily.hourly == baseline.hourly)
         #expect(split.daily.quotaSlices == baseline.quotaSlices)

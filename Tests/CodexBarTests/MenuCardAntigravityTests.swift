@@ -12,8 +12,7 @@ struct MenuCardAntigravityTests {
         let parsed = try AntigravityStatusProbe.parseQuotaSummaryResponse(
             Data(antigravityQuotaSummaryJSON().utf8))
         let now = Date(timeIntervalSince1970: 1_781_507_200)
-        let snapshot = try AntigravityStatusSnapshot.usageSnapshot(
-            from: #require(parsed.quotaSummary), accountEmail: nil, accountPlan: nil, updatedAt: now)
+        let snapshot = try parsed.toUsageSnapshot(updatedAt: now)
         for before in [true, false] {
             let usage = before ? snapshot.withAccountLabel("saved-account@example.test", for: .antigravity) : snapshot
             let model = UsageMenuCardView.Model.make(.init(
@@ -173,93 +172,16 @@ struct MenuCardAntigravityTests {
     }
 
     @Test
-    func `antigravity untracked known row does not duplicate grouped summary`() throws {
+    func `antigravity grouped windows show both remaining percentages`() throws {
         let now = Date(timeIntervalSince1970: 1_735_000_000)
         let resetTime = now.addingTimeInterval(3600)
-        let antigravitySnapshot = AntigravityStatusSnapshot(
-            modelQuotas: [
-                AntigravityModelQuota(
-                    label: "Claude Thinking",
-                    modelId: "MODEL_PLACEHOLDER_M35",
-                    remainingFraction: 0.4,
-                    resetTime: resetTime,
-                    resetDescription: nil),
-                AntigravityModelQuota(
-                    label: "Gemini 3.1 Pro (Low)",
-                    modelId: "MODEL_PLACEHOLDER_M36",
-                    remainingFraction: nil,
-                    resetTime: resetTime,
-                    resetDescription: nil),
-                AntigravityModelQuota(
-                    label: "Gemini 3 Flash",
-                    modelId: "MODEL_PLACEHOLDER_M47",
-                    remainingFraction: 1,
-                    resetTime: resetTime,
-                    resetDescription: nil),
-            ],
-            accountEmail: nil,
-            accountPlan: "Pro")
-        let snapshot = try antigravitySnapshot.toUsageSnapshot()
-        let metadata = try #require(ProviderDefaults.metadata[.antigravity])
-
-        let model = UsageMenuCardView.Model.make(.init(
-            provider: .antigravity,
-            metadata: metadata,
-            snapshot: snapshot,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: nil,
-            usageBarsShowUsed: false,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
-            hidePersonalInfo: false,
-            now: now))
-
-        #expect(model.metrics.map(\.title) == ["Gemini Models", "Claude and GPT"])
-        #expect(!model.metrics.contains { $0.title == "Gemini 3.1 Pro (Low)" })
-    }
-
-    @Test
-    func `antigravity metrics collapse complete per model quota windows`() throws {
-        let now = Date(timeIntervalSince1970: 1_735_000_000)
-        let resetTime = now.addingTimeInterval(3600)
-        let antigravitySnapshot = AntigravityStatusSnapshot(
-            modelQuotas: [
-                AntigravityModelQuota(
-                    label: "GPT-OSS 120B (Medium)",
-                    modelId: "MODEL_PLACEHOLDER_M55",
-                    remainingFraction: 0.25,
-                    resetTime: resetTime,
-                    resetDescription: nil),
-                AntigravityModelQuota(
-                    label: "Gemini 3 Pro (Low)",
-                    modelId: "MODEL_PLACEHOLDER_M53",
-                    remainingFraction: 0.5,
-                    resetTime: resetTime,
-                    resetDescription: nil),
-                AntigravityModelQuota(
-                    label: "Claude Opus 4.6 (Thinking)",
-                    modelId: "MODEL_PLACEHOLDER_M50",
-                    remainingFraction: 0.75,
-                    resetTime: resetTime,
-                    resetDescription: nil),
-                AntigravityModelQuota(
-                    label: "Gemini 3 Pro (High)",
-                    modelId: "MODEL_PLACEHOLDER_M52",
-                    remainingFraction: 1,
-                    resetTime: resetTime,
-                    resetDescription: nil),
-            ],
-            accountEmail: nil,
-            accountPlan: "Pro",
-            source: .local)
-        let snapshot = try antigravitySnapshot.toUsageSnapshot()
+        let snapshot = UsageSnapshot(
+            primary: RateWindow(usedPercent: 50, windowMinutes: nil, resetsAt: resetTime, resetDescription: nil),
+            secondary: RateWindow(usedPercent: 75, windowMinutes: nil, resetsAt: resetTime, resetDescription: nil),
+            tertiary: nil,
+            updatedAt: now,
+            identity: ProviderIdentitySnapshot(
+                providerID: .antigravity, accountEmail: nil, accountOrganization: nil, loginMethod: "Pro"))
         let metadata = try #require(ProviderDefaults.metadata[.antigravity])
 
         let model = UsageMenuCardView.Model.make(.init(
@@ -297,24 +219,17 @@ struct MenuCardAntigravityTests {
         // other providers' core extra windows.
         let now = Date(timeIntervalSince1970: 1_735_000_000)
         let resetTime = now.addingTimeInterval(3600)
-        let antigravitySnapshot = AntigravityStatusSnapshot(
-            modelQuotas: [
-                AntigravityModelQuota(
-                    label: "Experimental Tool",
-                    modelId: "MODEL_PLACEHOLDER_UNKNOWN",
-                    remainingFraction: 0.5,
-                    resetTime: resetTime,
-                    resetDescription: nil),
-                AntigravityModelQuota(
-                    label: "Gemini 3 Pro (High)",
-                    modelId: "MODEL_PLACEHOLDER_M52",
-                    remainingFraction: 1,
-                    resetTime: resetTime,
-                    resetDescription: nil),
-            ],
-            accountEmail: nil,
-            accountPlan: "Pro")
-        let snapshot = try antigravitySnapshot.toUsageSnapshot()
+        let snapshot = UsageSnapshot(
+            primary: RateWindow(usedPercent: 0, windowMinutes: nil, resetsAt: resetTime, resetDescription: nil),
+            secondary: nil,
+            tertiary: nil,
+            extraRateWindows: [NamedRateWindow(
+                id: "MODEL_PLACEHOLDER_UNKNOWN",
+                title: "Experimental Tool",
+                window: RateWindow(usedPercent: 50, windowMinutes: nil, resetsAt: resetTime, resetDescription: nil))],
+            updatedAt: now,
+            identity: ProviderIdentitySnapshot(
+                providerID: .antigravity, accountEmail: nil, accountOrganization: nil, loginMethod: "Pro"))
         let metadata = try #require(ProviderDefaults.metadata[.antigravity])
 
         let model = UsageMenuCardView.Model.make(.init(

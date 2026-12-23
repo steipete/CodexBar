@@ -252,7 +252,9 @@ public struct LocalAgentSessionScanner: Sendable {
             now: now, codexHomeDirectory: codexHomeDirectory, directoryBudget: &directoryBudget) : []
         let rollouts = enrichRollouts ? self.codexRollouts(
             candidates: candidates,
-            matchingCWDs: includeUnmatchedCodexRollouts ? nil : codexCWDs,
+            matchingCWDs: codexCWDs,
+            includeUnmatched: includeUnmatchedCodexRollouts,
+            now: now,
             directoryBudget: &directoryBudget) : []
         let threadMetadata = rollouts.isEmpty ? [:] : Self.codexThreadMetadata(
             rollouts: rollouts,
@@ -308,7 +310,8 @@ public struct LocalAgentSessionScanner: Sendable {
 
         let cwdByPID = await self.cwdByPID(processes.map(\.pid), environment: environment)
         var seen = Set<String>()
-        let distinctContexts: [PiSessionProcessContext] = processes.compactMap { process in
+        var distinctContexts: [PiSessionProcessContext] = []
+        for process in processes {
             let workingDirectory = cwdByPID[process.pid]
                 .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
             // Keep unresolved selectors so missing CWD evidence cannot turn unknown history into zero.
@@ -318,17 +321,16 @@ public struct LocalAgentSessionScanner: Sendable {
                 workingDirectory: workingDirectory,
                 selectorEnvironment: process.piSelectorEnvironment)
             let key = PiFamilySessionScanner.processRootSelectorKey(context)
-            guard seen.insert(key).inserted else { return nil }
-            return context
+            guard seen.insert(key).inserted else { continue }
+            distinctContexts.append(context)
+            if distinctContexts.count == self.config.maxProcessCount { break }
         }
-        return distinctContexts
-            .prefix(max(0, self.config.maxProcessCount))
-            .sorted {
-                $0.workingDirectory?.path == $1.workingDirectory?.path
-                    ? $0.command < $1.command
-                    : ($0.workingDirectory?.path ?? "<unresolved-cwd>") <
-                    ($1.workingDirectory?.path ?? "<unresolved-cwd>")
-            }
+        return distinctContexts.sorted {
+            $0.workingDirectory?.path == $1.workingDirectory?.path
+                ? $0.command < $1.command
+                : ($0.workingDirectory?.path ?? "<unresolved-cwd>") <
+                ($1.workingDirectory?.path ?? "<unresolved-cwd>")
+        }
     }
 
     public static func shouldScanSessionMetadata(
@@ -350,21 +352,19 @@ public struct LocalAgentSessionScanner: Sendable {
         let indexedNames = CodexThreadMetadataReader.indexedThreadNames(
             codexHomeDirectory: codexHomeDirectory,
             sessionIDs: sessionIDs)
-        var groups: [String: (reader: CodexThreadMetadataReader, sessionIDs: Set<String>)] = [:]
-        // Resolve each project once, then coalesce projects that share a database.
+        var groups: [URL: Set<String>] = [:]
+        // Relative SQLite homes depend on the project. Absolute homes share one directory listing.
+        let resolveHome = CodexThreadMetadataReader.sqliteHomeResolver(
+            codexHomeDirectory: codexHomeDirectory, environment: environment)
         for (cwd, rollouts) in Dictionary(grouping: rollouts, by: \.metadata.cwd) {
-            let reader = CodexThreadMetadataReader(
-                codexHomeDirectory: codexHomeDirectory,
-                environment: environment,
-                resolvedWorkingDirectory: cwd.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL },
-                fileManager: fileManager)
-            let key = reader.databaseURL.path
-            groups[key, default: (reader, [])].sessionIDs.formUnion(rollouts.map(\.metadata.sessionID))
+            let home = resolveHome(cwd.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL })
+            groups[home, default: []].formUnion(rollouts.map(\.metadata.sessionID))
         }
-
         var metadata: [String: CodexThreadMetadata] = [:]
-        for group in groups.values {
-            metadata.merge(group.reader.metadata(for: group.sessionIDs, indexedNames: indexedNames)) { _, latest in
+        for (home, ids) in groups {
+            let url = CodexThreadMetadataReader.databaseURL(sqliteHomeDirectory: home, fileManager: fileManager)
+            let reader = CodexThreadMetadataReader(databaseURL: url)
+            metadata.merge(reader.metadata(for: ids, indexedNames: indexedNames)) { _, latest in
                 latest
             }
         }
@@ -601,22 +601,27 @@ public struct LocalAgentSessionScanner: Sendable {
 
     private func codexRollouts(
         candidates: [RolloutCandidate],
-        matchingCWDs: [String]?,
+        matchingCWDs: [String],
+        includeUnmatched: Bool,
+        now: Date,
         directoryBudget: inout DirectoryMetadataScanBudget) -> [Rollout]
     {
-        var remainingCWDs = matchingCWDs ?? []
+        var remainingCWDs = matchingCWDs
         var rollouts: [Rollout] = []
         for candidate in candidates {
             guard directoryBudget.hasTimeRemaining() else { break }
+            // Newest first. Once every live CWD has a match, only file-only rows can still qualify.
+            if remainingCWDs.isEmpty,
+               !includeUnmatched || now.timeIntervalSince(candidate.modifiedAt) > self.config.fileOnlyWindow
+            {
+                break
+            }
             guard let metadata = self.rolloutMetadataReader(candidate.url) else { continue }
             rollouts.append(Rollout(url: candidate.url, modifiedAt: candidate.modifiedAt, metadata: metadata))
             if let index = remainingCWDs.firstIndex(where: {
                 AgentSessionCorrelation.codexWorkingDirectoriesMatch(metadata.cwd, $0)
             }) {
                 remainingCWDs.remove(at: index)
-                if matchingCWDs != nil, remainingCWDs.isEmpty {
-                    break
-                }
             }
         }
         return rollouts

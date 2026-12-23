@@ -14,8 +14,7 @@ import Foundation
 
 public enum OpenCodexUsageParser {
     private static let newline = Data([0x0A])
-    /// Must match `OpenCodexUsageStore`'s prefix-digest window.
-    private static let prefixDigestByteLimit = 64 * 1024
+    static let prefixDigestByteLimit = 64 * 1024
 
     struct ChangedUnderReadError: Error, Equatable {
         let path: String
@@ -66,7 +65,9 @@ public enum OpenCodexUsageParser {
     }
 
     public static func parseLines(_ text: String) -> [OpenCodexUsageEntry] {
-        self.parseJSONL(Data(text.utf8), baseOffset: 0).entries
+        var result = JSONLParseResult(nextOffset: 0)
+        self.parseJSONL(Data(text.utf8), into: &result)
+        return result.entries
     }
 
     public static func parse(fileURL: URL, fileManager: FileManager = .default) throws -> [OpenCodexUsageEntry] {
@@ -85,19 +86,15 @@ public enum OpenCodexUsageParser {
     static func parseLog(
         fileURL: URL,
         from offset: Int64,
-        fileManager _: FileManager) throws -> JSONLParseResult
+        fileManager _: FileManager,
+        previousPrefixDigest: String? = nil) throws -> JSONLParseResult
     {
         let handle: FileHandle
         do {
             handle = try FileHandle(forReadingFrom: fileURL)
         } catch {
             if Self.isConfirmedAbsence(error) {
-                return JSONLParseResult(
-                    entries: [],
-                    nextOffset: max(0, offset),
-                    bytesRead: 0,
-                    completeLineCount: 0,
-                    newlineTerminatedEntryCount: 0)
+                return JSONLParseResult(nextOffset: max(0, offset))
             }
             throw error
         }
@@ -116,12 +113,7 @@ public enum OpenCodexUsageParser {
 
         // Read the snapshotted extent in chunks. Keep only an unfinished record between reads;
         // mapping the file would instead risk SIGBUS if another process truncated it.
-        var parsed = JSONLParseResult(
-            entries: [],
-            nextOffset: startOffset,
-            bytesRead: size - startOffset,
-            completeLineCount: 0,
-            newlineTerminatedEntryCount: 0)
+        var parsed = JSONLParseResult(nextOffset: startOffset, bytesRead: size - startOffset)
         var pending = Data()
         var prefix: Data?
         var readOffset = startOffset
@@ -137,97 +129,59 @@ public enum OpenCodexUsageParser {
                     return
                 }
                 pending.append(chunk[...newline])
-                let batch = self.parseJSONL(pending, baseOffset: parsed.nextOffset)
-                parsed.entries.append(contentsOf: batch.entries)
-                parsed.nextOffset = batch.nextOffset
-                parsed.completeLineCount += batch.completeLineCount
-                parsed.newlineTerminatedEntryCount += batch.newlineTerminatedEntryCount
+                self.parseJSONL(pending, into: &parsed)
                 pending = Data(chunk[chunk.index(after: newline)...])
             }
         }
-        let trailing = self.parseJSONL(pending, baseOffset: parsed.nextOffset)
-        parsed.entries.append(contentsOf: trailing.entries)
-        parsed.completeLineCount += trailing.completeLineCount
+        self.parseJSONL(pending, into: &parsed)
         parsed.fileIdentity = fileIdentity
-        parsed.size = size
-        parsed.prefixDigest = try Self.prefixDigest(
-            handle: handle,
-            fileData: prefix,
-            nextOffset: parsed.nextOffset,
-            path: fileURL.path)
+        // An unchanged cursor will not be written. For longer logs the store already
+        // validates the same 64 KiB prefix before and after reading the tail.
+        if let previousPrefixDigest, parsed.nextOffset == startOffset || startOffset >= Self.prefixDigestByteLimit {
+            parsed.prefixDigest = previousPrefixDigest
+        } else {
+            parsed.prefixDigest = try Self.prefixDigest(
+                handle: handle, fileData: prefix, nextOffset: parsed.nextOffset, path: fileURL.path)
+        }
         self.logReadRecorderForTesting?.record(bytes: parsed.bytesRead, lines: parsed.completeLineCount)
         return parsed
     }
 
     struct JSONLParseResult: Equatable, Sendable {
-        var entries: [OpenCodexUsageEntry]
+        var entries: [OpenCodexUsageEntry] = []
         var nextOffset: Int64
-        var bytesRead: Int64
-        var completeLineCount: Int
-        var newlineTerminatedEntryCount: Int
+        var bytesRead: Int64 = 0
+        var completeLineCount = 0
+        var newlineTerminatedEntryCount = 0
         var fileIdentity: String?
-        var size: Int64
-        var prefixDigest: String
-
-        init(
-            entries: [OpenCodexUsageEntry],
-            nextOffset: Int64,
-            bytesRead: Int64,
-            completeLineCount: Int,
-            newlineTerminatedEntryCount: Int,
-            fileIdentity: String? = nil,
-            size: Int64 = 0,
-            prefixDigest: String = "")
-        {
-            self.entries = entries
-            self.nextOffset = nextOffset
-            self.bytesRead = bytesRead
-            self.completeLineCount = completeLineCount
-            self.newlineTerminatedEntryCount = newlineTerminatedEntryCount
-            self.fileIdentity = fileIdentity
-            self.size = size
-            self.prefixDigest = prefixDigest
-        }
+        var prefixDigest = ""
 
         var newlineTerminatedEntries: [OpenCodexUsageEntry] {
-            Array(self.entries.prefix(self.newlineTerminatedEntryCount))
-        }
-
-        var pendingTrailingEntries: [OpenCodexUsageEntry] {
-            Array(self.entries.dropFirst(self.newlineTerminatedEntryCount))
+            if self.newlineTerminatedEntryCount == self.entries.count { return self.entries }
+            return Array(self.entries.prefix(self.newlineTerminatedEntryCount))
         }
     }
 
-    private static func parseJSONL(_ data: Data, baseOffset: Int64) -> JSONLParseResult {
-        var entries: [OpenCodexUsageEntry] = []
-        var completeLineCount = 0
+    private static func parseJSONL(_ data: Data, into result: inout JSONLParseResult) {
         var lineStart = data.startIndex
-        var lastCompleteEnd = data.startIndex
         while let newlineIndex = data.range(of: Self.newline, in: lineStart..<data.endIndex)?.lowerBound {
             if let entry = self.parseLineData(data[lineStart..<newlineIndex]) {
-                entries.append(entry)
+                result.entries.append(entry)
             }
-            completeLineCount += 1
-            lastCompleteEnd = data.index(after: newlineIndex)
-            lineStart = lastCompleteEnd
+            result.completeLineCount += 1
+            lineStart = data.index(after: newlineIndex)
         }
-        let newlineTerminatedEntryCount = entries.count
+        result.newlineTerminatedEntryCount = result.entries.count
+        result.nextOffset += Int64(data.distance(from: data.startIndex, to: lineStart))
         // Keep emitting a complete trailing record that has no terminating newline so a full parse
         // of the same bytes stays identical, but leave nextOffset at the last LF. Advancing to EOF
         // would desync incremental from a later append that glues bytes onto this record (`A` then
         // `AB\n`). The sqlite cache only stores newline-terminated rows; the pending record is
         // re-parsed on the next refresh.
         if lineStart < data.endIndex, let entry = self.parseLineData(data[lineStart..<data.endIndex]) {
-            entries.append(entry)
-            completeLineCount += 1
+            result.entries.append(entry)
+            result.completeLineCount += 1
         }
-        let consumed = data.distance(from: data.startIndex, to: lastCompleteEnd)
-        return JSONLParseResult(
-            entries: entries,
-            nextOffset: baseOffset + Int64(consumed),
-            bytesRead: Int64(data.count),
-            completeLineCount: completeLineCount,
-            newlineTerminatedEntryCount: newlineTerminatedEntryCount)
     }
 
     private static func parseLineData(_ line: Data) -> OpenCodexUsageEntry? {
@@ -273,26 +227,10 @@ public enum OpenCodexUsageParser {
             cacheCreationInputTokens: self.nonnegativeInt(object["cacheCreationInputTokens"]),
             reasoningOutputTokens: self.nonnegativeInt(object["reasoningOutputTokens"]),
             totalTokens: self.nonnegativeInt(object["totalTokens"]))
-        if parsed.inputTokens == nil,
-           parsed.outputTokens == nil,
-           parsed.cachedInputTokens == nil,
-           parsed.cacheReadInputTokens == nil,
-           parsed.cacheCreationInputTokens == nil,
-           parsed.reasoningOutputTokens == nil,
-           parsed.totalTokens == nil
-        {
-            return nil
-        }
-        return parsed
+        return parsed == OpenCodexTokenUsage() ? nil : parsed
     }
 
     private static func timestamp(_ value: Any?) -> Date? {
-        if let number = value as? Double {
-            return self.date(fromEpoch: number)
-        }
-        if let number = value as? Int {
-            return self.date(fromEpoch: Double(number))
-        }
         if let number = value as? NSNumber {
             return self.date(fromEpoch: number.doubleValue)
         }
@@ -313,12 +251,9 @@ public enum OpenCodexUsageParser {
     }
 
     private static func nonEmptyString(_ value: Any?) -> String? {
-        guard let value else { return nil }
-        if let string = value as? String {
-            let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
-        return nil
+        guard let string = value as? String else { return nil }
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private static func nonnegativeInt(_ value: Any?) -> Int? {

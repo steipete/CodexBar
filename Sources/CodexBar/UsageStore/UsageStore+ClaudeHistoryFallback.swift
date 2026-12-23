@@ -20,11 +20,6 @@ extension UsageStore {
         self.claudeHistoryFallbackEligible = false
     }
 
-    func recordProviderFetchSuccessErrorState(provider: UsageProvider) {
-        self.errors[provider.instanceID] = nil
-        self.clearClaudeHistoryFallbackEligibility(provider: provider)
-    }
-
     @discardableResult
     func prepareClaudeHistoryFallback(
         provider: UsageProvider,

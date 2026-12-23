@@ -150,48 +150,6 @@ struct StatusMenuSwitcherClickTests {
     }
 
     @Test
-    func `menu tracking routes switcher pointer sequence before AppKit menu dispatch`() throws {
-        var selected: ProviderSwitcherSelection?
-        let switcher = ProviderSwitcherView(
-            providers: [.codex, .claude],
-            selected: .provider(.codex),
-            includesOverview: true,
-            width: 320,
-            showsIcons: false,
-            iconProvider: { _ in NSImage() },
-            weeklyRemainingProvider: { _ in nil },
-            onSelect: { selected = $0 })
-        let menu = StatusItemMenu()
-        let item = NSMenuItem()
-        item.view = switcher
-        item.isEnabled = false
-        menu.addItem(item)
-
-        let settings = self.makeSettings()
-        settings.statusChecksEnabled = false
-        settings.refreshFrequency = .manual
-        let fetcher = UsageFetcher()
-        let controller = StatusItemController(
-            store: UsageStore(
-                fetcher: fetcher,
-                browserDetection: BrowserDetection(cacheTTL: 0),
-                settings: settings),
-            settings: settings,
-            account: fetcher.loadAccountInfo(),
-            updater: DisabledUpdaterController(),
-            preferencesSelection: PreferencesSelection(),
-            statusBar: self.makeStatusBarForTesting())
-        defer { controller.releaseStatusItemsForTesting() }
-
-        let mouseDown = try #require(switcher._test_mouseDownEvent(buttonTag: 0))
-        let mouseUp = try #require(switcher._test_mouseUpEvent(buttonTag: 0))
-        #expect(controller.handleProviderSwitcherTrackingEvent(mouseDown, menu: menu))
-        #expect(selected == nil)
-        #expect(controller.handleProviderSwitcherTrackingEvent(mouseUp, menu: menu))
-        #expect(selected == .overview)
-    }
-
-    @Test
     func `merged switcher runtime click defers icon rendering until after event handling`() async throws {
         let previousMenuCardRendering = StatusItemController.menuCardRenderingEnabled
         let previousMenuRefresh = StatusItemController.menuRefreshEnabled

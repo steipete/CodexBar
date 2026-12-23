@@ -55,7 +55,7 @@ struct CLIUsageFetchSetup {
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection,
             providerRuntime: appAutoVerifier ? .app : .cli,
-            cardsLayout: cardsLayout)
+            cardLayout: cardsLayout ? (values.flags.contains("brief") ? .brief : .grid) : nil)
     }
 
     func tokenContext(config: CodexBarConfig, output: CLIOutputPreferences) -> TokenAccountCLIContext {

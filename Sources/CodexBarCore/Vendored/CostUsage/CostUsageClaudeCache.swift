@@ -38,23 +38,26 @@ struct CostUsageClaudeFileStamp: Equatable, Sendable, Codable {
 
     /// Returns nil for a missing path, but throws when an existing source cannot be stat'ed.
     static func readIfPresent(at url: URL) throws -> Self? {
+        try self.status(of: url.path, in: AT_FDCWD).flatMap(Self.init)
+    }
+
+    /// Like `readIfPresent`, for an entry of an open directory. Files hidden in Finder count as missing.
+    static func readVisible(_ name: String, in directory: Int32) throws -> Self? {
+        guard let info = try self.status(of: name, in: directory) else { return nil }
+        #if canImport(Darwin)
+        guard info.st_flags & UInt32(UF_HIDDEN) == 0 else { return nil }
+        #endif
+        return Self(info)
+    }
+
+    private static func status(of path: String, in directory: Int32) throws -> stat? {
         var info = stat()
-        guard url.path.withCString({ fstatat(AT_FDCWD, $0, &info, 0) }) == 0 else {
+        guard path.withCString({ fstatat(directory, $0, &info, 0) }) == 0 else {
             let code = errno
             if code == ENOENT || code == ENOTDIR { return nil }
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSFilePathErrorKey: url.path])
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSFilePathErrorKey: path])
         }
-        guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return nil }
-        #if os(Linux)
-        let modifiedTime = info.st_mtim
-        #else
-        let modifiedTime = info.st_mtimespec
-        #endif
-        return Self(
-            fileID: "\(info.st_dev):\(info.st_ino)",
-            size: Int64(info.st_size),
-            modifiedSeconds: Int64(modifiedTime.tv_sec),
-            modifiedNanoseconds: Int64(modifiedTime.tv_nsec))
+        return info
     }
 
     static func isMissingFileError(_ error: Error) -> Bool {
@@ -67,6 +70,22 @@ struct CostUsageClaudeFileStamp: Equatable, Sendable, Codable {
         }
         guard let underlying = error.userInfo[NSUnderlyingErrorKey] as? Error else { return false }
         return self.isMissingFileError(underlying)
+    }
+}
+
+extension CostUsageClaudeFileStamp {
+    fileprivate init?(_ info: stat) {
+        guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return nil }
+        #if os(Linux)
+        let modifiedTime = info.st_mtim
+        #else
+        let modifiedTime = info.st_mtimespec
+        #endif
+        self.init(
+            fileID: "\(info.st_dev):\(info.st_ino)",
+            size: Int64(info.st_size),
+            modifiedSeconds: Int64(modifiedTime.tv_sec),
+            modifiedNanoseconds: Int64(modifiedTime.tv_nsec))
     }
 }
 
@@ -362,33 +381,10 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
     #endif
 
     private func installUnlocked(key: String, entry: Entry) -> Entry {
-        var shared = entry
-        if !entry.report.quotaSlices.isEmpty, let prior = self.entries.last(where: {
-            // Reports retain their own window certificates; only identical event sequences share storage.
-            $0.entry.reportKey.scanConfiguration == entry.reportKey.scanConfiguration
-                && $0.entry.reportKey.pricingArtifactStamp == entry.reportKey.pricingArtifactStamp
-                && $0.entry.sourceInventory == entry.sourceInventory
-                && Self.sameQuotaSlices($0.entry.report.quotaSlices, entry.report.quotaSlices)
-        })?.entry {
-            shared = Entry(
-                sourceInventory: entry.sourceInventory,
-                reportKey: entry.reportKey,
-                report: CostUsageDailyReport(
-                    data: entry.report.data,
-                    summary: entry.report.summary,
-                    hourly: entry.report.hourly,
-                    quotaSlices: prior.report.quotaSlices),
-                breakdowns: entry.breakdowns,
-                hasWindowScopedRows: entry.hasWindowScopedRows,
-                persistedStamp: entry.persistedStamp,
-                metadataStamp: entry.metadataStamp,
-                needsMetadataSave: entry.needsMetadataSave,
-                contentFingerprint: entry.contentFingerprint)
-        }
         self.entries.removeAll { $0.key == key }
-        self.entries.append((key: key, entry: shared))
+        self.entries.append((key: key, entry: entry))
         if self.entries.count > self.capacity { self.entries.removeFirst() }
-        return shared
+        return entry
     }
 
     static func reportMemoFileURL(cacheFileURL: URL) -> URL {
