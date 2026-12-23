@@ -83,9 +83,11 @@ public struct OneConsoleSECTokenResolver: Sendable {
                 return Resolved(value: token, source: .dashboardHTML)
             }
         } catch {
+            if Self.isCancellationError(error) { throw error }
             dashboardFailure = error
         }
 
+        try Task.checkCancellation()
         if let token = Self.secTokenCookieValue(from: cookieHeader, host: dashboardURL.host) {
             return Resolved(value: token, source: .cookie)
         }
@@ -112,6 +114,13 @@ public struct OneConsoleSECTokenResolver: Sendable {
             // A retained dashboard failure is more accurate than missing credentials.
         }
         throw dashboardFailure
+    }
+
+    private static func isCancellationError(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
     }
 
     private static func extractToken(from html: String, extraPatterns: [String]) -> String? {

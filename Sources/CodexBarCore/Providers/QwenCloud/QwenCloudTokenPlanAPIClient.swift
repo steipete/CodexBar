@@ -83,6 +83,8 @@ struct QwenCloudTokenPlanAPIClient: Sendable {
             switch http.statusCode {
             case 200:
                 return data
+            case 301, 302, 303, 307, 308:
+                throw QwenCloudUsageError.loginRequired
             case 401, 403:
                 throw QwenCloudUsageError.invalidCredentials
             default:
@@ -122,10 +124,11 @@ struct QwenCloudTokenPlanAPIClient: Sendable {
         return paramsJSON
     }
 
-    func fetchOptional(api: String, dataParameters: [String: String] = [:]) async -> Data? {
+    func fetchOptional(api: String, dataParameters: [String: String] = [:]) async throws -> Data? {
         do {
             return try await self.fetch(api: api, dataParameters: dataParameters)
         } catch {
+            if QwenCloudUsageFetcher.isCancellationError(error) { throw error }
             QwenCloudUsageFetcher.log.warning(
                 "Optional Qwen Cloud token plan metadata fetch failed",
                 metadata: ["api": api, "error": error.localizedDescription])

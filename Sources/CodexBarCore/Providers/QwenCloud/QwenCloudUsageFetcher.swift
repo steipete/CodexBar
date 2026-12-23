@@ -158,6 +158,7 @@ public struct QwenCloudUsageFetcher: Sendable {
         } catch OneConsoleSECTokenError.notFound {
             throw QwenCloudUsageError.loginRequired
         } catch {
+            if Self.isCancellationError(error) { throw error }
             throw QwenCloudUsageError.networkError(error.localizedDescription)
         }
         Self.log.info("Resolved Qwen Cloud sec_token from \(resolved.source.rawValue)")
@@ -176,13 +177,14 @@ public struct QwenCloudUsageFetcher: Sendable {
         } catch let error as QwenCloudUsageError {
             throw error
         } catch {
+            if Self.isCancellationError(error) { throw error }
             throw QwenCloudUsageError.networkError(error.localizedDescription)
         }
 
-        let subscriptionData = await client.fetchOptional(
+        let subscriptionData = try await client.fetchOptional(
             api: self.subscriptionAPI,
             dataParameters: ["commodityCode": self.productCode])
-        let quotaConfigData = await client.fetchOptional(api: self.quotaConfigAPI)
+        let quotaConfigData = try await client.fetchOptional(api: self.quotaConfigAPI)
 
         do {
             return try QwenCloudUsageParser.parse(
@@ -205,6 +207,13 @@ public struct QwenCloudUsageFetcher: Sendable {
                 ])
             throw error
         }
+    }
+
+    static func isCancellationError(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
     }
 
     private static func contentType(of data: Data) -> String? {
