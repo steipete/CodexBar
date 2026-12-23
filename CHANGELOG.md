@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.88.2 — Unreleased
+
 ## 0.88.1 — 2026-12-22
 
 **Highlights:** Today's Codex cost keeps moving while older history is still being indexed, and large Codex and Claude histories open with less CPU and memory. Muse subscriptions load again after a site change, Muse Code stops asking for the Keychain password after each login renewal, Claude shows the login you are using now, and Kiro joins the Usage and Switcher widgets. Many provider login and balance fixes come from @LeoLin990405.
