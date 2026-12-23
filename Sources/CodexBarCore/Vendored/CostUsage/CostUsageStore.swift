@@ -122,6 +122,8 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "43b2792388791835", // Rows and identities written as JSON are read as before and packed by the next save.
+        "8731babb9b71b705", // Compact identities are derived from the stored full text on read.
         "2fc46f9d7e550265", // 0.88.1: packing Claude rows leaves the Codex ledger unchanged.
         "d5968757e14c0c1c", // Reading new sessions first keeps existing requests, queues and reports.
         "793ac719ff9f42b9", // Sharing the decoded price catalog leaves the ledger unchanged.
@@ -224,6 +226,8 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "43b2792388791835",
+            "8731babb9b71b705",
             "2fc46f9d7e550265",
             "d5968757e14c0c1c",
             "793ac719ff9f42b9",
@@ -412,15 +416,24 @@ extension CostUsageStore {
         }
     }
 
-    nonisolated func syncRetainedCodexReportView(calendar: Calendar) -> CostUsageStoreReadView? {
+    nonisolated func syncRetainedCodexReportView(
+        calendar: Calendar,
+        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil) -> CostUsageStoreReadView?
+    {
         self.syncWithStoreIsolation { store in
             // Publish only a committed snapshot. A writer, replacement, or idle release falls back to SQLite.
             guard let scan = store.retainedCodexScan,
                   scan.decoded.timeZoneIdentifier == calendar.timeZone.identifier,
                   scan.decoded.files.count == scan.persistence.files.count,
                   let database = store.connection?.handle,
-                  let retries = try? Self.readRetryBufferPresence(
-                      database, home: store.home, recorder: store.scopedReadWorkRecorderForTesting),
+                  let (retries, source) = try? Self.inReadTransaction(database, {
+                      try (
+                          Self.readRetryBufferPresence(
+                              database, home: store.home, recorder: store.scopedReadWorkRecorderForTesting),
+                          sourceScope.map {
+                              try OpenCodeLocalHistoryAdapter.StoredSummary.read(database, scope: $0, purpose: .report)
+                          })
+                  }),
                   store.codexBaselineIsCurrent(scan)
             else { return nil }
             // A malformed retry payload still blocks coverage, even if the scanner dropped its body.
@@ -429,7 +442,9 @@ extension CostUsageStore {
                 cache.files[path]?.codexReadRetryBufferPresence = presence
             }
             return CostUsageStoreReadView(
-                cache: Self.reconciledCodexCache(cache, persistence: scan.persistence), purpose: .report)
+                cache: Self.reconciledCodexCache(cache, persistence: scan.persistence),
+                purpose: .report,
+                source: source)
         }
     }
 

@@ -38,21 +38,21 @@ struct CostUsageClaudeFileStamp: Equatable, Sendable, Codable {
 
     /// Returns nil for a missing path, but throws when an existing source cannot be stat'ed.
     static func readIfPresent(at url: URL) throws -> Self? {
-        try self.status(of: url.path, in: AT_FDCWD).flatMap(Self.init)
+        try self.status(of: url.path).flatMap(Self.init)
     }
 
-    /// Like `readIfPresent`, for an entry of an open directory. Files hidden in Finder count as missing.
-    static func readVisible(_ name: String, in directory: Int32) throws -> Self? {
-        guard let info = try self.status(of: name, in: directory) else { return nil }
+    /// Like `readIfPresent`. Files hidden in Finder count as missing.
+    static func readVisible(_ path: String) throws -> Self? {
+        guard let info = try self.status(of: path) else { return nil }
         #if canImport(Darwin)
         guard info.st_flags & UInt32(UF_HIDDEN) == 0 else { return nil }
         #endif
         return Self(info)
     }
 
-    private static func status(of path: String, in directory: Int32) throws -> stat? {
+    private static func status(of path: String) throws -> stat? {
         var info = stat()
-        guard path.withCString({ fstatat(directory, $0, &info, 0) }) == 0 else {
+        guard path.withCString({ fstatat(AT_FDCWD, $0, &info, 0) }) == 0 else {
             let code = errno
             if code == ENOENT || code == ENOTDIR { return nil }
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSFilePathErrorKey: path])

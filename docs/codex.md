@@ -653,6 +653,8 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
 - Owned `token_usage_record` responses recover usage after resumed-session counter resets. Each response is counted
   once on its event date, with matching legacy `token_count` observations reconciled rather than added again.
   Exact mirrors include their timestamps, so repeated counters cannot erase an earlier legacy-only request.
+  The ledger keeps 15-character fingerprints of these keys and response identifiers. Full text stored by earlier
+  versions is fingerprinted when it is read, so an upgrade needs no rescan.
   Adjacent observations pair when their timestamp or thread cumulative total matches. If counters drift after a
   resume or compaction, observations in the same known turn with identical input, cached, and output tokens can
   pair within five seconds, provided the second counter has not advanced past that request's usage. A delayed

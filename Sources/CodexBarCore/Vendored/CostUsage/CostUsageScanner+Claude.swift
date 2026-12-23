@@ -224,8 +224,8 @@ extension CostUsageScanner {
                             dayKey: dayKey,
                             model: rowStrings.intern(normalizedModel),
                             sessionId: sessionId.map(rowStrings.intern),
-                            messageId: messageId,
-                            requestId: requestId,
+                            messageId: messageId.map(Self.compactClaudeIdentifier),
+                            requestId: requestId.map(Self.compactClaudeIdentifier),
                             timestampUnixMs: Int64((timestamp.timeIntervalSince1970 * 1000).rounded()),
                             isSidechain: toBool(obj["isSidechain"]),
                             pathRole: pathRole,
@@ -616,27 +616,6 @@ extension CostUsageScanner {
         return lower.contains("vertex") || (includeGCP && lower.contains("gcp"))
     }
 
-    private static func claudeRootExists(atPath path: String) throws -> Bool {
-        var info = stat()
-        guard path.withCString({ fstatat(AT_FDCWD, $0, &info, 0) }) == 0 else {
-            let code = errno
-            if code == ENOENT || code == ENOTDIR { return false }
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSFilePathErrorKey: path])
-        }
-        return true
-    }
-
-    private static func claudeRootCandidates(for rootPath: String) -> [String] {
-        if rootPath.hasPrefix("/var/") {
-            return ["/private" + rootPath, rootPath]
-        }
-        if rootPath.hasPrefix("/private/var/") {
-            let trimmed = String(rootPath.dropFirst("/private".count))
-            return [rootPath, trimmed]
-        }
-        return [rootPath]
-    }
-
     private struct ClaudeScanState {
         var cache: CostUsageCache
         var sourceFileIDs: [String: String]
@@ -722,127 +701,6 @@ extension CostUsageScanner {
         state.sourceProjectPaths[sourceKey] = projectPaths.bySession.isEmpty ? nil : projectPaths.bySession
     }
 
-    private static func inventoryClaudeRoots(
-        _ roots: [URL],
-        checkCancellation: CancellationCheck?) throws -> [String: CostUsageClaudeFileStamp]
-    {
-        var inventory: [String: CostUsageClaudeFileStamp] = [:]
-
-        for root in roots {
-            try checkCancellation?()
-            let rootPath = root.path
-            let rootCandidates = Self.claudeRootCandidates(for: rootPath)
-            // A root that exists but cannot be inspected must fail the scan, not silently drop its sources.
-            guard let existingRootPath = try rootCandidates.first(where: { try Self.claudeRootExists(atPath: $0) })
-            else { continue }
-            let existingRoot = existingRootPath == rootPath ? root : URL(fileURLWithPath: existingRootPath)
-            if existingRoot.pathExtension == "jsonl",
-               let stamp = try CostUsageClaudeFileStamp.readIfPresent(at: existingRoot)
-            {
-                inventory[existingRoot.path] = stamp
-                continue
-            }
-            // Match FileManager's physical enumeration paths, including /private/var. The spelling
-            // participates in cache identity and breaks ties between a transcript and a Cowork audit.
-            guard let physical = realpath(existingRootPath, nil) else {
-                if errno == ENOENT || errno == ENOTDIR { continue }
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
-            defer { free(physical) }
-            var directories = [URL(fileURLWithPath: String(cString: physical), isDirectory: true)]
-            while let directory = directories.popLast() {
-                try checkCancellation?()
-                do {
-                    try autoreleasepool {
-                        try Self.listClaudeDirectory(
-                            directory,
-                            directories: &directories,
-                            inventory: &inventory,
-                            checkCancellation: checkCancellation)
-                    }
-                } catch {
-                    if !CostUsageClaudeFileStamp.isMissingFileError(error) { throw error }
-                }
-            }
-        }
-        return inventory
-    }
-
-    /// Most entries are workspace artifacts. Filter by directory-entry type and name before creating file URLs.
-    private static func listClaudeDirectory(
-        _ directory: URL,
-        directories: inout [URL],
-        inventory: inout [String: CostUsageClaudeFileStamp],
-        checkCancellation: CancellationCheck?) throws
-    {
-        let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        guard let stream = fdopendir(descriptor) else {
-            let code = errno
-            close(descriptor)
-            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
-        }
-        defer { closedir(stream) }
-        let directoryPath = directory.path
-        while true {
-            errno = 0
-            guard let entry = readdir(stream) else {
-                if errno != 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-                return
-            }
-            try checkCancellation?()
-            let type = Int(entry.pointee.d_type)
-            let directoryEntry = type == Int(DT_DIR)
-            let unknown = type == Int(DT_UNKNOWN)
-            let name = withUnsafeBytes(of: &entry.pointee.d_name) { bytes -> String? in
-                let name = bytes.baseAddress!.assumingMemoryBound(to: CChar.self)
-                let dot = CChar(UInt8(ascii: "."))
-                guard name.pointee != dot else { return nil }
-                if !directoryEntry, !unknown {
-                    guard let suffix = strrchr(name, Int32(dot)),
-                          strcasecmp(suffix, ".jsonl") == 0 else { return nil }
-                }
-                return String(validatingCString: name)
-            }
-            guard let name else { continue }
-            #if DEBUG
-            Self.recordClaudeScanWork(.inventoryURL)
-            #endif
-            if type == Int(DT_REG) {
-                // Transcripts are most of the tree; one stat answers both questions Foundation would ask.
-                do {
-                    if let stamp = try CostUsageClaudeFileStamp.readVisible(name, in: descriptor), stamp.size > 0 {
-                        inventory[directoryPath + "/" + name] = stamp
-                    }
-                } catch {
-                    if !CostUsageClaudeFileStamp.isMissingFileError(error) { throw error }
-                }
-                continue
-            }
-            let url = directory.appendingPathComponent(name, isDirectory: directoryEntry)
-            do {
-                // Ask Foundation about packages only for possible directories. Files still honor Finder visibility.
-                let keys: Set<URLResourceKey> = if unknown {
-                    [.isDirectoryKey, .isSymbolicLinkKey, .isHiddenKey, .isPackageKey, .isVolumeKey]
-                } else {
-                    directoryEntry ? [.isHiddenKey, .isPackageKey, .isVolumeKey] : [.isHiddenKey]
-                }
-                let values = try url.resourceValues(forKeys: keys)
-                guard values.isHidden != true else { continue }
-                if directoryEntry || (values.isDirectory == true && values.isSymbolicLink != true) {
-                    if values.isPackage != true, values.isVolume != true { directories.append(url) }
-                } else if url.pathExtension.lowercased() == "jsonl",
-                          let stamp = try CostUsageClaudeFileStamp.readIfPresent(at: url), stamp.size > 0
-                {
-                    inventory[url.path] = stamp
-                }
-            } catch {
-                // A disappearing child must not hide its siblings or turn an unreadable directory into a partial scan.
-                if !CostUsageClaudeFileStamp.isMissingFileError(error) { throw error }
-            }
-        }
-    }
-
     // swiftlint:disable:next function_body_length
     static func loadClaudeReport(
         provider: UsageProvider,
@@ -856,7 +714,9 @@ extension CostUsageScanner {
         // Provider-specific by design: only native Claude transcripts carry project and session attribution.
         let buildsBreakdowns = includeBreakdowns && provider == .claude
         let roots = self.defaultClaudeProjectsRoots(options: options)
-        let sourceInventory = try Self.inventoryClaudeRoots(roots, checkCancellation: checkCancellation)
+        let sourceInventory = try CostUsageClaudeInventory.shared.stamps(
+            in: roots,
+            checkCancellation: checkCancellation)
         try checkCancellation?()
 
         let cacheContext = reportContext ?? .regular
@@ -903,6 +763,10 @@ extension CostUsageScanner {
                 breakdowns: buildsBreakdowns ? priorMemo.breakdowns : nil)
         }
 
+        if cacheContext == .spendDashboard {
+            // Codex keeps its decoded ledger between passes. Both histories at once double the memory peak.
+            CostUsageStoreAccess.releaseIdleScanState(cacheRoot: options.cacheRoot)
+        }
         var artifact = CostUsageClaudeCacheIO.load(
             provider: provider,
             cacheRoot: options.cacheRoot,

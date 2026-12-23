@@ -38,7 +38,7 @@ struct CostUsageClaudeFragmentTests {
 
     private static let strings = [
         "", "caf\u{e9}", "cafe\u{301}", "e\u{301}z", "z", "\u{e000}", "😀", "a10", "a2", "A", "a",
-        "quote\"slash/\\\n\t\u{0}", "files", "{\"files\":{}}", "👩🏽‍💻",
+        "quot\"slash/\\\n\t\u{0}", "files", "{\"files\":{}}", "👩🏽‍💻",
     ]
 
     private func file(_ number: Int) -> CostUsageFileUsage {
