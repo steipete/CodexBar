@@ -34,38 +34,6 @@ public struct WidgetSnapshot: Codable, Sendable {
         public let details: [ProviderDetailSection]?
 
         public init(
-            instanceID: ProviderInstanceID,
-            updatedAt: Date,
-            primary: RateWindow?,
-            secondary: RateWindow?,
-            tertiary: RateWindow? = nil,
-            usageRows: [WidgetUsageRowSnapshot]? = nil,
-            creditsRemaining: Double? = nil,
-            codeReviewRemainingPercent: Double? = nil,
-            tokenUsage: TokenUsageSummary? = nil,
-            dailyUsage: [DailyUsagePoint] = [],
-            providerCost: ProviderCostSnapshot? = nil,
-            quotaOwnerKey: String? = nil,
-            balanceText: String? = nil,
-            details: [ProviderDetailSection]? = nil)
-        {
-            self.provider = instanceID
-            self.updatedAt = updatedAt
-            self.primary = primary
-            self.secondary = secondary
-            self.tertiary = tertiary
-            self.usageRows = usageRows
-            self.creditsRemaining = creditsRemaining
-            self.codeReviewRemainingPercent = codeReviewRemainingPercent
-            self.tokenUsage = tokenUsage
-            self.dailyUsage = dailyUsage
-            self.providerCost = providerCost
-            self.quotaOwnerKey = quotaOwnerKey
-            self.balanceText = balanceText
-            self.details = details
-        }
-
-        public init(
             provider: UsageProvider,
             updatedAt: Date,
             primary: RateWindow?,
@@ -81,21 +49,20 @@ public struct WidgetSnapshot: Codable, Sendable {
             balanceText: String? = nil,
             details: [ProviderDetailSection]? = nil)
         {
-            self.init(
-                instanceID: provider.instanceID,
-                updatedAt: updatedAt,
-                primary: primary,
-                secondary: secondary,
-                tertiary: tertiary,
-                usageRows: usageRows,
-                creditsRemaining: creditsRemaining,
-                codeReviewRemainingPercent: codeReviewRemainingPercent,
-                tokenUsage: tokenUsage,
-                dailyUsage: dailyUsage,
-                providerCost: providerCost,
-                quotaOwnerKey: quotaOwnerKey,
-                balanceText: balanceText,
-                details: details)
+            self.provider = provider.instanceID
+            self.updatedAt = updatedAt
+            self.primary = primary
+            self.secondary = secondary
+            self.tertiary = tertiary
+            self.usageRows = usageRows
+            self.creditsRemaining = creditsRemaining
+            self.codeReviewRemainingPercent = codeReviewRemainingPercent
+            self.tokenUsage = tokenUsage
+            self.dailyUsage = dailyUsage
+            self.providerCost = providerCost
+            self.quotaOwnerKey = quotaOwnerKey
+            self.balanceText = balanceText
+            self.details = details
         }
     }
 
@@ -294,22 +261,6 @@ public enum WidgetSnapshotStore {
         try self.encoder.encode(snapshot)
     }
 
-    public static func save(_ snapshot: WidgetSnapshot, bundleID: String? = Bundle.main.bundleIdentifier) {
-        guard !TestProcessSafety.isRunning, !self.isBoundedIOCircuitBreakerTripped() else { return }
-        self.save(snapshot, to: AppGroupSupport.snapshotURL(bundleID: bundleID))
-    }
-
-    public static func save(
-        _ snapshot: WidgetSnapshot,
-        to url: URL,
-        timeout: TimeInterval = WidgetSnapshotStore.defaultSaveTimeout)
-    {
-        guard !self.isBoundedIOCircuitBreakerTripped(),
-              let data = try? self.encodedData(snapshot)
-        else { return }
-        self.save(data: data, to: url, timeout: timeout)
-    }
-
     @discardableResult
     package static func save(
         data: Data,
@@ -328,18 +279,11 @@ public enum WidgetSnapshotStore {
         } ?? false
     }
 
-    static func _test_performBounded<T: Sendable>(
-        timeout: TimeInterval,
-        operation: @escaping @Sendable () -> T?) -> T?
-    {
-        self.performBounded(label: "test", timeout: timeout, operation: operation)
-    }
-
     static func _test_resetBoundedIOState() {
         self.boundedIOStateLock.withLock { self.boundedIOCircuitBreakerTripped = false }
     }
 
-    private static func performBounded<T: Sendable>(
+    static func performBounded<T: Sendable>(
         label: String,
         timeout: TimeInterval,
         operation: @escaping @Sendable () -> T?) -> T?
@@ -360,7 +304,10 @@ public enum WidgetSnapshotStore {
         thread.start()
 
         guard completion.wait(timeout: .now() + timeout) == .success else {
-            self.tripBoundedIOCircuitBreaker(label: label, timeout: timeout)
+            self.boundedIOStateLock.withLock { self.boundedIOCircuitBreakerTripped = true }
+            self.log.warning(
+                "Widget snapshot I/O timed out; disabling container access for this process",
+                metadata: ["operation": label, "timeoutSeconds": String(timeout)])
             return nil
         }
         return result.withLock { $0 }
@@ -368,22 +315,6 @@ public enum WidgetSnapshotStore {
 
     private static func isBoundedIOCircuitBreakerTripped() -> Bool {
         self.boundedIOStateLock.withLock { self.boundedIOCircuitBreakerTripped }
-    }
-
-    private static func tripBoundedIOCircuitBreaker(label: String, timeout: TimeInterval) {
-        self.boundedIOStateLock.lock()
-        let didTrip = !self.boundedIOCircuitBreakerTripped
-        self.boundedIOCircuitBreakerTripped = true
-        self.boundedIOStateLock.unlock()
-
-        guard didTrip else { return }
-        self.log.warning(
-            "Widget snapshot I/O timed out; disabling container access for this process",
-            metadata: ["operation": label, "timeoutSeconds": String(timeout)])
-    }
-
-    public static func appGroupID(for bundleID: String?) -> String? {
-        AppGroupSupport.currentGroupID(for: bundleID)
     }
 
     private static var encoder: JSONEncoder {
@@ -410,18 +341,10 @@ public enum WidgetSelectionStore {
     }
 
     public static func saveSelectedProvider(
-        instanceID: ProviderInstanceID,
-        bundleID: String? = Bundle.main.bundleIdentifier)
-    {
-        let defaults = self.sharedDefaults(bundleID: bundleID)
-        defaults.set(instanceID.rawValue, forKey: self.selectedProviderKey)
-    }
-
-    public static func saveSelectedProvider(
         _ provider: UsageProvider,
         bundleID: String? = Bundle.main.bundleIdentifier)
     {
-        self.saveSelectedProvider(instanceID: provider.instanceID, bundleID: bundleID)
+        self.sharedDefaults(bundleID: bundleID).set(provider.instanceID.rawValue, forKey: self.selectedProviderKey)
     }
 
     private static func sharedDefaults(bundleID: String?) -> UserDefaults {
