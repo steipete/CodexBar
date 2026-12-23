@@ -22,7 +22,8 @@ extension CostUsageClaudeFileStamp: CostUsageClaudeShardValue {}
 /// Keep the small per-file records as JSON and pack the rows behind them:
 /// magic, record length (UInt32, little endian), JSON records, then each file's rows in path order.
 extension CostUsageClaudeCache.File: CostUsageClaudeShardValue {
-    private static let magic = Data("CBCR1\n".utf8)
+    /// Version 2 stores compact response identities, which must never meet the full text of version 1.
+    private static let magic = Data("CBCR2\n".utf8)
 
     private struct Records: Codable {
         var files: [String: Record]
@@ -168,10 +169,8 @@ extension CostUsageClaudeCache.File: CostUsageClaudeShardValue {
                         let day = try string(reader.integer())
                         let model = try string(reader.integer())
                         let session = try flags.contains(.session) ? string(reader.integer()) : nil
-                        let message = try flags.contains(.message) ? CostUsageScanner
-                            .compactClaudeIdentifier(reader.string()) : nil
-                        let request = try flags.contains(.request) ? CostUsageScanner
-                            .compactClaudeIdentifier(reader.string()) : nil
+                        let message = try flags.contains(.message) ? reader.string() : nil
+                        let request = try flags.contains(.request) ? reader.string() : nil
                         if flags.contains(.timestamp) { timestamp = try timestamp &+ Int64(reader.integer()) }
                         let input = try reader.integer()
                         let cacheRead = try reader.integer()
