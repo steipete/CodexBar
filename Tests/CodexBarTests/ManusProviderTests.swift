@@ -1,5 +1,8 @@
 import Foundation
+import SwiftUI
 import Testing
+@testable import CodexBar
+@testable import CodexBarCLI
 @testable import CodexBarCore
 
 struct ManusProviderTests {
@@ -96,5 +99,49 @@ struct ManusProviderTests {
         let response = try await CookiePluginFixtures.manus(data)
         #expect(response.totalCredits == 100)
         #expect(response.periodicCredits == 50)
+    }
+
+    @Test
+    func `manual cookie or environment session exempts Linux CLI from browser support`() async {
+        let manual = ProviderSettingsSnapshot(contributions: [
+            .manus(.init(cookieSource: .manual, manualCookieHeader: "session_id=manual-token")),
+        ])
+        let off = ProviderSettingsSnapshot(contributions: [
+            .manus(.init(cookieSource: .off, manualCookieHeader: nil)),
+        ])
+        let env = ["MANUS_SESSION_TOKEN": "env-token"]
+        #expect(await !CodexBarCLI.sourceModeRequiresWebSupport(.web, provider: .manus, settings: manual))
+        #expect(await !CodexBarCLI.sourceModeRequiresWebSupport(.auto, provider: .manus, environment: env))
+        #expect(await CodexBarCLI.sourceModeRequiresWebSupport(.auto, provider: .manus))
+        #expect(await CodexBarCLI.sourceModeRequiresWebSupport(.web, provider: .manus, environment: env, settings: off))
+    }
+
+    @Test @MainActor
+    func `settings and menu bar show the Manus credit balance`() async throws {
+        let snapshot = try await CookiePluginFixtures.manus(Data(#"{"totalCredits":2869}"#.utf8))
+            .toUsageSnapshot(now: Self.now)
+        let row = CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            ProviderDetailView<EmptyView>.planRow(provider: .manus, planText: snapshot.loginMethod(for: .manus))
+        }
+        #expect(row?.label == "Balance")
+        #expect(row?.value == "2,869 credits")
+        #expect(MenuBarLayoutBalanceResolver.balance(provider: .manus, snapshot: snapshot) == "2,869 credits")
+    }
+
+    @Test
+    func `token account environment scrubber removes ambient Manus session variables`() throws {
+        let support = try #require(TokenAccountSupportCatalog.support(for: .manus))
+        var environment = [
+            "MANUS_SESSION_TOKEN": "ambient-upper",
+            "manus_session_token": "ambient-lower",
+            "MANUS_SESSION_ID": "ambient-id-upper",
+            "manus_session_id": "ambient-id-lower",
+            "MANUS_COOKIE": "session_id=ambient-cookie-upper",
+            "manus_cookie": "session_id=ambient-cookie-lower",
+            "UNRELATED": "kept",
+        ]
+
+        support.scrubEnvironment(&environment, token: "session_id=selected-account")
+        #expect(environment == ["UNRELATED": "kept"])
     }
 }

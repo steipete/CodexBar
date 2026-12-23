@@ -28,11 +28,17 @@ defineProvider({
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
         },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        (response.status === 200 &&
+          (/^text\/html\b/i.test(response.headers["content-type"] || "") ||
+            /^\s*<(?:!doctype\s+html|html)\b/i.test(response.bodyText)))
+      ) {
         rejected = true;
         return undefined;
       }
-      if (response.status !== 200) throw ctx.fail.apiFailure(`Manus API error: HTTP ${response.status}`);
+      ctx.http.checkStatus(response.status, { only200: true, message: `Manus API error: HTTP ${response.status}` });
       try {
         return JSON.parse(response.bodyText);
       } catch {

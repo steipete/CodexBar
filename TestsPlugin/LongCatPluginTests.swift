@@ -91,7 +91,7 @@ struct LongCatPluginTests {
     func `required server failures do not advance profiles`(engine: ProviderPluginEngineKind) async throws {
         await #expect {
             try await Self.fetch(engine, transport: Fixture([.init("/api/v1/user-current", status: 500)]), count: 2)
-        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .apiFailure }
+        } throws: { ($0 as? ProviderFetchClassifiedError)?.kind == .providerUnavailable }
     }
 
     @Test(arguments: ["2025-06-15T15:06:40.250Z", "2025-06-15T17:06:40.250+02:00"], BundledPluginTestSupport.engines)

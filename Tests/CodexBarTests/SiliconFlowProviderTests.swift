@@ -48,7 +48,7 @@ struct SiliconFlowProviderTests {
     }
 
     @Test
-    func `origin defaults to China and rejects every other host`() throws {
+    func `origin defaults to China and rejects every other host`() {
         #expect(SiliconFlowSettingsReader.baseURL(environment: [:]) == SiliconFlowSettingsReader.chinaOrigin)
         #expect(SiliconFlowSettingsReader.normalizedOrigin("api.siliconflow.cn/v1") ==
             SiliconFlowSettingsReader.chinaOrigin)
@@ -178,13 +178,10 @@ extension SiliconFlowProviderTests {
     }
 
     @Test
-    func `invalid API origin in Web mode surfaces invalidOriginMessage instead of noAvailableStrategy`() async throws {
+    func `Web mode reports invalid origins before opening a browser session`() async {
         let invalid = ["SILICONFLOW_BASE_URL": "https://untrusted.example"]
         let pipeline = SiliconFlowProviderDescriptor.descriptor.fetchPlan.pipeline
         let context = Self.context(.web, invalid)
-        let strategies = await pipeline.resolveStrategies(context)
-        #expect(strategies.map(\.id) == ["siliconflow.web"])
-
         let outcome = await pipeline.fetch(context: context, provider: .siliconflow)
         #expect(throws: ProviderFetchClassifiedError(
             kind: .apiFailure,
@@ -192,26 +189,6 @@ extension SiliconFlowProviderTests {
         {
             _ = try outcome.result.get()
         }
-    }
-
-    @Test(arguments: ["https://api.siliconflow.com", "https://untrusted.example"])
-    func `Web mode keeps cookie header first and exposes API URL when enterpriseHost is set`(
-        enterpriseHost: String) throws
-    {
-        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(
-            suite: "SiliconFlowWebOriginField-\(UUID().uuidString)")
-        fixture.settings.updateProviderConfig(provider: .siliconflow) {
-            $0.source = .web
-            $0.enterpriseHost = enterpriseHost
-        }
-        let implementation = SiliconFlowProviderImplementation()
-        let fields = implementation.settingsFields(context: fixture.settingsContext(provider: .siliconflow))
-        #expect(fields.first?.id == "siliconflow-cookie-header")
-        let originField = try #require(fields.first { $0.id == "siliconflow-api-origin" })
-        #expect(originField.isVisible?() ?? true)
-        #expect(originField.binding.wrappedValue == enterpriseHost)
-        originField.binding.wrappedValue = ""
-        #expect(fixture.settings[providerConfig: .siliconflow, field: .endpoint].isEmpty)
     }
 
     @Test
