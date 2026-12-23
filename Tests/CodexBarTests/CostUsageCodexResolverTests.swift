@@ -93,7 +93,7 @@ struct CostUsageCodexResolverTests {
         let resolver = try CostUsagePricing.CodexResolver(catalog: Self.catalog())
         let work = CostUsagePricing.CodexPricingWorkRecorder()
         CostUsagePricing.$codexPricingWorkRecorder.withValue(work) {
-            for index in 0..<CostUsagePricing.CodexResolver.memoEntryLimit {
+            for index in 0..<CostUsageModelMemo<String>.entryLimit {
                 let model = "missing-\(index)"
                 #expect(resolver.lookup(model) == nil)
                 #expect(resolver.normalize(model) == CostUsagePricing.normalizeCodexModel(model))
@@ -106,13 +106,13 @@ struct CostUsageCodexResolverTests {
                     CostUsagePricing.normalizeCodexModel("openai/gpt-5.4"))
             }
         }
-        #expect(work.catalogLookups == CostUsagePricing.CodexResolver.memoEntryLimit + 4)
+        #expect(work.catalogLookups == CostUsageModelMemo<String>.entryLimit + 4)
     }
 
     @Test
     func `oversized model keys bypass both memos without changing resolution`() throws {
         let resolver = try CostUsagePricing.CodexResolver(catalog: Self.catalog())
-        let limit = CostUsagePricing.CodexResolver.memoKeyByteLimit
+        let limit = CostUsageModelMemo<String>.keyByteLimit
         let model = "gpt-5.4"
         let oversizedKnown = String(repeating: " ", count: limit + 1 - model.utf8.count) + model
         let oversizedUnicode = String(repeating: "é", count: limit / 2 + 1)

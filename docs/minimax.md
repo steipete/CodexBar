@@ -20,6 +20,7 @@ falls back across the provider's supported web requests when needed.
      `MINIMAX_CODING_API_KEY` wins over `MINIMAX_API_KEY` so a standard key cannot mask a coding-plan key.
    - Standard `sk-api-` keys cannot read Coding Plan quota. Settings keeps cookie controls available
      for these keys. A selected cookie account uses its own web session even when a Coding Plan key is set.
+     Switch Cookie source to Automatic to use the key again without deleting the account.
    - Auto mode can fall back to the web/cookie path when API-token credentials are rejected or the global endpoint
      returns 404.
 

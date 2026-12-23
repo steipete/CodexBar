@@ -75,7 +75,7 @@ struct CLIServeTimeoutTests {
                 }
             }
         }
-        await self.waitForOperationCount(2, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 2 }
         await clock.waitForPendingSleeps(1)
         await clock.fireAll()
         for task in later {
@@ -86,7 +86,7 @@ struct CLIServeTimeoutTests {
 
         await gate.releaseAll()
         await gate.waitForActive(0)
-        await self.waitForOperationCount(0, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 0 }
     }
 
     @Test(arguments: [false, true])
@@ -119,7 +119,7 @@ struct CLIServeTimeoutTests {
                 timeoutValue: -2,
                 operation: { await source.run(9) })
         }
-        await self.waitForOperationCount(2, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 2 }
         if !changesFingerprint { await clock.waitForPendingSleeps(1) }
         await source.releaseAll()
 
@@ -128,7 +128,7 @@ struct CLIServeTimeoutTests {
         #expect(await source.peakCount() == 1)
         #expect(await acceptance.callCount() == 1)
         if !changesFingerprint { await clock.waitForCancellations(1) }
-        await self.waitForOperationCount(0, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 0 }
     }
 
     @Test
@@ -161,7 +161,7 @@ struct CLIServeTimeoutTests {
                 timeoutValue: -2,
                 operation: { await source.run(9) })
         }
-        await self.waitForOperationCount(2, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 2 }
         await source.releaseAll()
         await acceptance.waitForStarts(1)
         await coordinator.shutdown()
@@ -169,7 +169,7 @@ struct CLIServeTimeoutTests {
         #expect(await successor.value == -2)
         #expect(await source.startCount() == 1)
         await acceptance.releaseAll()
-        await self.waitForOperationCount(0, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 0 }
         #expect(await coordinator.snapshot() == .init(
             operationCount: 0,
             waiterCount: 0,
@@ -203,7 +203,7 @@ struct CLIServeTimeoutTests {
         #expect(await first.value.status == .gatewayTimeout)
 
         await source.releaseAll()
-        await self.waitForOperationCount(0, coordinator: operations)
+        await expectEventually { await operations.snapshot().operationCount == 0 }
         let next = await CodexBarCLI.cachedServeResponse(
             key: "dashboard:v1:snapshot:",
             cache: cache,
@@ -251,7 +251,7 @@ struct CLIServeTimeoutTests {
                 await gate.run(2)
             }
         }
-        await self.waitForWaiterCount(2, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().waiterCount == 2 }
         await clock.waitForCancellations(1)
         await clock.waitForPendingSleeps(1)
         clock.advance(by: .seconds(29))
@@ -263,8 +263,7 @@ struct CLIServeTimeoutTests {
 
         await gate.releaseAll()
         await gate.waitForActive(0)
-        await self.waitForOperationCount(0, coordinator: coordinator)
-        #expect(await coordinator.snapshot().operationCount == 0)
+        await expectEventually { await coordinator.snapshot().operationCount == 0 }
     }
 
     @Test
@@ -291,7 +290,7 @@ struct CLIServeTimeoutTests {
         #expect(await result.value == -1)
         #expect(await acceptance.callCount() == 1)
         await clock.waitForCancellations(1)
-        await self.waitForOperationCount(0, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 0 }
     }
 
     @Test
@@ -323,14 +322,14 @@ struct CLIServeTimeoutTests {
                 await gate.run(2)
             }
         }
-        await self.waitForWaiterCount(2, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().waiterCount == 2 }
         await clock.fireAll()
 
         #expect(await leader.value == -1)
         #expect(await follower.value == -2)
         await gate.releaseAll()
         await gate.waitForActive(0)
-        await self.waitForOperationCount(0, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 0 }
     }
 
     @Test
@@ -394,10 +393,10 @@ struct CLIServeTimeoutTests {
                 await gate.run(2)
             }
         }
-        await self.waitForWaiterCount(2, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().waiterCount == 2 }
         follower.cancel()
         #expect(await follower.value == -2)
-        await self.waitForWaiterCount(1, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().waiterCount == 1 }
         #expect(await coordinator.snapshot().operationCount == 1)
 
         leader.cancel()
@@ -410,7 +409,7 @@ struct CLIServeTimeoutTests {
 
         await gate.releaseAll()
         await gate.waitForActive(0)
-        await self.waitForOperationCount(0, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 0 }
     }
 
     @Test
@@ -469,7 +468,7 @@ struct CLIServeTimeoutTests {
                 accept: { await commit.run($0) },
                 operation: { await source.run(2) })
         }
-        await self.waitForWaiterCount(2, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().waiterCount == 2 }
 
         #expect(await source.startCount() == 1)
         #expect(await coordinator.snapshot().operationCount == 1)
@@ -477,7 +476,7 @@ struct CLIServeTimeoutTests {
         #expect(await first.value == 1)
         #expect(await follower.value == 1)
         #expect(await source.startCount() == 1)
-        await self.waitForOperationCount(0, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 0 }
     }
 
     @Test
@@ -514,7 +513,7 @@ struct CLIServeTimeoutTests {
         #expect(accepting.timerCount == 0)
         await commit.releaseAll()
         #expect(await leader.value == 1)
-        await self.waitForOperationCount(0, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 0 }
     }
 
     @Test
@@ -544,7 +543,7 @@ struct CLIServeTimeoutTests {
                 await gate.run(2)
             }
         }
-        await self.waitForOperationCount(2, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 2 }
         #expect(await gate.startCount() == 1)
         #expect(await gate.peakCount() == 1)
 
@@ -552,7 +551,7 @@ struct CLIServeTimeoutTests {
         #expect(await old.value == 1)
         #expect(await successor.value == 2)
         await gate.waitForActive(0)
-        await self.waitForOperationCount(0, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 0 }
         #expect(await gate.startCount() == 2)
         #expect(await gate.peakCount() == 1)
     }
@@ -594,7 +593,7 @@ struct CLIServeTimeoutTests {
 
         await gate.releaseAll()
         await gate.waitForActive(0)
-        await self.waitForOperationCount(0, coordinator: coordinator)
+        await expectEventually { await coordinator.snapshot().operationCount == 0 }
     }
 
     @Test
@@ -621,7 +620,7 @@ struct CLIServeTimeoutTests {
         }
         await blocked.waitForStarts(1)
         await healthy.waitForStarts(1)
-        await self.waitForOperationCount(1, coordinator: operations)
+        await expectEventually { await operations.snapshot().operationCount == 1 }
         await clock.waitForPendingSleeps(1)
         clock.advance(by: .seconds(30))
         await clock.fireAll()
@@ -641,7 +640,7 @@ struct CLIServeTimeoutTests {
                 await blocked.run(UsageCommandOutput(sections: ["overlap"]))
             }
         }
-        await self.waitForOperationCount(2, coordinator: operations)
+        await expectEventually { await operations.snapshot().operationCount == 2 }
         await clock.waitForPendingSleeps(1)
         clock.advance(by: .seconds(30))
         await clock.fireAll()
@@ -652,7 +651,7 @@ struct CLIServeTimeoutTests {
 
         await blocked.releaseAll()
         await blocked.waitForActive(0)
-        await self.waitForOperationCount(0, coordinator: operations)
+        await expectEventually { await operations.snapshot().operationCount == 0 }
     }
 
     @Test(arguments: [30, 7])
@@ -686,7 +685,7 @@ struct CLIServeTimeoutTests {
                     provider: .claude, snapshot: nil, error: URLError(.timedOut))
             }
         }
-        await self.waitForWaiterCount(2, coordinator: operations)
+        await expectEventually { await operations.snapshot().waiterCount == 2 }
         await gate.releaseAll()
         #expect(await cost.value.first?.error == nil)
         let dashboardPayload = await dashboard.value
@@ -743,7 +742,7 @@ struct CLIServeTimeoutTests {
                 await blocked.run(late)
             }
         }
-        await self.waitForOperationCount(2, coordinator: operations)
+        await expectEventually { await operations.snapshot().operationCount == 2 }
         await clock.waitForPendingSleeps(1)
         clock.advance(by: .seconds(30))
         await clock.fireAll()
@@ -755,7 +754,7 @@ struct CLIServeTimeoutTests {
 
         await blocked.releaseAll()
         await blocked.waitForActive(0)
-        await self.waitForOperationCount(0, coordinator: operations)
+        await expectEventually { await operations.snapshot().operationCount == 0 }
     }
 
     private func makeCoordinator<Value: Sendable>(
@@ -779,32 +778,6 @@ struct CLIServeTimeoutTests {
             policy: CLIServeResponseCache.CachePolicy(ttl: 60, staleTTL: 600),
             now: recordedAt,
             shouldCache: true)
-    }
-
-    private func waitForOperationCount(
-        _ expected: Int,
-        coordinator: CLIServeOperationCoordinator<some Sendable>) async
-    {
-        for _ in 0..<1000 {
-            if await coordinator.snapshot().operationCount == expected {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("operation count did not reach \(expected)")
-    }
-
-    private func waitForWaiterCount(
-        _ expected: Int,
-        coordinator: CLIServeOperationCoordinator<some Sendable>) async
-    {
-        for _ in 0..<1000 {
-            if await coordinator.snapshot().waiterCount == expected {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("waiter count did not reach \(expected)")
     }
 }
 
@@ -834,7 +807,7 @@ extension CLIServeTimeoutTests {
         await source.waitForStarts(1)
         #expect(await source.startCount() == 1)
         await source.releaseAll()
-        await self.waitForOperationCount(0, coordinator: operations)
+        await expectEventually { await operations.snapshot().operationCount == 0 }
 
         let refreshed = await CodexBarCLI.cachedServeResponse(
             key: "dashboard:default",
@@ -885,7 +858,7 @@ extension CLIServeTimeoutTests {
         await source.waitForStarts(1)
         #expect(await source.startCount() == 1)
         await source.releaseAll()
-        await self.waitForOperationCount(0, coordinator: operations)
+        await expectEventually { await operations.snapshot().operationCount == 0 }
         #expect(await source.startCount() == 1)
     }
 
@@ -1172,7 +1145,7 @@ extension CLIServeTimeoutTests {
                 staleWhileRevalidate: true,
                 forceRefresh: true) { await source.run(fresh) }
         }
-        await self.waitForWaiterCount(2, coordinator: cache.operations)
+        await expectEventually { await cache.operations.snapshot().waiterCount == 2 }
         await source.releaseAll()
         #expect(await first.value.body == fresh.body)
         #expect(await second.value.body == fresh.body)

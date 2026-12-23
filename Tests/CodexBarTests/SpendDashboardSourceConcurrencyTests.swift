@@ -8,7 +8,7 @@ import Testing
 struct SpendDashboardSourceConcurrencyTests {
     @Test(arguments: [false, true])
     func `recovered plugin capture clears a forced failure`(hasCostUsage: Bool) async throws {
-        let gate = SpendDashboardPendingLoads<Void>()
+        let gate = SpendDashboardPendingLoads<Void>(releaseTimeout: nil)
         defer { gate.close() }
         let sourceID = "plugin/refresh-fixture"
         let failed = SpendDashboardConfiguration(
@@ -47,10 +47,10 @@ struct SpendDashboardSourceConcurrencyTests {
             })
         defer { controller.stop() }
         controller.update(configuration: failed, force: true)
-        try await gate.waitForPendingCount(1)
+        try await requireEventually { gate.pendingCount == 1 }
         controller.update(configuration: recovered)
         gate.resume()
-        try await Self.waitUntil { !controller.isRefreshing }
+        try await requireEventually { !controller.isRefreshing }
         #expect(controller.failedSourceCount == 0)
         let model = controller.publication.model(
             requestedDays: 7,
@@ -63,7 +63,7 @@ struct SpendDashboardSourceConcurrencyTests {
 
     @Test
     func `failed plugin capture cannot restore a successful forced input`() async throws {
-        let gate = SpendDashboardPendingLoads<Void>()
+        let gate = SpendDashboardPendingLoads<Void>(releaseTimeout: nil)
         defer { gate.close() }
         let sourceID = "plugin/refresh-fixture"
         let initial = SpendDashboardConfiguration(
@@ -102,10 +102,10 @@ struct SpendDashboardSourceConcurrencyTests {
             })
         defer { controller.stop() }
         controller.update(configuration: initial, force: true)
-        try await gate.waitForPendingCount(1)
+        try await requireEventually { gate.pendingCount == 1 }
         controller.update(configuration: failed)
         gate.resume()
-        try await Self.waitUntil { !controller.isRefreshing }
+        try await requireEventually { !controller.isRefreshing }
         #expect(modes == [.forceRefresh, .captureOnly])
         #expect(controller.publication.inputs.isEmpty)
         #expect(controller.model.groups.isEmpty)
@@ -211,7 +211,7 @@ struct SpendDashboardSourceConcurrencyTests {
                 Self.input(id: "codex:b", cost: 5),
             ],
             failedSourceIDs: []))
-        try await Self.waitUntil { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 8)
 
         controller.update(configuration: replacement)
@@ -221,7 +221,7 @@ struct SpendDashboardSourceConcurrencyTests {
         gate.resume(result: SpendDashboardLoadResult(
             inputs: [],
             failedSourceIDs: ["codex:a", "codex:b"]))
-        try await Self.waitUntil { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
 
         #expect(controller.model.groups.first?.totalCost == 5)
         #expect(Set(controller.model.groups.flatMap(\.providers).map(\.id)) == ["codex:b"])
@@ -280,7 +280,7 @@ struct SpendDashboardSourceConcurrencyTests {
                 Self.input(id: "codex:c", cost: 7, displayName: "Codex · #3"),
             ],
             failedSourceIDs: []))
-        try await Self.waitUntil { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
 
         controller.update(configuration: replacement)
         let pendingRows = try #require(controller.model.groups.first?.providers)
@@ -295,7 +295,7 @@ struct SpendDashboardSourceConcurrencyTests {
         gate.resume(result: SpendDashboardLoadResult(
             inputs: [Self.input(id: "codex:c", cost: 8, displayName: "Codex · #2")],
             failedSourceIDs: ["codex:b"]))
-        try await Self.waitUntil { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
 
         let finalRows = try #require(controller.model.groups.first?.providers)
         #expect(Dictionary(uniqueKeysWithValues: finalRows.map { ($0.id, $0.displayName) }) == [
@@ -342,7 +342,7 @@ struct SpendDashboardSourceConcurrencyTests {
         try await requestGate.waitForPendingCount(1)
         controller.update(configuration: replacement)
         requestGate.resume()
-        try await Self.waitUntil { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
 
         #expect(controller.configuration == replacement)
         #expect(controller.generation == 2)
@@ -379,7 +379,7 @@ struct SpendDashboardSourceConcurrencyTests {
             })
 
         controller.update(configuration: initial, force: true)
-        try await Self.waitUntil { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
 
         #expect(controller.configuration == replacement)
         #expect(controller.generation == 2)
@@ -432,7 +432,7 @@ struct SpendDashboardSourceConcurrencyTests {
         #expect(await recorder.configurations.isEmpty)
 
         requestGate.resume()
-        try await Self.waitUntil { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
 
         #expect(controller.configuration == replacement)
         #expect(controller.generation == 3)
@@ -478,7 +478,7 @@ struct SpendDashboardSourceConcurrencyTests {
         controller.update(configuration: initial, force: true)
         try await requestGate.waitForPendingCount(1)
         controller.update(configuration: replacement)
-        try await Self.waitUntil { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
         requestGate.resume()
         await Task.yield()
 
@@ -531,7 +531,7 @@ struct SpendDashboardSourceConcurrencyTests {
             result: SpendDashboardLoadResult(
                 inputs: [Self.input(provider: .codex, cost: 5)],
                 failedSourceIDs: []))
-        try await Self.waitUntil { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
         loaderGate.resume(
             at: 0,
             result: SpendDashboardLoadResult(
@@ -593,7 +593,7 @@ struct SpendDashboardSourceConcurrencyTests {
             result: SpendDashboardLoadResult(
                 inputs: [Self.input(provider: .codex, cost: 7)],
                 failedSourceIDs: []))
-        try await Self.waitUntil { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
 
         #expect(controller.generation == inFlightGeneration + 1)
         #expect(controller.configuration == replacement)
@@ -658,7 +658,7 @@ struct SpendDashboardSourceConcurrencyTests {
                 failedSourceIDs: []))
 
         // Reconciliation pass for remaining drift if needed.
-        try await Self.waitUntil { !controller.isRefreshing || loaderGate.pendingCount > 0 }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing || loaderGate.pendingCount > 0 }
         if loaderGate.pendingCount > 0 {
             loaderGate.resume(
                 result: SpendDashboardLoadResult(
@@ -666,7 +666,7 @@ struct SpendDashboardSourceConcurrencyTests {
                     failedSourceIDs: []))
         }
 
-        try await Self.waitUntil { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
         #expect(controller.configuration == replacement)
         #expect(controller.model.groups.first?.totalCost == 12)
     }
@@ -847,10 +847,6 @@ struct SpendDashboardSourceConcurrencyTests {
             modelProviderName: provider == .codex ? "Codex" : nil,
             snapshot: snapshot)
     }
-
-    private static func waitUntil(_ condition: @escaping @MainActor () -> Bool) async throws {
-        try await SpendDashboardStateWait.until(condition)
-    }
 }
 
 extension SpendDashboardSourceConcurrencyTests {
@@ -860,7 +856,7 @@ extension SpendDashboardSourceConcurrencyTests {
         defer { gate.close() }
         for value in [1, 2] {
             let producer = Task { try await gate.load() }
-            try await Self.waitUntil { gate.pendingCount == 1 }
+            try await SpendDashboardStateWait.until { gate.pendingCount == 1 }
             try await gate.waitForPendingCount(1)
             #expect(gate.readinessWaiterCount == 0)
             gate.resume(returning: value)
@@ -895,7 +891,7 @@ extension SpendDashboardSourceConcurrencyTests {
         let producer = Task { try await gate.load() }
         try await gate.waitForPendingCount(1)
         let waiter = Task { try await gate.waitForPendingCount(2) }
-        try await Self.waitUntil { gate.readinessWaiterCount == 1 }
+        try await SpendDashboardStateWait.until { gate.readinessWaiterCount == 1 }
         waiter.cancel()
 
         await #expect(throws: CancellationError.self) { try await waiter.value }

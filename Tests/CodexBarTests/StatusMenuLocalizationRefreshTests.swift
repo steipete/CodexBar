@@ -91,10 +91,7 @@ struct StatusMenuLocalizationRefreshTests {
             controller.handleProviderConfigChange(reason: "appLanguage")
         }
 
-        for _ in 0..<100 where rebuildCount == 0 {
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await expectEventually { rebuildCount != 0 }
 
         #expect(rebuildCount == 1)
         let updatedSwitcher = menu.items.first?.view as? ProviderSwitcherView

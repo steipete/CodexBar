@@ -89,6 +89,13 @@ Alibaba Coding Plan, Alibaba Token Plan and MiniMax treat a blocked redirect to 
 as a rejected web session. Automatic lookup can discard the stale cache and retry. Explicit cookies stay
 authoritative. Unrelated redirects and API-key calls keep their HTTP errors.
 
+An explicitly selected Automatic cookie source leaves saved cookie accounts inactive in the app and CLI.
+Omitting the source in configuration preserves the selected account. Selecting an account in Settings or
+requesting it explicitly in the CLI still uses that account. API keys, OAuth and config folders are independent.
+
+Provider errors opt into credential-expiry notifications through `ProviderAuthenticationFailure` in CodexBarCore.
+Only the terminal failure begins an episode. Repeated failures stay silent until the same account recovers.
+
 Automatic cookie traversal reads one browser at a time in the provider's existing order. Fetchers validate
 its candidate sessions before requesting another browser; missing or rejected sessions retain fallback.
 The plugin broker applies the same rule to both header and cookie-jar imports, while explicit browser/profile

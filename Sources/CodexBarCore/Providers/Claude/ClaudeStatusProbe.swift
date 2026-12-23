@@ -43,16 +43,10 @@ public struct ClaudeStatusSnapshot: Sendable {
     }
 }
 
-public struct ClaudeAccountIdentity: Sendable {
-    public let accountEmail: String?
-    public let accountOrganization: String?
-    public let loginMethod: String?
-
-    public init(accountEmail: String?, accountOrganization: String?, loginMethod: String?) {
-        self.accountEmail = accountEmail
-        self.accountOrganization = accountOrganization
-        self.loginMethod = loginMethod
-    }
+private struct ClaudeAccountIdentity {
+    let accountEmail: String?
+    let accountOrganization: String?
+    let loginMethod: String?
 }
 
 public enum ClaudeStatusProbeError: LocalizedError, Sendable {
@@ -108,10 +102,6 @@ public struct ClaudeStatusProbe: Sendable {
     }
 
     #if DEBUG
-    public static var currentFetchOverrideForTesting: FetchOverride? {
-        self.fetchOverride
-    }
-
     public static func withFetchOverrideForTesting<T>(
         _ override: FetchOverride?,
         operation: () async throws -> T) async rethrows -> T
@@ -339,29 +329,6 @@ extension ClaudeStatusProbe {
             providerCost: providerCost)
     }
 
-    public static func parseIdentity(usageText: String?, statusText: String?) -> ClaudeAccountIdentity {
-        let usageClean = usageText.map(Self.cleanCapture) ?? ""
-        let statusClean = statusText.map(Self.cleanCapture)
-        return self.extractIdentity(usageText: usageClean, statusText: statusClean)
-    }
-
-    public static func fetchIdentity(
-        timeout: TimeInterval = 12.0,
-        environment: [String: String] = ProcessInfo.processInfo.environment) async throws -> ClaudeAccountIdentity
-    {
-        let resolved = self.resolvedBinaryPath(binaryName: "claude", environment: environment)
-        guard let resolved, self.isBinaryAvailable(resolved) else {
-            throw ClaudeStatusProbeError.claudeNotInstalled
-        }
-        let statusText = try await Self.capture(
-            subcommand: "/status",
-            binary: resolved,
-            accountScope: ClaudeAccountProfile.sessionScope(environment: environment),
-            timeout: timeout,
-            environment: environment)
-        return Self.parseIdentity(usageText: nil, statusText: statusText)
-    }
-
     public static func touchOAuthAuthPath(
         timeout: TimeInterval = 8,
         environment: [String: String] = ProcessInfo.processInfo.environment) async throws
@@ -389,13 +356,6 @@ extension ClaudeStatusProbe {
             await ClaudeCLISession.current.reset()
             throw error
         }
-    }
-
-    public static func isClaudeBinaryAvailable(
-        environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool
-    {
-        let resolved = self.resolvedBinaryPath(binaryName: "claude", environment: environment)
-        return self.isBinaryAvailable(resolved)
     }
 
     /// Prefer exact labels to garbled duplicates, and never scan past another quota's heading.

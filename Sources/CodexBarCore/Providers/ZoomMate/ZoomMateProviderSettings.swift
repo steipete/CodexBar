@@ -12,10 +12,6 @@ extension ProviderSettingsSnapshot {
     public var zoommate: ZoomMateProviderSettings? {
         self[ZoomMateProviderSettingsKey.self]
     }
-
-    public static func make(zoommate: ZoomMateProviderSettings?) -> Self {
-        self.make(zoommate, for: ZoomMateProviderSettingsKey.self)
-    }
 }
 
 extension ProviderSettingsSnapshotContribution {

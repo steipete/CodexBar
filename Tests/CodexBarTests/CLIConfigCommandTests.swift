@@ -19,7 +19,29 @@ struct CLIConfigCommandTests {
 
         let moonshot = updated.providerConfig(for: .moonshot)
         #expect(moonshot?.apiKey == "china-token")
+        #expect(moonshot?.region == MoonshotRegion.china.rawValue)
         #expect(moonshot?.apiKeyRegion == MoonshotRegion.china.rawValue)
+    }
+
+    @Test
+    func `Moonshot API key uses International despite a China environment`() throws {
+        let updated = CodexBarCLI.configSettingAPIKey(
+            CodexBarConfig.makeDefault(),
+            provider: .moonshot,
+            apiKey: "intl-token",
+            enableProvider: true)
+
+        let moonshot = try #require(updated.providerConfig(for: .moonshot))
+        #expect(moonshot.apiKey == "intl-token")
+        #expect(moonshot.region == nil)
+        #expect(moonshot.apiKeyRegion == MoonshotRegion.international.rawValue)
+
+        let applied = ProviderConfigEnvironment.applyProviderConfigOverrides(
+            base: ["MOONSHOT_REGION": "china", "MOONSHOT_API_KEY": "china-env-token"],
+            provider: .moonshot,
+            config: moonshot)
+        #expect(MoonshotSettingsReader.region(environment: applied) == .international)
+        #expect(MoonshotSettingsReader.apiKey(environment: applied) == "intl-token")
     }
 
     @Test

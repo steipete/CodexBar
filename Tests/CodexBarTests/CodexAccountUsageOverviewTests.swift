@@ -40,10 +40,8 @@ extension CodexAccountScopedRefreshTests {
             let batch = store.codexAccountRefreshBatch
             let originalGeneration = store.providerRefreshPublicationContexts[.codex]?.generation
             let replacement = Task { @MainActor in await store.refreshProvider(.codex) }
-            for _ in 0..<100
-                where store.providerRefreshPublicationContexts[.codex]?.generation == originalGeneration
-            {
-                await Task.yield()
+            await expectEventually {
+                store.providerRefreshPublicationContexts[.codex]?.generation != originalGeneration
             }
             let replacementGeneration = store.providerRefreshPublicationContexts[.codex]?.generation
             #expect(replacementGeneration != originalGeneration)
@@ -83,10 +81,7 @@ extension CodexAccountScopedRefreshTests {
                 await store.refreshProviderIncludingOverviewAccounts(
                     .codex, coalesceIfRefreshing: true, includeOverviewAccounts: true)
             }
-            for _ in 0..<100 where !joined {
-                await Task.yield()
-            }
-            #expect(joined)
+            await expectEventually { joined }
             await gate.release(call: 1)
             await first.value
             await second.value
@@ -133,10 +128,7 @@ extension CodexAccountScopedRefreshTests {
                     .codex, coalesceIfRefreshing: true, includeOverviewAccounts: true)
                 overviewFinished = true
             }
-            for _ in 0..<100 where !overviewStarted {
-                await Task.yield()
-            }
-            #expect(overviewStarted)
+            await expectEventually { overviewStarted }
             #expect(!overviewFinished)
             if cancel { overview.cancel() }
             await gate.release(call: 1)

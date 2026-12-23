@@ -96,14 +96,14 @@ struct SpendDashboardCachedPresentationTests {
             loader: { request in await gate.load(request) })
 
         controller.update(configuration: configuration)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
 
         #expect(controller.isRefreshing)
         #expect(controller.model.groups.first?.totalCost == 3)
         #expect(Set(controller.model.groups.flatMap(\.providers).map(\.id)) == ["codex:account"])
 
         await gate.resume(at: 0, result: .init(inputs: [], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.model.groups.isEmpty)
     }
@@ -124,7 +124,7 @@ struct SpendDashboardCachedPresentationTests {
             loader: { request in await gate.load(request) })
 
         controller.update(configuration: configuration)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         #expect(controller.model.groups.first?.totalCost == 3)
         await gate.resume(at: 0, result: .init(
             inputs: [Self.input(
@@ -133,7 +133,7 @@ struct SpendDashboardCachedPresentationTests {
                 historyDays: refreshedDays,
                 historyCoverageIsEstablished: false)],
             failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.failedSourceCount == 0)
         let expectedCost: Double? = refreshedDays == 30 ? 3 : nil
@@ -166,20 +166,20 @@ struct SpendDashboardCachedPresentationTests {
             loader: { request in await gate.load(request) })
 
         controller.update(configuration: utc)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         #expect(controller.model.groups.first?.totalCost == 3)
 
         activeConfiguration.withLock { $0 = pacific }
         controller.update(configuration: pacific)
         await gate.resume(at: 0, result: .init(inputs: [], failedSourceIDs: []))
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         await gate.resume(at: 0, result: .init(
             inputs: [Self.input(
                 id: "codex:account",
                 cost: 9,
                 historyCoverageIsEstablished: false)],
             failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.failedSourceCount == 0)
         #expect(controller.configuration?.bucketCalendar.timeZone.identifier == "America/Los_Angeles")
@@ -321,24 +321,6 @@ struct SpendDashboardCachedPresentationTests {
             provider: .codex,
             displayName: "Codex",
             snapshot: snapshot)
-    }
-
-    private static func waitForPendingCount(_ count: Int, gate: SpendDashboardCachedLoaderGate) async {
-        await self.poll("\(count) pending dashboard loads") { await gate.pendingCount == count }
-    }
-
-    private static func waitUntil(_ condition: @MainActor () -> Bool) async {
-        await self.poll("controller state", until: condition)
-    }
-
-    /// Bounded by time: a busy machine can spend any number of yields before the awaited work gets its turn.
-    private static func poll(_ what: String, until condition: @MainActor () async -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(10)
-        while ContinuousClock.now < deadline {
-            if await condition() { return }
-            try? await Task.sleep(for: .milliseconds(1))
-        }
-        Issue.record("Timed out waiting for \(what)")
     }
 }
 

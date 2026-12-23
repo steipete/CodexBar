@@ -12,10 +12,6 @@ extension ProviderSettingsSnapshot {
     public var manus: ManusProviderSettings? {
         self[ManusProviderSettingsKey.self]
     }
-
-    public static func make(manus: ManusProviderSettings?) -> Self {
-        self.make(manus, for: ManusProviderSettingsKey.self)
-    }
 }
 
 extension ProviderSettingsSnapshotContribution {

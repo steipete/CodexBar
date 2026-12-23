@@ -640,9 +640,7 @@ extension CursorLoginRunnerTests {
         let task = Task {
             await runner.run { _ in }
         }
-        while !events.snapshot().contains("sleep") {
-            await Task.yield()
-        }
+        await expectEventually { events.snapshot().contains("sleep") }
         task.cancel()
         let result = await task.value
 
