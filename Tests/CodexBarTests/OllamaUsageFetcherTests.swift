@@ -496,24 +496,25 @@ struct OllamaUsageFetcherTests {
 
     @Test
     func `cookie cooldown maps only the browser that was denied`() {
-        BrowserCookieAccessGate.resetForTesting()
-        defer { BrowserCookieAccessGate.resetForTesting() }
         let now = Date(timeIntervalSince1970: 1000)
 
-        KeychainAccessGate.withTaskOverrideForTesting(false) {
-            BrowserCookieAccessGate.recordDenied(for: .brave, now: now)
+        // Other suites reset the process-wide gate while this one runs.
+        BrowserCookieAccessGate.withIsolatedStateForTesting {
+            KeychainAccessGate.withTaskOverrideForTesting(false) {
+                BrowserCookieAccessGate.recordDenied(for: .brave, now: now)
 
-            let brave = OllamaCookieImporter.suppressedAccessError(
-                for: .brave,
-                now: now.addingTimeInterval(1))
-            guard case let .browserCookieDecryptionDenied(browserName) = brave else {
-                Issue.record("Expected stored Brave Keychain denial")
-                return
+                let brave = OllamaCookieImporter.suppressedAccessError(
+                    for: .brave,
+                    now: now.addingTimeInterval(1))
+                guard case let .browserCookieDecryptionDenied(browserName) = brave else {
+                    Issue.record("Expected stored Brave Keychain denial")
+                    return
+                }
+                #expect(browserName == "Brave")
+                #expect(OllamaCookieImporter.suppressedAccessError(
+                    for: .chrome,
+                    now: now.addingTimeInterval(1)) == nil)
             }
-            #expect(browserName == "Brave")
-            #expect(OllamaCookieImporter.suppressedAccessError(
-                for: .chrome,
-                now: now.addingTimeInterval(1)) == nil)
         }
     }
 
