@@ -42,6 +42,14 @@ defineProvider({
       }
       const tokenPayload = read(tokenResponse);
       const token = tokenPayload?.Result?.Token;
+      const hasResult =
+        tokenPayload?.Result != null && typeof tokenPayload.Result === "object" && !Array.isArray(tokenPayload.Result);
+      const missingToken = token == null || (typeof token === "string" && !token.trim());
+      if (tokenPayload?.code === 1001 || tokenPayload?.ResponseMetadata?.Error != null || (hasResult && missingToken)) {
+        sessionRejected = true;
+        ctx.browser.rejectCookie(domain, session);
+        continue;
+      }
       if (typeof token !== "string" || !token.trim()) return malformed();
       // The exchanged token lives only for this refresh, and only goes back to the declared API origin.
       const usageResponse = await ctx.http.post("https://api.trae.cn/trae/api/v2/pay/user_current_entitlement_list", {
