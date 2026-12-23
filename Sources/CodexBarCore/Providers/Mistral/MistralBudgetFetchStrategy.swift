@@ -11,8 +11,16 @@ struct MistralBudgetFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .apiToken
     var transport: any ProviderHTTPTransport = Self.client
 
+    static func apiKey(in environment: [String: String]) -> String? {
+        SettingsValue.cleaned(environment[self.environmentKey])
+    }
+
+    static func canFallback(_ context: ProviderFetchContext) -> Bool {
+        context.sourceMode == .auto && context.selectedTokenAccountID == nil && self.apiKey(in: context.env) != nil
+    }
+
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        context.sourceMode == .api
+        context.sourceMode == .api || Self.canFallback(context)
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
