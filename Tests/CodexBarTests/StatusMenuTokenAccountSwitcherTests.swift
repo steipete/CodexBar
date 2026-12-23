@@ -148,9 +148,7 @@ final class StatusMenuTokenAccountSwitcherTests: XCTestCase {
 
         let selectionTask = try XCTUnwrap(switcher._test_select(index: 1))
         XCTAssertEqual(settings.tokenAccountsData(for: .claude)?.clampedActiveIndex(), 1)
-        for _ in 0..<40 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(40)
         let startedBeforeDrain = await blocker.startedCallCount()
         XCTAssertEqual(startedBeforeDrain, 1)
 
@@ -601,17 +599,15 @@ final class StatusMenuTokenAccountSwitcherTests: XCTestCase {
         let selectionTask = try XCTUnwrap(switcher._test_select(index: 1))
 
         XCTAssertEqual(rebuildCount, 0)
-        for _ in 0..<20 where rebuildCount == 0 {
-            await Task.yield()
-        }
+        let firstRebuild = await pollUntil { rebuildCount > 0 }
+        XCTAssertTrue(firstRebuild)
         XCTAssertEqual(rebuildCount, 1)
 
         await blocker.waitUntilStarted(count: 1)
         await blocker.resumeAll(with: .success(self.snapshot(percent: 17)))
         await selectionTask.value
-        for _ in 0..<20 where rebuildCount < 2 {
-            await Task.yield()
-        }
+        let secondRebuild = await pollUntil { rebuildCount >= 2 }
+        XCTAssertTrue(secondRebuild)
         XCTAssertEqual(rebuildCount, 2)
     }
 

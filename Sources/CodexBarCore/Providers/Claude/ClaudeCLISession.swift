@@ -68,6 +68,7 @@ actor ClaudeCLISession {
         let sendEnterEvery: TimeInterval?
     }
 
+    private var pendingExit: Task<Void, Never>?
     private var process: Process?
     private var primaryFD: Int32 = -1
     private var primaryHandle: FileHandle?
@@ -113,14 +114,7 @@ actor ClaudeCLISession {
         settleAfterStop: TimeInterval = 0.25,
         sendEnterEvery: TimeInterval? = nil) async throws -> String
     {
-        let operationID = UUID()
-        let acquired = await withTaskCancellationHandler {
-            await self.operationGate.acquire(id: operationID, rejectIfCancelled: true)
-        } onCancel: {
-            Task { await self.operationGate.cancel(id: operationID) }
-        }
-        guard acquired else { throw CancellationError() }
-
+        let operationID = try await self.acquireOperation()
         do {
             try Task.checkCancellation()
             let output = try await self.captureExclusive(request: CaptureRequest(
@@ -142,9 +136,41 @@ actor ClaudeCLISession {
         }
     }
 
+    private func acquireOperation() async throws -> UUID {
+        let operationID = UUID()
+        let acquired = await withTaskCancellationHandler {
+            await self.operationGate.acquire(id: operationID, rejectIfCancelled: true)
+        } onCancel: {
+            Task { await self.operationGate.cancel(id: operationID) }
+        }
+        guard acquired else { throw CancellationError() }
+        return operationID
+    }
+
+    /// Direct retries and interactive sessions share the same transcript directory.
+    func startDirectUsage(_ run: @escaping @Sendable () async throws -> SubprocessResult)
+        async throws -> Task<SubprocessResult, Error>
+    {
+        let operationID = try await self.acquireOperation()
+        self.cleanup()
+        await self.pendingExit?.value
+        guard !Task.isCancelled else {
+            await self.operationGate.release(id: operationID)
+            throw CancellationError()
+        }
+        TTYCommandRunner.pendingExits.enter()
+        let command = Task {
+            defer { TTYCommandRunner.pendingExits.leave() }
+            return try await run()
+        }
+        self.pendingExit = Task { _ = await command.result }
+        await self.operationGate.release(id: operationID)
+        return command
+    }
+
     private func captureExclusive(request: CaptureRequest) async throws -> String {
         defer { self.releaseSleepInhibitors() }
-        if try self.ensureStarted(request: request) {
+        if try await self.ensureStarted(request: request) {
             // Dismiss /usage or /status before typing; keep Escape separate from the next command's input.
             try self.send("\u{1b}")
             try await Task.sleep(nanoseconds: 150_000_000)
@@ -296,7 +322,7 @@ actor ClaudeCLISession {
     }
 
     /// Returns whether the existing process was reused.
-    private func ensureStarted(request: CaptureRequest) throws -> Bool {
+    private func ensureStarted(request: CaptureRequest) async throws -> Bool {
         let sessionIdentity = SessionIdentity(
             binaryPath: request.binary,
             accountScope: request.accountScope,
@@ -306,6 +332,10 @@ actor ClaudeCLISession {
             return true
         }
         self.cleanup()
+        // Do not reuse the probe session ID or remove its transcript while the previous CLI is flushing.
+        await self.pendingExit?.value
+        self.pendingExit = nil
+        try Task.checkCancellation()
         let workingDirectory = try self.workingDirectory ?? Self.isolatedProbeWorkingDirectoryURL()
 
         var primaryFD: Int32 = -1
@@ -379,8 +409,10 @@ actor ClaudeCLISession {
         let pid = proc.processIdentifier
         guard TTYCommandRunner.registerActiveProcessForAppShutdown(
             pid: pid,
-            binary: resolvedURL.lastPathComponent)
+            binary: resolvedURL.lastPathComponent,
+            exitHandle: primaryHandle)
         else {
+            try? primaryHandle.write(contentsOf: Data("/exit\r".utf8))
             proc.terminate()
             kill(pid, SIGKILL)
             try? primaryHandle.close()
@@ -557,52 +589,52 @@ actor ClaudeCLISession {
     }
 
     private func cleanup() {
+        guard let proc = self.process else { return }
         self.releaseSleepInhibitors()
-        let ownershipReaper = self.ownershipReaper
-        if self.process != nil {
-            Self.log.debug("Claude CLI session stopping")
+        Self.log.debug("Claude CLI session stopping")
+        let descendants = TTYProcessTreeTerminator.descendantPIDs(of: proc.processIdentifier)
+            .compactMap(TTYProcessTreeTerminator.processIdentity(for:))
+        if proc.isRunning {
+            try? self.primaryHandle?.write(contentsOf: Data("/exit\r".utf8))
         }
-        if let proc = self.process, proc.isRunning {
-            try? self.writeAllToPrimary(Data("/exit\r".utf8))
-        }
-        try? self.primaryHandle?.close()
         try? self.secondaryHandle?.close()
-
-        let descendants = self.process.map { TTYProcessTreeTerminator.descendantPIDs(of: $0.processIdentifier) } ?? []
-        let descendantIdentities = descendants.compactMap { TTYProcessTreeTerminator.processIdentity(for: $0) }
-        if let proc = self.process, proc.isRunning {
-            proc.terminate()
-        }
-        if let proc = self.process {
-            TTYProcessTreeTerminator.terminateProcessTree(
-                rootPID: proc.processIdentifier,
-                processGroup: self.processGroup,
-                signal: SIGTERM,
-                knownDescendants: descendantIdentities.filter(TTYProcessTreeTerminator.isCurrent).map(\.pid))
-        }
-        let waitDeadline = Date().addingTimeInterval(1.0)
-        if let proc = self.process {
-            while proc.isRunning, Date() < waitDeadline {
-                usleep(100_000)
-            }
-            let liveDescendants = descendantIdentities.filter(TTYProcessTreeTerminator.isCurrent).map(\.pid)
-            if proc.isRunning {
-                TTYProcessTreeTerminator.terminateProcessTree(
-                    rootPID: proc.processIdentifier,
-                    processGroup: self.processGroup,
-                    signal: SIGKILL,
-                    knownDescendants: liveDescendants)
-            } else {
-                for pid in liveDescendants where pid > 0 {
-                    kill(pid, SIGKILL)
+        let environment = self.sessionIdentity?.environment
+        self.pendingExit = TTYCommandRunner.finishAfterExit(
+            primaryFD: self.primaryFD,
+            isRunning: { proc.isRunning },
+            cleanup: { [primaryHandle, processGroup, ownershipReaper] in
+                if proc.isRunning {
+                    TTYProcessTreeTerminator.terminateProcessTree(
+                        rootPID: proc.processIdentifier,
+                        processGroup: processGroup,
+                        signal: SIGTERM,
+                        knownDescendants: descendants.filter(TTYProcessTreeTerminator.isCurrent).map(\.pid))
+                    let deadline = ContinuousClock.now + .seconds(1)
+                    while proc.isRunning, ContinuousClock.now < deadline {
+                        try? await Task.sleep(for: .milliseconds(50))
+                    }
                 }
-            }
-            ownershipReaper?.reap(processGroup: self.processGroup)
-            TTYCommandRunner.unregisterActiveProcessForAppShutdown(pid: proc.processIdentifier)
-            ProcessExitRelease.afterExit(proc)
-        } else {
-            ownershipReaper?.reap(processGroup: self.processGroup)
-        }
+                let live = descendants.filter(TTYProcessTreeTerminator.isCurrent).map(\.pid)
+                if proc.isRunning {
+                    TTYProcessTreeTerminator.terminateProcessTree(
+                        rootPID: proc.processIdentifier,
+                        processGroup: processGroup,
+                        signal: SIGKILL,
+                        knownDescendants: live)
+                } else {
+                    for pid in live where pid > 0 {
+                        kill(pid, SIGKILL)
+                    }
+                }
+                try? primaryHandle?.close()
+                ownershipReaper?.reap(processGroup: processGroup)
+                TTYCommandRunner.unregisterActiveProcessForAppShutdown(pid: proc.processIdentifier)
+                if let directory = proc.currentDirectoryURL, let environment {
+                    ClaudeProbeSessionArtifactCleaner.cleanupProbeSessionArtifacts(
+                        probeDirectory: directory, environment: environment)
+                }
+                ProcessExitRelease.afterExit(proc)
+            })
 
         self.process = nil
         self.primaryHandle = nil

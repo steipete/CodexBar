@@ -126,7 +126,6 @@
 "Refill" = "Påfyllning";
 "Remaining budget compared with an ideal steady burn rate." = "Återstående budget jämfört med en idealisk jämn förbränningshastighet.";
 "Requests" = "Förfrågningar";
-"Reset: %@" = "Återställ: %@";
 "Resets %@" = "Återställs %@";
 "Resets in" = "Återställs in";
 "Resets in %@" = "Återställs om %@";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "Varje vecka (7 dagar)";
 "Weekly Window" = "Veckofönster";
 "Weekly quota" = "Veckovis Kvot";
-"Weekly tokens" = "Veckovis token";
 "Window" = "Användningsfönster";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "efter återställning";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "Kvot-budgeten är slut";
 "conserving" = "bevara Kvot";

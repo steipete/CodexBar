@@ -27,9 +27,9 @@ final class CodexArchiveReader {
     }
 
     func begin(_ metadata: CostUsageScanner.CodexFileMetadata) throws {
-        let url = URL(fileURLWithPath: metadata.path, isDirectory: false)
-        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-        guard values.isRegularFile == true, values.isSymbolicLink != true else {
+        // Like a plain session, an archive can be a link to a file on another disk.
+        let url = URL(fileURLWithPath: metadata.path, isDirectory: false).resolvingSymlinksInPath()
+        guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
             throw Failure.invalidFrame
         }
         try self.handle?.close()
@@ -87,7 +87,7 @@ struct CodexArchiveRoots {
         let directory = path[..<slash]
         if let allowed = self.allowed[directory] { return allowed }
         let allowed = CostUsageScanner.isWithinCodexRoots(
-            fileURL: URL(fileURLWithPath: String(directory), isDirectory: true), roots: self.roots)
+            fileURL: URL(fileURLWithPath: path, isDirectory: false), roots: self.roots)
         self.allowed[directory] = allowed
         return allowed
     }

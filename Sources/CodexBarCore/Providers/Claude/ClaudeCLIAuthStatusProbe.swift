@@ -7,6 +7,9 @@ enum ClaudeCLIAuthStatusProbe {
         case unavailable
     }
 
+    /// Even distinct profiles can share Claude Code's credential store. Never overlap auth commands.
+    private static let gate = AsyncOperationGate()
+
     private struct Response: Decodable {
         let loggedIn: Bool
     }
@@ -54,22 +57,41 @@ enum ClaudeCLIAuthStatusProbe {
         if let resultOverrideForTesting = self.resultOverrideForTesting {
             return resultOverrideForTesting ? .loggedIn : .loggedOut
         }
-        do {
-            let workingDirectory = workingDirectory ?? ClaudeStatusProbe.preparedProbeWorkingDirectoryURL()
-            var launchEnvironment = ClaudeCLISession.launchEnvironment(baseEnv: environment)
-            launchEnvironment["PWD"] = workingDirectory.path
-            let result = try await SubprocessRunner.run(
-                binary: binary,
-                arguments: ["auth", "status", "--json"],
-                environment: launchEnvironment,
-                timeout: self.timeoutOverrideForTesting ?? timeout,
-                standardInput: FileHandle.nullDevice,
-                currentDirectoryURL: workingDirectory,
-                acceptsNonZeroExit: true,
-                label: "claude-auth-status")
-            return self.parseStatus(result.stdout) ?? .unavailable
-        } catch {
-            return .unavailable
+        let id = UUID()
+        let probe = Task<AuthenticationStatus, Error> {
+            let acquired = await withTaskCancellationHandler {
+                await self.gate.acquire(id: id)
+            } onCancel: {
+                Task { await self.gate.cancel(id: id) }
+            }
+            guard acquired else { return .unavailable }
+            if Task.isCancelled {
+                await self.gate.release(id: id)
+                return .unavailable
+            }
+            // Only the waiter is cancelled at the caller's deadline. The child owns the gate through exit.
+            let status = await Task {
+                let directory = workingDirectory ?? ClaudeStatusProbe.preparedProbeWorkingDirectoryURL()
+                var env = ClaudeCLISession.launchEnvironment(baseEnv: environment)
+                env["PWD"] = directory.path
+                let result = try? await SubprocessRunner.run(
+                    binary: binary,
+                    arguments: ["auth", "status", "--json"],
+                    environment: env,
+                    timeout: 60,
+                    standardInput: FileHandle.nullDevice,
+                    currentDirectoryURL: directory,
+                    acceptsNonZeroExit: true,
+                    label: "claude-auth-status")
+                return result.flatMap { self.parseStatus($0.stdout) } ?? .unavailable
+            }.value
+            await self.gate.release(id: id)
+            return status
+        }
+        let deadline = self.timeoutOverrideForTesting ?? timeout
+        switch await BoundedTaskJoin(sourceTask: probe).value(joinGrace: .seconds(deadline)) {
+        case let .value(status): return status
+        case .failure, .timedOut: return .unavailable
         }
     }
 

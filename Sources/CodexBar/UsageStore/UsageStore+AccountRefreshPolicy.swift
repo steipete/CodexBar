@@ -52,8 +52,9 @@ extension UsageStore {
     }
 
     func tokenAccounts(for provider: UsageProvider) -> [ProviderTokenAccount] {
-        guard TokenAccountSupportCatalog.support(for: provider) != nil else { return [] }
-        return self.settings.tokenAccounts(for: provider)
+        guard let support = TokenAccountSupportCatalog.support(for: provider) else { return [] }
+        let source = self.settings.providerConfig(for: provider)?.cookieSource
+        return self.settings.tokenAccounts(for: provider).filter { !support.isPassive($0, cookieSource: source) }
     }
 
     func shouldFetchAllTokenAccounts(provider: UsageProvider, accounts: [ProviderTokenAccount]) -> Bool {

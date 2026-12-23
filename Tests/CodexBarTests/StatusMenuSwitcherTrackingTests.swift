@@ -79,17 +79,12 @@ struct StatusMenuSwitcherTrackingTests {
         #expect(switcher.handleMenuTrackingMouseDown(mouseDown))
         #expect(settings.selectedMenuProvider == .codex)
 
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
         #expect(rebuildCount == 0)
 
         #expect(switcher.handleMenuTrackingMouseUp(mouseUp))
         #expect(settings.selectedMenuProvider == .claude)
-        for _ in 0..<100 where rebuildCount == 0 {
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await expectEventually { rebuildCount != 0 }
         #expect(rebuildCount == 1)
     }
 

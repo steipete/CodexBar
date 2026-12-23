@@ -45,6 +45,24 @@ struct CostUsageStorePathReconciliationTests {
     }
 
     @Test
+    func `one current linked session vouches for every session on its disk`() {
+        var devices = CostUsageStore.LinkedCodexDevices()
+        var visits = 0
+        func confirms(_ index: Int, on device: String, currentDevice: String) -> Bool {
+            devices.confirms(Self.file(path: "/synthetic/linked-\(index).jsonl", identity: "\(device):\(index)")) { _ in
+                visits += 1
+                return "\(currentDevice):\(index)"
+            }
+        }
+        #expect(!confirms(1, on: "18", currentDevice: "19"))
+        #expect((2..<2000).allSatisfy { confirms($0, on: "18", currentDevice: "18") })
+        #expect(visits == 2)
+        // A disk with a new device number is not probed once per session.
+        #expect((0..<2000).allSatisfy { !confirms($0, on: "17", currentDevice: "20") })
+        #expect(visits == 10)
+    }
+
+    @Test
     func `file URL hints preserve paths normalization comparisons and dictionary keys`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }

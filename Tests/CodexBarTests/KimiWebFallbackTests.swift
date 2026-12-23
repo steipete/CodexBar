@@ -67,6 +67,51 @@ struct KimiWebFallbackTests {
         #expect(calls.snapshot.isEmpty)
     }
 
+    @Test(arguments: [ProviderCookieSource.off, .manual], [
+        ["KIMI_AUTH_TOKEN": "eyJ.fixture.token"],
+        ["kimi_auth_token": "raw-ambient-token"],
+        ["KIMI_MANUAL_COOKIE": "kimi-auth=ambient-manual"],
+    ])
+    func `Off and invalid Manual block ambient tokens in diagnostics and requests`(
+        source: ProviderCookieSource, environment: [String: String]) async throws
+    {
+        let calls = KimiFallbackCalls()
+        let strategy = Self.strategy(calls: calls) { _ in Self.usage() }
+        let manual = source == .off ? "kimi-auth=saved" : "not-a-token"
+        let context = Self.context(source: source, manual: manual, environment: environment)
+        let credentials = try #require(KimiProviderDescriptor.descriptor.credentials)
+        let summary = credentials.diagnosticAuthSummary(
+            account: nil,
+            config: ProviderConfig(id: .kimi, cookieHeader: manual, cookieSource: source),
+            environment: environment,
+            settings: context.settings)
+        #expect(!summary.configured)
+        #expect(KimiCookieHeader.resolveCookieOverride(context: context) == nil)
+        #expect(!KimiWebFetchStrategy.hasDirectCredential(context))
+        #expect(await strategy.isAvailable(context) == false)
+        do {
+            _ = try await strategy.fetch(context)
+            Issue.record("Expected missing token")
+        } catch KimiAPIError.missingToken {}
+        #expect(calls.snapshot.isEmpty)
+    }
+
+    @Test(arguments: [nil, "", "   "])
+    func `empty manual cookie preserves environment token fallback`(manual: String?) async throws {
+        let calls = KimiFallbackCalls()
+        let strategy = Self.strategy(calls: calls) { _ in Self.usage() }
+        let context = Self.context(
+            source: .manual,
+            manual: manual,
+            environment: ["KIMI_AUTH_TOKEN": "eyJ.fixture.token"])
+
+        #expect(KimiCookieHeader.resolveCookieOverride(context: context)?.token == "eyJ.fixture.token")
+        #expect(KimiWebFetchStrategy.hasDirectCredential(context))
+        #expect(await strategy.isAvailable(context))
+        _ = try await strategy.fetch(context)
+        #expect(calls.snapshot == ["fetch:eyJ.fixture.token"])
+    }
+
     @Test
     func `production web strategy skips repeated tokens and retries rejected browser profiles`() async throws {
         let calls = KimiFallbackCalls()

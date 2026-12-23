@@ -40,10 +40,8 @@ extension UsageStore {
         sourceLabel: String?)
     {
         let support = TokenAccountSupportCatalog.support(for: provider)
-        let cookieSource = self.settings.providerConfig(for: provider)?.cookieSource ?? .auto
-        guard support?.selectedAccountRequiresManualCookieSource != true || cookieSource != .auto else {
-            return
-        }
+        let cookieSource = self.settings.providerConfig(for: provider)?.cookieSource
+        if support?.isPassive(account, cookieSource: cookieSource) == true { return }
         let cached = TokenAccountUsageSnapshot(
             account: account,
             snapshot: snapshot,

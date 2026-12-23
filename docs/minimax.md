@@ -20,8 +20,9 @@ falls back across the provider's supported web requests when needed.
      `MINIMAX_CODING_API_KEY` wins over `MINIMAX_API_KEY` so a standard key cannot mask a coding-plan key.
    - Standard `sk-api-` keys cannot read Coding Plan quota. Settings keeps cookie controls available
      for these keys. A selected cookie account uses its own web session even when a Coding Plan key is set.
+     Switch Cookie source to Automatic to use the key again without deleting the account.
    - Auto mode can fall back to the web/cookie path when API-token credentials are rejected or the global endpoint
-     returns 404.
+     returns 404. Cancelling the China mainland retry stops the refresh instead.
 
 2) **Cached/imported browser session** (automatic web path)
    - Uses CodexBar's standard cookie cache and browser import flow.
@@ -80,6 +81,9 @@ the console supplies its start and end times.
   - 30-day token trend.
   - Top model and top method breakdowns.
   - Summary rows for recent billing-history totals.
+
+Billing history uses a positive creation timestamp, then the record date or consumption time. A short page alone
+does not end pagination. If 200 pages (20,000 records) cannot establish the 30-day total, only quota is shown.
 
 If the billing-history endpoint is unavailable but normal Coding Plan quota data is present, CodexBar still shows the
 quota card and omits the chart instead of treating the whole provider as failed.

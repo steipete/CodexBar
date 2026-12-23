@@ -709,4 +709,23 @@ extension CostUsageArchivedRolloutTests {
             provider: .codex, since: day, until: day, now: day, options: Self.options(env))
         #expect(report.summary?.totalTokens == 12)
     }
+
+    @Test
+    func `an archive linked from another disk counts once`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fm = FileManager.default
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let target = env.root.appendingPathComponent("external/rollout-a.jsonl.zst")
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Self.frame(Self.rollout(env, day, tokens: 12)).write(to: target)
+        try fm.createSymbolicLink(
+            at: env.codexArchivedSessionsRoot.appendingPathComponent(target.lastPathComponent),
+            withDestinationURL: target)
+        for _ in 0..<3 {
+            let report = CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: Self.options(env))
+            #expect(report.summary?.totalTokens == 12)
+        }
+    }
 }

@@ -194,7 +194,7 @@ package final class ProcessPipeCapture: @unchecked Sendable {
             #endif
             if pollResult < 0 {
                 if errno == EINTR { continue }
-                self.finishLinuxRead(reachedEOF: false)
+                self.finishLinuxReadAfterPollFailure()
                 break
             }
             if pollResult == 0 { continue }
@@ -281,14 +281,13 @@ package final class ProcessPipeCapture: @unchecked Sendable {
         continuation?.resume()
     }
 
-    private func finishLinuxRead(reachedEOF: Bool) {
+    private func finishLinuxReadAfterPollFailure() {
         let continuation: CheckedContinuation<Void, Never>?
         self.condition.lock()
         if self.isStopping {
             continuation = nil
         } else {
             self.isFinished = true
-            self.didReachEOF = reachedEOF
             continuation = self.continuation
             self.continuation = nil
             self.condition.broadcast()

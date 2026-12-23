@@ -173,11 +173,7 @@ struct UsageStoreResetBoundaryRefreshTests {
         let boundaryTask = Task { @MainActor in
             await store.runResetBoundaryRefresh(boundaryRefreshAt: boundaryRefreshAt)
         }
-        for _ in 0..<100 where !didObserveWait {
-            await Task.yield()
-        }
-
-        #expect(didObserveWait)
+        await expectEventually { didObserveWait }
         #expect(providerRefreshes == 1)
         #expect(store.attemptedResetBoundaryRefreshes.contains(boundaryRefreshAt))
 

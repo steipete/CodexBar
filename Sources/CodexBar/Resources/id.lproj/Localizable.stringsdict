@@ -29,21 +29,5 @@
       <string>%d jendela hingga reset</string>
     </dict>
   </dict>
-  <key>Weekly can run out ≈%d windows early</key>
-  <dict>
-    <key>NSStringLocalizedFormatKey</key>
-    <string>%#@early@</string>
-    <key>early</key>
-    <dict>
-      <key>NSStringFormatSpecTypeKey</key>
-      <string>NSStringPluralRuleType</string>
-      <key>NSStringFormatValueTypeKey</key>
-      <string>d</string>
-      <key>one</key>
-      <string>Kuota mingguan dapat habis ≈%d jendela lebih awal</string>
-      <key>other</key>
-      <string>Kuota mingguan dapat habis ≈%d jendela lebih awal</string>
-    </dict>
-  </dict>
 </dict>
 </plist>

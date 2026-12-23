@@ -29,21 +29,5 @@
       <string>%d cửa sổ đến khi đặt lại</string>
     </dict>
   </dict>
-  <key>Weekly can run out ≈%d windows early</key>
-  <dict>
-    <key>NSStringLocalizedFormatKey</key>
-    <string>%#@early@</string>
-    <key>early</key>
-    <dict>
-      <key>NSStringFormatSpecTypeKey</key>
-      <string>NSStringPluralRuleType</string>
-      <key>NSStringFormatValueTypeKey</key>
-      <string>d</string>
-      <key>one</key>
-      <string>Hạn mức tuần có thể hết sớm ≈%d cửa sổ</string>
-      <key>other</key>
-      <string>Hạn mức tuần có thể hết sớm ≈%d cửa sổ</string>
-    </dict>
-  </dict>
 </dict>
 </plist>

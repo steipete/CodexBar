@@ -40,7 +40,7 @@ extension EnvironmentValues {
 
 extension InlineUsageDashboardModel {
     func chartSummary(selectedPointID: String?) -> String {
-        if let summary = self.points.first(where: { $0.id == selectedPointID })?.hoverDetail?.summary {
+        if let selectedPointID, let summary = self.points.first(where: { $0.id == selectedPointID })?.hoverSummary {
             return summary
         }
         guard let currencyCode = self.currencyCode else { return " " }

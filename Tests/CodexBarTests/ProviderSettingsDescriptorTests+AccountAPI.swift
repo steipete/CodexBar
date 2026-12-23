@@ -3,7 +3,7 @@ import Testing
 @testable import CodexBarCore
 
 extension ProviderSettingsDescriptorTests {
-    @Test
+    @Test(StepFunCacheFixtures())
     func `StepFun region preserves the manual token and isolates the saved password`() throws {
         let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-stepfun-region")
         let settings = fixture.settings
@@ -68,5 +68,22 @@ extension ProviderSettingsDescriptorTests {
             #expect(!descriptor.metadata.defaultEnabled)
             #expect(descriptor.fetchPlan.sourceModes == [.auto, .api])
         }
+    }
+}
+
+extension ProviderSettingsDescriptorTests {
+    @Test
+    func `MiniMax keeps the cookie picker available to return to Automatic with a key`() throws {
+        let fixture = try self.makeSettingsFixture(suite: #function)
+        let settings = fixture.settings
+        settings.minimaxAPIToken = "sk-cp-synthetic"
+        let pickers = MiniMaxProviderImplementation()
+            .settingsPickers(context: fixture.settingsContext(provider: .minimax))
+        let source = try #require(pickers.first { $0.id == "minimax-cookie-source" })
+        #expect(source.isVisible?() == false)
+        settings.addTokenAccount(provider: .minimax, label: "Example", token: "session=fixture")
+        #expect(source.isVisible?() == true)
+        source.binding.wrappedValue = "auto"
+        #expect(settings.effectiveSelectedTokenAccount(for: .minimax) == nil)
     }
 }
