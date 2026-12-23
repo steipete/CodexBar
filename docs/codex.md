@@ -564,11 +564,10 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     Fresh and cached fetches use progress metadata to recognize retained reports during catch-up, skipping
     detail-row decoding that would be discarded. Reports without a matching retained result still load exact details.
     During historical catch-up, a validated reporting window can publish once its discovery, parser, materialization,
-    and fork-ownership checks are complete. Metadata-only reads do not establish day coverage; unresolved or unparsed
-    work retains the previous report. Cached publication is attempted before duty-cycle and resource-pause sleeps and
-    after every bounded pass, including when an earlier pass already published a valid snapshot. Fresh validated totals
-    replace that earlier snapshot before the next sleep; final reconciliation can still lower totals. Publications use
-    actual cache timestamps, and the existing power limits and completeness checks still apply.
+    and fork-ownership checks are complete. Until then, new usage can advance the retained report as a **partial**
+    subtotal if it preserves the tokens and spend already shown for each day still in the window. The app checks
+    for updates before sleeping and after each bounded pass. Usage & Spend takes turns across pending accounts.
+    Final reconciliation can still correct totals downward. The existing power limits and coverage checks apply.
     A pending migration confined to a scan padding day outside the selected dates does not block the report.
     Refresh and catch-up use the same date check. If all known files are read while discovery is still pending,
     a newer subtotal can replace an earlier partial estimate. It stays partial until coverage is verified.
@@ -707,8 +706,11 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
 - **Hide personal information** replaces project/source names with numbered labels and hides their paths in the cost-history submenu; Usage & Spend also masks project names. Costs, tokens, grouping, and stored history are unchanged, and disabling the setting restores the original labels. This is display masking, not data deletion or export sanitization.
 - While a bounded refresh catches up with new session history, established totals remain visible only for the same
   account, history window, and bucket time zone. An incomplete first scan never borrows another account's totals.
-- Pending local-history files receive a turn before fresh work, within the existing byte and duration limits.
-  Unfinished files rotate behind waiting work, and the queue survives restarts without rebuilding compatible caches.
+- During backfill, refreshes revisit today's and yesterday's session folders and check other visible day folders
+  for changes. Newly created sessions, queued files from the visible window and appended data get a turn ahead
+  of older work. The scanner reserves a quarter of its byte and remaining time budgets for historical work.
+  The newest day goes first and shares the remaining allowance with earlier visible days. Waiting files
+  keep their turn across refreshes and restarts.
 - Parent-session discovery also resumes within those limits after the requesting fork files leave both scan roots.
   Stale pending path associations are reconciled in the existing cache. Once bounded discovery confirms a parent is
   missing, fully read forks stop keeping catch-up pending, including descendants of an orphaned fork. Their unresolved

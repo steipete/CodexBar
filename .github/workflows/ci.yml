@@ -193,6 +193,9 @@ jobs:
         run: git diff --exit-code HEAD --
 
       - name: Save successful main build for subsequent checkouts
+        # GNU tar's default format truncates SwiftPM product and dependency mtimes to seconds.
+        env:
+          TAR_OPTIONS: --format=posix
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.compiled-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

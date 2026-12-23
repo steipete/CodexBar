@@ -299,6 +299,34 @@ struct CostUsageFairSchedulingTests {
     }
 
     @Test
+    func `growing sessions share live turns when only one tail fits`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 5, day: 10)
+        let files = try ["first", "second", "third"].map {
+            try Self.write(env: env, day: day, name: $0, rows: 1, mtime: day)
+        }
+        let options = Self.options(env: env, slice: 0, budget: 1024)
+        _ = Self.scan(day: day, pass: 0, options: options)
+        for file in files {
+            let handle = try FileHandle(forWritingTo: file)
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(Self.rows(env: env, day: day, indices: 2...40).utf8))
+            try handle.close()
+        }
+        _ = Self.scan(day: day, pass: 1, options: options)
+        let before = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(before.codexScanCatchUpPending == true)
+        for pass in 2...4 {
+            _ = Self.scan(day: day, pass: pass, options: options)
+        }
+        let after = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        for file in files {
+            #expect((after.files[file.path]?.parsedBytes ?? 0) > (before.files[file.path]?.parsedBytes ?? 0))
+        }
+    }
+
+    @Test
     func `byte limited backlog leaves capacity for an append to a known completed file`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
@@ -433,5 +461,239 @@ private final class FairSchedulingClock: @unchecked Sendable {
 
     func expire() {
         self.lock.withLock { self.isExpired = true }
+    }
+}
+
+extension CostUsageFairSchedulingTests {
+    @Test
+    func `new sessions outrun a distant migration cursor in refresh and background passes`() async throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 12, day: 22)
+        let august = try env.makeLocalNoon(year: 2026, month: 8, day: 1)
+        let old = try (0..<2185).map {
+            try Self.write(env: env, day: august, name: "old-\($0)", rows: 1, mtime: august)
+        }
+        let known = try (0..<83).map {
+            try Self.write(env: env, day: day, name: "known-\($0)", rows: 1, mtime: day)
+        }
+        var options = Self.options(env: env, slice: 0, budget: 0)
+        _ = CostUsageScanner.loadDailyReport(provider: .codex, since: august, until: day, now: day, options: options)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(cache.files.count == 2268)
+        let range = CostUsageScanner.CostUsageDayRange(since: day.addingTimeInterval(-89 * 86400), until: day)
+        let prior = CostUsageScanner.buildCodexReportFromCache(
+            cache: cache,
+            range: range,
+            modelsDevCacheRoot: env.cacheRoot)
+        cache.codexPreviousReport = CostUsageCodexPreviousReport(
+            report: prior,
+            cache: cache,
+            reportSinceKey: range.sinceKey,
+            reportUntilKey: range.untilKey)
+        let newFiles = try (0..<43).map {
+            try Self.write(env: env, day: day, name: "new-\($0)", rows: 1, mtime: day)
+        }
+        let extra = try (0..<684).map {
+            try Self.write(env: env, day: august, name: "waiting-\($0)", rows: 1, mtime: august)
+        }
+        // The first historical file alone can consume an entire pass.
+        let handle = try FileHandle(forWritingTo: old[0])
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(Self.rows(env: env, day: august, indices: 2...100).utf8))
+        try handle.close()
+        for file in old.prefix(2002) {
+            cache.files[file.path]?.codexScanComplete = false
+        }
+        var queue = (old + extra).map(\.path)
+        queue.insert(contentsOf: (known + newFiles.prefix(12)).map(\.path), at: 987)
+        #expect(queue.count == 2964)
+        let roots = try #require(cache.roots).keys.sorted()
+        let root = try #require(roots.first { $0.hasSuffix("/sessions") })
+        cache.scanSinceKey = "0001-12-30"
+        cache.codexScanCatchUpPending = true
+        cache.codexScanCompletedFiles = 266
+        cache.codexScanInventoryPaths = nil
+        cache.codexActiveLookbackState = .init(
+            scanSinceKey: "0001-12-30",
+            rootPaths: roots,
+            completedRootPaths: roots,
+            pendingFilePaths: queue,
+            currentWindowNextDayKeyByRoot: [root: "2026-09-25"],
+            currentWindowDirectoryOffsetByRoot: [root: 29],
+            completedCurrentWindowFlatRootPaths: roots,
+            cacheWideMigrationQueueActive: true)
+        CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
+        options.maxCodexScanBytesPerRefresh = 8192
+        var total = known.count * 110
+        for pass in 1...3 {
+            let snapshot = try await CostUsageFetcher.loadTokenSnapshot(
+                provider: .codex,
+                environment: [:],
+                now: day.addingTimeInterval(Double(pass * 60)),
+                forceRefresh: true,
+                historyDays: 90,
+                allowPricingRefresh: false,
+                includePiSessions: false,
+                scannerOptions: options)
+            let measured = snapshot.sessionTokens ?? 0
+            #expect(measured > total)
+            #expect(snapshot.historyScanIsPartial && !snapshot.historyCoverageIsEstablished)
+            if pass == 1 {
+                let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+                #expect(saved.files[newFiles[0].path]?.codexScanComplete == true)
+                #expect((saved.files[old[0].path]?.parsedBytes ?? 0) > (cache.files[old[0].path]?.parsedBytes ?? 0))
+            }
+            total = measured
+            if total == 126 * 110 { break }
+        }
+        #expect(total == 126 * 110)
+
+        // A new session can arrive after the foreground pass, including in an older partition.
+        for offset in [0, 1, 30] {
+            let partition = day.addingTimeInterval(-Double(offset) * 86400)
+            let file = try env.seedCodexSessionFile(
+                day: partition,
+                filename: "background-\(offset).jsonl",
+                contents: #"{"type":"session_meta","payload":{"id":"background-\#(offset)"}}"# + "\n"
+                    + Self.rows(env: env, day: day, indices: [1]))
+            try FileManager.default.setAttributes(
+                [.modificationDate: offset == 1 ? august : day.addingTimeInterval(240)],
+                ofItemAtPath: file.deletingLastPathComponent().path)
+        }
+        let agent = try env.seedCodexSessionFile(
+            day: day,
+            filename: "zz-agent.jsonl",
+            contents: #"{"type":"session_meta","payload":{"id":"agent"}}"# + "\n")
+        // Directory changes must survive a pass that advances the scan timestamp
+        // but has no time left to list or parse the changed partition.
+        let clock = FairSchedulingClock()
+        options.codexScanBudgetForTesting = .init(
+            maxFileBytes: 0, maxBytesPerRefresh: 8192, maxDuration: 2, now: { clock.now() })
+        clock.expire()
+        _ = CostUsageScanner.loadDailyReport(
+            provider: .codex,
+            since: day.addingTimeInterval(-89 * 86400),
+            until: day,
+            now: day.addingTimeInterval(270),
+            options: options)
+        options.codexScanBudgetForTesting = nil
+        let fetcher = CostUsageFetcher(scannerOptions: options)
+        let now = day.addingTimeInterval(300)
+        let progress = try await fetcher.advanceCodexScanCatchUp(now: now, historyDays: 90, environment: [:])
+        #expect(progress.value.pending)
+        let result = await fetcher.loadCachedCodexTokenSnapshotResult(
+            now: now,
+            historyDays: 90,
+            includePiSessions: false,
+            requireCompleteHistory: true,
+            allowPartialNativeHistory: true,
+            environment: [:])
+        #expect(result?.snapshot.sessionTokens == 129 * 110)
+        #expect(result?.snapshot.historyScanIsPartial == true)
+
+        // A session may reach EOF before the agent reports its first usage.
+        var started = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(started.files[agent.path]?.days.isEmpty == true)
+        // The metadata cursor has already passed this file.
+        started.codexActiveLookbackState?.nextLiveFileIndex = 42
+        CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: started)
+        let output = try FileHandle(forWritingTo: agent)
+        try output.seekToEnd()
+        try output.write(contentsOf: Data(Self.rows(env: env, day: day, indices: [1]).utf8))
+        try output.close()
+        _ = try await fetcher.advanceCodexScanCatchUp(
+            now: now.addingTimeInterval(60),
+            historyDays: 90,
+            environment: [:])
+        let updated = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(updated.files[agent.path]?.lastCountedTotals?.input == 100)
+    }
+
+    @Test
+    func `older files keep a turn when all pending days are visible`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 12, day: 22)
+        let yesterday = day.addingTimeInterval(-86400)
+        let older = try Self.write(env: env, day: yesterday, name: "older", rows: 80, mtime: yesterday)
+        let current = try Self.write(env: env, day: day, name: "current", rows: 80, mtime: day)
+        var options = Self.options(env: env, slice: 1024, budget: 2048)
+        options.maxCodexScanDurationPerRefresh = 60
+        _ = CostUsageScanner.loadDailyReport(provider: .codex, since: yesterday, until: day, now: day, options: options)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        options.maxCodexSessionFileBytes = 0
+        for pass in 1...3 {
+            _ = CostUsageScanner.loadDailyReport(
+                provider: .codex,
+                since: yesterday,
+                until: day,
+                now: day.addingTimeInterval(Double(pass)),
+                options: options)
+            let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            for file in [current, older] {
+                #expect((saved.files[file.path]?.parsedBytes ?? 0) > (cache.files[file.path]?.parsedBytes ?? 0))
+            }
+            cache = saved
+        }
+    }
+
+    @Test
+    func `a full live prefix leaves the next turn for history under continuing arrivals`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 12, day: 22)
+        let august = try env.makeLocalNoon(year: 2026, month: 8, day: 1)
+        let old = try Self.write(env: env, day: august, name: "history", rows: 120, mtime: august)
+        var options = Self.options(env: env, slice: 0, budget: 8192)
+        _ = CostUsageScanner.loadDailyReport(provider: .codex, since: august, until: day, now: day, options: options)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        let fresh = try (0..<300).map {
+            try Self.write(env: env, day: day, name: "agent-\($0)", rows: 1, mtime: day)
+        }
+        let roots = try #require(cache.roots).keys.sorted()
+        cache.codexScanCatchUpPending = true
+        cache.codexActiveLookbackState = try .init(
+            scanSinceKey: #require(cache.scanSinceKey),
+            rootPaths: roots,
+            completedRootPaths: roots,
+            pendingFilePaths: fresh.map(\.path) + [old.path],
+            completedCurrentWindowRootPaths: roots,
+            completedCurrentWindowFlatRootPaths: roots)
+        CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
+
+        let arrival = try Self.write(env: env, day: day, name: "late", rows: 1, mtime: day)
+        let clock = FairSchedulingClock()
+        options.codexScanBudgetForTesting = .init(
+            maxFileBytes: 0, maxBytesPerRefresh: 8192, maxDuration: 2, now: { clock.now() })
+        clock.expire()
+        _ = Self.scan(day: day, pass: 1, options: options)
+        let paused = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(paused.codexActiveLookbackState?.pendingFilePaths == cache.codexActiveLookbackState?.pendingFilePaths)
+
+        let yesterday = day.addingTimeInterval(-86400)
+        let previous = try Self.write(env: env, day: yesterday, name: "previous", rows: 1, mtime: day)
+        for pass in 2...4 {
+            _ = try Self.write(env: env, day: day, name: "arrival-\(pass)", rows: 1, mtime: day)
+            // Stop after one page, then at the end of today's directory. The next pass
+            // must reach yesterday even if today's new arrivals would use the whole slice.
+            let recorder = CostUsageScanner.CodexScanWorkRecorder()
+            let limit = pass == 2 ? 64 : 230
+            let origin = ContinuousClock.now
+            options.codexScanWorkRecorderForTesting = recorder
+            options.codexScanBudgetForTesting = .init(
+                maxFileBytes: 0, maxBytesPerRefresh: 8192, maxDuration: 2, now: {
+                    origin.advanced(by: .seconds(recorder.snapshot().codexDiscoveryVisits >= limit ? 1 : 0))
+                })
+            _ = Self.scan(day: day, pass: pass, options: options)
+            let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            #expect((saved.files[old.path]?.parsedBytes ?? 0) > (cache.files[old.path]?.parsedBytes ?? 0))
+            if pass == 2 { #expect(recorder.snapshot().codexDiscoveryVisits == 64) }
+            #expect(saved.files.count > cache.files.count)
+            cache = saved
+        }
+        let pending = try #require(cache.codexActiveLookbackState?.pendingFilePaths)
+        #expect(pending.contains(arrival.path))
+        #expect(cache.files[previous.path]?.codexScanComplete == true)
     }
 }

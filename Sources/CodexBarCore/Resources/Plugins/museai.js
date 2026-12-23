@@ -49,34 +49,36 @@ defineProvider({
             .catch(() => ""),
         ),
       );
-    // The action ID changes on every deploy. The app chunk preloads settings through
-    // `e.A(<module>).then(({preloadHatchSettingsData…` and the loader chunk lists that module's files, one of which
-    // holds `createServerReference("<id>", …, "fetchSubscriptionAction")`.
+    // The action ID changes on every deploy: `createServerReference("<id>", …, "fetchSubscriptionAction")`.
+    const actionIDIn = (text) => /"([0-9a-f]{40,})",[^"]{0,200}"fetchSubscriptionAction"/.exec(text)?.[1];
+    // Current deploys bundle it into a page chunk. Earlier ones kept it in the lazy settings module: the app chunk
+    // preloads that through `e.A(<module>).then(({preloadHatchSettingsData…` and a loader chunk lists its files.
     // Returns undefined when muse.ai treats the session as signed out.
     const discover = async (cookie) => {
       const page = await ctx.http.get(`${origin}/`, {
         headers: { Cookie: cookie, Accept: "text/html", "User-Agent": userAgent },
       });
       if (signedOut(page)) return undefined;
-      // Fetch page chunks a few at a time and stop once the settings loader entry turns up.
       if (page.status !== 200) throw ctx.fail.apiFailure(`muse.ai returned HTTP ${page.status}.`);
-      const paths = chunkPaths(page.bodyText).slice(0, 96);
+      // Fetch page chunks a few at a time and stop once the action turns up.
+      const paths = chunkPaths(page.bodyText).slice(0, 192);
       let text = "";
+      let loader;
       for (let i = 0; i < paths.length; i += 8) {
-        text += "\n" + (await fetchChunks(paths.slice(i, i + 8))).join("\n");
-        if (text.length > 8 * 1024 * 1024) throw discoveryFailure();
+        const batch = (await fetchChunks(paths.slice(i, i + 8))).join("\n");
+        const id = actionIDIn(batch);
+        if (id) return id;
+        if (loader) continue;
+        text += "\n" + batch;
+        if (text.length > 12 * 1024 * 1024) throw discoveryFailure();
         const module = /\.A\((\d+)\)\.then\(\(\{[^}]*Settings/.exec(text)?.[1];
-        const loader =
+        loader =
           module && new RegExp(`[,{\\[]${module},\\w+=>\\{\\w+\\.v\\(\\w+=>Promise\\.all\\(\\[([^\\]]*)`).exec(text);
-        if (!loader) continue;
-        const settingsPaths = chunkPaths(loader[1]).slice(0, 32);
-        for (let j = 0; j < settingsPaths.length; j += 8) {
-          for (const body of await fetchChunks(settingsPaths.slice(j, j + 8))) {
-            const id = /"([0-9a-f]{40,})",[^"]{0,200}"fetchSubscriptionAction"/.exec(body)?.[1];
-            if (id) return id;
-          }
-        }
-        break;
+      }
+      const settingsPaths = loader ? chunkPaths(loader[1]).slice(0, 32) : [];
+      for (let i = 0; i < settingsPaths.length; i += 8) {
+        const id = actionIDIn((await fetchChunks(settingsPaths.slice(i, i + 8))).join("\n"));
+        if (id) return id;
       }
       throw discoveryFailure();
     };
