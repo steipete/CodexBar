@@ -73,6 +73,8 @@ extension CostUsageStore {
         var tokenSnapshotsLoaded: Bool
         /// Sessions that the next save writes again in the current form.
         var outdatedPaths: Set<String> = []
+        /// Sessions whose request ledger the next save moves out of their details.
+        var embeddedLedgerPaths: Set<String> = []
         var hydratedTokenSnapshots: [String: [CostUsageCodexTokenSnapshot]] = [:]
     }
 
@@ -222,6 +224,7 @@ extension CostUsageStore {
         decodedUsage.codexBufferedUnresolvedForkLines = (input.usage.codexBufferedUnresolvedForkLines?.isEmpty == false)
             ? input.usage.codexBufferedUnresolvedForkLines : nil
         decodedUsage.codexReadRetryBufferPresence = nil
+        if decodedUsage.codexRequestLedger != nil { decodedUsage.codexRequestLedger = .stored }
         return PersistedFileUpdate(
             file: strippedFile,
             decodedUsage: decodedUsage,
@@ -409,6 +412,7 @@ extension CostUsageStore {
     {
         var unloadedTokenSnapshotPaths: Set<String> = []
         var outdatedPaths = usageRows.outdatedPaths
+        var embeddedLedgerPaths: Set<String> = []
         return CodexDecodedBaseline(
             decoded: Self.decodeCodexCache(
                 from: snapshot,
@@ -416,6 +420,7 @@ extension CostUsageStore {
                 tokenSnapshotsLoaded: tokenSnapshotsLoaded,
                 unloadedTokenSnapshotPathRecorder: { unloadedTokenSnapshotPaths.insert($0) },
                 outdatedPathRecorder: { outdatedPaths.insert($0) },
+                embeddedLedgerPathRecorder: { embeddedLedgerPaths.insert($0) },
                 decodedUsageRows: usageRows.rowsByPath),
             persistence: CodexPersistenceState(
                 snapshot: snapshot,
@@ -427,7 +432,8 @@ extension CostUsageStore {
             stamp: stamp,
             unloadedTokenSnapshotPaths: unloadedTokenSnapshotPaths,
             tokenSnapshotsLoaded: tokenSnapshotsLoaded,
-            outdatedPaths: outdatedPaths)
+            outdatedPaths: outdatedPaths,
+            embeddedLedgerPaths: embeddedLedgerPaths)
     }
 
     func codexBaselineIsCurrent(_ baseline: CodexDecodedBaseline) -> Bool {

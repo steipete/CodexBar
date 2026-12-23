@@ -33,16 +33,7 @@ struct ModelsDevIdenticalRefreshTests {
             #expect(CostUsageClaudeFileStamp.read(at: url) == stamp)
             #expect(try Data(contentsOf: url) == bytes)
         }
-        // A different path has no coordinator or decoded memo state, like a new process.
-        let restartedRoot = env.cacheRoot.appendingPathComponent("restarted")
-        let restartedURL = ModelsDevCache.cacheFileURL(cacheRoot: restartedRoot)
-        try FileManager.default.createDirectory(
-            at: restartedURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true)
-        // Hard links preserve the catalog identity to exercise persisted refresh metadata.
-        try FileManager.default.linkItem(at: url, to: restartedURL)
-        try FileManager.default.copyItem(
-            at: url.appendingPathExtension("refresh"), to: restartedURL.appendingPathExtension("refresh"))
+        let restartedRoot = try Self.restart(env.cacheRoot)
         let loaded = ModelsDevCache.load(now: now.addingTimeInterval(901), cacheRoot: restartedRoot)
         #expect(loaded.artifact?.fetchedAt == now.addingTimeInterval(900))
         _ = await ModelsDevPricingPipeline.refreshForUnknownModelsIfNeeded(
@@ -85,6 +76,44 @@ struct ModelsDevIdenticalRefreshTests {
             now: boundary.addingTimeInterval(1), cacheRoot: env.cacheRoot, client: client)
         #expect(transport.calls == 2)
         #expect(CostUsageClaudeFileStamp.read(at: url) == stamp)
+    }
+
+    @Test
+    func `a catalog the server calls unchanged is not downloaded again`() async throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let now = Date(timeIntervalSince1970: 100_000)
+        let transport = try Transport(catalog: Self.catalog(), entityTag: "\"first\"")
+        let url = ModelsDevCache.cacheFileURL(cacheRoot: env.cacheRoot)
+        func refresh(after seconds: TimeInterval) async throws -> ModelsDevCacheArtifact {
+            let now = now.addingTimeInterval(seconds)
+            let result = await ModelsDevPricingPipeline.refreshForUnknownModelsIfNeeded(
+                providerID: "anthropic",
+                modelIDs: ["claude-test-unknown"],
+                now: now,
+                cacheRoot: env.cacheRoot,
+                client: ModelsDevClient(transport: transport))
+            #expect(result == .unavailable)
+            return try #require(ModelsDevCache.load(now: now, cacheRoot: env.cacheRoot).artifact)
+        }
+        let first = try await refresh(after: 0)
+        #expect(first.entityTag == "\"first\"")
+        let stamp = CostUsageClaudeFileStamp.read(at: url)
+        for seconds in [900.0, 1800] {
+            let next = try await refresh(after: seconds)
+            #expect(next.fetchedAt == now.addingTimeInterval(seconds))
+            #expect(next.catalog == first.catalog)
+            #expect(CostUsageClaudeFileStamp.read(at: url) == stamp)
+        }
+        #expect(transport.calls == 3)
+        #expect(transport.downloads == 1)
+
+        let changed = try Self.catalog(rate: 20)
+        try transport.publish(changed, entityTag: "\"second\"")
+        let last = try await refresh(after: 2700)
+        #expect(last.catalog == changed)
+        #expect(last.entityTag == "\"second\"")
+        #expect(transport.downloads == 2)
     }
 
     @Test
@@ -147,12 +176,14 @@ struct ModelsDevIdenticalRefreshTests {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let data = try encoder.encode(ModelsDevCacheArtifact(version: 1, fetchedAt: old, catalog: replacement))
-        let url = ModelsDevCache.cacheFileURL(cacheRoot: env.cacheRoot)
+        // Only a new process still has to read the catalog.
+        let restartedRoot = try Self.restart(env.cacheRoot)
+        let url = ModelsDevCache.cacheFileURL(cacheRoot: restartedRoot)
         let recorder = ModelsDevCache.MetadataReadRecorder(onRead: {
             try? data.write(to: url, options: .atomic)
         })
         let loaded = ModelsDevCache.withMetadataReadRecorderForTesting(recorder) {
-            ModelsDevCache.load(now: now, cacheRoot: env.cacheRoot)
+            ModelsDevCache.load(now: now, cacheRoot: restartedRoot)
         }
         #expect(recorder.snapshot() == 1)
         #expect(loaded.artifact?.catalog == replacement)
@@ -200,6 +231,20 @@ struct ModelsDevIdenticalRefreshTests {
         #expect(CostUsageClaudeFileStamp.read(at: url) == stamp)
     }
 
+    /// A different path has no coordinator or decoded memo state, like a new process.
+    private static func restart(_ cacheRoot: URL) throws -> URL {
+        let restartedRoot = cacheRoot.appendingPathComponent("restarted")
+        let url = ModelsDevCache.cacheFileURL(cacheRoot: cacheRoot)
+        let restartedURL = ModelsDevCache.cacheFileURL(cacheRoot: restartedRoot)
+        try FileManager.default.createDirectory(
+            at: restartedURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // Hard links preserve the catalog identity to exercise persisted refresh metadata.
+        try FileManager.default.linkItem(at: url, to: restartedURL)
+        try FileManager.default.copyItem(
+            at: url.appendingPathExtension("refresh"), to: restartedURL.appendingPathExtension("refresh"))
+        return restartedRoot
+    }
+
     static func catalog(rate: Double = 10) throws -> ModelsDevCatalog {
         try JSONDecoder().decode(ModelsDevCatalog.self, from: JSONSerialization.data(withJSONObject: [
             "anthropic": ["id": "anthropic", "models": [
@@ -215,21 +260,42 @@ struct ModelsDevIdenticalRefreshTests {
     final class Transport: ModelsDevHTTPTransport, @unchecked Sendable {
         private let lock = NSLock()
         private var count = 0
-        private let body: Data
+        private var downloadCount = 0
+        private var body: Data
+        private var entityTag: String?
 
-        init(catalog: ModelsDevCatalog) throws {
+        init(catalog: ModelsDevCatalog, entityTag: String? = nil) throws {
             self.body = try JSONEncoder().encode(catalog)
+            self.entityTag = entityTag
         }
 
         var calls: Int {
             self.lock.withLock { self.count }
         }
 
+        var downloads: Int {
+            self.lock.withLock { self.downloadCount }
+        }
+
+        func publish(_ catalog: ModelsDevCatalog, entityTag: String) throws {
+            let body = try JSONEncoder().encode(catalog)
+            self.lock.withLock { (self.body, self.entityTag) = (body, entityTag) }
+        }
+
         func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-            self.lock.withLock { self.count += 1 }
-            return (
-                self.body,
-                HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            self.lock.withLock {
+                self.count += 1
+                let isKnown = self.entityTag != nil
+                    && request.value(forHTTPHeaderField: "If-None-Match") == self.entityTag
+                self.downloadCount += isKnown ? 0 : 1
+                return (
+                    isKnown ? Data() : self.body,
+                    HTTPURLResponse(
+                        url: request.url!,
+                        statusCode: isKnown ? 304 : 200,
+                        httpVersion: nil,
+                        headerFields: self.entityTag.map { ["ETag": $0] })!)
+            }
         }
     }
 }

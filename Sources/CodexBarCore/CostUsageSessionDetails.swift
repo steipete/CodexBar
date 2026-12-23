@@ -167,8 +167,7 @@ public enum CostUsageSessionDetailLoader {
             from: snapshot,
             recorder: nil,
             tokenSnapshotsLoaded: false,
-            decodedUsageRows: [path: rows],
-            requestLedgerDecodeMode: .omit)
+            decodedUsageRows: [path: rows])
         cache.codexResolvedPriorityTurns = try self.readPriorityEvidence(
             database,
             fileID: fileID,

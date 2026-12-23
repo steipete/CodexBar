@@ -77,7 +77,7 @@ extension CostUsageScanner {
         usage: CostUsageFileUsage,
         range: CostUsageDayRange) -> [CostUsageTurnPerformanceSample]
     {
-        guard let states = usage.codexRequestLedgerState?.turnPerformance, !states.isEmpty else { return [] }
+        guard let states = usage.codexTurnPerformance, !states.isEmpty else { return [] }
         struct Output {
             var tokens = 0
             var input = 0

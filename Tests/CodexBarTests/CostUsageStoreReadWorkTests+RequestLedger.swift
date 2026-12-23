@@ -4,7 +4,7 @@ import Testing
 
 extension CostUsageStoreReadWorkTests {
     @Test
-    func `status and activity read views omit the request ledger while reports and scans keep it`() async throws {
+    func `read views and scans leave the request ledgers in the store`() async throws {
         let fixture = try ReadWorkFixture(fileCount: 2, rowsPerFile: 2)
         defer { fixture.remove() }
         let path = try #require(fixture.canonical.files.keys.min())
@@ -47,9 +47,7 @@ extension CostUsageStoreReadWorkTests {
         #expect(!fixture.save(cache).catchUpRequired)
         let persisted = await fixture.store.readSnapshot()
         let scanned = fixture.store.syncLoadCodexCache(calendar: fixture.calendar)
-        // The stored full text of an earlier version is compacted on read.
-        #expect(scanned.files[path]?.codexRequestLedgerState == ledger.compactingIdentities())
-        #expect(ledger.compactingIdentities() != ledger)
+        #expect(scanned.files[path]?.codexRequestLedgerState == ledger)
 
         let reader = CostUsageStore(cacheRoot: fixture.env.cacheRoot, home: fixture.env.codexStoreHome)
         let recorder = CostUsageStoreReadWorkRecorder(databaseURL: fixture.store.databaseURL)
@@ -59,8 +57,7 @@ extension CostUsageStoreReadWorkTests {
             _ = reader.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .status)
             _ = reader.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .status)
             let statusWork = recorder.snapshot()
-            #expect(statusWork.fullRequestLedgerDecodeAttempts == 0)
-            #expect(statusWork.turnPerformanceLedgerDecodeAttempts == 0)
+            #expect(statusWork.requestLedgerRows == 0)
             let retainedStatus = try #require(await reader.retainedCodexRead)
             #expect(retainedStatus.purpose == .status)
             #expect(retainedStatus.decoded.files.count == fixture.fileCount)
@@ -71,21 +68,19 @@ extension CostUsageStoreReadWorkTests {
             _ = reader.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .activity)
             _ = reader.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .status)
             let activityWork = recorder.snapshot()
-            #expect(activityWork.fullRequestLedgerDecodeAttempts == 0)
-            #expect(activityWork.turnPerformanceLedgerDecodeAttempts == 0)
+            #expect(activityWork.requestLedgerRows == 0)
             let retainedActivity = try #require(await reader.retainedCodexRead)
             #expect(retainedActivity.purpose == .activity)
             #expect(retainedActivity.decoded.files.values.allSatisfy { $0.codexRequestLedgerState == nil })
 
-            // A ledger-stripped warm view must never satisfy a report request.
+            // A warm view without event history must never satisfy a report request.
             #expect(!CostUsageStoreReadPurpose.status.includes(.report))
             #expect(!CostUsageStoreReadPurpose.activity.includes(.report))
             recorder.reset()
             let roots = CostUsageScanner.codexSessionsRoots(options: fixture.options)
             let report = reader.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .report).scoped(to: roots)
             let reportWork = recorder.snapshot()
-            #expect(reportWork.fullRequestLedgerDecodeAttempts == 0)
-            #expect(reportWork.turnPerformanceLedgerDecodeAttempts == 1)
+            #expect(reportWork.requestLedgerRows == 0)
             let projections = report.reports(range: fixture.range, cacheRoot: fixture.env.cacheRoot, roots: roots)
             let expected = CostUsageScanner.buildCodexReportProjectionsFromCache(
                 cache: CostUsageScanner.codexCache(scanned, scopedTo: roots),
@@ -99,10 +94,14 @@ extension CostUsageStoreReadWorkTests {
 
             recorder.reset()
             #expect(reader.syncLoadCodexCache(calendar: fixture.calendar).files[path]?
-                .codexRequestLedgerState == ledger.compactingIdentities())
-            let fullWork = recorder.snapshot()
-            #expect(fullWork.fullRequestLedgerDecodeAttempts == 1)
-            #expect(fullWork.turnPerformanceLedgerDecodeAttempts == 0)
+                .codexRequestLedgerState == ledger)
+            #expect(recorder.snapshot().requestLedgerRows == 1)
+
+            recorder.reset()
+            let load = reader.syncLoadCodexScan(calendar: fixture.calendar)
+            #expect(load.cache.files[path]?.codexRequestLedger == .stored)
+            #expect(load.cache.files[path]?.codexTurnPerformance == ledger.turnPerformance)
+            #expect(recorder.snapshot().requestLedgerRows == 0)
         }
         #expect(await fixture.store.readSnapshot() == persisted)
     }
@@ -177,8 +176,7 @@ extension CostUsageStoreReadWorkTests {
             #expect(first.snapshot.sessions.contains { !$0.turnPerformanceSamples.isEmpty } == !retainedReport)
             #expect(firstWork.fileRows == fixture.fileCount)
             #expect(firstWork.fileDetailsDecodeAttempts == fixture.fileCount)
-            #expect(firstWork.fullRequestLedgerDecodeAttempts == 0)
-            #expect(firstWork.turnPerformanceLedgerDecodeAttempts == (retainedReport ? 0 : 1))
+            #expect(firstWork.requestLedgerRows == 0)
             #expect(firstWork.readViewConversions == 1)
             #expect(firstWork.readViewConversionsInTransaction == 0)
             #expect(firstWork.retryPresenceRows == (pending ? 1 : 0))
@@ -234,93 +232,101 @@ extension CostUsageStoreReadWorkTests {
     }
 
     @Test
-    func `status activity and report views do not decode unused request ledger fields`() async throws {
+    func `a save moves the request ledgers of an earlier version out of the file details`() async throws {
         let fixture = try ReadWorkFixture(fileCount: 2, rowsPerFile: 2)
         defer { fixture.remove() }
         let path = try #require(fixture.canonical.files.keys.min())
-        let nowMs = Int64(fixture.now.timeIntervalSince1970 * 1000)
-        var cache = fixture.canonical
-        var usage = try #require(cache.files[path])
-        usage.codexRows = (usage.codexRows ?? []).enumerated().map { index, row in
-            CostUsageScanner.CodexUsageRow(
-                day: row.day,
-                model: row.model,
-                turnID: row.turnID,
-                eventIndex: row.eventIndex,
-                timestampUnixMs: nowMs - 1000,
-                input: row.input,
-                cached: row.cached,
-                output: row.output,
-                knownCostNanos: row.knownCostNanos,
-                pricingModel: row.pricingModel,
-                pricingMode: row.pricingMode,
-                responseID: "lazy-ledger-response-\(index)")
-        }
-        let turnID = try #require(usage.codexRows?.first?.turnID)
         var ledger = CostUsageScanner.CodexRequestLedgerState()
-        ledger.responseIDs = ["lazy-ledger-response-0", "lazy-ledger-response-1"]
-        ledger.mirroredResponses = ["lazy-snapshot-0": "lazy-ledger-response-0"]
-        var performance = CostUsageScanner.CodexTurnPerformanceState()
-        performance.reportedOutputTokens = 3
-        performance.completion = .init(
-            turnID: turnID,
-            timestamp: "2026-08-01T12:00:00Z",
-            completedAtUnixMs: nowMs,
-            durationMilliseconds: 2000,
-            firstTokenMilliseconds: 100,
-            startedAtUnixMs: nowMs - 5000)
-        ledger.turnPerformance = [turnID: performance]
-        usage.codexRequestLedgerState = ledger
-        cache.files[path] = usage
-        #expect(!fixture.save(cache).catchUpRequired)
-
-        let baseline = fixture.store.syncLoadCodexCache(calendar: fixture.calendar)
-        let roots = CostUsageScanner.codexSessionsRoots(options: fixture.options)
-        let expected = CostUsageScanner.buildCodexReportProjectionsFromCache(
-            cache: CostUsageScanner.codexCache(baseline, scopedTo: roots),
-            range: fixture.range,
-            modelsDevCacheRoot: fixture.env.cacheRoot,
-            sessionRoots: roots)
-        #expect(expected.sessions.contains { !$0.turnPerformanceSamples.isEmpty })
-
-        // Replace scanner-only `mirroredResponses` in the persisted details JSON with a non-object sentinel
-        // while keeping `turnPerformance` intact. Any reader that skips scanner-only ledger fields succeeds;
-        // any reader decoding full `CodexRequestLedgerState` throws and drops the file.
+        ledger.responseIDs = ["earlier-version-response-identifier"]
+        ledger.mirroredResponses = ["earlier-version-snapshot-identifier": "earlier-version-response-identifier"]
+        ledger.turnPerformance = ["turn": CostUsageScanner.CodexTurnPerformanceState()]
         var file = try #require(await fixture.store.readSnapshot().files.first { $0.path == path })
-        let detailsData = try #require(file.scanState.detailsPayload)
-        var detailsJSON = try #require(try JSONSerialization.jsonObject(with: detailsData) as? [String: Any])
-        var ledgerJSON = try #require(detailsJSON["requestLedgerState"] as? [String: Any])
-        ledgerJSON["mirroredResponses"] = 12345
-        detailsJSON["requestLedgerState"] = ledgerJSON
-        file.scanState.detailsPayload = try JSONSerialization.data(withJSONObject: detailsJSON)
+        let stored = try #require(file.scanState.detailsPayload)
+        var details = try #require(JSONSerialization.jsonObject(with: stored) as? [String: Any])
+        details["requestLedgerState"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ledger))
+        file.scanState.detailsPayload = try JSONSerialization.data(withJSONObject: details)
         #expect(await fixture.store.upsertFile(file))
 
         let reader = CostUsageStore(cacheRoot: fixture.env.cacheRoot, home: fixture.env.codexStoreHome)
-        let statusView = reader.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .status)
-        let retainedStatus = try #require(await reader.retainedCodexRead)
-        #expect(retainedStatus.decoded.files[path] != nil)
-        #expect(retainedStatus.decoded.files[path]?.codexRequestLedgerState == nil)
-        #expect(statusView.hasPendingScan == false)
+        let load = reader.syncLoadCodexScan(calendar: fixture.calendar)
+        #expect(load.cache.files[path]?.codexRequestLedgerState == ledger.compactingIdentities())
+        #expect(ledger.compactingIdentities() != ledger)
+        #expect(!reader.syncSaveCodexCache(
+            load.cache,
+            calendar: fixture.calendar,
+            requestedScanWindow: (sinceKey: fixture.range.scanSinceKey, untilKey: fixture.range.scanUntilKey),
+            unloadedTokenSnapshotPaths: load.unloadedTokenSnapshotPaths,
+            skipIdenticalContent: true,
+            receipt: load.receipt).catchUpRequired)
 
-        let activityView = reader.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .activity)
-        let retainedActivity = try #require(await reader.retainedCodexRead)
-        #expect(retainedActivity.decoded.files[path] != nil)
-        #expect(retainedActivity.decoded.files[path]?.codexRequestLedgerState == nil)
-        #expect(activityView.days == baseline.days)
+        let moved = try #require(await reader.readSnapshot().files.first { $0.path == path })
+        let movedPayload = try #require(moved.scanState.detailsPayload)
+        let movedDetails = try JSONDecoder().decode(CostUsageStore.StoredFileDetails.self, from: movedPayload)
+        #expect(movedDetails.requestLedgerState == nil)
+        #expect(movedDetails.hasRequestLedger == true)
+        let reopened = CostUsageStore(cacheRoot: fixture.env.cacheRoot, home: fixture.env.codexStoreHome)
+        #expect(reopened.syncLoadCodexScan(calendar: fixture.calendar).cache.files[path]?
+            .codexRequestLedger == .stored)
+        #expect(reopened.syncLoadCodexCache(calendar: fixture.calendar).files[path]?
+            .codexRequestLedgerState == ledger.compactingIdentities())
+    }
 
-        let reportView = reader.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .report).scoped(to: roots)
-        let projections = reportView.reports(range: fixture.range, cacheRoot: fixture.env.cacheRoot, roots: roots)
-        #expect(projections.daily.data == expected.daily.data)
-        #expect(projections.sessions == expected.sessions)
-        #expect(projections.sessions.contains { !$0.turnPerformanceSamples.isEmpty })
+    @Test(arguments: [false, true])
+    func `only a session that grew loads its request ledger`(lost: Bool) throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 9, day: 10)
+        var options = CostUsageScanner.Options(
+            codexSessionsRoot: env.codexSessionsRoot,
+            cacheRoot: env.cacheRoot,
+            codexTraceDatabaseURL: env.root.appendingPathComponent("missing-traces.sqlite"))
+        options.refreshMinIntervalSeconds = 0
+        func lines(_ session: String, _ responses: ClosedRange<Int>, header: Bool) throws -> String {
+            let timestamp = env.isoString(for: day)
+            let head: [[String: Any]] = [
+                ["type": "session_meta", "timestamp": timestamp, "payload": ["id": session, "session_id": session]],
+                ["type": "turn_context", "timestamp": timestamp, "payload": ["model": "gpt-5.4", "turn_id": "turn"]],
+            ]
+            return try env.jsonl((header ? head : []) + responses.map { index in
+                ["type": "token_usage_record", "timestamp": timestamp, "payload": [
+                    "thread_id": session, "session_id": session, "turn_id": "turn",
+                    "response_id": "\(session)-response-\(index)",
+                    "usage": ["input_tokens": 100, "cached_input_tokens": 0, "output_tokens": 10],
+                    "thread_token_usage": [
+                        "input_tokens": 100 * index, "cached_input_tokens": 0, "output_tokens": 10 * index,
+                    ],
+                ]]
+            })
+        }
+        func total(_ options: CostUsageScanner.Options) -> Int? {
+            CostUsageScanner.loadDailyReport(provider: .codex, since: day, until: day, now: day, options: options)
+                .data.first?.totalTokens
+        }
+        let grown = try env.writeCodexSessionFile(
+            day: day, filename: "grown.jsonl", contents: lines("grown", 1...2, header: true))
+        _ = try env.writeCodexSessionFile(
+            day: day, filename: "settled.jsonl", contents: lines("settled", 1...2, header: true))
+        #expect(total(options) == 440)
 
-        // Single-session details also opt out of ledger decoding.
-        let snapshot = await fixture.store.readSnapshot()
-        let decodedWithoutLedger = CostUsageStore.decodeCodexCache(
-            from: snapshot,
-            recorder: nil,
-            requestLedgerDecodeMode: .omit)
-        #expect(decodedWithoutLedger.files[path] != nil)
-        #expect(decodedWithoutLedger.files[path]?.codexRequestLedgerState == nil)
+        let store = CostUsageStore(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(store.syncLoadCodexCache(calendar: .current).files.values.allSatisfy {
+            $0.codexRequestLedgerState?.responseIDs.count == 2
+        })
+        if lost {
+            try BaselineSQLiteConnection(url: store.databaseURL).execute("DELETE FROM request_ledgers")
+        }
+        let handle = try FileHandle(forWritingTo: grown)
+        try handle.seekToEnd()
+        // The first of the appended requests is a copy of one that already counts.
+        try handle.write(contentsOf: Data(lines("grown", 2...3, header: false).utf8))
+        try handle.close()
+
+        let recorder = CostUsageStoreReadWorkRecorder(databaseURL: store.databaseURL)
+        var hooks = CostUsageStoreTestHooks.current
+        hooks.readWorkRecorder = recorder
+        CostUsageStoreTestHooks.$current.withValue(hooks) {
+            #expect(total(options) == 550)
+        }
+        #expect(recorder.snapshot().requestLedgerRows == (lost ? 0 : 1))
     }
 }
