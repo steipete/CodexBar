@@ -42,36 +42,22 @@ public enum GeminiOAuthConfig: Sendable {
         self.environmentOverride ?? .fromProcessEnvironment()
     }
 
-    public static var configuredClientID: String? {
-        self.currentEnvironment.clientID?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .nilIfEmpty
-    }
-
-    public static var configuredClientSecret: String? {
-        self.currentEnvironment.clientSecret?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .nilIfEmpty
-    }
-
     public static var configuredOAuth2JSPath: String? {
-        self.currentEnvironment.oauth2JSPath?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .nilIfEmpty
+        self.trimmed(self.currentEnvironment.oauth2JSPath)
     }
 
     public static func environmentClient() -> ClientCredentials? {
-        guard let clientID = configuredClientID,
-              let clientSecret = configuredClientSecret
+        let environment = self.currentEnvironment
+        guard let clientID = self.trimmed(environment.clientID),
+              let clientSecret = self.trimmed(environment.clientSecret)
         else {
             return nil
         }
         return ClientCredentials(clientID: clientID, clientSecret: clientSecret)
     }
-}
 
-extension String {
-    fileprivate var nilIfEmpty: String? {
-        self.isEmpty ? nil : self
+    private static func trimmed(_ raw: String?) -> String? {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        return value
     }
 }

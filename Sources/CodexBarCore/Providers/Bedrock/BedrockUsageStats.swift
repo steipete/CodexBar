@@ -24,7 +24,7 @@ public struct BedrockUsageSnapshot: Codable, Sendable {
 
 extension BedrockUsageSnapshot {
     public func toUsageSnapshot() -> UsageSnapshot {
-        let reset = Self.endOfCurrentMonth()
+        let reset = Calendar.current.dateInterval(of: .month, for: Date())?.end
         let primary = self.budgetUsedPercent.map {
             RateWindow(usedPercent: $0, windowMinutes: nil, resetsAt: reset, resetDescription: "Monthly budget")
         }
@@ -61,14 +61,6 @@ extension BedrockUsageSnapshot {
             providerCost: cost,
             updatedAt: self.updatedAt,
             identity: identity)
-    }
-
-    private static func endOfCurrentMonth() -> Date? {
-        let calendar = Calendar.current
-        guard let range = calendar.range(of: .day, in: .month, for: Date()) else { return nil }
-        let components = calendar.dateComponents([.year, .month], from: Date())
-        guard let startOfMonth = calendar.date(from: components) else { return nil }
-        return calendar.date(byAdding: .day, value: range.count, to: startOfMonth)
     }
 
     static func formattedTokenCount(_ count: Int) -> String {

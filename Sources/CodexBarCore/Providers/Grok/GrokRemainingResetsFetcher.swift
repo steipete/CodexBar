@@ -9,12 +9,6 @@ public struct GrokRemainingReset: Sendable, Equatable {
     public let tokenID: String
     public let grantedAt: Date?
     public let expiresAt: Date
-
-    public init(tokenID: String, grantedAt: Date?, expiresAt: Date) {
-        self.tokenID = tokenID
-        self.grantedAt = grantedAt
-        self.expiresAt = expiresAt
-    }
 }
 
 /// Display-safe reset-credit inventory. Redemption token identifiers stay inside the
@@ -150,14 +144,13 @@ enum GrokRemainingResetsFetcher {
         session transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
         endpoint: URL = Self.defaultEndpoint) async -> [GrokRemainingReset]?
     {
-        let authorizationHeader = credentials.map { "Bearer \($0.accessToken)" }
-        guard authorizationHeader != nil || !(cookieHeader?.isEmpty ?? true) else {
+        guard credentials != nil || !(cookieHeader?.isEmpty ?? true) else {
             return []
         }
 
         let sourceTask = Task<[GrokRemainingReset], Error> {
             try await Self.fetchOnce(
-                authorizationHeader: authorizationHeader,
+                credentials: credentials,
                 cookieHeader: cookieHeader,
                 now: now,
                 transport: transport,
@@ -232,21 +225,19 @@ enum GrokRemainingResetsFetcher {
     }
 
     private static func fetchOnce(
-        authorizationHeader: String?,
+        credentials: GrokCredentials?,
         cookieHeader: String?,
         now: Date,
         transport: any ProviderHTTPTransport,
         endpoint: URL) async throws -> [GrokRemainingReset]
     {
-        var request = GrokWebBillingFetcher.grpcRequest(endpoint: endpoint, timeout: Self.requestTimeoutSeconds)
+        var request = GrokWebBillingFetcher.grpcRequest(
+            endpoint: endpoint,
+            timeout: Self.requestTimeoutSeconds,
+            credentials: credentials,
+            cookieHeader: cookieHeader)
         request.httpShouldHandleCookies = false
         request.httpBody = Data([0x00, 0x00, 0x00, 0x00, 0x00])
-        if let authorizationHeader {
-            request.setValue(authorizationHeader, forHTTPHeaderField: "Authorization")
-        }
-        if let cookieHeader, !cookieHeader.isEmpty {
-            request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        }
         let data = try await GrokWebBillingFetcher.grpcResponse(for: request, transport: transport)
         return try Self.parseTokens(data, now: now)
     }

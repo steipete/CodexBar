@@ -139,45 +139,26 @@ private let ollamaCookieImportOrder: BrowserCookieImportOrder =
 public enum OllamaCookieImporter {
     private static let cookieClient = BrowserCookieClient()
     private static let cookieDomains = ["ollama.com", "www.ollama.com"]
-    static let defaultPreferredBrowsers: [Browser] = [.chrome]
-    static let defaultAllowFallbackBrowsers = true
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<OllamaCookieImporter>
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
-
+    /// Chrome first, then the remaining import order.
     public static func importSessions(
         browserDetection: BrowserDetection,
-        preferredBrowsers: [Browser] = [.chrome],
-        allowFallbackBrowsers: Bool = false,
         logger: ((String) -> Void)? = nil) throws -> [SessionInfo]
     {
         var accessError: OllamaUsageError?
-        let preferredOrder = preferredBrowsers.isEmpty ? ollamaCookieImportOrder : preferredBrowsers
         let preferredSources = self.cookieSources(
-            from: preferredOrder,
+            from: [.chrome],
             browserDetection: browserDetection,
             accessError: &accessError)
-        let canUseFallback = allowFallbackBrowsers && !preferredBrowsers.isEmpty
         return try self.importSessions(
             preferredSources: preferredSources,
-            allowFallbackBrowsers: canUseFallback,
+            allowFallbackBrowsers: true,
             initialAccessError: accessError,
             logger: logger,
             loadFallbackSources: { accessError in
-                let fallbackOrder = ollamaCookieImportOrder.filter { !preferredBrowsers.contains($0) }
-                return self.cookieSources(
-                    from: fallbackOrder,
+                self.cookieSources(
+                    from: ollamaCookieImportOrder.filter { $0 != .chrome },
                     browserDetection: browserDetection,
                     accessError: &accessError)
             },
@@ -428,8 +409,6 @@ public struct OllamaUsageFetcher: Sendable {
         #if os(macOS)
         let sessions = try OllamaCookieImporter.importSessions(
             browserDetection: self.browserDetection,
-            preferredBrowsers: OllamaCookieImporter.defaultPreferredBrowsers,
-            allowFallbackBrowsers: OllamaCookieImporter.defaultAllowFallbackBrowsers,
             logger: logger)
         return sessions.map { session in
             CookieCandidate(cookieHeader: session.cookieHeader, sourceLabel: session.sourceLabel)
