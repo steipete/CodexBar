@@ -56,31 +56,22 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
         historyDays: Int = 30,
         calendar: Calendar = .current) throws -> OpenCodeGoUsageSnapshot
     {
-        let hasAuth = Self.hasAuthKey(at: self.authURL)
         guard FileManager.default.fileExists(atPath: self.databaseURL.path) else {
-            if hasAuth {
-                throw OpenCodeGoLocalUsageError.historyUnavailable("database not found")
-            }
-            throw OpenCodeGoLocalUsageError.notDetected
+            throw self.missingHistory("database not found")
         }
-
-        guard let snapshot = try self.cache.read(
+        let snapshot = try self.cache.read(
             at: self.databaseURL,
             now: now,
             historyDays: historyDays,
-            calendar: calendar,
-            scan: { try self.readRows() })
-        else {
-            throw hasAuth ? OpenCodeGoLocalUsageError.historyUnavailable("no local usage rows") : .notDetected
+            calendar: calendar)
+        {
+            #if DEBUG
+            Self.scanObserverForTesting?()
+            #endif
+            return try self.withDatabase { try self.readRows(db: $0) }
         }
+        guard let snapshot else { throw self.missingHistory("no local usage rows") }
         return snapshot
-    }
-
-    private func readRows() throws -> [UsageRow] {
-        #if DEBUG
-        Self.scanObserverForTesting?()
-        #endif
-        return try self.withDatabase { try self.readRows(db: $0) }
     }
 
     private func withDatabase<T>(_ read: (OpaquePointer?) throws -> T) throws -> T {
@@ -256,13 +247,8 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
     }
 
     private final class CacheBox: @unchecked Sendable {
-        private enum Payload {
-            case rows([UsageRow])
-            case aggregate(Aggregate)
-        }
-
         private let lock = NSLock()
-        private var entry: (fingerprint: DatabaseFingerprint, payload: Payload)?
+        private var entry: (fingerprint: DatabaseFingerprint, rows: [UsageRow]?, aggregate: Aggregate?)?
         private static let byteLimit = 4 * 1024 * 1024
 
         func read(
@@ -275,46 +261,39 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
             self.lock.lock()
             defer { self.lock.unlock() }
             let fingerprint = DatabaseFingerprint.current(for: url)
-            if let fingerprint, let entry = self.entry, entry.fingerprint == fingerprint {
-                switch entry.payload {
-                case let .rows(rows):
-                    return OpenCodeGoLocalUsageReader.snapshot(
-                        rows: rows, now: now, historyDays: historyDays, calendar: calendar)?.snapshot
-                case let .aggregate(aggregate):
-                    if let snapshot = aggregate.snapshot(now: now, historyDays: historyDays, calendar: calendar) {
-                        return snapshot
-                    }
-                }
+            let cached = self.entry.flatMap { $0.fingerprint == fingerprint ? $0 : nil }
+            if cached?.rows?.isEmpty == true { return nil }
+            if let snapshot = cached?.aggregate?.snapshot(now: now, historyDays: historyDays, calendar: calendar) {
+                return snapshot
             }
+
             self.entry = nil
-            let rows = try scan()
-            guard let result = OpenCodeGoLocalUsageReader.snapshot(
+            let rows = try cached?.rows ?? scan()
+            let result = OpenCodeGoLocalUsageReader.snapshot(
                 rows: rows, now: now, historyDays: historyDays, calendar: calendar)
-            else {
-                if let fingerprint, DatabaseFingerprint.current(for: url) == fingerprint {
-                    self.entry = (fingerprint, .rows([]))
-                }
+            guard let fingerprint, DatabaseFingerprint.current(for: url) == fingerprint else { return result?.snapshot }
+            guard let result else {
+                self.entry = (fingerprint, [], nil)
                 return nil
             }
-            let snapshot = result.snapshot
-            let rowStorageBytes = rows.capacity * MemoryLayout<UsageRow>.stride
-            let rowsFit = rowStorageBytes <= Self.byteLimit
-                && rows.reduce(rowStorageBytes) { $0 + $1.model.utf8.count } <= Self.byteLimit
-            let payload: Payload? = if rowsFit {
-                .rows(rows)
-            } else {
-                Aggregate(
-                    rows: rows,
-                    snapshot: snapshot,
-                    monthEndMs: result.monthEndMs,
-                    historyDays: historyDays,
-                    calendar: calendar,
-                    byteLimit: Self.byteLimit).map(Payload.aggregate)
+
+            // Keep small scans for changes of reporting day or range. Use the remaining budget
+            // for the same moving-window projection that already serves large histories.
+            let rowStorage = rows.capacity * MemoryLayout<UsageRow>.stride
+            let rowBytes = rowStorage > Self.byteLimit ? rowStorage
+                : rows.reduce(rowStorage) { $0 + $1.model.utf8.count }
+            let keepRows = rowBytes <= Self.byteLimit
+            let aggregate = Aggregate(
+                rows: rows,
+                snapshot: result.snapshot,
+                monthEndMs: result.monthEndMs,
+                historyDays: historyDays,
+                calendar: calendar,
+                byteLimit: Self.byteLimit - (keepRows ? rowBytes : 0))
+            if keepRows || aggregate != nil {
+                self.entry = (fingerprint, keepRows ? rows : nil, aggregate)
             }
-            if let fingerprint, let payload, DatabaseFingerprint.current(for: url) == fingerprint {
-                self.entry = (fingerprint, payload)
-            }
-            return snapshot
+            return result.snapshot
         }
     }
 
@@ -470,15 +449,14 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
         let message: String
     }
 
-    private static func hasAuthKey(at url: URL) -> Bool {
-        guard let data = try? Data(contentsOf: url),
+    private func missingHistory(_ reason: String) -> OpenCodeGoLocalUsageError {
+        guard let data = try? Data(contentsOf: self.authURL),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let entry = object["opencode-go"] as? [String: Any],
-              let key = entry["key"] as? String
-        else {
-            return false
-        }
-        return !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+              let key = entry["key"] as? String,
+              !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return .notDetected }
+        return .historyUnavailable(reason)
     }
 
     private static func snapshot(

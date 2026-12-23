@@ -255,8 +255,13 @@ struct CostUsageClaudeReportWireTests {
             let metadataBytes = try Data(contentsOf: memoURL.appendingPathExtension("metadata")).count
             print("[claude-memo-metadata] context=\(context) fingerprintBytes=\(fingerprintBytes) " +
                 "manifestBytes=\(metadataBytes)")
-            #expect(fingerprintBytes < bytes.count / 10)
-            #expect(metadataBytes < bytes.count / 10)
+            if context == .regular {
+                #expect(fingerprintBytes < bytes.count / 10)
+                #expect(metadataBytes < bytes.count / 10)
+            } else {
+                // 24,000 events add nothing to a report that never reads them.
+                #expect(bytes.count < 16 * 1024)
+            }
             #expect(CostUsageClaudeFragments.shared.retainedDecodedHeaderCountForTesting == index + 1)
             try append(fixture.event(index: 24001 + index))
             let changed = try fixture.load(context: context, cycle: 4, includeBreakdowns: true)

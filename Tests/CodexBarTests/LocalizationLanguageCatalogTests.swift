@@ -776,6 +776,7 @@ struct LocalizationLanguageCatalogTests {
         "OpenDesign",
         "Output",
         "Pro",
+        "Proton Lumo",
         "Select",
         "SiliconFlow",
         "Singapore",

@@ -19,7 +19,7 @@ struct CostUsageClaudeWindowReuseTests {
         let (next, work) = try fixture.load(context: context, days: 30, until: fixture.day(1), cold: true)
         #expect(next.data == original.data)
         #expect(work.transcriptParses == 0)
-        try fixture.expectColdOracle(next, days: 30, until: fixture.day(1))
+        try fixture.expectColdOracle(next, context: context, days: 30, until: fixture.day(1))
     }
 
     @Test
