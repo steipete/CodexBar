@@ -7,7 +7,8 @@ extension StatusItemController {
     func menuCardWidth(
         for providers: [UsageProvider],
         selectedProvider: UsageProvider?,
-        descriptor: MenuDescriptor) -> CGFloat
+        descriptor: MenuDescriptor,
+        siblings: [UsageProvider: MenuDescriptor] = [:]) -> CGFloat
     {
         guard self.shouldMergeIcons, !providers.isEmpty,
               providers.count + self.topLevelUserProviderPlugins().count > 1
@@ -15,7 +16,7 @@ extension StatusItemController {
 
         return self.measuredMenuCardWidth(for: providers.map { provider in
             let menu = provider == selectedProvider ? descriptor
-                : self.makeMenuDescriptor(provider: provider, includeContextualActions: true)
+                : siblings[provider] ?? self.makeMenuDescriptor(provider: provider, includeContextualActions: true)
             return (provider, menu.sections)
         })
     }
@@ -24,9 +25,10 @@ extension StatusItemController {
         for sectionSets: [(provider: UsageProvider?, sections: [MenuDescriptor.Section])]) -> CGFloat
     {
         let baselineWidth = Self.menuCardBaseWidth
+        let localization = self.menuLocalizationSignature()
         return sectionSets.reduce(baselineWidth) { width, entry in
             max(width, self.measuredStandardMenuWidth(
-                for: entry.sections, baseWidth: baselineWidth, provider: entry.provider))
+                for: entry.sections, baseWidth: baselineWidth, provider: entry.provider, localization: localization))
         }
     }
 
@@ -65,10 +67,23 @@ extension StatusItemController {
     func measuredStandardMenuWidth(
         for sections: [MenuDescriptor.Section],
         baseWidth: CGFloat,
-        provider: UsageProvider? = nil) -> CGFloat
+        provider: UsageProvider? = nil,
+        localization: String? = nil) -> CGFloat
     {
-        let cacheKey = self.measuredStandardMenuWidthCacheKey(
-            for: sections, baseWidth: baseWidth, provider: provider)
+        var parts = [
+            "base=\(Int((baseWidth * 100).rounded()))",
+            "status=\(self.store.statusChecksEnabled):\(provider?.rawValue ?? "none")",
+            "font=\(Self.menuCardHeightTextScaleToken())",
+            localization ?? self.menuLocalizationSignature(),
+        ]
+        for section in sections where section.entries.contains(where: \.isActionable) {
+            parts.append("[")
+            for entry in section.entries {
+                parts.append(self.measuredStandardMenuWidthCacheToken(for: entry))
+            }
+            parts.append("]")
+        }
+        let cacheKey = parts.joined(separator: "\u{1f}")
         if let cached = self.measuredStandardMenuWidthCache[cacheKey] {
             return cached
         }
@@ -82,27 +97,6 @@ extension StatusItemController {
         }
         self.measuredStandardMenuWidthCache[cacheKey] = measured
         return measured
-    }
-
-    private func measuredStandardMenuWidthCacheKey(
-        for sections: [MenuDescriptor.Section],
-        baseWidth: CGFloat,
-        provider: UsageProvider?) -> String
-    {
-        var parts = [
-            "base=\(Int((baseWidth * 100).rounded()))",
-            "status=\(self.store.statusChecksEnabled):\(provider?.rawValue ?? "none")",
-            "font=\(Self.menuCardHeightTextScaleToken())",
-            self.menuLocalizationSignature(),
-        ]
-        for section in sections where section.entries.contains(where: \.isActionable) {
-            parts.append("[")
-            for entry in section.entries {
-                parts.append(self.measuredStandardMenuWidthCacheToken(for: entry))
-            }
-            parts.append("]")
-        }
-        return parts.joined(separator: "\u{1f}")
     }
 
     private func measuredStandardMenuWidthCacheToken(for entry: MenuDescriptor.Entry) -> String {
