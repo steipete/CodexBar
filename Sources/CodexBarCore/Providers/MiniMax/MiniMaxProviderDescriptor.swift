@@ -123,6 +123,7 @@ public enum MiniMaxProviderDescriptor {
                 name: "minimax",
                 aliases: ["mini-max"],
                 versionDetector: nil,
+                allowsBrowserCookieImport: { MiniMaxCodingPlanFetchStrategy.allowsBrowserCookieImport(runtime: .cli) },
                 browserSupportExemption: { sourceMode, environment, settings in
                     if Self.cookieOverride(environment: environment ?? [:], settings: settings?.minimax) != nil {
                         return true
@@ -302,8 +303,13 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
     }
 
     static func allowsBrowserCookieImport(context: ProviderFetchContext) -> Bool {
-        // The shared cookie gate keeps automatic recovery noninteractive.
-        context.runtime == .app && (context.settings?.minimax?.cookieSource ?? .auto) == .auto
+        self.allowsBrowserCookieImport(runtime: context.runtime) &&
+            (context.settings?.minimax?.cookieSource ?? .auto) == .auto
+    }
+
+    static func allowsBrowserCookieImport(runtime: ProviderRuntime) -> Bool {
+        // The shared cookie gate keeps automatic app recovery noninteractive.
+        runtime == .app
     }
 
     private struct TokenContext {
