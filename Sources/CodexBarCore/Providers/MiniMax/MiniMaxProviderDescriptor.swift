@@ -22,11 +22,8 @@ public enum MiniMaxProviderDescriptor {
             injection: .cookieHeader,
             requiresManualCookieSource: true,
             cookieName: nil,
-            environmentScrubber: { environment, _ in
-                for key in MiniMaxAPISettingsReader.apiTokenEnvironmentKeys + MiniMaxSettingsReader.cookieHeaderKeys {
-                    environment.removeValue(forKey: key)
-                }
-            }),
+            environmentKeysToScrub: MiniMaxAPISettingsReader.apiTokenEnvironmentKeys
+                + MiniMaxSettingsReader.cookieHeaderKeys),
         diagnosticSummary: { _, _, environment, settings in
             let apiToken = MiniMaxAPISettingsReader.apiToken(environment: environment)
             let cookie = Self.cookieOverride(environment: environment, settings: settings?.minimax)?.cookieHeader

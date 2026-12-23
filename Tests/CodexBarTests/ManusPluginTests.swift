@@ -12,10 +12,12 @@ struct ManusPluginTests {
         let runtime = try BundledPluginTestSupport.runtime(
             "manus",
             engine: engine,
-            transport:
-            ProviderHTTPTransportHandler { request in
+            transport: ProviderHTTPTransportHandler { request in
                 let token = request.value(forHTTPHeaderField: "Authorization")
                 await sessions.record(token ?? "missing")
+                if token == "Bearer browser" {
+                    return try CookiePluginFixtures.response(request, body: "  <!DOCTYPE html><html>Sign in</html>")
+                }
                 return try CookiePluginFixtures.response(
                     request,
                     body: token == "Bearer environment" ? #"{"totalCredits":5}"# : "expired",
@@ -40,8 +42,7 @@ struct ManusPluginTests {
         let runtime = try BundledPluginTestSupport.runtime(
             "manus",
             engine: engine,
-            transport:
-            ProviderHTTPTransportHandler { request in
+            transport: ProviderHTTPTransportHandler { request in
                 #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer manual")
                 return try CookiePluginFixtures.response(request, body: "expired", status: 403)
             })
@@ -58,8 +59,7 @@ struct ManusPluginTests {
         let runtime = try BundledPluginTestSupport.runtime(
             "manus",
             engine: engine,
-            transport:
-            ProviderHTTPTransportHandler { _ in
+            transport: ProviderHTTPTransportHandler { _ in
                 Issue.record("Disabled provider must not send a request")
                 throw URLError(.badURL)
             })
@@ -83,8 +83,7 @@ struct ManusPluginTests {
         let runtime = try BundledPluginTestSupport.runtime(
             "manus",
             engine: engine,
-            transport:
-            ProviderHTTPTransportHandler { request in
+            transport: ProviderHTTPTransportHandler { request in
                 #expect(request.httpMethod == "POST")
                 #expect(request.httpBody == Data("{}".utf8))
                 return try CookiePluginFixtures.response(request, body: body)
@@ -95,6 +94,50 @@ struct ManusPluginTests {
         #expect(usage.secondary?.usedPercent == 100)
         #expect(usage.secondary?.resetsAt == Date(timeIntervalSinceReferenceDate: 0))
         #expect(usage.secondary?.resetDescription == "Daily Refresh: 0 / 100")
+    }
+
+    @Test(arguments: [
+        (429, ProviderFetchClassifiedError.Kind.rateLimited),
+        (503, .providerUnavailable),
+    ], BundledPluginTestSupport.engines)
+    func `HTTP 429 and 5xx classify as transient failures without evicting cookies`(
+        statusCase: (Int, ProviderFetchClassifiedError.Kind),
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let runtime = try BundledPluginTestSupport.runtime(
+            "manus",
+            engine: engine,
+            transport: ProviderHTTPTransportHandler { request in
+                try CookiePluginFixtures.response(request, body: #"{"message":"busy"}"#, status: statusCase.0)
+            })
+        await CookiePluginFixtures.expectFailure(statusCase.1) {
+            try await runtime.fetchUsage(
+                cookieSessionInvalidator: { _, _ in Issue.record("Unexpected cookie eviction") },
+                cookieResolver: { _, _ in "session_id=active" })
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `HTTP 200 HTML on sole manual session fails with authenticationExpired`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let runtime = try BundledPluginTestSupport.runtime(
+            "manus",
+            engine: engine,
+            transport: ProviderHTTPTransportHandler { request in
+                let url = try #require(request.url)
+                let response = try #require(HTTPURLResponse(
+                    url: url,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: ["Content-Type": "text/html"]))
+                return (Data("Sign in".utf8), response)
+            })
+        await CookiePluginFixtures.expectFailure(.authenticationExpired) {
+            try await runtime.fetchUsage(
+                cookieSource: .manual,
+                cookieResolver: { _, _ in "session_id=stale" })
+        }
     }
 
     private actor SessionQueue {
