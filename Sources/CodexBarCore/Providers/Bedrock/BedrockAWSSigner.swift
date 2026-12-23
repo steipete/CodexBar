@@ -10,9 +10,6 @@ enum BedrockAWSSigner {
         let sessionToken: String?
     }
 
-    private static let signer = RequestSignerV4(
-        algorithm: "AWS4-HMAC-SHA256", keyPrefix: "AWS4", terminator: "aws4_request")
-
     static func sign(
         request: inout URLRequest,
         credentials: Credentials,
@@ -28,16 +25,20 @@ enum BedrockAWSSigner {
         }
         request.setValue(request.url?.host ?? "", forHTTPHeaderField: "Host")
         request.setValue(payloadHash, forHTTPHeaderField: "x-amz-content-sha256")
+        let signer = RequestSignerV4(
+            algorithm: "AWS4-HMAC-SHA256",
+            keyPrefix: "AWS4",
+            terminator: "aws4_request",
+            accessKeyID: credentials.accessKeyID,
+            secretAccessKey: credentials.secretAccessKey,
+            region: region,
+            service: service)
         request.setValue(
-            self.signer.authorization(
+            signer.authorization(
                 for: request,
                 signing: request.allHTTPHeaderFields ?? [:],
                 payloadHash: payloadHash,
-                timestamp: timestamp,
-                accessKeyID: credentials.accessKeyID,
-                secretAccessKey: credentials.secretAccessKey,
-                region: region,
-                service: service),
+                timestamp: timestamp),
             forHTTPHeaderField: "Authorization")
     }
 }

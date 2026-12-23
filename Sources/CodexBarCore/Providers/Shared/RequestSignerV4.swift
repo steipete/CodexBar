@@ -14,6 +14,10 @@ struct RequestSignerV4 {
     let algorithm: String
     let keyPrefix: String
     let terminator: String
+    let accessKeyID: String
+    let secretAccessKey: String
+    let region: String
+    let service: String
 
     private static let timestampFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -36,11 +40,7 @@ struct RequestSignerV4 {
         for request: URLRequest,
         signing headers: [String: String],
         payloadHash: String,
-        timestamp: String,
-        accessKeyID: String,
-        secretAccessKey: String,
-        region: String,
-        service: String) -> String
+        timestamp: String) -> String
     {
         // The server sorts headers by lower-cased name and recomputes, so an unsorted list yields HTTP 403.
         let headers = headers
@@ -53,7 +53,7 @@ struct RequestSignerV4 {
             Self.canonicalQuery(request.url),
         ] + headers.map { "\($0.name):\($0.value)" } + ["", signedHeaders, payloadHash]).joined(separator: "\n")
 
-        let scope = [String(timestamp.prefix(8)), region, service, self.terminator]
+        let scope = [String(timestamp.prefix(8)), self.region, self.service, self.terminator]
         let stringToSign = [
             self.algorithm,
             timestamp,
@@ -61,11 +61,11 @@ struct RequestSignerV4 {
             Self.sha256Hex(Data(canonicalRequest.utf8)),
         ].joined(separator: "\n")
         let signature = (scope + [stringToSign])
-            .reduce(Data((self.keyPrefix + secretAccessKey).utf8)) { key, message in
+            .reduce(Data((self.keyPrefix + self.secretAccessKey).utf8)) { key, message in
                 Data(HMAC<SHA256>.authenticationCode(for: Data(message.utf8), using: SymmetricKey(data: key)))
             }
             .map { String(format: "%02x", $0) }.joined()
-        return "\(self.algorithm) Credential=\(accessKeyID)/\(scope.joined(separator: "/")), "
+        return "\(self.algorithm) Credential=\(self.accessKeyID)/\(scope.joined(separator: "/")), "
             + "SignedHeaders=\(signedHeaders), Signature=\(signature)"
     }
 

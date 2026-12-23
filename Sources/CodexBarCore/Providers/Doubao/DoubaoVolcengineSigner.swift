@@ -10,8 +10,6 @@ public struct DoubaoCodingPlanCredentials: Sendable {
 }
 
 enum DoubaoVolcengineSigner {
-    private static let signer = RequestSignerV4(algorithm: "HMAC-SHA256", keyPrefix: "", terminator: "request")
-
     static func sign(
         request: inout URLRequest,
         body: Data,
@@ -30,16 +28,20 @@ enum DoubaoVolcengineSigner {
         for (name, value) in headers {
             request.setValue(value, forHTTPHeaderField: name)
         }
+        let signer = RequestSignerV4(
+            algorithm: "HMAC-SHA256",
+            keyPrefix: "",
+            terminator: "request",
+            accessKeyID: credentials.accessKeyID,
+            secretAccessKey: credentials.secretAccessKey,
+            region: credentials.region,
+            service: "ark")
         request.setValue(
-            self.signer.authorization(
+            signer.authorization(
                 for: request,
                 signing: headers,
                 payloadHash: payloadHash,
-                timestamp: timestamp,
-                accessKeyID: credentials.accessKeyID,
-                secretAccessKey: credentials.secretAccessKey,
-                region: credentials.region,
-                service: "ark"),
+                timestamp: timestamp),
             forHTTPHeaderField: "Authorization")
     }
 }
