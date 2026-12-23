@@ -134,6 +134,7 @@ public struct DoubaoCodingPlanUsage: Sendable, Equatable {
 
 public enum DoubaoUsageError: LocalizedError, Sendable, ProviderAuthenticationFailure {
     case missingCredentials
+    case incompleteCredentials
     case networkError(String)
     case apiError(Int, String)
     case parseFailed(String)
@@ -147,6 +148,8 @@ public enum DoubaoUsageError: LocalizedError, Sendable, ProviderAuthenticationFa
 
     public var errorDescription: String? {
         switch self {
+        case .incompleteCredentials:
+            "Save both Volcengine keys in Doubao settings, or clear both and set the pair in the environment."
         case .missingCredentials:
             "Missing Doubao API key (ARK_API_KEY)."
         case let .networkError(message):
