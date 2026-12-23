@@ -45,6 +45,21 @@ struct AuggieCLIProbeParseTests {
         #expect(snapshot.creditsLimit == 964_827)
         #expect(snapshot.accountPlan == "\(450_000.formatted()) credits/month")
     }
+
+    @Test
+    func `billing cycle and usage-only lines do not replace the balance`() throws {
+        let snapshot = try probe.parse("""
+        319,054 credits remaining                     Max Plan
+        450,000 credits / month
+        5 / 10 credits used
+        1,000 credits remaining in this billing cycle (ends 6/9/2026)
+        """)
+
+        #expect(snapshot.creditsRemaining == 319_054)
+        #expect(snapshot.creditsUsed == 130_946)
+        #expect(snapshot.creditsLimit == 450_000)
+        #expect(snapshot.billingCycleEnd != nil)
+    }
 }
 
 #endif

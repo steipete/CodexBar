@@ -110,8 +110,7 @@ struct ProviderPayload: Encodable {
     {
         guard let usage, let provider = UsageProvider(rawValue: providerID),
               usage.primary != nil || usage.secondary != nil || usage.tertiary != nil else { return nil }
-        let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
-        let labels = descriptor.presentation.rateWindowLabels(metadata: descriptor.metadata, snapshot: usage)
+        let labels = ProviderDescriptorRegistry.descriptor(for: provider).cliWindowLabels(for: usage)
         return ProviderWindowLabelsPayload(
             primary: usage.primary == nil ? nil : labels.primary,
             secondary: usage.secondary == nil ? nil : labels.secondary,
@@ -127,6 +126,12 @@ struct ProviderResetCreditsPayload: Encodable {
         let inventory = snapshot.availableInventory(at: now)
         self.available = inventory.count
         self.nextExpiresAt = inventory.nextExpiringCredit?.expiresAt
+    }
+}
+
+extension ProviderDescriptor {
+    func cliWindowLabels(for snapshot: UsageSnapshot) -> ProviderRateWindowLabels {
+        self.presentation.rateWindowLabels(metadata: self.metadata, snapshot: snapshot)
     }
 }
 

@@ -243,14 +243,16 @@ extension CostUsageStore {
         recorder: CostUsageStoreReadWorkRecorder? = nil) throws -> [CostUsageStoreUsageRow]
     {
         var values: [CostUsageStoreUsageRow] = []
-        try self.forEachUsageRow(database, path: path, home: home, recorder: recorder) { values.append($0) }
+        try self.forEachUsageRow(database, path: path, home: home, recorder: recorder) { path, rowIndex, payload in
+            values.append(CostUsageStoreUsageRow(path: path, rowIndex: rowIndex, payload: Data(payload)))
+        }
         recorder?.recordMaterializedUsageRows(count: values.count)
         return values
     }
 
     static func usageRowQuerySQL(path: String?, home: String?, nativeOnly: Bool) -> String {
         var sql = """
-        SELECT f.path, r.row_index, r.payload
+        SELECT f.path, r.row_index, r.payload, f.id
         FROM files f CROSS JOIN usage_rows r ON f.id = r.file_id
         """
         sql += self.fileScopeSQL(path: path, home: home)
@@ -269,21 +271,27 @@ extension CostUsageStore {
         home: String? = nil,
         recorder: CostUsageStoreReadWorkRecorder? = nil,
         nativeOnly: Bool = false,
-        visit: (CostUsageStoreUsageRow) -> Void) throws
+        visit: (_ path: String, _ rowIndex: Int, _ payload: UnsafeRawBufferPointer) -> Void) throws
     {
         let statement = try self.prepare(
             database,
             self.usageRowQuerySQL(path: path, home: home, nativeOnly: nativeOnly))
         defer { sqlite3_finalize(statement) }
         self.bindFileScope(path: path, home: home, to: statement)
+        var file: (id: Int64, path: String)?
         var result = sqlite3_step(statement)
         while result == SQLITE_ROW {
-            guard let path = self.columnText(statement, at: 0),
-                  let rowIndex = Int(exactly: sqlite3_column_int64(statement, 1)),
-                  let payload = self.columnData(statement, at: 2)
+            let id = sqlite3_column_int64(statement, 3)
+            if file?.id != id { file = self.columnText(statement, at: 0).map { (id, $0) } }
+            guard let file, let rowIndex = Int(exactly: sqlite3_column_int64(statement, 1)),
+                  sqlite3_column_type(statement, 2) != SQLITE_NULL
             else { throw StoreError.invalidData }
+            // The pointer is only valid until the next step. An empty payload has none.
+            let payload = UnsafeRawBufferPointer(
+                start: sqlite3_column_blob(statement, 2),
+                count: Int(sqlite3_column_bytes(statement, 2)))
             recorder?.recordUsageRow(payloadBytes: payload.count)
-            visit(CostUsageStoreUsageRow(path: path, rowIndex: rowIndex, payload: payload))
+            visit(file.path, rowIndex, payload)
             result = sqlite3_step(statement)
         }
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }

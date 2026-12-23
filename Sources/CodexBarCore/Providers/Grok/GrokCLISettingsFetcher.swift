@@ -16,14 +16,8 @@ enum GrokCLISettingsFetcher {
     {
         guard !credentials.isExpired else { return nil }
 
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "GET"
-        request.timeoutInterval = Self.requestTimeoutSeconds
-        request.setValue("Bearer \(credentials.accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("xai-grok-cli", forHTTPHeaderField: "x-xai-token-auth")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
-
+        let request = GrokCreditsProxyFetcher.request(
+            endpoint, credentials: credentials, timeout: Self.requestTimeoutSeconds)
         let response: ProviderHTTPResponse
         do {
             response = try await transport.response(for: request)

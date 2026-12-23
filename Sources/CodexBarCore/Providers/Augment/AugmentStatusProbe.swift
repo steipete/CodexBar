@@ -28,19 +28,7 @@ public enum AugmentCookieImporter {
         "authjs.session-token", // AuthJS session
     ]
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<AugmentCookieImporter>
 
     /// Attempts to import Augment cookies using the standard browser import order.
     public static func importSession(logger: ((String) -> Void)? = nil) throws -> SessionInfo {
@@ -87,22 +75,12 @@ public enum AugmentCookieImporter {
 
 // MARK: - Augment API Models
 
-public struct AugmentCreditsResponse: Codable, Sendable {
-    public let usageUnitsRemaining: Double?
-    public let usageUnitsConsumedThisBillingCycle: Double?
-    public let usageUnitsAvailable: Double?
-    public let usageBalanceStatus: String?
+struct AugmentCreditsResponse: Decodable {
+    let usageUnitsRemaining: Double?
+    let usageUnitsConsumedThisBillingCycle: Double?
+    let usageUnitsAvailable: Double?
 
-    /// Computed properties for compatibility with existing code
-    public var credits: Double? {
-        self.usageUnitsRemaining
-    }
-
-    public var creditsUsed: Double? {
-        self.usageUnitsConsumedThisBillingCycle
-    }
-
-    public var creditsLimit: Double? {
+    var creditsLimit: Double? {
         if let available = self.usageUnitsAvailable, available > 0 {
             return available
         }
@@ -116,11 +94,10 @@ public struct AugmentCreditsResponse: Codable, Sendable {
     }
 }
 
-public struct AugmentSubscriptionResponse: Codable, Sendable {
-    public let planName: String?
-    public let billingPeriodEnd: String?
-    public let email: String?
-    public let organization: String?
+struct AugmentSubscriptionResponse: Decodable {
+    let planName: String?
+    let billingPeriodEnd: String?
+    let email: String?
 }
 
 // MARK: - Augment Status Snapshot
@@ -133,24 +110,6 @@ public struct AugmentStatusSnapshot: Sendable {
     public let accountEmail: String?
     public let accountPlan: String?
     public let rawJSON: String?
-
-    public init(
-        creditsRemaining: Double?,
-        creditsUsed: Double?,
-        creditsLimit: Double?,
-        billingCycleEnd: Date?,
-        accountEmail: String?,
-        accountPlan: String?,
-        rawJSON: String?)
-    {
-        self.creditsRemaining = creditsRemaining
-        self.creditsUsed = creditsUsed
-        self.creditsLimit = creditsLimit
-        self.billingCycleEnd = billingCycleEnd
-        self.accountEmail = accountEmail
-        self.accountPlan = accountPlan
-        self.rawJSON = rawJSON
-    }
 
     public func toUsageSnapshot() -> UsageSnapshot {
         let percentUsed: Double = if let used = self.creditsUsed, let limit = self.creditsLimit, limit > 0 {
@@ -372,8 +331,8 @@ public struct AugmentStatusProbe: Sendable {
         }
 
         return AugmentStatusSnapshot(
-            creditsRemaining: credits.credits,
-            creditsUsed: credits.creditsUsed,
+            creditsRemaining: credits.usageUnitsRemaining,
+            creditsUsed: credits.usageUnitsConsumedThisBillingCycle,
             creditsLimit: credits.creditsLimit,
             billingCycleEnd: subscription?.billingPeriodEnd.flatMap { ISO8601DateFormatter().date(from: $0) },
             accountEmail: subscription?.email,

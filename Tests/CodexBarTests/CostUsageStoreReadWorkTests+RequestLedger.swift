@@ -47,7 +47,9 @@ extension CostUsageStoreReadWorkTests {
         #expect(!fixture.save(cache).catchUpRequired)
         let persisted = await fixture.store.readSnapshot()
         let scanned = fixture.store.syncLoadCodexCache(calendar: fixture.calendar)
-        #expect(scanned.files[path]?.codexRequestLedgerState == ledger)
+        // The stored full text of an earlier version is compacted on read.
+        #expect(scanned.files[path]?.codexRequestLedgerState == ledger.compactingIdentities())
+        #expect(ledger.compactingIdentities() != ledger)
 
         let reader = CostUsageStore(cacheRoot: fixture.env.cacheRoot, home: fixture.env.codexStoreHome)
         let recorder = CostUsageStoreReadWorkRecorder(databaseURL: fixture.store.databaseURL)
@@ -97,7 +99,7 @@ extension CostUsageStoreReadWorkTests {
 
             recorder.reset()
             #expect(reader.syncLoadCodexCache(calendar: fixture.calendar).files[path]?
-                .codexRequestLedgerState == ledger)
+                .codexRequestLedgerState == ledger.compactingIdentities())
             let fullWork = recorder.snapshot()
             #expect(fullWork.fullRequestLedgerDecodeAttempts == 1)
             #expect(fullWork.turnPerformanceLedgerDecodeAttempts == 0)

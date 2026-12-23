@@ -438,54 +438,36 @@ struct DoubaoProviderTests {
         #expect(resolved[DoubaoSettingsReader.regionEnvironmentKeys[0]] == "cn-shanghai")
     }
 
-    @Test
-    func `partial AKLT config scrubs ambient Ark key and ambient secret key`() throws {
+    @Test(arguments: [true, false])
+    func `partial saved credentials cannot select another API or CLI account`(accessOnly: Bool) async throws {
         let base = [
             "ARK_API_KEY": "ark-ambient-key",
             "VOLCENGINE_API_KEY": "volc-ambient-key",
             "DOUBAO_API_KEY": "doubao-ambient-key",
             "VOLCENGINE_ACCESS_KEY_ID": "AKLT-ambient-ak",
-            "VOLCENGINE_SECRET_ACCESS_KEY": "ambient-sk",
             "VOLC_SECRETKEY": "ambient-sdk-sk",
             "UNRELATED": "kept",
         ]
-        let config = ProviderConfig(id: .doubao, apiKey: "AKLT-configured-ak")
+        let config = ProviderConfig(
+            id: .doubao, apiKey: accessOnly ? "AKLT-configured" : nil, secretKey: accessOnly ? nil : "configured-sk")
         let adapter = try #require(DoubaoProviderDescriptor.descriptor.credentials)
         let resolved = adapter.applyConfig(base: base, config: config)
-
-        for key in DoubaoSettingsReader.apiKeyEnvironmentKeys
-            + DoubaoSettingsReader.accessKeyIDEnvironmentKeys
-            + DoubaoSettingsReader.secretAccessKeyEnvironmentKeys
-        {
-            #expect(resolved[key] == nil)
-        }
-        #expect(DoubaoSettingsReader.codingPlanCredentials(environment: resolved) == nil)
-        #expect(ProviderTokenResolver.token(for: .doubao, environment: resolved) == nil)
         #expect(resolved["UNRELATED"] == "kept")
-    }
-
-    @Test
-    func `secret-only config scrubs ambient Ark key and ambient access key`() throws {
-        let base = [
-            "ARK_API_KEY": "ark-ambient-key",
-            "VOLCENGINE_ACCESS_KEY_ID": "AKLT-ambient-ak",
-            "VOLC_ACCESSKEY": "AKLT-ambient-sdk-ak",
-            "VOLCENGINE_SECRET_ACCESS_KEY": "ambient-sk",
-            "UNRELATED": "kept",
-        ]
-        let config = ProviderConfig(id: .doubao, secretKey: "configured-sk")
-        let adapter = try #require(DoubaoProviderDescriptor.descriptor.credentials)
-        let resolved = adapter.applyConfig(base: base, config: config)
-
-        for key in DoubaoSettingsReader.apiKeyEnvironmentKeys
-            + DoubaoSettingsReader.accessKeyIDEnvironmentKeys
-            + DoubaoSettingsReader.secretAccessKeyEnvironmentKeys
-        {
-            #expect(resolved[key] == nil)
+        #expect(DoubaoSettingsReader.accessKeyID(environment: resolved) == nil)
+        #expect(DoubaoSettingsReader.secretAccessKey(environment: resolved) == nil)
+        #expect(DoubaoSettingsReader.apiKey(environment: resolved) == nil)
+        let context = Self.makeContext(sourceMode: .auto, environment: resolved)
+        let strategies = await DoubaoProviderDescriptor.resolveStrategies(context: context)
+        #expect(strategies.map(\.id) == ["doubao.api"])
+        let strategy = DoubaoAPIFetchStrategy(
+            signedUsageLoader: { _ in throw DoubaoProviderTestError.signedFailed },
+            arkUsageLoader: { _ in throw DoubaoProviderTestError.arkShouldNotRun })
+        #expect(await strategy.isAvailable(context))
+        await #expect {
+            try await strategy.fetch(context)
+        } throws: { error in
+            error.localizedDescription.contains("Save both Volcengine keys")
         }
-        #expect(DoubaoSettingsReader.codingPlanCredentials(environment: resolved) == nil)
-        #expect(ProviderTokenResolver.token(for: .doubao, environment: resolved) == nil)
-        #expect(resolved["UNRELATED"] == "kept")
     }
 
     @Test

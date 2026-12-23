@@ -36,7 +36,7 @@ extension StatusItemController {
         return MenuOperationTrace(operation: operation, startedAt: CACurrentMediaTime())
     }
 
-    func endMenuOperationTrace(_ trace: MenuOperationTrace, menu: NSMenu, provider: UsageProvider?) {
+    func endMenuOperationTrace(_ trace: MenuOperationTrace, menu: NSMenu, provider: @autoclosure () -> UsageProvider?) {
         MainThreadActivityBreadcrumb.pop()
         let elapsed = CACurrentMediaTime() - trace.startedAt
         guard elapsed >= Self.slowMenuOperationThreshold else { return }
@@ -46,7 +46,7 @@ extension StatusItemController {
                 "operation": trace.operation,
                 "durationMs": String(format: "%.1f", elapsed * 1000),
                 "items": "\(menu.items.count)",
-                "provider": provider?.rawValue ?? "nil",
+                "provider": provider()?.rawValue ?? "nil",
                 "openMenus": "\(self.openMenus.count)",
                 "storeRefreshing": self.store.isRefreshing ? "1" : "0",
             ])

@@ -104,31 +104,17 @@ extension OpenAILiveUsageSnapshot {
             peakRPMPercent: peakRPMPercent)
     }
 
-    public func modelRows(limits: OpenAIOrgLimitResolver) -> [ModelRow] {
-        self.modelNames.map { name in
-            self.modelRow(
-                name,
-                utilization: self.utilization(for: .model(name), limits: limits),
-                projectCap: limits.projectCap(for: name)?.tokensPerMinute)
-        }
-    }
-
-    public func highestUtilization(limits: OpenAIOrgLimitResolver) -> ModelRow? {
+    public func highestUtilization(limits: OpenAIOrgLimitResolver) -> (name: String, peakTPMPercent: Double)? {
         guard self.projectID == nil, !limits.manual.isEmpty else { return nil }
-        // Dated snapshots sharing one limit also share one peak. Only the winner needs a model summary.
+        // Dated snapshots sharing one limit also share one peak.
         let pools = Dictionary(grouping: self.modelNames, by: limits.manualLimitKey(for:))
-        var best: (name: String, usage: OpenAIOrgLimitUtilization)?
+        var best: (name: String, peakTPMPercent: Double)?
         for (key, names) in pools {
             guard let key, let limit = limits.resolve(key), let name = names.min() else { continue }
-            let usage = self.utilization(for: names, limit: limit)
-            if let best {
-                let peak = best.usage.peakTPMPercent
-                if usage.peakTPMPercent < peak || (usage.peakTPMPercent == peak && name > best.name) { continue }
-            }
-            best = (name, usage)
+            let peak = self.utilization(for: names, limit: limit).peakTPMPercent
+            if let best, peak < best.peakTPMPercent || (peak == best.peakTPMPercent && name > best.name) { continue }
+            best = (name, peak)
         }
-        return best.map {
-            self.modelRow($0.name, utilization: $0.usage, projectCap: limits.projectCap(for: $0.name)?.tokensPerMinute)
-        }
+        return best
     }
 }

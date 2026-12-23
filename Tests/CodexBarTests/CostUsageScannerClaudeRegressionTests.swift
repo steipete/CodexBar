@@ -82,8 +82,8 @@ struct CostUsageScannerClaudeRegressionTests {
 
         #expect(parsed.rows.count == 1)
         #expect(parsed.rows[0].sessionId == "parse-session")
-        #expect(parsed.rows[0].messageId == "msg_parse_stream")
-        #expect(parsed.rows[0].requestId == "req_parse_stream")
+        #expect(parsed.rows[0].messageId == CostUsageIdentity.compact("msg_parse_stream"))
+        #expect(parsed.rows[0].requestId == CostUsageIdentity.compact("req_parse_stream"))
         #expect(parsed.rows[0].output == 19)
     }
 

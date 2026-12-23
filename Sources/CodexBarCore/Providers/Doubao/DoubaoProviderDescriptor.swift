@@ -2,6 +2,11 @@ import Foundation
 
 public enum DoubaoProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
+    fileprivate static let incompletePair = "CODEXBAR_DOUBAO_INCOMPLETE_KEY_PAIR"
+    private static let credentialKeys = DoubaoSettingsReader.apiKeyEnvironmentKeys
+        + DoubaoSettingsReader.accessKeyIDEnvironmentKeys
+        + DoubaoSettingsReader.secretAccessKeyEnvironmentKeys
+        + [incompletePair]
     private static let credentials = ProviderCredentialAdapter(
         supportsAPIKeyOverride: true,
         usesRegion: true,
@@ -20,9 +25,7 @@ public enum DoubaoProviderDescriptor {
             injection: .environment(key: DoubaoSettingsReader.apiKeyEnvironmentKeys[0]),
             requiresManualCookieSource: false,
             cookieName: nil,
-            environmentKeysToScrub: DoubaoSettingsReader.apiKeyEnvironmentKeys
-                + DoubaoSettingsReader.accessKeyIDEnvironmentKeys
-                + DoubaoSettingsReader.secretAccessKeyEnvironmentKeys),
+            environmentKeysToScrub: Self.credentialKeys),
         diagnosticSummary: { account, config, environment, _ in
             var modes = account == nil ? [] : ["tokenAccount"]
             let resolved = account == nil ? Self.applyCredentialConfig(base: environment, config: config) : environment
@@ -103,32 +106,18 @@ public enum DoubaoProviderDescriptor {
         }
         let apiKey = config.sanitizedAPIKey
         let secretKey = config.sanitizedSecretKey
-        if let apiKey, !apiKey.hasPrefix("AKLT") {
-            for key in DoubaoSettingsReader.accessKeyIDEnvironmentKeys
-                + DoubaoSettingsReader.secretAccessKeyEnvironmentKeys
-            {
-                environment.removeValue(forKey: key)
-            }
-            environment[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] = apiKey
-            return environment
-        }
-        guard apiKey != nil || secretKey != nil else {
-            return environment
-        }
-        for key in DoubaoSettingsReader.apiKeyEnvironmentKeys
-            + DoubaoSettingsReader.accessKeyIDEnvironmentKeys
-            + DoubaoSettingsReader.secretAccessKeyEnvironmentKeys
-        {
+        guard apiKey != nil || secretKey != nil else { return environment }
+        for key in Self.credentialKeys {
             environment.removeValue(forKey: key)
         }
-        if let accessKeyID = apiKey, let secretAccessKey = secretKey {
-            environment[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] = accessKeyID
-            environment[DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]] = secretAccessKey
-            let region = config.sanitizedRegion
-                ?? SettingsValue.first(in: base, keys: DoubaoSettingsReader.regionEnvironmentKeys)
-            if let region {
-                environment[DoubaoSettingsReader.regionEnvironmentKeys[0]] = region
-            }
+        if let apiKey, !apiKey.hasPrefix("AKLT") {
+            environment[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] = apiKey
+        } else if let apiKey, let secretKey {
+            environment[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] = apiKey
+            environment[DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]] = secretKey
+        } else {
+            // Auto must not fall through to an unrelated arkcli session. Do not export a lone secret.
+            environment[Self.incompletePair] = "1"
         }
         return environment
     }
@@ -155,7 +144,8 @@ public enum DoubaoProviderDescriptor {
     }
 
     fileprivate static func hasConfiguredAPICredentials(environment: [String: String]) -> Bool {
-        DoubaoSettingsReader.codingPlanCredentials(environment: environment) != nil ||
+        environment[self.incompletePair] == "1" ||
+            DoubaoSettingsReader.codingPlanCredentials(environment: environment) != nil ||
             ProviderTokenResolver.token(for: .doubao, environment: environment) != nil
     }
 }
@@ -193,6 +183,9 @@ struct DoubaoAPIFetchStrategy: ProviderFetchStrategy {
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
+        if context.env[DoubaoProviderDescriptor.incompletePair] == "1" {
+            throw DoubaoUsageError.incompleteCredentials
+        }
         let apiKey = ProviderTokenResolver.token(for: .doubao, environment: context.env)
         if let credentials = DoubaoSettingsReader.codingPlanCredentials(environment: context.env) {
             do {

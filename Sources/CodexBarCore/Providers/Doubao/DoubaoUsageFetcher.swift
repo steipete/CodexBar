@@ -10,7 +10,7 @@ public struct DoubaoUsageSnapshot: Sendable {
     public let updatedAt: Date
     public let apiKeyValid: Bool
     public let totalTokens: Int?
-    public let requestLimitsReliable: Bool
+    public internal(set) var requestLimitsReliable: Bool
     public let codingPlanUsage: DoubaoCodingPlanUsage?
     public init(
         remainingRequests: Int,
@@ -80,23 +80,11 @@ public struct DoubaoCodingPlanUsage: Sendable, Equatable {
         public let level: String
         public let percent: Double
         public let resetTime: Date?
-
-        public init(level: String, percent: Double, resetTime: Date?) {
-            self.level = level
-            self.percent = percent
-            self.resetTime = resetTime
-        }
     }
 
     public let status: String?
     public let updateTime: Date?
     public let quotas: [Quota]
-
-    public init(status: String?, updateTime: Date?, quotas: [Quota]) {
-        self.status = status
-        self.updateTime = updateTime
-        self.quotas = quotas
-    }
 
     public func toUsageSnapshot(updatedAt: Date) -> UsageSnapshot {
         let levels = self.quotas.map { $0.level.lowercased() }
@@ -126,14 +114,12 @@ public struct DoubaoCodingPlanUsage: Sendable, Equatable {
             ("agent_team_", "doubao-agent-team"),
         ] {
             let plan = windows(prefix)
-            if let session = plan.session {
-                extra.append(.init(id: "\(id)-session", title: "5-hour", window: session))
-            }
-            if let weekly = plan.weekly {
-                extra.append(.init(id: "\(id)-weekly", title: "Weekly", window: weekly))
-            }
-            if let monthly = plan.monthly {
-                extra.append(.init(id: "\(id)-monthly", title: "Monthly", window: monthly))
+            for (suffix, title, window) in [
+                ("session", "5-hour", plan.session),
+                ("weekly", "Weekly", plan.weekly),
+                ("monthly", "Monthly", plan.monthly),
+            ] {
+                if let window { extra.append(.init(id: "\(id)-\(suffix)", title: title, window: window)) }
             }
         }
         return UsageSnapshot(
@@ -148,6 +134,7 @@ public struct DoubaoCodingPlanUsage: Sendable, Equatable {
 
 public enum DoubaoUsageError: LocalizedError, Sendable {
     case missingCredentials
+    case incompleteCredentials
     case networkError(String)
     case apiError(Int, String)
     case parseFailed(String)
@@ -161,6 +148,8 @@ public enum DoubaoUsageError: LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
+        case .incompleteCredentials:
+            "Save both Volcengine keys in Doubao settings, or clear both and set the pair in the environment."
         case .missingCredentials:
             "Missing Doubao API key (ARK_API_KEY)."
         case let .networkError(message):
@@ -246,14 +235,9 @@ public struct DoubaoUsageFetcher: Sendable {
                 Doubao Ark returned limit=\(confirmation.snapshot.limitRequests) remaining=0 \
                 with HTTP 200 twice; treating request-limit headers as unreliable.
                 """)
-            return DoubaoUsageSnapshot(
-                remainingRequests: confirmation.snapshot.remainingRequests,
-                limitRequests: confirmation.snapshot.limitRequests,
-                resetTime: confirmation.snapshot.resetTime,
-                updatedAt: confirmation.snapshot.updatedAt,
-                apiKeyValid: confirmation.snapshot.apiKeyValid,
-                totalTokens: confirmation.snapshot.totalTokens,
-                requestLimitsReliable: false)
+            var snapshot = confirmation.snapshot
+            snapshot.requestLimitsReliable = false
+            return snapshot
         } catch {
             if error is CancellationError || (error as? URLError)?.code == .cancelled {
                 throw error
@@ -560,11 +544,11 @@ public struct DoubaoUsageFetcher: Sendable {
             throw DoubaoUsageError.apiError(response.statusCode, summary)
         }
 
-        let headers = response.response.allHeaderFields
-        let remaining = Self.intHeader(headers, "x-ratelimit-remaining-requests")
-        let limit = Self.intHeader(headers, "x-ratelimit-limit-requests")
+        let headers = response.response
+        let remaining = headers.value(forHTTPHeaderField: "x-ratelimit-remaining-requests").flatMap { Int($0) }
+        let limit = headers.value(forHTTPHeaderField: "x-ratelimit-limit-requests").flatMap { Int($0) }
         let updatedAt = Date()
-        let resetTime = Self.stringHeader(headers, "x-ratelimit-reset-requests").flatMap {
+        let resetTime = headers.value(forHTTPHeaderField: "x-ratelimit-reset-requests").flatMap {
             Self.parseResetTime($0, now: updatedAt)
         }
 
@@ -595,37 +579,6 @@ public struct DoubaoUsageFetcher: Sendable {
             """)
 
         return ProbeResult(snapshot: snapshot, statusCode: response.statusCode)
-    }
-
-    private static func stringHeader(_ headers: [AnyHashable: Any], _ name: String) -> String? {
-        if let value = headers[name] as? String {
-            return value
-        }
-        for (key, val) in headers {
-            if let keyStr = key as? String,
-               keyStr.caseInsensitiveCompare(name) == .orderedSame,
-               let valStr = val as? String
-            {
-                return valStr
-            }
-        }
-        return nil
-    }
-
-    private static func intHeader(_ headers: [AnyHashable: Any], _ name: String) -> Int? {
-        if let value = headers[name] as? String, let int = Int(value) {
-            return int
-        }
-        for (key, val) in headers {
-            if let keyStr = key as? String,
-               keyStr.lowercased() == name,
-               let valStr = val as? String,
-               let int = Int(valStr)
-            {
-                return int
-            }
-        }
-        return nil
     }
 
     private static func parseResetTime(_ value: String, now: Date) -> Date? {

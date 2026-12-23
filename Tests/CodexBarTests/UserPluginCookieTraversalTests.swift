@@ -117,7 +117,7 @@ struct UserPluginCookieTraversalTests {
                 return false
             },
             directoryContents: { _ in [] },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
         let snapshot = try await plugin.fetchUsage(
             settings: [:],
