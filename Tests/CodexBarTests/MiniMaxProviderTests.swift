@@ -1117,7 +1117,7 @@ struct MiniMaxUsageParserTests {
         }
     }
 
-    @Test(arguments: [4, 5100])
+    @Test(arguments: [4, 20100])
     func `short intermediate pages keep going and capped history never shows partial totals`(
         total: Int) async throws
     {
@@ -1135,7 +1135,7 @@ struct MiniMaxUsageParserTests {
         let snapshot = try await MiniMaxUsageFetcher.fetchUsage(
             cookieHeader: "HERTZ-SESSION=abc", region: .global, environment: [:], session: transport, now: now)
         let requests = await transport.requests().filter { $0.url?.path == "/account/amount" }
-        #expect(requests.count == (total == 4 ? 2 : 50))
+        #expect(requests.count == (total == 4 ? 2 : 200))
         #expect(snapshot.currentPrompts == 2)
         #expect(snapshot.billingSummary?.last30DaysTokens == (total == 4 ? 4 : nil))
     }
