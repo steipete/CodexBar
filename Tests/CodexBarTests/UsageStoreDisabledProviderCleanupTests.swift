@@ -260,9 +260,7 @@ struct UsageStoreDisabledProviderCleanupTests {
         try Self.setProvider(.codex, enabled: true, settings: settings)
         await gate.resume()
         await staleTask.value
-        for _ in 0..<100 where store.tokenSnapshot(for: .codex) == nil {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await expectEventually { store.tokenSnapshot(for: .codex) != nil }
 
         #expect(store.tokenSnapshot(for: .codex)?.sessionTokens == 190)
         #expect(store.tokenError(for: .codex) == nil)
@@ -322,7 +320,7 @@ struct UsageStoreDisabledProviderCleanupTests {
     }
 
     @Test
-    func `token configuration change rejects stale result`() async throws {
+    func `token configuration change rejects stale result`() async {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-token-scope")
         settings.statusChecksEnabled = false
         settings.costUsageEnabled = true
@@ -345,9 +343,7 @@ struct UsageStoreDisabledProviderCleanupTests {
         settings.costUsageHistoryDays = 7
         await gate.resume()
         await staleTask.value
-        for _ in 0..<100 where store.tokenSnapshot(for: .codex) == nil {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await expectEventually { store.tokenSnapshot(for: .codex) != nil }
 
         #expect(store.tokenSnapshot(for: .codex)?.sessionTokens == 190)
         #expect(loadCount == 2)
@@ -374,9 +370,7 @@ struct UsageStoreDisabledProviderCleanupTests {
         try Self.setProvider(.codex, enabled: false, settings: settings)
         try Self.setProvider(.codex, enabled: true, settings: settings)
         await gate.resume()
-        for _ in 0..<10 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(10)
 
         #expect(store.tokenSnapshot(for: .codex) == nil)
         #expect(store.tokenLastAttemptAt(for: .codex) == nil)

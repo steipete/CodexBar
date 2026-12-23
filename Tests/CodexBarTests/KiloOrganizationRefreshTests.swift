@@ -161,11 +161,7 @@ struct KiloOrganizationRefreshTests {
         }
 
         func waitUntilStarted() async -> Bool {
-            let deadline = ContinuousClock.now + .seconds(5)
-            while !self.started, ContinuousClock.now < deadline {
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-            return self.started
+            await pollUntil { self.started }
         }
 
         func finish(failure: Bool) {

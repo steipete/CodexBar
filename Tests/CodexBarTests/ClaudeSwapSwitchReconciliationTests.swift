@@ -11,17 +11,17 @@ struct ClaudeSwapSwitchReconciliationTests {
             let first = try fixture.startSwitch()
             try await fixture.waitForBothReads()
             try fixture.releaseList(1)
-            try await fixture.waitUntil { fixture.switchCompleted }
+            try await requireEventually { fixture.switchCompleted }
             await first.value
 
             fixture.expectedAmbientCalls = 2
             let second = try fixture.startSwitch()
-            try await fixture.waitUntil { fixture.listEntered(2) }
+            try await requireEventually { fixture.listEntered(2) }
             #expect(fixture.ambientGate.callCount == 1)
             #expect(fixture.store.claudeSwapTransientState.switchPhase == .reconciling)
             #expect(!fixture.switchCompleted)
             try fixture.releaseList(2)
-            try await fixture.waitUntil { fixture.switchCompleted }
+            try await requireEventually { fixture.switchCompleted }
             await second.value
             #expect(fixture.store.claudeSwapTransientState.task == nil)
             #expect(try fixture.switchArguments() == "--switch-to\n2\n--json\n--switch-to\n2\n--json\n")
@@ -41,7 +41,7 @@ struct ClaudeSwapSwitchReconciliationTests {
             #expect(fixture.store.claudeSwapTransientState.switchPhase == .reconciling)
             #expect(!fixture.switchCompleted)
             try fixture.releaseList(1)
-            try await fixture.waitUntil { fixture.switchCompleted }
+            try await requireEventually { fixture.switchCompleted }
             await task.value
             #expect(fixture.store.claudeSwapTransientState.task == nil)
             #expect(fixture.store.claudeSwapTransientState.switchingAccountID == nil)
@@ -110,7 +110,7 @@ struct ClaudeSwapSwitchReconciliationTests {
             try await fixture.finishAmbientRefresh()
             let firstList = try fixture.currentAdapterTask()
             fixture.store.scheduleClaudeSwapAccountRefresh()
-            try await fixture.waitUntil { fixture.listEntered(2) }
+            try await requireEventually { fixture.listEntered(2) }
             await firstList.value
             await Task.yield()
             #expect(firstList.isCancelled)
@@ -148,9 +148,9 @@ struct ClaudeSwapSwitchReconciliationTests {
             fixture.settings.claudeSwapEnabled = true
             fixture.store.scheduleClaudeSwapAccountRefresh()
             let nextListNumber = changePath ? 1 : 2
-            try await fixture.waitUntil { fixture.listEntered(nextListNumber, executable: replacement) }
+            try await requireEventually { fixture.listEntered(nextListNumber, executable: replacement) }
             let newList = try fixture.currentAdapterTask()
-            try await fixture.waitUntil { fixture.switchCompleted }
+            try await requireEventually { fixture.switchCompleted }
             await task.value
             await oldList.value
             #expect(oldList.isCancelled)

@@ -304,16 +304,9 @@ struct ClaudeCLISessionTests {
     }
 
     private static func waitForLaunchCount(_ expectedCount: Int, at logURL: URL) async throws {
-        let deadline = Date().addingTimeInterval(2)
-        while Date() < deadline {
-            let count = (try? String(contentsOf: logURL, encoding: .utf8))?
-                .split(separator: "\n")
-                .count ?? 0
-            if count >= expectedCount {
-                return
-            }
-            try await Task.sleep(nanoseconds: 20_000_000)
+        try await requireEventually {
+            let count = (try? String(contentsOf: logURL, encoding: .utf8))?.split(separator: "\n").count ?? 0
+            return count >= expectedCount
         }
-        throw ClaudeCLISession.SessionError.timedOut
     }
 }
