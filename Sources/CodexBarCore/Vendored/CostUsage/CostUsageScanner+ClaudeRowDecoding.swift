@@ -5,17 +5,24 @@ final class CostUsageRowStringPool: @unchecked Sendable {
     static let key = CodingUserInfoKey(rawValue: "costUsageRowStringPool")!
     private let lock = NSLock()
     private var strings: [Data: String] = [:]
+    /// Neighboring rows usually belong to the same turn.
+    private var last = ""
 
     func intern(_ value: String) -> String {
         // Small strings store their bytes inline; pooling them only grows the temporary index.
         guard value.utf8.count > 15 else { return value }
         return self.lock.withLock {
             // String equality folds NFC/NFD spellings; artifact bytes must remain exact.
+            if self.last.utf8.count == value.utf8.count, self.last.utf8.elementsEqual(value.utf8) { return self.last }
             let key = Data(value.utf8)
-            if let existing = self.strings[key] { return existing }
+            if let existing = self.strings[key] {
+                self.last = existing
+                return existing
+            }
             var shared = value
             shared.makeContiguousUTF8()
             self.strings[key] = shared
+            self.last = shared
             return shared
         }
     }

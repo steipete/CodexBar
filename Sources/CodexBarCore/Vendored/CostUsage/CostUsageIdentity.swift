@@ -40,7 +40,17 @@ extension CostUsageScanner {
 }
 
 extension CostUsageScanner.CodexRequestLedgerState {
-    /// Earlier versions stored the full text of every key and response identifier.
+    /// Earlier versions stored the full text of every key and response identifier. A save writes them all alike.
+    var storesFullIdentities: Bool {
+        func isFull(_ identity: String?) -> Bool {
+            (identity?.utf8.count ?? 0) > CostUsageIdentity.inlineLength
+        }
+        return isFull(self.mirroredResponses?.first?.key) || isFull(self.mirroredResponses?.first?.value)
+            || isFull(self.legacyRowIndices.first?.key) || isFull(self.responseIDs.first)
+            || isFull(self.pendingLedgerMirrors?.first) || isFull(self.pendingLegacyMirrors?.first)
+            || isFull(self.pendingLedgerResponseID) || isFull(self.pendingLedgerPricingResponseID)
+    }
+
     func compactingIdentities() -> Self {
         var state = self
         func compact(_ identities: Set<String>) -> Set<String> {
