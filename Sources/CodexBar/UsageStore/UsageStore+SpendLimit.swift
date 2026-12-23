@@ -112,21 +112,18 @@ extension UsageStore {
         let amounts = limit.displayAmounts(preferredCurrency: self.settings.preferredCurrencyCode)
         // `weeklyPace` would score a window with no duration against a fabricated week (Codex branch).
         let paceWindow = limit.window.windowMinutes == nil ? nil : limit.window
-        let dataConfidence = snapshot?.dataConfidence ?? .unknown
+        let pace = self.weeklyPace(
+            provider: provider,
+            window: paceWindow,
+            dataConfidence: snapshot?.dataConfidence ?? .unknown,
+            now: now,
+            minimumElapsedPercent: 1)
         return MenuBarLayoutSpend(
             window: limit.window,
-            pace: self.menuBarLayoutPaceText(
-                provider: provider,
-                window: paceWindow,
-                dataConfidence: dataConfidence,
-                now: now,
-                minimumElapsedPercent: 1),
-            paceDelta: self.menuBarLayoutPaceDelta(
-                provider: provider,
-                window: paceWindow,
-                dataConfidence: dataConfidence,
-                now: now,
-                minimumElapsedPercent: 1),
+            pace: pace.flatMap {
+                MenuBarDisplayText.paceText(pace: $0, reservePositive: self.settings.menuBarPaceReservePositive)
+            },
+            paceDelta: pace?.deltaPercent.rounded(),
             amount: amounts?.amount,
             budget: amounts?.budget,
             currencySymbol: limit.currencySymbol,

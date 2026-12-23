@@ -12,7 +12,9 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
     #endif
 
     private struct Manifest: Codable {
-        var format = 1
+        /// 2 packs transcript rows. Format 1 shards still load; the next save rewrites them.
+        static let currentFormat = 2
+        var format = Self.currentFormat
         var header: Data
         var shards: [String: Shard]
     }
@@ -41,7 +43,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
         {
             self.stamp = stamp
             self.headerDigest = headerDigest
-            self.shards = manifest.shards
+            self.shards = manifest.format == Manifest.currentFormat ? manifest.shards : [:]
             self.values = values
             self.header = header
             self.cost = manifest.header.count + manifest.shards.values.reduce(0) { $0 + $1.bytes }
@@ -83,7 +85,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
         }
     }
 
-    func load<Header: Codable, Value: Codable>(
+    func load<Header: Codable, Value: CostUsageClaudeShardValue>(
         at url: URL,
         legacy: (Data) throws -> (Header, [String: Value])) throws -> (Header, [String: Value])
     {
@@ -107,7 +109,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
                 guard let manifest = try? decoder.decode(Manifest.self, from: data) else {
                     return try legacy(data)
                 }
-                guard manifest.format == 1 else { throw CocoaError(.fileReadCorruptFile) }
+                guard 1...Manifest.currentFormat ~= manifest.format else { throw CocoaError(.fileReadCorruptFile) }
                 let header = try decoder.decode(Header.self, from: manifest.header)
                 var values: [String: Value] = [:]
                 for descriptor in manifest.shards.values {
@@ -117,7 +119,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
                               at: Self.directory(at: url).appendingPathComponent(reference + ".json"),
                               options: .mappedIfSafe), shard.count == descriptor.bytes, Self.digest(shard) == reference
                     else { throw CocoaError(.fileReadCorruptFile) }
-                    let decoded = try decoder.decode([String: Value].self, from: shard)
+                    let decoded = try Value.decodeShard(shard, decoder: decoder)
                     for (path, value) in decoded {
                         guard values.updateValue(value, forKey: path) == nil else {
                             throw CocoaError(.fileReadCorruptFile)
@@ -140,7 +142,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
         }
     }
 
-    func save<Value: Codable & Equatable>(
+    func save<Value: CostUsageClaudeShardValue>(
         header: some Encodable,
         values: [String: Value],
         at url: URL,
@@ -184,7 +186,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
                         manifest.shards[key] = reference
                     } else {
                         let group = paths.reduce(into: [String: Value]()) { $0[$1] = values[$1] }
-                        let data = try encoder.encode(group)
+                        let data = try Value.encodeShard(group, encoder: encoder)
                         let reference = Self.digest(data)
                         let target = Self.directory(at: url).appendingPathComponent(reference + ".json")
                         let old = (current?.shards[key]).map {
