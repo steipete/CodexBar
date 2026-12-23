@@ -23,8 +23,8 @@ extension CostUsageStoreReadWorkTests {
                 fixture.save(incoming, load: loaded)
             }
             #expect(!result.catchUpRequired)
-            // One incoming normalization per file for each optimistic and locked comparison.
-            #expect(normalizations.value == fixture.fileCount * 2)
+            // Only legacy nil markers need a write during the optimistic and locked comparisons.
+            #expect(normalizations.value == (completion == nil ? fixture.fileCount * 2 : 0))
             var expected = fixture.canonical
             expected.lastScanUnixMs = incoming.lastScanUnixMs
             #expect(fixture.store.syncLoadCodexCache(calendar: fixture.calendar) == expected)

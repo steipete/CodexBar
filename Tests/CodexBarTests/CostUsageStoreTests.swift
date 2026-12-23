@@ -117,7 +117,10 @@ struct CostUsageStoreTests {
         _ = await store.configuration()
 
         let indexes = try SQLiteTestConnection.indexNames(at: store.databaseURL)
-        #expect(indexes.contains("files_path_idx"))
+        #expect(!indexes.contains("token_snapshots_day_idx"))
+        #expect(!indexes.contains("token_snapshots_timestamp_idx"))
+        #expect(!indexes.contains("usage_rows_file_idx"))
+        #expect(!indexes.contains("files_path_idx"))
         #expect(indexes.contains("file_day_aggregates_day_idx"))
         #expect(indexes.contains("file_day_aggregates_model_day_idx"))
         #expect(indexes.contains("files_home_path_idx"))

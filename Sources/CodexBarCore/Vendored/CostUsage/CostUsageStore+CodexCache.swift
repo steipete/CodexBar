@@ -42,6 +42,7 @@ extension CostUsageStore {
     static func readDecodedCodexUsageRows(
         _ database: OpaquePointer,
         home: String,
+        hasSource: Bool,
         recorder: CostUsageStoreReadWorkRecorder?) throws -> DecodedCodexUsageRows
     {
         var decoded = DecodedCodexUsageRows()
@@ -60,7 +61,7 @@ extension CostUsageStore {
             rows.removeAll(keepingCapacity: true)
         }
         try self.forEachUsageRow(
-            database, path: nil, home: home, recorder: recorder, nativeOnly: true)
+            database, path: nil, home: home, recorder: recorder, nativeOnly: hasSource)
         { path, _, payload in
             if session?.path != path {
                 finishSession()
@@ -285,11 +286,17 @@ extension CostUsageStore {
         restored.codexScanCatchUpPending = cache.codexScanCatchUpPending
         var incoming = cache
         incoming.timeZoneIdentifier = calendar.timeZone.identifier
-        incoming.files = incoming.files.mapValues(Self.normalizingScanComplete)
         // Hydrated empty histories and unloaded histories are equivalent only when no
         // snapshot rows exist. Clearing an actual history must still take the write path.
-        for (path, usage) in incoming.files where (baseline.persistence.snapshotCounts[path] ?? 0) == 0 {
-            guard let stored = restored.files[path] else { continue }
+        for (path, usage) in incoming.files {
+            if usage.codexScanComplete == nil {
+                #if DEBUG
+                CostUsageStoreTestHooks.current.codexScanCompleteNormalizationVisit?()
+                #endif
+                incoming.files[path]?.codexScanComplete = true
+            }
+            guard (baseline.persistence.snapshotCounts[path] ?? 0) == 0,
+                  let stored = restored.files[path] else { continue }
             if usage.codexTokenSnapshots?.isEmpty == true, stored.codexTokenSnapshots == nil {
                 incoming.files[path]?.codexTokenSnapshots = nil
             }
@@ -327,15 +334,6 @@ extension CostUsageStore {
         retained.persistence.metadata = metadata
         retained.hydratedTokenSnapshots = [:]
         return retained
-    }
-
-    private static func normalizingScanComplete(_ usage: CostUsageFileUsage) -> CostUsageFileUsage {
-        #if DEBUG
-        CostUsageStoreTestHooks.current.codexScanCompleteNormalizationVisit?()
-        #endif
-        var usage = usage
-        usage.codexScanComplete = usage.codexScanComplete ?? true
-        return usage
     }
 
     private static func budgetProtectionWindow(

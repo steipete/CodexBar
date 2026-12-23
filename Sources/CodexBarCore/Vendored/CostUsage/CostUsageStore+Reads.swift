@@ -97,7 +97,8 @@ extension CostUsageStore {
             tokenSnapshots: loadTokenSnapshots
                 ? self.readTokenSnapshots(database, path: nil, home: home, recorder: recorder) : [],
             usageRows: loadUsageRows ? self.readUsageRows(database, path: nil, home: home, recorder: recorder) : [],
-            fileDayAggregates: self.readFileDayAggregates(database, path: nil, home: home, nativeOnly: nativeOnly),
+            fileDayAggregates: self.readFileDayAggregates(
+                database, path: nil, home: home, nativeOnly: nativeOnly && hasSource),
             dayAggregates: nativeOnly && hasSource ? []
                 : self.readDayAggregates(database, home: home, sinceDay: nil, untilDay: nil),
             forkLineage: self.readForkLineage(database, path: nil, home: home),

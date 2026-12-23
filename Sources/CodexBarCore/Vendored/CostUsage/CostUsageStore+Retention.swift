@@ -449,9 +449,9 @@ extension CostUsageStore {
             } else {
                 false
             }
-            let archived = self.columnText(statement, at: 1).map(CostUsageScanner.isArchivedCodexRollout) == true
-            let protected = touchesWindow || recentlyActive || archived
-            if !protected {
+            if !touchesWindow, !recentlyActive,
+               let path = self.columnText(statement, at: 1), !CostUsageScanner.isArchivedCodexRollout(path)
+            {
                 let fileID = sqlite3_column_int64(statement, 0)
                 try self.execute(database, "DELETE FROM files WHERE id = \(fileID)")
                 return sqlite3_changes(database) > 0

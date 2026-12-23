@@ -1061,7 +1061,6 @@ extension CostUsageStore {
         coverage_until_day TEXT,
         updated_at_ms INTEGER NOT NULL
     );
-    CREATE INDEX files_path_idx ON files(path);
     CREATE UNIQUE INDEX files_home_path_idx ON files(home, path);
     CREATE INDEX files_session_idx ON files(session_id);
     CREATE INDEX files_coverage_idx ON files(coverage_since_day, coverage_until_day);
@@ -1083,15 +1082,12 @@ extension CostUsageStore {
         end_offset INTEGER,
         PRIMARY KEY(file_id, event_index)
     );
-    CREATE INDEX token_snapshots_day_idx ON token_snapshots(day);
-    CREATE INDEX token_snapshots_timestamp_idx ON token_snapshots(file_id, timestamp_ms, event_index);
     CREATE TABLE usage_rows (
         file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
         row_index INTEGER NOT NULL,
         payload BLOB NOT NULL,
         PRIMARY KEY(file_id, row_index)
     );
-    CREATE INDEX usage_rows_file_idx ON usage_rows(file_id, row_index);
     CREATE TABLE file_day_aggregates (
         file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
         day TEXT NOT NULL,

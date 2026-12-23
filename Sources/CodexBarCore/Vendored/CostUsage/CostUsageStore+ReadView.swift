@@ -403,6 +403,7 @@ extension CostUsageStore {
             }
             let (snapshot, usageRows, retryPresence, source) = try Self.inReadTransaction(database) {
                 let files = try Self.readFiles(database, home: self.home, recorder: recorder)
+                let hasSource = files.contains(where: \.belongsToOpenCodeLocalHistory)
                 let snapshot = try CostUsageStoreSnapshot(
                     metadata: Self.readSingleton(
                         CostUsageStoreMetadata.self, database: database, table: "scan_metadata", home: self.home) ??
@@ -411,8 +412,8 @@ extension CostUsageStore {
                     tokenSnapshots: [],
                     usageRows: [],
                     fileDayAggregates: purpose != .status
-                        ? Self.readFileDayAggregates(database, path: nil, home: self.home, nativeOnly: true) : [],
-                    dayAggregates: purpose != .status && !files.contains(where: \.belongsToOpenCodeLocalHistory)
+                        ? Self.readFileDayAggregates(database, path: nil, home: self.home, nativeOnly: hasSource) : [],
+                    dayAggregates: purpose != .status && !hasSource
                         ? Self.readDayAggregates(database, home: self.home, sinceDay: nil, untilDay: nil) : [],
                     forkLineage: Self.readForkLineage(database, path: nil, home: self.home),
                     bufferedLines: [],
@@ -428,6 +429,7 @@ extension CostUsageStore {
                     ? try Self.readDecodedCodexUsageRows(
                         database,
                         home: self.home,
+                        hasSource: hasSource,
                         recorder: recorder)
                     : nil
                 let retryPresence = try Self.readRetryBufferPresence(database, home: self.home, recorder: recorder)
@@ -541,9 +543,8 @@ extension CostUsageStore {
                 CostUsageStoreMetadata.self,
                 database: database,
                 table: "scan_metadata",
-                home: self.home)
-            else { return false }
-            guard metadata.timeZoneIdentifier == nil
+                home: self.home),
+                metadata.timeZoneIdentifier == nil
                 || metadata.timeZoneIdentifier == request.calendar.timeZone.identifier
             else { return false }
             if let payload = metadata.previousReportPayload,

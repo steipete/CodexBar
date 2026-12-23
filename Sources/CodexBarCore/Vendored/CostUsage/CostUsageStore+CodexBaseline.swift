@@ -397,6 +397,7 @@ extension CostUsageStore {
         let rows = try Self.readDecodedCodexUsageRows(
             database,
             home: self.home,
+            hasSource: snapshot.files.contains(where: \.belongsToOpenCodeLocalHistory),
             recorder: recorder)
         return (snapshot, rows)
     }
