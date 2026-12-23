@@ -50,6 +50,7 @@ enum GrokCookieImporter {
         return sessions
     }
 
+    /// `sessionCandidates` throws unless some browser holds a session, so a returned sequence is never empty.
     static func hasSession(browserDetection: BrowserDetection) -> Bool {
         (try? self.sessionCandidates(browserDetection: browserDetection)) != nil
     }
