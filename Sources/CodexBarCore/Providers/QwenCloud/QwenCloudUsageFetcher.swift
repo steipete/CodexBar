@@ -3,7 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-public enum QwenCloudUsageError: LocalizedError, Equatable {
+public enum QwenCloudUsageError: LocalizedError, Equatable, ProviderAuthenticationFailure {
     case loginRequired
     case invalidCredentials
     case apiError(String)
@@ -22,6 +22,13 @@ public enum QwenCloudUsageError: LocalizedError, Equatable {
             "Qwen Cloud network error: \(message)"
         case let .parseFailed(message):
             "Failed to parse Qwen Cloud usage: \(message)"
+        }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        switch self {
+        case .loginRequired, .invalidCredentials: true
+        default: false
         }
     }
 }

@@ -119,7 +119,7 @@ extension SettingsStore {
                 routing: routing,
                 hasSelectedAccount: account != nil),
             webExtrasEnabled: self.claudeWebExtrasEnabled,
-            cookieSource: self.claudeSnapshotCookieSource(routing: routing),
+            cookieSource: self.claudeSnapshotCookieSource(routing: routing, hasSelectedAccount: account != nil),
             manualCookieHeader: self.claudeSnapshotCookieHeader(
                 routing: routing,
                 hasSelectedAccount: account != nil),
@@ -161,22 +161,10 @@ extension SettingsStore {
     }
 
     private func claudeSnapshotCookieSource(
-        routing: ClaudeCredentialRouting) -> ProviderCookieSource
+        routing: ClaudeCredentialRouting, hasSelectedAccount: Bool) -> ProviderCookieSource
     {
-        let fallback = self.claudeCookieSource
-        guard let support = TokenAccountSupportCatalog.support(for: .claude),
-              support.requiresManualCookieSource
-        else {
-            return fallback
-        }
-        if routing.isOAuth {
-            return .off
-        }
-        if routing.adminAPIKey != nil {
-            return .off
-        }
-        if self.tokenAccounts(for: .claude).isEmpty { return fallback }
-        return .manual
+        guard hasSelectedAccount else { return self.claudeCookieSource }
+        return routing.isOAuth || routing.adminAPIKey != nil ? .off : .manual
     }
 
     private func claudeCredentialRouting(account: ProviderTokenAccount?) -> ClaudeCredentialRouting {

@@ -1,7 +1,7 @@
 import Foundation
 
 public enum CodexTokenRefresher {
-    public enum RefreshError: LocalizedError, Sendable {
+    public enum RefreshError: LocalizedError, Sendable, ProviderAuthenticationFailure {
         case expired
         case revoked
         case reused
@@ -20,6 +20,13 @@ public enum CodexTokenRefresher {
                 "Network error during token refresh: \(error.localizedDescription)"
             case let .invalidResponse(message):
                 "Invalid refresh response: \(message)"
+            }
+        }
+
+        package var isAuthenticationFailure: Bool {
+            switch self {
+            case .expired, .revoked, .reused: true
+            default: false
             }
         }
     }

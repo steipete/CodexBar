@@ -106,7 +106,7 @@ struct KimiTokenAccountTests {
 
     @Test(arguments: [ProviderSourceMode.auto, .api, .web], [ProviderCookieSource.auto, .manual, .off])
     @MainActor
-    func `app account changes preserve preferences and per account region snapshots`(
+    func `app selection activates manual cookies without changing the usage source or region`(
         source: ProviderSourceMode, cookies: ProviderCookieSource) throws
     {
         let settings = self.settings()
@@ -143,11 +143,12 @@ struct KimiTokenAccountTests {
         #expect(settings.tokenAccounts(for: .kimi).isEmpty)
         #expect(ProviderRegistry.resolvedSourceMode(provider: .kimi, settings: settings, account: nil) == source)
         let snapshot = ProviderRegistry.makeSettingsSnapshot(provider: .kimi, settings: settings, tokenOverride: nil)
-        #expect(snapshot.kimi?.cookieSource == cookies)
+        let expectedCookies: ProviderCookieSource = cookies == .auto ? .manual : cookies
+        #expect(snapshot.kimi?.cookieSource == expectedCookies)
         #expect(snapshot.kimi?.manualCookieHeader == "kimi-auth=original")
         let saved = try #require(try settings.configStore.load()?.providerConfig(for: .kimi))
         #expect(saved.source == source)
-        #expect(saved.cookieSource == cookies)
+        #expect(saved.cookieSource == expectedCookies)
     }
 
     @Test(arguments: ["Cookie: unrelated=value", "kimi-auth=expired"])
