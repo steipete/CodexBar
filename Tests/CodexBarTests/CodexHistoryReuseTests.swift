@@ -99,6 +99,17 @@ struct CodexHistoryReuseTests {
             Issue.record("The history never settled.")
         }
 
+        func setPrices(codex: Double, elsewhere: Double) throws {
+            func provider(_ id: String, _ price: Double) -> String {
+                #""\#(id)":{"id":"\#(id)","name":"\#(id)","models":{"gpt-5.5":{"id":"gpt-5.5","name":"GPT","#
+                    + #""cost":{"input":\#(price),"output":\#(price)}}}}"#
+            }
+            let catalog = try JSONDecoder().decode(
+                ModelsDevCatalog.self,
+                from: Data("{\(provider("openai", codex)),\(provider("elsewhere", elsewhere))}".utf8))
+            #expect(ModelsDevCache.save(catalog: catalog, cacheRoot: self.env.cacheRoot))
+        }
+
         func forget() {
             self.store.syncForgetKeptCodexHistories()
         }
@@ -247,9 +258,7 @@ struct CodexHistoryReuseTests {
                     atPath: CostUsageStore.databaseURL(cacheRoot: fixture.env.cacheRoot).path + suffix)
             }
         case .changedPrices:
-            let prices = ModelsDevCache.cacheFileURL(cacheRoot: fixture.env.cacheRoot)
-            try files.createDirectory(at: prices.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data("{}".utf8).write(to: prices)
+            try fixture.setPrices(codex: 7, elsewhere: 1)
         #if canImport(SQLite3)
         case .lateServiceTier: try fixture.recordTier(turn: "turn-a")
         case .removedServiceTier:
@@ -268,7 +277,8 @@ struct CodexHistoryReuseTests {
         let (fresh, _) = try await fixture.update(at: clock)
         #expect(after == fresh)
         switch change {
-        case .archivedSession, .movedToArchivedSessions, .removedLedger, .changedPrices: break
+        case .archivedSession, .movedToArchivedSessions, .removedLedger: break
+        case .changedPrices: #expect(after.sessionCostUSD != before.sessionCostUSD)
         #if canImport(SQLite3)
         // A recorded tier outlives its log entry.
         case .foreignLedgerWrite, .removedServiceTier: break
@@ -276,6 +286,19 @@ struct CodexHistoryReuseTests {
         #endif
         default: #expect(after.sessionTokens != before.sessionTokens)
         }
+    }
+
+    @Test
+    func `new prices of other providers do not matter`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        try fixture.write("a")
+        try fixture.setPrices(codex: 7, elsewhere: 1)
+        try await fixture.settle()
+        try fixture.setPrices(codex: 7, elsewhere: 2)
+        #expect(try await !fixture.update(at: fixture.day).scanned)
+        try fixture.setPrices(codex: 8, elsewhere: 2)
+        #expect(try await fixture.update(at: fixture.day.addingTimeInterval(1)).scanned)
     }
 
     @Test

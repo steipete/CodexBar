@@ -25,6 +25,7 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
         let inode: ino_t
         let changedSeconds: Int
         let changedNanoseconds: Int
+        let isHidden: Bool
 
         /// Returns nil for a missing path and for anything but a folder.
         init?(folderAtPath path: String) throws {
@@ -36,8 +37,10 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
             guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else { return nil }
             #if os(Linux)
             let changed = info.st_ctim
+            self.isHidden = false
             #else
             let changed = info.st_ctimespec
+            self.isHidden = info.st_flags & UInt32(UF_HIDDEN) != 0
             #endif
             self.device = info.st_dev
             self.inode = info.st_ino
@@ -107,7 +110,7 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
             folder.version = nil
             folder.transcripts = []
             // A folder that disappears meanwhile must not hide its siblings.
-            guard let version, try isRoot || self.isVisibleFolder(atPath: path) else {
+            guard let version, try isRoot || (!version.isHidden && !self.isPackage(path)) else {
                 folder.folders = []
                 return
             }
@@ -202,17 +205,19 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
         #endif
     }
 
-    private static func isVisibleFolder(atPath path: String) throws -> Bool {
-        try self.isVisible(
-            URL(fileURLWithPath: path, isDirectory: true),
-            keys: [.isHiddenKey, .isPackageKey, .isVolumeKey])
+    /// Packages have an extension, so Foundation is asked only about names with one. Asking it about every folder took
+    /// longer than reading them.
+    private static func isPackage(_ path: String) throws -> Bool {
+        let name = path.utf8.reversed().prefix { $0 != UInt8(ascii: "/") }
+        guard name.contains(UInt8(ascii: ".")) else { return false }
+        return try !self.isVisible(URL(fileURLWithPath: path, isDirectory: true), keys: [.isPackageKey])
     }
 
     private static func isVisible(_ url: URL, keys: Set<URLResourceKey>) throws -> Bool {
         try autoreleasepool {
             do {
                 let values = try url.resourceValues(forKeys: keys)
-                return values.isHidden != true && values.isPackage != true && values.isVolume != true
+                return values.isHidden != true && values.isPackage != true
             } catch {
                 if CostUsageClaudeFileStamp.isMissingFileError(error) { return false }
                 throw error

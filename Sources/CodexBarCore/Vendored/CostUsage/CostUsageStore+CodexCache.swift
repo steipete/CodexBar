@@ -110,7 +110,7 @@ extension CostUsageStore {
         let budgetProtectionWindow = Self.budgetProtectionWindow(
             cache: cache,
             requestedScanWindow: requestedScanWindow)
-        if skipIdenticalContent, baseline.outdatedPaths.isEmpty,
+        if skipIdenticalContent, baseline.outdatedPaths.isEmpty, baseline.embeddedLedgerPaths.isEmpty,
            Self.persistedContentMatches(baseline: baseline, cache: cache, calendar: calendar)
         {
             // Retention owns the safety boundary even when the scanner's content is unchanged.
@@ -181,6 +181,7 @@ extension CostUsageStore {
                         ?? baseline.decoded.files[path]?.codexTokenSnapshots ?? [],
                     canReuseRows: canReuseStoredRows,
                     isOutdated: baseline.outdatedPaths.contains(path),
+                    embedsLedger: baseline.embeddedLedgerPaths.contains(path),
                     usage: baseline.decoded.files[path]),
                 calendar: calendar)
             {
@@ -400,6 +401,8 @@ extension CostUsageStore {
         var canReuseRows: Bool
         /// The stored rows or identities still have the form of an earlier version.
         var isOutdated: Bool
+        /// The request ledger is still part of the stored details.
+        var embedsLedger: Bool
         var usage: CostUsageFileUsage?
     }
 
@@ -416,16 +419,12 @@ extension CostUsageStore {
         tokenSnapshotsLoaded: Bool = true,
         unloadedTokenSnapshotPathRecorder: ((String) -> Void)? = nil,
         outdatedPathRecorder: ((String) -> Void)? = nil,
+        embeddedLedgerPathRecorder: ((String) -> Void)? = nil,
         decodedUsageRows: [String: [CostUsageScanner.CodexUsageRow]]? = nil,
-        requestLedgerDecodeMode: CodexRequestLedgerDecodeMode = .full,
         makeDecoder: () -> JSONDecoder = JSONDecoder.init) -> CostUsageCache
     {
         recorder?.recordCacheConversion()
         let decoder = makeDecoder()
-        decoder.userInfo[StoredFileDetails.requestLedgerDecodeModeKey] = requestLedgerDecodeMode
-        if let recorder {
-            decoder.userInfo[StoredFileDetails.readWorkRecorderKey] = recorder
-        }
         let rowStrings = CostUsageRowStringPool()
         var cache = CostUsageCache()
         cache.files.reserveCapacity(snapshot.files.count)
@@ -484,7 +483,9 @@ extension CostUsageStore {
                 recorder?.recordUsageRowDecodes(count: rowsByPath[file.path]?.count ?? 0)
                 rows = Self.decodeUsageRows(rowsByPath[file.path] ?? [], decoder: decoder, strings: rowStrings)
             }
-            if details.storesFullIdentities { outdatedPathRecorder?(file.path) }
+            let embeddedLedger = details.requestLedgerState
+            if embeddedLedger != nil { embeddedLedgerPathRecorder?(file.path) }
+            if embeddedLedger?.storesFullIdentities == true { outdatedPathRecorder?(file.path) }
             let restoredRows = rows.isEmpty ? Self.aggregateRows(from: aggregates) : rows
             if details.hasTokenSnapshots, !tokenSnapshotsLoaded {
                 unloadedTokenSnapshotPathRecorder?(file.path)
@@ -493,7 +494,7 @@ extension CostUsageStore {
             let lineage = lineageByPath[file.path]
             let accumulator = accumulatorByPath[file.path]
             let buffers = buffersByPath[file.path] ?? []
-            let usage = CostUsageFileUsage(
+            var usage = CostUsageFileUsage(
                 mtimeUnixMs: file.mtimeUnixMs,
                 size: file.size,
                 days: Self.days(from: aggregates),
@@ -552,11 +553,14 @@ extension CostUsageStore {
                     try? decoder.decode(CostUsageJsonl.ResumeState.self, from: $0)
                 },
                 codexForkAccountingState: details.forkAccountingState,
-                codexRequestLedgerState: requestLedgerDecodeMode == .omit ? nil : details.requestLedgerState,
+                codexRequestLedger: details.hasRequestLedger == true ? .stored : nil,
+                codexTurnPerformance: details.turnPerformance,
                 codexBufferedSubagentLines: Self.bufferedLines(buffers, kind: .subagent, decoder: decoder),
                 codexBufferedUnresolvedForkLines: Self.bufferedLines(buffers, kind: .unresolvedFork, decoder: decoder),
                 codexReadRetryBufferPresence: retryPresence.map { $0[file.path] ?? .init() },
                 codexParserRevision: details.parserRevision)
+            Self.restoreRequestLedger(
+                embedded: embeddedLedger, payload: snapshot.requestLedgers[file.path], decoder: decoder, to: &usage)
             cache.files[file.path] = usage
         }
         if snapshot.files.contains(where: \.belongsToOpenCodeLocalHistory) {
@@ -573,6 +577,21 @@ extension CostUsageStore {
             cache.days = Self.days(from: snapshot.dayAggregates)
         }
         return cache
+    }
+
+    private static func restoreRequestLedger(
+        embedded: CostUsageScanner.CodexRequestLedgerState?,
+        payload: Data?,
+        decoder: JSONDecoder,
+        to usage: inout CostUsageFileUsage)
+    {
+        if let embedded {
+            usage.codexRequestLedgerState = embedded.storesFullIdentities ? embedded.compactingIdentities() : embedded
+        } else if let payload,
+                  let ledger = try? decoder.decode(CostUsageScanner.CodexRequestLedgerState.self, from: payload)
+        {
+            usage.codexRequestLedger = .loaded(ledger)
+        }
     }
 
     static func reconciledCodexCache(
@@ -882,7 +901,7 @@ extension CostUsageStore {
         var persistedUsage = usage
         persistedUsage.codexArchived = baseline.usage?.codexArchived
         // The caller revalidates this baseline under the transaction's writer lock.
-        if canReuseRows, !baseline.isOutdated, baseline.usage == persistedUsage,
+        if canReuseRows, !baseline.isOutdated, !baseline.embedsLedger, baseline.usage == persistedUsage,
            sourceRows.count == baseline.rowCount,
            !tokenSnapshotsLoaded || sourceSnapshots.count == baseline.snapshotCount
         {
@@ -904,7 +923,8 @@ extension CostUsageStore {
             parserRevision: usage.codexParserRevision,
             hasExactUsageRowIndex: usage.codexNextUsageRowIndex != nil,
             forkAccountingState: usage.codexForkAccountingState,
-            requestLedgerState: usage.codexRequestLedgerState)
+            hasRequestLedger: usage.codexRequestLedger == nil ? nil : true,
+            turnPerformance: usage.codexTurnPerformance)
         let file = CostUsageStoreFile(
             path: path,
             inode: Self.inode(from: usage.codexScanFileId),
@@ -989,6 +1009,11 @@ extension CostUsageStore {
             subagentState: nil,
             accountingState: nil))
         self.persistBuffers(path: path, usage: usage)
+        switch usage.codexRequestLedger {
+        case let .loaded(ledger): _ = self.setRequestLedger(ledger, path: path)
+        case .stored: break
+        case nil: _ = self.setRequestLedger(nil, path: path)
+        }
         let snapshotCount = tokenSnapshotsLoaded ? sourceSnapshots.count : baseline.snapshotCount
         _ = self.upsertAccumulator(CostUsageStoreAccumulator(
             path: path,
