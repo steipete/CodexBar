@@ -254,6 +254,11 @@ type CodexBarPOSTOptions = CodexBarHTTPRequestOptions &
 
 interface CodexBarPluginContext {
   readonly http: {
+    /** Throw a classified failure for a non-2xx response. Supply authError to handle 401 and 403 alike. */
+    checkStatus(
+      status: number,
+      options?: { only200?: boolean; authError?: Error; message?: string; rateLimitMessage?: string },
+    ): void;
     getWithOptional(
       url: string,
       optional: string | (CodexBarPOSTOptions & { url: string; method: "POST" }),

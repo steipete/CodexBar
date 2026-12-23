@@ -100,6 +100,9 @@ extension CodexBarCLI {
         guard let descriptor = supported.first(where: { $0.id == provider }) else {
             throw CookieRefreshCommandError.unsupportedProvider(rawProvider)
         }
+        guard descriptor.cli.allowsBrowserCookieImport() else {
+            throw CookieRefreshCommandError.appOnly(descriptor.cli.name)
+        }
         return [descriptor]
     }
 
@@ -114,6 +117,13 @@ extension CodexBarCLI {
             var results: [CookieRefreshResult] = []
             results.reserveCapacity(targets.count)
             for descriptor in targets {
+                guard descriptor.cli.allowsBrowserCookieImport() else {
+                    results.append(CookieRefreshResult(
+                        provider: descriptor.cli.name,
+                        status: .skipped,
+                        message: CookieRefreshCommandError.appOnlyHint))
+                    continue
+                }
                 if let result = preflight(descriptor) {
                     results.append(result)
                     continue
@@ -320,6 +330,10 @@ private enum CookieRefreshCommandError: LocalizedError {
     case noSupportedProviders
     case unknownProvider(String)
     case unsupportedProvider(String)
+    case appOnly(String)
+
+    static let appOnlyHint =
+        "Browser import requires the CodexBar app. For CLI usage, set a manual cookie."
 
     var errorDescription: String? {
         switch self {
@@ -327,6 +341,8 @@ private enum CookieRefreshCommandError: LocalizedError {
             "No providers support browser cookie refresh on this platform."
         case let .unknownProvider(provider):
             "Unknown provider: \(provider)"
+        case let .appOnly(provider):
+            "\(provider) does not support CLI cookie refresh. \(Self.appOnlyHint)"
         case let .unsupportedProvider(provider):
             "\(provider) does not support browser cookie refresh."
         }

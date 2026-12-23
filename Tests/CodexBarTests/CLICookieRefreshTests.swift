@@ -54,6 +54,24 @@ struct CLICookieRefreshTests {
     }
 
     @Test
+    func `app only imports skip CLI refresh before the prompt gate`() async throws {
+        let descriptors = [UsageProvider.longcat, .minimax].map { ProviderDescriptorRegistry.descriptor(for: $0) }
+        for descriptor in descriptors {
+            #expect {
+                try CodexBarCLI.cookieRefreshTargets(rawProvider: descriptor.cli.name, refreshAll: false)
+            } throws: { error in error.localizedDescription.contains("CodexBar app") }
+        }
+        let targets = try CodexBarCLI.cookieRefreshTargets(rawProvider: nil, refreshAll: true, descriptors: descriptors)
+        let results = await CodexBarCLI.performCookieRefreshes(targets: targets, allowKeychainPrompt: false) { _ in
+            Issue.record("Unexpected browser import")
+            return CookieRefreshResult(provider: "", status: .failed, message: "")
+        }
+        #expect(results.map(\.status) == [.skipped, .skipped])
+        #expect(results.allSatisfy { !$0.isFailure && $0.message.contains("CodexBar app") })
+        #expect(CodexBarCLI.cookieRefreshText(results).split(separator: "\n").count == 2)
+    }
+
+    @Test
     func `prompt capable refresh is gated before provider work`() async {
         var operationCalled = false
         let descriptor = ProviderDescriptorRegistry.descriptor(for: .opencode)

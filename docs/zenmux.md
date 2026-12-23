@@ -61,6 +61,7 @@ codexbar --provider zenmux
 
 - Confirm the key was created under ZenMux Management rather than the normal API-key page.
 - A `401` or `403` means ZenMux rejected the Management API key.
+- A subscription request that returns HTTP 429 is rate limited. A 5xx response indicates a temporary service failure.
 - A PAYG-balance failure does not suppress otherwise valid subscription quota data, except for authentication rejection
   or cancellation, which still fail the refresh. A negative USD PAYG balance remains visible as an overdue balance.
 

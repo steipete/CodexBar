@@ -31,7 +31,7 @@ struct KimiUsageNotesTests {
         let resources = root.appendingPathComponent("Sources/CodexBar/Resources")
         let catalogs = try FileManager.default.contentsOfDirectory(at: resources, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "lproj" }
-        #expect(catalogs.count == 23)
+        #expect(catalogs.count == AppLanguage.allCases.count - 1)
         for directory in catalogs {
             let source = try String(
                 contentsOf: directory.appendingPathComponent("Localizable.strings"),

@@ -39,6 +39,7 @@
 		34745608F9788C3C84B58FAC /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
 		35BEC478EDE4CC550C9BEA81 /* tr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/Localizable.strings; sourceTree = "<group>"; };
 		484052173CAF8307316AB7DD /* ca */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ca; path = ca.lproj/Localizable.strings; sourceTree = "<group>"; };
+		49DE829C0B56692720CC59AA /* cs */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = cs; path = cs.lproj/Localizable.strings; sourceTree = "<group>"; };
 		4D122E6214A1AA991810D7AB /* WidgetTilePlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetTilePlan.swift; sourceTree = "<group>"; };
 		50E5C7D39315A8DA5DC9D18A /* CodexBarWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexBarWidgetBundle.swift; sourceTree = "<group>"; };
 		5411B15D79BD3C89B413E86D /* pl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = pl; path = pl.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -189,6 +190,7 @@
 				Base,
 				ar,
 				ca,
+				cs,
 				de,
 				en,
 				es,
@@ -266,6 +268,7 @@
 			children = (
 				BEB1572B28048D4F31544726 /* ar */,
 				484052173CAF8307316AB7DD /* ca */,
+				49DE829C0B56692720CC59AA /* cs */,
 				1B24C38C30B1712C8AEA0C97 /* de */,
 				F660CA270A83A7FB48F37E28 /* en */,
 				F6F266867F255030458E505E /* es */,

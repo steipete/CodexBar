@@ -113,16 +113,18 @@ struct CostUsageStoreFailureInjectionTests {
         #expect(await store.rebuildCount == 0)
     }
 
-    @Test
-    func `structural corruption in the middle of the file is detected on open`() async throws {
+    @Test(arguments: [false, true])
+    func `structural corruption in the middle of the file rebuilds the store`(checkedToday: Bool) async throws {
         let fixture = try FailureFixture()
         defer { fixture.remove() }
         let url = try await Self.populateAndClose(root: fixture.root, files: 8)
+        // Without the daily check, reading a damaged page has to find it.
+        if checkedToday { try Self.setIntegrityCheck(at: url, secondsAgo: 60) }
 
         var bytes = try Data(contentsOf: url)
         #expect(bytes.count > 8192, "need multiple pages to corrupt mid-file")
         // Damage the page header of every page after the first: structural corruption
-        // that PRAGMA quick_check must flag (value-only bit flips are undetectable
+        // that must never go unnoticed (value-only bit flips are undetectable
         // without a checksumming VFS and are out of scope here).
         let pageSize = 4096
         var offset = pageSize
@@ -139,6 +141,38 @@ struct CostUsageStoreFailureInjectionTests {
         #expect(await store.rebuildCount == 1)
         // The rebuilt store must be fully usable.
         #expect(await store.upsertFile(Self.file(path: "/rollouts/new.jsonl")))
+    }
+
+    @Test
+    func `the full integrity check runs once a day`() async throws {
+        let fixture = try FailureFixture()
+        defer { fixture.remove() }
+        let url = try await Self.populateAndClose(root: fixture.root, files: 3)
+        func checks() async -> Int {
+            let recorder = CostUsageStoreReadWorkRecorder(databaseURL: url)
+            var hooks = CostUsageStoreTestHooks.current
+            hooks.readWorkRecorder = recorder
+            await CostUsageStoreTestHooks.$current.withValue(hooks) {
+                let store = CostUsageStore(cacheRoot: fixture.root)
+                #expect(await store.readSnapshot().files.count == 3)
+                await store.closeConnectionForTesting()
+            }
+            return recorder.snapshot().integrityChecks
+        }
+        #expect(await checks() == 1)
+        #expect(await checks() == 0)
+        try Self.setIntegrityCheck(at: url, secondsAgo: 86401)
+        #expect(await checks() == 1)
+        // A clock that was set back must not postpone the check.
+        try Self.setIntegrityCheck(at: url, secondsAgo: -3600)
+        #expect(await checks() == 1)
+        #expect(await checks() == 0)
+    }
+
+    private static func setIntegrityCheck(at url: URL, secondsAgo: Int64) throws {
+        let value = Int64(Date().timeIntervalSince1970) - secondsAgo
+        try self.execute(
+            at: url, sql: "INSERT OR REPLACE INTO meta(key, value) VALUES ('integrity_checked_at', '\(value)')")
     }
 
     @Test

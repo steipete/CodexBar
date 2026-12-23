@@ -594,12 +594,17 @@ struct MiMoProviderTests {
         #expect(await cancelled.next() != nil)
     }
 
-    @Test
-    func `fetch usage treats auth redirect as login required`() async throws {
+    @Test(arguments: [
+        (302, "application/json", ""),
+        (200, "text/html; charset=utf-8", "Sign in"),
+        (200, "application/json", "\u{FEFF}  <form>Login</form>"),
+    ])
+    func `login responses permit local fallback`(status: Int, type: String, body: String) async throws {
         let transport = ProviderHTTPTransportStub { request in
             let url = try #require(request.url)
-            let (response, data) = Self.makeResponse(url: url, body: "", statusCode: 302)
-            return (data, response)
+            let response = try #require(HTTPURLResponse(
+                url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": type]))
+            return (Data(body.utf8), response)
         }
 
         do {
@@ -607,9 +612,21 @@ struct MiMoProviderTests {
                 cookieHeader: "userId=123; mimo-mi-st_serviceToken=expired-token",
                 environment: ["MIMO_API_URL": "https://mimo.test/api/v1"],
                 session: transport)
-            Issue.record("Expected MiMo auth redirect to require login")
-        } catch MiMoUsageError.loginRequired {
-            // Expected.
+            Issue.record("Expected MiMo to require login")
+        } catch let error as MiMoUsageError {
+            guard case .loginRequired = error else { throw error }
+            #expect(MiMoWebFetchStrategy.shouldFallbackToLocal(error: error))
+        }
+    }
+
+    @Test
+    func `invalid balance JSON remains a parse failure without local fallback`() throws {
+        do {
+            _ = try MiMoUsageFetcher.parseUsageSnapshot(from: Data("{bad-json".utf8))
+            Issue.record("Expected a parse failure")
+        } catch let error as MiMoUsageError {
+            guard case .parseFailed = error else { throw error }
+            #expect(!MiMoWebFetchStrategy.shouldFallbackToLocal(error: error))
         }
     }
 }
@@ -833,8 +850,8 @@ extension MiMoProviderTests {
         }
     }
 
-    @Test
-    func `mimo web strategy retries imported sessions after decode failure`() async throws {
+    @Test(arguments: ["{invalid-json", "<html>Sign in</html>"])
+    func `mimo web strategy retries imported sessions after an unusable balance`(failedBody: String) async throws {
         KeychainCacheStore.setTestStoreForTesting(true)
         defer { KeychainCacheStore.setTestStoreForTesting(false) }
         let registered = URLProtocol.registerClass(MiMoStubURLProtocol.self)
@@ -869,12 +886,7 @@ extension MiMoProviderTests {
                 }
 
                 if cookie.contains("expired-token") {
-                    let response = HTTPURLResponse(
-                        url: url,
-                        statusCode: 200,
-                        httpVersion: "HTTP/1.1",
-                        headerFields: ["Content-Type": "text/html"])!
-                    return (response, Data("<html>login</html>".utf8))
+                    return Self.makeResponse(url: url, body: failedBody)
                 }
 
                 let body = """

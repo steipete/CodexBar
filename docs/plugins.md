@@ -274,6 +274,12 @@ so portable third-party plugins must use the host helpers below instead of ECMA-
 
 - `await ctx.http.getJSON(url, opts?)` performs GET and returns `{status, headers, json}`.
 - `await ctx.http.get(url, opts?)` performs GET and returns `{status, headers, bodyText}`.
+- `ctx.http.checkStatus(response.status, options?)` accepts 2xx by default. Set `only200: true` to require HTTP 200.
+  It throws `authenticationExpired` for 401, `permissionDenied` for 403, `rateLimited` for 429, `providerUnavailable`
+  for 5xx and `apiFailure` for other unsuccessful statuses. Pass `authError` to throw the same error object for
+  401 and 403, `message` to replace the default `HTTP <status>`, or `rateLimitMessage` for separate 429 guidance.
+  Handle provider-specific redirects or session retries first. This optional helper adds no retries and does not
+  change the `http-status` capability or existing request methods.
 - `await ctx.http.getWithOptional(url, optional, opts?)` runs a required text GET concurrently with an optional
   request through the host. A string `optional` is a GET URL that shares `opts`; an object
   `{url, method: "POST", body, headers?, timeoutSeconds?}` supplies an independent JSON POST, or use `form` instead
@@ -806,7 +812,7 @@ Bundled scripts own requests, error classification, and snapshot mapping; Swift 
 | [DeepInfra](deepinfra.md) | Both engines require both billing GETs, preserve prepaid deductions and monthly cents conversion, and retry transient failures once. |
 | [ZenMux](zenmux.md) | Both engines require subscription quotas. Optional USD PAYG enrichment failures preserve quotas except for credential rejection and cancellation. |
 | [Atlas Cloud](atlascloud.md) | Fixed-origin bearer GET returns the account balance as generic details without quota windows. Script classifies HTTP failures; the host bounds retries. |
-| [Vercel AI Gateway](vercel.md) | Fixed-origin bearer GET returns team credits and optional Token Pass details; a present Token Pass 5-hour window is the primary quota. Script classifies HTTP failures; the host bounds retries. |
+| [Vercel AI Gateway](vercel.md) | Fixed-origin bearer GET returns team credits, optional Token Pass details, and a present 5-hour window as the primary quota; a named monthly quota is added when a positive grant and remaining credit are reported. Script classifies HTTP failures; the host bounds retries. |
 | [GitKraken AI](gitkraken.md) | First-party bearer GET with optional organization scope returns generic weekly windows/details. |
 | [Charm Hyper](hyper.md) | Declared-domain cookies read the signed-in Hyper dashboard; a secure API key reaches the fixed credits endpoint. TypeScript owns session preference, API fallback, errors, and HC balance parsing. |
 | [Zed](zed.md) | Swift discovers editor settings and Keychain credentials. Opt-in browser billing uses only the declared `zed.dev` cookie session, never editor credentials. |

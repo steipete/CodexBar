@@ -6,11 +6,11 @@ extension CostUsagePricing {
     final class CodexResolver {
         private let catalog: ModelsDevCatalog
         private var normalizedModels = CostUsageModelMemo<String>()
-        private var lookups = CostUsageModelMemo<ModelsDevPricingLookup?>()
+        private var currentPrices = CostUsageModelMemo<CodexPricing?>()
 
         #if DEBUG
         var memoizedKeyByteCountForTesting: Int {
-            self.normalizedModels.keyByteCount + self.lookups.keyByteCount
+            self.normalizedModels.keyByteCount + self.currentPrices.keyByteCount
         }
         #endif
 
@@ -22,9 +22,10 @@ extension CostUsagePricing {
             self.normalizedModels.value(for: model, resolve: CostUsagePricing.normalizeCodexModel)
         }
 
-        func lookup(_ model: String) -> ModelsDevPricingLookup? {
-            self.lookups.value(for: model) {
-                CostUsagePricing.codexModelsDevLookup(model: $0, catalog: self.catalog, cacheRoot: nil)
+        func currentPricing(_ model: String) -> CodexPricing? {
+            self.currentPrices.value(for: model) {
+                CostUsagePricing.currentCodexPricing(
+                    model: $0, key: self.normalize($0), catalog: self.catalog, cacheRoot: nil)
             }
         }
     }

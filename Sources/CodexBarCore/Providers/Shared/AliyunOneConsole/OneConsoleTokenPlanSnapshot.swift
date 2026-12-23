@@ -1,5 +1,13 @@
 import Foundation
 
+extension ProviderMenuCardPresentation {
+    static let oneConsoleQuota = ProviderMenuCardPresentation(
+        showsPrimaryBalanceDescription: true,
+        showsSecondaryBalanceDescription: true,
+        hidesPrimaryResetWithoutDate: true,
+        extraRateWindowUsesResetDescriptionAsDetail: { $0.id == "monthly" })
+}
+
 protocol OneConsoleTokenPlanSnapshot {
     var planName: String? { get }
     var usedQuota: Double? { get }

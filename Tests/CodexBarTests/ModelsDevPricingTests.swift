@@ -854,7 +854,7 @@ extension ModelsDevPricingTests {
         let data = try Self.fixtureData()
         let client = ModelsDevClient(transport: MockTransport(result: .success((data, Self.response(status: 200)))))
 
-        let catalog = try await client.fetchCatalog()
+        let catalog = try #require(await client.fetchCatalog()).catalog
 
         #expect(catalog.providers["google-vertex-anthropic"]?.models["claude-sonnet-4-6"]?.cost?.input == 3.1)
     }

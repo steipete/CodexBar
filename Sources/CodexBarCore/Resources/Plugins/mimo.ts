@@ -21,11 +21,11 @@ defineProvider({
     const response = await ctx.http.get(`https://token-plan-${region}.xiaomimimo.com/v1/platform/token_plan`);
     if (response.status === 401) throw ctx.fail.authenticationExpired(message("Check your API key in Settings."));
     if (response.status === 403) throw ctx.fail.permissionDenied(message("Check your API key in Settings."));
-    if (response.status === 429)
-      throw ctx.fail.rateLimited(message("MiMo is rate limiting requests. Try again later."));
-    if (response.status >= 500)
-      throw ctx.fail.providerUnavailable(message("MiMo request failed. Try refreshing later."));
-    if (response.status !== 200) throw ctx.fail.apiFailure(message("MiMo request failed. Try refreshing later."));
+    ctx.http.checkStatus(response.status, {
+      only200: true,
+      message: message("MiMo request failed. Try refreshing later."),
+      rateLimitMessage: message("MiMo is rate limiting requests. Try again later."),
+    });
     let decoded: unknown;
     try {
       decoded = JSON.parse(response.bodyText);

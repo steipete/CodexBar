@@ -61,6 +61,11 @@ For Team accounts, use the same procedure from `https://home.qwencloud.com/analy
 - If the shared cookie lookup fails, the refresh stops there. Individual would repeat the same lookup.
 - Team login redirects and expired automatic sessions trigger one fresh browser lookup before Individual fallback.
   Manual and environment cookies are never retried through the browser or used to replace a cached session.
+- Team and Individual reuse the same session during fallback. Only a successful quota fetch saves browser cookies.
+  Blocked Individual gateway redirects to known sign-in hosts reject the cached session. Other redirects retain
+  their HTTP status. Cancelling a refresh stops token lookup and optional requests.
+- Menu cards and CLI text show credit totals beside the corresponding quota windows, including Monthly.
+  A reset appears only when a reset date is available. Team remains the row title without a cycle date.
 - Calls Qwen Cloud's current individual Token Plan APIs through the `sfm_bailian` console gateway:
   `personal/api/v2/usage`, `personal/api/v2/subscription`, and `personal/api/v2/quota-config`.
 - The usage response supplies the 5-hour, weekly, and monthly consumed ratios and reset times. The subscription response

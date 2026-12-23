@@ -60,6 +60,11 @@ struct CostUsageStoreReadView: Sendable {
         !self.cache.days.isEmpty || self.source?.hasRows == true
     }
 
+    /// Whether the report charges each of these turns at the tier recorded for it.
+    func hasPriced(_ turns: [String: CostUsageScanner.CodexPriorityTurnMetadata]) -> Bool {
+        turns.allSatisfy { self.cache.codexResolvedPriorityTurns?[$0.key] == $0.value }
+    }
+
     func scoped(to roots: [URL]) -> Self {
         let source = self.source?.scope.roots == roots.map(\.standardizedFileURL.path).sorted() ? self.source : nil
         return Self(
@@ -455,9 +460,7 @@ extension CostUsageStore {
                 from: snapshot,
                 recorder: recorder,
                 retryPresence: retryPresence,
-                decodedUsageRows: usageRows?.rowsByPath,
-                // Read-only reports only inspect turn performance; status/activity omit the ledger completely.
-                requestLedgerDecodeMode: purpose == .report ? .turnPerformanceOnly : .omit)
+                decodedUsageRows: usageRows?.rowsByPath)
             let persistence = CodexPersistenceState(snapshot: snapshot, rowCounts: usageRows?.rowCounts)
             // Activity is a superset of status and becomes the one bounded warm read state.
             // Detailed reports keep their larger event history transient.

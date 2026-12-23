@@ -123,6 +123,18 @@ struct CodexSpendSnapshotLoadContext: Sendable {
     let refreshPricingInBackground = false
     let includePiSessions = false
     let calendar: Calendar
+
+    var fetcher: CostUsageFetcher {
+        #if DEBUG
+        let appSupport = UsageStore.costUsageCacheDirectory().deletingLastPathComponent()
+        if self.cacheRoot.standardizedFileURL.pathComponents
+            .starts(with: appSupport.standardizedFileURL.pathComponents)
+        {
+            TestProcessSafety.requireLiveUserState("the spend dashboard Application Support ledger")
+        }
+        #endif
+        return CostUsageFetcher(cacheRoot: self.cacheRoot, calendar: self.calendar)
+    }
 }
 
 enum SpendDashboardSource {
@@ -367,7 +379,7 @@ enum SpendDashboardSource {
         _ request: SpendDashboardLoadRequest,
         cacheRootResolver: CodexCacheRootResolver = { Self.codexCacheRoot(for: $0) },
         cachedCodexSnapshotLoader: CachedCodexSnapshotLoader = { context in
-            await CostUsageFetcher(cacheRoot: context.cacheRoot, calendar: context.calendar)
+            await context.fetcher
                 .loadCachedCodexTokenSnapshotForScopedHome(
                     now: context.now,
                     codexHomePath: context.account.homePath,
@@ -546,7 +558,7 @@ enum SpendDashboardSource {
     private static func loadCodexSnapshot(
         _ context: CodexSpendSnapshotLoadContext) async throws -> CostUsageTokenSnapshot
     {
-        try await CostUsageFetcher(cacheRoot: context.cacheRoot, calendar: context.calendar).loadTokenSnapshot(
+        try await context.fetcher.loadTokenSnapshot(
             provider: .codex,
             environment: CodexHomeScope.scopedEnvironment(base: [:], codexHome: context.account.homePath),
             now: context.now,
@@ -560,7 +572,7 @@ enum SpendDashboardSource {
     private static func loadCodexActivity(
         _ context: CodexSpendSnapshotLoadContext) async -> CostUsageTokenActivityCache?
     {
-        await CostUsageFetcher(cacheRoot: context.cacheRoot, calendar: context.calendar).loadCachedCodexTokenActivity(
+        await context.fetcher.loadCachedCodexTokenActivity(
             now: context.now,
             codexHomePath: context.account.homePath,
             maximumDays: context.historyDays)

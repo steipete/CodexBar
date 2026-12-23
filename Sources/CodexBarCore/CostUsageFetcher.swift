@@ -800,15 +800,15 @@ public struct CostUsageFetcher: Sendable {
     }
 
     private struct LocalTokenScanReport: Sendable {
-        let daily: CostUsageDailyReport
-        let projects: [CostUsageProjectBreakdown]
-        let sessions: [CostUsageSessionBreakdown]
-        let staleSnapshotUpdatedAt: Date?
-        let historyCoverageIsEstablished: Bool
-        let historyScanIsPartial: Bool
+        var daily: CostUsageDailyReport
+        var projects: [CostUsageProjectBreakdown] = []
+        var sessions: [CostUsageSessionBreakdown] = []
+        var staleSnapshotUpdatedAt: Date?
+        var historyCoverageIsEstablished = true
+        var historyScanIsPartial = false
         /// The only gap is a settled missing-parent fork; see `CostUsageTokenSnapshot.hasSettledMissingParentGap`.
-        let hasSettledMissingParentGap: Bool
-        let detailsAreComplete: Bool
+        var hasSettledMissingParentGap = false
+        var detailsAreComplete = true
     }
 
     private struct LocalTokenScanResult: Sendable {
@@ -848,10 +848,15 @@ public struct CostUsageFetcher: Sendable {
         // These synchronous scans can run for minutes on large archives. The dedicated queue keeps
         // them off the cooperative pool and bridges task cancellation into scanner-level checks.
         return try await CostUsageScanExecutor.run { checkCancellation in
-            var projects: [CostUsageProjectBreakdown] = []
-            var sessions: [CostUsageSessionBreakdown] = []
-            var daily: CostUsageDailyReport
-            if provider == .claude {
+            let native: LocalTokenScanReport
+            if provider == .codex {
+                native = try Self.codexScanReport(
+                    since: since,
+                    now: now,
+                    options: options,
+                    openCode: (sourceScope, sourceRefreshSucceeded),
+                    checkCancellation: checkCancellation)
+            } else if provider == .claude {
                 let claude = try CostUsageScanner.loadClaudeReportProjectionsCancellable(
                     since: since,
                     until: now,
@@ -859,10 +864,8 @@ public struct CostUsageFetcher: Sendable {
                     options: options.scanOptions,
                     reportContext: options.reportContext,
                     checkCancellation: checkCancellation)
-                daily = claude.daily
-                projects = claude.projects
-                sessions = claude.sessions
-                try checkCancellation()
+                native = LocalTokenScanReport(
+                    daily: claude.daily, projects: claude.projects, sessions: claude.sessions)
             } else {
                 func scan(_ scanner: CostUsageScanner.Options) throws -> CostUsageDailyReport {
                     try CostUsageScanner.loadDailyReportCancellable(
@@ -872,10 +875,9 @@ public struct CostUsageFetcher: Sendable {
                         now: now,
                         options: scanner,
                         reportContext: options.reportContext,
-                        buildCodexReport: false,
                         checkCancellation: checkCancellation)
                 }
-                daily = try scan(options.scanOptions)
+                var daily = try scan(options.scanOptions)
                 try checkCancellation()
                 if provider == .vertexai,
                    options.scanOptions.claudeLogProviderFilter == .vertexAIOnly,
@@ -884,61 +886,14 @@ public struct CostUsageFetcher: Sendable {
                     var fallback = options.scanOptions
                     fallback.claudeLogProviderFilter = .all
                     daily = try scan(fallback)
-                    try checkCancellation()
                 }
+                native = LocalTokenScanReport(daily: daily)
             }
+            try checkCancellation()
 
+            var (daily, projects, sessions) = (native.daily, native.projects, native.sessions)
             var piScanIsComplete = true
-            var staleSnapshotUpdatedAt: Date?
-            var detailsAreComplete = true
-            var historyCoverageIsEstablished = provider != .codex
-            var historyScanIsPartial = false
-            var hasSettledMissingParentGap = false
-            if provider == .codex {
-                let (view, roots, rootsFingerprint) = Self.codexReportView(
-                    options: options.scanOptions, range: range, sourceScope: sourceScope)
-                let coverage = view.historyCoverage(
-                    range: range,
-                    rootsFingerprint: rootsFingerprint)
-                historyCoverageIsEstablished = coverage == .established && sourceRefreshSucceeded
-                historyScanIsPartial = coverage == .settledMissingParent && sourceRefreshSucceeded
-                // The covered report and the pending refresh have separate completion state.
-                hasSettledMissingParentGap = historyScanIsPartial
-                // A settled gap's projects and sessions carry the fork as unmetered coverage, so they are final too.
-                detailsAreComplete = (historyCoverageIsEstablished || historyScanIsPartial) &&
-                    (view.days.isEmpty || view.projectMetadataVersion == CostUsageScanner.codexProjectMetadataVersion)
-                if !historyCoverageIsEstablished, !historyScanIsPartial,
-                   let previous = view.previousReport(range: range, rootsFingerprint: rootsFingerprint)
-                {
-                    staleSnapshotUpdatedAt = previous.updatedAt
-                    daily = view.mergingSource(into: previous.report(in: range), range: range)
-                    // A report captured with a missing-parent gap stays a lower bound when it is reused.
-                    historyScanIsPartial = previous.hasMissingParentGap(
-                        sinceKey: range.sinceKey,
-                        untilKey: range.untilKey)
-                    hasSettledMissingParentGap = historyScanIsPartial && previous.isPartial != true
-                        && sourceRefreshSucceeded && view.sourceHistoryCovers(range)
-                    historyScanIsPartial = historyScanIsPartial || previous.isPartial == true
-                } else {
-                    let reports = view.reports(range: range, cacheRoot: options.scanOptions.cacheRoot, roots: roots)
-                    daily = reports.daily
-                    (projects, sessions) = Self.codexBreakdownsWithMetadata(
-                        reports.sessions,
-                        projects: reports.projects,
-                        projectSessionIDs: view.projectSessionIDs(range: range),
-                        sessionsRoot: roots.first,
-                        environment: options.environment)
-                }
-            }
-            let native = LocalTokenScanReport(
-                daily: daily,
-                projects: projects,
-                sessions: sessions,
-                staleSnapshotUpdatedAt: staleSnapshotUpdatedAt,
-                historyCoverageIsEstablished: historyCoverageIsEstablished,
-                historyScanIsPartial: historyScanIsPartial,
-                hasSettledMissingParentGap: hasSettledMissingParentGap,
-                detailsAreComplete: detailsAreComplete)
+            var staleSnapshotUpdatedAt = native.staleSnapshotUpdatedAt
             var piScope: String?
             if options.includePiSessions,
                provider == .claude || (provider == .codex && options.shouldMergePiUsage)
@@ -987,6 +942,128 @@ public struct CostUsageFetcher: Sendable {
                 native: native,
                 piScope: piScope)
         }
+    }
+
+    private static func codexScanReport(
+        since: Date,
+        now: Date,
+        options: LocalTokenScanOptions,
+        openCode: (scope: OpenCodeLocalHistoryAdapter.ReadScope?, isRefreshed: Bool),
+        checkCancellation: CostUsageScanner.CancellationCheck?) throws -> LocalTokenScanReport
+    {
+        let scanner = options.scanOptions
+        let range = CostUsageScanner.CostUsageDayRange(since: since, until: now, calendar: scanner.calendar)
+        let sources = openCode.scope == nil && !scanner.forceRescan
+            ? try CodexHistorySources.read(options: scanner, range: range, checkCancellation: checkCancellation) : nil
+        var stampBeforeScan: CostUsageStore.DatabaseStamp?
+        if let sources, let store = CostUsageStoreAccess.scanStore(options: scanner) {
+            let kept = store.syncKeptCodexHistories()
+            let current = kept.first { $0.sources.window == sources.window } ?? kept.first
+            if let current, current.isCurrent(for: sources, options: scanner) {
+                if current.sources.window == sources.window {
+                    return self.namedCodexReport(current.report, options: options)
+                }
+                // The last update of another window left the ledger up to date, so this one only has to be read.
+                let (view, roots, rootsFingerprint) = Self.codexReportView(
+                    options: scanner, range: range, sourceScope: nil)
+                let coverage = view.historyCoverage(range: range, rootsFingerprint: rootsFingerprint)
+                let report = Self.codexHistoryReport(
+                    view, range: range, roots: roots, options: scanner, coverage: coverage)
+                let stamp = current.ledgerStamp
+                if let history = KeptCodexHistory(
+                    report, view: view, sources: sources, ledgerStamp: stamp, scannedAt: nil, options: scanner)
+                {
+                    store.syncKeep(history)
+                    return self.namedCodexReport(report, options: options)
+                }
+            }
+            store.syncForgetKeptCodexHistories()
+            stampBeforeScan = store.syncDatabaseStamp()
+        }
+
+        _ = try CostUsageScanner.loadDailyReportCancellable(
+            provider: .codex,
+            since: since,
+            until: now,
+            now: now,
+            options: scanner,
+            reportContext: options.reportContext,
+            buildCodexReport: false,
+            checkCancellation: checkCancellation)
+        try checkCancellation?()
+        let store = CostUsageStoreAccess.scanStore(options: scanner)
+        let ledgerStamp = store?.syncDatabaseStamp()
+        let (view, roots, rootsFingerprint) = Self.codexReportView(
+            options: scanner, range: range, sourceScope: openCode.scope)
+        let coverage = openCode.isRefreshed
+            ? view.historyCoverage(range: range, rootsFingerprint: rootsFingerprint) : .unavailable
+        if coverage == .unavailable,
+           let previous = view.previousReport(range: range, rootsFingerprint: rootsFingerprint)
+        {
+            // A report captured with a missing-parent gap stays a lower bound when it is reused.
+            let hasGap = previous.hasMissingParentGap(sinceKey: range.sinceKey, untilKey: range.untilKey)
+            return LocalTokenScanReport(
+                daily: view.mergingSource(into: previous.report(in: range), range: range),
+                staleSnapshotUpdatedAt: previous.updatedAt,
+                historyCoverageIsEstablished: false,
+                historyScanIsPartial: hasGap || previous.isPartial == true,
+                hasSettledMissingParentGap: hasGap && previous.isPartial != true
+                    && openCode.isRefreshed && view.sourceHistoryCovers(range),
+                detailsAreComplete: false)
+        }
+
+        let report = Self.codexHistoryReport(view, range: range, roots: roots, options: scanner, coverage: coverage)
+        // A scan soon after the last one is skipped and leaves the ledger as it was, without the newest sessions.
+        let didScan = scanner.refreshMinIntervalSeconds == 0
+            || (stampBeforeScan != nil && stampBeforeScan != ledgerStamp)
+        if let sources, let ledgerStamp, didScan, let history = KeptCodexHistory(
+            report, view: view, sources: sources, ledgerStamp: ledgerStamp, scannedAt: now, options: scanner)
+        {
+            store?.syncKeep(history)
+        }
+        return self.namedCodexReport(report, options: options)
+    }
+
+    private static func codexHistoryReport(
+        _ view: CostUsageStoreReadView,
+        range: CostUsageScanner.CostUsageDayRange,
+        roots: [URL],
+        options: CostUsageScanner.Options,
+        coverage: CostUsageStoreReadView.HistoryCoverage) -> CodexHistoryReport
+    {
+        let reports = view.reports(range: range, cacheRoot: options.cacheRoot, roots: roots)
+        return CodexHistoryReport(
+            daily: reports.daily,
+            projects: reports.projects,
+            sessions: reports.sessions,
+            projectSessionIDs: view.projectSessionIDs(range: range),
+            coverage: coverage,
+            hasCurrentProjects: view.days.isEmpty
+                || view.projectMetadataVersion == CostUsageScanner.codexProjectMetadataVersion)
+    }
+
+    /// Codex renames threads and projects without touching their sessions, so names are looked up at every update.
+    private static func namedCodexReport(
+        _ report: CodexHistoryReport,
+        options: LocalTokenScanOptions) -> LocalTokenScanReport
+    {
+        let (projects, sessions) = self.codexBreakdownsWithMetadata(
+            report.sessions,
+            projects: report.projects,
+            projectSessionIDs: report.projectSessionIDs,
+            sessionsRoot: CostUsageScanner.codexSessionsRoots(options: options.scanOptions).first,
+            environment: options.environment)
+        let hasGap = report.coverage == .settledMissingParent
+        return LocalTokenScanReport(
+            daily: report.daily,
+            projects: projects,
+            sessions: sessions,
+            historyCoverageIsEstablished: report.coverage == .established,
+            historyScanIsPartial: hasGap,
+            // The covered report and the pending refresh have separate completion state.
+            hasSettledMissingParentGap: hasGap,
+            // A settled gap's projects and sessions carry the fork as unmetered coverage, so they are final too.
+            detailsAreComplete: report.coverage != .unavailable && report.hasCurrentProjects)
     }
 
     /// Refresh presentation metadata once per database, without changing the cached accounting.

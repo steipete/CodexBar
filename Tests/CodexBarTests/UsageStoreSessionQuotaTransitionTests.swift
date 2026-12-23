@@ -480,6 +480,42 @@ struct UsageStoreSessionQuotaTransitionTests {
     }
 
     @Test
+    func `vercel token pass monthly extra window does not emit weekly quota warnings`() {
+        let (store, settings, notifier) = self.makeFixture()
+        settings.quotaWarningNotificationsEnabled = true
+        settings.quotaWarningThresholds = [50]
+        settings.setQuotaWarningWindowEnabled(.session, enabled: true)
+        settings.setQuotaWarningWindowEnabled(.weekly, enabled: true)
+
+        func snapshot(used: Double) -> UsageSnapshot {
+            UsageSnapshot(
+                primary: RateWindow(
+                    usedPercent: used,
+                    windowMinutes: 300,
+                    resetsAt: nil,
+                    resetDescription: nil,
+                    title: "Token Pass 5-hour"),
+                secondary: nil,
+                extraRateWindows: [
+                    NamedRateWindow(
+                        id: "token-pass-monthly",
+                        title: "Token Pass monthly",
+                        window: RateWindow(
+                            usedPercent: used,
+                            windowMinutes: nil,
+                            resetsAt: nil,
+                            resetDescription: nil)),
+                ],
+                updatedAt: Date())
+        }
+        store.handleQuotaWarningTransitions(provider: .vercel, snapshot: snapshot(used: 40))
+        store.handleQuotaWarningTransitions(provider: .vercel, snapshot: snapshot(used: 55))
+
+        #expect(notifier.quotaWarningPosts.map(\.event.window) == [.session])
+        #expect(notifier.quotaWarningPosts.map(\.event.windowDisplayLabel) == [nil])
+    }
+
+    @Test
     func `antigravity quota warnings use named session and weekly durations`() {
         let (store, settings, notifier) = self.makeFixture()
         settings.quotaWarningNotificationsEnabled = true

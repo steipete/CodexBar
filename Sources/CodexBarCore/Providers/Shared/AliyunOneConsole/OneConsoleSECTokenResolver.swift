@@ -60,6 +60,7 @@ public struct OneConsoleSECTokenResolver: Sendable {
         let dashboardURL = self.configuration.dashboardURL(environment)
 
         func fetch(_ url: URL, accept: String) async throws -> (Data, URLResponse) {
+            try Task.checkCancellation()
             var request = URLRequest(url: url)
             request.httpMethod = "GET"
             request.timeoutInterval = 20
@@ -78,14 +79,18 @@ public struct OneConsoleSECTokenResolver: Sendable {
             }
             if http.statusCode == 200, let html = String(data: data, encoding: .utf8),
                !self.configuration.isLoginPage(html),
-               let token = Self.extractToken(from: html, extraPatterns: self.configuration.extraHTMLPatterns)
+               let token = Self.extractToken(
+                   from: html,
+                   extraPatterns: [#"csrfToken['"]?\s*[:=]\s*['"]([^'"]+)['"]"#] + self.configuration.extraHTMLPatterns)
             {
                 return Resolved(value: token, source: .dashboardHTML)
             }
         } catch {
+            try OneConsole.checkCancellation(error)
             dashboardFailure = error
         }
 
+        try Task.checkCancellation()
         if let token = Self.secTokenCookieValue(from: cookieHeader, host: dashboardURL.host) {
             return Resolved(value: token, source: .cookie)
         }
@@ -114,13 +119,17 @@ public struct OneConsoleSECTokenResolver: Sendable {
         throw dashboardFailure
     }
 
+    /// The Alibaba dashboard shell also embeds an uppercase, unquoted SEC_TOKEN.
+    static func alibabaToken(from html: String) -> String? {
+        self.extractToken(from: html, extraPatterns: [#"SEC_TOKEN['"]?\s*[:=]\s*['"]([^'"]+)['"]"#])
+    }
+
     private static func extractToken(from html: String, extraPatterns: [String]) -> String? {
         let patterns = [
             #""secToken"\s*:\s*"([^"]+)""#,
             #""sec_token"\s*:\s*"([^"]+)""#,
             #"secToken['"]?\s*[:=]\s*['"]([^'"]+)['"]"#,
             #"sec_token['"]?\s*[:=]\s*['"]([^'"]+)['"]"#,
-            #"csrfToken['"]?\s*[:=]\s*['"]([^'"]+)['"]"#,
         ] + extraPatterns
         for pattern in patterns {
             if let token = Self.firstMatchGroup(pattern: pattern, in: html) { return token }

@@ -2432,12 +2432,32 @@ enum CostUsageScanner {
         return out
     }
 
-    static func isWithinCodexRoots(fileURL: URL, roots: [URL]) -> Bool {
-        let folder = self.codexResolvedPath(fileURL.deletingLastPathComponent()) + "/"
-        return roots.contains { root in
-            let rootPath = self.codexResolvedPath(root)
-            return folder.hasPrefix(rootPath.hasSuffix("/") ? rootPath : rootPath + "/")
+    /// Tells which sessions the roots contain. Resolving a folder takes several system calls, and sessions share
+    /// folders.
+    struct CodexSessionFolders {
+        private let roots: [String]
+        private var known: [String: Bool] = [:]
+
+        init(roots: [URL]) {
+            self.roots = roots.map { root in
+                let path = CostUsageScanner.codexResolvedPath(root)
+                return path.hasSuffix("/") ? path : path + "/"
+            }
         }
+
+        mutating func contain(session path: String) -> Bool {
+            let folder = (path as NSString).deletingLastPathComponent
+            if let isInside = self.known[folder] { return isInside }
+            let resolved = CostUsageScanner.codexResolvedPath(URL(fileURLWithPath: folder, isDirectory: true)) + "/"
+            let isInside = self.roots.contains { resolved.hasPrefix($0) }
+            self.known[folder] = isInside
+            return isInside
+        }
+    }
+
+    static func isWithinCodexRoots(fileURL: URL, roots: [URL]) -> Bool {
+        var folders = CodexSessionFolders(roots: roots)
+        return folders.contain(session: fileURL.path)
     }
 
     /// A session belongs to the folder that lists it, even when the file itself is a link to another disk. Every
@@ -5516,17 +5536,49 @@ enum CostUsageScanner {
 
         func isHydrated(for files: [URL], cache: CostUsageCache) -> Bool {
             self.tokenHistoryPaths(for: files, cache: cache).isDisjoint(with: self.unloadedTokenPaths)
+                && self.storedLedgerPaths(for: files, cache: cache).isEmpty
+        }
+
+        /// The request ledgers of `files`, or nil if the store has changed since it was loaded.
+        func requestLedgers(of files: [String: CostUsageFileUsage]) -> [String: CodexRequestLedgerState]? {
+            let stored = Set(files.lazy.filter { $0.value.codexRequestLedger == .stored }.map(\.key))
+            guard !stored.isEmpty else { return files.compactMapValues(\.codexRequestLedgerState) }
+            return self.store.syncLoadCodexRequestLedgers(paths: stored, receipt: self.receipt)?
+                .merging(files.compactMapValues(\.codexRequestLedgerState)) { _, loaded in loaded }
+        }
+
+        private func hydrateLedgers(for files: [URL], cache: inout CostUsageCache) -> Set<String> {
+            let paths = self.storedLedgerPaths(for: files, cache: cache)
+            guard !paths.isEmpty,
+                  let ledgers = self.store.syncLoadCodexRequestLedgers(paths: paths, receipt: self.receipt)
+            else { return [] }
+            for path in paths {
+                if let ledger = ledgers[path] {
+                    cache.files[path]?.codexRequestLedger = .loaded(ledger)
+                } else {
+                    // Without its ledger a grown file could count a request twice, so read it from the start.
+                    cache.files[path]?.codexRequestLedger = nil
+                    cache.files[path]?.codexNextUsageRowIndex = nil
+                }
+            }
+            return paths
+        }
+
+        private func storedLedgerPaths(for files: [URL], cache: CostUsageCache) -> Set<String> {
+            Set(files.flatMap { self.pathsByKey[CostUsageScanner.codexPathKey($0)] ?? [] }
+                .filter { cache.files[$0]?.codexRequestLedger == .stored })
         }
 
         @discardableResult
         func hydrate(for files: [URL], cache: inout CostUsageCache) -> Set<String> {
-            guard !self.unloadedTokenPaths.isEmpty else { return [] }
+            let ledgerPaths = self.hydrateLedgers(for: files, cache: &cache)
+            guard !self.unloadedTokenPaths.isEmpty else { return ledgerPaths }
             let paths = self.tokenHistoryPaths(for: files, cache: cache).intersection(self.unloadedTokenPaths)
             guard !paths.isEmpty,
                   let snapshotsByPath = self.store.syncLoadCodexTokenSnapshotsIfAvailable(
                       paths: paths,
                       receipt: self.receipt)
-            else { return [] }
+            else { return ledgerPaths }
             for path in paths {
                 guard var usage = cache.files[path], let snapshots = snapshotsByPath[path] else { continue }
                 usage.codexTokenSnapshots = snapshots
@@ -5534,7 +5586,7 @@ enum CostUsageScanner {
                 cache.files[path] = usage
                 self.unloadedTokenPaths.remove(path)
             }
-            return paths
+            return paths.union(ledgerPaths)
         }
 
         private func tokenHistoryPaths(for files: [URL], cache: CostUsageCache) -> Set<String> {
@@ -6008,18 +6060,19 @@ enum CostUsageScanner {
                 ? Set(cache.files.keys.map { Self.codexPathKey(URL(fileURLWithPath: $0)) })
                 .union(fileURLsByPathKey.keys)
                 : Set(fileURLsByPathKey.keys)
+            func needsScan(_ fileURL: URL) -> Bool {
+                guard let usage = cache.files[fileURL.path], usage.codexScanComplete == true,
+                      !usage.hasPendingCodexForkRetry else { return true }
+                let metadata = listingMetadata(fileURL)
+                return Self.codexLogicalTargetHasUnconsumedTail(metadata: metadata, cached: usage)
+                    || usage.size != metadata.size || usage.mtimeUnixMs != metadata.mtimeUnixMs
+                    || usage.codexScanFileId != metadata.fileId
+            }
             if fullByteDiscovery {
                 // Full byte-only discovery also sees appends to known completed files and
                 // files that were discovered but never admitted on an earlier pass.
-                let dirtyFiles = files.filter { fileURL in
-                    guard let usage = cache.files[fileURL.path], usage.codexScanComplete == true,
-                          !usage.hasPendingCodexForkRetry else { return true }
-                    let metadata = listingMetadata(fileURL)
-                    return Self.codexLogicalTargetHasUnconsumedTail(metadata: metadata, cached: usage)
-                        || usage.size != metadata.size || usage.mtimeUnixMs != metadata.mtimeUnixMs
-                        || usage.codexScanFileId != metadata.fileId
-                }
-                Self.appendCodexActiveLookbackPaths(ordered(dirtyFiles), state: &activeLookbackState)
+                Self.appendCodexActiveLookbackPaths(
+                    ordered(files.filter(needsScan)), state: &activeLookbackState)
             }
             let cacheWideMigrationNeedsQueueReseed = Self.cacheWideMigrationNeedsQueueReseed(
                 plan: plan,
@@ -6053,7 +6106,11 @@ enum CostUsageScanner {
                     let previousPaths = Set(previousDiscovery.fileStamps.keys.map {
                         Self.codexSessionPath(URL(fileURLWithPath: $0, isDirectory: false))
                     })
-                    let newFiles = discoveredFiles.filter { !previousPaths.contains(Self.codexSessionPath($0)) }
+                    // A session without an ID, such as an empty file, is never part of the discovery. Queueing it
+                    // again after its scan would keep the history unfinished forever.
+                    let newFiles = discoveredFiles.filter {
+                        !previousPaths.contains(Self.codexSessionPath($0)) && needsScan($0)
+                    }
                     Self.appendCodexActiveLookbackPaths(ordered(newFiles), state: &activeLookbackState)
                 }
             }

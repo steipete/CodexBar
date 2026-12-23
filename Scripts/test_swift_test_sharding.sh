@@ -100,6 +100,8 @@ case "${FAKE_SWIFT_MODE:-success}" in
     printf '%s|%s\n' "${HOME}" "${CFFIXED_USER_HOME:-}" >> "${FAKE_SWIFT_HOMES:?}"
     ;;
 esac
+echo '◇ Test run started.'
+echo '✔ Test run with 1 test in 1 suite passed after 0.001 seconds.'
 EOF
 
 reset_case() {

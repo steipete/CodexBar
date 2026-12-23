@@ -28,7 +28,7 @@ struct AlibabaCodingPlanProviderImplementation: ProviderImplementation {
                 id: "alibaba-coding-plan-cookie-source",
                 context: context,
                 source: \.alibabaCodingPlanCookieSource,
-                allowsOff: false,
+                allowsOff: true,
                 subtitles: {
                     .init(
                         auto: L("Automatic imports browser cookies from Model Studio/Bailian."),
