@@ -84,7 +84,7 @@ struct CostUsageCachedTokenDetailTests {
         #expect(resumedFile.coverageSinceDay == dayA)
         #expect(resumedFile.coverageUntilDay == dayB)
         let rows = try reopened.usageRows.map {
-            try JSONDecoder().decode(CostUsageScanner.CodexUsageRow.self, from: $0.payload)
+            try CostUsageScanner.CodexUsageRow(payload: $0.payload)
         }
         #expect(rows.map(\.day) == [dayA, dayB])
         let rowB = try #require(rows.first { $0.day == dayB })

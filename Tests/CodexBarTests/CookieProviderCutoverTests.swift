@@ -230,6 +230,17 @@ struct CookieProviderCutoverTests {
         }
     }
 
+    private static func loginRedirect(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
+        let url = try #require(request.url)
+        let host = try #require(url.host)
+        let response = try #require(HTTPURLResponse(
+            url: url,
+            statusCode: 302,
+            httpVersion: nil,
+            headerFields: ["Location": "https://\(host)/login?next=usage"]))
+        return (Data(), response)
+    }
+
     @Test(arguments: BundledPluginTestSupport.engines)
     func `Qoder HTTP 302 evicts stale cookie and continues to next session in auto mode`(
         engine: ProviderPluginEngineKind) async throws
@@ -253,8 +264,12 @@ struct CookieProviderCutoverTests {
             "qoder", engine: engine, transport: ProviderHTTPTransportHandler { request in
                 let cookie = request.value(forHTTPHeaderField: "Cookie") ?? ""
                 requests.setValue(requests.value + [cookie])
-                return try CookiePluginFixtures.response(
-                    request, body: Self.qoderBody, status: cookie == "session=qoder.com.cn-fresh" ? 200 : 302)
+                if cookie == "session=qoder.com.cn-fresh" {
+                    #expect(request.url?.host == "qoder.com.cn")
+                    return try CookiePluginFixtures.response(request, body: Self.qoderBody)
+                }
+                #expect(request.url?.host == "qoder.com")
+                return try Self.loginRedirect(request)
             })
         let usage = try await runtime.fetchUsage(
             cookieSessionResolver: { domain, cachedOnly in
@@ -274,53 +289,43 @@ struct CookieProviderCutoverTests {
             #expect(CookieHeaderCache.load(provider: .qoder, scope: .providerVariant("qoder.com.cn"))?
                 .cookieHeader == "session=qoder.com.cn-fresh")
         }
-
-        let allRejectedService = "cookie-cutover-302-all-\(UUID().uuidString)"
-        let allBroker = ProviderPluginCookieBroker(
-            provider: .qoder,
-            domains: ["qoder.com", "qoder.com.cn"],
-            settings: .init(cookieSource: .auto, manualCookieHeader: nil),
-            importer: { domain in [("session=\(domain)-stale", "Profile 1")] })
-        let allRuntime = try BundledPluginTestSupport.runtime(
-            "qoder", engine: engine, transport: ProviderHTTPTransportHandler { request in
-                try CookiePluginFixtures.response(request, body: "", status: 302)
-            })
-        await CookiePluginFixtures.expectFailure(.authenticationExpired) {
-            try await allRuntime.fetchUsage(
-                cookieSessionResolver: { domain, cachedOnly in
-                    try Self.isolated(allRejectedService) {
-                        try allBroker.nextSession(domain: domain, cachedOnly: cachedOnly)
-                    }
-                },
-                cookieSessionInvalidator: { domain, id in
-                    Self.isolated(allRejectedService) { allBroker.rejectCookie(domain: domain, id: id) }
-                })
-        }
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `Qoder HTTP 302 rejects cookie and throws authenticationExpired in manual mode`(
+    func `Qoder manual sign-in redirects stay regional and unrelated redirects keep the session`(
         engine: ProviderPluginEngineKind) async throws
     {
-        let hosts = LockIsolated<[String]>([])
-        let rejected = LockIsolated<[String]>([])
-        let runtime = try BundledPluginTestSupport.runtime(
-            "qoder", engine: engine, transport: ProviderHTTPTransportHandler { request in
-                hosts.setValue(hosts.value + [request.url?.host ?? ""])
-                return try CookiePluginFixtures.response(request, body: "", status: 302)
-            })
-        let manual = self.manualBroker(.qoder, raw: "sid=fixture")
-        await CookiePluginFixtures.expectFailure(.authenticationExpired) {
-            try await runtime.fetchUsage(
-                cookieSource: .manual,
-                cookieSessionResolver: { try manual.nextSession(domain: $0, cachedOnly: $1) },
-                cookieSessionInvalidator: { domain, id in
-                    rejected.setValue(rejected.value + ["\(domain):\(id)"])
-                    manual.rejectCookie(domain: domain, id: id)
+        for (status, location, expired) in [
+            (302, "https://www.qoder.com/login", true),
+            (302, "/login?next=usage", true),
+            (200, "https://qoder.com/signin", true),
+            (302, "https://qoder.com/maintenance", false),
+            (302, "https://qoder.com.invalid/login", false),
+            (302, "https://qoder.com.cn/login", false),
+            (302, "http://qoder.com/login", false),
+            (304, "/login", false),
+        ] {
+            let rejected = LockIsolated(false)
+            let runtime = try BundledPluginTestSupport.runtime(
+                "qoder", engine: engine, transport: ProviderHTTPTransportHandler { request in
+                    #expect(request.url?.host == "qoder.com")
+                    let url = try #require(status == 200 ? URL(string: location) : request.url)
+                    let response = try #require(HTTPURLResponse(
+                        url: url,
+                        statusCode: status,
+                        httpVersion: nil,
+                        headerFields: ["Location": location]))
+                    return (Data(), response)
                 })
+            let manual = self.manualBroker(.qoder, raw: "sid=fixture")
+            await CookiePluginFixtures.expectFailure(expired ? .authenticationExpired : .apiFailure) {
+                try await runtime.fetchUsage(
+                    cookieSource: .manual,
+                    cookieSessionResolver: { try manual.nextSession(domain: $0, cachedOnly: $1) },
+                    cookieSessionInvalidator: { _, _ in rejected.setValue(true) })
+            }
+            #expect(rejected.value == expired)
         }
-        #expect(hosts.value == ["qoder.com"])
-        #expect(rejected.value.count == 1)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)

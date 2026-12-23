@@ -42,18 +42,19 @@ enum UsagePaceText {
         return L("monthly_daily_target_format", amount)
     }
 
-    static func weeklySummary(provider: UsageProvider, pace: UsagePace, now: Date = .init()) -> String {
-        let detail = self.weeklyDetail(provider: provider, pace: pace, now: now)
-        if let rightLabel = detail.rightLabel {
-            return L("Pace: %@ · %@", detail.leftLabel, rightLabel)
-        }
-        return L("Pace: %@", detail.leftLabel)
+    static func weeklyDetail(provider: UsageProvider, pace: UsagePace, now: Date = .init()) -> WeeklyDetail {
+        self.detail(provider: provider, pace: pace, context: .weekly, now: now)
     }
 
-    static func weeklyDetail(provider: UsageProvider, pace: UsagePace, now: Date = .init()) -> WeeklyDetail {
+    private static func detail(
+        provider: UsageProvider,
+        pace: UsagePace,
+        context: DetailContext,
+        now: Date) -> WeeklyDetail
+    {
         WeeklyDetail(
             leftLabel: self.detailLeftLabel(for: pace),
-            rightLabel: self.detailRightLabel(for: pace, provider: provider, context: .weekly, now: now),
+            rightLabel: self.detailRightLabel(for: pace, provider: provider, context: context, now: now),
             expectedUsedPercent: pace.expectedUsedPercent,
             stage: pace.stage)
     }
@@ -120,7 +121,7 @@ enum UsagePaceText {
         if pace.willLastToReset {
             etaLabel = self.combinedLastsLabel(for: pace, provider: provider)
         } else if let etaSeconds = pace.etaSeconds {
-            let etaText = Self.durationText(seconds: etaSeconds, now: now)
+            let etaText = UsageFormatter.resetCountdownDuration(from: now.addingTimeInterval(etaSeconds), now: now)
             if context == .session {
                 etaLabel = etaText == "now" ? L("Projected empty now") : L("Projected empty in %@", etaText)
             } else {
@@ -141,23 +142,10 @@ enum UsagePaceText {
 
     private static func combinedLastsLabel(for pace: UsagePace, provider: UsageProvider) -> String {
         let paceCapability = ProviderDescriptorRegistry.descriptor(for: provider).pace
-        guard paceCapability.showsHeadroomHint else { return L("Lasts until reset") }
-        guard let speedLabel = self.speedHintLabel(for: pace) else {
-            return L("Lasts until reset")
-        }
-        return L("%@ · %@", L("Lasts until reset"), speedLabel)
-    }
-
-    private static func speedHintLabel(for pace: UsagePace) -> String? {
-        guard pace.deltaPercent < -15,
-              let multiplier = pace.speedMultiplierToReset,
-              multiplier >= 1.5
-        else { return nil }
-        return L("1.5× headroom")
-    }
-
-    private static func durationText(seconds: TimeInterval, now: Date) -> String {
-        UsageFormatter.resetCountdownDuration(from: now.addingTimeInterval(seconds), now: now)
+        let lasts = L("Lasts until reset")
+        guard paceCapability.showsHeadroomHint, pace.deltaPercent < -15,
+              let multiplier = pace.speedMultiplierToReset, multiplier >= 1.5 else { return lasts }
+        return L("%@ · %@", lasts, L("1.5× headroom"))
     }
 
     private static func roundedRiskPercent(_ probability: Double) -> Int {
@@ -168,27 +156,16 @@ enum UsagePaceText {
 
     static func sessionPace(provider: UsageProvider, window: RateWindow, now: Date) -> UsagePace? {
         let paceCapability = ProviderDescriptorRegistry.descriptor(for: provider).pace
-        guard paceCapability.supportsSessionPace(window: window, now: now) else { return nil }
-        guard window.remainingPercent > 0 else { return nil }
-        guard let pace = UsagePace.weekly(window: window, now: now, defaultWindowMinutes: 300) else { return nil }
-        guard pace.expectedUsedPercent >= 3 else { return nil }
+        guard paceCapability.supportsSessionPace(window: window, now: now), window.remainingPercent > 0,
+              let pace = UsagePace.weekly(
+                  window: window,
+                  now: now,
+                  defaultWindowMinutes: 300), pace.expectedUsedPercent >= 3 else { return nil }
         return pace
     }
 
     static func sessionDetail(provider: UsageProvider, window: RateWindow, now: Date = .init()) -> WeeklyDetail? {
         guard let pace = sessionPace(provider: provider, window: window, now: now) else { return nil }
-        return WeeklyDetail(
-            leftLabel: Self.detailLeftLabel(for: pace),
-            rightLabel: Self.detailRightLabel(for: pace, provider: provider, context: .session, now: now),
-            expectedUsedPercent: pace.expectedUsedPercent,
-            stage: pace.stage)
-    }
-
-    static func sessionSummary(provider: UsageProvider, window: RateWindow, now: Date = .init()) -> String? {
-        guard let detail = sessionDetail(provider: provider, window: window, now: now) else { return nil }
-        if let rightLabel = detail.rightLabel {
-            return L("Pace: %@ · %@", detail.leftLabel, rightLabel)
-        }
-        return L("Pace: %@", detail.leftLabel)
+        return self.detail(provider: provider, pace: pace, context: .session, now: now)
     }
 }

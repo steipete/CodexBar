@@ -80,7 +80,7 @@ enum ProviderTransportRegressionSupport {
             now: { Self.capturedAt },
             fileExists: { _ in false },
             directoryContents: { _ in nil },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
     }
 
@@ -144,7 +144,7 @@ enum ProviderTransportRegressionSupport {
             augmentCookieStore: InMemoryCookieHeaderStore(),
             ampCookieStore: InMemoryCookieHeaderStore(),
             copilotTokenStore: InMemoryCopilotTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore(fileURL: root.appendingPathComponent("accounts.json")),
+            tokenAccountStore: InMemoryTokenAccountStore(),
             keychainAccessPolicy: SettingsStoreKeychainAccessPolicy(
                 setDisabled: { _ in }, isExplicitlyDisabled: { false }),
             performInitialProviderDetection: false)

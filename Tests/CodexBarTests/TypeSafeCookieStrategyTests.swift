@@ -111,7 +111,7 @@ struct TypeSafeCookieStrategyTests {
                     provider: .typesafe,
                     cookieHeader: "session=legacy-settings",
                     sourceLabel: "legacy")
-                defer { CookieHeaderCache.clearAllScopes(provider: .typesafe) }
+                defer { _ = CookieHeaderCache.clearAllScopesDetailed(provider: .typesafe) }
 
                 let requests = RequestLog()
                 let strategy = TypeSafeWebFetchStrategy(

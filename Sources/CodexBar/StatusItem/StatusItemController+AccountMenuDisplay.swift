@@ -15,29 +15,19 @@ enum ClaudeSwapMenuPrecedence {
 }
 
 extension StatusItemController {
-    private static let defaultCodexAccountMenuProjectionRevalidationEnabled = !SettingsStore.isRunningTests
-
     #if DEBUG
-    private static var codexAccountMenuProjectionRevalidationEnabledForTesting =
-        defaultCodexAccountMenuProjectionRevalidationEnabled
+    private static var codexAccountMenuProjectionRevalidationEnabled = !SettingsStore.isRunningTests
 
     static func setCodexAccountMenuProjectionRevalidationEnabledForTesting(_ enabled: Bool) {
-        self.codexAccountMenuProjectionRevalidationEnabledForTesting = enabled
+        self.codexAccountMenuProjectionRevalidationEnabled = enabled
     }
 
     static func resetCodexAccountMenuProjectionRevalidationEnabledForTesting() {
-        self.codexAccountMenuProjectionRevalidationEnabledForTesting =
-            self.defaultCodexAccountMenuProjectionRevalidationEnabled
+        self.codexAccountMenuProjectionRevalidationEnabled = !SettingsStore.isRunningTests
     }
+    #else
+    private static let codexAccountMenuProjectionRevalidationEnabled = !SettingsStore.isRunningTests
     #endif
-
-    private static var codexAccountMenuProjectionRevalidationEnabled: Bool {
-        #if DEBUG
-        self.codexAccountMenuProjectionRevalidationEnabledForTesting
-        #else
-        self.defaultCodexAccountMenuProjectionRevalidationEnabled
-        #endif
-    }
 
     func tokenAccountMenuDisplay(for provider: UsageProvider) -> TokenAccountMenuDisplay? {
         guard TokenAccountSupportCatalog.support(for: provider) != nil else { return nil }

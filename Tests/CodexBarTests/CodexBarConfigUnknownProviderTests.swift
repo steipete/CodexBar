@@ -95,7 +95,7 @@ struct CodexBarConfigUnknownProviderTests {
             suiteName: #function,
             userDefaults: InMemoryUserDefaults(),
             keychainAccessPolicy: .init(setDisabled: { _ in }, isExplicitlyDisabled: { true }))
-        defer { try? settings.configStore.deleteIfPresent() }
+        defer { try? FileManager.default.removeItem(at: settings.configStore.fileURL) }
         try settings.configStore.saveEncodedData(Self.fixture)
         settings.reloadConfig(reason: "fixture")
         settings.updateProviderConfig(provider: .grok) { $0.enabled = true }

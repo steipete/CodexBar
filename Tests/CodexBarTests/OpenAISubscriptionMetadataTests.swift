@@ -185,7 +185,7 @@ final class OpenAISubscriptionMetadataTests: XCTestCase {
             throw XCTSkip("WebKit requires a GUI session")
         }
         let cache = OpenAIDashboardWebViewCache()
-        defer { cache.clearAllForTesting() }
+        defer { cache.evictAll() }
         cache.didCreateWebViewForTesting = { webView, _ in
             let controller = webView.configuration.userContentController
             let scripts = controller.userScripts.map {

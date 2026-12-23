@@ -7,13 +7,7 @@ extension UsageStore {
         self.invalidateGenericWidgetUsage(for: provider)
         self.tokenAccountLiveStateProviders.insert(provider.instanceID)
         guard let account = self.uniqueTokenAccount(provider: provider, accountID: accountID),
-              let cached = self.accountSnapshots[provider.instanceID]?.first(where: {
-                  $0.account.id == accountID
-                      && $0.cacheKey
-                      == self.tokenAccountSnapshotCacheKey(
-                          provider: provider,
-                          account: account)
-              })
+              let cached = self.tokenAccountSnapshot(provider: provider, account: account)
         else {
             self.accountSnapshots[provider.instanceID]?.removeAll { $0.account.id == accountID }
             self.knownLimitsAvailabilityByProvider.removeValue(forKey: provider.instanceID)
@@ -81,7 +75,8 @@ extension UsageStore {
     {
         self.pruneTokenAccountSnapshots(provider: provider, accounts: accounts)
         guard let selectedAccount = self.settings.effectiveSelectedTokenAccount(for: provider) else {
-            if self.tokenAccountLiveStateProviders.remove(provider.instanceID) != nil {
+            if self.tokenAccountLiveStateProviders.contains(provider.instanceID) {
+                self.tokenAccountLiveStateProviders.remove(provider.instanceID)
                 self.knownLimitsAvailabilityByProvider.removeValue(forKey: provider.instanceID)
                 self.clearTokenAccountLiveSnapshot(provider: provider)
             }
@@ -451,21 +446,30 @@ extension UsageStore {
     {
         guard prior.selectionSource == account.selectionSource else { return false }
 
+        guard let identity = self.matchingCodexAccountIdentity(prior, account: account) else { return false }
+        if identity.hasWorkspace, allowProviderAccountAuthFingerprintMismatch { return true }
+        return identity.sameFingerprint
+    }
+
+    private nonisolated static func matchingCodexAccountIdentity(
+        _ prior: CodexVisibleAccount,
+        account: CodexVisibleAccount) -> (hasWorkspace: Bool, sameFingerprint: Bool)?
+    {
         guard let priorEmail = CodexIdentityResolver.normalizeEmail(prior.email),
               let accountEmail = CodexIdentityResolver.normalizeEmail(account.email),
               priorEmail == accountEmail
         else {
-            return false
+            return nil
         }
 
         let priorWorkspaceID = self.normalizedCodexVisibleAccountText(prior.workspaceAccountID)
             .map(CodexOpenAIWorkspaceIdentity.normalizeWorkspaceAccountID)
         let accountWorkspaceID = self.normalizedCodexVisibleAccountText(account.workspaceAccountID)
             .map(CodexOpenAIWorkspaceIdentity.normalizeWorkspaceAccountID)
-        guard priorWorkspaceID == accountWorkspaceID else { return false }
-        if priorWorkspaceID != nil, allowProviderAccountAuthFingerprintMismatch { return true }
-        return CodexAuthFingerprint.normalize(prior.authFingerprint) ==
+        guard priorWorkspaceID == accountWorkspaceID else { return nil }
+        let sameFingerprint = CodexAuthFingerprint.normalize(prior.authFingerprint) ==
             CodexAuthFingerprint.normalize(account.authFingerprint)
+        return (priorWorkspaceID != nil, sameFingerprint)
     }
 
     func shouldApplySelectedCodexVisibleAccountOutcome(
@@ -1009,24 +1013,9 @@ extension UsageStore {
         _ prior: CodexVisibleAccount,
         account: CodexVisibleAccount) -> Bool
     {
-        guard let priorEmail = CodexIdentityResolver.normalizeEmail(prior.email),
-              let accountEmail = CodexIdentityResolver.normalizeEmail(account.email),
-              priorEmail == accountEmail
-        else {
-            return false
-        }
-
-        let priorWorkspaceID = self.normalizedCodexVisibleAccountText(prior.workspaceAccountID)
-            .map(CodexOpenAIWorkspaceIdentity.normalizeWorkspaceAccountID)
-        let accountWorkspaceID = self.normalizedCodexVisibleAccountText(account.workspaceAccountID)
-            .map(CodexOpenAIWorkspaceIdentity.normalizeWorkspaceAccountID)
-        if priorWorkspaceID != nil || accountWorkspaceID != nil {
-            return priorWorkspaceID == accountWorkspaceID
-        }
-
-        let priorAuthFingerprint = CodexAuthFingerprint.normalize(prior.authFingerprint)
-        let accountAuthFingerprint = CodexAuthFingerprint.normalize(account.authFingerprint)
-        guard priorAuthFingerprint == accountAuthFingerprint else { return false }
+        guard let identity = self.matchingCodexAccountIdentity(prior, account: account) else { return false }
+        if identity.hasWorkspace { return true }
+        guard identity.sameFingerprint else { return false }
 
         if prior.selectionSource == account.selectionSource {
             return account.selectionSource != .liveSystem || prior.id == account.id
@@ -1375,11 +1364,7 @@ extension UsageStore {
                 } else {
                     current
                 }
-            let profileStable =
-                provider == .deepseek
-                    ? labeled.preservingDeepSeekPlatformProfiles(
-                        from: self.presentationSnapshot(for: .deepseek))
-                    : labeled
+            let profileStable = self.preservingDeepSeekProfileCatalog(in: labeled, provider: provider)
             let backfilled = profileStable.backfillingResetTimes(
                 from: self.lastKnownResetSnapshots[provider.instanceID])
             let warningAccountDiscriminator = Self.warningTokenAccountDiscriminator(account)
@@ -1397,15 +1382,7 @@ extension UsageStore {
                 provider: provider,
                 snapshot: backfilled,
                 accountDiscriminatorOverride: provider == .claude ? warningAccountDiscriminator : nil)
-            self.lastKnownResetSnapshots[provider.instanceID] = backfilled
-            self.snapshots[provider.instanceID] = backfilled
-            self.widgetUsagePreservationBlockedProviders.remove(provider.instanceID)
-            if provider == .deepseek {
-                self.clearDeepSeekProfileTransition()
-            }
-            self.publishProviderDerivedTokenSnapshot(from: backfilled, for: provider)
-            self.lastSourceLabels[provider.instanceID] = result.sourceLabel
-            self.errors[provider.instanceID] = nil
+            self.publishSuccessfulUsage(backfilled, provider: provider, sourceLabel: result.sourceLabel)
             self.knownLimitsAvailabilityByProvider.removeValue(forKey: provider.instanceID)
             self.failureGates[provider.instanceID]?.recordSuccess()
             self.scheduleSupplementalUsageUpdate(

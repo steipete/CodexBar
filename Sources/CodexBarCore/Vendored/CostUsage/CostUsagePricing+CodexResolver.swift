@@ -15,6 +15,9 @@ extension CostUsagePricing {
         // Swift String equality folds canonically equivalent spellings; keep serialized model bytes exact.
         private var normalizedModels: [[UInt8]: String] = [:]
         private var lookups: [[UInt8]: LookupResult] = [:]
+        // Neighboring requests nearly always use the same model.
+        private var lastNormalized: (model: String, value: String)?
+        private var lastLookup: (model: String, value: ModelsDevPricingLookup?)?
 
         #if DEBUG
         var memoizedKeyByteCountForTesting: Int {
@@ -28,23 +31,32 @@ extension CostUsagePricing {
         }
 
         func normalize(_ model: String) -> String {
-            let key = Self.memoKey(model)
-            if let key, let value = self.normalizedModels[key] { return value }
-            let value = CostUsagePricing.normalizeCodexModel(model)
-            if let key, self.normalizedModels.count < Self.memoEntryLimit {
+            if let last = self.lastNormalized, Self.haveSameBytes(last.model, model) { return last.value }
+            guard let key = Self.memoKey(model) else { return CostUsagePricing.normalizeCodexModel(model) }
+            let value = self.normalizedModels[key] ?? CostUsagePricing.normalizeCodexModel(model)
+            if self.normalizedModels.count < Self.memoEntryLimit {
                 self.normalizedModels[key] = value
             }
+            self.lastNormalized = (model, value)
             return value
         }
 
         func lookup(_ model: String) -> ModelsDevPricingLookup? {
-            let key = Self.memoKey(model)
-            if let key, let result = self.lookups[key] { return result.value }
-            let value = CostUsagePricing.codexModelsDevLookup(model: model, catalog: self.catalog, cacheRoot: nil)
-            if let key, self.lookups.count < Self.memoEntryLimit {
-                self.lookups[key] = LookupResult(value: value)
+            if let last = self.lastLookup, Self.haveSameBytes(last.model, model) { return last.value }
+            guard let key = Self.memoKey(model) else {
+                return CostUsagePricing.codexModelsDevLookup(model: model, catalog: self.catalog, cacheRoot: nil)
             }
-            return value
+            let result = self.lookups[key] ?? LookupResult(
+                value: CostUsagePricing.codexModelsDevLookup(model: model, catalog: self.catalog, cacheRoot: nil))
+            if self.lookups.count < Self.memoEntryLimit {
+                self.lookups[key] = result
+            }
+            self.lastLookup = (model, result.value)
+            return result.value
+        }
+
+        private static func haveSameBytes(_ lhs: String, _ rhs: String) -> Bool {
+            lhs.utf8.count == rhs.utf8.count && lhs.utf8.elementsEqual(rhs.utf8)
         }
 
         private static func memoKey(_ model: String) -> [UInt8]? {
