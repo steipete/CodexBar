@@ -385,56 +385,58 @@ extension CostUsageScanner {
             guard let rows = cache.files[path]?.claudeRows else { return nil }
             return (path, rows, accounts?.owner(of: path))
         }
-        // Nearly every response exists once, so only keys whose hash repeats need a winner. Unkeyed rows hash to 0.
+        // Nearly every response exists once, so only keys whose hash repeats need a winner. 0 marks unkeyed rows.
         var hashes: [Int] = []
         hashes.reserveCapacity(files.reduce(0) { $0 + $1.rows.count })
         for file in files {
             for row in file.rows {
-                hashes.append(Self.claudeCanonicalRowKey(row)?.hashValue ?? 0)
+                let hash = Self.claudeCanonicalRowKey(row)?.hashValue
+                hashes.append(hash == 0 ? 1 : hash ?? 0)
             }
         }
         let sorted = hashes.sorted()
-        let repeated = Set(zip(sorted, sorted.dropFirst()).lazy.filter { $0 == $1 }.map(\.0))
-        func forEachRow(_ body: (ClaudeRowReference, ClaudeUsageRow, ClaudeRowKey?) -> Void) {
+        let repeated = Set(zip(sorted, sorted.dropFirst()).lazy.filter { $0 == $1 && $0 != 0 }.map(\.0))
+        func forEachRow(_ body: (Int, ClaudeRowReference, ClaudeUsageRow) -> Void) {
             var index = 0
             for (fileIndex, file) in files.enumerated() {
                 for (rowIndex, row) in file.rows.enumerated() {
-                    let key = repeated.contains(hashes[index]) ? Self.claudeCanonicalRowKey(row) : nil
-                    body((fileIndex, rowIndex), row, key)
+                    body(index, (fileIndex, rowIndex), row)
                     index += 1
                 }
             }
         }
 
-        var winners: [ClaudeRowKey: (reference: ClaudeRowReference, owner: String?)] = [:]
-        forEachRow { reference, row, key in
-            guard let key else { return }
+        var winners: [ClaudeRowKey: (index: Int, reference: ClaudeRowReference, owner: String?)] = [:]
+        forEachRow { index, reference, row in
+            guard repeated.contains(hashes[index]), let key = Self.claudeCanonicalRowKey(row) else { return }
             let file = files[reference.file]
             guard var winner = winners[key] else {
-                winners[key] = (reference, file.owner)
+                winners[key] = (index, reference, file.owner)
                 return
             }
             // Losing copies still contribute to ownership, even across providers.
             if winner.owner != file.owner { winner.owner = ClaudeCostDeclaration.shared }
             let current = files[winner.reference.file]
             if Self.claudeRowWins(lhs: (file.path, row), rhs: (current.path, current.rows[winner.reference.row])) {
+                winner.index = index
                 winner.reference = reference
             }
             winners[key] = winner
         }
+        let winnerOwners = Dictionary(uniqueKeysWithValues: winners.values.map { ($0.index, $0.owner) })
 
         var result = ReconciledClaudeRows(files: files, indexesByAccount: accounts?.emptyGroups ?? [:])
         result.references.reserveCapacity(hashes.count)
-        forEachRow { reference, row, key in
+        forEachRow { index, reference, row in
             var owner = files[reference.file].owner
-            if let key, let winner = winners[key] {
-                guard winner.reference == reference else { return }
-                owner = winner.owner
+            if repeated.contains(hashes[index]) {
+                guard let winnerOwner = winnerOwners[index] else { return }
+                owner = winnerOwner
             }
             guard Self.matchesClaudeProviderFilter(row, providerFilter: providerFilter) else { return }
             if accounts != nil {
-                let bucket = Self.claudeCanonicalRowKey(row) == nil
-                    || Self.claudeTrimmedNonEmpty(row.messageId) == nil ? nil : owner
+                let isOwned = hashes[index] != 0 && Self.claudeTrimmedNonEmpty(row.messageId) != nil
+                let bucket = isOwned ? owner : nil
                 result.indexesByAccount[bucket ?? ClaudeCostDeclaration.unassigned, default: []].append(result.count)
             }
             result.references.append(reference)
