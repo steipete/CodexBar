@@ -25,6 +25,8 @@ struct VercelTokenPassPluginTests {
         #expect(snapshot.details.map(\.title) == ["Team credits", "Token Pass"])
         #expect(snapshot.details.first?.rows.map(\.value) == ["$95.50", "$4.50"])
         #expect(snapshot.detailRow(label: "Remaining credit")?.value == "$12.34")
+        #expect(snapshot.detailRow(label: "Monthly usage") == nil)
+        #expect(snapshot.secondary == nil)
         #expect(snapshot.detailRow(label: "5-hour window")?.value == "$1.25 / $4.00")
         let reset = try #require(ISO8601DateParser.parse("2026-12-01T00:00:00Z"))
         let formatter = DateFormatter()
@@ -40,6 +42,41 @@ struct VercelTokenPassPluginTests {
             metadata: descriptor.metadata,
             snapshot: snapshot,
             now: snapshot.updatedAt).primary == "Token Pass 5-hour")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `granted credit reports monthly usage and a secondary monthly quota`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let pass = Self.active.replacingOccurrences(
+            of: #"{"remaining":"12.34""#,
+            with: #"{"granted":"20.00","remaining":"12.34""#)
+        let snapshot = try await Self.fetch(pass, engine: engine)
+        #expect(snapshot.detailRow(label: "Monthly usage")?.value == "$7.66 / $20.00")
+        let monthlyReset = try #require(ISO8601DateParser.parse("2026-12-01T00:00:00Z"))
+        let secondary = try #require(snapshot.secondary)
+        #expect(abs(secondary.usedPercent - 38.3) < 0.001)
+        #expect(secondary.windowMinutes == nil)
+        #expect(secondary.resetsAt == monthlyReset)
+        #expect(secondary.resetDescription == "$7.66 / $20.00")
+        let descriptor = ProviderDescriptorRegistry.descriptor(for: .vercel)
+        #expect(descriptor.presentation.rateWindowLabels(
+            metadata: descriptor.metadata,
+            snapshot: snapshot,
+            now: snapshot.updatedAt).secondary == "Token Pass monthly")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `monthly quota reports when the five-hour window is absent`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let snapshot = try await Self.fetch(
+            #"{"granted":"20.00","remaining":"12.34","resets_at":"2026-12-01T00:00:00Z","window":null}"#,
+            engine: engine)
+        #expect(snapshot.primary == nil)
+        #expect(snapshot.secondary?.title == "Token Pass monthly")
+        #expect(snapshot.secondary?.resetDescription == "$7.66 / $20.00")
+        #expect(snapshot.detailRow(label: "Monthly usage")?.value == "$7.66 / $20.00")
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -87,6 +124,10 @@ struct VercelTokenPassPluginTests {
         for pass in [
             "[]", "{}",
             Self.active.replacingOccurrences(of: "12.34", with: "-1"),
+            Self.active.replacingOccurrences(of: #"{"remaining""#, with: #"{"granted":"-1","remaining""#),
+            Self.active.replacingOccurrences(
+                of: #"{"remaining""#,
+                with: #"{"granted":"private-response","remaining""#),
             Self.active.replacingOccurrences(of: "4.00", with: "private-response"),
             Self.active.replacingOccurrences(of: "2026-12-01", with: "2026-02-30"),
             Self.active.replacingOccurrences(of: "2026-11-15T17", with: "2026-11-31T17"),
