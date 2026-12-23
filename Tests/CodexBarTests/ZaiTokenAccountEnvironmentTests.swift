@@ -8,7 +8,7 @@ import Testing
 struct ZaiTokenAccountEnvironmentTests {
     @Test
     func `zai selected team account injects team scope environment`() {
-        let settings = Self.makeSettingsStore(suite: "ZaiTokenAccountEnvironmentTests-team-app")
+        let settings = testSettingsStore(suiteName: "ZaiTokenAccountEnvironmentTests-team-app")
         settings.addTokenAccount(
             provider: .zai,
             label: "Team",
@@ -33,7 +33,7 @@ struct ZaiTokenAccountEnvironmentTests {
 
     @Test
     func `zai selected personal account clears inherited team environment`() {
-        let settings = Self.makeSettingsStore(suite: "ZaiTokenAccountEnvironmentTests-personal-app")
+        let settings = testSettingsStore(suiteName: "ZaiTokenAccountEnvironmentTests-personal-app")
         settings.addTokenAccount(
             provider: .zai,
             label: "Personal",
@@ -56,7 +56,7 @@ struct ZaiTokenAccountEnvironmentTests {
 
     @Test
     func `zai account switched back to personal clears stored team context`() throws {
-        let settings = Self.makeSettingsStore(suite: "ZaiTokenAccountEnvironmentTests-team-to-personal")
+        let settings = testSettingsStore(suiteName: "ZaiTokenAccountEnvironmentTests-team-to-personal")
         settings.addTokenAccount(
             provider: .zai,
             label: "Team",
@@ -81,7 +81,7 @@ struct ZaiTokenAccountEnvironmentTests {
 
     @Test
     func `zai selected team account overrides app settings snapshot`() {
-        let settings = Self.makeSettingsStore(suite: "ZaiTokenAccountEnvironmentTests-team-snapshot")
+        let settings = testSettingsStore(suiteName: "ZaiTokenAccountEnvironmentTests-team-snapshot")
         settings.addTokenAccount(
             provider: .zai,
             label: "Team",
@@ -99,7 +99,7 @@ struct ZaiTokenAccountEnvironmentTests {
 
     @Test
     func `zai explicit team account does not inherit provider team context`() {
-        let settings = Self.makeSettingsStore(suite: "ZaiTokenAccountEnvironmentTests-empty-team-snapshot")
+        let settings = testSettingsStore(suiteName: "ZaiTokenAccountEnvironmentTests-empty-team-snapshot")
         settings.addTokenAccount(
             provider: .zai,
             label: "Team",
@@ -135,31 +135,5 @@ struct ZaiTokenAccountEnvironmentTests {
         #expect(encoded?["usageScope"] as? String == "team")
         #expect(encoded?["organizationId"] as? String == "org-team")
         #expect(encoded?["workspaceID"] as? String == "proj-team")
-    }
-}
-
-extension ZaiTokenAccountEnvironmentTests {
-    fileprivate static func makeSettingsStore(suite: String) -> SettingsStore {
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let configStore = testConfigStore(suiteName: suite)
-
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore(),
-            codexCookieStore: InMemoryCookieHeaderStore(),
-            claudeCookieStore: InMemoryCookieHeaderStore(),
-            cursorCookieStore: InMemoryCookieHeaderStore(),
-            opencodeCookieStore: InMemoryCookieHeaderStore(),
-            factoryCookieStore: InMemoryCookieHeaderStore(),
-            minimaxCookieStore: InMemoryMiniMaxCookieStore(),
-            minimaxAPITokenStore: InMemoryMiniMaxAPITokenStore(),
-            kimiTokenStore: InMemoryKimiTokenStore(),
-            augmentCookieStore: InMemoryCookieHeaderStore(),
-            ampCookieStore: InMemoryCookieHeaderStore(),
-            copilotTokenStore: InMemoryCopilotTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore())
     }
 }

@@ -162,7 +162,7 @@ struct ZaiTokenAccountEnvironmentPrecedenceTests {
 struct TokenAccountEnvironmentPrecedenceTests {
     @Test
     func `token account environment overrides config API key in app environment builder`() {
-        let settings = Self.makeSettingsStore(suite: "TokenAccountEnvironmentPrecedenceTests-app")
+        let settings = testSettingsStore(suiteName: "TokenAccountEnvironmentPrecedenceTests-app")
         settings.zaiAPIToken = "config-token"
         settings.addTokenAccount(provider: .zai, label: "Account 1", token: "account-token")
 
@@ -179,7 +179,7 @@ struct TokenAccountEnvironmentPrecedenceTests {
 
     @Test
     func `deepseek token account injects environment in app environment builder`() {
-        let settings = Self.makeSettingsStore(suite: "TokenAccountEnvironmentPrecedenceTests-deepseek-app")
+        let settings = testSettingsStore(suiteName: "TokenAccountEnvironmentPrecedenceTests-deepseek-app")
         settings.addTokenAccount(provider: .deepseek, label: "Account 1", token: "account-token")
 
         let env = ProviderRegistry.makeEnvironment(
@@ -271,7 +271,7 @@ struct TokenAccountEnvironmentPrecedenceTests {
 
     @Test
     func `app snapshot override resolves cookie account without mutating stored selection`() throws {
-        let settings = Self.makeSettingsStore(suite: "TokenAccountEnvironmentPrecedenceTests-cookie-override-app")
+        let settings = testSettingsStore(suiteName: "TokenAccountEnvironmentPrecedenceTests-cookie-override-app")
         settings.cursorCookieSource = .auto
         settings.cursorCookieHeader = "configured=true"
         let account = fixtureTokenAccount(
@@ -291,7 +291,7 @@ struct TokenAccountEnvironmentPrecedenceTests {
 
     @Test(StepFunCacheFixtures())
     func `StepFun app and CLI keep the password out of manual credentials`() throws {
-        let settings = Self.makeSettingsStore(suite: "TokenAccountEnvironmentPrecedenceTests-stepfun")
+        let settings = testSettingsStore(suiteName: "TokenAccountEnvironmentPrecedenceTests-stepfun")
         settings.stepfunUsername = "user@example.invalid"
         settings.stepfunPassword = "fixture-password"
         let config = settings.configSnapshot
@@ -407,7 +407,7 @@ struct TokenAccountEnvironmentPrecedenceTests {
 
     @Test
     func `claude OAuth token account overrides environment in app environment builder`() {
-        let settings = Self.makeSettingsStore(suite: "TokenAccountEnvironmentPrecedenceTests-claude-app")
+        let settings = testSettingsStore(suiteName: "TokenAccountEnvironmentPrecedenceTests-claude-app")
         settings.addTokenAccount(provider: .claude, label: "OAuth", token: "Bearer sk-ant-oat-account-token")
 
         let env = ProviderRegistry.makeEnvironment(
@@ -422,7 +422,7 @@ struct TokenAccountEnvironmentPrecedenceTests {
 
     @Test
     func `claude session account strips ambient admin api credentials in app environment builder`() {
-        let settings = Self.makeSettingsStore(suite: "TokenAccountEnvironmentPrecedenceTests-claude-admin-strip-app")
+        let settings = testSettingsStore(suiteName: "TokenAccountEnvironmentPrecedenceTests-claude-admin-strip-app")
         settings.claudeAdminAPIKey = "sk-ant-admin-config"
         settings.addTokenAccount(provider: .claude, label: "Session", token: "sk-ant-session-token")
 
@@ -444,7 +444,7 @@ struct TokenAccountEnvironmentPrecedenceTests {
 
     @Test
     func `claude session key selection carries organization id in app settings snapshot`() throws {
-        let settings = Self.makeSettingsStore(suite: "TokenAccountEnvironmentPrecedenceTests-claude-org-app")
+        let settings = testSettingsStore(suiteName: "TokenAccountEnvironmentPrecedenceTests-claude-org-app")
         settings.addTokenAccount(
             provider: .claude,
             label: "Team",
@@ -888,7 +888,7 @@ struct TokenAccountEnvironmentPrecedenceTests {
             accountId: "acct-live")
         defer { try? FileManager.default.removeItem(at: ambientHome) }
 
-        let appSettings = Self.makeSettingsStore(suite: "TokenAccountEnvironmentPrecedenceTests-codex-live-only")
+        let appSettings = testSettingsStore(suiteName: "TokenAccountEnvironmentPrecedenceTests-codex-live-only")
         appSettings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
             email: "live@example.com",
             codexHomePath: ambientHome.path,
@@ -938,8 +938,8 @@ struct TokenAccountEnvironmentPrecedenceTests {
             createdAt: 1,
             updatedAt: 2,
             lastAuthenticatedAt: 3)
-        let appSettings = Self
-            .makeSettingsStore(suite: "TokenAccountEnvironmentPrecedenceTests-codex-identity-\(liveID)")
+        let appSettings =
+            testSettingsStore(suiteName: "TokenAccountEnvironmentPrecedenceTests-codex-identity-\(liveID)")
         appSettings._test_activeManagedCodexAccount = managedAccount
         appSettings._test_liveSystemCodexAccount = ObservedSystemCodexAccount(
             email: liveEmail,
@@ -968,30 +968,6 @@ struct TokenAccountEnvironmentPrecedenceTests {
 }
 
 extension TokenAccountEnvironmentPrecedenceTests {
-    fileprivate static func makeSettingsStore(suite: String) -> SettingsStore {
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let configStore = testConfigStore(suiteName: suite)
-
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore(),
-            codexCookieStore: InMemoryCookieHeaderStore(),
-            claudeCookieStore: InMemoryCookieHeaderStore(),
-            cursorCookieStore: InMemoryCookieHeaderStore(),
-            opencodeCookieStore: InMemoryCookieHeaderStore(),
-            factoryCookieStore: InMemoryCookieHeaderStore(),
-            minimaxCookieStore: InMemoryMiniMaxCookieStore(),
-            minimaxAPITokenStore: InMemoryMiniMaxAPITokenStore(),
-            kimiTokenStore: InMemoryKimiTokenStore(),
-            augmentCookieStore: InMemoryCookieHeaderStore(),
-            ampCookieStore: InMemoryCookieHeaderStore(),
-            copilotTokenStore: InMemoryCopilotTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore())
-    }
-
     fileprivate static func makeUsageStore(settings: SettingsStore) -> UsageStore {
         UsageStore(
             fetcher: UsageFetcher(environment: [:]),

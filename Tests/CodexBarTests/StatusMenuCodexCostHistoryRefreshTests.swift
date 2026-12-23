@@ -48,7 +48,7 @@ struct StatusMenuCodexCostHistoryRefreshTests {
         StatusItemController.menuCardRenderingEnabled = true
         defer { StatusItemController.menuCardRenderingEnabled = previousMenuCardRendering }
 
-        let settings = Self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.costUsageEnabled = true
         Self.enableOnly(settings, provider: .codex)
 
@@ -87,7 +87,7 @@ struct StatusMenuCodexCostHistoryRefreshTests {
         StatusItemController.menuCardRenderingEnabled = true
         defer { StatusItemController.menuCardRenderingEnabled = previousMenuCardRendering }
 
-        let settings = Self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.costUsageEnabled = true
         Self.enableOnly(settings, provider: .codex)
 
@@ -124,7 +124,7 @@ struct StatusMenuCodexCostHistoryRefreshTests {
         StatusItemController.menuCardRenderingEnabled = true
         defer { StatusItemController.menuCardRenderingEnabled = previousMenuCardRendering }
 
-        let settings = Self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.costUsageEnabled = true
         Self.enableOnly(settings, provider: .codex)
 
@@ -152,17 +152,6 @@ struct StatusMenuCodexCostHistoryRefreshTests {
         controller.refreshHostedSubviewMenu(submenu)
 
         #expect(submenu.items.first?.view !== hydratedView)
-    }
-
-    private static func makeSettings() -> SettingsStore {
-        let suite = "StatusMenuCodexCostHistoryRefreshTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
     }
 
     private static func enableOnly(_ settings: SettingsStore, provider enabledProvider: UsageProvider) {

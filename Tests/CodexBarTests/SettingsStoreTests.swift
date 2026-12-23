@@ -43,44 +43,42 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `persists refresh frequency across instances`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let storeA = try fixture.makeStore()
+    func `persists refresh frequency across instances`() {
+        let fixture = Fixture()
+        let storeA = fixture.makeStore()
 
         storeA.refreshFrequency = .fifteenMinutes
 
-        let storeB = try fixture.makeStore(reopenDefaults: true)
+        let storeB = fixture.makeStore()
 
         #expect(storeB.refreshFrequency == .fifteenMinutes)
         #expect(storeB.refreshFrequency.seconds == 900)
     }
 
     @Test
-    func `preserves an explicit five minute selection under the adaptive default`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
+    func `preserves an explicit five minute selection under the adaptive default`() {
+        let fixture = Fixture()
         fixture.defaults.set(RefreshFrequency.fiveMinutes.rawValue, forKey: "refreshFrequency")
 
-        let store = try fixture.makeStore()
+        let store = fixture.makeStore()
 
         #expect(store.refreshFrequency == .fiveMinutes)
         #expect(store.refreshFrequency.seconds == 300)
     }
 
     @Test(arguments: [
-        ("refreshAllProvidersOnMenuOpen", false),
-        ("menuBarShowsResetTimeWhenExhausted", false),
-        ("confettiOnWeeklyLimitResetsEnabled", true),
-        ("confettiOnSessionLimitResetsEnabled", true),
-        ("providerStorageFootprintsEnabled", true),
-        ("providersSortedAlphabetically", true),
-        ("providerChangelogLinksEnabled", true),
-        ("menuBarHidesCritters", true),
-        ("menuBarHighContrastOnInactiveDisplays", true),
-        ("costComparisonPeriodsEnabled", false),
+        "refreshAllProvidersOnMenuOpen",
+        "menuBarShowsResetTimeWhenExhausted",
+        "confettiOnWeeklyLimitResetsEnabled",
+        "confettiOnSessionLimitResetsEnabled",
+        "providerStorageFootprintsEnabled",
+        "providersSortedAlphabetically",
+        "providerChangelogLinksEnabled",
+        "menuBarHidesCritters",
+        "menuBarHighContrastOnInactiveDisplays",
+        "costComparisonPeriodsEnabled",
     ])
-    func `boolean preferences default off and persist`(name: String, reopenDefaults: Bool) throws {
+    func `boolean preferences default off and persist`(name: String) throws {
         let preferences: [String: ReferenceWritableKeyPath<SettingsStore, Bool>] = [
             "refreshAllProvidersOnMenuOpen": \.refreshAllProvidersOnMenuOpen,
             "menuBarShowsResetTimeWhenExhausted": \.menuBarShowsResetTimeWhenExhausted,
@@ -94,15 +92,14 @@ struct SettingsStoreTests {
             "costComparisonPeriodsEnabled": \.costComparisonPeriodsEnabled,
         ]
         let keyPath = try #require(preferences[name])
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+        let fixture = Fixture()
+        let store = fixture.makeStore()
         #expect(store[keyPath: keyPath] == false)
         #expect(fixture.defaults.bool(forKey: name) == false)
 
         store[keyPath: keyPath] = true
 
-        let reloaded = try fixture.makeStore(reopenDefaults: reopenDefaults)
+        let reloaded = fixture.makeStore()
         #expect(reloaded[keyPath: keyPath] == true)
     }
 
@@ -131,36 +128,33 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `persists selected menu provider across instances`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let storeA = try fixture.makeStore()
+    func `persists selected menu provider across instances`() {
+        let fixture = Fixture()
+        let storeA = fixture.makeStore()
 
         storeA.selectedMenuProvider = .claude
 
-        let storeB = try fixture.makeStore(reopenDefaults: true)
+        let storeB = fixture.makeStore()
 
         #expect(storeB.selectedMenuProvider == .claude)
     }
 
     @Test
-    func `persists merged menu last selected was overview across instances`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let storeA = try fixture.makeStore()
+    func `persists merged menu last selected was overview across instances`() {
+        let fixture = Fixture()
+        let storeA = fixture.makeStore()
 
         storeA.mergedMenuLastSelectedWasOverview = true
 
-        let storeB = try fixture.makeStore(reopenDefaults: true)
+        let storeB = fixture.makeStore()
 
         #expect(storeB.mergedMenuLastSelectedWasOverview == true)
     }
 
     @Test
-    func `merged overview selected providers persists and normalizes across instances`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let storeA = try fixture.makeStore()
+    func `merged overview selected providers persists and normalizes across instances`() {
+        let fixture = Fixture()
+        let storeA = fixture.makeStore()
 
         storeA.mergedOverviewSelectedProviders = [
             .opencode,
@@ -175,28 +169,25 @@ struct SettingsStoreTests {
         let expectedProviders: [ProviderInstanceID] = [.opencode, .codex, .claude, .cursor, .warp, .gemini]
         #expect(storeA.mergedOverviewSelectedProviders == expectedProviders)
 
-        let storeB = try fixture.makeStore(reopenDefaults: true)
+        let storeB = fixture.makeStore()
 
         #expect(storeB.mergedOverviewSelectedProviders == expectedProviders)
     }
 
     @Test
-    func `merged overview selected providers ignores invalid raw values`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
+    func `merged overview selected providers ignores invalid raw values`() {
+        let fixture = Fixture()
         fixture.defaults.set(
             ["codex", "INVALID PROVIDER", "claude", "codex"],
             forKey: "mergedOverviewSelectedProviders")
-        let store = try fixture.makeStore()
+        let store = fixture.makeStore()
 
         #expect(store.mergedOverviewSelectedProviders == [.codex, .claude])
     }
 
     @Test
-    func `resolved merged overview providers defaults to first six when selection empty`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `resolved merged overview providers defaults to first six when selection empty`() {
+        let store = testSettingsStore(suiteName: #function)
 
         let activeProviders: [ProviderInstanceID] = [.codex, .claude, .cursor, .opencode, .warp, .gemini, .grok]
         let resolved = store.resolvedMergedOverviewProviders(activeProviders: activeProviders)
@@ -205,10 +196,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `resolved merged overview providers honors explicit empty selection`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `resolved merged overview providers honors explicit empty selection`() {
+        let store = testSettingsStore(suiteName: #function)
 
         store.mergedOverviewSelectedProviders = []
         let activeProviders: [ProviderInstanceID] = [.codex, .claude, .cursor, .opencode, .warp, .gemini, .grok]
@@ -218,10 +207,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `resolved merged overview providers uses provider order not selection order`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `resolved merged overview providers uses provider order not selection order`() {
+        let store = testSettingsStore(suiteName: #function)
 
         store.mergedOverviewSelectedProviders = [.opencode, .codex, .cursor]
         let activeProviders: [ProviderInstanceID] = [.codex, .claude, .cursor, .opencode, .warp, .gemini, .grok]
@@ -231,10 +218,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `reconcile merged overview selection removes unavailable without auto fill`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `reconcile merged overview selection removes unavailable without auto fill`() {
+        let store = testSettingsStore(suiteName: #function)
 
         store.mergedOverviewSelectedProviders = [.codex, .claude, .opencode]
         let activeProviders: [ProviderInstanceID] = [.codex, .cursor, .gemini, .opencode, .warp, .grok, .amp]
@@ -246,10 +231,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `reconcile merged overview selection does not clobber stored preference when six or fewer`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `reconcile merged overview selection does not clobber stored preference when six or fewer`() {
+        let store = testSettingsStore(suiteName: #function)
 
         store.mergedOverviewSelectedProviders = [.codex, .claude, .cursor]
         let activeProviders: [ProviderInstanceID] = [.codex, .claude]
@@ -261,12 +244,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `reconcile merged overview selection ignores stale subset without persisting auto fill when six or fewer`()
-        throws
-    {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `reconcile merged overview selection ignores stale subset without persisting auto fill when six or fewer`() {
+        let store = testSettingsStore(suiteName: #function)
 
         store.mergedOverviewSelectedProviders = [.codex]
         let activeProviders: [ProviderInstanceID] = [.codex, .claude, .cursor]
@@ -278,10 +257,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `merged overview selection allows deselecting providers when six or fewer`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `merged overview selection allows deselecting providers when six or fewer`() {
+        let store = testSettingsStore(suiteName: #function)
 
         let activeProviders: [ProviderInstanceID] = [.codex, .claude, .cursor]
         #expect(store.resolvedMergedOverviewProviders(activeProviders: activeProviders) == activeProviders)
@@ -296,10 +273,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `merged overview selection applies when same active set is reordered`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `merged overview selection applies when same active set is reordered`() {
+        let store = testSettingsStore(suiteName: #function)
 
         let initialActiveProviders: [ProviderInstanceID] = [.codex, .claude, .cursor]
         _ = store.setMergedOverviewProviderSelection(
@@ -314,10 +289,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `merged overview selection allows deselecting providers when more than six active`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `merged overview selection allows deselecting providers when more than six active`() {
+        let store = testSettingsStore(suiteName: #function)
 
         store.mergedOverviewSelectedProviders = [.codex, .claude, .cursor]
         let activeProviders: [ProviderInstanceID] = [.codex, .claude, .cursor, .opencode, .warp, .gemini, .grok]
@@ -332,10 +305,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `reconcile merged overview selection preserves stored subset when active drops to six or fewer`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `reconcile merged overview selection preserves stored subset when active drops to six or fewer`() {
+        let store = testSettingsStore(suiteName: #function)
 
         let activeProviders: [ProviderInstanceID] = [.codex, .claude, .cursor, .opencode, .warp, .gemini, .grok]
         _ = store.setMergedOverviewProviderSelection(
@@ -361,10 +332,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `reconcile merged overview selection clears preference when no providers active`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `reconcile merged overview selection clears preference when no providers active`() {
+        let store = testSettingsStore(suiteName: #function)
 
         let activeProviders: [ProviderInstanceID] = [.codex, .claude, .cursor, .opencode, .warp, .gemini, .grok]
         _ = store.setMergedOverviewProviderSelection(
@@ -387,42 +356,30 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `persists open code workspace ID across instances`() throws {
-        let suite = "SettingsStoreTests-opencode-workspace-\(UUID().uuidString)"
-        let defaultsA = try #require(UserDefaults(suiteName: suite))
-        defer { defaultsA.removePersistentDomain(forName: suite) }
-        let configStore = testConfigStore(suiteName: suite)
-        let storeA = SettingsStore(
-            userDefaults: defaultsA,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore())
+    func `persists open code workspace ID across instances`() {
+        let fixture = Fixture()
+        let storeA = fixture.makeStore()
 
         storeA.opencodeWorkspaceID = "wrk_01KEJ50SHK9YR41HSRSJ6QTFCM"
 
-        let defaultsB = try #require(UserDefaults(suiteName: suite))
-        let storeB = SettingsStore(
-            userDefaults: defaultsB,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore())
+        let storeB = fixture.makeStore()
 
         #expect(storeB.opencodeWorkspaceID == "wrk_01KEJ50SHK9YR41HSRSJ6QTFCM")
     }
 
     @Test
-    func `defaults session quota notifications to enabled`() throws {
+    func `defaults session quota notifications to enabled`() {
         let key = "sessionQuotaNotificationsEnabled"
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+        let fixture = Fixture()
+        let store = fixture.makeStore()
         #expect(store.sessionQuotaNotificationsEnabled == true)
         #expect(fixture.defaults.bool(forKey: key) == true)
     }
 
     @Test
-    func `defaults quota warnings to disabled with global thresholds and sound`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `defaults quota warnings to disabled with global thresholds and sound`() {
+        let fixture = Fixture()
+        let store = fixture.makeStore()
 
         #expect(store.quotaWarningNotificationsEnabled == false)
         #expect(store.quotaWarningThresholds == [50, 20])
@@ -440,22 +397,20 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `on-screen quota warning preference persists`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `on-screen quota warning preference persists`() {
+        let fixture = Fixture()
+        let store = fixture.makeStore()
 
         store.quotaWarningOnScreenAlertEnabled = true
 
-        let reloaded = try fixture.makeStore()
+        let reloaded = fixture.makeStore()
         #expect(reloaded.quotaWarningOnScreenAlertEnabled == true)
     }
 
     @Test
-    func `global quota warning windows persist independently`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `global quota warning windows persist independently`() {
+        let fixture = Fixture()
+        let store = fixture.makeStore()
 
         store.setQuotaWarningWindowEnabled(.weekly, enabled: false)
 
@@ -465,11 +420,10 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `sanitizes invalid quota warning thresholds from defaults`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
+    func `sanitizes invalid quota warning thresholds from defaults`() {
+        let fixture = Fixture()
         fixture.defaults.set([120, 20, 20, -5, 50], forKey: "quotaWarningThresholds")
-        let store = try fixture.makeStore()
+        let store = fixture.makeStore()
 
         #expect(store.quotaWarningThresholds == [99, 50, 20, 0])
         #expect(fixture.defaults.array(forKey: "quotaWarningThresholds") as? [Int] == [99, 50, 20, 0])
@@ -484,10 +438,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `provider quota warning override resolves before global thresholds`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `provider quota warning override resolves before global thresholds`() {
+        let store = testSettingsStore(suiteName: #function)
         store.quotaWarningThresholds = [50, 20]
 
         #expect(store.resolvedQuotaWarningThresholds(provider: .codex, window: .session) == [50, 20])
@@ -503,10 +455,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `provider quota warning stale editor save does not restore cleared override`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `provider quota warning stale editor save does not restore cleared override`() {
+        let store = testSettingsStore(suiteName: #function)
         store.quotaWarningThresholds = [50, 20]
         store.setQuotaWarningOverride(provider: .codex, window: .session, thresholds: [70, 30], enabled: true)
         let staleEditorThresholds = store.resolvedQuotaWarningThresholds(provider: .codex, window: .session)
@@ -522,10 +472,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `provider quota warning inherited thresholds stay inherited after no-op editor save`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `provider quota warning inherited thresholds stay inherited after no-op editor save`() {
+        let store = testSettingsStore(suiteName: #function)
         store.quotaWarningThresholds = [50, 20]
         store.setQuotaWarningOverride(provider: .codex, window: .session, thresholds: nil, enabled: true)
 
@@ -544,10 +492,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `global quota warning thresholds resolve independently by window`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `global quota warning thresholds resolve independently by window`() {
+        let store = testSettingsStore(suiteName: #function)
 
         store.setQuotaWarningThresholds(.session, thresholds: [25])
         store.setQuotaWarningThresholds(.weekly, thresholds: [75, 10])
@@ -559,10 +505,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `provider quota warning windows override global enablement independently`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `provider quota warning windows override global enablement independently`() {
+        let store = testSettingsStore(suiteName: #function)
 
         store.setQuotaWarningWindowEnabled(.weekly, enabled: false)
         #expect(store.quotaWarningEnabled(provider: .codex, window: .weekly) == false)
@@ -579,53 +523,41 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `defaults claude usage source to auto`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
-        let store = try fixture.makeStore()
+    func `defaults claude usage source to auto`() {
+        let store = testSettingsStore(suiteName: #function)
 
         #expect(store.claudeUsageDataSource == .auto)
     }
 
     @Test
-    func `defaults codex usage source to auto`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
-        let store = try fixture.makeStore()
+    func `defaults codex usage source to auto`() {
+        let store = testSettingsStore(suiteName: #function)
 
         #expect(store.codexUsageDataSource == .auto)
     }
 
     @Test
-    func `defaults kilo usage source to auto`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
-        let store = try fixture.makeStore()
+    func `defaults kilo usage source to auto`() {
+        let store = testSettingsStore(suiteName: #function)
 
         #expect(store.kiloUsageDataSource == .auto)
     }
 
     @Test
-    func `persists kilo usage source across instances`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let storeA = try fixture.makeStore()
+    func `persists kilo usage source across instances`() {
+        let fixture = Fixture()
+        let storeA = fixture.makeStore()
 
         storeA.kiloUsageDataSource = .cli
 
-        let storeB = try fixture.makeStore(reopenDefaults: true)
+        let storeB = fixture.makeStore()
 
         #expect(storeB.kiloUsageDataSource == .cli)
     }
 
     @Test
-    func `kilo extras only apply in auto mode`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `kilo extras only apply in auto mode`() {
+        let store = testSettingsStore(suiteName: #function)
 
         store.kiloExtrasEnabled = true
         #expect(store.kiloExtrasEnabled)
@@ -639,10 +571,8 @@ struct SettingsStoreTests {
 
     @Test
     @MainActor
-    func `apply external config does not broadcast`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `apply external config does not broadcast`() {
+        let store = testSettingsStore(suiteName: #function)
 
         final class NotificationCounter: @unchecked Sendable {
             private let lock = NSLock()
@@ -677,10 +607,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `config notifications classify order and provider changes`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `config notifications classify order and provider changes`() {
+        let store = testSettingsStore(suiteName: #function)
         let impacts = BoolRecorder()
         let token = NotificationCenter.default.addObserver(
             forName: .codexbarProviderConfigDidChange,
@@ -699,9 +627,7 @@ struct SettingsStoreTests {
 
     @Test
     func `external config ignores order-only changes for background work`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+        let store = testSettingsStore(suiteName: #function)
 
         let initialConfigRevision = store.configRevision
         let initialBackgroundRevision = store.backgroundWorkSettingsRevision
@@ -722,56 +648,35 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `persists zai API region across instances`() throws {
-        let suite = "SettingsStoreTests-zai-region-\(UUID().uuidString)"
-        let defaultsA = try #require(UserDefaults(suiteName: suite))
-        defer { defaultsA.removePersistentDomain(forName: suite) }
-        let configStore = testConfigStore(suiteName: suite)
-        let storeA = SettingsStore(
-            userDefaults: defaultsA,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore())
+    func `persists zai API region across instances`() {
+        let fixture = Fixture()
+        let storeA = fixture.makeStore()
 
         storeA.zaiAPIRegion = .bigmodelCN
 
-        let defaultsB = try #require(UserDefaults(suiteName: suite))
-        let storeB = SettingsStore(
-            userDefaults: defaultsB,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore())
+        let storeB = fixture.makeStore()
 
         #expect(storeB.zaiAPIRegion == .bigmodelCN)
     }
 
     @Test
-    func `persists mini max API region across instances`() throws {
-        let suite = "SettingsStoreTests-minimax-region-\(UUID().uuidString)"
-        let defaultsA = try #require(UserDefaults(suiteName: suite))
-        defer { defaultsA.removePersistentDomain(forName: suite) }
-        let configStore = testConfigStore(suiteName: suite)
-        let storeA = SettingsStore(
-            userDefaults: defaultsA,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore())
+    func `persists mini max API region across instances`() {
+        let fixture = Fixture()
+        let storeA = fixture.makeStore()
 
         storeA.minimaxAPIRegion = .chinaMainland
 
-        let defaultsB = try #require(UserDefaults(suiteName: suite))
-        let storeB = SettingsStore(
-            userDefaults: defaultsB,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore())
+        let storeB = fixture.makeStore()
 
         #expect(storeB.minimaxAPIRegion == .chinaMainland)
     }
 
     @Test
-    func `defaults open AI web access to disabled`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
+    func `defaults open AI web access to disabled`() {
+        let fixture = Fixture()
         fixture.defaults.set(false, forKey: "debugDisableKeychainAccess")
 
-        let store = try fixture.makeStore()
+        let store = fixture.makeStore()
 
         #expect(store.openAIWebAccessEnabled == false)
         #expect(fixture.defaults.bool(forKey: "openAIWebAccessEnabled") == false)
@@ -782,15 +687,14 @@ struct SettingsStoreTests {
 
     @Test
     func `infers open AI web access enabled for legacy configured codex cookies`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
+        let fixture = Fixture()
         fixture.defaults.removeObject(forKey: "openAIWebAccessEnabled")
         fixture.defaults.set(false, forKey: "debugDisableKeychainAccess")
         try fixture.configStore.save(CodexBarConfig(providers: [
             ProviderConfig(id: .codex, cookieSource: .auto),
         ]))
 
-        let store = try fixture.makeStore()
+        let store = fixture.makeStore()
 
         #expect(store.openAIWebAccessEnabled == true)
         #expect(fixture.defaults.bool(forKey: "openAIWebAccessEnabled") == true)
@@ -801,8 +705,7 @@ struct SettingsStoreTests {
 
     @Test
     func `imports legacy open AI web access defaults key`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
+        let fixture = Fixture()
         fixture.defaults.removeObject(forKey: "openAIWebAccessEnabled")
         fixture.defaults.set(false, forKey: "openAIWebAccess")
         fixture.defaults.set(false, forKey: "debugDisableKeychainAccess")
@@ -810,7 +713,7 @@ struct SettingsStoreTests {
             ProviderConfig(id: .codex, cookieSource: .auto),
         ]))
 
-        let store = try fixture.makeStore()
+        let store = fixture.makeStore()
 
         #expect(store.openAIWebAccessEnabled == false)
         #expect(fixture.defaults.bool(forKey: "openAIWebAccessEnabled") == false)
@@ -818,15 +721,14 @@ struct SettingsStoreTests {
 
     @Test
     func `infers open AI web access enabled for legacy codex config with implicit auto cookies`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
+        let fixture = Fixture()
         fixture.defaults.removeObject(forKey: "openAIWebAccessEnabled")
         fixture.defaults.set(false, forKey: "debugDisableKeychainAccess")
         try fixture.configStore.save(CodexBarConfig(providers: [
             ProviderConfig(id: .codex),
         ]))
 
-        let store = try fixture.makeStore()
+        let store = fixture.makeStore()
 
         #expect(store.openAIWebAccessEnabled == true)
         #expect(fixture.defaults.bool(forKey: "openAIWebAccessEnabled") == true)
@@ -836,12 +738,11 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `disabling open AI web access turns codex cookie source off`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
+    func `disabling open AI web access turns codex cookie source off`() {
+        let fixture = Fixture()
         fixture.defaults.set(false, forKey: "debugDisableKeychainAccess")
 
-        let store = try fixture.makeStore()
+        let store = fixture.makeStore()
 
         store.codexCookieSource = .auto
         #expect(store.codexCookieSource == .auto)
@@ -856,12 +757,11 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `open AI web battery saver persists separately from extras availability`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
+    func `open AI web battery saver persists separately from extras availability`() {
+        let fixture = Fixture()
         fixture.defaults.set(false, forKey: "debugDisableKeychainAccess")
 
-        let store = try fixture.makeStore()
+        let store = fixture.makeStore()
 
         #expect(store.openAIWebBatterySaverEnabled == false)
 
@@ -873,10 +773,9 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `codex spark usage visibility defaults on persists and refreshes only menus`() async throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let store = try fixture.makeStore()
+    func `codex spark usage visibility defaults on persists and refreshes only menus`() async {
+        let fixture = Fixture()
+        let store = fixture.makeStore()
 
         #expect(store.codexSparkUsageVisible)
         let backgroundRevision = store.backgroundWorkSettingsRevision
@@ -891,16 +790,13 @@ struct SettingsStoreTests {
         #expect(store.backgroundWorkSettingsRevision == backgroundRevision)
         #expect(menuDidChange.get())
 
-        let reloaded = try fixture.makeStore()
+        let reloaded = fixture.makeStore()
         #expect(reloaded.codexSparkUsageVisible == false)
     }
 
     @Test
-    func `menu observation token updates on defaults change`() async throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
-        let store = try fixture.makeStore()
+    func `menu observation token updates on defaults change`() async {
+        let store = testSettingsStore(suiteName: #function)
 
         let didChange = ObservationFlag()
 
@@ -917,11 +813,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `menu observation token updates on cost summary display style changes`() async throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
-        let store = try fixture.makeStore()
+    func `menu observation token updates on cost summary display style changes`() async {
+        let store = testSettingsStore(suiteName: #function)
 
         let didChange = ObservationFlag()
 
@@ -938,11 +831,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `menu observation token ignores merged switcher selection churn`() async throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
-        let store = try fixture.makeStore()
+    func `menu observation token ignores merged switcher selection churn`() async {
+        let store = testSettingsStore(suiteName: #function)
 
         let didChange = ObservationFlag()
 
@@ -960,11 +850,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `menu observation token updates on per-window quota threshold changes`() async throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
-        let store = try fixture.makeStore()
+    func `menu observation token updates on per-window quota threshold changes`() async {
+        let store = testSettingsStore(suiteName: #function)
 
         func expectObservation(
             for window: QuotaWarningWindow,
@@ -989,10 +876,7 @@ struct SettingsStoreTests {
 
     @Test
     func `quota warning threshold setters ignore unchanged values`() async throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
-        let store = try fixture.makeStore()
+        let store = testSettingsStore(suiteName: #function)
         store.setQuotaWarningThresholds(.session, thresholds: [70, 30])
 
         let didChange = ObservationFlag()
@@ -1009,11 +893,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `menu observation token updates on workday display changes`() async throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
-        let store = try fixture.makeStore()
+    func `menu observation token updates on workday display changes`() async {
+        let store = testSettingsStore(suiteName: #function)
 
         func expectObservation(_ update: () -> Void) async {
             let didChange = ObservationFlag()
@@ -1032,11 +913,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `config backed settings trigger observation`() async throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
-        let store = try fixture.makeStore()
+    func `config backed settings trigger observation`() async {
+        let store = testSettingsStore(suiteName: #function)
 
         let didChange = ObservationFlag()
 
@@ -1053,11 +931,8 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `menu observation token updates on codex active source change`() async throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
-        let store = try fixture.makeStore()
+    func `menu observation token updates on codex active source change`() async {
+        let store = testSettingsStore(suiteName: #function)
 
         let didChange = ObservationFlag()
 
@@ -1074,19 +949,15 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `provider order defaults to all cases`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
-        let store = try fixture.makeStore()
+    func `provider order defaults to all cases`() {
+        let store = testSettingsStore(suiteName: #function)
 
         #expect(store.orderedProviders() == UsageProvider.allCases.map(\.instanceID))
     }
 
     @Test
     func `provider order persists and appends new providers`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
+        let fixture = Fixture()
 
         // Partial list to mimic "older version" missing providers.
         let config = CodexBarConfig(providers: [
@@ -1095,7 +966,7 @@ struct SettingsStoreTests {
         ])
         try fixture.configStore.save(config)
 
-        let storeA = try fixture.makeStore()
+        let storeA = fixture.makeStore()
 
         let legacyOrder: [UsageProvider] = [.gemini, .codex]
         let appendedProviders = UsageProvider.allCases.filter { !legacyOrder.contains($0) }
@@ -1108,17 +979,14 @@ struct SettingsStoreTests {
             fromOffsets: IndexSet(integer: antigravityIndex),
             toOffset: 0)
 
-        let storeB = try fixture.makeStore(reopenDefaults: true)
+        let storeB = fixture.makeStore()
 
         #expect(storeB.orderedProviders().first == .antigravity)
     }
 
     @Test
     func `setting alibaba API key enables provider`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
-        let store = try fixture.makeStore()
+        let store = testSettingsStore(suiteName: #function)
 
         let metadata = try #require(ProviderDescriptorRegistry.metadata[.alibaba])
         store.setProviderEnabled(provider: .alibaba, metadata: metadata, enabled: false)
@@ -1130,31 +998,28 @@ struct SettingsStoreTests {
 
     @Test
     func `alibaba provider auto enables on startup when token exists`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-
+        let fixture = Fixture()
         let config = CodexBarConfig(providers: [
             ProviderConfig(id: .alibaba, enabled: false, apiKey: "cpk-startup-token"),
         ])
         try fixture.configStore.save(config)
 
-        let store = try fixture.makeStore()
+        let store = fixture.makeStore()
 
         let metadata = try #require(ProviderDescriptorRegistry.metadata[.alibaba])
         #expect(store.isProviderEnabled(provider: .alibaba, metadata: metadata))
     }
 
     @Test
-    func `cost summary display style defaults to both and persists`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let storeA = try fixture.makeStore()
+    func `cost summary display style defaults to both and persists`() {
+        let fixture = Fixture()
+        let storeA = fixture.makeStore()
 
         #expect(storeA.costSummaryDisplayStyle == .both)
 
         storeA.costSummaryDisplayStyle = .costSubmenu
 
-        let storeB = try fixture.makeStore(reopenDefaults: true)
+        let storeB = fixture.makeStore()
 
         #expect(storeB.costSummaryDisplayStyle == .costSubmenu)
 
@@ -1163,23 +1028,21 @@ struct SettingsStoreTests {
     }
 
     @Test
-    func `missing cost summary display style preserves existing enabled cost summary`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
+    func `missing cost summary display style preserves existing enabled cost summary`() {
+        let fixture = Fixture()
         fixture.defaults.set(true, forKey: "tokenCostUsageEnabled")
         fixture.defaults.removeObject(forKey: "costSummaryDisplayStyle")
 
-        let store = try fixture.makeStore()
+        let store = fixture.makeStore()
 
         #expect(store.costSummaryDisplayStyle == .both)
         #expect(fixture.defaults.string(forKey: "costSummaryDisplayStyle") == CostSummaryDisplayStyle.both.rawValue)
     }
 
     @Test
-    func `enabling cost summary preserves both display style across relaunch`() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let storeA = try fixture.makeStore()
+    func `enabling cost summary preserves both display style across relaunch`() {
+        let fixture = Fixture()
+        let storeA = fixture.makeStore()
 
         #expect(storeA.costSummaryDisplayStyle == .both)
         #expect(fixture.defaults.string(forKey: "costSummaryDisplayStyle") == nil)
@@ -1189,33 +1052,18 @@ struct SettingsStoreTests {
         #expect(storeA.costSummaryDisplayStyle == .both)
         #expect(fixture.defaults.string(forKey: "costSummaryDisplayStyle") == nil)
 
-        let storeB = try fixture.makeStore(reopenDefaults: true)
+        let storeB = fixture.makeStore()
 
         #expect(storeB.costSummaryDisplayStyle == .both)
     }
 
     @MainActor
     private struct Fixture {
-        let suite = "SettingsStoreTests-\(UUID().uuidString)"
-        let defaults: UserDefaults
-        let configStore: CodexBarConfigStore
+        let defaults = InMemoryUserDefaults()
+        let configStore = testConfigStore(suiteName: "SettingsStoreTests-\(UUID().uuidString)")
 
-        init() throws {
-            self.defaults = try #require(UserDefaults(suiteName: self.suite))
-            self.configStore = testConfigStore(suiteName: self.suite)
-        }
-
-        func makeStore(reopenDefaults: Bool = false) throws -> SettingsStore {
-            let defaults = try reopenDefaults ? #require(UserDefaults(suiteName: self.suite)) : self.defaults
-            return SettingsStore(
-                userDefaults: defaults,
-                configStore: self.configStore,
-                zaiTokenStore: NoopZaiTokenStore(),
-                syntheticTokenStore: NoopSyntheticTokenStore())
-        }
-
-        func cleanup() {
-            self.defaults.removePersistentDomain(forName: self.suite)
+        func makeStore() -> SettingsStore {
+            testSettingsStore(userDefaults: self.defaults, configStore: self.configStore)
         }
     }
 }

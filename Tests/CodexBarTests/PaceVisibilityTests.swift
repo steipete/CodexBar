@@ -218,16 +218,9 @@ struct PaceVisibilityTests {
 @MainActor
 struct PaceVisibilitySettingsTests {
     @Test
-    func `defaults pace to visible and seeds the raw key`() throws {
-        let suite = "SettingsStoreTests-pace-visible-defaults"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let configStore = testConfigStore(suiteName: suite)
-        let store = SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+    func `defaults pace to visible and seeds the raw key`() {
+        let defaults = InMemoryUserDefaults()
+        let store = testSettingsStore(suiteName: #function, userDefaults: defaults)
 
         #expect(store.paceVisible == true)
         #expect(defaults.object(forKey: "paceVisible") as? Bool == true)

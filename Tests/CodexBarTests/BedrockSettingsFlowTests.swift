@@ -8,15 +8,7 @@ import Testing
 struct BedrockSettingsFlowTests {
     @Test
     func `settings store maps Bedrock credentials into provider environment`() throws {
-        let suite = "BedrockSettingsFlowTests-settings-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let configStore = testConfigStore(suiteName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: "BedrockSettingsFlowTests-settings")
 
         settings.bedrockAccessKeyID = "AKIATEST"
         settings.bedrockSecretAccessKey = "secret"
@@ -45,15 +37,8 @@ struct BedrockSettingsFlowTests {
     }
 
     @Test
-    func `bedrock availability requires secret access key`() throws {
-        let suite = "BedrockSettingsFlowTests-missing-secret-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+    func `bedrock availability requires secret access key`() {
+        let settings = testSettingsStore(suiteName: "BedrockSettingsFlowTests-missing-secret")
 
         settings.bedrockAccessKeyID = "AKIATEST"
 
@@ -73,14 +58,7 @@ struct BedrockSettingsFlowTests {
 
     @Test
     func `profile mode maps profile into provider environment and is available`() throws {
-        let suite = "BedrockSettingsFlowTests-profile-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: "BedrockSettingsFlowTests-profile")
 
         settings.bedrockAuthMode = BedrockAuthMode.profile.rawValue
         settings.bedrockProfile = "work"

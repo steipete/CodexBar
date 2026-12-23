@@ -9,7 +9,7 @@ import Testing
 struct ProvidersPaneCoverageTests {
     @Test
     func `exercises providers pane views`() {
-        let settings = Self.makeSettingsStore(suite: "ProvidersPaneCoverageTests")
+        let settings = testSettingsStore(suiteName: "ProvidersPaneCoverageTests")
         let store = Self.makeUsageStore(settings: settings)
 
         ProvidersPaneTestHarness.exercise(settings: settings, store: store)
@@ -17,7 +17,7 @@ struct ProvidersPaneCoverageTests {
 
     @Test
     func `claude token account descriptor shows organization field`() throws {
-        let settings = Self.makeSettingsStore(suite: "ProvidersPaneCoverageTests-claude-org-field")
+        let settings = testSettingsStore(suiteName: "ProvidersPaneCoverageTests-claude-org-field")
         let store = Self.makeUsageStore(settings: settings)
         let pane = ProvidersPane(settings: settings, store: store)
 
@@ -30,7 +30,7 @@ struct ProvidersPaneCoverageTests {
 
     @Test
     func `zai token account descriptor shows team mode controls only for zai`() throws {
-        let settings = Self.makeSettingsStore(suite: "ProvidersPaneCoverageTests-zai-team-controls")
+        let settings = testSettingsStore(suiteName: "ProvidersPaneCoverageTests-zai-team-controls")
         let store = Self.makeUsageStore(settings: settings)
         let pane = ProvidersPane(settings: settings, store: store)
 
@@ -130,7 +130,7 @@ struct ProvidersPaneCoverageTests {
 
     @Test
     func `provider reordering is inert while alphabetical sorting is enabled`() {
-        let settings = Self.makeSettingsStore(suite: "ProvidersPaneCoverageTests-sorted-reorder")
+        let settings = testSettingsStore(suiteName: "ProvidersPaneCoverageTests-sorted-reorder")
         let original = settings.orderedProviders()
 
         settings.providersSortedAlphabetically = true
@@ -159,7 +159,7 @@ struct ProvidersPaneCoverageTests {
 
     @Test
     func `copilot menu card preview follows budget extras setting`() {
-        let settings = Self.makeSettingsStore(suite: "ProvidersPaneCoverageTests-copilot-budget-preview")
+        let settings = testSettingsStore(suiteName: "ProvidersPaneCoverageTests-copilot-budget-preview")
         let store = Self.makeUsageStore(settings: settings)
         let budgetTitle = "Budget - Copilot Agent Premium Requests"
         store._setSnapshotForTesting(
@@ -188,7 +188,7 @@ struct ProvidersPaneCoverageTests {
 
     @Test
     func `claude provider preview follows daily routines visibility`() {
-        let settings = Self.makeSettingsStore(suite: "ProvidersPaneCoverageTests-claude-routines-preview")
+        let settings = testSettingsStore(suiteName: "ProvidersPaneCoverageTests-claude-routines-preview")
         let store = Self.makeUsageStore(settings: settings)
         let now = Date()
         store._setSnapshotForTesting(
@@ -232,7 +232,7 @@ struct ProvidersPaneCoverageTests {
 
     @Test
     func `codex provider preview follows spark visibility`() {
-        let settings = Self.makeSettingsStore(suite: "ProvidersPaneCoverageTests-codex-spark-preview")
+        let settings = testSettingsStore(suiteName: "ProvidersPaneCoverageTests-codex-spark-preview")
         let store = Self.makeUsageStore(settings: settings)
         let now = Date()
         store._setSnapshotForTesting(
@@ -323,7 +323,7 @@ struct ProvidersPaneCoverageTests {
 
     @Test
     func `opencode manual cookie source hides cached browser trailing text`() {
-        let settings = Self.makeSettingsStore(suite: "ProvidersPaneCoverageTests-opencode-manual")
+        let settings = testSettingsStore(suiteName: "ProvidersPaneCoverageTests-opencode-manual")
         let store = Self.makeUsageStore(settings: settings)
         settings.opencodeCookieSource = .manual
         CookieHeaderCache.store(provider: .opencode, cookieHeader: "auth=cache", sourceLabel: "Chrome")
@@ -339,7 +339,7 @@ struct ProvidersPaneCoverageTests {
 
     @Test
     func `opencode go manual cookie source hides cached browser trailing text`() {
-        let settings = Self.makeSettingsStore(suite: "ProvidersPaneCoverageTests-opencodego-manual")
+        let settings = testSettingsStore(suiteName: "ProvidersPaneCoverageTests-opencodego-manual")
         let store = Self.makeUsageStore(settings: settings)
         settings.opencodegoCookieSource = .manual
         CookieHeaderCache.store(provider: .opencodego, cookieHeader: "auth=cache", sourceLabel: "Chrome")
@@ -355,7 +355,7 @@ struct ProvidersPaneCoverageTests {
 
     @Test(CodexCredentialFixtures())
     func `codex providers pane uses managed account fallback instead of ambient account`() throws {
-        let settings = Self.makeSettingsStore(suite: "ProvidersPaneCoverageTests-codex-managed-fallback")
+        let settings = testSettingsStore(suiteName: "ProvidersPaneCoverageTests-codex-managed-fallback")
         let ambientHome = CodexCredentialFixtures.root.appendingPathComponent(
             UUID().uuidString,
             isDirectory: true)
@@ -397,30 +397,6 @@ struct ProvidersPaneCoverageTests {
 
         #expect(model.email == "managed@example.com")
         #expect(model.planText == "Enterprise")
-    }
-
-    private static func makeSettingsStore(suite: String) -> SettingsStore {
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let configStore = testConfigStore(suiteName: suite)
-
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore(),
-            codexCookieStore: InMemoryCookieHeaderStore(),
-            claudeCookieStore: InMemoryCookieHeaderStore(),
-            cursorCookieStore: InMemoryCookieHeaderStore(),
-            opencodeCookieStore: InMemoryCookieHeaderStore(),
-            factoryCookieStore: InMemoryCookieHeaderStore(),
-            minimaxCookieStore: InMemoryMiniMaxCookieStore(),
-            minimaxAPITokenStore: InMemoryMiniMaxAPITokenStore(),
-            kimiTokenStore: InMemoryKimiTokenStore(),
-            augmentCookieStore: InMemoryCookieHeaderStore(),
-            ampCookieStore: InMemoryCookieHeaderStore(),
-            copilotTokenStore: InMemoryCopilotTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore())
     }
 
     private static func makeUsageStore(settings: SettingsStore) -> UsageStore {

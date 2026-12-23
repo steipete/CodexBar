@@ -194,9 +194,8 @@ struct MenuBarVisibilityWatcherTests {
     }
 
     @Test
-    func `guidance shows once then repeats after a day`() throws {
-        let defaults = try #require(UserDefaults(suiteName: "MenuBarVisibilityWatcherTests"))
-        defaults.removePersistentDomain(forName: "MenuBarVisibilityWatcherTests")
+    func `guidance shows once then repeats after a day`() {
+        let defaults = InMemoryUserDefaults()
         let now = Date(timeIntervalSince1970: 1000)
 
         #expect(MenuBarVisibilityWatcher.shouldShowGuidance(defaults: defaults, now: now))

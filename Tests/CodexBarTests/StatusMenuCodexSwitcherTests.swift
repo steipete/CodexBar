@@ -12,18 +12,6 @@ struct StatusMenuCodexSwitcherTests {
         StatusItemController.setMenuRefreshEnabledForTesting(false)
     }
 
-    private func makeSettings() -> SettingsStore {
-        let suite = "StatusMenuCodexSwitcherTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let configStore = testConfigStore(suiteName: suite)
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
-    }
-
     private func makeStatusBarForTesting() -> NSStatusBar {
         .system
     }
@@ -116,7 +104,7 @@ struct StatusMenuCodexSwitcherTests {
     @Test
     func `codex menu shows account switcher and add account action for multiple visible accounts`() throws {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false
@@ -163,7 +151,7 @@ struct StatusMenuCodexSwitcherTests {
     @Test
     func `codex menu hides account switcher when only one visible account exists`() {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false
@@ -189,7 +177,7 @@ struct StatusMenuCodexSwitcherTests {
     @Test
     func `codex segmented multi account layout shows account switcher`() throws {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false
@@ -243,7 +231,7 @@ struct StatusMenuCodexSwitcherTests {
         StatusItemController.setMenuRefreshEnabledForTesting(true)
         defer { StatusItemController.setMenuRefreshEnabledForTesting(false) }
 
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = true
@@ -312,7 +300,7 @@ struct StatusMenuCodexSwitcherTests {
     @Test
     func `codex menu can select preserved switcher row during transient account projection`() throws {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false
@@ -352,7 +340,7 @@ struct StatusMenuCodexSwitcherTests {
     @Test
     func `codex stacked multi account layout shows account cards`() throws {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false
@@ -410,7 +398,7 @@ struct StatusMenuCodexSwitcherTests {
     @Test
     func `codex stacked multi account layout shows account cards before per account snapshots load`() throws {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false
@@ -625,7 +613,7 @@ struct StatusMenuCodexSwitcherTests {
     @Test
     func `codex menu switcher selection activates the visible managed account`() throws {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false
@@ -661,7 +649,7 @@ struct StatusMenuCodexSwitcherTests {
     @Test
     func `codex menu switcher clears stale account state on the first click`() async throws {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false
@@ -741,7 +729,7 @@ struct StatusMenuCodexSwitcherTests {
     @Test
     func `codex account state disables add account while managed authentication is in flight`() async throws {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false
@@ -785,7 +773,7 @@ struct StatusMenuCodexSwitcherTests {
     @Test
     func `codex account state disables add account when managed store is unreadable`() throws {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false
@@ -812,7 +800,7 @@ struct StatusMenuCodexSwitcherTests {
     @Test(CodexCredentialFixtures())
     func `codex menu switcher can select managed row when same email rows split by identity`() throws {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false
@@ -991,7 +979,7 @@ extension StatusMenuCodexSwitcherTests {
         StatusItemController.setMenuRefreshEnabledForTesting(true)
         defer { StatusItemController.setMenuRefreshEnabledForTesting(false) }
 
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = true
@@ -1066,7 +1054,7 @@ extension StatusMenuCodexSwitcherTests {
         StatusItemController.setMenuRefreshEnabledForTesting(true)
         defer { StatusItemController.setMenuRefreshEnabledForTesting(false) }
 
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = true
@@ -1136,7 +1124,7 @@ extension StatusMenuCodexSwitcherTests {
     @Test
     func `codex stacked refresh discards selected outcome when visible selection changes mid flight`() throws {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false

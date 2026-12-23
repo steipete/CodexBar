@@ -4,7 +4,6 @@ import Foundation
 
 @MainActor
 final class CodexAccountPromotionTestContainer {
-    let suiteName: String
     let rootURL: URL
     let liveHomeURL: URL
     let managedHomesURL: URL
@@ -22,7 +21,6 @@ final class CodexAccountPromotionTestContainer {
         suiteName: String,
         workspaceIdentities: [String: CodexOpenAIWorkspaceIdentity] = [:]) throws
     {
-        self.suiteName = suiteName
         self.rootURL = CodexCredentialFixtures.root
             .appendingPathComponent("codex-account-promotion-tests", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -40,9 +38,9 @@ final class CodexAccountPromotionTestContainer {
         try FileManager.default.createDirectory(at: self.managedHomesURL, withIntermediateDirectories: true)
         _ = try self.fileStore.ensureFileExists()
 
-        self.settings = testSettingsStore(suiteName: suiteName, userDefaults: InMemoryUserDefaults(), prepareDefaults: {
+        self.settings = testSettingsStore(suiteName: suiteName) {
             $0.set(true, forKey: "providerDetectionCompleted")
-        })
+        }
         self.settings._test_activeManagedCodexAccount = nil
         self.settings._test_activeManagedCodexRemoteHomePath = nil
         self.settings._test_unreadableManagedCodexAccountStore = false
@@ -73,7 +71,6 @@ final class CodexAccountPromotionTestContainer {
         self.settings._test_managedCodexAccountStoreURL = nil
         self.settings._test_liveSystemCodexAccount = nil
         self.settings._test_codexReconciliationEnvironment = nil
-        self.settings.userDefaults.removePersistentDomain(forName: self.suiteName)
         try? FileManager.default.removeItem(at: self.rootURL)
     }
 

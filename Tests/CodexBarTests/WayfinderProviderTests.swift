@@ -20,15 +20,8 @@ struct WayfinderProviderTests {
 
     @Test
     @MainActor
-    func `dashboard follows saved gateway instead of the descriptor default`() throws {
-        let suite = "WayfinderProviderTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+    func `dashboard follows saved gateway instead of the descriptor default`() {
+        let settings = testSettingsStore(suiteName: "WayfinderProviderTests")
         settings[providerConfig: .wayfinder, field: .endpoint] = "http://localhost:9191/wayfinder"
 
         #expect(WayfinderProviderImplementation.dashboardURL(
