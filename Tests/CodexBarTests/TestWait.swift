@@ -1,8 +1,11 @@
 import Testing
 
+/// Only a failing test waits this long. A full run on a loaded machine can keep a condition waiting past 10 seconds.
+let testWaitTimeout = Duration.seconds(40)
+
 /// A busy executor can burn through thousands of yields before the producer gets a turn.
 func pollUntil(
-    timeout: Duration = .seconds(10),
+    timeout: Duration = testWaitTimeout,
     isolation: isolated (any Actor)? = #isolation,
     _ condition: () async throws -> Bool) async rethrows -> Bool
 {
@@ -15,7 +18,7 @@ func pollUntil(
 }
 
 func expectEventually(
-    timeout: Duration = .seconds(10),
+    timeout: Duration = testWaitTimeout,
     isolation: isolated (any Actor)? = #isolation,
     sourceLocation: SourceLocation = #_sourceLocation,
     _ condition: () async -> Bool) async
@@ -26,7 +29,7 @@ func expectEventually(
 }
 
 func requireEventually(
-    timeout: Duration = .seconds(10),
+    timeout: Duration = testWaitTimeout,
     isolation: isolated (any Actor)? = #isolation,
     sourceLocation: SourceLocation = #_sourceLocation,
     _ condition: () async throws -> Bool) async throws

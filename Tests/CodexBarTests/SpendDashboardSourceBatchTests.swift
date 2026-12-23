@@ -11,30 +11,33 @@ struct SpendDashboardSourceBatchTests {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let accounts = try (0..<count).map { try Self.makeAccount(id: String($0), root: root) }
-        let tracker = SpendDashboardBatchTracker(count: count, reverse: reverse)
+        let gates = accounts.map { _ in SpendDashboardPendingLoads<CostUsageTokenSnapshot>() }
+        defer { gates.forEach { $0.close() } }
         let snapshot = Self.makeSnapshot()
-        let request = SpendDashboardLoadRequest(
-            configuration: SpendDashboardConfiguration(
-                costUsageEnabled: true,
-                providerIDs: [UsageProvider.codex.rawValue],
-                codexAccountIdentities: accounts.map { "\($0.id)|\($0.cacheIdentity)" }),
-            capturedInputs: [],
-            unavailableSourceIDs: [],
-            codexRequests: accounts,
-            now: snapshot.updatedAt,
-            force: true)
-        let result = await SpendDashboardSource.load(
-            request,
-            codexSnapshotLoader: { context in
-                try await tracker.load(index: Int(context.account.id)!)
-                return snapshot
-            },
-            codexActivityLoader: { _ in nil })
+        let request = Self.request(accounts: accounts, now: snapshot.updatedAt)
+        let load = Task {
+            await SpendDashboardSource.load(
+                request,
+                codexSnapshotLoader: { context in try await gates[Int(context.account.id)!].load() },
+                codexActivityLoader: { _ in nil })
+        }
+        defer { load.cancel() }
+        // Release one account at a time in a known order, admitting one replacement per completion.
+        for completed in 0..<count {
+            let width = min(3, count - completed)
+            try await SpendDashboardStateWait.until { gates.filter(\.isSuspended).count >= width }
+            let active = gates.filter(\.isSuspended)
+            try #require(active.count == width)
+            let next = try #require(reverse ? active.last : active.first)
+            try #require(next.pendingCount == 1)
+            next.resume(returning: snapshot)
+            next.close()
+        }
+        let result = await load.value
         #expect(result.inputs.map(\.id) == accounts.map { "codex:\($0.id)" })
         #expect(result.failedSourceIDs.isEmpty)
         #expect(result.invalidatedSourceIDs.isEmpty)
-        #expect(await tracker.peak <= 3)
-        #expect(await tracker.completed == count)
+        #expect(gates.allSatisfy { $0.isClosed && !$0.isSuspended })
     }
 
     @Test(CodexCredentialFixtures())
@@ -44,16 +47,7 @@ struct SpendDashboardSourceBatchTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let accounts = try (0..<7).map { try Self.makeAccount(id: String($0), root: root) }
         let snapshot = Self.makeSnapshot()
-        let request = SpendDashboardLoadRequest(
-            configuration: SpendDashboardConfiguration(
-                costUsageEnabled: true,
-                providerIDs: [UsageProvider.codex.rawValue],
-                codexAccountIdentities: accounts.map { "\($0.id)|\($0.cacheIdentity)" }),
-            capturedInputs: [],
-            unavailableSourceIDs: [],
-            codexRequests: accounts,
-            now: snapshot.updatedAt,
-            force: true)
+        let request = Self.request(accounts: accounts, now: snapshot.updatedAt)
         let result = await SpendDashboardSource.load(
             request,
             codexSnapshotLoader: { context in
@@ -159,27 +153,6 @@ struct SpendDashboardSourceBatchTests {
                 modelsUsed: nil,
                 modelBreakdowns: nil)],
             updatedAt: Date(timeIntervalSince1970: 1_784_179_200))
-    }
-}
-
-private actor SpendDashboardBatchTracker {
-    let count: Int
-    let reverse: Bool
-    private var active = 0
-    private(set) var peak = 0
-    private(set) var completed = 0
-
-    init(count: Int, reverse: Bool) {
-        self.count = count
-        self.reverse = reverse
-    }
-
-    func load(index: Int) async throws {
-        self.active += 1
-        self.peak = max(self.peak, self.active)
-        defer { self.active -= 1 }
-        try await Task.sleep(for: .milliseconds(2 * (self.reverse ? self.count - index : index + 1)))
-        self.completed += 1
     }
 }
 

@@ -74,7 +74,7 @@ final class ManualRefreshGate {
         }
     }
 
-    func waitUntilSignaled(timeout: Duration = .seconds(5)) async -> Bool {
+    func waitUntilSignaled(timeout: Duration = testWaitTimeout) async -> Bool {
         guard await pollUntil(timeout: timeout, { self.isOpen }) else { return false }
         self.isOpen = false
         return true
