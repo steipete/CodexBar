@@ -163,7 +163,8 @@ For advanced users or when automatic import fails:
 7. Paste it into the "Auth Token" field in CodexBar
 
 Manual mode never imports Desktop or browser credentials, including when the token field is empty or invalid.
-An explicit cookie environment variable can still supply the web token.
+An explicit cookie environment variable can supply the web token only when the Manual field is blank.
+An unreadable nonempty entry stops the web request so another account cannot take its place.
 
 ### Multiple Web Accounts
 
@@ -212,7 +213,8 @@ does not inspect Kimi Desktop or browser cookies.
 
 **Note**: Browser cookie import requires Full Disk Access permission.
 
-Setting **Cookie source** to **Off** prevents browser import on every Kimi path. Context-free token resolution is
+Setting **Cookie source** to **Off** disables web environment tokens and browser import on every Kimi path.
+Code API keys and the official CLI credential remain available. Context-free token resolution is
 limited to explicit environment values; only the provider's settings-aware web strategy may inspect browsers.
 
 ## API Details
