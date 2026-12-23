@@ -806,7 +806,7 @@ Bundled scripts own requests, error classification, and snapshot mapping; Swift 
 | [DeepInfra](deepinfra.md) | Both engines require both billing GETs, preserve prepaid deductions and monthly cents conversion, and retry transient failures once. |
 | [ZenMux](zenmux.md) | Both engines require subscription quotas. Optional USD PAYG enrichment failures preserve quotas except for credential rejection and cancellation. |
 | [Atlas Cloud](atlascloud.md) | Fixed-origin bearer GET returns the account balance as generic details without quota windows. Script classifies HTTP failures; the host bounds retries. |
-| [Vercel AI Gateway](vercel.md) | Fixed-origin bearer GET returns team credits, optional Token Pass details, and a present 5-hour window as the primary quota; a monthly quota is added when granted credit is reported. Script classifies HTTP failures; the host bounds retries. |
+| [Vercel AI Gateway](vercel.md) | Fixed-origin bearer GET returns team credits, optional Token Pass details, and a present 5-hour window as the primary quota; a named monthly quota is added when a positive grant and remaining credit are reported. Script classifies HTTP failures; the host bounds retries. |
 | [GitKraken AI](gitkraken.md) | First-party bearer GET with optional organization scope returns generic weekly windows/details. |
 | [Charm Hyper](hyper.md) | Declared-domain cookies read the signed-in Hyper dashboard; a secure API key reaches the fixed credits endpoint. TypeScript owns session preference, API fallback, errors, and HC balance parsing. |
 | [Zed](zed.md) | Swift discovers editor settings and Keychain credentials. Opt-in browser billing uses only the declared `zed.dev` cookie session, never editor credentials. |

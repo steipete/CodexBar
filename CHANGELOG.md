@@ -5,7 +5,7 @@
 ### Added
 
 - Proton Lumo: show remaining API credits using a Lumo Code file login or a manual AUTH cookie (#5734). Thanks @kachapman!
-- Vercel AI Gateway: show Token Pass monthly usage and a monthly quota when the credits API reports granted credit.
+- Vercel AI Gateway: show Token Pass monthly usage and a named monthly quota when the credits API reports a positive grant and remaining credit.
 
 ### Changed
 

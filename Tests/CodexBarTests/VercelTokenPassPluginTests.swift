@@ -27,6 +27,7 @@ struct VercelTokenPassPluginTests {
         #expect(snapshot.detailRow(label: "Remaining credit")?.value == "$12.34")
         #expect(snapshot.detailRow(label: "Monthly usage") == nil)
         #expect(snapshot.secondary == nil)
+        #expect(snapshot.extraRateWindows == nil)
         #expect(snapshot.detailRow(label: "5-hour window")?.value == "$1.25 / $4.00")
         let reset = try #require(ISO8601DateParser.parse("2026-12-01T00:00:00Z"))
         let formatter = DateFormatter()
@@ -45,7 +46,7 @@ struct VercelTokenPassPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `granted credit reports monthly usage and a secondary monthly quota`(
+    func `granted credit reports monthly usage and a named monthly quota`(
         engine: ProviderPluginEngineKind) async throws
     {
         let pass = Self.active.replacingOccurrences(
@@ -54,16 +55,14 @@ struct VercelTokenPassPluginTests {
         let snapshot = try await Self.fetch(pass, engine: engine)
         #expect(snapshot.detailRow(label: "Monthly usage")?.value == "$7.66 / $20.00")
         let monthlyReset = try #require(ISO8601DateParser.parse("2026-12-01T00:00:00Z"))
-        let secondary = try #require(snapshot.secondary)
-        #expect(abs(secondary.usedPercent - 38.3) < 0.001)
-        #expect(secondary.windowMinutes == nil)
-        #expect(secondary.resetsAt == monthlyReset)
-        #expect(secondary.resetDescription == "$7.66 / $20.00")
-        let descriptor = ProviderDescriptorRegistry.descriptor(for: .vercel)
-        #expect(descriptor.presentation.rateWindowLabels(
-            metadata: descriptor.metadata,
-            snapshot: snapshot,
-            now: snapshot.updatedAt).secondary == "Token Pass monthly")
+        #expect(snapshot.secondary == nil)
+        let monthly = try #require(snapshot.extraRateWindows?.first)
+        #expect(monthly.id == "token-pass-monthly")
+        #expect(monthly.title == "Token Pass monthly")
+        #expect(abs(monthly.window.usedPercent - 38.3) < 0.001)
+        #expect(monthly.window.windowMinutes == nil)
+        #expect(monthly.window.resetsAt == monthlyReset)
+        #expect(monthly.window.resetDescription == "$7.66 / $20.00")
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -74,8 +73,9 @@ struct VercelTokenPassPluginTests {
             #"{"granted":"20.00","remaining":"12.34","resets_at":"2026-12-01T00:00:00Z","window":null}"#,
             engine: engine)
         #expect(snapshot.primary == nil)
-        #expect(snapshot.secondary?.title == "Token Pass monthly")
-        #expect(snapshot.secondary?.resetDescription == "$7.66 / $20.00")
+        #expect(snapshot.secondary == nil)
+        #expect(snapshot.extraRateWindows?.first?.title == "Token Pass monthly")
+        #expect(snapshot.extraRateWindows?.first?.window.resetDescription == "$7.66 / $20.00")
         #expect(snapshot.detailRow(label: "Monthly usage")?.value == "$7.66 / $20.00")
     }
 
@@ -115,6 +115,26 @@ struct VercelTokenPassPluginTests {
         #expect(snapshot.primary?.usedPercent == 0)
         #expect(snapshot.primary?.resetsAt == nil)
         #expect(snapshot.primary?.resetDescription == nil)
+        #expect(snapshot.extraRateWindows == nil)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `monthly percentage requires a positive grant and known remaining credit`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let unknownRemaining = try await Self.fetch(
+            #"{"granted":"20.00","remaining":null,"resets_at":"2026-12-01T00:00:00Z","window":null}"#,
+            engine: engine)
+        #expect(unknownRemaining.detailRow(label: "Monthly usage")?.value == "Unavailable")
+        #expect(unknownRemaining.secondary == nil)
+        #expect(unknownRemaining.extraRateWindows == nil)
+
+        let zeroGrant = try await Self.fetch(
+            #"{"granted":"0","remaining":"0","resets_at":"2026-12-01T00:00:00Z","window":null}"#,
+            engine: engine)
+        #expect(zeroGrant.detailRow(label: "Monthly usage")?.value == "$0.00 / $0.00")
+        #expect(zeroGrant.secondary == nil)
+        #expect(zeroGrant.extraRateWindows == nil)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)

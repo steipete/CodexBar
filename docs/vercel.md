@@ -28,8 +28,11 @@ values fail the refresh; they do not become zero. The shared HTTP host bounds re
 
 In the Team credits view, when the team has an active [Token Pass](https://vercel.com/docs/ai-gateway/token-pass), the
 response's `token_pass` object adds a separate **Token Pass** detail section. When `granted` is present, it shows
-monthly usage as `granted - remaining` and reports a secondary monthly quota at the monthly reset; granted, remaining,
-and monthly usage are all validated before display. The section also shows the remaining credit, its monthly reset
+monthly usage as `granted - remaining`; granted, remaining, and monthly usage are all validated before display.
+A monthly percentage is published as the named **Token Pass monthly** window only when `granted` is greater than
+zero and `remaining` is known. A present `granted` with a null `remaining` still shows **Monthly usage** as
+Unavailable and does not add a monthly quota. The monthly window stays off the weekly quota-warning and
+`quota_low` hook lanes. The section also shows the remaining credit, its monthly reset
 date, and, when present, the fixed 5-hour window's used / limit amounts. The 5-hour window is the primary quota. Its
 available percentage is capped by the remaining monthly credit when known. For example, with $1 left for the month, at
 most 25% of a $4 window is available. When monthly credit limits availability, the primary countdown shows the

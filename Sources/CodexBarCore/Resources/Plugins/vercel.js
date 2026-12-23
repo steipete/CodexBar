@@ -81,21 +81,24 @@ defineProvider({
     const monthlyUsed = granted != null && remaining != null ? Math.max(0, granted - remaining) : null;
     const monthlyReset = timestamp(pass.resets_at);
     const monthlyAmounts = monthlyUsed == null ? null : `${ctx.format.usd(monthlyUsed)} / ${ctx.format.usd(granted)}`;
-    const rows = [
-      { label: "Remaining credit", value: remaining == null ? "Unavailable" : ctx.format.usd(remaining) },
-    ];
+    const rows = [{ label: "Remaining credit", value: remaining == null ? "Unavailable" : ctx.format.usd(remaining) }];
     if (granted != null) {
       rows.push({ label: "Monthly usage", value: monthlyAmounts ?? "Unavailable" });
     }
     rows.push({ label: "Monthly reset", value: ctx.format.monthDay(monthlyReset) });
     details.push({ title: "Token Pass", rows });
     if (monthlyAmounts != null && granted > 0) {
-      snapshot.secondary = {
-        title: "Token Pass monthly",
-        usedPercent: ctx.pct(monthlyUsed, granted),
-        resetsAt: monthlyReset,
-        resetDescription: monthlyAmounts,
-      };
+      snapshot.extraWindows = [
+        {
+          id: "token-pass-monthly",
+          title: "Token Pass monthly",
+          window: {
+            usedPercent: ctx.pct(monthlyUsed, granted),
+            resetsAt: monthlyReset,
+            resetDescription: monthlyAmounts,
+          },
+        },
+      ];
     }
 
     const window = pass.window;
