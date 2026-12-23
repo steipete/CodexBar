@@ -10,7 +10,7 @@ extension CursorStatusProbe {
         timeout: TimeInterval = 15.0,
         browserDetection: BrowserDetection,
         browserCookieImportOrder: BrowserCookieImportOrder = [],
-        urlSession: any ProviderHTTPTransport = ProviderHTTPClient.shared,
+        urlSession: (any ProviderHTTPTransport)? = nil,
         appAuthStores: [any CursorAppAuthSessionProviding] = [CursorAppAuthStore(), CursorAgentAuthStore()],
         sessionStore: CursorSessionStore = .shared,
         conditionalMutationCoordinator: CookieHeaderCache.ConditionalMutationCoordinator = .shared)
@@ -19,7 +19,7 @@ extension CursorStatusProbe {
         self.timeout = timeout
         self.browserDetection = browserDetection
         self.browserCookieImportOrder = browserCookieImportOrder
-        self.urlSession = urlSession
+        self.urlSession = urlSession ?? ProviderHTTPClient.shared
         self.sessionStore = sessionStore
         self.appAuthStores = appAuthStores
         self.conditionalMutationCoordinator = conditionalMutationCoordinator
