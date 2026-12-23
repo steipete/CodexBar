@@ -321,6 +321,7 @@ extension CostUsageStore {
     }
 
     func releaseIdleCodexScan() {
+        self.retainedCodexRead = nil
         guard self.retainedCodexBaseline == nil else { return }
         self.retainedCodexScan = nil
     }

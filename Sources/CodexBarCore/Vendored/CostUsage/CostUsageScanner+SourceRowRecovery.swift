@@ -145,6 +145,7 @@ extension CostUsageScanner {
         roots: [URL]) -> Set<String>
     {
         Set(cache.files.compactMap { path, usage in
+            guard usage.codexArchived != true else { return nil }
             let url = URL(fileURLWithPath: path)
             guard Self.codexSourceRowRecoveryPricing(usage, range: range) != nil,
                   Self.isWithinCodexRoots(fileURL: url, roots: roots),

@@ -139,7 +139,9 @@ struct CostUsageFileListingTests {
     }
 
     private static func resolvedKey(_ url: URL) -> String {
-        url.resolvingSymlinksInPath().standardizedFileURL.path
+        // Only the folder is resolved. A linked file keeps the name under which it is listed.
+        (url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path + "/" + url
+            .lastPathComponent)
             .replacingOccurrences(of: "/private/var/", with: "/var/", options: [.anchored])
     }
 }

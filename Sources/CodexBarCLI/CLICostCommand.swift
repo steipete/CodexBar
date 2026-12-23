@@ -80,7 +80,6 @@ extension CodexBarCLI {
             }
         }
 
-        let fetcher = CostUsageFetcher(calendar: bucketCalendar)
         let outputProviders = Self.costProviders(providers, groupBy: groupBy, format: format)
         let piSessionProcessContexts = await Self.piSessionProcessContextsForCost(
             providers: outputProviders,
@@ -99,10 +98,14 @@ extension CodexBarCLI {
                 {
                     throw error
                 }
+                let fetcher = CostUsageFetcher(
+                    calendar: bucketCalendar,
+                    scanAllCodexHistory: provider == .codex && period == .allTime)
                 let snapshot = try await fetcher.loadTokenSnapshot(
                     provider: provider,
-                    antigravityAdditionalProfileHomes:
-                    config.providerConfig(for: provider.instanceID)?.antigravityAdditionalProfileHomes ?? [],
+                    antigravityAdditionalProfileHomes: config.providerConfig(for: provider.instanceID)?
+                        .antigravityAdditionalProfileHomes ?? [
+                        ],
                     now: now,
                     forceRefresh: forceRefresh,
                     historyDays: historyDays,

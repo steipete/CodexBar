@@ -318,16 +318,17 @@ enum CostUsageJsonl {
         prefixBytes: Int,
         maxBytesToRead: Int64?,
         resumeState: ResumeState?,
+        archive: CodexArchiveReader? = nil,
         shouldStop: ((Int64) -> Bool)? = nil,
         checkCancellation: (() throws -> Void)? = nil,
         onLine: (Line) -> Void) throws -> ScanProgress
     {
-        let handle = try FileHandle(forReadingFrom: fileURL)
-        defer { try? handle.close() }
+        let handle = try archive == nil ? FileHandle(forReadingFrom: fileURL) : nil
+        defer { try? handle?.close() }
 
         let startOffset = resumeState?.offset ?? max(0, offset)
         if startOffset > 0 {
-            try handle.seek(toOffset: UInt64(startOffset))
+            try handle?.seek(toOffset: UInt64(startOffset))
         }
 
         var current = resumeState?.prefix ?? Data()
@@ -338,8 +339,9 @@ enum CostUsageJsonl {
         var lineStartOffset = resumeState?.lineStartOffset ?? startOffset
         var committedOffset = lineStartOffset
         var jsonTailState = resumeState?.jsonTailState ?? JSONTailState()
-        let fileSize = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?
-            .int64Value
+        let fileSize = archive == nil
+            ? (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.int64Value
+            : nil
 
         func appendSegment(_ bytes: UnsafePointer<UInt8>, count: Int) {
             guard count > 0 else { return }
@@ -407,7 +409,7 @@ enum CostUsageJsonl {
             }
             let reachedEOF = try autoreleasepool {
                 let readCount = min(256 * 1024, Int(remaining ?? Int64(256 * 1024)))
-                let chunk = try handle.read(upToCount: readCount) ?? Data()
+                let chunk = try archive?.read(readCount) ?? handle?.read(upToCount: readCount) ?? Data()
                 if chunk.isEmpty {
                     if hasCompleteJSONTail() {
                         flushLine(endOffset: startOffset + bytesRead)
