@@ -428,10 +428,6 @@ struct BurnDownState {
         return secondary.remainingPercent <= 0 && (secondary.resetsAt.map { $0 > self.now } ?? true)
     }
 
-    var primaryWindow: RateWindow? {
-        self.window(for: .session)
-    }
-
     var secondaryWindow: RateWindow? {
         self.rawWindow(for: .weekly)
     }

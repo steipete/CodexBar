@@ -314,9 +314,7 @@ struct HomebrewUpdaterControllerTests {
         let controller = fixture.makeController()
         await controller.performCheck()
         let first = Task { await controller.performInstall() }
-        while fixture.upgradeWait == nil {
-            await Task.yield()
-        }
+        await expectEventually { fixture.upgradeWait != nil }
 
         await controller.performCheck()
         #expect(controller.phase == .installing)

@@ -377,17 +377,7 @@ struct SpawnedProcessGroupTests {
             stdoutPipe: stdoutPipe,
             stderrPipe: stderrPipe)
 
-        var childPID: pid_t?
-        for _ in 0..<100 {
-            if let text = try? String(contentsOf: childPIDFile, encoding: .utf8),
-               let parsedPID = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            {
-                childPID = parsedPID
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        let reparentedPID = try #require(childPID)
+        let reparentedPID = try await KiroProcessTestSupport.waitForPID(in: childPIDFile)
         defer { _ = kill(reparentedPID, SIGKILL) }
 
         await process.terminate(grace: 0.2)
@@ -446,22 +436,10 @@ struct SpawnedProcessGroupTests {
             stdoutPipe: stdoutPipe,
             stderrPipe: stderrPipe)
 
-        var childPID: pid_t?
-        for _ in 0..<100 {
-            if let text = try? String(contentsOf: childPIDFile, encoding: .utf8),
-               let parsedPID = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            {
-                childPID = parsedPID
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        let reparentedPID = try #require(childPID)
+        let reparentedPID = try await KiroProcessTestSupport.waitForPID(in: childPIDFile)
         defer { _ = kill(reparentedPID, SIGKILL) }
-        for _ in 0..<100
-            where TTYProcessTreeTerminator.descendantPIDs(of: process.pid).contains(reparentedPID)
-        {
-            try await Task.sleep(for: .milliseconds(20))
+        try await requireEventually {
+            !TTYProcessTreeTerminator.descendantPIDs(of: process.pid).contains(reparentedPID)
         }
         #expect(!TTYProcessTreeTerminator.descendantPIDs(of: process.pid).contains(reparentedPID))
         #expect(getpgid(reparentedPID) == process.processGroup)
@@ -538,25 +516,13 @@ struct SpawnedProcessGroupTests {
             stdoutPipe: stdoutPipe,
             stderrPipe: stderrPipe)
 
-        for _ in 0..<100 where !FileManager.default.fileExists(atPath: readyFile.path) {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await KiroProcessTestSupport.waitForFile(readyFile)
         #expect(FileManager.default.fileExists(atPath: readyFile.path))
 
         await process.terminateResidualProcesses(grace: 0.2)
         await process.finish()
 
-        var childPID: pid_t?
-        for _ in 0..<100 {
-            if let text = try? String(contentsOf: childPIDFile, encoding: .utf8),
-               let parsedPID = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            {
-                childPID = parsedPID
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        let resolvedChildPID = try #require(childPID)
+        let resolvedChildPID = try await KiroProcessTestSupport.waitForPID(in: childPIDFile)
         defer { _ = kill(resolvedChildPID, SIGKILL) }
         let heartbeatAfterCleanup = try String(contentsOf: heartbeatFile, encoding: .utf8)
         try await Task.sleep(for: .milliseconds(200))
@@ -598,17 +564,7 @@ struct SpawnedProcessGroupTests {
         while process.isRunning {
             try await Task.sleep(for: .milliseconds(20))
         }
-        var childPID: pid_t?
-        for _ in 0..<100 {
-            if let text = try? String(contentsOf: childPIDFile, encoding: .utf8),
-               let parsedPID = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            {
-                childPID = parsedPID
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        let resolvedChildPID = try #require(childPID)
+        let resolvedChildPID = try await KiroProcessTestSupport.waitForPID(in: childPIDFile)
         defer { _ = kill(resolvedChildPID, SIGKILL) }
         #expect(kill(resolvedChildPID, 0) == 0)
 
@@ -667,30 +623,15 @@ struct SpawnedProcessGroupTests {
         while process.isRunning {
             try await Task.sleep(for: .milliseconds(20))
         }
-        var childPID: pid_t?
-        for _ in 0..<100 {
-            if let text = try? String(contentsOf: childPIDFile, encoding: .utf8),
-               let parsedPID = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            {
-                childPID = parsedPID
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        let resolvedChildPID = try #require(childPID)
+        let resolvedChildPID = try await KiroProcessTestSupport.waitForPID(in: childPIDFile)
         defer { _ = kill(resolvedChildPID, SIGKILL) }
         #expect(getpgid(resolvedChildPID) == process.processGroup)
         #expect(kill(resolvedChildPID, 0) == 0)
-        for _ in 0..<100 where !FileManager.default.fileExists(atPath: heartbeatFile.path) {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await KiroProcessTestSupport.waitForFile(heartbeatFile)
         let heartbeatBefore = try String(contentsOf: heartbeatFile, encoding: .utf8)
-        var heartbeatWhileRunning = heartbeatBefore
-        for _ in 0..<100 where heartbeatWhileRunning == heartbeatBefore {
-            try await Task.sleep(for: .milliseconds(20))
-            heartbeatWhileRunning = try String(contentsOf: heartbeatFile, encoding: .utf8)
+        try await requireEventually {
+            try String(contentsOf: heartbeatFile, encoding: .utf8) != heartbeatBefore
         }
-        #expect(heartbeatWhileRunning != heartbeatBefore)
 
         await process.terminateResidualProcesses(grace: 0.2)
         await process.finish()
@@ -790,16 +731,7 @@ struct SpawnedProcessGroupTests {
 
         await process.terminateResidualProcesses(grace: 0.2)
 
-        var childPID: pid_t?
-        for _ in 0..<100 {
-            if let text = try? String(contentsOf: childPIDFile, encoding: .utf8),
-               let parsedPID = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            {
-                childPID = parsedPID
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        let childPID = try? await KiroProcessTestSupport.waitForPID(in: childPIDFile)
         // Capture a surviving child before reaping the root releases its process-group identity.
         let childIdentity = childPID.flatMap { pid -> TTYProcessTreeTerminator.ProcessIdentity? in
             guard let identity = TTYProcessTreeTerminator.processIdentity(for: pid),

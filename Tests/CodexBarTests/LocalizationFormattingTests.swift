@@ -27,10 +27,10 @@ struct LocalizationFormattingTests {
     @Test(arguments: ["ru", "pl", "ar"])
     func `generic formatter follows the plural rules of the selected resources`(language: String) {
         CodexBarLocalizationOverride.$appLanguage.withValue(language) {
-            let key = "Weekly can run out ≈%d windows early"
+            let key = "≈%d full 5h windows of weekly left · %d windows until reset"
             for count in [0, 1, 2, 5, 21, 101] {
-                #expect(L(key, count) == String(
-                    format: L(key), locale: codexBarLocalizedResourceLocale(), arguments: [count]))
+                #expect(L(key, 0, count) == String(
+                    format: L(key), locale: codexBarLocalizedResourceLocale(), arguments: [0, count]))
             }
         }
     }

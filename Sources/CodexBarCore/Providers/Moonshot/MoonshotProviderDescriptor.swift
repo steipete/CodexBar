@@ -1,12 +1,20 @@
 import Foundation
 
+extension ProviderConfig {
+    /// A key saved without a picker selection belongs to the default site only while the key exists.
+    package var moonshotRegion: MoonshotRegion? {
+        if let region = self.sanitizedRegion { return MoonshotRegion(rawValue: region) ?? .international }
+        return self.sanitizedAPIKey == nil ? nil : .international
+    }
+}
+
 public enum MoonshotProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
     private static let credentials = ProviderCredentialAdapter(
         supportsAPIKeyOverride: true,
         usesRegion: true,
         environmentProjections: [
-            .region(MoonshotSettingsReader.configRegionEnvironmentKey),
+            .init(key: MoonshotSettingsReader.configRegionEnvironmentKey, value: { $0.moonshotRegion?.rawValue }),
             .init(key: MoonshotSettingsReader.configAPIKeyEnvironmentKey, value: {
                 $0.sanitizedAPIKeyRegion == nil ? nil : $0.sanitizedAPIKey
             }),
@@ -33,8 +41,7 @@ public enum MoonshotProviderDescriptor {
         ProviderDescriptor(
             id: .moonshot,
             settingsSection: .init(MoonshotProviderSettingsKey.self, credentialSettings: { context in
-                let region = context.config?.sanitizedRegion.map { MoonshotRegion(rawValue: $0) ?? .international }
-                return MoonshotProviderSettings(region: region)
+                MoonshotProviderSettings(region: context.config?.moonshotRegion)
             }),
             credentials: self.credentials,
             metadata: ProviderMetadata(

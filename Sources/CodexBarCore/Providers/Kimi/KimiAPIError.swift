@@ -1,6 +1,6 @@
 import Foundation
 
-public enum KimiAPIError: LocalizedError, Sendable, Equatable {
+public enum KimiAPIError: LocalizedError, Sendable, Equatable, ProviderAuthenticationFailure {
     case missingToken
     case invalidToken
     case missingAPIKey
@@ -33,6 +33,13 @@ public enum KimiAPIError: LocalizedError, Sendable, Equatable {
         case .expiredCodeCredential, .invalidCodeCredential:
             "Kimi Code CLI credential is invalid or expired. Run kimi to renew it, or add a Kimi Code API key in " +
                 "Settings > Providers > Kimi (KIMI_CODE_API_KEY). CodexBar does not refresh CLI-owned credentials."
+        }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        switch self {
+        case .invalidToken, .invalidAPIKey, .expiredCodeCredential, .invalidCodeCredential: true
+        default: false
         }
     }
 }

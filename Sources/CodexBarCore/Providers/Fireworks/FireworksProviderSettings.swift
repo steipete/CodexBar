@@ -13,17 +13,6 @@ public enum FireworksProviderSettingsKey: ProviderSettingsSectionKey {
     public typealias Section = FireworksProviderSettings
 }
 
-extension ProviderSettingsSnapshot {
-    public typealias FireworksProviderSettings = CodexBarCore.FireworksProviderSettings
-    public var fireworks: FireworksProviderSettings? {
-        self[FireworksProviderSettingsKey.self]
-    }
-
-    public static func make(fireworks: FireworksProviderSettings?) -> Self {
-        self.make(fireworks, for: FireworksProviderSettingsKey.self)
-    }
-}
-
 extension ProviderSettingsSnapshotContribution {
     public static func fireworks(_ section: FireworksProviderSettings) -> Self {
         Self(section, for: FireworksProviderSettingsKey.self)

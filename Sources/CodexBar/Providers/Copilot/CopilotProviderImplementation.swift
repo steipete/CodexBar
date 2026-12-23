@@ -62,7 +62,6 @@ struct CopilotProviderImplementation: ProviderImplementation {
                         context.store.clearCopilotBudgetExtras()
                     }
                 },
-                onAppDidBecomeActive: nil,
                 onAppearWhenEnabled: nil),
         ]
     }

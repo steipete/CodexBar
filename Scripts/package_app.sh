@@ -377,7 +377,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSUIElement</key><true/>
     <key>LSEnvironment</key>
     <dict>
-        <key>MallocLargeCache</key><string>0</string>
+        <key>MallocSpaceEfficient</key><string>1</string>
     </dict>
     <key>CFBundleIconFile</key><string>Icon</string>
     <key>NSHumanReadableCopyright</key><string>© 2026 Peter Steinberger. MIT License.</string>
