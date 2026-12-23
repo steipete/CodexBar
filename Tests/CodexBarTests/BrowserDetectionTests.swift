@@ -26,7 +26,7 @@ struct BrowserDetectionTests {
             directoryContents: { path in
                 try? FileManager.default.contentsOfDirectory(atPath: path)
             },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
     }
 
@@ -126,8 +126,7 @@ struct BrowserDetectionTests {
     @Test(.disabled(
         if: ProcessInfo.processInfo.environment[BrowserCookieAccessGate.allowTestCookieAccessEnvironmentKey] == "1",
         "Default-home cookie access is explicitly enabled for this test run."))
-    func `safari is installed but default cookie access is disabled during tests`() {
-        #expect(BrowserDetection(cacheTTL: 0).isAppInstalled(.safari) == true)
+    func `default safari cookie access is disabled during tests`() {
         #expect(BrowserDetection(cacheTTL: 0).isCookieSourceAvailable(.safari) == false)
     }
 
@@ -655,7 +654,7 @@ struct BrowserDetectionTests {
                 try? FileManager.default.contentsOfDirectory(atPath: path)
             },
             // Another host Chrome registration must not survive this test's simulated uninstall.
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
 
         #expect(detection.isCookieSourceAvailable(.chrome))
@@ -686,9 +685,7 @@ struct BrowserDetectionTests {
             directoryContents: { path in
                 try? FileManager.default.contentsOfDirectory(atPath: path)
             },
-            applicationURLs: { appName in
-                registered && appName == Browser.chrome.appBundleName ? [appURL] : []
-            },
+            applicationURLs: { registered ? [appURL] : [] },
             profileAccessIssue: { _ in nil })
 
         #expect(detection.isCookieSourceAvailable(.chrome) == registered)
@@ -705,7 +702,7 @@ struct BrowserDetectionTests {
             now: Date.init,
             fileExists: { $0 == applicationPath },
             directoryContents: { _ in nil },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
 
         #expect(!freshInstall.isCookieSourceAvailable(.chrome))
@@ -717,7 +714,7 @@ struct BrowserDetectionTests {
             now: Date.init,
             fileExists: { $0 == applicationPath },
             directoryContents: { _ in nil },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in .accessDenied })
 
         #expect(!inaccessibleProfile.isInteractiveCookieSourceAvailable(.chrome))
@@ -728,7 +725,7 @@ struct BrowserDetectionTests {
             now: Date.init,
             fileExists: { $0 == applicationPath || $0 == profileRoot },
             directoryContents: { $0 == profileRoot ? [] : nil },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
 
         #expect(!emptyReadableProfile.isCookieSourceAvailable(.chrome))
@@ -779,9 +776,7 @@ struct BrowserDetectionTests {
             directoryContents: { path in
                 try? FileManager.default.contentsOfDirectory(atPath: path)
             },
-            applicationURLs: { appName in
-                appName == Browser.chrome.appBundleName ? [staleAppURL] : []
-            },
+            applicationURLs: { [staleAppURL] },
             profileAccessIssue: { _ in nil })
 
         #expect(!detection.isCookieSourceAvailable(.chrome))
@@ -799,7 +794,7 @@ struct BrowserDetectionTests {
                 path == "/Applications/Google Chrome.app" || path == profileRoot
             },
             directoryContents: { _ in nil },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in .accessDenied })
 
         #expect(detection.cookieSourceProfileAccessIssue(.chrome) == .accessDenied)
@@ -846,7 +841,7 @@ struct BrowserDetectionTests {
             directoryContents: { path in
                 path == profiles ? ["abc.default-release"] : nil
             },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
 
         #expect(detection.isCookieSourceAvailable(.firefox))
@@ -964,6 +959,49 @@ extension BrowserDetectionTests {
     }
 }
 
+extension BrowserDetectionTests {
+    @Test
+    func `one import pass asks LaunchServices once and the next pass asks again`() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let cookies = home
+            .appendingPathComponent("Library/Application Support/Firefox/Profiles/a.default/cookies.sqlite")
+        try FileManager.default.createDirectory(
+            at: cookies.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: cookies)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let clock = OSAllocatedUnfairLock(initialState: Date(timeIntervalSince1970: 1000))
+        let registered = OSAllocatedUnfairLock<[URL]>(initialState: [])
+        let queries = OSAllocatedUnfairLock(initialState: 0)
+        let appURL = URL(fileURLWithPath: "/Volumes/Tools/Firefox.app")
+        let detection = BrowserDetection(
+            homeDirectory: home.path,
+            cacheTTL: 600,
+            now: { clock.withLock { $0 } },
+            fileExists: { path in
+                path.hasSuffix(".app") ? path == appURL.path : FileManager.default.fileExists(atPath: path)
+            },
+            directoryContents: { try? FileManager.default.contentsOfDirectory(atPath: $0) },
+            applicationURLs: {
+                queries.withLock { $0 += 1 }
+                return registered.withLock { $0 }
+            },
+            profileAccessIssue: { _ in nil })
+        let browsers = Browser.defaultImportOrder.filter { $0 != .safari }
+
+        KeychainAccessGate.withTaskOverrideForTesting(false) {
+            #expect(browsers.count > 10)
+            #expect(browsers.cookieImportCandidates(using: detection).isEmpty)
+            #expect(queries.withLock { $0 } == 1)
+
+            registered.withLock { $0 = [appURL] }
+            clock.withLock { $0 += 60 }
+            #expect(browsers.cookieImportCandidates(using: detection).contains(.firefox))
+            #expect(queries.withLock { $0 } == 2)
+        }
+    }
+}
+
 #else
 
 struct BrowserDetectionTests {
@@ -979,5 +1017,4 @@ struct BrowserDetectionTests {
         #expect(browsers.cookieImportCandidates(using: detection).isEmpty == true)
     }
 }
-
 #endif

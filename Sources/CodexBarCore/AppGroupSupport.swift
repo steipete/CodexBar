@@ -36,7 +36,7 @@ public enum AppGroupSupport {
     }
 
     public static func currentGroupID(for bundleID: String? = Bundle.main.bundleIdentifier) -> String {
-        self.currentGroupID(teamID: self.resolvedTeamID(), bundleID: bundleID)
+        self.currentGroupID(teamID: self.teamID, bundleID: bundleID)
     }
 
     static func currentGroupID(teamID: String, bundleID: String?) -> String {
@@ -44,11 +44,10 @@ public enum AppGroupSupport {
         return self.isDebugBundleID(bundleID) ? "\(base).debug" : base
     }
 
-    public static func resolvedTeamID(bundle: Bundle = .main) -> String {
-        self.resolvedTeamID(
-            infoDictionaryOverride: bundle.infoDictionary,
-            bundleURLOverride: bundle.bundleURL)
-    }
+    /// Reading the signature opens the executable. It cannot change while the process runs, so read it once.
+    private static let teamID = resolvedTeamID(
+        infoDictionaryOverride: Bundle.main.infoDictionary,
+        bundleURLOverride: Bundle.main.bundleURL)
 
     static func resolvedTeamID(
         infoDictionaryOverride: [String: Any]?,
@@ -92,23 +91,14 @@ public enum AppGroupSupport {
 
     public static func snapshotURL(
         bundleID: String? = Bundle.main.bundleIdentifier,
-        fileManager: FileManager = .default,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser)
-        -> URL
+        fileManager: FileManager = .default) -> URL
     {
-        if let container = self.currentContainerURL(bundleID: bundleID, fileManager: fileManager) {
-            return container.appendingPathComponent(self.widgetSnapshotFilename, isDirectory: false)
-        }
-
-        let directory = self.localFallbackDirectory(fileManager: fileManager, homeDirectory: homeDirectory)
+        let directory = self.currentContainerURL(bundleID: bundleID, fileManager: fileManager)
+            ?? self.localFallbackDirectory(fileManager: fileManager)
         return directory.appendingPathComponent(self.widgetSnapshotFilename, isDirectory: false)
     }
 
-    public static func localFallbackDirectory(
-        fileManager: FileManager = .default,
-        homeDirectory _: URL = FileManager.default.homeDirectoryForCurrentUser)
-        -> URL
-    {
+    public static func localFallbackDirectory(fileManager: FileManager = .default) -> URL {
         let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? fileManager.temporaryDirectory
         let directory = base.appendingPathComponent("CodexBar", isDirectory: true)
@@ -175,21 +165,13 @@ public enum AppGroupSupport {
             }
         }()
 
-        let copiedDefaults = self.copyLegacySharedDefaults(
-            from: legacyDefaults,
-            to: currentDefaults)
-
-        let result = if copiedSnapshot || copiedDefaults > 0 {
-            MigrationResult(
-                status: .migrated,
-                copiedSnapshot: copiedSnapshot,
-                copiedDefaults: copiedDefaults)
-        } else {
-            MigrationResult(status: .noChangesNeeded)
-        }
+        let copiedDefaults = self.copyLegacySharedDefaults(from: legacyDefaults, to: currentDefaults)
 
         standardDefaults.set(self.migrationVersion, forKey: self.migrationVersionKey)
-        return result
+        return MigrationResult(
+            status: copiedSnapshot || copiedDefaults > 0 ? .migrated : .noChangesNeeded,
+            copiedSnapshot: copiedSnapshot,
+            copiedDefaults: copiedDefaults)
     }
 
     private static func copyLegacySharedDefaults(

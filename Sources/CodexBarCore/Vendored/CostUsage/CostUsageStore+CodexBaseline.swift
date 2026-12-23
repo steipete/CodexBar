@@ -4,6 +4,7 @@ extension CostUsageStore {
     struct DecodedCodexUsageRows {
         var rowsByPath: [String: [CostUsageScanner.CodexUsageRow]] = [:]
         var rowCounts: [String: Int] = [:]
+        var outdatedPaths: Set<String> = []
     }
 
     /// Only the actor can resolve this receipt. It carries no decoded state or SQLite handle.
@@ -70,6 +71,8 @@ extension CostUsageStore {
         var stamp: DatabaseStamp
         var unloadedTokenSnapshotPaths: Set<String>
         var tokenSnapshotsLoaded: Bool
+        /// Sessions that the next save writes again in the current form.
+        var outdatedPaths: Set<String> = []
         var hydratedTokenSnapshots: [String: [CostUsageCodexTokenSnapshot]] = [:]
     }
 
@@ -404,12 +407,14 @@ extension CostUsageStore {
         tokenSnapshotsLoaded: Bool) -> CodexDecodedBaseline
     {
         var unloadedTokenSnapshotPaths: Set<String> = []
+        var outdatedPaths = usageRows.outdatedPaths
         return CodexDecodedBaseline(
             decoded: Self.decodeCodexCache(
                 from: snapshot,
                 recorder: self.scopedReadWorkRecorderForTesting,
                 tokenSnapshotsLoaded: tokenSnapshotsLoaded,
                 unloadedTokenSnapshotPathRecorder: { unloadedTokenSnapshotPaths.insert($0) },
+                outdatedPathRecorder: { outdatedPaths.insert($0) },
                 decodedUsageRows: usageRows.rowsByPath),
             persistence: CodexPersistenceState(
                 snapshot: snapshot,
@@ -420,7 +425,8 @@ extension CostUsageStore {
                 rowCounts: usageRows.rowCounts),
             stamp: stamp,
             unloadedTokenSnapshotPaths: unloadedTokenSnapshotPaths,
-            tokenSnapshotsLoaded: tokenSnapshotsLoaded)
+            tokenSnapshotsLoaded: tokenSnapshotsLoaded,
+            outdatedPaths: outdatedPaths)
     }
 
     func codexBaselineIsCurrent(_ baseline: CodexDecodedBaseline) -> Bool {
