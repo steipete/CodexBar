@@ -93,6 +93,9 @@ replace the pasted header with one from a fresh quota request.
   import the selected browser session in the background.
   The CLI can use `ALIBABA_TOKEN_PLAN_COOKIE` in Web mode without a browser. A rejected environment cookie
   does not trigger a browser retry or clear the browser cache.
+- A browser session is saved only after the selected plan returns usage. Cancelling a web refresh stops token lookup,
+  optional metadata requests and retries. Credit totals appear separately from reset times in the menu and CLI.
+  If Team seats have different cycle end times, no reset is shown.
 - Browser cookies are rebuilt independently for the dashboard and quota hosts. Personal/Solo requests use the
   quota-host cookie header. The dashboard `sec_token` is resolved best-effort and appended when available
   (some accounts get `BailianGateway.Workspace.NotAuthorised` without it); requests still proceed without it.

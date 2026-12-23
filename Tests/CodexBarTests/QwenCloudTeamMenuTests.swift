@@ -6,9 +6,9 @@ import Testing
 @testable import CodexBarCore
 
 struct QwenCloudTeamMenuTests {
-    @Test(arguments: [false, true])
+    @Test
     @MainActor
-    func `Team menu labels the credit pool and renders synthetic proof`(before: Bool) async throws {
+    func `Team label without a cycle date is not a reset`() async throws {
         let now = Date(timeIntervalSince1970: 1_789_500_000)
         let runtime = try ProviderPluginRuntime(
             bundledPlugin: "qwencloud-team", transport: ProviderHTTPTransportHandler { request in
@@ -22,7 +22,7 @@ struct QwenCloudTeamMenuTests {
                     {"successResponse":true,"data":{"Success":true,"Data":{
                       "StartTime":1784894400000,"EndTime":1790251200000,"ProductCode":"sfm_tokenplanteams_dp_intl",
                       "SubscriptionGroupList":[{"SpecType":"standard","SubscriptionAssignedNumber":1,
-                        "SubscriptionTotalNumber":1,"NextCycleFlushTime":1790251200000,"EquityList":[
+                        "SubscriptionTotalNumber":1,"EquityList":[
                           {"EquityCode":"credit_value","TotalValue":"25000","SurplusValue":"6373.93922996"}
                         ]}]
                     }}}
@@ -33,27 +33,17 @@ struct QwenCloudTeamMenuTests {
                     #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
             })
         let usage = try await runtime.fetchUsage(now: now, cookieResolver: { _, _ in "session=synthetic" })
-        let model = UsageMenuCardView.Model.make(.init(
+
+        let model = ProviderMenuCardTestFixture.make(
             provider: .qwencloud,
             metadata: QwenCloudProviderDescriptor.descriptor.metadata,
-            snapshot: before ? nil : usage,
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: before ? nil : "Standard Team"),
-            isRefreshing: false,
-            lastError: before ? "Failed to parse Qwen Cloud usage: Missing token plan data" : nil,
+            snapshot: usage,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
-            hidePersonalInfo: true,
-            now: now))
-        if !before {
-            #expect(model.metrics.map(\.title) == ["Team"])
-            #expect(model.metrics.first?.percentLabel == "75% used")
-        }
+            now: now)
+        let team = try #require(model.metrics.first)
+        #expect(team.title == "Team")
+        #expect(team.percentLabel == "75% used")
+        #expect(team.resetText == nil)
+        #expect(team.detailText == nil)
     }
 }

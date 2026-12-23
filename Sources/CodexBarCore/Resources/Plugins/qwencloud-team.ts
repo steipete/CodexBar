@@ -132,7 +132,7 @@ defineProvider({
           ? `${group.SpecType[0].toUpperCase()}${group.SpecType.slice(1)} Team`
           : "Team Token Plan";
       return {
-        primary: { usedPercent: ctx.pct(used, total), resetsAt: reset, resetDescription: "Team" },
+        primary: { usedPercent: ctx.pct(used, total), resetsAt: reset, title: "Team" },
         identity: { loginMethod: spec },
         details: [{ title: "Team Token Plan", rows }],
       };

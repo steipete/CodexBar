@@ -71,6 +71,7 @@ struct QwenCloudTokenPlanAPIClient: Sendable {
                 "secTokenSource": context.secTokenSource,
             ])
 
+        try Task.checkCancellation()
         let (data, response) = try await self.transport.data(for: request)
         if let http = response as? HTTPURLResponse {
             QwenCloudUsageFetcher.log.info(
@@ -83,6 +84,8 @@ struct QwenCloudTokenPlanAPIClient: Sendable {
             switch http.statusCode {
             case 200:
                 return data
+            case _ where http.isQwenLoginRedirect:
+                throw QwenCloudUsageError.loginRequired
             case 401, 403:
                 throw QwenCloudUsageError.invalidCredentials
             default:
@@ -122,10 +125,11 @@ struct QwenCloudTokenPlanAPIClient: Sendable {
         return paramsJSON
     }
 
-    func fetchOptional(api: String, dataParameters: [String: String] = [:]) async -> Data? {
+    func fetchOptional(api: String, dataParameters: [String: String] = [:]) async throws -> Data? {
         do {
             return try await self.fetch(api: api, dataParameters: dataParameters)
         } catch {
+            try OneConsole.checkCancellation(error)
             QwenCloudUsageFetcher.log.warning(
                 "Optional Qwen Cloud token plan metadata fetch failed",
                 metadata: ["api": api, "error": error.localizedDescription])
