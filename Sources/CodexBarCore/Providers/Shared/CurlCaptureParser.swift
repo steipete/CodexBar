@@ -10,7 +10,7 @@ public enum CurlCaptureParser {
     public static func requestURL(from raw: String) -> URL? {
         let pattern =
             #"(?s)(?:^|\s)curl\s+"# +
-            #"(?:\$'((?:\\.|[^'])*)'|'([^']*)'|\"((?:\\.|[^\"])*)\"|([^\s\\]+))"#
+            #"(?:\$'((?:\\.|[^'\\])*)'|'([^']*)'|\"((?:\\.|[^\"\\])*)\"|([^\s\\]+))"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
               let value = self.argument(in: match, raw: raw),
@@ -23,7 +23,7 @@ public enum CurlCaptureParser {
     public static func headerFields(from raw: String) -> [String] {
         let pattern =
             #"(?s)(?:^|\s)(?:-H|--header)(?:\s+|=|(?=['"$]))"# +
-            #"(?:\$'((?:\\.|[^'])*)'|'([^']*)'|"((?:\\.|[^"])*)"|(\S+))"#
+            #"(?:\$'((?:\\.|[^'\\])*)'|'([^']*)'|"((?:\\.|[^"\\])*)"|(\S+))"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
         return regex.matches(in: raw, range: NSRange(raw.startIndex..., in: raw)).compactMap {
             self.argument(in: $0, raw: raw)
