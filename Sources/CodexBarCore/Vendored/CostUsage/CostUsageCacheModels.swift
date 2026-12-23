@@ -434,6 +434,14 @@ struct CostUsageCodexRetryBufferPresence: Codable, Equatable, Sendable {
 }
 
 struct CostUsageFileUsage: Codable, Equatable {
+    /// Which requests of a session file were counted, and which copies of them to expect.
+    /// This is most of what the store knows about a file, and only a file that grew needs it.
+    enum RequestLedger: Codable, Equatable {
+        case loaded(CostUsageScanner.CodexRequestLedgerState)
+        /// `CodexScanHistoryHydrator` loads it before the file is scanned.
+        case stored
+    }
+
     /// Increment for native parser corrections; older or absent revisions use bounded reparsing.
     /// Revision 16 keeps cached reads inside total input for bare `usage` rows.
     static let currentCodexParserRevision = 16
@@ -481,7 +489,8 @@ struct CostUsageFileUsage: Codable, Equatable {
     var codexScanComplete: Bool?
     var codexJSONLResumeState: CostUsageJsonl.ResumeState?
     var codexForkAccountingState: CostUsageScanner.CodexForkAccountingState?
-    var codexRequestLedgerState: CostUsageScanner.CodexRequestLedgerState?
+    var codexRequestLedger: RequestLedger?
+    var codexTurnPerformance: [String: CostUsageScanner.CodexTurnPerformanceState]?
     var codexBufferedSubagentLines: [CostUsageScanner.CodexBufferedFastLine]?
     var codexBufferedUnresolvedForkLines: [CostUsageScanner.CodexBufferedFastLine]?
     /// Only the store's private read-view adapter uses presence without loading replay bodies.
@@ -489,6 +498,23 @@ struct CostUsageFileUsage: Codable, Equatable {
     var codexParserRevision: Int? = CostUsageFileUsage.currentCodexParserRevision
 
     var codexArchived: Bool?
+
+    /// Reports need the turn performance of every file, so it stays outside the rest of the request ledger.
+    var codexRequestLedgerState: CostUsageScanner.CodexRequestLedgerState? {
+        get {
+            guard case var .loaded(state) = self.codexRequestLedger else { return nil }
+            state.turnPerformance = self.codexTurnPerformance
+            return state
+        }
+        set {
+            self.codexTurnPerformance = newValue?.turnPerformance
+            self.codexRequestLedger = newValue.map { state in
+                var state = state
+                state.turnPerformance = nil
+                return .loaded(state)
+            }
+        }
+    }
 
     var hasCurrentCodexParser: Bool {
         self.codexArchived == true || self.codexParserRevision == Self.currentCodexParserRevision

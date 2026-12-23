@@ -64,6 +64,18 @@ struct CostUsageClaudeInventoryTests {
         #expect(try fixture.names().isEmpty)
     }
 
+    #if canImport(Darwin)
+    @Test
+    func `packages are left out and other folders with a dot are read`() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("Tool.app/a.jsonl")
+        try fixture.write("release-1.2/b.jsonl")
+        #expect(try fixture.names() == ["b.jsonl"])
+        #expect(try fixture.names() == ["b.jsonl"])
+    }
+    #endif
+
     @Test
     func `linked transcripts are read and linked folders are not followed`() throws {
         let fixture = try Fixture()

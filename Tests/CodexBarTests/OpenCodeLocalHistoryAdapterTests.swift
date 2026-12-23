@@ -8,10 +8,24 @@ import SQLite3
 import CSQLite3
 #endif
 
+struct OpenCodeHistoryFixtureBudget: SuiteTrait, TestTrait, TestScoping {
+    var isRecursive: Bool {
+        true
+    }
+
+    func provideScope(
+        for test: Test,
+        testCase: Test.Case?,
+        performing function: @Sendable () async throws -> Void) async throws
+    {
+        try await OpenCodeLocalHistoryAdapter.ReadBudget.$timeLimit.withValue(nil, operation: function)
+    }
+}
+
 /// The adapter's stage-1/2 behavior: decode → atomic store commit → checkpointed
 /// continuation, including the three #4744 cursor regressions held as explicit tests
 /// (#4752 acceptance checklist).
-@Suite(.serialized)
+@Suite(.serialized, OpenCodeHistoryFixtureBudget())
 struct OpenCodeLocalHistoryAdapterTests {
     // MARK: - Fixture
 
