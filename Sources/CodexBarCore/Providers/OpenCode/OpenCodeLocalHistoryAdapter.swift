@@ -595,7 +595,8 @@ extension OpenCodeLocalHistoryAdapter {
         var currentStatementSteps = 0
         var failure: Error?
         let maximumSteps: Int
-        let deadline = ContinuousClock.now.advanced(by: .milliseconds(500))
+        @TaskLocal static var timeLimit: Duration? = .milliseconds(500)
+        let deadline = ReadBudget.timeLimit.map { ContinuousClock.now + $0 }
         let cancellation: CostUsageScanner.CancellationCheck?
 
         init(
@@ -616,7 +617,7 @@ extension OpenCodeLocalHistoryAdapter {
             if let failure { throw failure }
             try Task.checkCancellation()
             try self.cancellation?()
-            guard ContinuousClock.now < self.deadline else { throw Limit.deadline }
+            if let deadline, ContinuousClock.now >= deadline { throw Limit.deadline }
             guard self.steps + self.currentStatementSteps < self.maximumSteps else { throw Limit.instructions }
         }
 
@@ -660,7 +661,8 @@ extension OpenCodeLocalHistoryAdapter {
                         do { try budget.check(); return 0 } catch { budget.failure = error; return 1 }
                     },
                     Unmanaged.passUnretained(self.budget).toOpaque())
-                try self.execute("BEGIN")
+                let begin = sqlite3_exec(database, "BEGIN", nil, nil, nil)
+                guard begin == SQLITE_OK else { throw self.budget.failure ?? OpenCodeAdapterSourceFailure(code: begin) }
                 for table in [Namespace.message, .part, .session_message]
                     where try self
                     .scalar("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '\(table.rawValue)'") != nil
@@ -691,11 +693,6 @@ extension OpenCodeLocalHistoryAdapter {
             sqlite3_exec(database, "ROLLBACK", nil, nil, nil)
             sqlite3_close(database)
             self.database = nil
-        }
-
-        private func execute(_ sql: String) throws {
-            let code = sqlite3_exec(self.database, sql, nil, nil, nil)
-            guard code == SQLITE_OK else { throw self.budget.failure ?? OpenCodeAdapterSourceFailure(code: code) }
         }
 
         private func finalize(_ statement: OpaquePointer) {

@@ -117,11 +117,32 @@ struct CostUsageStoreTests {
         _ = await store.configuration()
 
         let indexes = try SQLiteTestConnection.indexNames(at: store.databaseURL)
-        #expect(indexes.contains("files_path_idx"))
         #expect(indexes.contains("file_day_aggregates_day_idx"))
         #expect(indexes.contains("file_day_aggregates_model_day_idx"))
         #expect(indexes.contains("files_home_path_idx"))
         #expect(indexes.contains("day_aggregates_home_model_idx"))
+    }
+
+    @Test
+    func `a store of an earlier version loses the indexes no query uses`() async throws {
+        let fixture = try StoreFixture()
+        defer { fixture.remove() }
+        let created = CostUsageStore(cacheRoot: fixture.root)
+        #expect(await created.upsertFile(Self.file(path: "/rollouts/a.jsonl", day: "2026-08-01")))
+        let current = try SQLiteTestConnection.indexNames(at: created.databaseURL)
+        await created.closeConnectionForTesting()
+        try SQLiteTestConnection(url: created.databaseURL).execute("""
+        CREATE INDEX files_path_idx ON files(path);
+        CREATE INDEX token_snapshots_day_idx ON token_snapshots(day);
+        CREATE INDEX token_snapshots_timestamp_idx ON token_snapshots(file_id, timestamp_ms, event_index);
+        CREATE INDEX usage_rows_file_idx ON usage_rows(file_id, row_index);
+        CREATE INDEX buffered_lines_file_idx ON buffered_lines(file_id, kind, line_index);
+        """)
+
+        let reopened = CostUsageStore(cacheRoot: fixture.root)
+        #expect(await reopened.readSnapshot().files.count == 1)
+        #expect(await reopened.rebuildCount == 0)
+        #expect(try SQLiteTestConnection.indexNames(at: reopened.databaseURL) == current)
     }
 }
 
@@ -956,6 +977,9 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "50aa29fde120323d",
+        "1b9ccaf22ce7f6e0",
+        "687a4700cf3ac68f",
         "8a193b3aa39bac52",
         "8f0b529415c14241",
         "c691a29608ce5462",
@@ -1131,7 +1155,11 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "50aa29fde120323d",
+            "1b9ccaf22ce7f6e0",
+            "687a4700cf3ac68f",
             "8a193b3aa39bac52",
+            "26e8ae5433c93adc",
             "8f0b529415c14241",
             "c691a29608ce5462",
             "43b2792388791835",

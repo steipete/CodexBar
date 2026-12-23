@@ -507,6 +507,25 @@ extension CostUsageStore {
     }
 
     @discardableResult
+    func setRequestLedger(_ ledger: CostUsageScanner.CodexRequestLedgerState?, path: String) -> Bool {
+        self.withDatabase(default: false) { database in
+            let payload = try ledger.map { try JSONEncoder().encode($0) }
+            let file = "(SELECT id FROM files WHERE path = ? AND home = ?)"
+            let statement = try Self.prepare(
+                database,
+                payload == nil
+                    ? "DELETE FROM request_ledgers WHERE file_id = \(file)"
+                    : "INSERT OR REPLACE INTO request_ledgers (file_id, payload) VALUES (\(file), ?)")
+            defer { sqlite3_finalize(statement) }
+            Self.bind(path, to: statement, at: 1)
+            Self.bind(self.home, to: statement, at: 2)
+            if let payload { Self.bind(payload, to: statement, at: 3) }
+            try Self.stepDone(statement, database: database)
+            return true
+        }
+    }
+
+    @discardableResult
     func setDiscoveryState(_ state: CostUsageStoreDiscoveryState?) -> Bool {
         self.setSingleton(state, table: "discovery_state")
     }

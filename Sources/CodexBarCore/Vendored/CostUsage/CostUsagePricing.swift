@@ -596,12 +596,20 @@ enum CostUsagePricing {
         {
             return historical.pricing
         }
-        let modelsDevLookup = if let pricingResolver {
-            pricingResolver.lookup(model)
+        return if let pricingResolver {
+            pricingResolver.currentPricing(model)
         } else {
-            self.codexModelsDevLookup(model: model, catalog: modelsDevCatalog, cacheRoot: modelsDevCacheRoot)
+            self.currentCodexPricing(model: model, key: key, catalog: modelsDevCatalog, cacheRoot: modelsDevCacheRoot)
         }
-        if let lookup = modelsDevLookup {
+    }
+
+    static func currentCodexPricing(
+        model: String,
+        key: String,
+        catalog: ModelsDevCatalog?,
+        cacheRoot: URL?) -> CodexPricing?
+    {
+        if let lookup = self.codexModelsDevLookup(model: model, catalog: catalog, cacheRoot: cacheRoot) {
             let bundled = lookup.pricing.providerID == self.codexModelsDevProviderID ? self.codex[key] : nil
             // A missing catalog context block means models.dev has no long-context opinion, so use
             // the bundled tuple. Once the block exists, preserve its omissions and normal fallback
@@ -785,6 +793,7 @@ enum CostUsagePricing {
         let key = self.normalizeClaudeModel(model)
         return self.claudeCostUSD(normalizedModel: key, tokens: tokens, pricingDate: pricingDate) {
             self.claudeModelsDevLookup(model: model, catalog: modelsDevCatalog, cacheRoot: modelsDevCacheRoot)
+                .map { self.claudeListPrice($0.pricing) }
         }
     }
 
@@ -792,7 +801,7 @@ enum CostUsagePricing {
         normalizedModel key: String,
         tokens: ClaudeCostTokens,
         pricingDate: Date?,
-        modelsDevLookup: () -> ModelsDevPricingLookup?) -> Double?
+        listPrice: () -> ClaudeListPrice?) -> Double?
     {
         if let pricingDate,
            let historicalPricing = self.claudeHistoricalLongContext[key],
@@ -804,11 +813,7 @@ enum CostUsagePricing {
                     : currentPricing,
                 tokens: tokens)
         }
-        if let lookup = modelsDevLookup() {
-            return self.claudeCostUSD(
-                pricing: lookup.pricing,
-                tokens: tokens)
-        }
+        if let price = listPrice() { return self.claudeCostUSD(pricing: price.pricing, tokens: tokens) }
 
         guard let pricing = self.claude[key] else { return nil }
         return self.claudeCostUSD(
@@ -850,22 +855,7 @@ enum CostUsagePricing {
     }
 
     static func claudeCostUSD(pricing: ModelsDevPricingInfo, tokens: ClaudeCostTokens) -> Double {
-        // Provider-specific by design: OpenAI's threshold also applies to usage recorded by Claude Code.
-        let bundledThreshold = pricing.providerID == self.codexModelsDevProviderID
-            ? self.codex[self.normalizeCodexModel(pricing.modelID)]?.thresholdTokens
-            : nil
-        return self.claudeCostUSD(
-            pricing: ClaudePricing(
-                inputCostPerToken: pricing.inputCostPerToken,
-                outputCostPerToken: pricing.outputCostPerToken,
-                cacheCreationInputCostPerToken: pricing.cacheCreationInputCostPerToken ?? pricing.inputCostPerToken,
-                cacheReadInputCostPerToken: pricing.cacheReadInputCostPerToken ?? pricing.inputCostPerToken,
-                thresholdTokens: bundledThreshold ?? pricing.thresholdTokens,
-                inputCostPerTokenAboveThreshold: pricing.inputCostPerTokenAboveThreshold,
-                outputCostPerTokenAboveThreshold: pricing.outputCostPerTokenAboveThreshold,
-                cacheCreationInputCostPerTokenAboveThreshold: pricing.cacheCreationInputCostPerTokenAboveThreshold,
-                cacheReadInputCostPerTokenAboveThreshold: pricing.cacheReadInputCostPerTokenAboveThreshold),
-            tokens: tokens)
+        self.claudeCostUSD(pricing: self.claudeListPrice(pricing).pricing, tokens: tokens)
     }
 
     static func modelsDevCatalog(now: Date = Date(), cacheRoot: URL? = nil) -> ModelsDevCatalog? {
@@ -890,13 +880,42 @@ enum CostUsagePricing {
 }
 
 extension CostUsagePricing {
+    /// A catalog price as plain numbers. Reports need it for every message, and a catalog entry holds five strings.
+    struct ClaudeListPrice {
+        let pricing: ClaudePricing
+        let hasCacheReadRate: Bool
+        let hasCacheWriteRate: Bool
+        let hasOneHourWriteRate: Bool
+    }
+
+    static func claudeListPrice(_ listed: ModelsDevPricingInfo) -> ClaudeListPrice {
+        // Provider-specific by design: OpenAI's threshold also applies to usage recorded by Claude Code.
+        let bundledThreshold = listed.providerID == self.codexModelsDevProviderID
+            ? self.codex[self.normalizeCodexModel(listed.modelID)]?.thresholdTokens
+            : nil
+        return ClaudeListPrice(
+            pricing: ClaudePricing(
+                inputCostPerToken: listed.inputCostPerToken,
+                outputCostPerToken: listed.outputCostPerToken,
+                cacheCreationInputCostPerToken: listed.cacheCreationInputCostPerToken ?? listed.inputCostPerToken,
+                cacheReadInputCostPerToken: listed.cacheReadInputCostPerToken ?? listed.inputCostPerToken,
+                thresholdTokens: bundledThreshold ?? listed.thresholdTokens,
+                inputCostPerTokenAboveThreshold: listed.inputCostPerTokenAboveThreshold,
+                outputCostPerTokenAboveThreshold: listed.outputCostPerTokenAboveThreshold,
+                cacheCreationInputCostPerTokenAboveThreshold: listed.cacheCreationInputCostPerTokenAboveThreshold,
+                cacheReadInputCostPerTokenAboveThreshold: listed.cacheReadInputCostPerTokenAboveThreshold),
+            hasCacheReadRate: listed.cacheReadInputCostPerToken != nil,
+            hasCacheWriteRate: listed.cacheCreationInputCostPerToken != nil,
+            hasOneHourWriteRate: listed.providerID == self.claudeModelsDevProviderID)
+    }
+
     /// One synchronous Claude scan owns the catalog snapshot and exact-input model memos.
     final class ClaudeResolver {
         private let now: Date
         private let cacheRoot: URL?
         private var catalog: ModelsDevCatalog?
         private var normalizedModels = CostUsageModelMemo<String>()
-        private var lookups = CostUsageModelMemo<ModelsDevPricingLookup?>()
+        private var listPrices = CostUsageModelMemo<ClaudeListPrice?>()
 
         init(now: Date, cacheRoot: URL?) {
             self.now = now
@@ -929,14 +948,14 @@ extension CostUsagePricing {
             }
         }
 
-        private func lookup(_ model: String) -> ModelsDevPricingLookup? {
+        private func listPrice(_ model: String) -> ClaudeListPrice? {
             let catalog = self.prepareCatalog()
-            return self.lookups.value(for: model) { model in
+            return self.listPrices.value(for: model) { model in
                 let value = CostUsagePricing.claudeModelsDevLookup(model: model, catalog: catalog, cacheRoot: nil)
                 #if DEBUG
                 CostUsageScanner.recordClaudeScanWork(.catalogModelLookup(found: value != nil))
                 #endif
-                return value
+                return value.map { CostUsagePricing.claudeListPrice($0.pricing) }
             }
         }
 
@@ -947,10 +966,10 @@ extension CostUsagePricing {
             // Provider-specific by design: Claude cache tariffs include its dated context and one-hour write rates.
             if pricingDate != nil, CostUsagePricing.claudeHistoricalLongContext[key] != nil,
                CostUsagePricing.claude[key] != nil { return true }
-            guard let pricing = self.lookup(model)?.pricing else { return CostUsagePricing.claude[key] != nil }
-            return (read == 0 || pricing.cacheReadInputCostPerToken != nil)
-                && (fiveMinute == 0 || pricing.cacheCreationInputCostPerToken != nil)
-                && (oneHour == 0 || pricing.providerID == CostUsagePricing.claudeModelsDevProviderID)
+            guard let price = self.listPrice(model) else { return CostUsagePricing.claude[key] != nil }
+            return (read == 0 || price.hasCacheReadRate)
+                && (fiveMinute == 0 || price.hasCacheWriteRate)
+                && (oneHour == 0 || price.hasOneHourWriteRate)
         }
 
         func costUSD(
@@ -977,7 +996,7 @@ extension CostUsagePricing {
             }
             let key = self.normalize(model)
             return CostUsagePricing.claudeCostUSD(normalizedModel: key, tokens: tokens, pricingDate: pricingDate) {
-                self.lookup(model)
+                self.listPrice(model)
             }
         }
     }

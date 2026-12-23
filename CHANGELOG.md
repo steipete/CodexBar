@@ -6,10 +6,14 @@
 
 - Czech in the app, widgets and website (#5801). Thanks @karelmatusiak!
 - Google AI Ultra: show the shared monthly allowance and reset through the signed-in OMP CLI as an alternative to Hermes Agent (#5834). Thanks @nud3l!
+- Vercel AI Gateway: show how much of the monthly Token Pass credit is used (#5835). Thanks @karimqpn!
 
 ### Changed
 
 - Codex: cost updates that find nothing new reuse the last result for the menu and the spend overview instead of reading the whole history twice every 15 minutes (#5833).
+- Codex: `codexbar cost` takes about half the time and a third less memory with a long history, and the stored history is about a fifth smaller (#5837).
+- Codex: the price list is downloaded only when it changed, and new prices of other providers no longer make the app read the whole history again (#5837).
+- Status: providers on the same status page, such as Gemini and Antigravity, share one request per refresh (#5836).
 
 ### Fixed
 

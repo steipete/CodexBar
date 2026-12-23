@@ -264,6 +264,8 @@ struct CostUsageStoreSnapshot: Equatable, Sendable {
     var discoveryState: CostUsageStoreDiscoveryState?
     var lookbackState: CostUsageStoreLookbackState?
     var accumulators: [CostUsageStoreAccumulator]
+    /// Filled only with the token snapshots; a scan loads the ones it needs.
+    var requestLedgers: [String: Data] = [:]
 }
 
 struct CostUsageStoreRetentionResult: Equatable, Sendable {
@@ -289,22 +291,7 @@ struct CostUsageStoreConfiguration: Equatable, Sendable {
 }
 
 extension CostUsageStore {
-    enum CodexRequestLedgerDecodeMode: Equatable, Sendable {
-        case omit
-        case turnPerformanceOnly
-        case full
-    }
-
     struct StoredFileDetails: Codable {
-        struct ReportRequestLedgerState: Decodable {
-            var turnPerformance: [String: CostUsageScanner.CodexTurnPerformanceState]?
-        }
-
-        static let requestLedgerDecodeModeKey = CodingUserInfoKey(
-            rawValue: "CostUsageStore.StoredFileDetails.requestLedgerDecodeMode")!
-        static let readWorkRecorderKey = CodingUserInfoKey(
-            rawValue: "CostUsageStore.StoredFileDetails.readWorkRecorder")!
-
         var lastTotals: CostUsageCodexTotals?
         var projectPath: String?
         var canonicalProjectPath: String?
@@ -320,82 +307,9 @@ extension CostUsageStore {
         var parserRevision: Int?
         var hasExactUsageRowIndex: Bool?
         var forkAccountingState: CostUsageScanner.CodexForkAccountingState?
+        /// Up to 0.88.2 the request ledger was part of the details. The next save moves it to its own table.
         var requestLedgerState: CostUsageScanner.CodexRequestLedgerState?
-        /// Not stored: the request ledger was written before identities were compacted.
-        var storesFullIdentities = false
-
-        enum CodingKeys: String, CodingKey {
-            case lastTotals
-            case projectPath
-            case canonicalProjectPath
-            case costCacheComplete
-            case session
-            case workspaceFingerprint
-            case hasRows
-            case hasTurnIDs
-            case hasTokenSnapshots
-            case hasSeenRawTotals
-            case divergentTotals
-            case interleavedTotals
-            case parserRevision
-            case hasExactUsageRowIndex
-            case forkAccountingState
-            case requestLedgerState
-        }
-    }
-}
-
-extension CostUsageStore.StoredFileDetails {
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.lastTotals = try container.decodeIfPresent(CostUsageCodexTotals.self, forKey: .lastTotals)
-        self.projectPath = try container.decodeIfPresent(String.self, forKey: .projectPath)
-        self.canonicalProjectPath = try container.decodeIfPresent(String.self, forKey: .canonicalProjectPath)
-        self.costCacheComplete = try container.decodeIfPresent(Bool.self, forKey: .costCacheComplete)
-        self.session = try container.decodeIfPresent(CostUsageCodexSessionMetadata.self, forKey: .session)
-        self.workspaceFingerprint = try container.decodeIfPresent(String.self, forKey: .workspaceFingerprint)
-        self.hasRows = try container.decode(Bool.self, forKey: .hasRows)
-        self.hasTurnIDs = try container.decode(Bool.self, forKey: .hasTurnIDs)
-        self.hasTokenSnapshots = try container.decode(Bool.self, forKey: .hasTokenSnapshots)
-        self.hasSeenRawTotals = try container.decode(Bool.self, forKey: .hasSeenRawTotals)
-        self.divergentTotals = try container.decodeIfPresent(Bool.self, forKey: .divergentTotals)
-        self.interleavedTotals = try container.decodeIfPresent(Bool.self, forKey: .interleavedTotals)
-        self.parserRevision = try container.decodeIfPresent(Int.self, forKey: .parserRevision)
-        self.hasExactUsageRowIndex = try container.decodeIfPresent(Bool.self, forKey: .hasExactUsageRowIndex)
-        self.forkAccountingState = try container.decodeIfPresent(
-            CostUsageScanner.CodexForkAccountingState.self,
-            forKey: .forkAccountingState)
-        let mode = decoder.userInfo[Self.requestLedgerDecodeModeKey] as? CostUsageStore.CodexRequestLedgerDecodeMode
-            ?? .full
-        let recorder = decoder.userInfo[Self.readWorkRecorderKey] as? CostUsageStoreReadWorkRecorder
-        switch mode {
-        case .omit:
-            self.requestLedgerState = nil
-        case .turnPerformanceOnly:
-            if container.contains(.requestLedgerState), try !container.decodeNil(forKey: .requestLedgerState) {
-                recorder?.recordTurnPerformanceLedgerDecode()
-                let reportLedger = try container.decode(ReportRequestLedgerState.self, forKey: .requestLedgerState)
-                if let turnPerformance = reportLedger.turnPerformance, !turnPerformance.isEmpty {
-                    var state = CostUsageScanner.CodexRequestLedgerState()
-                    state.turnPerformance = turnPerformance
-                    self.requestLedgerState = state
-                } else {
-                    self.requestLedgerState = nil
-                }
-            } else {
-                self.requestLedgerState = nil
-            }
-        case .full:
-            if container.contains(.requestLedgerState), try !container.decodeNil(forKey: .requestLedgerState) {
-                recorder?.recordFullRequestLedgerDecode()
-                let state = try container.decode(
-                    CostUsageScanner.CodexRequestLedgerState.self,
-                    forKey: .requestLedgerState)
-                self.storesFullIdentities = state.storesFullIdentities
-                self.requestLedgerState = self.storesFullIdentities ? state.compactingIdentities() : state
-            } else {
-                self.requestLedgerState = nil
-            }
-        }
+        var hasRequestLedger: Bool?
+        var turnPerformance: [String: CostUsageScanner.CodexTurnPerformanceState]?
     }
 }

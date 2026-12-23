@@ -789,6 +789,7 @@ final class UsageStore {
             }
 
             await withTaskGroup(of: Void.self) { group in
+                let statusRefresh = ProviderStatusRefresh()
                 for instanceID in refreshProviders {
                     guard let provider = instanceID.firstPartyProvider else {
                         group.addTask { await self.refreshUserPlugin(instanceID) }
@@ -803,7 +804,7 @@ final class UsageStore {
                             includeOverviewAccounts: includeOverviewAccounts)
                     }
                     if checkStatus {
-                        group.addTask { await self.refreshProviderStatus(provider) }
+                        group.addTask { await self.refreshProviderStatus(provider, refresh: statusRefresh) }
                     }
                 }
                 if enrichmentMode == .forcedForeground {

@@ -1925,6 +1925,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "แจ้ง";
 "Session cookies" = "เซสชัน cookies";
+"All saved sessions use the same User-Agent." = "เซสชันที่บันทึกไว้ทั้งหมดใช้ User-Agent เดียวกัน";
 "Store multiple TypeSafe Cookie headers." = "เก็บส่วนหัว TypeSafe Cookie หลายรายการ";
 "Base" = "ฐาน";
 "T3 Chat cost summary is not supported." = "ไม่รองรับการสรุปต้นทุน T3 Chat";
