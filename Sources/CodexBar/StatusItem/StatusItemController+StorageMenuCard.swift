@@ -2,6 +2,12 @@ import AppKit
 import CodexBarCore
 
 extension StatusItemController {
+    func addStorageMenuCardSection(to menu: NSMenu, context: MenuCardContext) {
+        if self.addStorageMenuCardSection(to: menu, provider: context.currentProvider, width: context.menuWidth) {
+            menu.addItem(.separator())
+        }
+    }
+
     @discardableResult
     func addStorageMenuCardSection(to menu: NSMenu, provider: UsageProvider, width: CGFloat) -> Bool {
         guard let storageText = self.store.storageFootprintText(for: provider) else { return false }

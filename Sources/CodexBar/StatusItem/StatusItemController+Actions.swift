@@ -348,11 +348,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
             NSWorkspace.shared.open(url)
             return
         }
-        // Provider-specific by design: Codex remains the historical action fallback when no provider is selected.
-        let preferred = self.lastMenuProvider?.firstPartyProvider
-            ?? (self.store.isEnabled(.codex) ? .codex : self.store.enabledFirstPartyProviders().first)
-
-        let provider = preferred ?? .codex
+        let provider = self.menuActionProvider
         guard let url = self.dashboardURL(for: provider) else { return }
         NSWorkspace.shared.open(url)
     }
@@ -473,11 +469,15 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         return host == "chatgpt.com" || host.hasSuffix(".chatgpt.com")
     }
 
-    @objc func openStatusPage() {
-        let preferred = self.lastMenuProvider?.firstPartyProvider
+    private var menuActionProvider: UsageProvider {
+        // Provider-specific by design: Codex remains the historical action fallback when no provider is selected.
+        self.lastMenuProvider?.firstPartyProvider
             ?? (self.store.isEnabled(.codex) ? .codex : self.store.enabledFirstPartyProviders().first)
+            ?? .codex
+    }
 
-        self.openStatusPage(for: preferred ?? .codex)
+    @objc func openStatusPage() {
+        self.openStatusPage(for: self.menuActionProvider)
     }
 
     @objc func openStatusPageFromMenuItem(_ sender: NSMenuItem) {
@@ -495,10 +495,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
     }
 
     @objc func openChangelog() {
-        let preferred = self.lastMenuProvider?.firstPartyProvider
-            ?? (self.store.isEnabled(.codex) ? .codex : self.store.enabledFirstPartyProviders().first)
-
-        let provider = preferred ?? .codex
+        let provider = self.menuActionProvider
         let meta = self.store.metadata(for: provider)
         guard let urlString = meta.changelogURL, let url = URL(string: urlString) else { return }
         NSWorkspace.shared.open(url)

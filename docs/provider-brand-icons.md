@@ -108,4 +108,5 @@ The contributor's [historical packaged application proof](https://github.com/Yux
 records the production settings window with synthetic inputs. The maintained regression path is the
 component rendering suite above; no temporary application-entrypoint overlay is shipped here.
 Menu and widget accent overrides continue to follow the existing palette policy.
+| Proton Lumo (monochrome) | [Lumo web favicon](https://github.com/ProtonMail/WebClients/blob/5a3351530e61bd90be28f9da744ed2ebea77c5d8/applications/lumo/public/favicon.svg) | Retained the cat silhouette and eyes in `currentColor` without the circular mask. |
 | Higgsfield (monochrome) | [Higgsfield homepage](https://higgsfield.ai/) header (`hf-logo__glyph`) | Retained the static symbol path and `currentColor` without the animated mask. The square viewBox adds one unit of padding. |
