@@ -953,15 +953,31 @@ public struct CostUsageFetcher: Sendable {
     {
         let scanner = options.scanOptions
         let range = CostUsageScanner.CostUsageDayRange(since: since, until: now, calendar: scanner.calendar)
-        // The dashboard's longer history is only read while its window is open, so it is not worth keeping.
-        let sources = openCode.scope == nil && !scanner.forceRescan && options.reportContext != .spendDashboard
+        let sources = openCode.scope == nil && !scanner.forceRescan
             ? try CodexHistorySources.read(options: scanner, range: range, checkCancellation: checkCancellation) : nil
         var stampBeforeScan: CostUsageStore.DatabaseStamp?
         if let sources, let store = CostUsageStoreAccess.scanStore(options: scanner) {
-            if let kept = store.syncKeptCodexHistory(), kept.isCurrent(for: sources, options: scanner) {
-                return self.namedCodexReport(kept.report, options: options)
+            let kept = store.syncKeptCodexHistories()
+            let current = kept.first { $0.sources.window == sources.window } ?? kept.first
+            if let current, current.isCurrent(for: sources, options: scanner) {
+                if current.sources.window == sources.window {
+                    return self.namedCodexReport(current.report, options: options)
+                }
+                // The last update of another window left the ledger up to date, so this one only has to be read.
+                let (view, roots, rootsFingerprint) = Self.codexReportView(
+                    options: scanner, range: range, sourceScope: nil)
+                let coverage = view.historyCoverage(range: range, rootsFingerprint: rootsFingerprint)
+                let report = Self.codexHistoryReport(
+                    view, range: range, roots: roots, options: scanner, coverage: coverage)
+                let stamp = current.ledgerStamp
+                if let history = KeptCodexHistory(
+                    report, view: view, sources: sources, ledgerStamp: stamp, scannedAt: nil, options: scanner)
+                {
+                    store.syncKeep(history)
+                    return self.namedCodexReport(report, options: options)
+                }
             }
-            store.syncKeep(nil)
+            store.syncForgetKeptCodexHistories()
             stampBeforeScan = store.syncDatabaseStamp()
         }
 
@@ -996,8 +1012,27 @@ public struct CostUsageFetcher: Sendable {
                 detailsAreComplete: false)
         }
 
-        let reports = view.reports(range: range, cacheRoot: scanner.cacheRoot, roots: roots)
-        let report = CodexHistoryReport(
+        let report = Self.codexHistoryReport(view, range: range, roots: roots, options: scanner, coverage: coverage)
+        // A scan soon after the last one is skipped and leaves the ledger as it was, without the newest sessions.
+        let didScan = scanner.refreshMinIntervalSeconds == 0
+            || (stampBeforeScan != nil && stampBeforeScan != ledgerStamp)
+        if let sources, let ledgerStamp, didScan, let history = KeptCodexHistory(
+            report, view: view, sources: sources, ledgerStamp: ledgerStamp, scannedAt: now, options: scanner)
+        {
+            store?.syncKeep(history)
+        }
+        return self.namedCodexReport(report, options: options)
+    }
+
+    private static func codexHistoryReport(
+        _ view: CostUsageStoreReadView,
+        range: CostUsageScanner.CostUsageDayRange,
+        roots: [URL],
+        options: CostUsageScanner.Options,
+        coverage: CostUsageStoreReadView.HistoryCoverage) -> CodexHistoryReport
+    {
+        let reports = view.reports(range: range, cacheRoot: options.cacheRoot, roots: roots)
+        return CodexHistoryReport(
             daily: reports.daily,
             projects: reports.projects,
             sessions: reports.sessions,
@@ -1005,14 +1040,6 @@ public struct CostUsageFetcher: Sendable {
             coverage: coverage,
             hasCurrentProjects: view.days.isEmpty
                 || view.projectMetadataVersion == CostUsageScanner.codexProjectMetadataVersion)
-        // A scan soon after the last one is skipped and leaves the ledger as it was, without the newest sessions.
-        let didScan = scanner.refreshMinIntervalSeconds == 0
-            || (stampBeforeScan != nil && stampBeforeScan != ledgerStamp)
-        if let sources, let ledgerStamp, didScan {
-            store?.syncKeep(KeptCodexHistory(
-                report, view: view, sources: sources, ledgerStamp: ledgerStamp, scannedAt: now, options: scanner))
-        }
-        return self.namedCodexReport(report, options: options)
     }
 
     /// Codex renames threads and projects without touching their sessions, so names are looked up at every update.

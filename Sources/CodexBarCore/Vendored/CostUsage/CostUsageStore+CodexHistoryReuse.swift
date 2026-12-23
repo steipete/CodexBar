@@ -28,6 +28,11 @@ struct CodexHistorySources: Equatable, Sendable {
     let sessionFiles: Data
     let prices: [CostUsageClaudeFileStamp?]
 
+    /// A ledger that is up to date for one is up to date for the other. Its days follow the time zone.
+    func hasSameContent(as other: Self) -> Bool {
+        self.sessionFiles == other.sessionFiles && self.prices == other.prices && self.window.last == other.window.last
+    }
+
     /// Returns nil for folders that cannot be read or are links. What those mean is up to the scan.
     static func read(
         options: CostUsageScanner.Options,
@@ -105,8 +110,8 @@ struct CodexHistorySources: Equatable, Sendable {
     }
 }
 
-/// The last finished history of a ledger. Most updates find nothing new, and reading the whole ledger only to build the
-/// same report again was most of what the app did while idle.
+/// A finished history of a ledger. Most updates find nothing new, and reading the whole ledger only to build the same
+/// report again was most of what the app did while idle.
 struct KeptCodexHistory: Sendable {
     let sources: CodexHistorySources
     let priorityTurns: [String: CostUsageScanner.CodexPriorityTurnMetadata]
@@ -114,17 +119,18 @@ struct KeptCodexHistory: Sendable {
     let report: CodexHistoryReport
 
     /// `sources` were read before the scan, so a session that grew meanwhile differs at the next update.
+    /// Without a scan, the ledger must already be known to be up to date for them.
     init?(
         _ report: CodexHistoryReport,
         view: CostUsageStoreReadView,
         sources: CodexHistorySources,
         ledgerStamp: CostUsageStore.DatabaseStamp,
-        scannedAt now: Date,
+        scannedAt now: Date?,
         options: CostUsageScanner.Options)
     {
         // A scan that was postponed or could not save leaves an older scan time behind.
         guard !view.hasPendingScan, report.coverage != .unavailable, report.hasCurrentProjects,
-              view.lastScanUnixMs == Int64(now.timeIntervalSince1970 * 1000),
+              now.map({ view.lastScanUnixMs == Int64($0.timeIntervalSince1970 * 1000) }) != false,
               let turns = Self.priorityTurns(window: sources.window, options: options),
               view.hasPriced(turns)
         else { return nil }
@@ -134,9 +140,10 @@ struct KeptCodexHistory: Sendable {
         self.report = report
     }
 
+    /// Whether the ledger still holds everything in `sources`, whose window can be another one.
     func isCurrent(for sources: CodexHistorySources, options: CostUsageScanner.Options) -> Bool {
-        self.sources == sources
-            && Self.priorityTurns(window: sources.window, options: options) == self.priorityTurns
+        self.sources.hasSameContent(as: sources)
+            && Self.priorityTurns(window: self.sources.window, options: options) == self.priorityTurns
     }
 
     /// Codex records the service tier of a turn in its own database, sometimes after the turn's usage. The database
@@ -155,12 +162,19 @@ struct KeptCodexHistory: Sendable {
 
 extension CostUsageStore {
     /// Any write to the ledger, by this process or another, moves its stamp.
-    func currentKeptCodexHistory() -> KeptCodexHistory? {
-        if self.keptCodexHistory?.ledgerStamp != self.currentDatabaseStamp() { self.keptCodexHistory = nil }
-        return self.keptCodexHistory
+    func currentKeptCodexHistories() -> [KeptCodexHistory] {
+        let stamp = self.currentDatabaseStamp()
+        self.keptCodexHistories.removeAll { $0.ledgerStamp != stamp }
+        return self.keptCodexHistories
     }
 
-    func keep(_ history: KeptCodexHistory?) {
-        self.keptCodexHistory = history
+    /// The menu and the spend overview load different windows right after each other, so both have a place.
+    func keep(_ history: KeptCodexHistory) {
+        self.keptCodexHistories.removeAll { $0.sources.window == history.sources.window }
+        self.keptCodexHistories = self.keptCodexHistories.suffix(1) + [history]
+    }
+
+    func forgetKeptCodexHistories() {
+        self.keptCodexHistories = []
     }
 }

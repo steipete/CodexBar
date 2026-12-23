@@ -71,7 +71,7 @@ struct CodexHistoryReuseTests {
         func update(
             at now: Date,
             bypassDebounce: Bool = true,
-            context: CostUsageReportContext = .regular) async throws -> (CostUsageTokenSnapshot, scanned: Bool)
+            historyDays: Int = 30) async throws -> (CostUsageTokenSnapshot, scanned: Bool)
         {
             let before = self.work.snapshot()
             var hooks = CostUsageStoreTestHooks.current
@@ -81,12 +81,11 @@ struct CodexHistoryReuseTests {
                     provider: .codex,
                     environment: [:],
                     now: now,
-                    historyDays: 30,
+                    historyDays: historyDays,
                     allowPricingRefresh: false,
                     includePiSessions: false,
                     bypassScannerDebounce: bypassDebounce,
-                    scannerOptions: self.options,
-                    reportContext: context)
+                    scannerOptions: self.options)
             }
             return (result.snapshot, self.work.snapshot() != before)
         }
@@ -101,7 +100,7 @@ struct CodexHistoryReuseTests {
         }
 
         func forget() {
-            self.store.syncKeep(nil)
+            self.store.syncForgetKeptCodexHistories()
         }
     }
 
@@ -151,6 +150,53 @@ struct CodexHistoryReuseTests {
         let (fresh, scannedAgain) = try await fixture.update(at: later)
         #expect(scannedAgain)
         #expect(second == fresh)
+    }
+
+    /// The app loads the menu's days and then the spend overview's much longer history.
+    @Test
+    func `the menu and the spend overview keep a history each`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let session = try fixture.write("a")
+        let old = fixture.day.addingTimeInterval(-90 * 24 * 60 * 60)
+        let day = fixture.env.isoString(for: fixture.day)
+        _ = try fixture.env.writeCodexSessionFile(
+            day: old,
+            filename: "rollout-old.jsonl",
+            contents: fixture.session("old", input: 200)
+                .replacingOccurrences(of: day, with: fixture.env.isoString(for: old)))
+        func overview(at now: Date) async throws -> (CostUsageTokenSnapshot, scanned: Bool) {
+            try await fixture.update(at: now, bypassDebounce: false, historyDays: 3650)
+        }
+        // The first overview widens the ledger's window.
+        for offset in 0..<4 {
+            _ = try await overview(at: fixture.day.addingTimeInterval(Double(offset - 10) * 120))
+        }
+        try await fixture.settle()
+
+        var clock = fixture.day
+        for round in 0..<3 {
+            clock.addTimeInterval(900)
+            let (menu, menuScanned) = try await fixture.update(at: clock)
+            let (all, allScanned) = try await overview(at: clock.addingTimeInterval(1))
+            #expect(!menuScanned && !allScanned, "round \(round)")
+            #expect(menu.last30DaysTokens == 110)
+            #expect(all.daily.compactMap(\.totalTokens).reduce(0, +) == 320)
+            #expect(fixture.store.syncKeptCodexHistories().count == 2)
+        }
+
+        // Growth noticed by either of them reaches the other.
+        try fixture.append(fixture.usage(500), to: session)
+        clock.addTimeInterval(900)
+        let (grown, scanned) = try await overview(at: clock)
+        #expect(scanned)
+        #expect(grown.daily.compactMap(\.totalTokens).reduce(0, +) == 720)
+        try await fixture.settle(from: clock.addingTimeInterval(1))
+        clock.addTimeInterval(60)
+        let (menu, _) = try await fixture.update(at: clock)
+        #expect(menu.last30DaysTokens == 510)
+        fixture.forget()
+        #expect(try await fixture.update(at: clock).0 == menu)
     }
 
     @Test(arguments: Change.allCases)
@@ -281,21 +327,16 @@ struct CodexHistoryReuseTests {
     }
 
     @Test
-    func `unfinished and dashboard histories are not kept`() async throws {
+    func `an unfinished history is not kept`() async throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
         try fixture.write("a")
-        for offset in 0..<2 {
-            let now = fixture.day.addingTimeInterval(TimeInterval(offset))
-            #expect(try await fixture.update(at: now, context: .spendDashboard).scanned)
-        }
-
         // The tier lookup cannot be trusted while the log cannot be read, and the scan postpones itself.
         try Data("not a database".utf8).write(to: fixture.trace)
         for offset in 3..<6 {
             _ = try await fixture.update(at: fixture.day.addingTimeInterval(TimeInterval(offset)))
         }
-        #expect(fixture.store.syncKeptCodexHistory() == nil)
+        #expect(fixture.store.syncKeptCodexHistories().isEmpty)
     }
 
     @Test

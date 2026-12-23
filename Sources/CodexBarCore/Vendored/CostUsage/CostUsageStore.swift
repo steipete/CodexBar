@@ -273,7 +273,7 @@ actor CostUsageStore {
     var retainedCodexBaseline: RetainedCodexBaseline?
     var retainedCodexRead: RetainedCodexRead?
     var retainedCodexScan: CodexDecodedBaseline?
-    var keptCodexHistory: KeptCodexHistory?
+    var keptCodexHistories: [KeptCodexHistory] = []
     #if DEBUG
     var codexBaselineReleaseObserverForTesting: (@Sendable () -> Void)?
     #endif
@@ -459,12 +459,16 @@ extension CostUsageStore {
         self.syncWithStoreIsolation { $0.currentDatabaseStamp() }
     }
 
-    nonisolated func syncKeptCodexHistory() -> KeptCodexHistory? {
-        self.syncWithStoreIsolation { $0.currentKeptCodexHistory() }
+    nonisolated func syncKeptCodexHistories() -> [KeptCodexHistory] {
+        self.syncWithStoreIsolation { $0.currentKeptCodexHistories() }
     }
 
-    nonisolated func syncKeep(_ history: KeptCodexHistory?) {
+    nonisolated func syncKeep(_ history: KeptCodexHistory) {
         self.syncWithStoreIsolation { $0.keep(history) }
+    }
+
+    nonisolated func syncForgetKeptCodexHistories() {
+        self.syncWithStoreIsolation { $0.forgetKeptCodexHistories() }
     }
 
     nonisolated func syncLoadCodexReportView(_ request: CodexReportViewRequest) -> CostUsageStoreReadView {
@@ -607,7 +611,7 @@ extension CostUsageStore {
         self.retainedCodexBaseline = nil
         self.retainedCodexRead = nil
         self.retainedCodexScan = nil
-        self.keptCodexHistory = nil
+        self.keptCodexHistories = []
     }
 
     /// After a preserved (non-rebuild) failure the connection may still hold an open
