@@ -102,6 +102,7 @@ public enum DoubaoProviderDescriptor {
             environment[DoubaoSettingsReader.regionEnvironmentKeys[0]] = region
         }
         let apiKey = config.sanitizedAPIKey
+        let secretKey = config.sanitizedSecretKey
         if let apiKey, !apiKey.hasPrefix("AKLT") {
             for key in DoubaoSettingsReader.accessKeyIDEnvironmentKeys
                 + DoubaoSettingsReader.secretAccessKeyEnvironmentKeys
@@ -111,14 +112,16 @@ public enum DoubaoProviderDescriptor {
             environment[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] = apiKey
             return environment
         }
-        let accessKeyID = apiKey ?? DoubaoSettingsReader.accessKeyID(environment: base)
-        let secretAccessKey = config.sanitizedSecretKey ?? DoubaoSettingsReader.secretAccessKey(environment: base)
-        if let accessKeyID, let secretAccessKey {
-            if apiKey != nil || config.sanitizedSecretKey != nil {
-                for key in DoubaoSettingsReader.apiKeyEnvironmentKeys {
-                    environment.removeValue(forKey: key)
-                }
-            }
+        guard apiKey != nil || secretKey != nil else {
+            return environment
+        }
+        for key in DoubaoSettingsReader.apiKeyEnvironmentKeys
+            + DoubaoSettingsReader.accessKeyIDEnvironmentKeys
+            + DoubaoSettingsReader.secretAccessKeyEnvironmentKeys
+        {
+            environment.removeValue(forKey: key)
+        }
+        if let accessKeyID = apiKey, let secretAccessKey = secretKey {
             environment[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] = accessKeyID
             environment[DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]] = secretAccessKey
             let region = config.sanitizedRegion
