@@ -122,6 +122,7 @@ extension ProviderInstanceID {
     public static let meshy = UsageProvider.meshy.instanceID
     public static let higgsfield = UsageProvider.higgsfield.instanceID
     public static let googleaiultra = UsageProvider.googleaiultra.instanceID
+    public static let lumo = UsageProvider.lumo.instanceID
 }
 
 // swiftformat:enable sortDeclarations
