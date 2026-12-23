@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 
@@ -459,7 +460,8 @@ def containment_support_error(capabilities: object = os) -> str | None:
     )
 
 
-def run_command(command: list[str], timeout: int | None = None, environment: dict[str, str] | None = None) -> int:
+def run_command(command: list[str], timeout: int | None = None, environment: dict[str, str] | None = None,
+                *, stdout=None, stderr=None) -> int:
     error = containment_support_error()
     if error is not None:
         raise RuntimeError(error)
@@ -468,7 +470,7 @@ def run_command(command: list[str], timeout: int | None = None, environment: dic
     ownership = None
     process = None
     try:
-        process = subprocess.Popen(command, start_new_session=True, env=environment)
+        process = subprocess.Popen(command, start_new_session=True, env=environment, stdout=stdout, stderr=stderr)
         root = test_process(process.pid)
         if root is None:
             exited = unreaped_exit_code(process) is not None
@@ -732,10 +734,47 @@ def filter_for(suites: list[TestSelection]) -> str:
     return rf"({'|'.join(suite.filter_pattern for suite in suites)})"
 
 
+def run_swift_testing(command: list[str], timeout: float, environment: dict[str, str] | None = None) -> int:
+    # Files avoid pipe backpressure and waiting for leaked descendants. Keep SwiftPM warnings out of test lines.
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as stdout, \
+            tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as stderr:
+        result = run_command(command, timeout, environment, stdout=stdout, stderr=stderr)
+        pending = Counter()
+        runs = summaries = 0
+        for output, destination in [(stdout, sys.stdout), (stderr, sys.stderr)]:
+            output.seek(0)
+            for line in output:
+                destination.write(line)
+                if result:
+                    continue
+                line = re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
+                # Swift Testing uses a plain glyph or an SF Symbol with extra spacing on macOS.
+                event = re.match(r"^\S+\s+Test (.+)$", line)
+                if not event:
+                    continue
+                message = event[1]
+                if message == "run started.":
+                    runs += 1
+                elif re.match(r"^run with \d+ tests? .*passed after .+\.$", message):
+                    summaries += 1
+                elif match := re.match(r"^(?!case passing )(.+) started\.$", message):
+                    pending[match[1]] += 1
+                elif match := re.match(r"^(.+?)(?: with \d+ test cases?)? (?:passed|was cancelled) after ", message):
+                    if pending[match[1]]:
+                        pending[match[1]] -= 1
+            destination.flush()
+        unfinished = sum(pending.values())
+        if not result and (not summaries or runs != summaries or unfinished):
+            print(f"Incomplete Swift Testing group despite exit 0: runs={runs}, final summaries={summaries}, "
+                  f"unfinished tests={unfinished}.", file=sys.stderr, flush=True)
+            return 1
+        return result
+
+
 def run_group(suites: list[TestSelection], timeout: int, swift_command: list[str]) -> int:
     # Like direct workers, each group gets a temporary HOME and CFFIXED_USER_HOME instead of the caller's.
     with tempfile.TemporaryDirectory(prefix="codexbar-test-group-") as home:
-        return run_command(
+        return run_swift_testing(
             [*swift_command, "test", "--skip-build", "--no-parallel", "--filter", filter_for(suites)],
             timeout=timeout,
             environment=os.environ | {"HOME": home, "CFFIXED_USER_HOME": home},

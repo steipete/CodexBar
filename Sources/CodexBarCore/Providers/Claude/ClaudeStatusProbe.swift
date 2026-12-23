@@ -1064,11 +1064,7 @@ extension ClaudeStatusProbe {
             return override
         }
         #endif
-        let fm = FileManager.default
-        let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? fm.temporaryDirectory
-        return base
-            .appendingPathComponent("CodexBar", isDirectory: true)
-            .appendingPathComponent("ClaudeProbe", isDirectory: true)
+        return ProviderSessionStoreFile.url(for: "ClaudeProbe", isDirectory: true)
     }
 
     static func isDedicatedProbeWorkingDirectory(_ directory: URL) -> Bool {

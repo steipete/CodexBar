@@ -13,15 +13,7 @@ struct StatusMenuSwitcherClickTests {
     }
 
     private func makeSettings() -> SettingsStore {
-        let suite = "StatusMenuSwitcherClickTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let configStore = testConfigStore(suiteName: suite)
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        testSettingsStore(suiteName: "StatusMenuSwitcherClickTests")
     }
 
     private func makeInstalledSwitcherShortcutMonitor() -> (controller: StatusItemController, menu: StatusItemMenu) {
@@ -102,6 +94,7 @@ struct StatusMenuSwitcherClickTests {
             preferencesSelection: PreferencesSelection(),
             statusBar: self.makeStatusBarForTesting())
 
+        defer { controller.releaseStatusItemsForTesting() }
         let menu = controller.makeMenu()
         controller.menuWillOpen(menu)
 
@@ -554,7 +547,7 @@ struct StatusMenuSwitcherClickTests {
         let (controller, menu) = self.makeInstalledSwitcherShortcutMonitor()
         defer { controller.releaseStatusItemsForTesting() }
 
-        #expect(controller.providerSwitcherShortcutEventMonitor != nil)
+        #expect(controller.providerSwitcherShortcutEventMonitor?.isActive == false)
         #expect(controller.providerSwitcherShortcutMenuID == ObjectIdentifier(menu))
 
         menu.removeAllItems()

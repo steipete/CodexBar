@@ -6,15 +6,12 @@ import Testing
 struct ClaudeOAuthPendingCacheClearStoreTests {
     @Test
     func `new unlocked invalidation rejects a completed transaction`() throws {
-        let domain = "ClaudeOAuthFallbackCommitTests.\(UUID().uuidString)"
         let key = "pending"
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let domain = root.appendingPathComponent("preferences").path
         let defaults = try #require(UserDefaults(suiteName: domain))
-        defer {
-            defaults.removePersistentDomain(forName: domain)
-            defaults.synchronize()
-            try? FileManager.default.removeItem(at: root)
-        }
+        defer { try? FileManager.default.removeItem(at: root) }
         let store = ClaudeOAuthPendingCacheClearUserDefaultsStore(
             domain: domain, key: key, lockURL: root.appendingPathComponent("cache.lock"))
         store.markPending(profileIdentifier: "profile")
@@ -31,15 +28,12 @@ struct ClaudeOAuthPendingCacheClearStoreTests {
 
     @Test(arguments: [false, true])
     func `failed write generation survives reload and changes on invalidation`(legacy: Bool) throws {
-        let domain = "ClaudeOAuthWriteGenerationTests.\(UUID().uuidString)"
         let key = "pending"
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let domain = root.appendingPathComponent("preferences").path
         let defaults = try #require(UserDefaults(suiteName: domain))
-        defer {
-            defaults.removePersistentDomain(forName: domain)
-            defaults.synchronize()
-            try? FileManager.default.removeItem(at: root)
-        }
+        defer { try? FileManager.default.removeItem(at: root) }
         if legacy {
             defaults.set(true, forKey: key)
             defaults.synchronize()
@@ -71,16 +65,12 @@ struct ClaudeOAuthPendingCacheClearStoreTests {
 
     @Test
     func `legacy ownership recheck persists for only its invalidated profile`() throws {
-        let domain = "ClaudeOAuthPendingLegacyRecheckTests.\(UUID().uuidString)"
         let key = "pending"
         let tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let userDefaults = try #require(UserDefaults(suiteName: domain))
-        defer {
-            userDefaults.removePersistentDomain(forName: domain)
-            userDefaults.synchronize()
-            try? FileManager.default.removeItem(at: tempDirectory)
-        }
+        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+        let domain = tempDirectory.appendingPathComponent("preferences").path
+        defer { try? FileManager.default.removeItem(at: tempDirectory) }
         let lockURL = tempDirectory.appendingPathComponent("cache.lock")
         let store = ClaudeOAuthPendingCacheClearUserDefaultsStore(
             domain: domain,
@@ -114,19 +104,15 @@ struct ClaudeOAuthPendingCacheClearStoreTests {
 
     @Test
     func `profile lock failure remains owned by the invalidated profile`() throws {
-        let domain = "ClaudeOAuthPendingProfileLockFailureTests.\(UUID().uuidString)"
         let key = "pending"
         let tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
         let blockedLockDirectory = tempDirectory.appendingPathComponent("not-a-directory")
         try Data().write(to: blockedLockDirectory)
+        let domain = tempDirectory.appendingPathComponent("preferences").path
         let userDefaults = try #require(UserDefaults(suiteName: domain))
-        defer {
-            userDefaults.removePersistentDomain(forName: domain)
-            userDefaults.synchronize()
-            try? FileManager.default.removeItem(at: tempDirectory)
-        }
+        defer { try? FileManager.default.removeItem(at: tempDirectory) }
 
         let store = ClaudeOAuthPendingCacheClearUserDefaultsStore(
             domain: domain,

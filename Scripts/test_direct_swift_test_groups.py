@@ -94,6 +94,51 @@ class DiscoveryHomeCleanupTests(unittest.TestCase):
 
 
 class DirectSwiftTestGroupsTests(unittest.TestCase):
+    def test_zero_exit_does_not_complete_a_swift_testing_group(self):
+        selection = runner.TestSelection("ExampleTests", "^ExampleTests/")
+        start = '◇ Test run started.\n◇ Test "work" started.\n'
+        summary = '✔ Test run with 1 test in 1 suite passed after 0.001 seconds.\n'
+        for transcript in ["", start, start + summary]:
+            with self.subTest(transcript=transcript), patch("sys.stderr", io.StringIO()) as errors:
+                code = runner.run_group([selection], 10, [runner.sys.executable, "-c", f"print({transcript!r})"])
+                self.assertNotEqual(code, 0)
+                self.assertIn("Incomplete Swift Testing", errors.getvalue())
+
+    def test_parameterized_pass_with_known_issues_and_a_swiftpm_warning(self):
+        transcript = ('◇ Test run started.\n◇ Test "work" started.\n'
+                      '◇ Test case passing 1 argument value → true to "work" started.\n'
+                      '━ Test "work" with 1 test case passed after 0.001 seconds with 1 known issue.\n'
+                      '━ Test run with 1 test in 1 suite passed after 0.001 seconds with 1 known issue.')
+        child = f"import sys; print({transcript[:35]!r}, end='', flush=True); " \
+                f"print('warning', file=sys.stderr); print({transcript[35:]!r})"
+        self.assertEqual(runner.run_swift_testing([runner.sys.executable, "-c", child], 10), 0)
+
+    def test_explicit_cancellation_finishes_a_test_in_a_passing_group(self):
+        transcript = ('◇ Test run started.\n◇ Test "work" started.\n'
+                      '✘ Test "work" was cancelled after 0.001 seconds.\n'
+                      '✔ Test run with 1 test in 1 suite passed after 0.002 seconds.')
+        self.assertEqual(runner.run_swift_testing([runner.sys.executable, "-c", f"print({transcript!r})"], 10), 0)
+
+    def test_sf_symbols_identify_started_and_completed_tests(self):
+        start = '\U001007c8  Test run started.\n\U001007c8  Test "work" started.\n'
+        finish = '\U0010105b  Test "work" passed after 0.001 seconds.\n'
+        summary = '\U0010105b  Test run with 1 test in 1 suite passed after 0.002 seconds.'
+        for transcript, expected in [(start + finish + summary, 0), (start + summary, 1)]:
+            self.assertEqual(runner.run_swift_testing(
+                [runner.sys.executable, "-c", f"print({transcript!r})"], 10), expected)
+
+    def test_direct_worker_requires_a_summary_only_from_swift_testing(self):
+        group = [{"name": "Tests", "suite_name": "Tests", "filter_pattern": "^Tests/"}]
+        product = {"bundle": "example", "binary": "example", "xctest": ["Tests/testOne"], "swift": []}
+        runtime = {"developer": "/synthetic/Developer", "xctest": shutil.which("true"),
+                   "testing_helper": shutil.which("echo"), "products": [product]}
+        manifest = {"runtime": runtime, "groups": [group], "timeout": 10}
+        with patch.dict(os.environ), patch("sys.stderr", io.StringIO()) as errors:
+            self.assertEqual(run_worker(manifest, 0), 0)
+            product.update(xctest=[], swift=["Tests/example()"])
+            self.assertNotEqual(run_worker(manifest, 0), 0)
+            self.assertIn("Incomplete Swift Testing", errors.getvalue())
+
     def test_xctest_inventory_keeps_exact_method_identifiers(self):
         value = {"tests": [{"name": "All tests", "tests": [
             {"name": "CodexBarTests.ExampleTests", "tests": [{"name": "testFirst"}, {"name": "testSecond"}]}
@@ -177,6 +222,7 @@ class DirectSwiftTestGroupsTests(unittest.TestCase):
             calls.append((command, timeout, os.environ["CFFIXED_USER_HOME"], os.environ["SWIFT_TESTING_ENABLED"]))
             return 0
         with patch.dict(os.environ), patch("direct_swift_test_groups.run_command", side_effect=execute), \
+                patch("direct_swift_test_groups.run_swift_testing", side_effect=execute), \
                 patch("direct_swift_test_groups.time.monotonic", side_effect=[10, 12, 17]):
             result = run_worker({"runtime": runtime, "groups": [group], "timeout": 10}, 0)
         self.assertEqual(result, 0)
@@ -194,7 +240,8 @@ class DirectSwiftTestGroupsTests(unittest.TestCase):
                    "swift": ["ExampleTests/swiftTest()"]}]}
         for codes in [[42, 0], [42, 23], [0, 23], [0, 124], [42, 124]]:
             with self.subTest(codes=codes), patch.dict(os.environ), \
-                    patch("direct_swift_test_groups.run_command", side_effect=codes) as execute:
+                    patch("direct_swift_test_groups.run_command", side_effect=codes) as execute, \
+                    patch("direct_swift_test_groups.run_swift_testing", execute):
                 self.assertEqual(run_worker({"runtime": runtime, "groups": [group], "timeout": 10}, 0),
                                  124 if 124 in codes else codes[0] or codes[1])
                 self.assertEqual(execute.call_count, 2)
