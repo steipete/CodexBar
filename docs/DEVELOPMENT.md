@@ -656,7 +656,8 @@ swiftlint --strict
 The packaged app sets `LSEnvironment.MallocSpaceEfficient=1` before LaunchServices starts it. A cost refresh
 allocates and frees a few hundred megabytes. By default the allocator keeps many of those pages, macOS counts them
 as the app's memory, and `malloc_zone_pressure_relief` returns nothing on macOS 27. This policy hands them back as
-soon as they are free. It replaced `MallocLargeCache=0`, which did less on macOS 27 and nothing on macOS 14.
+soon as they are free, so the app no longer asks for them after each refresh. It replaced `MallocLargeCache=0`,
+which did less on macOS 27 and nothing on macOS 14.
 
 | One launch with a long local history, macOS 27 | `MallocLargeCache=0` | `MallocSpaceEfficient=1` |
 | --- | ---: | ---: |
