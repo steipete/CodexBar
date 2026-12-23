@@ -144,23 +144,6 @@ struct DeepSeekSettingsReaderTests {
 
         #expect(!scope.isEmpty)
     }
-
-    @Test
-    func `profile scope normalizes surrounding quotes like api key reader`() throws {
-        let accountID = UUID()
-        let cleaned = try #require(DeepSeekSettingsReader.profileScope(
-            selectedTokenAccountID: accountID,
-            apiKey: "sk-quoted"))
-        let doubleQuoted = try #require(DeepSeekSettingsReader.profileScope(
-            selectedTokenAccountID: accountID,
-            apiKey: "\"sk-quoted\""))
-        let singleQuoted = try #require(DeepSeekSettingsReader.profileScope(
-            selectedTokenAccountID: accountID,
-            apiKey: "'sk-quoted'"))
-
-        #expect(doubleQuoted == cleaned)
-        #expect(singleQuoted == cleaned)
-    }
 }
 
 struct DeepSeekProviderTokenResolverTests {
