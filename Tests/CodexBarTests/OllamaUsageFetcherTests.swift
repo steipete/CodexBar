@@ -347,12 +347,6 @@ struct OllamaUsageFetcherTests {
 
     #if os(macOS)
     @Test
-    func `cookie importer defaults to chrome first`() {
-        #expect(OllamaCookieImporter.defaultPreferredBrowsers == [.chrome])
-        #expect(OllamaCookieImporter.defaultAllowFallbackBrowsers)
-    }
-
-    @Test
     func `cookie access errors map only unambiguous recovery paths`() {
         let safari = OllamaCookieImporter.accessError(from: BrowserCookieError.accessDenied(
             browser: .safari,

@@ -185,7 +185,7 @@ public struct MistralUsageSnapshot: Codable, Sendable {
     public let totalCachedTokens: Int
     public let modelCount: Int
     public let daily: [MistralDailyUsageBucket]
-    public let credits: MistralCreditsSnapshot?
+    public private(set) var credits: MistralCreditsSnapshot?
     public let startDate: Date?
     public let endDate: Date?
     public let updatedAt: Date
@@ -224,19 +224,9 @@ public struct MistralUsageSnapshot: Codable, Sendable {
     }
 
     public func with(credits: MistralCreditsSnapshot?) -> MistralUsageSnapshot {
-        MistralUsageSnapshot(
-            totalCost: self.totalCost,
-            currency: self.currency,
-            currencySymbol: self.currencySymbol,
-            totalInputTokens: self.totalInputTokens,
-            totalOutputTokens: self.totalOutputTokens,
-            totalCachedTokens: self.totalCachedTokens,
-            modelCount: self.modelCount,
-            daily: self.daily,
-            credits: credits,
-            startDate: self.startDate,
-            endDate: self.endDate,
-            updatedAt: self.updatedAt)
+        var snapshot = self
+        snapshot.credits = credits
+        return snapshot
     }
 
     public func toUsageSnapshot() -> UsageSnapshot {

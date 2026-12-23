@@ -28,19 +28,7 @@ public enum AugmentCookieImporter {
         "authjs.session-token", // AuthJS session
     ]
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<AugmentCookieImporter>
 
     /// Attempts to import Augment cookies using the standard browser import order.
     public static func importSession(logger: ((String) -> Void)? = nil) throws -> SessionInfo {
@@ -133,24 +121,6 @@ public struct AugmentStatusSnapshot: Sendable {
     public let accountEmail: String?
     public let accountPlan: String?
     public let rawJSON: String?
-
-    public init(
-        creditsRemaining: Double?,
-        creditsUsed: Double?,
-        creditsLimit: Double?,
-        billingCycleEnd: Date?,
-        accountEmail: String?,
-        accountPlan: String?,
-        rawJSON: String?)
-    {
-        self.creditsRemaining = creditsRemaining
-        self.creditsUsed = creditsUsed
-        self.creditsLimit = creditsLimit
-        self.billingCycleEnd = billingCycleEnd
-        self.accountEmail = accountEmail
-        self.accountPlan = accountPlan
-        self.rawJSON = rawJSON
-    }
 
     public func toUsageSnapshot() -> UsageSnapshot {
         let percentUsed: Double = if let used = self.creditsUsed, let limit = self.creditsLimit, limit > 0 {
