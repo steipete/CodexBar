@@ -10,10 +10,10 @@ struct UsageStoreResetBoundaryRefreshTests {
         let resetsAt = now.addingTimeInterval(10 * 60)
         let snapshot = Self.snapshot(updatedAt: now, primaryResetsAt: resetsAt)
 
-        let refreshAt = UsageStore.nextResetBoundaryRefreshDate(
+        let refreshAt = UsageStore.nextResetBoundaryRefreshCandidate(
             snapshots: [.codex: snapshot],
             normalRefreshInterval: 30 * 60,
-            now: now)
+            now: now)?.refreshAt
 
         #expect(refreshAt == resetsAt.addingTimeInterval(UsageStore.resetBoundaryRefreshGraceSeconds))
     }
@@ -24,11 +24,11 @@ struct UsageStoreResetBoundaryRefreshTests {
         let resetsAt = now.addingTimeInterval(5 * 60)
         let snapshot = Self.snapshot(updatedAt: now, primaryResetsAt: resetsAt)
 
-        let refreshAt = UsageStore.nextResetBoundaryRefreshDate(
+        let refreshAt = UsageStore.nextResetBoundaryRefreshCandidate(
             snapshots: [.codex: snapshot],
             normalRefreshInterval: 60 * 60,
             minimumAutomaticRefreshInterval: BackgroundWorkPowerPolicy.lowPowerMinimumInterval,
-            now: now)
+            now: now)?.refreshAt
 
         #expect(refreshAt == now.addingTimeInterval(30 * 60))
     }
@@ -41,10 +41,10 @@ struct UsageStoreResetBoundaryRefreshTests {
             updatedAt: resetsAt.addingTimeInterval(-60),
             primaryResetsAt: resetsAt)
 
-        let refreshAt = UsageStore.nextResetBoundaryRefreshDate(
+        let refreshAt = UsageStore.nextResetBoundaryRefreshCandidate(
             snapshots: [.codex: snapshot],
             normalRefreshInterval: 30 * 60,
-            now: now)
+            now: now)?.refreshAt
 
         #expect(refreshAt == now.addingTimeInterval(UsageStore.resetBoundaryRefreshMinimumDelaySeconds))
     }
@@ -58,11 +58,11 @@ struct UsageStoreResetBoundaryRefreshTests {
             updatedAt: resetsAt.addingTimeInterval(-60),
             primaryResetsAt: resetsAt)
 
-        let refreshAt = UsageStore.nextResetBoundaryRefreshDate(
+        let refreshAt = UsageStore.nextResetBoundaryRefreshCandidate(
             snapshots: [.codex: snapshot],
             normalRefreshInterval: 30 * 60,
             attemptedBoundaryRefreshes: [boundaryRefreshAt],
-            now: now)
+            now: now)?.refreshAt
 
         #expect(refreshAt == nil)
     }
@@ -79,19 +79,19 @@ struct UsageStoreResetBoundaryRefreshTests {
         #expect(UsageStore.shouldRecordResetBoundaryAttempt(isRefreshing: true) == false)
         #expect(UsageStore.shouldRecordResetBoundaryAttempt(isRefreshing: false) == true)
 
-        let refreshAt = UsageStore.nextResetBoundaryRefreshDate(
+        let refreshAt = UsageStore.nextResetBoundaryRefreshCandidate(
             snapshots: [.codex: snapshot],
             normalRefreshInterval: 30 * 60,
             attemptedBoundaryRefreshes: [],
-            now: now)
+            now: now)?.refreshAt
 
         #expect(refreshAt == now.addingTimeInterval(UsageStore.resetBoundaryRefreshMinimumDelaySeconds))
 
-        let suppressedAfterRecordedAttempt = UsageStore.nextResetBoundaryRefreshDate(
+        let suppressedAfterRecordedAttempt = UsageStore.nextResetBoundaryRefreshCandidate(
             snapshots: [.codex: snapshot],
             normalRefreshInterval: 30 * 60,
             attemptedBoundaryRefreshes: [boundaryRefreshAt],
-            now: now)
+            now: now)?.refreshAt
 
         #expect(suppressedAfterRecordedAttempt == nil)
     }
@@ -231,10 +231,10 @@ struct UsageStoreResetBoundaryRefreshTests {
         let resetsAt = now.addingTimeInterval(40 * 60)
         let snapshot = Self.snapshot(updatedAt: now, primaryResetsAt: resetsAt)
 
-        let refreshAt = UsageStore.nextResetBoundaryRefreshDate(
+        let refreshAt = UsageStore.nextResetBoundaryRefreshCandidate(
             snapshots: [.codex: snapshot],
             normalRefreshInterval: 30 * 60,
-            now: now)
+            now: now)?.refreshAt
 
         #expect(refreshAt == nil)
     }
@@ -245,10 +245,10 @@ struct UsageStoreResetBoundaryRefreshTests {
         let resetsAt = now.addingTimeInterval(-3 * 60)
         let snapshot = Self.snapshot(updatedAt: now, primaryResetsAt: resetsAt)
 
-        let refreshAt = UsageStore.nextResetBoundaryRefreshDate(
+        let refreshAt = UsageStore.nextResetBoundaryRefreshCandidate(
             snapshots: [.codex: snapshot],
             normalRefreshInterval: 30 * 60,
-            now: now)
+            now: now)?.refreshAt
 
         #expect(refreshAt == nil)
     }
@@ -282,10 +282,10 @@ struct UsageStoreResetBoundaryRefreshTests {
             ],
             updatedAt: now)
 
-        let refreshAt = UsageStore.nextResetBoundaryRefreshDate(
+        let refreshAt = UsageStore.nextResetBoundaryRefreshCandidate(
             snapshots: [.codex: snapshot],
             normalRefreshInterval: 30 * 60,
-            now: now)
+            now: now)?.refreshAt
 
         #expect(refreshAt == extraResetsAt.addingTimeInterval(UsageStore.resetBoundaryRefreshGraceSeconds))
     }
@@ -297,10 +297,10 @@ struct UsageStoreResetBoundaryRefreshTests {
             updatedAt: now,
             primaryResetsAt: now.addingTimeInterval(10 * 60))
 
-        let refreshAt = UsageStore.nextResetBoundaryRefreshDate(
+        let refreshAt = UsageStore.nextResetBoundaryRefreshCandidate(
             snapshots: [.codex: snapshot],
             normalRefreshInterval: nil,
-            now: now)
+            now: now)?.refreshAt
 
         #expect(refreshAt == nil)
     }

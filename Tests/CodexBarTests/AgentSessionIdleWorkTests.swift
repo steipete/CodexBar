@@ -17,7 +17,7 @@ private final class MetadataDirectoryCounter: FileManager, @unchecked Sendable {
 
 struct AgentSessionIdleWorkTests {
     @Test
-    func `one idle hour resolves each working directory once per scan`() throws {
+    func `one idle hour lists each shared state directory once per scan`() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AgentSessionIdleWorkTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -56,7 +56,7 @@ struct AgentSessionIdleWorkTests {
         }
 
         print("IDLE-HOUR scans=120 rollouts=128 metadata-directory-reads=\(fileManager.reads.count)")
-        #expect(fileManager.reads.count == 240)
+        #expect(fileManager.reads.count == 120)
         #expect(Set(fileManager.reads) == [root])
 
         // A later scan still reads edits and resolves relative state roots separately for each project.

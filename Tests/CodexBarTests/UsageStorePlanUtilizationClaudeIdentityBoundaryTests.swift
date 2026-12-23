@@ -251,36 +251,24 @@ struct UsageStorePlanUtilizationClaudeIdentityBoundaryTests {
     }
 
     @Test
-    func `claude oauth history scope requires full auth fingerprint stability`() {
-        let stablePersistentRefHash = UsageStore._stableClaudeKeychainPersistentRefHashForTesting(
-            beforeFetchFingerprintToken: "stable-fingerprint",
-            afterFetchFingerprintToken: "stable-fingerprint",
-            beforeFetchPersistentRefHash: "stable-ref",
-            afterFetchPersistentRefHash: "stable-ref")
-        let changedFingerprintPersistentRefHash = UsageStore._stableClaudeKeychainPersistentRefHashForTesting(
-            beforeFetchFingerprintToken: "before-fingerprint",
-            afterFetchFingerprintToken: "after-fingerprint",
-            beforeFetchPersistentRefHash: "stable-ref",
-            afterFetchPersistentRefHash: "stable-ref")
-
-        #expect(stablePersistentRefHash == "stable-ref")
-        #expect(changedFingerprintPersistentRefHash == nil)
-    }
-
-    @Test
     func `credential change around account read invalidates the observation`() {
         let identityA = UsageStore._activeClaudeAccountIdentityForTesting("uuid-A")
         let identityB = UsageStore._activeClaudeAccountIdentityForTesting("uuid-B")
-        let stable = UsageStore._claudeOAuthActiveAccountObservationForTesting(
-            identityBeforeFetch: identityB,
-            identityAfterFetch: identityB)
-        let changed = UsageStore._claudeOAuthActiveAccountObservationForTesting(
-            identityBeforeFetch: identityA,
-            identityAfterFetch: identityB)
-        let unstable = UsageStore._claudeOAuthActiveAccountObservationForTesting(
+        let stable = UsageStore.claudeOAuthActiveAccountObservation(
             identityBeforeFetch: identityB,
             identityAfterFetch: identityB,
-            beforeFetchWasStable: false)
+            beforeFetchWasStable: true,
+            afterFetchWasStable: true)
+        let changed = UsageStore.claudeOAuthActiveAccountObservation(
+            identityBeforeFetch: identityA,
+            identityAfterFetch: identityB,
+            beforeFetchWasStable: true,
+            afterFetchWasStable: true)
+        let unstable = UsageStore.claudeOAuthActiveAccountObservation(
+            identityBeforeFetch: identityB,
+            identityAfterFetch: identityB,
+            beforeFetchWasStable: false,
+            afterFetchWasStable: true)
 
         #expect(stable == .stable(identity: identityB))
         #expect(changed == .changed)

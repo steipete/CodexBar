@@ -186,8 +186,6 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     var pendingMenuBaselineResyncs: Set<ObjectIdentifier> = []
     var providerSwitcherShortcutEventMonitor: ProviderSwitcherShortcutEventMonitor?
     var providerSwitcherShortcutMenuID: ObjectIdentifier?
-    var providerSwitcherPointerInteractionMenuID: ObjectIdentifier?
-    var pendingProviderSwitcherPointerRebuild: PendingProviderSwitcherRebuild?
     var overviewScrollAccumulatedDelta: CGFloat = 0
     var overviewScrollNavigationHandlerForTesting: ((OverviewScrollStep) -> Void)?
     var hasPreparedForAppShutdown = false
@@ -208,7 +206,6 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     var onDelayedMenuRefreshAttemptForTesting: (() -> Void)?
     var onDeferredMenuInteractionRefreshForTesting: (() -> Void)?
     var onOpenMenuInvalidationRetryForTesting: (() -> Void)?
-    var isReleasedForTesting = false
     var lastLoggedClosedMenuRebuildVersion: Int?
     var _test_openMenuRefreshYieldOverride: (@MainActor () async -> Void)?
     var _test_openMenuRebuildObserver: (@MainActor (NSMenu) -> Void)?
@@ -555,9 +552,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     }
 
     @objc private func handleProviderConfigDidChange(_ notification: Notification) {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+        guard !self.hasPreparedForAppShutdown else { return }
         let reason = notification.userInfo?["reason"] as? String ?? "unknown"
         let affectsBackgroundWork = notification.userInfo?["affectsBackgroundWork"] as? Bool
         if let source = notification.object as? SettingsStore,
@@ -614,9 +609,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     }
 
     private func handleSettingsChange() {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+        guard !self.hasPreparedForAppShutdown else { return }
         self.synchronizeAgentSessionsForSettingsChange()
         let previous = self.lastSwitcherSettings
         let current = SwitcherSettings(self.settings)
@@ -643,9 +636,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     /// recomputing the identical signature on the same main-actor turn. Other callers omit it and let the
     /// signature refresh here, keeping `lastObservedStoreIconWorkSignature` current as the change gate.
     func updateIcons(precomputedStoreIconSignature: String? = nil) {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+        guard !self.hasPreparedForAppShutdown else { return }
         MainThreadActivityBreadcrumb.push("updateIcons")
         self.renderCodexPins()
         self.scheduleMenuBarCountdownRefreshIfNeeded()
@@ -683,9 +674,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     }
 
     func recreateStatusItemsForVisibilityRecovery() {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+        guard !self.hasPreparedForAppShutdown else { return }
         self.syncCodexPins([])
         self.statusItem.menu = nil
         self.removeStatusItemPreservingPlacement(self.statusItem)
@@ -704,9 +693,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     }
 
     private func updateVisibility() {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+        guard !self.hasPreparedForAppShutdown else { return }
         let anyEnabled = !self.store.enabledProvidersForDisplay().isEmpty
         let force = self.store.debugForceAnimation
         let mergeIcons = self.shouldMergeIcons
@@ -746,9 +733,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     }
 
     private func refreshMenusForLoginStateChange() {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+        guard !self.hasPreparedForAppShutdown else { return }
         self.invalidateMenus()
         if self.shouldMergeIcons {
             guard !self.isMergedMenuOpen else { return }
@@ -958,9 +943,7 @@ extension StatusItemController {
     }
 
     func refreshExistingStatusItemsForVisibilityRecovery() {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+        guard !self.hasPreparedForAppShutdown else { return }
         let visibleItems = ([self.statusItem] + self.statusItems.values + self.codexPinItems.values).filter(\.isVisible)
         for item in visibleItems {
             self.setStatusItemVisiblePreservingPlacement(item, false)

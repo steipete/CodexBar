@@ -30,9 +30,7 @@ extension StatusItemController {
     }
 
     func updateBlinkingState() {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+        guard !self.hasPreparedForAppShutdown else { return }
         guard self.isBlinkingAllowed(), !self.needsMenuBarIconAnimation() else {
             self.stopBlinking()
             return
@@ -55,7 +53,7 @@ extension StatusItemController {
     }
 
     private func blinkingProviders() -> [UsageProvider] {
-        guard self.stackedMergeIconProvidersIfActive() == nil else { return [] }
+        guard !self.settings.menuBarHidesCritters, self.stackedMergeIconProvidersIfActive() == nil else { return [] }
         let merged = self.shouldMergeIcons
         let providers = merged
             ? [self.primaryProviderForUnifiedIcon()].compactMap(\.firstPartyProvider)
@@ -166,15 +164,15 @@ extension StatusItemController {
                     let eased = pow(symmetric, 2.2) // slightly punchier than smoothstep
                     self.assignMotion(amount: CGFloat(eased), for: provider, effect: state.effect)
                 }
-            } else if now >= state.nextBlink {
-                state.blinkStart = now
-                state.effect = self.randomEffect(for: provider)
-                if state.effect == .blink, Double.random(in: 0...1) < doubleBlinkChance {
-                    state.pendingSecondStart = now.addingTimeInterval(
-                        Double.random(in: doubleDelayRange))
-                }
-                self.assignMotion(amount: 0, for: provider, effect: state.effect)
             } else {
+                if now >= state.nextBlink {
+                    state.blinkStart = now
+                    state.effect = self.randomEffect(for: provider)
+                    if state.effect == .blink, Double.random(in: 0...1) < doubleBlinkChance {
+                        state.pendingSecondStart = now.addingTimeInterval(
+                            Double.random(in: doubleDelayRange))
+                    }
+                }
                 self.assignMotion(amount: 0, for: provider, effect: state.effect)
             }
 
@@ -219,9 +217,8 @@ extension StatusItemController {
     }
 
     private func isBlinkingAllowed(at date: Date? = nil) -> Bool {
-        if self.settings.randomBlinkEnabled {
-            return true
-        }
+        guard !self.settings.menuBarHidesCritters else { return false }
+        if self.settings.randomBlinkEnabled { return true }
         if let until = self.blinkForceUntil, until > (date ?? self.blinkNow()) {
             return true
         }
@@ -256,7 +253,6 @@ extension StatusItemController {
             guard let plugin = UserProviderPluginRegistry.plugin(for: selected) else { return false }
             let snapshot = self.store.menuBarSnapshot(for: selected)
             let showUsed = self.settings.usageBarsShowUsed
-            let lanes = Self.pluginMeterPercents(snapshot: snapshot, showUsed: showUsed)
             let showBrand = self.settings.menuBarShowsBrandIconWithPercent
             // Returning to a built-in provider must redraw even if its last quota is unchanged.
             self.lastAppliedMergedIconRenderSignature = nil
@@ -278,13 +274,19 @@ extension StatusItemController {
                 self.noteIconPerfRender(skipped: cached)
                 return cached
             }
-            let image = showBrand ? self.userPluginSwitcherIcon(for: plugin) : IconRenderer.makeIcon(
-                primaryRemaining: lanes.primary,
-                weeklyRemaining: lanes.secondary,
-                creditsRemaining: nil,
-                stale: self.store.errors[selected] != nil,
-                style: .combined,
-                hideCritters: true)
+            let image: NSImage
+            if showBrand {
+                image = Self.userPluginSwitcherIcon(for: plugin, snapshot: snapshot, brandIcon: self.brandIcon)
+            } else {
+                let lanes = Self.pluginMeterPercents(snapshot: snapshot, showUsed: showUsed)
+                image = IconRenderer.makeIcon(
+                    primaryRemaining: lanes.primary,
+                    weeklyRemaining: lanes.secondary,
+                    creditsRemaining: nil,
+                    stale: self.store.errors[selected] != nil,
+                    style: .combined,
+                    hideCritters: true)
+            }
             if let result = self.applyPluginMenuBarLayout(instanceID: selected, icon: image) {
                 self.noteIconPerfRender(skipped: result)
                 return result
@@ -331,7 +333,6 @@ extension StatusItemController {
         return self.applyIcon(for: provider, phase: phase, statusItem: statusItem, merged: false)
     }
 
-    // swiftlint:disable:next function_body_length
     private func applyIcon(
         for provider: UsageProvider,
         phase: Double?,
@@ -358,11 +359,15 @@ extension StatusItemController {
         let style = merged ? self.store.iconStyle : self.store.style(for: provider)
         let warningFlash = self.quotaWarningFlashActive(provider: provider)
 
+        let usesBrand = showBrandPercent || IconRemainingResolver.usesNeutralGlyph(
+            provider: provider,
+            snapshot: snapshot)
+        let brand = usesBrand ? self.brandIcon(provider) : nil
         if showBrandPercent,
            let wasCached = self.applyStoredMenuBarLayoutIfNeeded(
                provider: provider,
                snapshot: snapshot,
-               icon: self.brandIcon(provider),
+               icon: brand,
                warningFlash: warningFlash,
                statusItem: statusItem)
         {
@@ -370,9 +375,7 @@ extension StatusItemController {
             return wasCached
         }
 
-        if showBrandPercent || IconRemainingResolver.usesNeutralGlyph(provider: provider, snapshot: snapshot),
-           let brand = self.brandIcon(provider)
-        {
+        if let brand {
             let displayText = showBrandPercent ? self.menuBarDisplayText(for: provider, snapshot: snapshot) : nil
             let displayedImage = warningFlash ? Self.quotaWarningFlashImage(base: brand) : brand
             let signature = [
@@ -435,52 +438,41 @@ extension StatusItemController {
             button,
             highContrast: self.shouldUseHighContrastStatusItemContent,
             isDebugApp: Self.isDebugApp(bundleIdentifier: Bundle.main.bundleIdentifier))
-        let image: NSImage
+        var fields = [
+            "provider=\(provider.rawValue)",
+            "style=\(style.rawValue)",
+            "status=\(statusIndicator.rawValue)",
+            "warningFlash=\(warningFlash ? "1" : "0")",
+            activity,
+            "hideCritters=\(self.settings.menuBarHidesCritters ? "1" : "0")",
+            "highContrast=\(self.shouldUseHighContrastStatusItemContent ? "1" : "0")",
+            "providerTint=\(providerTint?.description ?? "template")",
+        ]
         if let morphProgress {
-            let signature = [
-                "mode=morph",
-                "provider=\(provider.rawValue)",
-                "style=\(String(describing: style))",
-                "morph=\(Self.iconSignatureValue(morphProgress))",
-                "status=\(statusIndicator.rawValue)",
-                "warningFlash=\(warningFlash ? "1" : "0")",
-                activity,
-                "hideCritters=\(self.settings.menuBarHidesCritters ? "1" : "0")",
-                "highContrast=\(self.shouldUseHighContrastStatusItemContent ? "1" : "0")",
-                "providerTint=\(providerTint?.description ?? "template")",
-            ].joined(separator: "|")
-            if shouldSkipRender(signature), canSkipCachedRender {
-                self.noteIconPerfRender(skipped: true)
-                return true
-            }
-            image = IconRenderer.makeMorphIcon(
-                progress: morphProgress,
-                style: style,
-                hideCritters: self.settings.menuBarHidesCritters)
+            fields.append("morph=\(Self.iconSignatureValue(morphProgress))")
         } else {
-            let signature = [
+            fields += [
                 "mode=icon;measured=\(snapshot?.primary?.measured != nil)",
-                "provider=\(provider.rawValue)",
-                "style=\(String(describing: style))",
                 "primary=\(Self.iconSignatureValue(primary))",
                 "weekly=\(Self.iconSignatureValue(weekly))",
                 "credits=\(Self.iconSignatureValue(credits))",
                 "stale=\(stale ? "1" : "0")",
-                "status=\(statusIndicator.rawValue)",
                 "blink=\(Self.iconSignatureValue(Double(blink)))",
                 "wiggle=\(Self.iconSignatureValue(Double(wiggle)))",
                 "tilt=\(Self.iconSignatureValue(Double(tilt)))",
-                "warningFlash=\(warningFlash ? "1" : "0")",
-                activity,
-                "hideCritters=\(self.settings.menuBarHidesCritters ? "1" : "0")",
-                "highContrast=\(self.shouldUseHighContrastStatusItemContent ? "1" : "0")",
-                "providerTint=\(providerTint?.description ?? "template")",
-            ].joined(separator: "|")
-            if shouldSkipRender(signature), canSkipCachedRender {
-                self.noteIconPerfRender(skipped: true)
-                return true
-            }
-            image = IconRenderer.makeIcon(
+            ]
+        }
+        if shouldSkipRender(fields.joined(separator: "|")), canSkipCachedRender {
+            self.noteIconPerfRender(skipped: true)
+            return true
+        }
+        let image: NSImage = if let morphProgress {
+            IconRenderer.makeMorphIcon(
+                progress: morphProgress,
+                style: style,
+                hideCritters: self.settings.menuBarHidesCritters)
+        } else {
+            IconRenderer.makeIcon(
                 primaryRemaining: primary,
                 weeklyRemaining: weekly,
                 creditsRemaining: credits,
@@ -1092,7 +1084,8 @@ extension StatusItemController {
     }
 
     func primaryProviderForUnifiedIcon() -> ProviderInstanceID {
-        let fallback = self.defaultProviderForUnifiedIcon()
+        let active = self.store.enabledFirstPartyProvidersForDisplay()
+        let fallback = self.defaultProviderForUnifiedIcon(active: active)
         return UnifiedIconContext(
             source: self.settings.unifiedIconSource,
             focusedProvider: self.frontmostProviderMonitor?.currentProvider,
@@ -1101,14 +1094,13 @@ extension StatusItemController {
             .resolve(
                 fallback: fallback,
                 mergeIcons: self.shouldMergeIcons,
-                enabledProviders: Set(self.store.enabledFirstPartyProvidersForDisplay()))
+                enabledProviders: Set(active))
     }
 
-    private func defaultProviderForUnifiedIcon() -> ProviderInstanceID {
-        let active = self.store.enabledFirstPartyProvidersForDisplay()
-        let overview = self.visibleOverviewProviderIDs(enabledProviders: active)
+    private func defaultProviderForUnifiedIcon(active: [UsageProvider]) -> ProviderInstanceID {
+        lazy var overview = self.visibleOverviewProviderIDs(enabledProviders: active)
         let allowsPlugins = self.shouldMergeIcons && self.settings.unifiedIconSource == .currentSelection
-        let localEnabled = Set(self.store.enabledProviders())
+        let localEnabled = allowsPlugins ? Set(self.store.enabledProviders()) : []
         let enabled = self.store.enabledProvidersForDisplay().filter { instanceID in
             if let provider = instanceID.firstPartyProvider { return self.isEnabled(provider) }
             return allowsPlugins && localEnabled.contains(instanceID)
@@ -1144,9 +1136,7 @@ extension StatusItemController {
     }
 
     @objc func handleDebugBlinkNotification() {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+        guard !self.hasPreparedForAppShutdown else { return }
         self.forceBlinkNow()
     }
 
@@ -1234,9 +1224,7 @@ extension StatusItemController {
     }
 
     private func updateAnimationFrame() {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+        guard !self.hasPreparedForAppShutdown else { return }
         if Self.loadingAnimationHasExceededContinuousCap(startedAt: self.animationStartedAt, now: Date()) {
             self.animationStartedAt = .distantPast
             self.stopLoadingAnimation()
@@ -1261,9 +1249,7 @@ extension StatusItemController {
     }
 
     @objc func handleDebugReplayNotification(_ notification: Notification) {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+        guard !self.hasPreparedForAppShutdown else { return }
         if let raw = notification.userInfo?["pattern"] as? String,
            let selected = LoadingPattern(rawValue: raw)
         {

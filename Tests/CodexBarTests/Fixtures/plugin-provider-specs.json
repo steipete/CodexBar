@@ -782,5 +782,19 @@
     "strategies": ["higgsfield.js"],
     "supportsTokenCost": false,
     "workspaceOrder": null
+  },
+  {
+    "availability": [false, false, false],
+    "cliResolution": {"LUMO": ["lumo"], "LUMO-CODE": ["lumo"], "PROTON-LUMO": ["lumo"]},
+    "enterpriseHost": false,
+    "environmentAvailability": [[false, true], [false, true], [false, true], [false, true]],
+    "fields": [],
+    "id": "lumo",
+    "projectToken": "",
+    "projections": {},
+    "sourceModes": ["auto", "web"],
+    "strategies": ["lumo.js"],
+    "supportsTokenCost": false,
+    "workspaceOrder": null
   }
 ]

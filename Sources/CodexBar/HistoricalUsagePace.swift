@@ -47,13 +47,13 @@ extension HistoricalUsageRecord {
     }
 }
 
-struct HistoricalWeekProfile {
+struct HistoricalWeekProfile: Equatable {
     let resetsAt: Date
     let windowMinutes: Int
     let curve: [Double]
 }
 
-struct CodexHistoricalDataset {
+struct CodexHistoricalDataset: Equatable {
     static let gridPointCount = 169
     let weeks: [HistoricalWeekProfile]
 }
@@ -102,12 +102,10 @@ actor HistoricalUsageHistoryStore {
     func recordCodexWeekly(
         window: RateWindow,
         sampledAt: Date = .init(),
-        accountKey: String?) -> CodexHistoricalDataset?
+        accountKey: String?)
     {
-        guard let rawResetsAt = window.resetsAt else { return self.loadCodexDataset(accountKey: accountKey) }
-        guard let windowMinutes = window.windowMinutes, windowMinutes > 0 else {
-            return self.loadCodexDataset(accountKey: accountKey)
-        }
+        guard let rawResetsAt = window.resetsAt, let windowMinutes = window.windowMinutes, windowMinutes > 0
+        else { return }
         self.ensureLoaded()
         let resetsAt = Self.normalizeReset(rawResetsAt)
 
@@ -122,69 +120,51 @@ actor HistoricalUsageHistoryStore {
             resetsAt: resetsAt,
             windowMinutes: windowMinutes)
 
-        if !self.shouldAccept(sample) {
-            return self.buildDataset(accountKey: accountKey)
-        }
-
+        guard self.shouldAccept(sample) else { return }
         self.records.append(sample)
-        self.pruneOldRecords(now: sampledAt)
-        self.records.sort(by: HistoricalUsageRecord.precedes)
-        self.persist()
-        return self.buildDataset(accountKey: accountKey)
+        self.persist(now: sampledAt)
     }
 
     func backfillCodexWeeklyFromUsageBreakdown(
         _ breakdown: [OpenAIDashboardDailyBreakdown],
         referenceWindow: RateWindow,
         now: Date = .init(),
-        accountKey: String?) -> CodexHistoricalDataset?
+        accountKey: String?)
     {
-        self.ensureLoaded()
-        let existingDataset = self.buildDataset(accountKey: accountKey)
-
-        guard let rawResetsAt = referenceWindow.resetsAt else { return existingDataset }
-        guard let windowMinutes = referenceWindow.windowMinutes, windowMinutes > 0 else { return existingDataset }
+        guard let rawResetsAt = referenceWindow.resetsAt,
+              let windowMinutes = referenceWindow.windowMinutes, windowMinutes > 0
+        else { return }
         let resetsAt = Self.normalizeReset(rawResetsAt)
 
         let duration = TimeInterval(windowMinutes) * 60
         let windowStart = resetsAt.addingTimeInterval(-duration)
-        let calibrationEnd = Self.clampDate(now, lower: windowStart, upper: resetsAt)
+        let calibrationEnd = min(resetsAt, max(windowStart, now))
         let dayUsages = Self.parseDayUsages(
             from: breakdown,
             asOf: calibrationEnd,
             fillingFrom: windowStart)
-        guard !dayUsages.isEmpty else { return existingDataset }
-        guard let coverageStart = dayUsages.first?.start, let coverageEnd = dayUsages.last?.end else {
-            return existingDataset
-        }
-        guard coverageStart <= windowStart.addingTimeInterval(Self.coverageTolerance) else {
-            return existingDataset
-        }
-        guard coverageEnd >= calibrationEnd.addingTimeInterval(-Self.coverageTolerance) else {
-            return existingDataset
-        }
-
+        guard let coverageStart = dayUsages.first?.start, let coverageEnd = dayUsages.last?.end,
+              coverageStart <= windowStart.addingTimeInterval(Self.coverageTolerance),
+              coverageEnd >= calibrationEnd.addingTimeInterval(-Self.coverageTolerance)
+        else { return }
         let currentUsedPercent = Self.clamp(referenceWindow.usedPercent, lower: 0, upper: 100)
-        guard currentUsedPercent >= Self.backfillCalibrationMinimumUsedPercent else { return existingDataset }
+        guard currentUsedPercent >= Self.backfillCalibrationMinimumUsedPercent else { return }
 
         let currentCredits = Self.creditsUsed(
             from: dayUsages,
             between: windowStart,
             and: calibrationEnd)
-        guard currentCredits > Self.backfillCalibrationMinimumCredits else { return existingDataset }
+        guard currentCredits > Self.backfillCalibrationMinimumCredits else { return }
 
         let estimatedCreditsAtLimit = currentCredits / (currentUsedPercent / 100)
         guard estimatedCreditsAtLimit.isFinite, estimatedCreditsAtLimit > Self.backfillCalibrationMinimumCredits else {
-            return existingDataset
+            return
         }
 
-        struct RecordKey: Hashable {
-            let resetsAt: Date
-            let sampledAt: Date
-            let windowMinutes: Int
-            let accountKey: String?
-        }
-
+        self.ensureLoaded()
+        let weeks = Dictionary(grouping: self.records.filter {
+            $0.provider == .codex && $0.accountKey == accountKey && $0.windowMinutes == windowMinutes
+        }, by: \.resetsAt)
         var synthesized: [HistoricalUsageRecord] = []
         synthesized.reserveCapacity(Self.backfillWindowCapWeeks * Self.backfillSampleFractions.count)
 
@@ -197,35 +177,16 @@ actor HistoricalUsageHistoryStore {
                 continue
             }
 
-            let existingForWeek = self.records.filter {
-                $0.provider == .codex &&
-                    $0.windowKind == .secondary &&
-                    $0.windowMinutes == windowMinutes &&
-                    $0.accountKey == accountKey &&
-                    $0.resetsAt == reset
-            }
-            if Self.weekCoverage(samples: existingForWeek, windowStart: start, resetsAt: reset) != nil {
-                continue
-            }
-            var existingRecordKeys = Set(existingForWeek.map {
-                RecordKey(
-                    resetsAt: $0.resetsAt,
-                    sampledAt: $0.sampledAt,
-                    windowMinutes: $0.windowMinutes,
-                    accountKey: $0.accountKey)
-            })
-
+            let existingForWeek = weeks[reset] ?? []
+            guard Self.weekCoverage(samples: existingForWeek, windowStart: start, resetsAt: reset) == nil
+            else { continue }
+            var sampleTimes = Set(existingForWeek.map(\.sampledAt))
             let weekCredits = Self.creditsUsed(from: dayUsages, between: start, and: reset)
             guard weekCredits > Self.backfillCalibrationMinimumCredits else { continue }
 
             for fraction in Self.backfillSampleFractions {
                 let sampledAt = start.addingTimeInterval(duration * fraction)
-                let recordKey = RecordKey(
-                    resetsAt: reset,
-                    sampledAt: sampledAt,
-                    windowMinutes: windowMinutes,
-                    accountKey: accountKey)
-                guard !existingRecordKeys.contains(recordKey) else { continue }
+                guard sampleTimes.insert(sampledAt).inserted else { continue }
                 let cumulativeCredits = Self.creditsUsed(from: dayUsages, between: start, and: sampledAt)
                 let usedPercent = Self.clamp((cumulativeCredits / estimatedCreditsAtLimit) * 100, lower: 0, upper: 100)
                 synthesized.append(HistoricalUsageRecord(
@@ -238,16 +199,12 @@ actor HistoricalUsageHistoryStore {
                     usedPercent: usedPercent,
                     resetsAt: reset,
                     windowMinutes: windowMinutes))
-                existingRecordKeys.insert(recordKey)
             }
         }
 
-        guard !synthesized.isEmpty else { return existingDataset }
+        guard !synthesized.isEmpty else { return }
         self.records.append(contentsOf: synthesized)
-        self.pruneOldRecords(now: now)
-        self.records.sort(by: HistoricalUsageRecord.precedes)
-        self.persist()
-        return self.buildDataset(accountKey: accountKey)
+        self.persist(now: now)
     }
 
     private func shouldAccept(_ sample: HistoricalUsageRecord) -> Bool {
@@ -309,23 +266,20 @@ actor HistoricalUsageHistoryStore {
         return decoded
     }
 
-    private func persist() {
+    private func persist(now: Date) {
+        self.pruneOldRecords(now: now)
+        self.records.sort(by: HistoricalUsageRecord.precedes)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]
 
-        var lines: [String] = []
-        lines.reserveCapacity(self.records.count)
+        var payload = Data()
         for record in self.records {
-            guard let data = try? encoder.encode(record),
-                  let line = String(data: data, encoding: .utf8)
-            else {
-                continue
-            }
-            lines.append(line)
+            guard let data = try? encoder.encode(record) else { continue }
+            payload.append(data)
+            payload.append(0x0A)
         }
-
-        let payload = (lines.joined(separator: "\n") + "\n").data(using: .utf8) ?? Data()
+        if payload.isEmpty { payload.append(0x0A) }
         let directory = self.fileURL.deletingLastPathComponent()
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -391,22 +345,13 @@ actor HistoricalUsageHistoryStore {
 
         for (key, samples) in grouped {
             let duration = TimeInterval(key.windowMinutes) * 60
-            guard duration > 0 else { continue }
             let windowStart = key.resetsAt.addingTimeInterval(-duration)
             guard let coverage = Self.weekCoverage(samples: samples, windowStart: windowStart, resetsAt: key.resetsAt)
             else {
                 continue
             }
 
-            guard let curve = Self.reconstructWeekCurve(
-                samples: samples,
-                windowStart: windowStart,
-                windowDuration: duration,
-                gridPointCount: CodexHistoricalDataset.gridPointCount)
-            else {
-                continue
-            }
-
+            let curve = Self.reconstructWeekCurve(samples: samples, windowStart: windowStart, windowDuration: duration)
             let week = HistoricalWeekProfile(
                 resetsAt: key.resetsAt,
                 windowMinutes: key.windowMinutes,
@@ -441,90 +386,38 @@ actor HistoricalUsageHistoryStore {
     private static func reconstructWeekCurve(
         samples: [HistoricalUsageRecord],
         windowStart: Date,
-        windowDuration: TimeInterval,
-        gridPointCount: Int) -> [Double]?
+        windowDuration: TimeInterval) -> [Double]
     {
-        guard gridPointCount >= 2 else { return nil }
-
         var points = samples.map { sample -> (u: Double, value: Double) in
             let offset = sample.sampledAt.timeIntervalSince(windowStart)
-            let u = Self.clamp(offset / windowDuration, lower: 0, upper: 1)
-            return (u: u, value: Self.clamp(sample.usedPercent, lower: 0, upper: 100))
+            return (u: Self.clamp(offset / windowDuration, lower: 0, upper: 1), value: sample.usedPercent)
         }
-        points.sort { lhs, rhs in
-            if lhs.u == rhs.u {
-                return lhs.value < rhs.value
-            }
-            return lhs.u < rhs.u
-        }
-
-        guard !points.isEmpty else { return nil }
-
-        // Enforce monotonicity on observed samples before interpolation.
-        var monotonePoints: [(u: Double, value: Double)] = []
-        monotonePoints.reserveCapacity(points.count)
-        var runningMax = 0.0
-        for point in points {
-            runningMax = max(runningMax, point.value)
-            monotonePoints.append((u: point.u, value: runningMax))
+        // Anchor the start before sorting so ties still start at zero.
+        points.append((u: 0, value: 0))
+        points.sort { ($0.u, $0.value) < ($1.u, $1.value) }
+        var peak = 0.0
+        for index in points.indices {
+            peak = max(peak, points[index].value)
+            points[index].value = peak
         }
 
-        // Anchor reconstructed curves to reset start and end-of-week plateau.
-        let endValue = monotonePoints.last?.value ?? 0
-        monotonePoints.append((u: 0, value: 0))
-        monotonePoints.append((u: 1, value: endValue))
-        monotonePoints.sort { lhs, rhs in
-            if lhs.u == rhs.u {
-                return lhs.value < rhs.value
-            }
-            return lhs.u < rhs.u
-        }
-        runningMax = 0
-        for index in monotonePoints.indices {
-            runningMax = max(runningMax, monotonePoints[index].value)
-            monotonePoints[index].value = runningMax
-        }
-
+        // The end plateau brackets every interior grid point, even with duplicate offsets.
+        points.append((u: 1, value: peak))
+        let gridPointCount = CodexHistoricalDataset.gridPointCount
         var curve = Array(repeating: 0.0, count: gridPointCount)
-        let first = monotonePoints[0]
-        let last = monotonePoints[monotonePoints.count - 1]
-
         var upperIndex = 1
-        let denominator = Double(gridPointCount - 1)
-
-        for index in 0..<gridPointCount {
-            let u = Double(index) / denominator
-            if u <= first.u {
-                curve[index] = first.value
-                continue
-            }
-            if u >= last.u {
-                curve[index] = last.value
-                continue
-            }
-
-            while upperIndex < monotonePoints.count, monotonePoints[upperIndex].u < u {
+        for index in 1..<(gridPointCount - 1) {
+            let u = Double(index) / Double(gridPointCount - 1)
+            while points[upperIndex].u < u {
                 upperIndex += 1
             }
-
-            let hi = monotonePoints[min(upperIndex, monotonePoints.count - 1)]
-            let lo = monotonePoints[max(0, upperIndex - 1)]
-            if hi.u <= lo.u {
-                curve[index] = max(lo.value, hi.value)
-                continue
-            }
-
-            let ratio = Self.clamp((u - lo.u) / (hi.u - lo.u), lower: 0, upper: 1)
-            curve[index] = lo.value + (hi.value - lo.value) * ratio
+            let hi = points[upperIndex]
+            let lo = points[upperIndex - 1]
+            let ratio = (u - lo.u) / (hi.u - lo.u)
+            let value = lo.value + (hi.value - lo.value) * ratio
+            curve[index] = max(curve[index - 1], min(100, value))
         }
-
-        // Re-enforce monotonicity on reconstructed grid.
-        var curveMax = 0.0
-        for index in curve.indices {
-            curve[index] = Self.clamp(curve[index], lower: 0, upper: 100)
-            curveMax = max(curveMax, curve[index])
-            curve[index] = curveMax
-        }
+        curve[gridPointCount - 1] = max(peak, curve[gridPointCount - 2])
         return curve
     }
 
@@ -585,23 +478,23 @@ actor HistoricalUsageHistoryStore {
     private nonisolated static func historicalContinuityWindow(
         for records: [HistoricalUsageRecord]) -> ClosedRange<Date>?
     {
-        let sampledDates = records.map(\.sampledAt)
+        let sampledDates = records.lazy.map(\.sampledAt)
         guard let lowerBound = sampledDates.min(),
               let upperBound = sampledDates.max()
         else {
             return nil
         }
-        let expansion = TimeInterval(records.map(\.windowMinutes).max() ?? 0) * 60
+        let expansion = TimeInterval(records.lazy.map(\.windowMinutes).max() ?? 0) * 60
         return lowerBound.addingTimeInterval(-expansion)...upperBound.addingTimeInterval(expansion)
     }
 
-    private struct DayUsage {
+    struct DayUsage {
         let start: Date
         let end: Date
         let creditsUsed: Double
     }
 
-    private static func parseDayUsages(
+    static func parseDayUsages(
         from breakdown: [OpenAIDashboardDailyBreakdown],
         asOf: Date,
         fillingFrom expectedCoverageStart: Date? = nil,
@@ -615,44 +508,12 @@ actor HistoricalUsageHistoryStore {
             creditsByStart[dayStart, default: 0] += max(0, day.totalCreditsUsed)
         }
 
-        var dayUsages: [DayUsage] = []
-        dayUsages.reserveCapacity(creditsByStart.count)
-        for (dayStart, credits) in creditsByStart {
-            guard let nominalEnd = calendar.dateInterval(of: .day, for: dayStart)?.end else { continue }
-            let effectiveEnd: Date = if dayStart <= asOf, asOf < nominalEnd {
-                asOf
-            } else {
-                nominalEnd
-            }
-            guard effectiveEnd > dayStart else { continue }
-            dayUsages.append(DayUsage(start: dayStart, end: effectiveEnd, creditsUsed: credits))
-        }
-
-        dayUsages.sort { lhs, rhs in lhs.start < rhs.start }
-        return Self.fillMissingZeroUsageDays(
-            in: dayUsages,
-            through: asOf,
-            fillingFrom: expectedCoverageStart,
-            calendar: calendar)
-    }
-
-    private static func fillMissingZeroUsageDays(
-        in dayUsages: [DayUsage],
-        through asOf: Date,
-        fillingFrom expectedCoverageStart: Date? = nil,
-        calendar: Calendar) -> [DayUsage]
-    {
-        guard let firstStart = dayUsages.first?.start else { return [] }
-
-        let fillStart: Date = if let expectedCoverageStart {
-            min(firstStart, calendar.startOfDay(for: expectedCoverageStart))
-        } else {
-            firstStart
-        }
+        // A sample exactly at midnight contributes no duration for the new day.
+        creditsByStart.removeValue(forKey: asOf)
+        guard let firstStart = creditsByStart.keys.min() else { return [] }
+        let fillStart = min(firstStart, expectedCoverageStart.map { calendar.startOfDay(for: $0) } ?? firstStart)
         let finalDayStart = calendar.startOfDay(for: asOf)
-        guard fillStart <= finalDayStart else { return dayUsages }
-
-        let creditsByStart = Dictionary(uniqueKeysWithValues: dayUsages.map { ($0.start, $0.creditsUsed) })
+        guard fillStart <= finalDayStart else { return [] }
         let daySpan = max(0, calendar.dateComponents([.day], from: fillStart, to: finalDayStart).day ?? 0)
         var filled: [DayUsage] = []
         filled.reserveCapacity(daySpan + 1)
@@ -660,11 +521,7 @@ actor HistoricalUsageHistoryStore {
         var cursor = fillStart
         while cursor <= finalDayStart {
             guard let nominalEnd = calendar.dateInterval(of: .day, for: cursor)?.end else { break }
-            let effectiveEnd: Date = if cursor <= asOf, asOf < nominalEnd {
-                asOf
-            } else {
-                nominalEnd
-            }
+            let effectiveEnd = min(asOf, nominalEnd)
             guard effectiveEnd > cursor else { break }
             filled.append(DayUsage(
                 start: cursor,
@@ -676,7 +533,7 @@ actor HistoricalUsageHistoryStore {
         return filled
     }
 
-    private static func dayStart(for key: String, calendar: Calendar) -> Date? {
+    static func dayStart(for key: String, calendar: Calendar = gregorianCalendar()) -> Date? {
         let components = key.split(separator: "-", omittingEmptySubsequences: true)
         guard components.count == 3,
               let year = Int(components[0]),
@@ -689,7 +546,7 @@ actor HistoricalUsageHistoryStore {
         return calendar.date(from: DateComponents(year: year, month: month, day: day))
     }
 
-    private static func creditsUsed(from dayUsages: [DayUsage], between start: Date, and end: Date) -> Double {
+    static func creditsUsed(from dayUsages: [DayUsage], between start: Date, and end: Date) -> Double {
         guard end > start else { return 0 }
         var total = 0.0
         for day in dayUsages {
@@ -700,7 +557,6 @@ actor HistoricalUsageHistoryStore {
             guard overlapEnd > overlapStart else { continue }
 
             let dayDuration = day.end.timeIntervalSince(day.start)
-            guard dayDuration > 0 else { continue }
             let overlap = overlapEnd.timeIntervalSince(overlapStart)
             total += day.creditsUsed * (overlap / dayDuration)
         }
@@ -719,10 +575,6 @@ actor HistoricalUsageHistoryStore {
         min(upper, max(lower, value))
     }
 
-    private nonisolated static func clampDate(_ value: Date, lower: Date, upper: Date) -> Date {
-        min(upper, max(lower, value))
-    }
-
     fileprivate nonisolated static func normalizeReset(_ value: Date) -> Date {
         let bucket = Self.resetBucketSeconds
         let rounded = (value.timeIntervalSinceReferenceDate / bucket).rounded() * bucket
@@ -734,23 +586,6 @@ actor HistoricalUsageHistoryStore {
         calendar.timeZone = TimeZone.current
         return calendar
     }
-
-    #if DEBUG
-    nonisolated static func _dayStartForTesting(_ key: String) -> Date? {
-        self.dayStart(for: key, calendar: self.gregorianCalendar())
-    }
-
-    nonisolated static func _creditsUsedForTesting(
-        breakdown: [OpenAIDashboardDailyBreakdown],
-        asOf: Date,
-        start: Date,
-        end: Date,
-        calendar: Calendar = gregorianCalendar()) -> Double
-    {
-        let dayUsages = Self.parseDayUsages(from: breakdown, asOf: asOf, calendar: calendar)
-        return Self.creditsUsed(from: dayUsages, between: start, and: end)
-    }
-    #endif
 }
 
 enum CodexHistoricalPaceEvaluator {
@@ -798,11 +633,9 @@ enum CodexHistoricalPaceEvaluator {
         let gridCount = CodexHistoricalDataset.gridPointCount
         let denominator = Double(gridCount - 1)
         var expectedCurve = Array(repeating: 0.0, count: gridCount)
-        let weights = weightedWeeks.map(\.weight)
         for index in 0..<gridCount {
             let u = Double(index) / denominator
-            let values = weightedWeeks.map { $0.week.curve[index] }
-            let historicalMedian = Self.weightedMedian(values: values, weights: weights)
+            let historicalMedian = Self.weightedMedian(weightedWeeks.map { ($0.week.curve[index], $0.weight) })
             let linearBaseline = 100 * u
             // Historical demand can exceed a sustainable quota pace. Never call that excess a reserve.
             expectedCurve[index] = Self.clamp(
@@ -821,7 +654,7 @@ enum CodexHistoricalPaceEvaluator {
         let expectedNow = Self.interpolate(curve: expectedCurve, at: uNow)
 
         var weightedRunOutMass = 0.0
-        var crossingCandidates: [(etaSeconds: TimeInterval, weight: Double)] = []
+        var crossingCandidates: [(value: TimeInterval, weight: Double)] = []
         crossingCandidates.reserveCapacity(weightedWeeks.count)
 
         for weighted in weightedWeeks {
@@ -853,7 +686,7 @@ enum CodexHistoricalPaceEvaluator {
                     actualAtNow: actual)
                 {
                     let etaSeconds = max(0, (crossingU - uNow) * duration)
-                    crossingCandidates.append((etaSeconds: etaSeconds, weight: weight))
+                    crossingCandidates.append((etaSeconds, weight))
                 }
             }
         }
@@ -872,12 +705,10 @@ enum CodexHistoricalPaceEvaluator {
             etaSeconds = 0
             runOutProbability = 1
         } else if !willLastToReset {
-            let values = crossingCandidates.map(\.etaSeconds)
-            let weights = crossingCandidates.map(\.weight)
-            if values.isEmpty {
+            if crossingCandidates.isEmpty {
                 willLastToReset = true
             } else {
-                etaSeconds = max(0, Self.weightedMedian(values: values, weights: weights))
+                etaSeconds = Self.weightedMedian(crossingCandidates)
             }
         }
 
@@ -933,15 +764,11 @@ enum CodexHistoricalPaceEvaluator {
         return curve[lower] + ((curve[upper] - curve[lower]) * ratio)
     }
 
-    private static func weightedMedian(values: [Double], weights: [Double]) -> Double {
-        guard values.count == weights.count, !values.isEmpty else { return 0 }
-        let pairs = zip(values, weights)
-            .map { (value: $0, weight: max(0, $1)) }
-            .sorted { lhs, rhs in lhs.value < rhs.value }
+    private static func weightedMedian(_ observations: [(value: Double, weight: Double)]) -> Double {
+        let pairs = observations.sorted { $0.value < $1.value }
         let totalWeight = pairs.reduce(0.0) { $0 + $1.weight }
         if totalWeight <= Self.epsilon {
-            let sortedValues = values.sorted()
-            return sortedValues[sortedValues.count / 2]
+            return pairs[pairs.count / 2].value
         }
 
         let threshold = totalWeight / 2

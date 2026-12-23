@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 import Testing
 @testable import CodexBarCore
@@ -137,6 +138,49 @@ struct CostUsageClaudeIncrementalPersistenceTests {
             try JSONDecoder().decode(CostUsageClaudeCache.self, from: Data(contentsOf: url))
         }
         #expect(try fixture.load(context: .regular, cycle: 2).data == report.data)
+    }
+
+    @Test(arguments: [CostUsageReportContext.regular, .spendDashboard])
+    func `JSON shards from earlier versions load without a rescan and are packed by the next save`(
+        context: CostUsageReportContext) throws
+    {
+        let fixture = try Fixture(rowCount: 3)
+        defer { fixture.env.cleanup() }
+        let initial = try fixture.load(context: context)
+        let url = fixture.cacheURL(context: context)
+        let fragments = url.appendingPathExtension("fragments")
+        let previous = try #require(try self.shards(url).values.first)
+        let packed = try Data(contentsOf: fragments.appendingPathComponent(previous))
+        #expect((try? JSONSerialization.jsonObject(with: packed)) == nil)
+
+        // Rebuild the artifact the way 0.88.1 stored it: a format 1 manifest over plain JSON shards.
+        let files = try CostUsageClaudeCache.File.decodeShard(packed, decoder: JSONDecoder())
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let json = try encoder.encode(files)
+        let digest = SHA256.hash(data: json).map { String(format: "%02x", $0) }.joined()
+        try json.write(to: fragments.appendingPathComponent(digest + ".json"))
+        var manifest = try #require(
+            JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        manifest["format"] = 1
+        let key = try #require(try self.shards(url).keys.first)
+        manifest["shards"] = [key: ["digest": digest, "bytes": json.count]]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: url)
+        CostUsageClaudeCacheIO.evictArtifactMemoForTesting(at: url)
+        let loaded = CostUsageClaudeCacheIO.load(
+            provider: .claude, cacheRoot: fixture.env.cacheRoot, reportContext: context)
+        #expect(loaded.usage.files.values.flatMap { $0.claudeRows ?? [] }.count == 3)
+
+        var changed = loaded
+        let path = try #require(changed.usage.files.keys.first)
+        changed.usage.files[path]?.mtimeUnixMs += 1
+        _ = try CostUsageClaudeCacheIO.save(
+            provider: .claude, cache: changed, cacheRoot: fixture.env.cacheRoot, reportContext: context)
+        let current = try #require(try self.shards(url).values.first)
+        #expect((try? JSONSerialization.jsonObject(
+            with: Data(contentsOf: fragments.appendingPathComponent(current)))) == nil)
+        #expect(!FileManager.default.fileExists(atPath: fragments.appendingPathComponent(digest + ".json").path))
+        #expect(initial.data.count == 1)
     }
 
     @Test
