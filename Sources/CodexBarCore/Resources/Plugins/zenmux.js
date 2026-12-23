@@ -15,6 +15,9 @@ defineProvider({
     async function get(path) {
       const response = await ctx.http.get(`https://zenmux.ai/api/v1/management/${path}`);
       if (response.status === 401 || response.status === 403) throw authenticationRejected;
+      if (response.status === 429) throw ctx.fail.rateLimited("ZenMux Management API returned HTTP 429.");
+      if (response.status >= 500)
+        throw ctx.fail.providerUnavailable(`ZenMux Management API returned HTTP ${response.status}.`);
       if (response.status < 200 || response.status >= 300)
         throw ctx.fail.apiFailure(`ZenMux Management API returned HTTP ${response.status}.`);
       let envelope;
