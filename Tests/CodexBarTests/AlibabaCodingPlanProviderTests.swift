@@ -738,6 +738,169 @@ struct AlibabaCodingPlanFallbackTests {
             #expect(await strategy.isAvailable(context) == false)
         }
     }
+
+    @Test
+    func `isAvailable does not persist unvalidated browser cookies`() async throws {
+        let cookies = try ["alibabacloud.com", "aliyun.com"].flatMap { domain in
+            try ["login_aliyunid_ticket", "login_aliyunid_pk"].map { name in
+                try #require(HTTPCookie(properties: [
+                    .domain: ".\(domain)", .path: "/", .name: name, .value: domain,
+                    .expires: Date().addingTimeInterval(3600),
+                ]))
+            }
+        }
+        let session = AlibabaCodingPlanCookieImporter.SessionInfo(cookies: cookies, sourceLabel: "Synthetic")
+        let strategy = AlibabaCodingPlanWebFetchStrategy()
+        let settings = ProviderSettingsSnapshot.make(alibaba: .init(
+            cookieSource: .auto, manualCookieHeader: nil, apiRegion: .international))
+        let context = self.makeContext(sourceMode: .auto, settings: settings)
+
+        await KeychainCacheStore.withServiceOverrideForTesting("coding-plan-avail-\(UUID().uuidString)") {
+            await KeychainCacheStore.withImplicitTestStoreForTesting {
+                await AlibabaCodingPlanCookieImporter.withImportSessionOverrideForTesting { _, _ in
+                    session
+                } operation: {
+                    #expect(await strategy.isAvailable(context))
+                }
+                #expect(CookieHeaderCache.load(
+                    provider: .alibaba,
+                    scope: AlibabaCodingPlanAPIRegion.international.cookieCacheScope) == nil)
+                #expect(CookieHeaderCache.load(
+                    provider: .alibaba,
+                    scope: AlibabaCodingPlanAPIRegion.chinaMainland.cookieCacheScope) == nil)
+            }
+        }
+    }
+
+    @Test
+    func `international fallback stages only winning mainland region during cookie refresh`() async throws {
+        let cookies = try ["alibabacloud.com", "aliyun.com"].flatMap { domain in
+            try ["login_aliyunid_ticket", "login_aliyunid_pk"].map { name in
+                try #require(HTTPCookie(properties: [
+                    .domain: ".\(domain)", .path: "/", .name: name, .value: domain,
+                    .expires: Date().addingTimeInterval(3600),
+                ]))
+            }
+        }
+        let session = AlibabaCodingPlanCookieImporter.SessionInfo(cookies: cookies, sourceLabel: "Chrome Default")
+        let transport = ProviderHTTPTransportHandler { request in
+            let url = try #require(request.url)
+            let host = try #require(url.host)
+            let isInternational = host.hasSuffix(".alibabacloud.com")
+            if request.httpMethod == "GET", url.path == "/tool/user/info.json" {
+                let response = try #require(HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+                return (Data(#"{"secToken":"fixture-sec"}"#.utf8), response)
+            }
+            if request.httpMethod == "GET" {
+                let response = try #require(HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+                return (Data("<html></html>".utf8), response)
+            }
+            let statusCode = isInternational ? 401 : 200
+            let body = """
+            {"code":"200","data":{"codingPlanInstanceInfos":[{"instanceName":"Coding Plan",\
+            "codingPlanQuotaInfo":{"per5HourUsedQuota":15,"per5HourTotalQuota":100}}]}}
+            """
+            let response = try #require(HTTPURLResponse(
+                url: url, statusCode: statusCode, httpVersion: nil, headerFields: nil))
+            return (Data(body.utf8), response)
+        }
+        let strategy = AlibabaCodingPlanWebFetchStrategy(transport: transport)
+        let settings = ProviderSettingsSnapshot.make(alibaba: .init(
+            cookieSource: .auto, manualCookieHeader: nil, apiRegion: .international))
+        let context = self.makeContext(sourceMode: .web, settings: settings)
+
+        try await KeychainCacheStore.withServiceOverrideForTesting("coding-plan-refresh-\(UUID().uuidString)") {
+            try await KeychainCacheStore.withImplicitTestStoreForTesting {
+                let gate = try #require(CookieHeaderCache.beginRefreshReadSuppression(provider: .alibaba))
+                defer { CookieHeaderCache.endRefreshReadSuppression(gate) }
+
+                let result = try await AlibabaCodingPlanCookieImporter.withImportSessionOverrideForTesting { _, _ in
+                    session
+                } operation: {
+                    #expect(await strategy.isAvailable(context))
+                    return try await strategy.fetch(context)
+                }
+
+                #expect(result.usage.primary?.usedPercent == 15)
+                let commit = CookieHeaderCache.commitRefreshReadSuppression(gate)
+                #expect(commit == CookieRefreshCommitSummary(stagedCount: 1, committedCount: 1, failedCount: 0))
+                #expect(CookieHeaderCache.load(
+                    provider: .alibaba,
+                    scope: AlibabaCodingPlanAPIRegion.international.cookieCacheScope) == nil)
+                let cached = try #require(CookieHeaderCache.load(
+                    provider: .alibaba,
+                    scope: AlibabaCodingPlanAPIRegion.chinaMainland.cookieCacheScope))
+                #expect(cached.sourceLabel == "Chrome Default")
+                #expect(
+                    AlibabaCodingPlanCookies(cached: cached.cookieHeader)?.api ==
+                        "login_aliyunid_pk=aliyun.com; login_aliyunid_ticket=aliyun.com")
+            }
+        }
+    }
+
+    @Test
+    func `normal fallback fetch persists only validated china mainland cookies`() async throws {
+        let cookies = try ["alibabacloud.com", "aliyun.com"].flatMap { domain in
+            try ["login_aliyunid_ticket", "login_aliyunid_pk"].map { name in
+                try #require(HTTPCookie(properties: [
+                    .domain: ".\(domain)", .path: "/", .name: name, .value: domain,
+                    .expires: Date().addingTimeInterval(3600),
+                ]))
+            }
+        }
+        let session = AlibabaCodingPlanCookieImporter.SessionInfo(cookies: cookies, sourceLabel: "Safari")
+        let transport = ProviderHTTPTransportHandler { request in
+            let url = try #require(request.url)
+            let host = try #require(url.host)
+            let isInternational = host.hasSuffix(".alibabacloud.com")
+            if request.httpMethod == "GET", url.path == "/tool/user/info.json" {
+                let response = try #require(HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+                return (Data(#"{"secToken":"fixture-sec"}"#.utf8), response)
+            }
+            if request.httpMethod == "GET" {
+                let response = try #require(HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+                return (Data("<html></html>".utf8), response)
+            }
+            let statusCode = isInternational ? 401 : 200
+            let body = """
+            {"code":"200","data":{"codingPlanInstanceInfos":[{"instanceName":"Coding Plan",\
+            "codingPlanQuotaInfo":{"per5HourUsedQuota":25,"per5HourTotalQuota":100}}]}}
+            """
+            let response = try #require(HTTPURLResponse(
+                url: url, statusCode: statusCode, httpVersion: nil, headerFields: nil))
+            return (Data(body.utf8), response)
+        }
+        let strategy = AlibabaCodingPlanWebFetchStrategy(transport: transport)
+        let settings = ProviderSettingsSnapshot.make(alibaba: .init(
+            cookieSource: .auto, manualCookieHeader: nil, apiRegion: .international))
+        let context = self.makeContext(sourceMode: .auto, settings: settings)
+
+        try await KeychainCacheStore.withServiceOverrideForTesting("coding-plan-normal-\(UUID().uuidString)") {
+            try await KeychainCacheStore.withImplicitTestStoreForTesting {
+                let result = try await AlibabaCodingPlanCookieImporter.withImportSessionOverrideForTesting { _, _ in
+                    session
+                } operation: {
+                    try await strategy.fetch(context)
+                }
+
+                #expect(result.usage.primary?.usedPercent == 25)
+                #expect(CookieHeaderCache.load(
+                    provider: .alibaba,
+                    scope: AlibabaCodingPlanAPIRegion.international.cookieCacheScope) == nil)
+                let cached = try #require(CookieHeaderCache.load(
+                    provider: .alibaba,
+                    scope: AlibabaCodingPlanAPIRegion.chinaMainland.cookieCacheScope))
+                #expect(cached.sourceLabel == "Safari")
+                #expect(
+                    AlibabaCodingPlanCookies(cached: cached.cookieHeader)?.api ==
+                        "login_aliyunid_pk=aliyun.com; login_aliyunid_ticket=aliyun.com")
+            }
+        }
+    }
 }
 
 struct AlibabaCodingPlanRegionTests {
