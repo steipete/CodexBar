@@ -114,6 +114,26 @@ struct CodexHistoryReuseTests {
     }
 
     @Test
+    func `an empty session does not keep the history unfinished`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        try fixture.write("a")
+        let empty = try fixture.env.writeCodexSessionFile(
+            day: fixture.day, filename: "rollout-empty.jsonl", contents: "")
+        try await fixture.settle()
+        let (first, scanned) = try await fixture.update(at: fixture.day)
+        #expect(!scanned)
+        #expect(first.historyCoverageIsEstablished)
+        #expect(first.sessionTokens == 110)
+
+        try fixture.append(fixture.session("b", input: 200), to: empty)
+        try await fixture.settle(from: fixture.day.addingTimeInterval(900))
+        let (second, _) = try await fixture.update(at: fixture.day.addingTimeInterval(1000))
+        #expect(second.historyCoverageIsEstablished)
+        #expect(second.sessionTokens == 320)
+    }
+
+    @Test
     func `an update without changes keeps the history and does not scan`() async throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
