@@ -248,9 +248,13 @@ extension UsageStore {
         -> CostUsageFetcher.CodexScanCatchUpStatus?
     {
         let now = Date()
-        // File counts can justify reading a newer subtotal, never declaring the window complete.
-        let partial = progress.flatMap {
-            $0.totalFiles > 0 && $0.completedFiles == $0.totalFiles ? self.partialCodexCostSnapshot : nil
+        // A retained report can advance while older files are still incomplete.
+        let partial = progress.flatMap { status in
+            if status.staleSnapshotUpdatedAt != nil {
+                return self.tokenSnapshotForCurrentProviderConfig(for: .codex)?.snapshot
+            }
+            return status.totalFiles > 0 && status.completedFiles == status.totalFiles
+                ? self.partialCodexCostSnapshot : nil
         }
         // Provider-specific by design: Codex owns resumable cost catch-up and this guarded completed-cache publication.
         let publicationRevision = self.tokenSnapshotPublicationRevision(for: .codex)
@@ -287,17 +291,17 @@ extension UsageStore {
             throw CancellationError()
         }
         guard let result,
-              result.staleSnapshotUpdatedAt == nil,
               self.tokenAccountingScopeIsCurrent(result.accounting, for: .codex)
         else { return nil }
         let snapshot = result.snapshot
 
         if !snapshot.historyCoverageIsEstablished, !snapshot.hasSettledMissingParentGap {
-            guard let partial, !snapshot.daily.isEmpty, snapshot.updatedAt >= partial.updatedAt,
-                  snapshot.daily != partial.daily else { return nil }
+            guard let partial, result.staleSnapshotUpdatedAt == nil || snapshot.historyScanIsPartial,
+                  snapshot.advancesCodexSubtotal(from: partial) else { return nil }
             self.publishTokenSnapshot(snapshot, for: .codex, accounting: result.accounting)
             return progress
         }
+        guard result.staleSnapshotUpdatedAt == nil else { return nil }
         if let lastRefreshAt = result.lastRefreshAt {
             self.lastTokenFetchAt[.codex] = lastRefreshAt
             self.lastTokenFetchScope[.codex] = context.scopeSignature

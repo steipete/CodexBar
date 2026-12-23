@@ -30,6 +30,16 @@ struct CostUsageCache: Codable, Equatable, @unchecked Sendable {
     var roots: [String: Int64]?
 }
 
+struct CostUsageCodexLiveDiscovery: Codable, Equatable, Sendable {
+    struct Directory: Codable, Equatable, Sendable {
+        let path: String
+        let modifiedSince: Int64
+    }
+
+    var directories: [Directory] = []
+    var offset: Int64 = 0
+}
+
 struct CostUsageCodexActiveLookbackState: Codable, Equatable {
     var scanSinceKey: String
     var rootPaths: [String]
@@ -44,6 +54,8 @@ struct CostUsageCodexActiveLookbackState: Codable, Equatable {
     var currentWindowFlatDirectoryOffsetByRoot: [String: Int64]?
     var completedCurrentWindowFlatRootPaths: [String]?
     var cacheWideMigrationQueueActive: Bool?
+    var nextLiveFileIndex: Int?
+    var liveDiscovery: CostUsageCodexLiveDiscovery?
 }
 
 struct CostUsageCodexSessionDiscovery: Codable, Equatable {
@@ -278,6 +290,8 @@ struct CostUsageCodexPreviousReport: Codable, Equatable {
     /// before these fields decode as `nil` (no gap).
     var missingParentGapSinceKey: String?
     var missingParentGapUntilKey: String?
+    /// A measured subtotal can advance before the inventory proves coverage.
+    var isPartial: Bool?
 
     init?(
         report: CostUsageDailyReport,
@@ -380,6 +394,37 @@ struct CostUsageCodexPreviousReport: Codable, Equatable {
               let cachedUntil = self.scanUntilKey
         else { return false }
         return scanSinceKey >= cachedSince && scanUntilKey <= cachedUntil
+    }
+}
+
+extension CostUsageTokenSnapshot {
+    package func retainsCodexHistory(over next: Self) -> Bool {
+        guard !next.historyCoverageIsEstablished, !next.hasSettledMissingParentGap else { return false }
+        if self.historyCoverageIsEstablished || self.hasSettledMissingParentGap || self.historyScanIsPartial {
+            return !next.historyScanIsPartial || !next.advancesCodexSubtotal(from: self)
+        }
+        return false
+    }
+
+    package func advancesCodexSubtotal(from previous: Self) -> Bool {
+        guard self.updatedAt >= previous.updatedAt else { return false }
+        let calendar = self.bucketCalendar ?? .current
+        // A retained report may keep its write timestamp when the reporting day rolls over.
+        let end = self.historyEndDate ?? self.updatedAt
+        let order = calendar.compare(end, to: previous.historyEndDate ?? previous.updatedAt, toGranularity: .day)
+        guard order != .orderedAscending else { return false }
+        let rolled = order == .orderedDescending
+        let prior = rolled ? CostReportingPeriod.rolling(days: self.historyDays).entries(
+            previous.daily, now: end, calendar: calendar) : previous.daily
+        let byDay = Dictionary(self.daily.map { ($0.date, $0) }, uniquingKeysWith: { first, _ in first })
+        var advanced = rolled || self.daily.count > prior.count
+        for old in prior {
+            guard let new = byDay[old.date],
+                  (new.totalTokens ?? 0) >= (old.totalTokens ?? 0),
+                  (new.costUSD ?? 0) >= (old.costUSD ?? 0) else { return false }
+            if (new.totalTokens ?? 0) > (old.totalTokens ?? 0) { advanced = true }
+        }
+        return advanced
     }
 }
 
