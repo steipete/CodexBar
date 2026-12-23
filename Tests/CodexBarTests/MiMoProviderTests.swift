@@ -1059,7 +1059,7 @@ extension MiMoProviderTests {
         """
         try self.mozillaLZ4LiteralFile(json).write(to: backups.appendingPathComponent("recovery.jsonlz4"))
 
-        let records = MiMoFirefoxSessionCookieImporter.records(profileDirectory: profile)
+        let records = self.loadedFirefoxRecords(profileDirectory: profile)
         let store = self.makeFirefoxCookieStore(profileDirectory: profile)
         let sessions = MiMoCookieImporter.sessionInfos(from: [
             BrowserCookieStoreRecords(store: store, records: records),
@@ -1089,7 +1089,7 @@ extension MiMoProviderTests {
         try self.mozillaLZ4LiteralFile(partial).write(to: backups.appendingPathComponent("recovery.jsonlz4"))
         try self.mozillaLZ4LiteralFile(complete).write(to: backups.appendingPathComponent("recovery.baklz4"))
 
-        let records = MiMoFirefoxSessionCookieImporter.records(profileDirectory: profile)
+        let records = self.loadedFirefoxRecords(profileDirectory: profile)
         let store = self.makeFirefoxCookieStore(profileDirectory: profile)
         let sessions = MiMoCookieImporter.sessionInfos(from: [
             BrowserCookieStoreRecords(store: store, records: records),
@@ -1113,7 +1113,7 @@ extension MiMoProviderTests {
         """
         try self.mozillaLZ4LiteralFile(complete).write(to: backups.appendingPathComponent("recovery.baklz4"))
 
-        let records = MiMoFirefoxSessionCookieImporter.records(profileDirectory: profile)
+        let records = self.loadedFirefoxRecords(profileDirectory: profile)
 
         #expect(Set(records.map(\.value)) == Set(["svc-token", "1863175063"]))
     }
@@ -1415,6 +1415,15 @@ extension MiMoProviderTests {
         let backups = profile.appendingPathComponent("sessionstore-backups", isDirectory: true)
         try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
         return (temp: temp, profile: profile, backups: backups)
+    }
+
+    private func loadedFirefoxRecords(profileDirectory: URL) -> [BrowserCookieRecord] {
+        guard case let .loaded(records) = MiMoFirefoxSessionCookieImporter.load(profileDirectory: profileDirectory)
+        else {
+            Issue.record("Expected a readable Firefox session restore file")
+            return []
+        }
+        return records
     }
 
     private func makeFirefoxCookieStore(

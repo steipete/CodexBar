@@ -12,10 +12,6 @@ struct MistralBillingResponse: Codable {
     let librariesApi: MistralLibrariesUsageCategory?
     let fineTuning: MistralFineTuningCategory?
     let audio: MistralModelUsageCategory?
-    let vibeUsage: Double?
-    let date: String?
-    let previousMonth: String?
-    let nextMonth: String?
     let startDate: String?
     let endDate: String?
     let currency: String?
@@ -23,13 +19,10 @@ struct MistralBillingResponse: Codable {
     let prices: [MistralPrice]?
 
     enum CodingKeys: String, CodingKey {
-        case completion, chat, ocr, connectors, audio, date, currency, prices
+        case completion, chat, ocr, connectors, audio, currency, prices
         case vibeCode = "vibe_code"
         case librariesApi = "libraries_api"
         case fineTuning = "fine_tuning"
-        case vibeUsage = "vibe_usage"
-        case previousMonth = "previous_month"
-        case nextMonth = "next_month"
         case startDate = "start_date"
         case endDate = "end_date"
         case currencySymbol = "currency_symbol"
@@ -61,7 +54,6 @@ struct MistralModelUsageData: Codable {
 }
 
 struct MistralUsageEntry: Codable {
-    let usageType: String?
     let eventType: String?
     let billingMetric: String?
     let billingDisplayName: String?
@@ -74,7 +66,6 @@ struct MistralUsageEntry: Codable {
 
     enum CodingKeys: String, CodingKey {
         case timestamp, value
-        case usageType = "usage_type"
         case eventType = "event_type"
         case billingMetric = "billing_metric"
         case billingDisplayName = "billing_display_name"

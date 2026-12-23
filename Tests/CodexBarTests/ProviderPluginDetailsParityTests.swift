@@ -623,7 +623,7 @@ struct ProviderPluginDetailsParityTests {
         #expect(card.last30Days.totalTokens == 2000)
         #expect(card.last30Days.cachedInputTokens == 250)
         #expect(card.topModels.map(\.name) == ["gpt-5.2", "gpt-5.2-codex"])
-        #expect(card.topLineItems.map(\.costUSD) == [12.5, 2.25])
+        #expect(card.daily.flatMap(\.lineItems).map(\.costUSD) == [12.5, 2.25])
         #expect(card.toCostUsageTokenSnapshot().daily.first?.costUSD == 14.75)
         #expect(script.details.isEmpty)
     }

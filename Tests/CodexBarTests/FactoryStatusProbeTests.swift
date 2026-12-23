@@ -16,32 +16,18 @@ struct FactoryProviderDescriptorTests {
 
 struct FactoryStatusSnapshotTests {
     @Test
-    func `unused feature configs retain their keys and encode as null`() throws {
-        let data = Data(#"{"configs":{"nested":{"list":[1,true]},"flag":false,"empty":null}}"#.utf8)
-        let flags = try JSONDecoder().decode(FactoryFeatureFlags.self, from: data)
-        let encoded = try JSONEncoder().encode(flags)
-        let json = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: [String: NSNull]])
-        #expect(json["configs"]?.keys.sorted() == ["empty", "flag", "nested"])
-    }
-
-    @Test
     func `maps usage snapshot windows and login method`() {
         let periodEnd = Date(timeIntervalSince1970: 1_738_368_000) // Feb 1, 2025
         let snapshot = FactoryStatusSnapshot(
             standardUserTokens: 50,
-            standardOrgTokens: 0,
             standardAllowance: 100,
             premiumUserTokens: 25,
-            premiumOrgTokens: 0,
             premiumAllowance: 50,
-            periodStart: nil,
             periodEnd: periodEnd,
             planName: "Pro",
             tier: "enterprise",
             organizationName: "Acme",
-            accountEmail: "user@example.com",
-            userId: "user-1",
-            rawJSON: nil)
+            userId: "user-1")
 
         let usage = snapshot.toUsageSnapshot()
 
@@ -66,7 +52,6 @@ struct FactoryStatusSnapshotTests {
     @Test(arguments: [
         (Self.snapshot(
             tokens: 72_311_737,
-            orgTokens: 72_311_737,
             allowance: 0,
             ratio: 0.3615586850,
             premiumRatio: 0,
@@ -84,7 +69,6 @@ struct FactoryStatusSnapshotTests {
 
     private static func snapshot(
         tokens: Int64,
-        orgTokens: Int64 = 0,
         allowance: Int64,
         ratio: Double? = nil,
         premiumRatio: Double? = nil,
@@ -92,21 +76,16 @@ struct FactoryStatusSnapshotTests {
     {
         FactoryStatusSnapshot(
             standardUserTokens: tokens,
-            standardOrgTokens: orgTokens,
             standardAllowance: allowance,
             standardUsedRatio: ratio,
             premiumUserTokens: 0,
-            premiumOrgTokens: 0,
             premiumAllowance: 0,
             premiumUsedRatio: premiumRatio,
-            periodStart: nil,
             periodEnd: nil,
             planName: plan,
             tier: nil,
             organizationName: nil,
-            accountEmail: nil,
-            userId: nil,
-            rawJSON: nil)
+            userId: nil)
     }
 }
 
