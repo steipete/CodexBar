@@ -176,6 +176,7 @@ struct LocalizationLanguageCatalogTests {
         "language_persian",
         "language_thai",
         "language_galician",
+        "language_czech",
     ]
 
     @Test
@@ -254,12 +255,6 @@ struct LocalizationLanguageCatalogTests {
     }
 
     @Test
-    func `app language catalog includes Galician`() {
-        #expect(AppLanguage.allCases.contains(.galician))
-        #expect(AppLanguage.galician.rawValue == "gl")
-    }
-
-    @Test
     func `adaptive activity consent is localized in every app language`() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -325,6 +320,7 @@ struct LocalizationLanguageCatalogTests {
             .galician: "Galego",
             .catalan: "Català",
             .swedish: "Svenska",
+            .czech: "Čeština",
         ]
 
         #expect(expected.count == AppLanguage.allCases.count)
@@ -418,6 +414,13 @@ struct LocalizationLanguageCatalogTests {
                 "terminal_app_title": "Terminal predeterminado",
                 "terminal_app_subtitle": "Terminal usado pola acción Abrir terminal",
             ],
+            "cs": [
+                "language_czech": "Čeština",
+                "tab_general": "Obecné",
+                "quit_app": "Ukončit CodexBar",
+                "terminal_app_title": "Výchozí terminál",
+                "terminal_app_subtitle": "Terminál používaný akcí Otevřít terminál",
+            ],
             "ca": [
                 "Projects": "Projectes",
                 "iCloud Sync": "Sincronització amb iCloud",
@@ -462,19 +465,20 @@ struct LocalizationLanguageCatalogTests {
         #expect(german["refresh_manual"] == "Manuell")
     }
 
-    @Test
-    func `galician localization matches the English catalog`() throws {
+    @Test(arguments: [(AppLanguage.galician, "gl"), (.czech, "cs")])
+    func `Galician and Czech match the English catalog`(option: AppLanguage, language: String) throws {
+        #expect(AppLanguage.allCases.contains(option))
+        #expect(option.rawValue == language)
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let resourcesURL = root.appendingPathComponent("Sources/CodexBar/Resources")
-        let englishURL = resourcesURL.appendingPathComponent("en.lproj/Localizable.strings")
-        let galicianURL = resourcesURL.appendingPathComponent("gl.lproj/Localizable.strings")
-        let english = try #require(NSDictionary(contentsOf: englishURL) as? [String: String])
-        let galician = try #require(NSDictionary(contentsOf: galicianURL) as? [String: String])
-
-        #expect(Set(galician.keys) == Set(english.keys))
+        let resources = root.appendingPathComponent("Sources/CodexBar/Resources")
+        func keys(_ locale: String) throws -> Set<String> {
+            let url = resources.appendingPathComponent("\(locale).lproj/Localizable.strings")
+            return try Set(#require(NSDictionary(contentsOf: url) as? [String: String]).keys)
+        }
+        #expect(try keys(language) == keys("en"))
     }
 
     @Test
@@ -489,7 +493,7 @@ struct LocalizationLanguageCatalogTests {
             includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "lproj" }
 
-        #expect(catalogs.count == 23)
+        #expect(catalogs.count == AppLanguage.allCases.count - 1)
         for catalogURL in catalogs {
             let stringsURL = catalogURL.appendingPathComponent("Localizable.strings")
             let catalog = try #require(NSDictionary(contentsOf: stringsURL) as? [String: String])
@@ -514,7 +518,7 @@ struct LocalizationLanguageCatalogTests {
             includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "lproj" }
 
-        #expect(catalogs.count == 23)
+        #expect(catalogs.count == AppLanguage.allCases.count - 1)
         for catalogURL in catalogs {
             let stringsURL = catalogURL.appendingPathComponent("Localizable.strings")
             let catalog = try #require(NSDictionary(contentsOf: stringsURL) as? [String: String])
@@ -818,6 +822,7 @@ struct LocalizationLanguageCatalogTests {
         "https://sub2api.example.com",
         "kilo_...",
         "language_arabic",
+        "language_czech",
         "language_galician",
         "language_italian",
         "language_persian",
