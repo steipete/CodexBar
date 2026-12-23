@@ -1491,13 +1491,6 @@ package enum CostUsageStoreAccess {
     /// Separate stores prevent report reads from superseding an in-flight scanner receipt.
     private static let sharedScanStores = SharedStoreRegistry()
 
-    /// Heap relief can discard warm rows after their scanner releases its receipt; SQLite stays authoritative.
-    package static func releaseIdleScanState() {
-        for store in self.sharedScanStores.stores {
-            store.syncReleaseIdleCodexScan()
-        }
-    }
-
     static func releaseIdleScanState(cacheRoot: URL?) {
         for store in self.scanStores(cacheRoot: cacheRoot) {
             store.syncReleaseIdleCodexScan()
@@ -1513,7 +1506,8 @@ package enum CostUsageStoreAccess {
         return stores.filter { $0.databaseURL.standardizedFileURL == url }
     }
 
-    /// The app's variant waits for a busy store without blocking a cooperative thread.
+    /// Discards warm rows after their scanner releases its receipt; SQLite stays authoritative. Waits for a busy store
+    /// without blocking a cooperative thread.
     package static func releaseIdleScans() async {
         #if DEBUG
         if let store = CostUsageStoreTestHooks.current.scanStoreOverride {
