@@ -29,7 +29,7 @@ public enum DoubaoProviderDescriptor {
         diagnosticSummary: { account, config, environment, _ in
             var modes = account == nil ? [] : ["tokenAccount"]
             let resolved = account == nil ? Self.applyCredentialConfig(base: environment, config: config) : environment
-            if Self.hasConfiguredAPICredentials(environment: resolved) { modes.append("api") }
+            if Self.hasUsableAPICredentials(environment: resolved) { modes.append("api") }
             return ProviderDiagnosticAuthSummary(configured: !modes.isEmpty, modes: modes)
         },
         selectedAccountSourceModeResolver: { base, account, _ in account == nil ? base : .api })
@@ -143,9 +143,13 @@ public enum DoubaoProviderDescriptor {
         }
     }
 
+    /// Half a key pair counts as configured so Auto reports it instead of using an unrelated login.
     fileprivate static func hasConfiguredAPICredentials(environment: [String: String]) -> Bool {
-        environment[self.incompletePair] == "1" ||
-            DoubaoSettingsReader.codingPlanCredentials(environment: environment) != nil ||
+        environment[self.incompletePair] == "1" || self.hasUsableAPICredentials(environment: environment)
+    }
+
+    private static func hasUsableAPICredentials(environment: [String: String]) -> Bool {
+        DoubaoSettingsReader.codingPlanCredentials(environment: environment) != nil ||
             ProviderTokenResolver.token(for: .doubao, environment: environment) != nil
     }
 }
