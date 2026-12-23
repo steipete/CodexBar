@@ -23,15 +23,23 @@ struct CodexHistoryReport: Sendable {
 }
 
 /// Everything a scan reads besides its ledger and the priority turns, which are compared separately.
-struct CodexHistorySources: Equatable, Sendable {
-    let window: [String]
+/// The ledger remembers those of its last scan, so a restart alone does not call for another one.
+struct CodexHistorySources: Codable, Equatable, Sendable {
+    var window: [String]
     let sessionFiles: Data
     /// The scan's own key, so prices of other providers do not count as a change.
     let prices: String
+    /// A new version can read more from the same sessions.
+    var parser = CodexParserHash.value
 
     /// A ledger that is up to date for one is up to date for the other. Its days follow the time zone.
     func hasSameContent(as other: Self) -> Bool {
-        self.sessionFiles == other.sessionFiles && self.prices == other.prices && self.window.last == other.window.last
+        self.sessionFiles == other.sessionFiles && self.prices == other.prices && self.parser == other.parser
+            && self.window.last == other.window.last
+    }
+
+    static func window(_ range: CostUsageScanner.CostUsageDayRange) -> [String] {
+        [range.sinceKey, range.untilKey, range.scanSinceKey, range.scanUntilKey, range.calendar.timeZone.identifier]
     }
 
     /// Returns nil for folders that cannot be read or are links. What those mean is up to the scan.
@@ -47,10 +55,7 @@ struct CodexHistorySources: Equatable, Sendable {
             else { return nil }
         }
         return Self(
-            window: [
-                range.sinceKey, range.untilKey, range.scanSinceKey, range.scanUntilKey,
-                range.calendar.timeZone.identifier,
-            ],
+            window: self.window(range),
             sessionFiles: Data(digest.finalize()),
             prices: CostUsageScanner.codexPricingKey(
                 modelsDevArtifact: ModelsDevCache.load(cacheRoot: options.cacheRoot).artifact))
@@ -128,6 +133,7 @@ struct KeptCodexHistory: Sendable {
         options: CostUsageScanner.Options)
     {
         // A scan that was postponed or could not save leaves an older scan time behind.
+        view.seedPriorityTurns(options: options)
         guard !view.hasPendingScan, report.coverage != .unavailable, report.hasCurrentProjects,
               now.map({ view.lastScanUnixMs == Int64($0.timeIntervalSince1970 * 1000) }) != false,
               let turns = Self.priorityTurns(window: sources.window, options: options),

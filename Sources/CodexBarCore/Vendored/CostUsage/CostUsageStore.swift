@@ -501,6 +501,11 @@ extension CostUsageStore {
         self.syncWithStoreIsolation { $0.currentDatabaseStamp() }
     }
 
+    /// Opens the ledger, so a stamp taken afterwards describes what is read next.
+    nonisolated func syncScannedSources() -> CodexHistorySources? {
+        self.syncWithStoreIsolation { $0.fetchMetadata().scannedSources }
+    }
+
     nonisolated func syncKeptCodexHistories() -> [KeptCodexHistory] {
         self.syncWithStoreIsolation { $0.currentKeptCodexHistories() }
     }

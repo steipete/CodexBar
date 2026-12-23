@@ -946,23 +946,26 @@ public struct CostUsageFetcher: Sendable {
         let range = CostUsageScanner.CostUsageDayRange(since: since, until: now, calendar: scanner.calendar)
         let sources = openCode.scope == nil && !scanner.forceRescan
             ? try CodexHistorySources.read(options: scanner, range: range, checkCancellation: checkCancellation) : nil
+        let store = CostUsageStoreAccess.scanStore(options: scanner)
         var stampBeforeScan: CostUsageStore.DatabaseStamp?
-        if let sources, let store = CostUsageStoreAccess.scanStore(options: scanner) {
+        if let sources {
             let kept = store.syncKeptCodexHistories()
             let current = kept.first { $0.sources.window == sources.window } ?? kept.first
-            if let current, current.isCurrent(for: sources, options: scanner) {
-                if current.sources.window == sources.window {
+            // An update of another window, or before a restart, left the ledger up to date, so it only has to be read.
+            let isCurrent = current?.isCurrent(for: sources, options: scanner)
+                ?? (store.syncScannedSources()?.hasSameContent(as: sources) == true)
+            if isCurrent {
+                if let current, current.sources.window == sources.window {
                     return self.namedCodexReport(current.report, options: options)
                 }
-                // The last update of another window left the ledger up to date, so this one only has to be read.
+                let ledgerStamp = current?.ledgerStamp ?? store.syncDatabaseStamp()
                 let (view, roots, rootsFingerprint) = Self.codexReportView(
                     options: scanner, range: range, sourceScope: nil)
                 let coverage = view.historyCoverage(range: range, rootsFingerprint: rootsFingerprint)
                 let report = Self.codexHistoryReport(
                     view, range: range, roots: roots, options: scanner, coverage: coverage)
-                let stamp = current.ledgerStamp
-                if let history = KeptCodexHistory(
-                    report, view: view, sources: sources, ledgerStamp: stamp, scannedAt: nil, options: scanner)
+                if let ledgerStamp, let history = KeptCodexHistory(
+                    report, view: view, sources: sources, ledgerStamp: ledgerStamp, scannedAt: nil, options: scanner)
                 {
                     store.syncKeep(history)
                     return self.namedCodexReport(report, options: options)
@@ -972,18 +975,19 @@ public struct CostUsageFetcher: Sendable {
             stampBeforeScan = store.syncDatabaseStamp()
         }
 
+        var scan = scanner
+        scan.codexHistorySources = sources
         _ = try CostUsageScanner.loadDailyReportCancellable(
             provider: .codex,
             since: since,
             until: now,
             now: now,
-            options: scanner,
+            options: scan,
             reportContext: options.reportContext,
             buildCodexReport: false,
             checkCancellation: checkCancellation)
         try checkCancellation?()
-        let store = CostUsageStoreAccess.scanStore(options: scanner)
-        let ledgerStamp = store?.syncDatabaseStamp()
+        let ledgerStamp = store.syncDatabaseStamp()
         let (view, roots, rootsFingerprint) = Self.codexReportView(
             options: scanner, range: range, sourceScope: openCode.scope)
         let coverage = openCode.isRefreshed
@@ -1010,7 +1014,7 @@ public struct CostUsageFetcher: Sendable {
         if let sources, let ledgerStamp, didScan, let history = KeptCodexHistory(
             report, view: view, sources: sources, ledgerStamp: ledgerStamp, scannedAt: now, options: scanner)
         {
-            store?.syncKeep(history)
+            store.syncKeep(history)
         }
         return self.namedCodexReport(report, options: options)
     }
@@ -1020,17 +1024,23 @@ public struct CostUsageFetcher: Sendable {
         range: CostUsageScanner.CostUsageDayRange,
         roots: [URL],
         options: CostUsageScanner.Options,
-        coverage: CostUsageStoreReadView.HistoryCoverage) -> CodexHistoryReport
+        coverage: CostUsageStoreReadView.HistoryCoverage,
+        includeBreakdowns: Bool = true) -> CodexHistoryReport
     {
-        let reports = view.reports(range: range, cacheRoot: options.cacheRoot, roots: roots)
+        let hasCurrentProjects = view.projectMetadataVersion == CostUsageScanner.codexProjectMetadataVersion
+        let reports = view.reports(
+            range: range,
+            cacheRoot: options.cacheRoot,
+            roots: roots,
+            includeBreakdowns: includeBreakdowns,
+            includeProjects: hasCurrentProjects)
         return CodexHistoryReport(
             daily: reports.daily,
             projects: reports.projects,
             sessions: reports.sessions,
-            projectSessionIDs: view.projectSessionIDs(range: range),
+            projectSessionIDs: includeBreakdowns ? view.projectSessionIDs(range: range) : [:],
             coverage: coverage,
-            hasCurrentProjects: view.days.isEmpty
-                || view.projectMetadataVersion == CostUsageScanner.codexProjectMetadataVersion)
+            hasCurrentProjects: view.days.isEmpty || hasCurrentProjects)
     }
 
     /// Codex renames threads and projects without touching their sessions, so names are looked up at every update.
@@ -1412,6 +1422,10 @@ public struct CostUsageFetcher: Sendable {
             let range = CostUsageScanner.CostUsageDayRange(since: since, until: now, calendar: options.calendar)
             let sourceScope = OpenCodeLocalHistoryAdapter.readScope(
                 options: options, environment: environment, range: range)
+            let store = CostUsageStoreAccess.scanStore(options: options)
+            let remembersScan = includeProjectAndSessionBreakdowns && sourceScope == nil
+                && store.syncScannedSources() != nil
+            let ledgerStamp = remembersScan ? store.syncDatabaseStamp() : nil
             let (cache, roots, rootsFingerprint) = Self.codexReportView(
                 options: options,
                 range: range,
@@ -1452,22 +1466,29 @@ public struct CostUsageFetcher: Sendable {
                       cache.roots == rootsFingerprint,
                       !cache.windowExpandsCache(range)
             {
-                let projections = cache.reports(
+                let history = Self.codexHistoryReport(
+                    cache,
                     range: range,
-                    cacheRoot: options.cacheRoot,
                     roots: roots,
-                    includeBreakdowns: includeProjectAndSessionBreakdowns,
-                    includeProjects: cache.projectMetadataVersion == CostUsageScanner.codexProjectMetadataVersion)
-                if !projections.daily.data.isEmpty {
-                    reports.append(projections.daily)
+                    options: options,
+                    coverage: nativeHistoryCoverage,
+                    includeBreakdowns: includeProjectAndSessionBreakdowns)
+                if !history.daily.data.isEmpty {
+                    reports.append(history.daily)
                 }
                 if includeProjectAndSessionBreakdowns {
                     (projects, sessions) = Self.codexBreakdownsWithMetadata(
-                        projections.sessions,
-                        projects: projections.projects,
-                        projectSessionIDs: cache.projectSessionIDs(range: range),
+                        history.sessions,
+                        projects: history.projects,
+                        projectSessionIDs: history.projectSessionIDs,
                         sessionsRoot: roots.first,
                         environment: environment)
+                }
+                // The first update after a launch can show the same history if no session changed meanwhile.
+                if let ledgerStamp, let sources = cache.scannedSources(for: range), let kept = KeptCodexHistory(
+                    history, view: cache, sources: sources, ledgerStamp: ledgerStamp, scannedAt: nil, options: options)
+                {
+                    store.syncKeep(kept)
                 }
             }
 

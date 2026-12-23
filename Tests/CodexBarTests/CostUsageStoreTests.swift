@@ -2396,7 +2396,8 @@ extension CostUsageStoreTests {
             rootMtimes: ["/root": 123],
             previousReportPayload: Data([2, 4, 6]),
             priorityTurnStatePayload: Data([1, 3, 5]),
-            projectMetadataVersion: 2)
+            projectMetadataVersion: 2,
+            scannedSources: CodexHistorySources(window: ["UTC"], sessionFiles: Data([7, 8]), prices: "pricing-v1"))
     }
 }
 

@@ -60,6 +60,20 @@ struct CostUsageStoreReadView: Sendable {
         !self.cache.days.isEmpty || self.source?.hasRows == true
     }
 
+    /// What the last scan read, for a history that the ledger already holds.
+    func scannedSources(for range: CostUsageScanner.CostUsageDayRange) -> CodexHistorySources? {
+        guard var sources = self.cache.codexScannedSources else { return nil }
+        sources.window = CodexHistorySources.window(range)
+        return sources
+    }
+
+    /// A lookup after a restart continues where the last scan stopped in Codex's log.
+    func seedPriorityTurns(options: CostUsageScanner.Options) {
+        CostUsageScanner.seedCodexPriorityTurnsMemoIfEmpty(
+            self.cache.codexPriorityTurnsCursor,
+            databaseURL: CostUsageScanner.resolvedCodexPriorityDatabaseURL(options.codexTraceDatabaseURL))
+    }
+
     /// Whether the report charges each of these turns at the tier recorded for it.
     func hasPriced(_ turns: [String: CostUsageScanner.CodexPriorityTurnMetadata]) -> Bool {
         turns.allSatisfy { self.cache.codexResolvedPriorityTurns?[$0.key] == $0.value }

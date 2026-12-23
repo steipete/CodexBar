@@ -116,6 +116,8 @@ struct CostUsageArchivedRolloutTests {
         let device = try #require(currentID.split(separator: ":").first)
         var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         cache.files[plain.path]?.codexScanFileId = "\(device):0"
+        // The last scan saw the original, not the copy.
+        cache.codexScannedSources = nil
         _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
         let after = try await Self.establish(env, day)
         #expect(after.sessionTokens == 1000)
