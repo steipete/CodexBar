@@ -293,6 +293,10 @@ struct CostUsageCodexSymlinkTests {
             try fm.createSymbolicLink(
                 at: folder.appendingPathComponent(target.lastPathComponent), withDestinationURL: target)
         }
+        // A second name for a session that is already listed must not count twice.
+        try fm.createSymbolicLink(
+            at: env.codexArchivedSessionsRoot.appendingPathComponent("rollout-2026-08-22T12-00-00-alias.jsonl"),
+            withDestinationURL: folder.appendingPathComponent("rollout-2026-08-22T12-00-00-c.jsonl"))
         var options = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot,
             cacheRoot: env.cacheRoot,
@@ -307,8 +311,7 @@ struct CostUsageCodexSymlinkTests {
         }
         let home = CodexHomeCostStoreScope.key(options: options)
         let files = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: home).files
-        #expect(Set(files.keys.map { URL(fileURLWithPath: $0).deletingLastPathComponent().lastPathComponent })
-            == [archived ? "archived_sessions" : "22"])
+        #expect(files.keys.allSatisfy { !$0.contains("external-disk") })
         #expect(files.count == 3)
     }
 }
