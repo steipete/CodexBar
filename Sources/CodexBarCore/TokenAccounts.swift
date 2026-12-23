@@ -3,7 +3,7 @@ import Foundation
 public struct ProviderTokenAccount: Codable, Identifiable, Sendable {
     public let id: UUID
     public let label: String
-    public let token: String
+    public private(set) var token: String
     public let addedAt: TimeInterval
     public let lastUsed: TimeInterval?
     /// Stable provider-specific identity (e.g. GitHub `login`) used for
@@ -27,7 +27,7 @@ public struct ProviderTokenAccount: Codable, Identifiable, Sendable {
     /// Manual organization limits for this credential, with no provider-level inheritance.
     /// Nil means never set or unknown, [] explicitly clears limits, and non-empty lists hold validated rows.
     /// Preserving these states lets clears sync while older senders cannot erase limits they do not know about.
-    public let modelRateLimits: [ProviderModelRateLimit]?
+    public private(set) var modelRateLimits: [ProviderModelRateLimit]?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -90,19 +90,9 @@ public struct ProviderTokenAccount: Codable, Identifiable, Sendable {
     }
 
     public func withModelRateLimits(_ limits: [ProviderModelRateLimit]?) -> ProviderTokenAccount {
-        ProviderTokenAccount(
-            id: self.id,
-            label: self.label,
-            token: self.token,
-            addedAt: self.addedAt,
-            lastUsed: self.lastUsed,
-            externalIdentifier: self.externalIdentifier,
-            usageScope: self.usageScope,
-            organizationID: self.organizationID,
-            workspaceID: self.workspaceID,
-            claudeConfigDirectory: self.claudeConfigDirectory,
-            seatCreditEntitlement: self.seatCreditEntitlement,
-            modelRateLimits: limits)
+        var copy = self
+        copy.modelRateLimits = limits.map(ProviderModelRateLimit.validated)
+        return copy
     }
 
     public var displayName: String {
@@ -131,19 +121,9 @@ public struct ProviderTokenAccount: Codable, Identifiable, Sendable {
     }
 
     public func sanitizedForDump() -> ProviderTokenAccount {
-        ProviderTokenAccount(
-            id: self.id,
-            label: self.label,
-            token: "[REDACTED]",
-            addedAt: self.addedAt,
-            lastUsed: self.lastUsed,
-            externalIdentifier: self.externalIdentifier,
-            usageScope: self.usageScope,
-            organizationID: self.organizationID,
-            workspaceID: self.workspaceID,
-            claudeConfigDirectory: self.claudeConfigDirectory,
-            seatCreditEntitlement: self.seatCreditEntitlement,
-            modelRateLimits: self.modelRateLimits)
+        var copy = self
+        copy.token = "[REDACTED]"
+        return copy
     }
 }
 
@@ -171,15 +151,13 @@ public struct ProviderTokenAccountData: Codable, Sendable {
     }
 }
 
-private struct ProviderTokenAccountsFile: Codable {
+private struct ProviderTokenAccountsFile: Decodable {
     let version: Int
     let providers: [String: ProviderTokenAccountData]
 }
 
 public protocol ProviderTokenAccountStoring: Sendable {
     func loadAccounts() throws -> [UsageProvider: ProviderTokenAccountData]
-    func storeAccounts(_ accounts: [UsageProvider: ProviderTokenAccountData]) throws
-    func ensureFileExists() throws -> URL
 }
 
 public struct FileTokenAccountStore: ProviderTokenAccountStoring, @unchecked Sendable {
@@ -202,22 +180,6 @@ public struct FileTokenAccountStore: ProviderTokenAccountStoring, @unchecked Sen
             result[provider] = value
         }
         return result
-    }
-
-    public func storeAccounts(_ accounts: [UsageProvider: ProviderTokenAccountData]) throws {
-        let payload = ProviderTokenAccountsFile(
-            version: 1,
-            providers: Dictionary(uniqueKeysWithValues: accounts.map { ($0.key.rawValue, $0.value) }))
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(payload)
-        try CredentialFileWriter.writePrivate(data, to: self.fileURL)
-    }
-
-    public func ensureFileExists() throws -> URL {
-        if self.fileManager.fileExists(atPath: self.fileURL.path) { return self.fileURL }
-        try self.storeAccounts([:])
-        return self.fileURL
     }
 
     public static func defaultURL() -> URL {

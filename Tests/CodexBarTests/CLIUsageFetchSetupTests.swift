@@ -13,7 +13,7 @@ struct CLIUsageFetchSetupTests {
         #expect(defaults.command.sourceModeOverride == nil)
         #expect(!defaults.includeStatus)
         #expect(!defaults.tokenSelection.usesOverride)
-        #expect(defaults.command.cardsLayout == (name == "cards"))
+        #expect(defaults.command.cardLayout == (name == "cards" ? .grid : nil))
         #expect(defaults.command.providerRuntime == .cli)
 
         let explicit = try Self.decode(

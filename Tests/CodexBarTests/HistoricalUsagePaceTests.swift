@@ -24,7 +24,7 @@ struct HistoricalUsagePaceTests {
         ]
         for sample in samples {
             let sampledAt = windowStart.addingTimeInterval(sample.u * duration)
-            _ = await store.recordCodexWeekly(
+            await store.recordCodexWeekly(
                 window: paceWindow(sample.used, minutes: windowMinutes, resetsAt: resetsAt),
                 sampledAt: sampledAt,
                 accountKey: nil)
@@ -60,7 +60,7 @@ struct HistoricalUsagePaceTests {
             (0.98, 96),
         ]
         for sample in samples {
-            _ = await store.recordCodexWeekly(
+            await store.recordCodexWeekly(
                 window: paceWindow(sample.used, minutes: windowMinutes, resetsAt: resetsAt),
                 sampledAt: windowStart.addingTimeInterval(sample.u * duration),
                 accountKey: nil)
@@ -89,7 +89,7 @@ struct HistoricalUsagePaceTests {
             (0.90, 88),
         ]
         for sample in samples {
-            _ = await store.recordCodexWeekly(
+            await store.recordCodexWeekly(
                 window: paceWindow(sample.used, minutes: windowMinutes, resetsAt: resetsAt),
                 sampledAt: windowStart.addingTimeInterval(sample.u * duration),
                 accountKey: nil)
@@ -123,7 +123,7 @@ struct HistoricalUsagePaceTests {
         ]
         for sample in lateOnlySamples {
             let sampledAt = windowStart.addingTimeInterval(sample.u * duration)
-            _ = await store.recordCodexWeekly(
+            await store.recordCodexWeekly(
                 window: paceWindow(sample.used, minutes: windowMinutes, resetsAt: resetsAt),
                 sampledAt: sampledAt,
                 accountKey: nil)
@@ -214,11 +214,12 @@ struct HistoricalUsagePaceTests {
 
         let earlyReset = scheduledReset.addingTimeInterval(-4 * day)
         let now = earlyReset.addingTimeInterval(2 * day)
-        let dataset = try #require(await store.backfillCodexWeeklyFromUsageBreakdown(
+        await store.backfillCodexWeeklyFromUsageBreakdown(
             Self.syntheticBreakdown(endingAt: now, days: 18, dailyCredits: 10),
             referenceWindow: paceWindow(50, minutes: 10080, resetsAt: earlyReset.addingTimeInterval(7 * day)),
             now: now,
-            accountKey: nil))
+            accountKey: nil)
+        let dataset = try #require(await store.loadCodexDataset(accountKey: nil))
         #expect(dataset.weeks.map(\.resetsAt) == [earlyReset.addingTimeInterval(-7 * day), scheduledReset])
     }
 
@@ -304,11 +305,12 @@ struct HistoricalUsagePaceTests {
         let referenceWindow = paceWindow(50, minutes: windowMinutes, resetsAt: resetsAt)
 
         let breakdown = Self.syntheticBreakdown(endingAt: now, days: 35, dailyCredits: 10)
-        let dataset = await store.backfillCodexWeeklyFromUsageBreakdown(
+        await store.backfillCodexWeeklyFromUsageBreakdown(
             breakdown,
             referenceWindow: referenceWindow,
             now: now,
             accountKey: nil)
+        let dataset = await store.loadCodexDataset(accountKey: nil)
 
         #expect((dataset?.weeks.count ?? 0) >= 3)
     }
@@ -323,17 +325,19 @@ struct HistoricalUsagePaceTests {
         let referenceWindow = paceWindow(50, minutes: windowMinutes, resetsAt: resetsAt)
 
         let breakdown = Self.syntheticBreakdown(endingAt: now, days: 35, dailyCredits: 10)
-        let first = await store.backfillCodexWeeklyFromUsageBreakdown(
+        await store.backfillCodexWeeklyFromUsageBreakdown(
             breakdown,
             referenceWindow: referenceWindow,
             now: now,
             accountKey: nil)
+        let first = await store.loadCodexDataset(accountKey: nil)
         let recordsAfterFirst = (try? Self.readHistoricalRecords(from: fileURL)) ?? []
-        let second = await store.backfillCodexWeeklyFromUsageBreakdown(
+        await store.backfillCodexWeeklyFromUsageBreakdown(
             breakdown,
             referenceWindow: referenceWindow,
             now: now,
             accountKey: nil)
+        let second = await store.loadCodexDataset(accountKey: nil)
         let recordsAfterSecond = (try? Self.readHistoricalRecords(from: fileURL)) ?? []
 
         #expect((first?.weeks.count ?? 0) >= 3)
@@ -354,17 +358,19 @@ struct HistoricalUsagePaceTests {
         let secondWindow = paceWindow(50, minutes: windowMinutes, resetsAt: canonicalReset.addingTimeInterval(90))
 
         let breakdown = Self.syntheticBreakdown(endingAt: now, days: 35, dailyCredits: 10)
-        let first = await store.backfillCodexWeeklyFromUsageBreakdown(
+        await store.backfillCodexWeeklyFromUsageBreakdown(
             breakdown,
             referenceWindow: firstWindow,
             now: now,
             accountKey: nil)
+        let first = await store.loadCodexDataset(accountKey: nil)
         let recordsAfterFirst = (try? Self.readHistoricalRecords(from: fileURL)) ?? []
-        let second = await store.backfillCodexWeeklyFromUsageBreakdown(
+        await store.backfillCodexWeeklyFromUsageBreakdown(
             breakdown,
             referenceWindow: secondWindow,
             now: now,
             accountKey: nil)
+        let second = await store.loadCodexDataset(accountKey: nil)
         let recordsAfterSecond = (try? Self.readHistoricalRecords(from: fileURL)) ?? []
 
         #expect((first?.weeks.count ?? 0) >= 3)
@@ -385,17 +391,18 @@ struct HistoricalUsagePaceTests {
 
         let incompleteReset = resetsAt.addingTimeInterval(-2 * duration)
         let incompleteStart = incompleteReset.addingTimeInterval(-duration)
-        _ = await store.recordCodexWeekly(
+        await store.recordCodexWeekly(
             window: paceWindow(42, minutes: windowMinutes, resetsAt: incompleteReset),
             sampledAt: incompleteStart.addingTimeInterval(duration * 0.5),
             accountKey: nil)
 
         let breakdown = Self.syntheticBreakdown(endingAt: now, days: 29, dailyCredits: 10)
-        let dataset = await store.backfillCodexWeeklyFromUsageBreakdown(
+        await store.backfillCodexWeeklyFromUsageBreakdown(
             breakdown,
             referenceWindow: referenceWindow,
             now: now,
             accountKey: nil)
+        let dataset = await store.loadCodexDataset(accountKey: nil)
 
         #expect((dataset?.weeks.count ?? 0) >= 3)
     }
@@ -407,11 +414,11 @@ struct HistoricalUsagePaceTests {
         let sampledAt = Date(timeIntervalSince1970: 1_770_000_000)
         let resetsAt = sampledAt.addingTimeInterval(3 * 24 * 60 * 60)
 
-        _ = await store.recordCodexWeekly(
+        await store.recordCodexWeekly(
             window: paceWindow(20, minutes: 10080, resetsAt: resetsAt),
             sampledAt: sampledAt,
             accountKey: nil)
-        _ = await store.recordCodexWeekly(
+        await store.recordCodexWeekly(
             window: paceWindow(20, minutes: 20160, resetsAt: resetsAt),
             sampledAt: sampledAt.addingTimeInterval(60),
             accountKey: nil)
@@ -443,7 +450,7 @@ struct HistoricalUsagePaceTests {
         ]
         for (index, sample) in samples.enumerated() {
             let jitteredReset = canonicalReset.addingTimeInterval(index.isMultiple(of: 2) ? -100 : 100)
-            _ = await store.recordCodexWeekly(
+            await store.recordCodexWeekly(
                 window: paceWindow(sample.used, minutes: windowMinutes, resetsAt: jitteredReset),
                 sampledAt: windowStart.addingTimeInterval(sample.u * duration),
                 accountKey: nil)
@@ -464,7 +471,7 @@ struct HistoricalUsagePaceTests {
         let targetReset = currentReset.addingTimeInterval(-2 * duration)
         let targetStart = targetReset.addingTimeInterval(-duration)
 
-        _ = await store.recordCodexWeekly(
+        await store.recordCodexWeekly(
             window: paceWindow(35, minutes: windowMinutes, resetsAt: targetReset.addingTimeInterval(120)),
             sampledAt: targetStart.addingTimeInterval(duration * 0.5),
             accountKey: nil)
@@ -474,11 +481,12 @@ struct HistoricalUsagePaceTests {
 
         let referenceWindow = paceWindow(50, minutes: windowMinutes, resetsAt: currentReset)
         let breakdown = Self.syntheticBreakdown(endingAt: now, days: 29, dailyCredits: 10)
-        let datasetAfter = await store.backfillCodexWeeklyFromUsageBreakdown(
+        await store.backfillCodexWeeklyFromUsageBreakdown(
             breakdown,
             referenceWindow: referenceWindow,
             now: now,
             accountKey: nil)
+        let datasetAfter = await store.loadCodexDataset(accountKey: nil)
         #expect((datasetAfter?.weeks.count ?? 0) >= 3)
 
         let normalizedTargetReset = Self.normalizeReset(targetReset)
@@ -504,7 +512,7 @@ struct HistoricalUsagePaceTests {
                 (0.02, 2), (0.10, 10), (0.30, 30), (0.50, 50), (0.80, 80), (0.98, 95),
             ]
             for sample in samples {
-                _ = await store.recordCodexWeekly(
+                await store.recordCodexWeekly(
                     window: paceWindow(sample.used, minutes: windowMinutes, resetsAt: reset),
                     sampledAt: start.addingTimeInterval(sample.u * duration),
                     accountKey: nil)
@@ -516,11 +524,12 @@ struct HistoricalUsagePaceTests {
 
         let referenceWindow = paceWindow(50, minutes: windowMinutes, resetsAt: currentReset)
         let breakdown = Self.syntheticBreakdown(endingAt: now, days: 56, dailyCredits: 10)
-        let post = await store.backfillCodexWeeklyFromUsageBreakdown(
+        await store.backfillCodexWeeklyFromUsageBreakdown(
             breakdown,
             referenceWindow: referenceWindow,
             now: now,
             accountKey: nil)
+        let post = await store.loadCodexDataset(accountKey: nil)
 
         #expect((post?.weeks.count ?? 0) > 3)
     }
@@ -536,13 +545,13 @@ struct HistoricalUsagePaceTests {
         let samples: [Double] = [0.02, 0.10, 0.30, 0.50, 0.80, 0.98]
 
         for u in samples {
-            _ = await store.recordCodexWeekly(
+            await store.recordCodexWeekly(
                 window: paceWindow(u * 100, minutes: windowMinutes, resetsAt: reset),
                 sampledAt: start.addingTimeInterval(u * duration),
                 accountKey: "acct-a")
         }
         for u in samples {
-            _ = await store.recordCodexWeekly(
+            await store.recordCodexWeekly(
                 window: paceWindow(min(100, (u * 100) + 10), minutes: windowMinutes, resetsAt: reset),
                 sampledAt: start.addingTimeInterval(u * duration),
                 accountKey: "acct-b")
@@ -566,12 +575,12 @@ struct HistoricalUsagePaceTests {
         let referenceWindow = paceWindow(50, minutes: 10080, resetsAt: resetsAt)
         let breakdown = Self.syntheticBreakdown(endingAt: now, days: 35, dailyCredits: 10)
 
-        _ = await store.backfillCodexWeeklyFromUsageBreakdown(
+        await store.backfillCodexWeeklyFromUsageBreakdown(
             breakdown,
             referenceWindow: referenceWindow,
             now: now,
             accountKey: "acct-a")
-        _ = await store.backfillCodexWeeklyFromUsageBreakdown(
+        await store.backfillCodexWeeklyFromUsageBreakdown(
             breakdown,
             referenceWindow: referenceWindow,
             now: now,
@@ -600,11 +609,12 @@ struct HistoricalUsagePaceTests {
         let resetsAt = priorBackfillReset.addingTimeInterval(7 * 24 * 60 * 60)
         let referenceWindow = paceWindow(50, minutes: 10080, resetsAt: resetsAt)
 
-        let dataset = await store.backfillCodexWeeklyFromUsageBreakdown(
+        await store.backfillCodexWeeklyFromUsageBreakdown(
             breakdown,
             referenceWindow: referenceWindow,
             now: now,
             accountKey: nil)
+        let dataset = await store.loadCodexDataset(accountKey: nil)
         #expect((dataset?.weeks.count ?? 0) >= 1)
     }
 
@@ -623,11 +633,12 @@ struct HistoricalUsagePaceTests {
             overridesByDayOffset: Dictionary(uniqueKeysWithValues: offsets.map { ($0, 0) }))
             .filter { $0.totalCreditsUsed > 0 }
 
-        let dataset = await store.backfillCodexWeeklyFromUsageBreakdown(
+        await store.backfillCodexWeeklyFromUsageBreakdown(
             breakdown,
             referenceWindow: referenceWindow,
             now: now,
             accountKey: nil)
+        let dataset = await store.loadCodexDataset(accountKey: nil)
 
         #expect((dataset?.weeks.count ?? 0) >= 3)
     }
@@ -645,18 +656,15 @@ struct HistoricalUsagePaceTests {
                 7: 20,
             ])
 
-        let credits = HistoricalUsageHistoryStore._creditsUsedForTesting(
-            breakdown: breakdown,
-            asOf: asOf,
-            start: start,
-            end: asOf)
+        let days = HistoricalUsageHistoryStore.parseDayUsages(from: breakdown, asOf: asOf)
+        let credits = HistoricalUsageHistoryStore.creditsUsed(from: days, between: start, and: asOf)
 
         #expect(abs(credits - 26) < 0.001)
     }
 
     @Test
     func `gregorian day parsing is stable for YYYYMMDD`() {
-        let parsed = HistoricalUsageHistoryStore._dayStartForTesting("2026-02-26")
+        let parsed = HistoricalUsageHistoryStore.dayStart(for: "2026-02-26")
         let expected = Self.gregorianDate(year: 2026, month: 2, day: 26, hour: 0)
         #expect(parsed == expected)
     }

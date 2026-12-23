@@ -103,7 +103,6 @@ extension UsageStore {
             providerBuckets: &providerBuckets)
         if !readOnly { self.planUtilizationHistory[provider.instanceID] = providerBuckets }
         if !readOnly, providerBuckets != originalProviderBuckets {
-            self.sessionEquivalentBurnCache.removeValue(forKey: provider.instanceID)
             self.persistPlanUtilizationSelection()
         }
         return providerBuckets.selection(for: accountKey)
@@ -178,7 +177,6 @@ extension UsageStore {
             providerBuckets: &providerBuckets)
         self.planUtilizationHistory[.codex] = providerBuckets
         if providerBuckets != originalProviderBuckets {
-            self.sessionEquivalentBurnCache.removeValue(forKey: .codex)
             self.persistPlanUtilizationSelection()
         }
         return providerBuckets.selection(for: canonicalKey)
@@ -300,56 +298,48 @@ extension UsageStore {
             _ = await self.planUtilizationHistoryLoadTask?.result
         }
 
-        var snapshotToPersist: [ProviderInstanceID: PlanUtilizationHistoryBuckets]?
-        await MainActor.run {
-            var providerBuckets = self.planUtilizationHistory[provider.instanceID] ?? PlanUtilizationHistoryBuckets()
-            let originalProviderBuckets = providerBuckets
-            let preferredAccount = account ?? self.settings.effectiveSelectedTokenAccount(for: provider)
-            let accountKey = self.resolvePlanUtilizationAccountKey(
-                provider: provider,
+        var providerBuckets = self.planUtilizationHistory[provider.instanceID] ?? PlanUtilizationHistoryBuckets()
+        let originalProviderBuckets = providerBuckets
+        let accountKey = self.resolvePlanUtilizationAccountKey(
+            provider: provider,
+            snapshot: snapshot,
+            preferredAccount: account,
+            claudeOAuthHistoryOwnerIdentifier: effectiveOwner,
+            isClaudeOAuthSample: isClaudeOAuthSample,
+            shouldUpdatePreferredAccountKey: shouldUpdatePreferredAccountKey,
+            shouldAdoptUnscopedHistory: shouldAdoptUnscopedHistory,
+            providerBuckets: &providerBuckets)
+        var histories = providerBuckets.histories(for: accountKey)
+        let originalHistories = histories
+        var samplesToPersist = samples
+        if provider == .antigravity,
+           samples.contains(where: { $0.name == .session }),
+           !histories.contains(where: { $0.name == .session })
+        {
+            // Pre-feature Antigravity history could contain a provider-wide weekly maximum.
+            // Drop it before starting the Gemini-pinned session/weekly pair.
+            histories.removeAll { $0.name == .weekly }
+        }
+        if ![UsageProvider.codex, .claude, .antigravity].contains(provider) {
+            self.reconcileGenericSessionEquivalentHistory(
+                scope: (provider, accountKey),
                 snapshot: snapshot,
-                preferredAccount: preferredAccount,
-                claudeOAuthHistoryOwnerIdentifier: effectiveOwner,
-                isClaudeOAuthSample: isClaudeOAuthSample,
-                shouldUpdatePreferredAccountKey: shouldUpdatePreferredAccountKey,
-                shouldAdoptUnscopedHistory: shouldAdoptUnscopedHistory,
-                providerBuckets: &providerBuckets)
-            var histories = providerBuckets.histories(for: accountKey)
-            let originalHistories = histories
-            var samplesToPersist = samples
-            if provider == .antigravity,
-               samples.contains(where: { $0.name == .session }),
-               !histories.contains(where: { $0.name == .session })
-            {
-                // Pre-feature Antigravity history could contain a provider-wide weekly maximum.
-                // Drop it before starting the Gemini-pinned session/weekly pair.
-                histories.removeAll { $0.name == .weekly }
-            }
-            if ![UsageProvider.codex, .claude, .antigravity].contains(provider) {
-                self.reconcileGenericSessionEquivalentHistory(
-                    scope: (provider, accountKey),
-                    snapshot: snapshot,
-                    providerBuckets: &providerBuckets,
-                    histories: &histories,
-                    samples: &samplesToPersist)
-                self.sessionEquivalentBurnCache.removeValue(forKey: provider.instanceID)
-            }
-
-            let updatedHistories = Self.updatedPlanUtilizationHistories(
-                existingHistories: histories,
-                samples: samplesToPersist) ?? histories
-            if updatedHistories != originalHistories {
-                providerBuckets.setHistories(updatedHistories, for: accountKey)
-            }
-
-            guard providerBuckets != originalProviderBuckets else { return }
-            self.planUtilizationHistory[provider.instanceID] = providerBuckets
-            self.planUtilizationHistoryRevision &+= 1
-            snapshotToPersist = self.planUtilizationHistory
+                providerBuckets: &providerBuckets,
+                histories: &histories,
+                samples: &samplesToPersist)
         }
 
-        guard let snapshotToPersist else { return }
-        await self.planUtilizationPersistenceCoordinator.enqueue(snapshotToPersist)
+        let updatedHistories = Self.updatedPlanUtilizationHistories(
+            existingHistories: histories,
+            samples: samplesToPersist) ?? histories
+        if updatedHistories != originalHistories {
+            providerBuckets.setHistories(updatedHistories, for: accountKey)
+        }
+
+        guard providerBuckets != originalProviderBuckets else { return }
+        self.planUtilizationHistory[provider.instanceID] = providerBuckets
+        self.planUtilizationHistoryRevision &+= 1
+        await self.planUtilizationPersistenceCoordinator.enqueue(self.planUtilizationHistory)
     }
 
     func shouldRecordPlanUtilizationHistory(for provider: UsageProvider) -> Bool {
@@ -377,7 +367,7 @@ extension UsageStore {
                 didChange = true
             } else if canonicalWindowMinutes != history.windowMinutes {
                 historiesByKey[key] = PlanUtilizationSeriesHistory(
-                    name: key.name, windowMinutes: key.windowMinutes, entries: history.entries)
+                    name: key.name, windowMinutes: key.windowMinutes, sortedEntries: history.entries)
                 didChange = true
             } else {
                 historiesByKey[key] = history
@@ -394,7 +384,7 @@ extension UsageStore {
                 isQuotaObservation: sample.name.isQuotaObservation)
             else { continue }
             historiesByKey[key] = PlanUtilizationSeriesHistory(
-                name: key.name, windowMinutes: key.windowMinutes, entries: entries)
+                name: key.name, windowMinutes: key.windowMinutes, sortedEntries: entries)
             didChange = true
         }
 
@@ -419,12 +409,16 @@ extension UsageStore {
             entries: existingEntries,
             insertionIndex: insertionIndex,
             hourBucket: sampleHourBucket)
+        if sameHourRange.count == 1, existingEntries[sameHourRange.lowerBound] == entry { return false }
         let existingHourEntries = Array(existingEntries[sameHourRange])
         let compact = isQuotaObservation ? self.latestObservationHourEntries : self.canonicalPlanUtilizationHourEntries
         let canonicalHourEntries = compact(existingHourEntries, entry)
 
         guard canonicalHourEntries != existingHourEntries else { return false }
-        existingEntries.replaceSubrange(sameHourRange, with: canonicalHourEntries)
+        // Only this hour changed. Preserve the reset tie-breaker without sorting two years of history.
+        existingEntries.replaceSubrange(
+            sameHourRange,
+            with: canonicalHourEntries.sorted(by: PlanUtilizationHistoryEntry.precedes))
 
         if existingEntries.count > self.planUtilizationMaxSamples {
             existingEntries.removeFirst(existingEntries.count - self.planUtilizationMaxSamples)
@@ -677,65 +671,37 @@ extension UsageStore {
     {
         guard let identity = snapshot.identity(for: provider.instanceID) else { return nil }
 
-        let normalizedEmail = identity.accountEmail?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        if let normalizedEmail, !normalizedEmail.isEmpty {
-            // Provider-specific by design: Codex hashes email ownership; Claude also binds organization and plan.
-            if provider == .codex {
-                return CodexHistoryOwnership.canonicalEmailHashKey(for: normalizedEmail)
-            }
-            if provider == .claude {
-                let normalizedOrganization = identity.accountOrganization?
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .lowercased()
-                let normalizedLoginMethod = identity.loginMethod?
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .lowercased()
-                let normalizedPlan = ClaudePlan.fromCompatibilityLoginMethod(identity.loginMethod)?.rawValue
-                let organizationDiscriminator: String? =
-                    if let normalizedOrganization, !normalizedOrganization.isEmpty {
-                        "org:\(normalizedOrganization)"
-                    } else {
-                        nil
-                    }
-                let planDiscriminator = normalizedPlan.map { "plan:\($0)" }
-                let loginMethodDiscriminator: String? =
-                    if let normalizedLoginMethod, !normalizedLoginMethod.isEmpty {
-                        "plan:\(normalizedLoginMethod)"
-                    } else {
-                        nil
-                    }
-                let discriminator = organizationDiscriminator ?? planDiscriminator ?? loginMethodDiscriminator
-                guard let discriminator else {
-                    return self.sha256Hex("claude:email:\(normalizedEmail)")
-                }
-                return self.sha256Hex("\(provider.rawValue):email:\(normalizedEmail):\(discriminator)")
-            }
-            return self.sha256Hex("\(provider.rawValue):email:\(normalizedEmail)")
+        guard let email = self.normalizedHistoryField(identity.accountEmail) else {
+            guard provider != .claude, let organization = self.normalizedHistoryField(identity.accountOrganization)
+            else { return nil }
+            return self.sha256Hex("\(provider.rawValue):organization:\(organization)")
         }
-
+        // Provider-specific by design: Codex hashes email ownership; Claude also binds organization and plan.
+        if provider == .codex {
+            return CodexHistoryOwnership.canonicalEmailHashKey(for: email)
+        }
+        let key = "\(provider.rawValue):email:\(email)"
         if provider == .claude {
-            return nil
+            if let organization = self.normalizedHistoryField(identity.accountOrganization) {
+                return self.sha256Hex("\(key):org:\(organization)")
+            }
+            if let plan = ClaudePlan.fromCompatibilityLoginMethod(identity.loginMethod)?.rawValue
+                ?? self.normalizedHistoryField(identity.loginMethod)
+            {
+                return self.sha256Hex("\(key):plan:\(plan)")
+            }
         }
+        return self.sha256Hex(key)
+    }
 
-        let normalizedOrganization = identity.accountOrganization?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        if let normalizedOrganization, !normalizedOrganization.isEmpty {
-            return self.sha256Hex("\(provider.rawValue):organization:\(normalizedOrganization)")
-        }
-
-        return nil
+    private nonisolated static func normalizedHistoryField(_ value: String?) -> String? {
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        return value.lowercased()
     }
 
     nonisolated static func legacyClaudePlanUtilizationEmailAccountKey(snapshot: UsageSnapshot) -> String? {
-        guard let identity = snapshot.identity(for: .claude) else { return nil }
-        let normalizedEmail = identity.accountEmail?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        guard let normalizedEmail, !normalizedEmail.isEmpty else { return nil }
-        return self.sha256Hex("claude:email:\(normalizedEmail)")
+        guard let email = self.normalizedHistoryField(snapshot.identity(for: .claude)?.accountEmail) else { return nil }
+        return self.sha256Hex("claude:email:\(email)")
     }
 
     private func shouldDeferClaudePlanUtilizationHistory(provider: UsageProvider) -> Bool {

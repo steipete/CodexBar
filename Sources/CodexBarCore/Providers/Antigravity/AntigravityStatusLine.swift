@@ -44,9 +44,7 @@ package enum AntigravityStatusLine {
             let sortedGroups = groups.sorted { $0.key < $1.key }.map { name, buckets in
                 AntigravityQuotaSummaryGroup(displayName: name, description: nil, buckets: buckets)
             }
-            let summary = AntigravityQuotaSummary(description: nil, groups: sortedGroups)
-            let usage = try AntigravityStatusSnapshot.usageSnapshot(
-                from: summary, accountEmail: nil, accountPlan: nil, updatedAt: updatedAt)
+            let usage = try AntigravityStatusSnapshot(groups: sortedGroups).toUsageSnapshot(updatedAt: updatedAt)
             return usage.replacing(details: .value(details))
         }
     }

@@ -22,7 +22,7 @@ extension CodexBarCLI {
         let setup = Self.usageFetchSetup(values: values, providers: providerList, output: output, cardsLayout: true)
         let command = setup.command.withUsageCacheFallback(config: config)
         let tokenContext = setup.tokenContext(config: config, output: output)
-        let brief = values.flags.contains("brief")
+        let layout = command.cardLayout ?? .grid
         // Provider-specific by design: claude-swap cards need Claude's integration configuration and subprocess.
         let claudeConfig = config.providerConfig(for: .claude)
         var cards: [CLICardModel] = []
@@ -46,7 +46,8 @@ extension CodexBarCLI {
                     useColor: command.useColor,
                     resetStyle: command.resetStyle,
                     weeklyWorkDays: command.weeklyWorkDays,
-                    now: Date()),
+                    now: Date(),
+                    layout: layout),
                 ambientFetch: {
                     await ProviderInteractionContext.$current.withValue(.background) {
                         await Self.fetchUsageOutputs(
@@ -65,7 +66,7 @@ extension CodexBarCLI {
 
         let rendered: String
         let enhanced = CLITerminalCapabilities.supportsEnhancedCards(useColor: command.useColor)
-        if brief {
+        if layout == .brief {
             let rows = CLICardsBriefRenderer.makeRows(cards: cards)
             rendered = CLICardsBriefRenderer.render(
                 rows: rows,

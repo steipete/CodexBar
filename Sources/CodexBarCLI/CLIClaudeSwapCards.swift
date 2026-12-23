@@ -78,6 +78,7 @@ struct CLIClaudeSwapCardsRenderOptions: Sendable {
     let resetStyle: ResetTimeDisplayStyle
     let weeklyWorkDays: Int?
     let now: Date
+    var layout: CLICardLayout = .grid
 }
 
 enum CLIClaudeSwapCards {

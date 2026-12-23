@@ -73,9 +73,10 @@ struct CodexCLIWindowNormalizationTests {
 
     @Test
     func `maps weekly only RPC limits into secondary`() throws {
-        let snapshot = try UsageFetcher._mapCodexRPCLimitsForTesting(
-            primary: (usedPercent: 5, windowMinutes: 10080, resetsAt: nil),
-            secondary: nil)
+        let snapshot = try #require(CodexReconciledState.fromCLI(
+            primary: RateWindow(usedPercent: 5, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
+            secondary: nil,
+            identity: nil)).toUsageSnapshot()
 
         #expect(snapshot.primary == nil)
         #expect(snapshot.secondary?.usedPercent == 5)
@@ -84,9 +85,10 @@ struct CodexCLIWindowNormalizationTests {
 
     @Test
     func `maps session only RPC limits into primary`() throws {
-        let snapshot = try UsageFetcher._mapCodexRPCLimitsForTesting(
-            primary: (usedPercent: 31, windowMinutes: 300, resetsAt: nil),
-            secondary: nil)
+        let snapshot = try #require(CodexReconciledState.fromCLI(
+            primary: RateWindow(usedPercent: 31, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+            secondary: nil,
+            identity: nil)).toUsageSnapshot()
 
         #expect(snapshot.primary?.usedPercent == 31)
         #expect(snapshot.primary?.windowMinutes == 300)
@@ -95,34 +97,15 @@ struct CodexCLIWindowNormalizationTests {
 
     @Test
     func `maps reversed weekly and unknown RPC limits`() throws {
-        let snapshot = try UsageFetcher._mapCodexRPCLimitsForTesting(
-            primary: (usedPercent: 43, windowMinutes: 10080, resetsAt: nil),
-            secondary: (usedPercent: 17, windowMinutes: 540, resetsAt: nil))
+        let snapshot = try #require(CodexReconciledState.fromCLI(
+            primary: RateWindow(usedPercent: 43, windowMinutes: 10080, resetsAt: nil, resetDescription: nil),
+            secondary: RateWindow(usedPercent: 17, windowMinutes: 540, resetsAt: nil, resetDescription: nil),
+            identity: nil)).toUsageSnapshot()
 
         #expect(snapshot.primary?.usedPercent == 17)
         #expect(snapshot.primary?.windowMinutes == 540)
         #expect(snapshot.secondary?.usedPercent == 43)
         #expect(snapshot.secondary?.windowMinutes == 10080)
-    }
-
-    @Test
-    func `throws when RPC limits contain no windows`() {
-        #expect(throws: UsageError.noRateLimitsFound) {
-            try UsageFetcher._mapCodexRPCLimitsForTesting(primary: nil, secondary: nil)
-        }
-    }
-
-    @Test
-    func `maps plan only RPC limits into empty identified snapshot`() throws {
-        let snapshot = try UsageFetcher._mapCodexRPCLimitsForTesting(
-            primary: nil,
-            secondary: nil,
-            planType: "pro")
-
-        #expect(snapshot.primary == nil)
-        #expect(snapshot.secondary == nil)
-        #expect(snapshot.loginMethod(for: .codex) == "pro")
-        #expect(snapshot.rateLimitsUnavailable(for: .codex))
     }
 
     @Test

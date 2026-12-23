@@ -470,6 +470,7 @@ final class ProviderSwitcherView: NSView {
                         indicator.fillWidthConstraint = Self.quotaIndicatorFillWidthConstraint(
                             fill: indicator.fill, track: indicator.track, ratio: newRatio)
                         indicator.fillWidthConstraint.isActive = true
+                        indicator.fill.isHidden = newRatio <= 0
                         indicator.fillRatio = newRatio
                         self.quotaIndicators[key] = indicator
                     }
@@ -480,9 +481,7 @@ final class ProviderSwitcherView: NSView {
                 }
             } else if let indicator = self.quotaIndicators.removeValue(forKey: key) {
                 indicator.track.removeFromSuperview()
-                continue
             }
-            self.updateQuotaIndicatorVisibility(for: button)
         }
     }
 
@@ -511,7 +510,6 @@ final class ProviderSwitcherView: NSView {
             } else {
                 self.unselectedBackground
             }
-            self.updateQuotaIndicatorVisibility(for: button)
             (button as? ProviderIconToggleButton)?.setContentTintColor(button.contentTintColor)
         }
     }
@@ -791,6 +789,8 @@ extension ProviderSwitcherView {
         track.addSubview(fill)
 
         let ratio = Self.quotaIndicatorRatio(remainingPercent: remainingPercent)
+        // Selection and hover never hide quota. Only the remaining amount changes the fill.
+        fill.isHidden = ratio <= 0
         let fillWidthConstraint = Self.quotaIndicatorFillWidthConstraint(fill: fill, track: track, ratio: ratio)
 
         NSLayoutConstraint.activate([
@@ -815,15 +815,6 @@ extension ProviderSwitcherView {
             fill: fill,
             fillWidthConstraint: fillWidthConstraint,
             fillRatio: ratio)
-        self.updateQuotaIndicatorVisibility(for: view)
-    }
-
-    private func updateQuotaIndicatorVisibility(for view: NSView) {
-        guard let indicator = self.quotaIndicators[ObjectIdentifier(view)] else { return }
-        // Keep the provider's quota visible while its tab is selected as well. The
-        // indicator is the cross-provider status cue, not part of the selection chrome.
-        indicator.track.isHidden = false
-        indicator.fill.isHidden = indicator.fillRatio <= 0
     }
 
     private static func quotaIndicatorColor(for selection: ProviderSwitcherSelection) -> NSColor {

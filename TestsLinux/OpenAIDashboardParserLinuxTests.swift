@@ -1,6 +1,6 @@
-import CodexBarCore
 import Foundation
 import Testing
+@testable import CodexBarCore
 
 /// Cross-platform tests for the OpenAI dashboard text parser.
 ///
@@ -33,7 +33,7 @@ struct OpenAIDashboardParserLinuxTests {
     ])
     func `parses reset lines for full weekday names including lowercase regressions`(weekday: String) {
         let result = OpenAIDashboardParser.parseRateLimits(
-            bodyText: Self.body(forWeekday: weekday),
+            lines: OpenAIDashboardParser.limitLines(Self.body(forWeekday: weekday)),
             now: Self.fixedNow())
         #expect(result.primary?.resetsAt != nil, "Expected a parsed resetsAt for weekday \(weekday)")
     }

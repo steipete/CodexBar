@@ -2678,6 +2678,8 @@
 "Show Google AI Ultra usage" = "แสดงการใช้งาน Google AI Ultra";
 "Monthly allowance" = "โควตารายเดือน";
 "Google AI Ultra cost summary is not available." = "สรุปค่าใช้จ่ายของ Google AI Ultra ไม่พร้อมใช้งาน";
+"Proton Lumo" = "Proton Lumo";
+"Show Proton Lumo usage" = "แสดงการใช้งาน Proton Lumo";
 "cache_savings_title" = "ยอดประหยัดจากแคชตามราคาปลีก API";
 "cache_savings_help" = "ค่าประมาณเมื่อคิดพรอมต์เดิมเป็นอินพุตปกติตามราคาปลีก API แยกจากค่าสมัครสมาชิก หากไม่ทราบระยะเวลาการเขียนแคช จะใช้อัตราหนึ่งชั่วโมง โดยไม่รวมคำขอที่ไม่มีราคาหรือไม่ได้คิดราคาตาม API";
 "cache_savings_ratio" = "ยอดประหยัด / ค่า API ของคำขอชุดเดียวกัน: %@ เท่า";
