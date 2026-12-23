@@ -1265,9 +1265,9 @@ struct MiniMaxBillingHistoryPaginationTests {
         let transport = ProviderHTTPTransportStub { request in
             let url = try #require(request.url)
             if url.path.contains("coding-plan") {
-                return MiniMaxProviderTests.httpResponse(
+                return MiniMaxUsageParserTests.httpResponse(
                     url: url,
-                    body: MiniMaxProviderTests.codingPlanJSON,
+                    body: MiniMaxUsageParserTests.codingPlanJSON,
                     contentType: "application/json")
             }
             let body = """
@@ -1280,7 +1280,7 @@ struct MiniMaxBillingHistoryPaginationTests {
               ]
             }
             """
-            return MiniMaxProviderTests.httpResponse(url: url, body: body, contentType: "application/json")
+            return MiniMaxUsageParserTests.httpResponse(url: url, body: body, contentType: "application/json")
         }
 
         let snapshot = try await MiniMaxUsageFetcher.fetchUsage(
@@ -1313,12 +1313,12 @@ struct MiniMaxBillingHistoryPaginationTests {
         let transport = ProviderHTTPTransportStub { request in
             let url = try #require(request.url)
             if url.path.contains("coding-plan") {
-                return MiniMaxProviderTests.httpResponse(
+                return MiniMaxUsageParserTests.httpResponse(
                     url: url,
-                    body: MiniMaxProviderTests.codingPlanJSON,
+                    body: MiniMaxUsageParserTests.codingPlanJSON,
                     contentType: "application/json")
             }
-            return MiniMaxProviderTests.httpResponse(url: url, body: fullPageBody, contentType: "application/json")
+            return MiniMaxUsageParserTests.httpResponse(url: url, body: fullPageBody, contentType: "application/json")
         }
 
         let snapshot = try await MiniMaxUsageFetcher.fetchUsage(
