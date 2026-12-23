@@ -268,11 +268,8 @@ enum MiniMaxBillingHistoryParser {
                 : TimeInterval(createdAt)
             return Date(timeIntervalSince1970: interval)
         }
-        let trimmedYMD = record.ymd?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let ymd = trimmedYMD?.isEmpty == false ? trimmedYMD : nil
-        let trimmedConsumeTime = record.consumeTime?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let consumeTime = trimmedConsumeTime?.isEmpty == false ? trimmedConsumeTime : nil
-        guard let text = ymd ?? consumeTime else { return nil }
+        let ymd = SettingsValue.cleaned(record.ymd)
+        guard let text = ymd ?? SettingsValue.cleaned(record.consumeTime) else { return nil }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         let formats: [String]

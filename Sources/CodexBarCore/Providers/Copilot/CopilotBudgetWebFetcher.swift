@@ -555,15 +555,7 @@ public struct CopilotBudgetWebFetcher: Sendable {
         // start of next month as a display-only approximation.
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
-        let components = calendar.dateComponents([.year, .month], from: now)
-        guard let monthStart = calendar.date(from: DateComponents(
-            year: components.year,
-            month: components.month,
-            day: 1))
-        else {
-            return nil
-        }
-        return calendar.date(byAdding: .month, value: 1, to: monthStart)
+        return calendar.dateInterval(of: .month, for: now)?.end
     }
 }
 
@@ -580,14 +572,7 @@ enum CopilotGitHubCookieImporter {
         "dotcom_user",
     ]
 
-    struct SessionInfo: Sendable {
-        let cookies: [HTTPCookie]
-        let sourceLabel: String
-
-        var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
+    typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<CopilotGitHubCookieImporter>
 
     static func sessionCandidates(
         browserDetection: BrowserDetection,

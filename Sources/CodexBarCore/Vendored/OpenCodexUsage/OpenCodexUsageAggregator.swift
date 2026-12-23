@@ -1,33 +1,45 @@
 import Foundation
 
 enum OpenCodexUsageAggregator {
-    struct DayAccumulator {
+    private struct Totals {
         var mix = CostUsageTokenMix()
         var tokens = CostUsageDailyReport.OptionalCountAccumulator()
-        var cost: Double = 0
-        var sawCost = false
-        var priced = 0
+        var cost: Double?
+        var incompleteRequestCount = 0
+
+        mutating func add(_ usage: Totals) {
+            self.mix.merge(usage.mix)
+            self.tokens.merge(usage.tokens)
+            if let cost = usage.cost {
+                self.cost = (self.cost ?? 0) + cost
+            }
+            if usage.incompleteRequestCount > 0 {
+                self.incompleteRequestCount = CostUsageIncompleteRequests.sum([self.incompleteRequestCount, 1])
+            }
+        }
+    }
+
+    private struct Bucket {
+        var total = Totals()
+        var models: [String: Totals] = [:]
+        var lastActivity = Date.distantPast
+        var requests = 0
         var unpriced = 0
         var unmetered = 0
         var estimated = 0
-        var models: [String: ModelAccumulator] = [:]
-    }
 
-    struct ModelAccumulator {
-        var mix = CostUsageTokenMix()
-        var tokens = CostUsageDailyReport.OptionalCountAccumulator()
-        var cost: Double = 0
-        var sawCost = false
-        var incompleteRequestCount = 0
-    }
-
-    struct SessionAccumulator {
-        var lastActivity = Date.distantPast
-        var mix = CostUsageTokenMix()
-        var tokens = CostUsageDailyReport.OptionalCountAccumulator()
-        var requests = 0
-        var cost: Double?
-        var models: [String: ModelAccumulator] = [:]
+        mutating func add(_ entry: OpenCodexUsageEntry, usage: Totals) {
+            self.total.add(usage)
+            self.models[entry.model, default: Totals()].add(usage)
+            self.lastActivity = entry.timestamp // Entries arrive in chronological order.
+            self.requests += 1
+            switch entry.usageStatus {
+            case .reported where usage.cost != nil: break
+            case .estimated where usage.cost != nil: self.estimated += 1
+            case .unsupported: self.unmetered += 1
+            default: self.unpriced += 1
+            }
+        }
     }
 
     /// Aggregates OpenCodex usage entries into a per-window token/cost snapshot.
@@ -49,17 +61,7 @@ enum OpenCodexUsageAggregator {
         let days = max(1, historyDays)
         let today = calendar.startOfDay(for: now)
         let windowStart = calendar.date(byAdding: .day, value: -(days - 1), to: today) ?? today
-        var unique: [String: OpenCodexUsageEntry] = [:]
-        for entry in entries {
-            unique[entry.requestID] = entry
-        }
-        let windowed = unique.values.filter { $0.timestamp >= windowStart && $0.timestamp <= now }
-            .sorted { lhs, rhs in
-                if lhs.timestamp != rhs.timestamp {
-                    return lhs.timestamp < rhs.timestamp
-                }
-                return lhs.requestID < rhs.requestID
-            }
+        let windowed = OpenCodexUsageEntry.dedupedAndSorted(entries, within: windowStart...now)
 
         // Resolve the pricing context once for the whole snapshot. A missing models.dev catalog becomes an EMPTY
         // catalog on purpose: `codexCostUSD` treats a nil catalog as "resolve it yourself" and would fall back to
@@ -77,8 +79,8 @@ enum OpenCodexUsageAggregator {
             overlay = customPricingOverlay ?? CostUsagePricing.customPricingOverlay()
         }
 
-        var daysByKey: [String: DayAccumulator] = [:]
-        var sessions: [String: SessionAccumulator] = [:]
+        var daysByKey: [String: Bucket] = [:]
+        var sessions: [String: Bucket] = [:]
         var hoursByStart: [Date: CostUsageTemporalTotals] = [:]
         // `windowed` is sorted by timestamp, so the day/hour memos hit on almost every entry; a miss only costs one
         // Calendar interval lookup. Price once per entry and reuse it for the day, session and hour merges.
@@ -86,59 +88,47 @@ enum OpenCodexUsageAggregator {
         var dayMemo = CostUsageLocalDayKeyMemo()
         var hourMemo = CostUsageHourStartMemo()
         for entry in windowed {
-            windowTokens.merge(entry.resolvedTotalCount)
+            let count = entry.resolvedTotalCount
+            windowTokens.merge(count)
             let cost = Self.listPriceUSD(
                 entry: entry,
                 customPricing: customPricing,
                 modelsDevCatalog: catalog,
                 customPricingOverlay: overlay)
-            let dayKey = dayMemo.key(for: entry.timestamp, calendar: calendar)
-            var day = daysByKey[dayKey] ?? DayAccumulator()
-            Self.merge(entry, cost: cost, into: &day)
-            daysByKey[dayKey] = day
-
-            let sessionID = entry.conversationID ?? entry.requestID
-            var session = sessions[sessionID] ?? SessionAccumulator()
-            session.lastActivity = max(session.lastActivity, entry.timestamp)
-            session.requests += 1
-            Self.merge(entry, cost: cost, into: &session)
-            sessions[sessionID] = session
-
+            let mix = entry.usage?.tokenMix ?? .init()
+            // A total overflow with token evidence must stay invalid, not become an exclusion.
+            let usage = Totals(
+                mix: mix,
+                tokens: count,
+                cost: cost,
+                incompleteRequestCount: count.value == nil && !mix.hasAnyClass ? 1 : 0)
+            let day = dayMemo.key(for: entry.timestamp, calendar: calendar)
+            daysByKey[day, default: Bucket()].add(entry, usage: usage)
+            sessions[entry.conversationID ?? entry.requestID, default: Bucket()].add(entry, usage: usage)
             let hour = hourMemo.start(for: entry.timestamp, calendar: calendar)
-            var hourBucket = hoursByStart[hour] ?? CostUsageTemporalTotals()
-            hourBucket.add(totalTokens: entry.resolvedTotalCount.value, costUSD: cost)
-            hoursByStart[hour] = hourBucket
+            hoursByStart[hour, default: CostUsageTemporalTotals()].add(totalTokens: count.value, costUSD: cost)
         }
 
-        let daily = daysByKey.keys.sorted().compactMap { key -> CostUsageDailyReport.Entry? in
-            guard let day = daysByKey[key] else { return nil }
-            return Self.entry(dayKey: key, day: day)
-        }
-        let sessionRows = sessions.keys.sorted().compactMap { key -> CostUsageSessionBreakdown? in
-            guard let session = sessions[key] else { return nil }
-            return CostUsageSessionBreakdown(
+        let daily = daysByKey.sorted { $0.key < $1.key }.map { Self.entry(dayKey: $0.key, day: $0.value) }
+        let sessionRows = sessions.sorted {
+            if $0.value.lastActivity != $1.value.lastActivity {
+                return $0.value.lastActivity > $1.value.lastActivity
+            }
+            return $0.key < $1.key
+        }.prefix(64).map { key, session in
+            CostUsageSessionBreakdown(
                 sessionID: key,
                 lastActivity: session.lastActivity,
-                inputTokens: session.mix.inputTokens,
-                cachedInputTokens: session.mix.cacheReadTokens,
-                outputTokens: session.mix.outputTokens,
-                reasoningTokens: session.mix.reasoningTokens,
-                totalTokens: session.tokens.value,
+                inputTokens: session.total.mix.inputTokens,
+                cachedInputTokens: session.total.mix.cacheReadTokens,
+                outputTokens: session.total.mix.outputTokens,
+                reasoningTokens: session.total.mix.reasoningTokens,
+                totalTokens: session.total.tokens.value,
                 requestCount: session.requests,
-                costUSD: session.cost,
+                costUSD: session.total.cost,
                 modelBreakdowns: Self.modelBreakdowns(session.models))
         }
-        .sorted { lhs, rhs in
-            if lhs.lastActivity != rhs.lastActivity {
-                return lhs.lastActivity > rhs.lastActivity
-            }
-            return lhs.sessionID < rhs.sessionID
-        }
-
-        let hourly = hoursByStart.keys.sorted().map { hour in
-            let bucket = hoursByStart[hour] ?? CostUsageTemporalTotals()
-            return bucket.hourlyEntry(hour: hour)
-        }
+        let hourly = hoursByStart.sorted { $0.key < $1.key }.map { $0.value.hourlyEntry(hour: $0.key) }
 
         let todayEntry = CostUsageTokenSnapshot.entry(
             in: daily,
@@ -151,7 +141,7 @@ enum OpenCodexUsageAggregator {
             last30DaysCostUSD: nil,
             historyDays: days,
             daily: daily,
-            sessions: Array(sessionRows.prefix(64)),
+            sessions: sessionRows,
             updatedAt: now)
             .summary(forLastDays: days, calendar: calendar)
 
@@ -166,85 +156,22 @@ enum OpenCodexUsageAggregator {
             historyLabel: "OpenCodex usage.jsonl",
             costProvenance: .listPriceEstimate,
             daily: daily,
-            sessions: Array(sessionRows.prefix(64)),
+            sessions: sessionRows,
             hourly: hourly,
             updatedAt: now)
     }
 
-    private static func merge(
-        _ entry: OpenCodexUsageEntry,
-        cost: Double?,
-        into day: inout DayAccumulator)
-    {
-        day.mix.merge(entry.usage?.tokenMix ?? .init())
-        day.tokens.merge(entry.resolvedTotalCount)
-        day.priced += entry.usageStatus == .reported ? 1 : 0
-        day.estimated += entry.usageStatus == .estimated ? 1 : 0
-        day.unmetered += entry.usageStatus == .unsupported ? 1 : 0
-        day.unpriced += entry.usageStatus == .unreported ? 1 : 0
-
-        if let cost {
-            day.cost += cost
-            day.sawCost = true
-        } else if entry.usageStatus == .reported {
-            day.unpriced += 1
-            if day.priced > 0 {
-                day.priced -= 1
-            }
-        } else if entry.usageStatus == .estimated {
-            day.unpriced += 1
-            if day.estimated > 0 {
-                day.estimated -= 1
-            }
-        }
-
-        var model = day.models[entry.model] ?? ModelAccumulator()
-        Self.merge(entry, cost: cost, into: &model)
-        day.models[entry.model] = model
-    }
-
-    private static func merge(
-        _ entry: OpenCodexUsageEntry,
-        cost: Double?,
-        into session: inout SessionAccumulator)
-    {
-        session.mix.merge(entry.usage?.tokenMix ?? .init())
-        session.tokens.merge(entry.resolvedTotalCount)
-        session.cost = self.add(session.cost, cost)
-        var model = session.models[entry.model] ?? ModelAccumulator()
-        self.merge(entry, cost: cost, into: &model)
-        session.models[entry.model] = model
-    }
-
-    private static func merge(
-        _ entry: OpenCodexUsageEntry,
-        cost: Double?,
-        into model: inout ModelAccumulator)
-    {
-        model.mix.merge(entry.usage?.tokenMix ?? .init())
-        model.tokens.merge(entry.resolvedTotalCount)
-        // Missing usage is an exclusion, not a failure of the other model rows. An overflowing
-        // total still has token evidence and must remain invalid rather than becoming an exclusion.
-        if entry.resolvedTotalTokens == nil, entry.usage?.tokenMix.hasAnyClass != true {
-            model.incompleteRequestCount = CostUsageIncompleteRequests.sum([model.incompleteRequestCount, 1])
-        }
-        if let cost {
-            model.cost += cost
-            model.sawCost = true
-        }
-    }
-
-    private static func entry(dayKey: String, day: DayAccumulator) -> CostUsageDailyReport.Entry {
+    private static func entry(dayKey: String, day: Bucket) -> CostUsageDailyReport.Entry {
         CostUsageDailyReport.Entry(
             date: dayKey,
-            inputTokens: day.mix.inputTokens,
-            outputTokens: day.mix.outputTokens,
-            cacheReadTokens: day.mix.cacheReadTokens,
-            cacheCreationTokens: day.mix.cacheCreationTokens,
-            reasoningTokens: day.mix.reasoningTokens,
-            totalTokens: day.tokens.value,
-            requestCount: day.priced + day.unpriced + day.unmetered + day.estimated,
-            costUSD: day.sawCost ? day.cost : nil,
+            inputTokens: day.total.mix.inputTokens,
+            outputTokens: day.total.mix.outputTokens,
+            cacheReadTokens: day.total.mix.cacheReadTokens,
+            cacheCreationTokens: day.total.mix.cacheCreationTokens,
+            reasoningTokens: day.total.mix.reasoningTokens,
+            totalTokens: day.total.tokens.value,
+            requestCount: day.requests,
+            costUSD: day.total.cost,
             modelsUsed: day.models.keys.sorted(),
             modelBreakdowns: self.modelBreakdowns(day.models),
             unpricedRequestCount: day.unpriced,
@@ -252,12 +179,11 @@ enum OpenCodexUsageAggregator {
             estimatedRequestCount: day.estimated)
     }
 
-    private static func modelBreakdowns(_ models: [String: ModelAccumulator]) -> [CostUsageDailyReport.ModelBreakdown] {
-        models.keys.sorted().map { name in
-            let model = models[name] ?? ModelAccumulator()
-            return CostUsageDailyReport.ModelBreakdown(
+    private static func modelBreakdowns(_ models: [String: Totals]) -> [CostUsageDailyReport.ModelBreakdown] {
+        models.sorted { $0.key < $1.key }.map { name, model in
+            CostUsageDailyReport.ModelBreakdown(
                 modelName: name,
-                costUSD: model.sawCost ? model.cost : nil,
+                costUSD: model.cost,
                 totalTokens: model.tokens.value,
                 inputTokens: model.mix.inputTokens,
                 outputTokens: model.mix.outputTokens,
@@ -280,12 +206,6 @@ enum OpenCodexUsageAggregator {
     {
         guard entry.usageStatus == .reported || entry.usageStatus == .estimated else { return nil }
         let usage = entry.usage
-        let hasTokenData = entry.resolvedTotalTokens != nil
-            || usage?.inputTokens != nil
-            || usage?.outputTokens != nil
-            || usage?.cacheReadTokens != nil
-            || usage?.cacheCreationInputTokens != nil
-        guard hasTokenData else { return nil }
         guard let input = usage?.inputTokens, let output = usage?.outputTokens else { return nil }
         let cacheRead = usage?.cacheReadTokens ?? 0
         let cacheWrite = usage?.cacheCreationInputTokens ?? 0
@@ -319,14 +239,5 @@ enum OpenCodexUsageAggregator {
             pricingDate: entry.timestamp,
             catalog: modelsDevCatalog,
             customPricing: customPricingOverlay)
-    }
-
-    private static func add(_ lhs: Double?, _ rhs: Double?) -> Double? {
-        switch (lhs, rhs) {
-        case let (left?, right?): left + right
-        case let (left?, nil): left
-        case let (nil, right?): right
-        case (nil, nil): nil
-        }
     }
 }

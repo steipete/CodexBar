@@ -34,15 +34,13 @@ extension StatusItemController {
         case let .extra(id): snapshot?.extraRateWindows?.first { $0.id == id && $0.usageKnown }?.window
         case .automatic, .monthlyPlan: nil
         }
-        let availableSelection = selected.flatMap {
-            $0.usedPercent.isFinite && !$0.isSyntheticPlaceholder ? $0 : nil
-        }
+        if let selected, selected.usedPercent.isFinite, !selected.isSyntheticPlaceholder { return selected }
         let windows = ([snapshot?.primary, snapshot?.secondary, snapshot?.tertiary].compactMap(\.self) +
             (snapshot?.extraRateWindows ?? []).filter(\.usageKnown).map(\.window))
             .filter { $0.usedPercent.isFinite && !$0.isSyntheticPlaceholder }
         let weekly = windows.filter { $0.windowMinutes == 7 * 24 * 60 }
             .max { $0.usedPercent < $1.usedPercent }
-        return availableSelection ?? weekly ?? windows.first
+        return weekly ?? windows.first
     }
 
     nonisolated static func switcherWeeklyMetricPercent(

@@ -12,43 +12,40 @@ enum ProviderBrandIcon {
     private static var cache: [Style: [UsageProvider: NSImage]] = [:]
     private static var pluginCache: [String: NSImage] = [:]
 
-    /// Lazy-loaded resource bundle for provider icons.
-    private static let resourceBundle: Bundle = {
-        guard Bundle.main.bundleURL.pathExtension == "app" else {
-            return Bundle.module
-        }
-        // SwiftPM creates a CodexBar_CodexBar.bundle for resources in the CodexBar target.
-        if let bundleURL = Bundle.main.url(forResource: "CodexBar_CodexBar", withExtension: "bundle"),
-           let bundle = Bundle(url: bundleURL)
-        {
-            return bundle
-        }
-        // Fallback to main bundle for development/testing.
-        return Bundle.main
-    }()
-
     static func image(for provider: UsageProvider, style: Style = .monochrome) -> NSImage? {
         if let cached = self.cache[style]?[provider] {
             return cached
         }
 
-        let baseName = ProviderDescriptorRegistry.descriptor(for: provider).branding.iconResourceName
-        let bundle = self.resourceBundle
-        // Only explicitly curated brand assets have reliable original colors. Existing provider
-        // SVGs are often white silhouettes, so they must remain templates in both appearances.
-        // Providers can share a monochrome resource while representing different products.
-        let brandResourceName = "Brand-ProviderIcon-" + provider.rawValue
-        let brandImage: NSImage? = style == .brand ? ["svg", "png"].lazy.compactMap { fileExtension in
-            bundle.url(forResource: brandResourceName, withExtension: fileExtension)
-                .flatMap { NSImage(contentsOf: $0) }
-        }.first : nil
-        guard let image = brandImage ?? bundle.url(forResource: baseName, withExtension: "svg")
-            .flatMap({ NSImage(contentsOf: $0) }) else { return nil }
-
-        image.size = self.size
-        image.isTemplate = brandImage == nil
+        // Only curated assets have reliable colors. Otherwise reuse the adaptive template.
+        let image: NSImage
+        if style == .brand {
+            guard let resolved = self.brandImage(for: provider) ?? self.image(for: provider) else { return nil }
+            image = resolved
+        } else {
+            let name = ProviderDescriptorRegistry.descriptor(for: provider).branding.iconResourceName
+            guard let url = codexBarResourceBundle.url(forResource: name, withExtension: "svg"),
+                  let template = NSImage(contentsOf: url) else { return nil }
+            template.size = self.size
+            template.isTemplate = true
+            image = template
+        }
         self.cache[style, default: [:]][provider] = image
         return image
+    }
+
+    private static func brandImage(for provider: UsageProvider) -> NSImage? {
+        let name = "Brand-ProviderIcon-" + provider.rawValue
+        for ext in ["svg", "png"] {
+            if let url = codexBarResourceBundle.url(forResource: name, withExtension: ext),
+               let image = NSImage(contentsOf: url)
+            {
+                image.size = self.size
+                image.isTemplate = false
+                return image
+            }
+        }
+        return nil
     }
 
     /// The plugin's validated SVG as a template image, or nil when it has none or it does not decode.

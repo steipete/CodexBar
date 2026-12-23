@@ -238,28 +238,13 @@ final class ProviderHTTPRedirectGuardDelegate: NSObject, URLSessionTaskDelegate,
     }
 
     static func guardedRedirectRequest(originalURL: URL?, redirectRequest request: URLRequest) -> URLRequest? {
-        guard let originalURL, let redirectedURL = request.url else { return nil }
-        guard originalURL.scheme?.caseInsensitiveCompare("https") == .orderedSame else { return nil }
-        guard redirectedURL.scheme?.caseInsensitiveCompare("https") == .orderedSame else { return nil }
-        guard self.isSameOrigin(originalURL, redirectedURL) else { return nil }
+        guard let originalURL, let redirectedURL = request.url,
+              originalURL.scheme?.lowercased() == "https",
+              redirectedURL.scheme?.lowercased() == "https",
+              originalURL.host?.lowercased() == redirectedURL.host?.lowercased(),
+              (originalURL.port ?? 443) == (redirectedURL.port ?? 443)
+        else { return nil }
         return request
-    }
-
-    private static func isSameOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
-        lhs.scheme?.lowercased() == rhs.scheme?.lowercased()
-            && lhs.host?.lowercased() == rhs.host?.lowercased()
-            && self.normalizedPort(lhs) == self.normalizedPort(rhs)
-    }
-
-    private static func normalizedPort(_ url: URL) -> Int? {
-        if let port = url.port {
-            return port
-        }
-        switch url.scheme?.lowercased() {
-        case "http": return 80
-        case "https": return 443
-        default: return nil
-        }
     }
 }
 

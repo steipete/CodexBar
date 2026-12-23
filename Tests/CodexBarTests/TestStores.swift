@@ -174,24 +174,9 @@ final class InMemoryCopilotTokenStore: CopilotTokenStoring, @unchecked Sendable 
 
 final class InMemoryTokenAccountStore: ProviderTokenAccountStoring, @unchecked Sendable {
     var accounts: [UsageProvider: ProviderTokenAccountData] = [:]
-    private let fileURL: URL
-
-    init(fileURL: URL = FileManager.default.temporaryDirectory.appendingPathComponent(
-        "token-accounts-\(UUID().uuidString).json"))
-    {
-        self.fileURL = fileURL
-    }
 
     func loadAccounts() throws -> [UsageProvider: ProviderTokenAccountData] {
         self.accounts
-    }
-
-    func storeAccounts(_ accounts: [UsageProvider: ProviderTokenAccountData]) throws {
-        self.accounts = accounts
-    }
-
-    func ensureFileExists() throws -> URL {
-        self.fileURL
     }
 }
 

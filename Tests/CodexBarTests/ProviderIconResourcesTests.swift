@@ -310,6 +310,8 @@ struct ProviderIconResourcesTests {
     @Test(arguments: [UsageProvider.cursor, .pi, .openai, .azureopenai])
     func `brand requests without curated assets retain adaptive templates`(provider: UsageProvider) throws {
         let image = try #require(ProviderBrandIcon.image(for: provider, style: .brand))
+        let template = try #require(ProviderBrandIcon.image(for: provider))
+        #expect(Set([ObjectIdentifier(image), ObjectIdentifier(template)]).count == 1)
         #expect(image.isTemplate)
         #expect(image.size == NSSize(width: 18, height: 18))
     }

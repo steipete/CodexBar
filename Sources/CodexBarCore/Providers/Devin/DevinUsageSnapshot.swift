@@ -54,23 +54,7 @@ public struct DevinUsageSnapshot: Sendable, Equatable {
     public let planName: String?
     public let organization: String?
     public let updatedAt: Date
-    public let overageBalance: Double?
-
-    public init(
-        daily: DevinQuotaWindow?,
-        weekly: DevinQuotaWindow?,
-        planName: String?,
-        organization: String?,
-        updatedAt: Date,
-        overageBalance: Double? = nil)
-    {
-        self.daily = daily
-        self.weekly = weekly
-        self.planName = planName
-        self.organization = organization
-        self.updatedAt = updatedAt
-        self.overageBalance = overageBalance
-    }
+    public internal(set) var overageBalance: Double?
 
     public func toUsageSnapshot() -> UsageSnapshot {
         func window(_ quota: DevinQuotaWindow?, days: Int, label: String) -> RateWindow? {

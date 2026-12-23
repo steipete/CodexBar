@@ -33,7 +33,7 @@ struct ProviderPluginCookieBrokerTests {
                 now: Date.init,
                 fileExists: { $0 == "/Applications/Google Chrome.app" },
                 directoryContents: { _ in nil },
-                applicationURLs: { _ in [] },
+                applicationURLs: { [] },
                 profileAccessIssue: { _ in .accessDenied })
             let context = ProviderFetchContext(
                 runtime: .app,
@@ -76,7 +76,7 @@ struct ProviderPluginCookieBrokerTests {
                 now: Date.init,
                 fileExists: { _ in Issue.record("Policy must block discovery"); return false },
                 directoryContents: { _ in Issue.record("Policy must block discovery"); return nil },
-                applicationURLs: { _ in [] },
+                applicationURLs: { [] },
                 profileAccessIssue: { _ in Issue.record("Policy must block profile probes"); return .accessDenied })
             for mode in [ProviderRuntime.cli, .app] {
                 let context = ProviderFetchContext(
@@ -188,7 +188,7 @@ struct ProviderPluginCookieBrokerTests {
             now: { Date(timeIntervalSince1970: 0) },
             fileExists: { _ in false },
             directoryContents: { _ in nil },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
         try BrowserCookieAccessGate.withShouldAttemptOverrideForTesting(false) {
             let headers = try ProviderPluginCookieBroker.importCookieHeaders(

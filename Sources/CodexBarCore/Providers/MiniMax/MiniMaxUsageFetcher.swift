@@ -6,7 +6,7 @@ import FoundationNetworking
 public struct MiniMaxUsageFetcher: Sendable {
     static let log = CodexBarLog.logger(LogCategories.provider(.minimax, scope: "usage"))
     private static let billingHistoryLimit = 100
-    static let maxBillingHistoryPages = 50
+    private static let maxBillingHistoryPages = 50
     struct WebFetchContext {
         let cookie: String
         let authorizationToken: String?
@@ -363,7 +363,7 @@ public struct MiniMaxUsageFetcher: Sendable {
         var totalCount: Int?
 
         var page = 1
-        while page <= Self.maxBillingHistoryPages {
+        while true {
             let url = self.resolveBillingHistoryURL(
                 region: context.region,
                 environment: context.environment,
@@ -388,7 +388,10 @@ public struct MiniMaxUsageFetcher: Sendable {
             records.append(contentsOf: payload.chargeRecords)
             if MiniMaxBillingHistoryParser.containsRecordBefore30DayWindow(payload.chargeRecords, now: now) { break }
             if let totalCount, records.count >= totalCount { break }
-            if payload.chargeRecords.count < Self.billingHistoryLimit { break }
+            // Proxies can return short intermediate pages. Never present a capped subtotal as the full month.
+            guard page < Self.maxBillingHistoryPages else {
+                throw MiniMaxUsageError.apiError("Incomplete billing history")
+            }
             page += 1
         }
 
@@ -736,7 +739,7 @@ enum MiniMaxUsageParser {
             throw MiniMaxUsageError.apiError(message)
         }
 
-        guard let first = payload.data.modelRemains.first else {
+        guard let first = payload.data.modelRemains.first?.interval else {
             throw MiniMaxUsageError.parseFailed("Missing coding plan data.")
         }
 
@@ -744,68 +747,25 @@ enum MiniMaxUsageParser {
         var services: [MiniMaxServiceUsage] = []
         for item in payload.data.modelRemains {
             guard let modelName = item.modelName else { continue }
-            let serviceTypeIdentifier = self.mapModelNameToServiceType(modelName: modelName)
-
-            if let intervalService = self.makeServiceUsage(
-                ServiceUsageInput(
-                    serviceType: serviceTypeIdentifier,
-                    isWebPercentSchema: item.hasIntervalUsedPercent,
-                    windowTypeOverride: item.hasIntervalUsedPercent && item.startTime == nil ? "5 hours" : nil,
-                    total: item.currentIntervalTotalCount,
-                    remaining: item.currentIntervalUsageCount,
-                    remainingPercent: item.currentIntervalRemainingPercent,
-                    status: item.currentIntervalStatus,
-                    start: item.startTime,
-                    end: item.endTime,
-                    remainsTime: item.remainsTime,
-                    boostPermille: item.intervalBoostPermille),
-                now: now)
-            {
-                services.append(intervalService)
+            let type = self.mapModelNameToServiceType(modelName: modelName)
+            if let interval = self.makeServiceUsage(item.interval, serviceType: type, now: now) {
+                services.append(interval)
             }
-
-            // current_weekly_usage_count is also REMAINING quota; render only when weekly quota is real.
             if self.isTextGenerationModelName(modelName),
-               let weeklyService = self.makeServiceUsage(
-                   ServiceUsageInput(
-                       serviceType: serviceTypeIdentifier,
-                       isWebPercentSchema: item.hasWeeklyUsedPercent,
-                       windowTypeOverride: "Weekly",
-                       total: item.currentWeeklyTotalCount,
-                       remaining: item.currentWeeklyUsageCount,
-                       remainingPercent: item.currentWeeklyRemainingPercent,
-                       status: item.currentWeeklyStatus,
-                       start: item.weeklyStartTime,
-                       end: item.weeklyEndTime,
-                       remainsTime: item.weeklyRemainsTime,
-                       boostPermille: item.weeklyBoostPermille),
-                   now: now)
+               let weekly = self.makeServiceUsage(item.weekly, serviceType: type, now: now)
             {
-                services.append(weeklyService)
+                services.append(weekly)
             }
         }
 
-        // Use first service for backward compatibility fields
-        let hasPercentQuota = first.currentIntervalRemainingPercent != nil
-        let total = hasPercentQuota && first.currentIntervalTotalCount == 0 ? nil : first.currentIntervalTotalCount
-        let remaining = hasPercentQuota && first.currentIntervalUsageCount == 0
-            ? nil
-            : first.currentIntervalUsageCount
-        let usedPercent = self.usedPercent(
-            total: total,
-            remaining: remaining,
-            remainingPercent: first.currentIntervalRemainingPercent)
-
-        let end = self.dateFromEpoch(first.endTime)
-        let windowMinutes = self.windowMinutes(
-            start: self.dateFromEpoch(first.startTime),
-            end: end)
-
-        let resetsAt = self.resetsAt(
-            end: end,
-            remains: first.remainsTime,
-            now: now)
-
+        // Use the first interval for backward compatibility fields.
+        let hasPercentQuota = first.remainingPercent != nil
+        let total = hasPercentQuota && first.total == 0 ? nil : first.total
+        let remaining = hasPercentQuota && first.remaining == 0 ? nil : first.remaining
+        let usedPercent = self.usedPercent(total: total, remaining: remaining, remainingPercent: first.remainingPercent)
+        let end = self.dateFromEpoch(first.end)
+        let windowMinutes = self.windowMinutes(start: self.dateFromEpoch(first.start), end: end)
+        let resetsAt = self.resetsAt(end: end, remains: first.remainsTime, now: now)
         let planName = self.parsePlanName(data: payload.data)
 
         let currentPrompts: Int? = if let total, let remaining {
@@ -883,18 +843,7 @@ enum MiniMaxUsageParser {
         let hasTextGeneration = data.modelRemains.contains { $0.modelName.map(self.isTextGenerationModelName) ?? false }
         let hasUnavailableVideo = data.modelRemains.contains { item in
             item.modelName?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "video" &&
-                self.isUnavailableQuotaPlaceholder(ServiceUsageInput(
-                    serviceType: "Text to Video",
-                    isWebPercentSchema: false,
-                    windowTypeOverride: nil,
-                    total: item.currentIntervalTotalCount,
-                    remaining: item.currentIntervalUsageCount,
-                    remainingPercent: item.currentIntervalRemainingPercent,
-                    status: item.currentIntervalStatus,
-                    start: nil,
-                    end: nil,
-                    remainsTime: nil,
-                    boostPermille: nil))
+                self.isUnavailableQuotaPlaceholder(item.interval)
         }
         return hasTextGeneration && hasUnavailableVideo ? "Plus" : nil
     }
@@ -1306,22 +1255,12 @@ enum MiniMaxUsageParser {
         return (windowType: windowType, timeRange: timeRange)
     }
 
-    private struct ServiceUsageInput {
-        let serviceType: String
-        let isWebPercentSchema: Bool
-        let windowTypeOverride: String?
-        let total: Int?
-        let remaining: Int?
-        let remainingPercent: Double?
-        let status: Int?
-        let start: Int?
-        let end: Int?
-        let remainsTime: Int?
-        let boostPermille: Int?
-    }
-
-    private static func makeServiceUsage(_ input: ServiceUsageInput, now: Date) -> MiniMaxServiceUsage? {
-        let isUnlimited = self.isUnlimitedQuotaWindow(input)
+    private static func makeServiceUsage(
+        _ input: MiniMaxModelRemains.Window,
+        serviceType: String,
+        now: Date) -> MiniMaxServiceUsage?
+    {
+        let isUnlimited = self.isUnlimitedQuotaWindow(input, serviceType: serviceType)
         guard isUnlimited || !self.isUnavailableQuotaPlaceholder(input) else { return nil }
 
         let startTime = self.dateFromEpoch(input.start)
@@ -1365,7 +1304,7 @@ enum MiniMaxUsageParser {
         }
 
         return MiniMaxServiceUsage(
-            serviceType: input.serviceType,
+            serviceType: serviceType,
             windowType: windowType,
             timeRange: timeRange,
             usage: usage,
@@ -1381,16 +1320,19 @@ enum MiniMaxUsageParser {
         return max(1, Int((Double(boostPermille) / 10.0).rounded()))
     }
 
-    private static func isUnavailableQuotaPlaceholder(_ input: ServiceUsageInput) -> Bool {
+    private static func isUnavailableQuotaPlaceholder(_ input: MiniMaxModelRemains.Window) -> Bool {
         input.status == 3 &&
             (input.total ?? 0) == 0 &&
             (input.remaining ?? 0) == 0 &&
             (input.remainingPercent.map { $0 >= 100 } ?? false)
     }
 
-    private static func isUnlimitedQuotaWindow(_ input: ServiceUsageInput) -> Bool {
+    private static func isUnlimitedQuotaWindow(
+        _ input: MiniMaxModelRemains.Window,
+        serviceType: String) -> Bool
+    {
         guard input.status == 3 else { return false }
-        let service = input.serviceType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let service = serviceType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard service == "text generation" || service == "general" else { return false }
         // Web status applies even when the interval label still needs to be inferred from timestamps.
         return input.isWebPercentSchema ||
