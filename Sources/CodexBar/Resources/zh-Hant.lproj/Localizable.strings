@@ -79,7 +79,6 @@
 "About" = "關於";
 "Account" = "帳號";
 "Accounts" = "帳號";
-"Accounts subtitle" = "帳號副標題";
 "Active" = "作用中";
 "Add" = "新增";
 "Add Workspace" = "新增工作區";
@@ -165,7 +164,6 @@
 "Disable Keychain access" = "停用鑰匙圈存取";
 "Disabled" = "已停用";
 "Disabled — no recent data" = "已停用 — 無近期資料";
-"Disconnected" = "已中斷連線";
 "Display" = "顯示";
 "Display mode" = "顯示模式";
 "Done" = "完成";
@@ -176,7 +174,6 @@
 "False" = "假";
 "Fetching" = "取得中";
 "Field" = "欄位";
-"Field subtitle" = "欄位副標題";
 "Finish the current managed account change before switching the system account." = "請先完成目前託管帳號變更，再切換系統帳號。";
 "Gateway region" = "閘道區域";
 "Gemini CLI not found" = "找不到 Gemini CLI";
@@ -207,7 +204,6 @@
 "Local" = "本機";
 "Logging" = "記錄";
 "Login failed" = "登入失敗";
-"Login timed out" = "登入逾時";
 "Managed Codex accounts unavailable" = "無法使用託管 Codex 帳號";
 "Manual" = "手動";
 "Menu bar" = "選單列";
@@ -222,7 +218,6 @@
 "No credits history data." = "尚無額度歷史資料。";
 "No data available" = "沒有可用資料";
 "Workspaces" = "工作區";
-"No providers selected" = "未選擇提供者";
 "No token accounts yet." = "尚無 token 帳號。";
 "No usage breakdown data." = "尚無使用量明細資料。";
 "None" = "無";
@@ -248,8 +243,6 @@
 "Open token file" = "開啟 token 檔案";
 "OpenAI cookies" = "OpenAI Cookie";
 "OpenAI web extras" = "OpenAI Web 附加功能";
-"Option A" = "選項 A";
-"Option B" = "選項 B";
 "Optional override if workspace lookup fails." = "找不到工作區時，可手動指定。";
 "Options" = "選項";
 "Override auto-detection with a custom IDE base path" = "使用自訂 IDE 基礎路徑覆蓋自動偵測";
@@ -261,7 +254,6 @@
 "Paste token…" = "貼上 token…";
 "Personal" = "個人";
 "Picker" = "選擇器";
-"Picker subtitle" = "選擇器副標題";
 "Placeholder" = "預留位置";
 "Plan" = "方案";
 "Plan Usage" = "方案用量";
@@ -300,7 +292,6 @@
 "System" = "系統";
 "The default Codex account on this Mac." = "此 Mac 上的預設 Codex 帳號。";
 "Toggle" = "切換";
-"Toggle subtitle" = "切換副標題";
 "Token" = "token";
 "True" = "真";
 "Unsupported" = "不支援";
@@ -382,9 +373,6 @@
 "cost_summary_style_inline" = "僅內嵌";
 "cost_summary_style_submenu" = "僅子選單";
 "cost_summary_style_both" = "兩者";
-"cost_summary_style_inline_help" = "直接在主選單中顯示費用摘要。";
-"cost_summary_style_submenu_help" = "改為顯示詳細的費用子選單。";
-"cost_summary_style_both_help" = "同時顯示主選單摘要和詳細的費用子選單。";
 "Month to date" = "本月至今";
 "cost_history_window_title" = "歷史時段";
 "cost_history_days_title" = "歷史時段：%d 天";
@@ -651,14 +639,7 @@
 "metric_pref_average" = "平均";
 "metric_mistral_payg" = "依用量計費";
 "metric_mistral_monthly_plan" = "月租方案";
-"display_mode_percent" = "百分比";
 "display_mode_pace" = "進度";
-"display_mode_both" = "兩者";
-"display_mode_reset_time" = "重置時間";
-"display_mode_percent_desc" = "顯示剩餘/已使用百分比（例如 45%）";
-"display_mode_pace_desc" = "顯示進度指示器（例如 +5%）";
-"display_mode_both_desc" = "同時顯示百分比和進度（例如 45% · +5%）";
-"display_mode_reset_time_desc" = "顯示所選指標的重置時間（例如 ↻ 3:56 PM）";
 "status_operational" = "運作正常";
 "status_degraded" = "效能下降";
 "status_partial_outage" = "部分服務中斷";
@@ -691,7 +672,6 @@
 "vertex_ai_login_instructions" = "要追蹤 Vertex AI 使用量，請透過 Google Cloud 進行認證。\n\n1. 開啟終端\n2. 執行：gcloud auth application-default login\n3. 依照瀏覽器提示登入\n4. 設定你的專案：gcloud config set project PROJECT_ID\n\n要現在開啟終端嗎？";
 
 /* Popup panels */
-"No usage configured." = "尚未設定使用量。";
 "Quota" = "配額";
 "Daily quota" = "每日配額";
 "Total" = "總計";
@@ -798,7 +778,6 @@
 "No data" = "無資料";
 "No usage breakdown data available." = "尚無可用的使用量明細資料。";
 "Today: %@ · %@ tokens" = "今天：%@ · %@ token";
-"Today: %@" = "今天：%@";
 "Est. total (%@): %@" = "估計總計（%@）：%@";
 "Hover a bar for details" = "停留在長條上查看詳細資料";
 "%@: %@ · %@ tokens" = "%@：%@ · %@ token";
@@ -823,8 +802,6 @@
 "Weekly limit reached" = "已達每週上限";
 "antigravity_cli_install" = "請安裝 Antigravity CLI 或將其更新至 agy v1.5.22 或更新版本。";
 "antigravity_cli_run_command" = "在終端機中執行 %@，然後重新整理 CodexBar。";
-"Antigravity login failed" = "Antigravity 登入失敗";
-"Antigravity login timed out" = "Antigravity 登入逾時";
 "Auth source" = "認證來源";
 "Automatic imports browser cookies from Xiaomi MiMo." = "自動匯入 Xiaomi MiMo 的瀏覽器 Cookie。";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "自動從 Chromium 瀏覽器 localStorage 匯入 Windsurf 工作階段資料。";
@@ -862,7 +839,6 @@
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar 將向 macOS 鑰匙圈要求你的 Synthetic API 金鑰，以取得使用量。按一下「確定」繼續。";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar 將向 macOS 鑰匙圈要求你的 z.ai API token，以取得使用量。按一下「確定」繼續。";
 "Could not open Grok Build login in your browser." = "無法在瀏覽器中開啟 Grok Build 登入。";
-"Could not open browser for Antigravity" = "無法為 Antigravity 開啟瀏覽器";
 "Credits used" = "已用額度";
 "Day" = "日期";
 "Deployment" = "部署";
@@ -894,7 +870,6 @@
 "Open T3 Chat Settings" = "開啟 T3 Chat 設定";
 "Open Volcengine Ark Console" = "開啟 Volcengine Ark 主控台";
 "Open projects" = "開啟專案";
-"Open this URL manually to continue login:\n\n%@" = "手動開啟此 URL 以繼續登入：\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "適用於連結多個 Anthropic 組織的帳號，可選填組織 ID。";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "選填。套用到已設定的 Admin API 金鑰；選取的 token 帳號不會繼承 OPENAI_PROJECT_ID。";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "選填。輸入你的 GitHub Enterprise 主機，例如 octocorp.ghe.com。留空則使用 github.com。";
@@ -917,7 +892,6 @@
 "Paste a full cookie header or the %@ value." = "貼上完整 Cookie 標頭或 %@ 值。";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "貼上 T3 Chat 設定中的 Cookie 標頭或完整 cURL 擷取內容。";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "貼上發往 admin.mistral.ai 請求中的 Cookie 標頭。必須包含 ory_session_* Cookie。";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "貼上 platform.stepfun.com 已登入瀏覽器工作階段中的 Oasis-Token。";
 "Paste the %@ JSON bundle from %@." = "貼上來自 %2$@ 的 %1$@ JSON 組合。";
 "Paste the %@ value or a full Cookie header." = "貼上 %@ 值或完整 Cookie 標頭。";
 "Personal account" = "個人帳號";
@@ -951,7 +925,6 @@
 "T3 Chat cookie" = "T3 Chat Cookie";
 "Team mode" = "團隊模式";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "該帳號已無法在 CodexBar 中使用。請重新整理帳號清單後再試。";
-"The browser login did not complete in time. Try Antigravity login again." = "瀏覽器登入未在時限內完成。請再次嘗試 Antigravity 登入。";
 "Timed out waiting for Grok Build login. %@" = "等待 Grok Build 登入逾時。%@";
 "Timed out waiting for Grok Build login. %@ Last error: %@" = "等待 Grok Build 登入逾時。%@ 最後錯誤：%@";
 "Today requests" = "今日請求";
@@ -1007,7 +980,6 @@
 "%@: %@%% used" = "%@：已使用 %@%%";
 "terminal_app_subtitle" = "「開啟終端」動作使用的終端";
 "Admin API key" = "Admin API 金鑰";
-"Add Google Account" = "新增 Google 帳號";
 "usage_percent_suffix_left" = "剩餘";
 "Clearing removes local diagnostic logs." = "會移除本機診斷記錄。";
 "Projected empty in %@" = "預估 %@ 後用完";
@@ -1016,7 +988,6 @@
 "Estimated from local Codex logs for the selected account." = "根據所選帳號的本機 Codex 記錄估算。";
 "Manual cleanup: attachment cache" = "手動清理：附件快取";
 "No utilization data yet." = "尚無使用率資料。";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "儲存每個已登入的 Google 帳號，方便快速切換 Antigravity。可用時會使用 Antigravity.app OAuth，或以 ANTIGRAVITY_OAUTH_CLIENT_ID 和 ANTIGRAVITY_OAUTH_CLIENT_SECRET 覆寫。";
 "Resets in %@" = "%@ 後重置";
 "Pace: %@" = "進度：%@";
 "Clearing removes leftover runtime shell snapshot files." = "會移除殘留的執行階段 shell 快照檔案。";
@@ -1029,7 +1000,6 @@
 "Manual cleanup: sessions" = "手動清理：工作階段";
 "%d%% in deficit" = "比目前進度多用 %d%%";
 "Resets now" = "正在重置";
-"Google OAuth" = "Google OAuth";
 "Clearing removes provider-owned cached data." = "會移除提供者專用的快取資料。";
 "Manual cleanup: shell snapshots" = "手動清理：shell 快照";
 "Manual cleanup: file history" = "手動清理：檔案歷史";
@@ -1040,7 +1010,6 @@
 "Updated %@h ago" = "%@ 小時前已更新";
 "Manual cleanup: debug logs" = "手動清理：除錯記錄";
 "Missing DeepSeek API key." = "缺少 DeepSeek API 金鑰。";
-"Google accounts" = "Google 帳號";
 "Runs out in %@" = "%@ 後用完";
 "terminal_app_title" = "預設終端";
 "Runs out now" = "現在用完";
@@ -1056,7 +1025,6 @@
 "Credits unavailable; keep Codex running to refresh." = "無法取得額度；請保持 Codex 執行以便重新整理。";
 "Clearing removes cached large pastes or attached images." = "會移除快取的大型貼上內容或附加圖片。";
 "Check the usage source and sign-in details for %@." = "請檢查 %@ 的用量資料來源和登入資訊。";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "儲存多個 Antigravity Google OAuth 帳號，方便快速切換。";
 "Manual cleanup: logs" = "手動清理：記錄";
 "Manual cleanup: file checkpoints" = "手動清理：檔案檢查點";
 "Updated %@" = "%@ 已更新";
@@ -1068,7 +1036,6 @@
 "Projected empty now" = "預估現在用完";
 "Manual cleanup: saved plans" = "手動清理：已儲存計畫";
 "Clearing removes archived Codex session history." = "會移除封存的 Codex 工作階段歷史。";
-"All Systems Operational" = "所有系統運作正常";
 "Clearing removes past resume, continue, and rewind history." = "會移除過去的 resume、continue 和 rewind 歷史。";
 "Clearing removes local temporary provider data." = "會移除本機提供者暫存資料。";
 "On pace" = "用量正常";
@@ -1124,10 +1091,7 @@
 "GitHub login succeeded, but CodexBar could not verify which account it belongs to. Please try again." = "GitHub 登入成功，但 CodexBar 無法確認這屬於哪個帳號。請再試一次。";
 "Token Refreshed" = "Token 已重新整理";
 "Account Added" = "已新增帳號";
-"Login Successful" = "登入成功";
 "Login Failed" = "登入失敗";
-"You can close this window and return to CodexBar." = "你可以關閉此視窗並返回 CodexBar。";
-"You can close this window and try again." = "你可以關閉此視窗後再試一次。";
 "Requesting login…" = "正在要求登入…";
 "Waiting in browser…" = "正在瀏覽器中等待…";
 "Managed account storage unavailable" = "託管帳號儲存區無法使用";
@@ -1542,7 +1506,6 @@
 "Allow reading Claude Code's credentials" = "允許讀取 Claude Code 的憑證";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "認證";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "選定或注入 Google 帳戶時，自動模式會跳過缺少帳戶身份的 agy 報告。可嘗試“本地 API / agy CLI”讀取本地應用或 agy 已登入的帳戶；該帳戶可能與所選帳戶不同。";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "自動先嘗試 Factory API 金鑰，然後在驗證或可復原的 API 失敗時回退到 cookies/WorkOS。";
 "Auto tries the Amp CLI, access token, then browser cookies." = "自動模式依次嘗試 Amp CLI、訪問令牌和瀏覽器 Cookie。";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "自動模式依次嘗試 Grok CLI、SuperGrok OAuth、瀏覽器 Cookie 和 Bearer gRPC。";
@@ -1724,7 +1687,6 @@
 "Plan renews: %@" = "方案續訂時間：%@";
 "Request quota" = "請求 配額";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "必填。在此輸入常規 API 金鑰或管理 API 金鑰。管理金鑰還可以啟用官方 OpenRouter API 上的帳號活動。";
-"Reset: %@" = "重置：%@";
 "Resets every 5 hours" = "每 5 小時重置一次";
 "Resets in" = "距離重置";
 "Runs out" = "預計耗盡";
@@ -2024,7 +1986,6 @@
 "Atlas Cloud API key" = "Atlas Cloud API 密鑰";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "儲存在CodexBar的本機設定檔中。或設定ATLASCLOUD_API_KEY。";
 "Five-hour quota" = "5 小時額度";
-"Weekly tokens" = "每周 token";
 "Synthetic cost summary is not supported." = "暫不支持 Synthetic 費用匯總。";
 "Unlimited" = "無限制";
 "Add-on credits" = "額外購買的額度";
@@ -2052,10 +2013,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "儲存多個 Ollama Cookie 標頭或會話值。";
 "Cookie header or bare session value" = "Cookie 請求頭或會話值";
-"Antigravity OAuth credentials JSON" = "Antigravity OAuth 憑證 JSON";
 "Gemini Models" = "Gemini 模型";
 "Claude and GPT" = "Claude 和 GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "個人預算";
 "Team budget" = "團隊預算";

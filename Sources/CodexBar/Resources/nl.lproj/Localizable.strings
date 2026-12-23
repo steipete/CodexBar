@@ -78,7 +78,6 @@
 "About" = "Over";
 "Account" = "Account";
 "Accounts" = "Accounts";
-"Accounts subtitle" = "Accounts";
 "Active" = "Actief";
 "Add" = "Toevoegen";
 "Add Workspace" = "Werkruimte toevoegen";
@@ -162,7 +161,6 @@
 "Disable Keychain access" = "Schakel sleutelhangertoegang uit";
 "Disabled" = "Uitgeschakeld";
 "Dismiss" = "Afwijzen";
-"Disconnected" = "Verbinding verbroken";
 "Display" = "Weergave";
 "Display mode" = "Weergavemodus";
 "Done" = "Klaar";
@@ -173,7 +171,6 @@
 "False" = "Onwaar";
 "Fetching" = "Ophalen";
 "Field" = "Veld";
-"Field subtitle" = "Ondertitel van veld";
 "Finish the current managed account change before switching the system account." = "Voltooi de huidige beheerde accountwijziging voordat u van systeemaccount wisselt.";
 "Gateway region" = "Gateway-regio";
 "Gemini CLI not found" = "Gemini-CLI niet gevonden";
@@ -202,7 +199,6 @@
 "Local" = "Lokaal";
 "Logging" = "Loggen";
 "Login failed" = "Inloggen mislukt";
-"Login timed out" = "Er is een time-out opgetreden voor het inloggen";
 "Managed Codex accounts unavailable" = "Beheerde Codex-accounts zijn niet beschikbaar";
 "Manual" = "Handmatig";
 "Menu bar" = "Menubalk";
@@ -214,7 +210,6 @@
 "No cost history data." = "Geen kostengeschiedenisgegevens.";
 "No data available" = "Geen gegevens beschikbaar";
 "Workspaces" = "Werkruimten";
-"No providers selected" = "Geen aanbieders geselecteerd";
 "No token accounts yet." = "Nog geen tokenaccounts.";
 "No usage breakdown data." = "Geen gebruiksgegevens.";
 "None" = "Geen";
@@ -241,8 +236,6 @@
 "Open token file" = "Tokenbestand openen";
 "OpenAI cookies" = "OpenAI-cookies";
 "OpenAI web extras" = "OpenAI-webextra's";
-"Option A" = "Optie A";
-"Option B" = "Optie B";
 "Optional override if workspace lookup fails." = "Optioneel overschrijven als het opzoeken van de werkruimte mislukt.";
 "Options" = "Opties";
 "Override auto-detection with a custom IDE base path" = "Overschrijf automatische detectie met een aangepast IDE-basispad";
@@ -254,7 +247,6 @@
 "Paste token…" = "Token plakken...";
 "Personal" = "Persoonlijk";
 "Picker" = "Kikker";
-"Picker subtitle" = "Ondertitel kiezen";
 "Placeholder" = "Tijdelijke aanduiding";
 "Plan" = "Abonnement";
 "Plan Usage" = "Plangebruik";
@@ -290,7 +282,6 @@
 "terminal_app_title" = "Standaardterminal";
 "The default Codex account on this Mac." = "Het standaard Codex-account op deze Mac.";
 "Toggle" = "Schakelaar";
-"Toggle subtitle" = "Schakel ondertiteling in";
 "Token" = "Token";
 "True" = "WAAR";
 "Unsupported" = "Niet ondersteund";
@@ -377,9 +368,6 @@
 "cost_summary_style_inline" = "Alleen inline";
 "cost_summary_style_submenu" = "Alleen submenu";
 "cost_summary_style_both" = "Beide";
-"cost_summary_style_inline_help" = "Toont het kostenoverzicht rechtstreeks in het hoofdmenu.";
-"cost_summary_style_submenu_help" = "Toont in plaats daarvan het gedetailleerde Kosten-submenu.";
-"cost_summary_style_both_help" = "Toont zowel het hoofdmenu-overzicht als het gedetailleerde Kosten-submenu.";
 "Month to date" = "Deze maand tot nu toe";
 "cost_history_window_title" = "Geschiedenisvenster";
 "cost_history_days_title" = "Geschiedenisvenster: %d dagen";
@@ -662,14 +650,7 @@
 "metric_mistral_monthly_plan" = "Maandelijks abonnement";
 
 /* Display modes */
-"display_mode_percent" = "Procent";
 "display_mode_pace" = "Tempo";
-"display_mode_both" = "Beide";
-"display_mode_reset_time" = "Resettijd";
-"display_mode_percent_desc" = "Toon resterend/gebruikt percentage (bijvoorbeeld 45%)";
-"display_mode_pace_desc" = "Toon tempo-indicator (bijv. +5%)";
-"display_mode_both_desc" = "Toon zowel percentage als tempo (bijvoorbeeld 45% · +5%)";
-"display_mode_reset_time_desc" = "Toon de resettijd voor de geselecteerde metriek (bijvoorbeeld ↻ 15:56)";
 
 /* Provider status */
 "status_operational" = "Operationeel";
@@ -704,15 +685,11 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "Geen JetBrains IDE met AI Assistant gedetecteerd. Installeer een JetBrains IDE en schakel AI Assistant in.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "z.ai API-token niet gevonden. Stel apiKey in ~/.codexbar/config.json of Z_AI_API_KEY.";
 "Missing DeepSeek API key." = "Ontbrekende DeepSeek API-sleutel.";
-"All Systems Operational" = "Alle systemen operationeel";
 "Last 30 days" = "Laatste 30 dagen";
 "This month" = "Deze maand";
 "Store multiple OpenAI API keys." = "Bewaar meerdere OpenAI API-sleutels.";
 "Admin API key" = "Beheerder API-sleutel";
 "Open billing" = "Facturering openen";
-"Google accounts" = "Google-accounts";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "Bewaar meerdere Antigravity Google OAuth-accounts voor snel schakelen.";
-"Add Google Account" = "Google-account toevoegen";
 "Open Token Plan" = "Tokenplan openen";
 "Text Generation" = "Tekst genereren";
 "Text to Speech" = "Tekst naar spraak";
@@ -794,7 +771,6 @@
 "No usage breakdown data available." = "Er zijn geen gebruiksgegevens beschikbaar.";
 
 "Today: %@ · %@ tokens" = "Vandaag: %@ · %@ tokens";
-"Today: %@" = "Vandaag: %@";
 "Est. total (%@): %@" = "Geschat. totaal (%@): %@";
 "Hover a bar for details" = "Beweeg een balk voor details";
 "%@: %@ · %@ tokens" = "%1$@: %2$@ · %3$@-tokens";
@@ -803,7 +779,6 @@
 "Login with Google" = "Inloggen met Google";
 
 /* Popup panels */
-"No usage configured." = "Geen gebruik geconfigureerd.";
 "Quota" = "Quotum";
 "Daily quota" = "Dagquotum";
 "Total" = "Totaal";
@@ -873,9 +848,7 @@
 "output" = "uitgang";
 "Requests" = "Verzoeken";
 "Reported by Mistral billing usage." = "Gerapporteerd door Mistral-factureringsgebruik.";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Voeg accounts toe via GitHub OAuth Device Flow op de geselecteerde host.";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "Slaat elk ingelogd Google-account op voor snel schakelen tussen anti-zwaartekracht. Gebruikt Antigravity.app OAuth indien beschikbaar, of ANTIGRAVITY_OAUTH_CLIENT_ID en ANTIGRAVITY_OAUTH_CLIENT_SECRET als overschrijving.";
 "Manual cleanup: past sessions" = "Handmatig opschonen: afgelopen sessies";
 "Clearing removes past resume, continue, and rewind history." = "Door te wissen wordt de geschiedenis van het hervatten, doorgaan en terugspoelen uit het verleden verwijderd.";
 "Manual cleanup: file checkpoints" = "Handmatig opschonen: bestandscontrolepunten";
@@ -941,8 +914,6 @@
 "Weekly limit reached" = "Weeklimiet bereikt";
 "antigravity_cli_install" = "Installeer de Antigravity CLI of werk deze bij naar agy v1.5.22 of hoger.";
 "antigravity_cli_run_command" = "Voer %@ uit in de terminal en vernieuw daarna CodexBar.";
-"Antigravity login failed" = "Antigravity-aanmelding mislukt";
-"Antigravity login timed out" = "Er is een time-out opgetreden bij het inloggen op anti-zwaartekracht";
 "Auth source" = "Authenticatiebron";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Importeert automatisch browsercookies van Xiaomi MiMo.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Automatische import van windsurfsessiegegevens uit de Chromium-browser localStorage.";
@@ -980,7 +951,6 @@
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar vraagt ​​macOS-sleutelhanger om uw synthetische API-sleutel, zodat deze het gebruik kan ophalen. Klik op OK om door te gaan.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar zal macOS Keychain om uw z.ai API-token vragen, zodat deze het gebruik kan ophalen. Klik op OK om door te gaan.";
 "Could not open Grok Build login in your browser." = "Kan Grok Build-login niet openen in uw browser.";
-"Could not open browser for Antigravity" = "Kan browser voor Antigravity niet openen";
 "Credits used" = "Gebruikte tegoeden";
 "Day" = "Dag";
 "Deployment" = "Inzet";
@@ -1012,7 +982,6 @@
 "Open T3 Chat Settings" = "Open T3 Chat-instellingen";
 "Open Volcengine Ark Console" = "Open de Volcengine Ark-console";
 "Open projects" = "Openstaande projecten";
-"Open this URL manually to continue login:\n\n%@" = "Open deze URL handmatig om door te gaan met inloggen:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "Optionele organisatie-ID voor accounts die zijn gekoppeld aan meerdere Anthropic-organisaties.";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "Optioneel. Is van toepassing op de geconfigureerde Admin API-sleutel; geselecteerde tokenaccounts nemen OPENAI_PROJECT_ID niet over.";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "Optioneel. Voer uw GitHub Enterprise-host in, bijvoorbeeld octocorp.ghe.com. Laat leeg voor github.com.";
@@ -1035,7 +1004,6 @@
 "Paste a full cookie header or the %@ value." = "Plak een volledige cookiekop of de waarde %@.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "Plak een Cookie-header of volledige cURL-opname uit de T3 Chat-instellingen.";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "Plak de Cookie-header uit een verzoek naar admin.mistral.ai. Moet een ory_session_* cookie bevatten.";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "Plak de Oasis-Token uit een ingelogde browsersessie op platform.stepfun.com.";
 "Paste the %@ JSON bundle from %@." = "Plak de %@ JSON-bundel uit %@.";
 "Paste the %@ value or a full Cookie header." = "Plak de waarde %@ of een volledige Cookie-header.";
 "Personal account" = "Persoonlijk account";
@@ -1069,7 +1037,6 @@
 "T3 Chat cookie" = "T3 Chat-cookie";
 "Team mode" = "Teammodus";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Dat account is niet langer beschikbaar in CodexBar. Vernieuw de accountlijst en probeer het opnieuw.";
-"The browser login did not complete in time. Try Antigravity login again." = "De browseraanmelding is niet op tijd voltooid. Probeer Antigravity-login opnieuw.";
 "Timed out waiting for Grok Build login. %@" = "Er is een time-out opgetreden tijdens het wachten op Grok Build-aanmelding. %@";
 "Timed out waiting for Grok Build login. %@ Last error: %@" = "Er is een time-out opgetreden tijdens het wachten op Grok Build-aanmelding. %@ Laatste fout: %@";
 "Today requests" = "Vandaag verzoeken";
@@ -1514,7 +1481,6 @@
 "Allow reading Claude Code's credentials" = "Sta het lezen van de inloggegevens van Claude Code toe";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "Authenticatie";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "agy-rapporten zonder accountidentiteit worden automatisch overgeslagen voor geselecteerde of geïnjecteerde Google-accounts. Probeer Lokaal API / agy CLI om de lokale app of het ingelogde account van agy te gebruiken, wat kan verschillen.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Automatisch probeert eerst een Factory API-sleutel en valt vervolgens terug op cookies/WorkOS bij auth- of herstelbare API-fouten.";
 "Auto tries the Amp CLI, access token, then browser cookies." = "Automatisch probeert de Amp CLI, het toegangstoken en vervolgens de browser cookies.";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "Auto probeert de Grok CLI, SuperGrok OAuth, browser cookies en vervolgens drager gRPC.";
@@ -1617,7 +1583,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "Lokale Wayfinder-gateway. Alleen-lezen polling van de status, routeringssplitsing en besparingen: prompts worden nooit gelezen of verzonden.";
 "Local session cost estimates" = "Schattingen van lokale sessiekosten";
 "Login Failed" = "Inloggen mislukt";
-"Login Successful" = "Inloggen succesvol";
 "Low Power Mode" = "Low Power-modus";
 "Managed Codex account data is unavailable." = "Beheerde Codex-accountgegevens zijn niet beschikbaar.";
 "Managed Codex login in progress…" = "Beheerde Codex-aanmelding wordt uitgevoerd...";
@@ -1735,7 +1700,6 @@
 "Request quota" = "Quotum aanvragen";
 "Requesting login…" = "Inloggen aanvragen…";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "Vereist. Voer hier een gewone API-sleutel of een Management API-sleutel in. Beheersleutels maken ook accountactiviteit mogelijk op de officiële OpenRouter API.";
-"Reset: %@" = "Resetten: %@";
 "Resets every 5 hours" = "Wordt elke 5 uur gereset";
 "Resets in" = "Reset binnen";
 "Runs out" = "Verwachte uitputting";
@@ -1809,8 +1773,6 @@
 "Weekly (7-day)" = "Wekelijks (7 dagen)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "Indien ingeschakeld, worden de provider, het lokale gebruik en de opslag niet vaker dan elke 30 minuten vernieuwd. Handmatig vernieuwen blijft beschikbaar. Automatisch volgt de instelling van de energiebesparende modus van het systeem.";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "Zonder geconfigureerde API-inloggegevens installeert en authenticeert u 'arkcli' voor gebruik van het coderings-/agentplan. Bestaande API-inloggegevens blijven gezaghebbend.";
-"You can close this window and return to CodexBar." = "U kunt dit venster sluiten en terugkeren naar CodexBar.";
-"You can close this window and try again." = "U kunt dit venster sluiten en het opnieuw proberen.";
 "ZoomMate capture" = "ZoomMate-opname";
 "a1.small-equivalent hours" = "a1.small-equivalente uren";
 "after reset" = "na resetten";
@@ -2043,7 +2005,6 @@
 "Atlas Cloud API key" = "Atlas Cloud API-sleutel";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "Opgeslagen in het lokale configuratiebestand van CodexBar. Of stel ATLASCLOUD_API_KEY in.";
 "Five-hour quota" = "Vijf uur Quotum";
-"Weekly tokens" = "Wekelijks tokens";
 "Synthetic cost summary is not supported." = "Synthetic-kostenoverzicht wordt niet ondersteund.";
 "Unlimited" = "Onbeperkt";
 "Add-on credits" = "Aanvulling Kredieten";
@@ -2071,10 +2032,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "Bewaar meerdere Ollama Cookie headers of sessiewaarden.";
 "Cookie header or bare session value" = "Cookie header of kale sessiewaarde";
-"Antigravity OAuth credentials JSON" = "Antigravity OAuth-gegevens JSON";
 "Gemini Models" = "Gemini-modellen";
 "Claude and GPT" = "Claude en GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "Persoonlijk budget";
 "Team budget" = "Teambudget";

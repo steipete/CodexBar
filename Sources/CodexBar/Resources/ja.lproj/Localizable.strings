@@ -78,7 +78,6 @@
 "About" = "このアプリについて";
 "Account" = "アカウント";
 "Accounts" = "アカウント";
-"Accounts subtitle" = "アカウントのサブタイトル";
 "Active" = "アクティブ";
 "Add" = "追加";
 "Add Workspace" = "ワークスペースを追加";
@@ -162,7 +161,6 @@
 "Disable Keychain access" = "キーチェーンへのアクセスを無効にする";
 "Disabled" = "無効";
 "Dismiss" = "閉じる";
-"Disconnected" = "未接続";
 "Display" = "表示";
 "Display mode" = "表示モード";
 "Done" = "完了";
@@ -173,7 +171,6 @@
 "False" = "偽";
 "Fetching" = "取得中";
 "Field" = "フィールド";
-"Field subtitle" = "フィールドのサブタイトル";
 "Finish the current managed account change before switching the system account." = "システムアカウントを切り替える前に、現在の管理対象アカウントの変更を完了してください。";
 "Gateway region" = "ゲートウェイリージョン";
 "Gemini CLI not found" = "Gemini CLI が見つかりません";
@@ -202,7 +199,6 @@
 "Local" = "ローカル";
 "Logging" = "ログ";
 "Login failed" = "ログインに失敗しました";
-"Login timed out" = "ログインがタイムアウトしました";
 "Managed Codex accounts unavailable" = "管理対象の Codex アカウントを利用できません";
 "Manual" = "手動";
 "Menu bar" = "メニューバー";
@@ -214,7 +210,6 @@
 "No cost history data." = "コスト履歴データがありません。";
 "No data available" = "データがありません";
 "Workspaces" = "ワークスペース";
-"No providers selected" = "プロバイダが選択されていません";
 "No token accounts yet." = "トークンアカウントはまだありません。";
 "No usage breakdown data." = "使用量の内訳データがありません。";
 "None" = "なし";
@@ -241,8 +236,6 @@
 "Open token file" = "トークンファイルを開く";
 "OpenAI cookies" = "OpenAI の Cookie";
 "OpenAI web extras" = "OpenAI Web 追加情報";
-"Option A" = "オプション A";
-"Option B" = "オプション B";
 "Optional override if workspace lookup fails." = "ワークスペースの検索に失敗した場合の任意の上書き設定です。";
 "Options" = "オプション";
 "Override auto-detection with a custom IDE base path" = "カスタムの IDE ベースパスで自動検出を上書き";
@@ -254,7 +247,6 @@
 "Paste token…" = "トークンを貼り付け…";
 "Personal" = "個人";
 "Picker" = "ピッカー";
-"Picker subtitle" = "ピッカーのサブタイトル";
 "Placeholder" = "プレースホルダ";
 "Plan" = "プラン";
 "Plan Usage" = "プラン使用状況";
@@ -290,7 +282,6 @@
 "terminal_app_title" = "デフォルトのターミナル";
 "The default Codex account on this Mac." = "この Mac のデフォルトの Codex アカウントです。";
 "Toggle" = "切り替え";
-"Toggle subtitle" = "サブタイトルを切り替え";
 "Token" = "トークン";
 "True" = "本当";
 "Unsupported" = "未対応";
@@ -374,9 +365,6 @@
 "cost_summary_style_inline" = "インラインのみ";
 "cost_summary_style_submenu" = "サブメニューのみ";
 "cost_summary_style_both" = "両方";
-"cost_summary_style_inline_help" = "コスト概要をメインメニューに直接表示します。";
-"cost_summary_style_submenu_help" = "代わりに詳細なコストサブメニューを表示します。";
-"cost_summary_style_both_help" = "メインメニューの概要と詳細なコストサブメニューの両方を表示します。";
 "Month to date" = "今月の累計";
 "cost_history_window_title" = "履歴期間";
 "cost_history_days_title" = "履歴期間: %d 日";
@@ -659,14 +647,7 @@
 "metric_mistral_monthly_plan" = "月額サブスクリプションプラン";
 
 /* Display modes */
-"display_mode_percent" = "パーセント";
 "display_mode_pace" = "ペース";
-"display_mode_both" = "両方";
-"display_mode_reset_time" = "リセット時刻";
-"display_mode_percent_desc" = "残り/使用済みのパーセンテージを表示（例: 45%）";
-"display_mode_pace_desc" = "ペースインジケータを表示（例: +5%）";
-"display_mode_both_desc" = "パーセンテージとペースの両方を表示（例: 45% · +5%）";
-"display_mode_reset_time_desc" = "選択した指標のリセット時刻を表示（例: ↻ 15:56）";
 
 /* Provider status */
 "status_operational" = "正常稼働中";
@@ -701,15 +682,11 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "AI Assistant 対応の JetBrains IDE が検出されませんでした。JetBrains IDE をインストールし、AI Assistant を有効にしてください。";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "z.ai API トークンが見つかりません。~/.codexbar/config.json の apiKey または Z_AI_API_KEY を設定してください。";
 "Missing DeepSeek API key." = "DeepSeek API キーがありません。";
-"All Systems Operational" = "全システム正常稼働中";
 "Last 30 days" = "過去30日間";
 "This month" = "今月";
 "Store multiple OpenAI API keys." = "複数の OpenAI API キーを保存します。";
 "Admin API key" = "管理者 API キー";
 "Open billing" = "請求情報を開く";
-"Google accounts" = "Google アカウント";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "複数の Antigravity Google OAuth アカウントを保存して素早く切り替えられます。";
-"Add Google Account" = "Google アカウントを追加";
 "Open Token Plan" = "トークンプランを開く";
 "Text Generation" = "テキスト生成";
 "Text to Speech" = "音声合成";
@@ -791,7 +768,6 @@
 "No usage breakdown data available." = "使用状況の内訳データがありません。";
 
 "Today: %@ · %@ tokens" = "今日: %@ · %@ トークン";
-"Today: %@" = "今日: %@";
 "Est. total (%@): %@" = "推定合計（%@）: %@";
 "Hover a bar for details" = "バーにポインタを合わせると詳細が表示されます";
 "%@: %@ · %@ tokens" = "%@: %@ · %@ トークン";
@@ -800,7 +776,6 @@
 "Login with Google" = "Google でログイン";
 
 /* Popup panels */
-"No usage configured." = "使用状況が設定されていません。";
 "Quota" = "クォータ";
 "Daily quota" = "日次クォータ";
 "Total" = "合計";
@@ -870,9 +845,7 @@
 "output" = "出力";
 "Requests" = "リクエスト";
 "Reported by Mistral billing usage." = "Mistral の請求使用量から報告されています。";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "選択したホスト上で GitHub OAuth Device Flow を使ってアカウントを追加します。";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "サインイン済みの各 Google アカウントを保存し、Antigravity をすばやく切り替えられるようにします。利用可能な場合は Antigravity.app の OAuth を使用し、上書き設定として ANTIGRAVITY_OAUTH_CLIENT_ID と ANTIGRAVITY_OAUTH_CLIENT_SECRET を使用できます。";
 "Manual cleanup: past sessions" = "手動クリーンアップ: 過去のセッション";
 "Clearing removes past resume, continue, and rewind history." = "消去すると、過去の再開・継続・巻き戻しの履歴が削除されます。";
 "Manual cleanup: file checkpoints" = "手動クリーンアップ: ファイルチェックポイント";
@@ -938,8 +911,6 @@
 "Weekly limit reached" = "週間上限に達しました";
 "antigravity_cli_install" = "Antigravity CLI を agy v1.5.22 以降に更新するか、インストールしてください。";
 "antigravity_cli_run_command" = "ターミナルで %@ を実行してから、CodexBar の表示を更新してください。";
-"Antigravity login failed" = "Antigravity のログインに失敗しました";
-"Antigravity login timed out" = "Antigravity のログインがタイムアウトしました";
 "Auth source" = "認証ソース";
 "Automatic imports browser cookies from Xiaomi MiMo." = "自動では Xiaomi MiMo のブラウザ Cookie を読み込みます。";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "自動では Chromium ブラウザの localStorage から Windsurf セッションデータを読み込みます。";
@@ -977,7 +948,6 @@
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar は使用量を取得するために、macOS キーチェーンに Synthetic の API キーへのアクセスを求めます。続けるには OK をクリックしてください。";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar は使用量を取得するために、macOS キーチェーンに z.ai の API トークンへのアクセスを求めます。続けるには OK をクリックしてください。";
 "Could not open Grok Build login in your browser." = "ブラウザで Grok Build のログイン画面を開けませんでした。";
-"Could not open browser for Antigravity" = "Antigravity 用のブラウザを開けませんでした";
 "Credits used" = "使用済みクレジット";
 "Day" = "日";
 "Deployment" = "デプロイメント";
@@ -1009,7 +979,6 @@
 "Open T3 Chat Settings" = "T3 Chat 設定を開く";
 "Open Volcengine Ark Console" = "Volcengine Ark コンソールを開く";
 "Open projects" = "プロジェクトを開く";
-"Open this URL manually to continue login:\n\n%@" = "ログインを続けるには、この URL を手動で開いてください:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "複数の Anthropic 組織にリンクされたアカウント用のオプションの組織 ID。";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "オプション。設定済みの Admin API キーに適用されます。選択したトークンアカウントには OPENAI_PROJECT_ID は引き継がれません。";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "オプション。GitHub Enterprise のホストを入力してください(例: octocorp.ghe.com)。github.com の場合は空欄のままにしてください。";
@@ -1032,7 +1001,6 @@
 "Paste a full cookie header or the %@ value." = "完全な Cookie ヘッダーまたは %@ の値を貼り付けてください。";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "T3 Chat 設定から取得した Cookie ヘッダーまたは完全な cURL キャプチャを貼り付けてください。";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "admin.mistral.ai へのリクエストの Cookie ヘッダーを貼り付けてください。ory_session_* Cookie が含まれている必要があります。";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "platform.stepfun.com にログイン中のブラウザセッションから Oasis-Token を貼り付けてください。";
 "Paste the %@ JSON bundle from %@." = "%@ の JSON バンドルを %@ から貼り付けてください。";
 "Paste the %@ value or a full Cookie header." = "%@ の値または完全な Cookie ヘッダーを貼り付けてください。";
 "Personal account" = "個人アカウント";
@@ -1066,7 +1034,6 @@
 "T3 Chat cookie" = "T3 Chat Cookie";
 "Team mode" = "チームモード";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "そのアカウントは CodexBar で利用できなくなっています。アカウントリストを更新してからやり直してください。";
-"The browser login did not complete in time. Try Antigravity login again." = "ブラウザでのログインが時間内に完了しませんでした。Antigravity のログインをもう一度お試しください。";
 "Timed out waiting for Grok Build login. %@" = "Grok Build のログイン待機がタイムアウトしました。%@";
 "Timed out waiting for Grok Build login. %@ Last error: %@" = "Grok Build のログイン待機がタイムアウトしました。%@ 最後のエラー: %@";
 "Today requests" = "本日のリクエスト";
@@ -1515,7 +1482,6 @@
 "Allow reading Claude Code's credentials" = "Claude Code の認証情報の読み取りを許可する";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "認証";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "選択または挿入された Google アカウントのアカウント ID を持たない agy レポートは自動的にスキップされます。ローカル API / agy CLI を試して、ローカル アプリまたは agy のサインイン アカウントを使用します (異なる場合があります)。";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "自動は、最初に Factory API キーを試行し、認証または回復可能な API が失敗した場合は cookies/WorkOS にフォールバックします。";
 "Auto tries the Amp CLI, access token, then browser cookies." = "自動では、Amp CLI を試行し、トークン にアクセスし、次に cookies をブラウザーします。";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "自動では、Grok CLI、SuperGrok OAuth、ブラウザ cookies、次にベアラー gRPC を試行します。";
@@ -1618,7 +1584,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "ローカル Wayfinder ゲートウェイ。ヘルス、ルーティング分割、および節約に関する読み取り専用のポーリング - プロンプトが読み取られたり送信されたりすることはありません。";
 "Local session cost estimates" = "ローカルセッションのコスト見積もり";
 "Login Failed" = "ログインに失敗しました";
-"Login Successful" = "ログイン成功";
 "Low Power Mode" = "低電力モード";
 "Managed Codex account data is unavailable." = "管理対象の Codex アカウント データは利用できません。";
 "Managed Codex login in progress…" = "管理対象 Codex ログインが進行中です…";
@@ -1736,7 +1701,6 @@
 "Request quota" = "リクエスト クォータ";
 "Requesting login…" = "ログインをリクエスト中…";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "必須。ここに通常の API キーまたは管理 API キーを入力します。管理キーにより、公式 OpenRouter API でのアカウント アクティビティも有効になります。";
-"Reset: %@" = "リセット: %@";
 "Resets every 5 hours" = "5時間ごとにリセットされる";
 "Resets in" = "でリセットします";
 "Runs out" = "使い切る見込み";
@@ -1810,8 +1774,6 @@
 "Weekly (7-day)" = "毎週（7日間）";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "オンにすると、プロバイダー、ローカル使用、およびストレージの自動更新が 30 分ごとに実行されます。手動更新は引き続き利用可能です。自動はシステムの低電力モード設定に従います。";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "API 資格情報が構成されていない場合は、コーディング/エージェント プランの使用のために「arkcli」をインストールして認証します。既存の API 資格情報は引き続き権限を持ちます。";
-"You can close this window and return to CodexBar." = "このウィンドウを閉じて、CodexBar に戻ることができます。";
-"You can close this window and try again." = "このウィンドウを閉じて、もう一度試してください。";
 "ZoomMate capture" = "ZoomMate キャプチャ";
 "a1.small-equivalent hours" = "a1.small相当時間";
 "after reset" = "リセット後";
@@ -2044,7 +2006,6 @@
 "Atlas Cloud API key" = "Atlas Cloud API キー";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "CodexBar のローカル設定ファイルに保存されます。または、ATLASCLOUD_API_KEY を設定します。";
 "Five-hour quota" = "5時間 クォータ";
-"Weekly tokens" = "週刊 トークン";
 "Synthetic cost summary is not supported." = "Synthetic コスト概要はサポートされていません。";
 "Unlimited" = "無制限";
 "Add-on credits" = "アドオン クレジット";
@@ -2072,10 +2033,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "複数の Ollama Cookie ヘッダーまたはセッション値を保存します。";
 "Cookie header or bare session value" = "Cookie ヘッダーまたは裸のセッション値";
-"Antigravity OAuth credentials JSON" = "Antigravity OAuth 認証情報 JSON";
 "Gemini Models" = "Geminiモデル";
 "Claude and GPT" = "Claude および GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "個人の予算";
 "Team budget" = "チームの予算";
