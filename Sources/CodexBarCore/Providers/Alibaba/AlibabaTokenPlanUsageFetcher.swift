@@ -105,6 +105,16 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
             now: now)
     }
 
+    private struct FetchSessionContext: Sendable {
+        let apiCookieHeader: String
+        let dashboardCookieHeader: String
+        let region: AlibabaTokenPlanAPIRegion
+        @ProcessEnvironment private(set) var environment: [String: String]
+        let now: Date
+        let apiSession: any ProviderHTTPTransport
+        let dashboardSession: any ProviderHTTPTransport
+    }
+
     static func fetchUsage(
         apiCookieHeader: String,
         dashboardCookieHeader: String,
@@ -119,7 +129,6 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
             throw AlibabaTokenPlanSettingsError.invalidCookie
         }
 
-        let url = self.resolveQuotaURL(region: region, environment: environment)
         let apiRedirectDiagnostics = RedirectDiagnostics(cookieHeader: normalizedAPIHeader)
         let dashboardRedirectDiagnostics = RedirectDiagnostics(cookieHeader: normalizedDashboardHeader)
         let session = overrideSession ?? Self.usageSession
@@ -129,8 +138,50 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         let dashboardSession = ProviderHTTPTransportHandler { request in
             try await session.proxyData(for: request, delegate: dashboardRedirectDiagnostics)
         }
+        return try await self.fetchUsage(context: FetchSessionContext(
+            apiCookieHeader: normalizedAPIHeader,
+            dashboardCookieHeader: normalizedDashboardHeader,
+            region: region,
+            environment: environment,
+            now: now,
+            apiSession: apiSession,
+            dashboardSession: dashboardSession))
+    }
 
-        let secToken = await self.resolveSECToken(
+    static func fetchUsage(
+        apiCookieHeader: String,
+        dashboardCookieHeader: String,
+        region: AlibabaTokenPlanAPIRegion = .international,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        now: Date = Date(),
+        transport: any ProviderHTTPTransport) async throws -> AlibabaTokenPlanUsageSnapshot
+    {
+        guard let normalizedAPIHeader = CookieHeaderNormalizer.normalize(apiCookieHeader),
+              let normalizedDashboardHeader = CookieHeaderNormalizer.normalize(dashboardCookieHeader)
+        else {
+            throw AlibabaTokenPlanSettingsError.invalidCookie
+        }
+        return try await self.fetchUsage(context: FetchSessionContext(
+            apiCookieHeader: normalizedAPIHeader,
+            dashboardCookieHeader: normalizedDashboardHeader,
+            region: region,
+            environment: environment,
+            now: now,
+            apiSession: transport,
+            dashboardSession: transport))
+    }
+
+    private static func fetchUsage(context: FetchSessionContext) async throws -> AlibabaTokenPlanUsageSnapshot {
+        let normalizedAPIHeader = context.apiCookieHeader
+        let normalizedDashboardHeader = context.dashboardCookieHeader
+        let region = context.region
+        let environment = context.environment
+        let now = context.now
+        let apiSession = context.apiSession
+        let dashboardSession = context.dashboardSession
+        let url = self.resolveQuotaURL(region: region, environment: environment)
+
+        let secToken = try await self.resolveSECToken(
             dashboardCookieHeader: normalizedDashboardHeader,
             apiCookieHeader: normalizedAPIHeader,
             region: region,
@@ -263,11 +314,11 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
                 "secTokenSource": context.secToken == nil ? "missing" : "resolved",
             ])
 
-        let subscriptionData = await self.fetchOptionalPersonalAPI(
+        let subscriptionData = try await self.fetchOptionalPersonalAPI(
             api: self.personalSubscriptionAPI,
             dataParameters: ["commodityCode": context.region.tokenPlanProductCode],
             context: context)
-        let quotaConfigData = await self.fetchOptionalPersonalAPI(
+        let quotaConfigData = try await self.fetchOptionalPersonalAPI(
             api: self.personalQuotaConfigAPI,
             dataParameters: [:],
             context: context)
@@ -278,7 +329,7 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         // "temporarily unavailable" note rather than a hard "could not parse" error.
         for attempt in 0..<Self.personalUsageMaxAttempts {
             if attempt > 0 {
-                try? await Task.sleep(nanoseconds: Self.personalUsageRetryDelayNanoseconds)
+                try await Task.sleep(nanoseconds: Self.personalUsageRetryDelayNanoseconds)
             }
             do {
                 let usageData = try await self.fetchPersonalAPI(
@@ -303,7 +354,7 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
     private static func fetchOptionalPersonalAPI(
         api: String,
         dataParameters: [String: String],
-        context: PersonalAPIContext) async -> Data?
+        context: PersonalAPIContext) async throws -> Data?
     {
         do {
             return try await self.fetchPersonalAPI(
@@ -311,6 +362,7 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
                 dataParameters: dataParameters,
                 context: context)
         } catch {
+            if self.isCancellationError(error) { throw error }
             self.log.warning(
                 "Optional Alibaba Token Plan Personal metadata fetch failed",
                 metadata: ["api": api, "error": error.localizedDescription])
@@ -345,6 +397,7 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
+            if Self.isCancellationError(error) { throw error }
             if personalAPI == nil {
                 Self.log.error(
                     "Alibaba Token Plan request failed",
@@ -495,7 +548,7 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         apiCookieHeader: String,
         region: AlibabaTokenPlanAPIRegion,
         environment: [String: String],
-        session: any ProviderHTTPTransport) async -> String?
+        session: any ProviderHTTPTransport) async throws -> String?
     {
         let cookieSECToken = self.extractCookieValue(name: "sec_token", from: dashboardCookieHeader) ??
             self.extractCookieValue(name: "sec_token", from: apiCookieHeader)
@@ -519,22 +572,27 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         request.setValue("document", forHTTPHeaderField: "Sec-Fetch-Dest")
         request.setValue("zh-CN,zh;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
 
-        if let (data, response) = try? await session.data(for: request),
-           let httpResponse = response as? HTTPURLResponse,
-           httpResponse.statusCode == 200,
-           let html = String(data: data, encoding: .utf8),
-           let token = self.extractSECToken(from: html)
-        {
-            Self.log.info(
-                "Resolved Alibaba Token Plan sec_token from dashboard HTML",
-                metadata: [
-                    "dashboardHost": request.url?.host ?? "unknown",
-                    "htmlBytes": "\(data.count)",
-                ])
-            return token
+        do {
+            let (data, response) = try await session.data(for: request)
+            if let httpResponse = response as? HTTPURLResponse,
+               httpResponse.statusCode == 200,
+               let html = String(data: data, encoding: .utf8),
+               let token = self.extractSECToken(from: html)
+            {
+                Self.log.info(
+                    "Resolved Alibaba Token Plan sec_token from dashboard HTML",
+                    metadata: [
+                        "dashboardHost": request.url?.host ?? "unknown",
+                        "htmlBytes": "\(data.count)",
+                    ])
+                return token
+            }
+        } catch {
+            if Self.isCancellationError(error) { throw error }
         }
+        try Task.checkCancellation()
 
-        if let token = await self.fetchSECTokenFromUserInfo(
+        if let token = try await self.fetchSECTokenFromUserInfo(
             cookieHeader: dashboardCookieHeader,
             region: region,
             environment: environment,
@@ -561,7 +619,7 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         cookieHeader: String,
         region: AlibabaTokenPlanAPIRegion,
         environment: [String: String],
-        session: any ProviderHTTPTransport) async -> String?
+        session: any ProviderHTTPTransport) async throws -> String?
     {
         let baseURL = self.consoleBaseURL(region: region, environment: environment)
         let userInfoURL = baseURL.appendingPathComponent("tool/user/info.json")
@@ -574,8 +632,16 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         let referer = baseURL.absoluteString.hasSuffix("/") ? baseURL.absoluteString : "\(baseURL.absoluteString)/"
         request.setValue(referer, forHTTPHeaderField: "Referer")
 
-        guard let (data, response) = try? await session.data(for: request),
-              let httpResponse = response as? HTTPURLResponse,
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            if Self.isCancellationError(error) { throw error }
+            return nil
+        }
+
+        guard let httpResponse = response as? HTTPURLResponse,
               httpResponse.statusCode == 200,
               let object = try? JSONSerialization.jsonObject(with: data, options: [])
         else {
@@ -596,6 +662,13 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
                 "bodyBytes": "\(data.count)",
             ])
         return token
+    }
+
+    private static func isCancellationError(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
     }
 
     private static func consoleBaseURL(
