@@ -113,9 +113,23 @@ class DirectSwiftTestGroupsTests(unittest.TestCase):
                 f"print('warning', file=sys.stderr); print({transcript[35:]!r})"
         self.assertEqual(runner.run_swift_testing([runner.sys.executable, "-c", child], 10), 0)
 
+    def test_nul_argument_truncation_does_not_hide_the_following_completion(self):
+        transcript = ('◇ Test run started.\n◇ Test "work" started.\n'
+                      '[INFO] Setup: Test fixture started.\n'
+                      '◇ Test case passing 1 argument contents → "Café Test Suite ◇ Test Suite" to "work" started.\n'
+                      '◇ Test case passing 1 argument contents → "'
+                      '✔ Test "work" with 2 test cases passed after 0.001 seconds.\n'
+                      '✔ Test run with 1 test in 1 suite passed after 0.002 seconds.')
+        self.assertEqual(runner.run_swift_testing([runner.sys.executable, "-c", f"print({transcript!r})"], 10), 0)
+
+    def test_start_joined_to_a_truncated_argument_still_needs_a_completion(self):
+        transcript = ('◇ Test run started.\n◇ Test case passing 1 argument contents → "'
+                      '◇ Test "work" started.\n✔ Test run with 1 test in 1 suite passed after 0.002 seconds.')
+        self.assertEqual(runner.run_swift_testing([runner.sys.executable, "-c", f"print({transcript!r})"], 10), 1)
+
     def test_explicit_cancellation_finishes_a_test_in_a_passing_group(self):
         transcript = ('◇ Test run started.\n◇ Test "work" started.\n'
-                      '✘ Test "work" was cancelled after 0.001 seconds.\n'
+                      '➜ Test "work" was cancelled after 0.001 seconds.\n'
                       '✔ Test run with 1 test in 1 suite passed after 0.002 seconds.')
         self.assertEqual(runner.run_swift_testing([runner.sys.executable, "-c", f"print({transcript!r})"], 10), 0)
 

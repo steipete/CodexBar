@@ -735,6 +735,8 @@ def filter_for(suites: list[TestSelection]) -> str:
 
 
 def run_swift_testing(command: list[str], timeout: float, environment: dict[str, str] | None = None) -> int:
+    # Swift Testing uses plain symbols or SF Symbols with extra spacing on macOS.
+    marker = re.compile(r"[◇✔━✘✖➜\U00100000-\U0010fffd]\s+Test ")
     # Files avoid pipe backpressure and waiting for leaked descendants. Keep SwiftPM warnings out of test lines.
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as stdout, \
             tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as stderr:
@@ -748,16 +750,23 @@ def run_swift_testing(command: list[str], timeout: float, environment: dict[str,
                 if result:
                     continue
                 line = re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
-                # Swift Testing uses a plain glyph or an SF Symbol with extra spacing on macOS.
-                event = re.match(r"^\S+\s+Test (.+)$", line)
+                event = marker.match(line)
                 if not event:
                     continue
-                message = event[1]
+                message = line[event.end():]
+                if message.startswith("case passing "):
+                    # An intact case can contain event glyphs in its arguments. Its owning test is already pending.
+                    if any(count and message.endswith(f" to {name} started.") for name, count in pending.items()):
+                        continue
+                    # A NUL argument truncates the case line before its newline and joins the next event.
+                    message = marker.split(message)[-1]
+                    if message.startswith("case passing "):
+                        continue
                 if message == "run started.":
                     runs += 1
                 elif re.match(r"^run with \d+ tests? .*passed after .+\.$", message):
                     summaries += 1
-                elif match := re.match(r"^(?!case passing )(.+) started\.$", message):
+                elif match := re.match(r"^(.+) started\.$", message):
                     pending[match[1]] += 1
                 elif match := re.match(r"^(.+?)(?: with \d+ test cases?)? (?:passed|was cancelled) after ", message):
                     if pending[match[1]]:
