@@ -83,11 +83,7 @@ struct ClaudeUsageDelegatedRefreshEnvironmentTests {
                             try await ClaudeUsageFetcher.$loadOAuthCredentialsOverride.withValue(
                                 loadCredsOverride,
                                 operation: {
-                                    try await ClaudeUsageFetcher.$hasCachedCredentialsOverride.withValue(
-                                        false,
-                                        operation: {
-                                            try await fetcher.loadLatestUsage(model: "sonnet")
-                                        })
+                                    try await fetcher.loadLatestUsage(model: "sonnet")
                                 })
                         })
                 }
@@ -132,13 +128,11 @@ struct ClaudeUsageDelegatedRefreshEnvironmentTests {
                         self.storeCache(accessToken: "profile-b-token", environment: environmentB)
 
                         await #expect(throws: ClaudeUsageError.self) {
-                            try await ClaudeUsageFetcher.$hasCachedCredentialsOverride.withValue(true) {
-                                try await ClaudeUsageFetcher.$fetchOAuthUsageOverride.withValue(fetchOverride) {
-                                    try await ClaudeUsageFetcher.$loadOAuthCredentialsOverride.withValue(
-                                        loadOverride)
-                                    {
-                                        try await fetcher.loadLatestUsage(model: "sonnet")
-                                    }
+                            try await ClaudeUsageFetcher.$fetchOAuthUsageOverride.withValue(fetchOverride) {
+                                try await ClaudeUsageFetcher.$loadOAuthCredentialsOverride.withValue(
+                                    loadOverride)
+                                {
+                                    try await fetcher.loadLatestUsage(model: "sonnet")
                                 }
                             }
                         }
@@ -193,15 +187,13 @@ struct ClaudeUsageDelegatedRefreshEnvironmentTests {
                                         data: syncedData,
                                         fingerprint: nil)
                                     {
-                                        try await ClaudeUsageFetcher.$hasCachedCredentialsOverride.withValue(true) {
-                                            try await ClaudeUsageFetcher.$delegatedRefreshAttemptOverride.withValue(
-                                                delegatedOverride)
-                                            {
-                                                try await ClaudeUsageFetcher.$loadOAuthCredentialsOverride
-                                                    .withValue(loadOverride) {
-                                                        try await fetcher.loadLatestUsage(model: "sonnet")
-                                                    }
-                                            }
+                                        try await ClaudeUsageFetcher.$delegatedRefreshAttemptOverride.withValue(
+                                            delegatedOverride)
+                                        {
+                                            try await ClaudeUsageFetcher.$loadOAuthCredentialsOverride
+                                                .withValue(loadOverride) {
+                                                    try await fetcher.loadLatestUsage(model: "sonnet")
+                                                }
                                         }
                                     }
                                 }

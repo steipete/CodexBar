@@ -428,23 +428,6 @@ public enum ClaudeProviderDescriptor {
             "or Claude Desktop sessions."
     }
 
-    public static func resolveUsageStrategy(
-        selectedDataSource: ClaudeUsageDataSource,
-        webExtrasEnabled: Bool,
-        hasWebSession: Bool,
-        hasCLI: Bool,
-        hasOAuthCredentials: Bool) -> ClaudeUsageStrategy
-    {
-        let plan = ClaudeSourcePlanner.resolve(input: ClaudeSourcePlanningInput(
-            runtime: .app,
-            selectedDataSource: selectedDataSource,
-            webExtrasEnabled: webExtrasEnabled,
-            hasWebSession: hasWebSession,
-            hasCLI: hasCLI,
-            hasOAuthCredentials: hasOAuthCredentials))
-        return plan.compatibilityStrategy ?? ClaudeUsageStrategy(dataSource: selectedDataSource, useWebExtras: false)
-    }
-
     package static func sourceDataSource(from mode: ProviderSourceMode) -> ClaudeUsageDataSource {
         switch mode {
         case .auto, .statusline:
