@@ -33,7 +33,7 @@ struct CodexUserFacingErrorTests {
                 + "codex account authentication required to read rate limits. Cached values from 2m ago."
 
         #expect(
-            store.userFacingLastCreditsError ==
+            store.codexConsumerProjection(surface: .liveCard).credits?.userFacingError ==
                 "Codex CLI is not signed in. Run `codex login --device-auth`, then refresh. "
                 + "Cached values from 2m ago.")
     }
@@ -80,7 +80,7 @@ struct CodexUserFacingErrorTests {
                 + "Cached values from 2m ago."
 
         #expect(
-            store.userFacingLastCreditsError ==
+            store.codexConsumerProjection(surface: .liveCard).credits?.userFacingError ==
                 "Codex usage is temporarily unavailable. Try refreshing. Cached values from 2m ago.")
     }
 
@@ -92,7 +92,7 @@ struct CodexUserFacingErrorTests {
                 "Last Codex credits refresh failed: Codex connection failed: failed to fetch codex rate limits: "
                     + "GET https://chatgpt.com/backend-api/wham/usage failed: 500 Cached values from 2m ago."
 
-            return store.userFacingLastCreditsError
+            return store.codexConsumerProjection(surface: .liveCard).credits?.userFacingError
         }
 
         #expect(result == "Codex 使用量暫時無法取得。請嘗試重新整理。 使用 2m ago 的快取值。")
@@ -106,7 +106,7 @@ struct CodexUserFacingErrorTests {
                 + "Install with `npm i -g @openai/codex`. Cached values from 2m ago."
 
         #expect(
-            store.userFacingLastCreditsError ==
+            store.codexConsumerProjection(surface: .liveCard).credits?.userFacingError ==
                 CodexStatusProbeError.codexNotInstalled.localizedDescription + " Cached values from 2m ago.")
     }
 

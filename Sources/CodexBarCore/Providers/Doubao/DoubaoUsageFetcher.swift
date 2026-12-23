@@ -132,8 +132,9 @@ public struct DoubaoCodingPlanUsage: Sendable, Equatable {
     }
 }
 
-public enum DoubaoUsageError: LocalizedError, Sendable {
+public enum DoubaoUsageError: LocalizedError, Sendable, ProviderAuthenticationFailure {
     case missingCredentials
+    case incompleteCredentials
     case networkError(String)
     case apiError(Int, String)
     case parseFailed(String)
@@ -147,6 +148,8 @@ public enum DoubaoUsageError: LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
+        case .incompleteCredentials:
+            "Save both Volcengine keys in Doubao settings, or clear both and set the pair in the environment."
         case .missingCredentials:
             "Missing Doubao API key (ARK_API_KEY)."
         case let .networkError(message):
@@ -173,6 +176,13 @@ public enum DoubaoUsageError: LocalizedError, Sendable {
             } else {
                 "arkcli returned no active Coding or Agent Plan usage."
             }
+        }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        switch self {
+        case .arkcliAuthenticationRequired, .apiError(401, _): true
+        default: false
         }
     }
 }

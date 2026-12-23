@@ -300,10 +300,7 @@ struct MenuCardThroughputTests {
             settings: settings,
             store: store,
             statusText: { _ in nil },
-            setStatusText: { _, _ in },
-            lastAppActiveRunAt: { _ in nil },
-            setLastAppActiveRunAt: { _, _ in },
-            requestConfirmation: { _ in })
+            setStatusText: { _, _ in })
         let toggle = try #require(OpenAIAPIProviderImplementation().settingsToggles(context: context).first)
         #expect(toggle.binding.wrappedValue)
         toggle.binding.wrappedValue = false

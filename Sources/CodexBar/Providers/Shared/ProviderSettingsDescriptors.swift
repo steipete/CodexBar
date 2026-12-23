@@ -9,7 +9,6 @@ import SwiftUI
 /// - bind to `SettingsStore` values
 /// - read current provider state from `UsageStore`
 /// - surface transient status text (e.g. "Importing cookies…")
-/// - request a shared confirmation alert (no provider-specific UI)
 @MainActor
 struct ProviderSettingsContext {
     let provider: UsageProvider
@@ -19,10 +18,6 @@ struct ProviderSettingsContext {
     let statusText: (String) -> String?
     let setStatusText: (String, String?) -> Void
 
-    let lastAppActiveRunAt: (String) -> Date?
-    let setLastAppActiveRunAt: (String, Date?) -> Void
-
-    let requestConfirmation: (ProviderSettingsConfirmation) -> Void
     private(set) var runLoginFlow: () async -> Void = {}
 
     func binding<Value>(_ keyPath: ReferenceWritableKeyPath<SettingsStore, Value>) -> Binding<Value> {
@@ -127,9 +122,6 @@ struct ProviderSettingsToggleDescriptor: Identifiable {
     /// Called whenever the toggle changes.
     let onChange: ((_ enabled: Bool) async -> Void)?
 
-    /// Called when the app becomes active (used for "retry after permission grant" flows).
-    let onAppDidBecomeActive: (() async -> Void)?
-
     /// Called when the view appears while the toggle is enabled.
     let onAppearWhenEnabled: (() async -> Void)?
 }
@@ -192,7 +184,6 @@ struct ProviderSettingsTokenAccountsDescriptor: Identifiable {
     let title: String
     let subtitle: String
     let placeholder: String
-    let provider: UsageProvider
     let isVisible: (() -> Bool)?
     let accounts: () -> [ProviderTokenAccount]
     let activeIndex: () -> Int

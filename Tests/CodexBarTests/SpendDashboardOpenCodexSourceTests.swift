@@ -51,7 +51,7 @@ struct SpendDashboardOpenCodexSourceTests {
             providerIDs: [UsageProvider.codex.rawValue],
             codexAccountIdentities: [],
             openCodexUsageLogsEnabled: true))
-        await SpendDashboardControllerTests.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         #expect(controller.isRefreshing)
         await gate.resume(at: 0, result: .init(inputs: [
             SpendDashboardModel.ProviderInput(
@@ -74,7 +74,7 @@ struct SpendDashboardOpenCodexSourceTests {
                     ],
                     updatedAt: Date(timeIntervalSince1970: 1_784_179_200))),
         ], failedSourceIDs: []))
-        await SpendDashboardControllerTests.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.providers.contains { $0.provider == .codex } == true)
         #expect(controller.model.groups.first?.providers
             .contains { $0.id == SpendDashboardModel.openCodexSourceID } == false)

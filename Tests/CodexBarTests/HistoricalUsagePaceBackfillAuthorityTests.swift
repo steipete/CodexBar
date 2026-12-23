@@ -113,12 +113,7 @@ extension HistoricalUsagePaceTests {
                 cleanup: []),
             attachedAccountEmail: "attached@example.com")
 
-        for _ in 0..<40 {
-            if (store.codexHistoricalDataset?.weeks.count ?? 0) >= 3 {
-                break
-            }
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        try await requireEventually { (store.codexHistoricalDataset?.weeks.count ?? 0) >= 3 }
         #expect((store.codexHistoricalDataset?.weeks.count ?? 0) >= 3)
     }
 
@@ -160,12 +155,7 @@ extension HistoricalUsagePaceTests {
                 cleanup: []),
             attachedAccountEmail: "attached@example.com")
 
-        for _ in 0..<40 {
-            if (store.codexHistoricalDataset?.weeks.count ?? 0) >= 3 {
-                break
-            }
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        try await requireEventually { (store.codexHistoricalDataset?.weeks.count ?? 0) >= 3 }
         #expect((store.codexHistoricalDataset?.weeks.count ?? 0) >= 3)
     }
 
@@ -209,12 +199,7 @@ extension HistoricalUsagePaceTests {
                 cleanup: []),
             attachedAccountEmail: "attached@example.com")
 
-        for _ in 0..<40 {
-            if store.codexHistoricalDatasetAccountKey != nil {
-                break
-            }
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        try await requireEventually { store.codexHistoricalDatasetAccountKey != nil }
 
         #expect(
             store.codexHistoricalDatasetAccountKey ==

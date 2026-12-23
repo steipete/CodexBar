@@ -538,9 +538,7 @@ struct StatusItemAnimationSignatureTests {
         controller.menuDidClose(menu)
 
         settings.selectedMenuProvider = .codex
-        for _ in 0..<10 where controller.primaryProviderForUnifiedIcon() != .codex {
-            await Task.yield()
-        }
+        await expectEventually { controller.primaryProviderForUnifiedIcon() == .codex }
 
         controller.menuWillOpen(menu)
         store._setSnapshotForTesting(nil, provider: .codex)

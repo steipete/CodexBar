@@ -104,6 +104,27 @@ struct MiniMaxAPITokenFetchTests {
         ])
     }
 
+    @Test(arguments: [false, true])
+    func `China retry preserves task and URL cancellation`(urlCancellation: Bool) async throws {
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            if url.host == "api.minimaxi.com" {
+                if urlCancellation { throw URLError(.cancelled) }
+                throw CancellationError()
+            }
+            let (response, data) = Self.makeResponse(url: url, body: "{}", statusCode: 401)
+            return (data, response)
+        }
+
+        await #expect {
+            try await MiniMaxUsageFetcher.fetchUsage(apiToken: "sk-cp-test", session: transport)
+        } throws: { error in
+            urlCancellation ? (error as? URLError)?.code == .cancelled : error is CancellationError
+        }
+        let requests = await transport.requests()
+        #expect(requests.map { $0.url?.host } == ["api.minimax.io", "api.minimax.io", "api.minimaxi.com"])
+    }
+
     @Test
     func `explicit china region preserves structured invalid credentials across legacy fallback`() async throws {
         defer {

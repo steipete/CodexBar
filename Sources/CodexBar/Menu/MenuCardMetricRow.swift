@@ -17,8 +17,6 @@ struct MetricRow: View {
     }
 
     var body: some View {
-        let presentation = self.metric.linePresentation(title: self.title)
-        let layoutPresentation = self.layoutMetric.linePresentation(title: self.title)
         VStack(alignment: .leading, spacing: 6) {
             if let statusText = self.metric.statusText {
                 Text(self.title)
@@ -29,14 +27,16 @@ struct MetricRow: View {
                     .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
                     .lineLimit(1)
             } else {
+                let presentation = self.metric.linePresentation(title: self.title)
+                let layoutPresentation = self.layoutMetric.linePresentation(title: self.title)
                 MetricRowHeader(
                     title: self.title,
                     layoutTitle: self.title,
                     resetText: self.compact ? nil : presentation.resetText,
                     layoutResetText: self.compact ? nil : layoutPresentation.resetText,
                     isHighlighted: self.isHighlighted,
-                    percentText: self.metric.percentLabel,
-                    layoutPercentText: self.layoutMetric.percentLabel)
+                    percentText: presentation.percentText,
+                    layoutPercentText: layoutPresentation.percentText)
                 UsageProgressBar(
                     percent: self.metric.percent,
                     tint: self.barTint,
@@ -65,9 +65,7 @@ struct MetricRow: View {
         }
         .help(self.metric.helpText ?? "")
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(self.metric.cardStyle ? 10 : 0)
-        .background(self.metric.cardStyle ? Color.secondary.opacity(self.isHighlighted ? 0.2 : 0.08) : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: self.metric.cardStyle ? 10 : 0))
+        .clipped()
     }
 
     private func layoutPreservingText(

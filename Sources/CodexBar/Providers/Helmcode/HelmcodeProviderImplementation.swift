@@ -38,11 +38,6 @@ struct HelmcodeProviderImplementation: ProviderImplementation {
 }
 
 extension SettingsStore {
-    var helmcodeCookieHeader: String {
-        get { self[providerConfig: .helmcode, field: .cookieHeader] }
-        set { self[providerConfig: .helmcode, field: .cookieHeader] = newValue }
-    }
-
     var helmcodeCookieSource: ProviderCookieSource {
         get { self.resolvedCookieSource(provider: .helmcode, fallback: .auto) }
         set { self.setCookieSource(newValue, provider: .helmcode) }

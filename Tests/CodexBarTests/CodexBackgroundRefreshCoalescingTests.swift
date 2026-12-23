@@ -97,14 +97,11 @@ struct CodexBackgroundRefreshCoalescingTests {
             await store.refresh(forceTokenUsage: false)
             await completion.markCompleted()
         }
-        // Give the main actor a bounded number of opportunities to finish while credits stay blocked.
         do {
-            for _ in 0..<100 {
-                if await completion.isCompleted, await blocker.startedCount() >= expectedStarts { return }
-                try await Task.sleep(for: .milliseconds(50))
+            try await requireEventually {
+                guard await completion.isCompleted else { return false }
+                return await blocker.startedCount() >= expectedStarts
             }
-            try #require(await completion.isCompleted, "Regular refresh waited for blocked credits")
-            try #require(await blocker.startedCount() >= expectedStarts, "Credits loader did not start")
         } catch {
             await self.cancelCreditsWork(store: store, blocker: blocker, tasks: [refresh])
             throw error
@@ -429,16 +426,10 @@ struct CodexBackgroundRefreshCoalescingTests {
                 await completion.markCompleted()
             }
             settingsRefreshes.append(task)
-            for _ in 0..<100 where store.requiredRefreshRequestGeneration < expectedGeneration {
-                await Task.yield()
-            }
+            await expectEventually { store.requiredRefreshRequestGeneration >= expectedGeneration }
             #expect(store.requiredRefreshRequestGeneration == expectedGeneration)
         }
-        for _ in 0..<100 where !didObserveWait {
-            await Task.yield()
-        }
-
-        #expect(didObserveWait)
+        await expectEventually { didObserveWait }
         #expect(providerInteractions == [.background])
         #expect(await completion.isCompleted == false)
 
@@ -510,11 +501,7 @@ struct CodexBackgroundRefreshCoalescingTests {
             }
             await completion.markCompleted()
         }
-        for _ in 0..<100 where !didObserveWait {
-            await Task.yield()
-        }
-
-        #expect(didObserveWait)
+        await expectEventually { didObserveWait }
         #expect(providerInteractions == [.background])
         #expect(await completion.isCompleted == false)
 
@@ -605,11 +592,7 @@ struct CodexBackgroundRefreshCoalescingTests {
         settings.costUsageEnabled = false
 
         await retrySleep.resume()
-        for _ in 0..<100 where !didObserveWait {
-            await Task.yield()
-        }
-
-        #expect(didObserveWait)
+        await expectEventually { didObserveWait }
         #expect(statusAttempts == 2)
 
         await tokenGate.resumeNext()
@@ -1324,14 +1307,7 @@ actor BlockingForcedTokenRefresh {
 
     @discardableResult
     func waitUntilStarted(count: Int, timeout: Duration = .seconds(5)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while self.calls.count < count {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.calls.count >= count }
     }
 
     func resumeNext() {
@@ -1400,14 +1376,7 @@ private actor ForcedRefreshRetrySleepGate {
 
     @discardableResult
     func waitUntilSleeping(timeout: Duration = .seconds(5)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while self.continuation == nil {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.continuation != nil }
     }
 
     func resume() {
@@ -1449,14 +1418,7 @@ private actor BlockingSecondProviderRefresh {
     }
 
     func waitUntilStarted(count: Int, timeout: Duration = .seconds(5)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while self.interactions.count < count {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.interactions.count >= count }
     }
 
     func releaseBlockedCall() {
@@ -1512,14 +1474,7 @@ private actor CancellationAwareOpenAIDashboardLoader {
     }
 
     func waitUntilStarted(timeout: Duration = .seconds(5)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while !self.started {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.started }
     }
 
     func wasCancelled() -> Bool {
@@ -1555,25 +1510,11 @@ private actor BlockingOpenAIDashboardCookieImport {
     }
 
     func waitUntilStarted(count: Int = 1, timeout: Duration = .seconds(5)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while self.started < count {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.started >= count }
     }
 
     func waitUntilCancellationCount(_ count: Int, timeout: Duration = .seconds(5)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while self.cancellations < count {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.cancellations >= count }
     }
 
     func resumeNext(with result: Result<OpenAIDashboardBrowserCookieImporter.ImportResult, Error>) {
