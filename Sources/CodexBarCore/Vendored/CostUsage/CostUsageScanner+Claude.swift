@@ -777,7 +777,10 @@ extension CostUsageScanner {
         let refreshMs = Int64(max(0, options.refreshMinIntervalSeconds) * 1000)
         let windowExpanded = Self.requestedWindowExpandsCache(range: range, cache: cache)
         // Matching bounds alone cannot prove that legacy partial scans retained each file's narrow-window winner.
-        let hasWindowScopedBaseline = priorMemo?.certifiesWindow(reportKey: reportKey, cache: cache) == true
+        let certifiesStoredWindow = artifact.windowScope.map { $0 == reportKey.scanConfiguration }
+            ?? (priorMemo?.certifiesStoredWindow(reportKey: reportKey, cache: cache) == true)
+        let hasWindowScopedBaseline = certifiesStoredWindow
+            && cache.scanSinceKey == range.scanSinceKey && cache.scanUntilKey == range.scanUntilKey
         let needsWindowScopedRebuild = reportContext != nil && !hasWindowScopedBaseline
         let sourceInventoryChanged = priorMemo.map { $0.sourceInventory != sourceInventory } ?? false
         let cacheArtifactChanged = priorMemo.map {
@@ -814,12 +817,11 @@ extension CostUsageScanner {
                 []
             }
             let previousWindow: (since: String, until: String)? = if reportContext != nil, !options.forceRescan,
-                                                                     let priorMemo,
-                                                                     priorMemo.certifiesStoredWindow(
-                                                                         reportKey: reportKey,
-                                                                         cache: cache)
+                                                                     certifiesStoredWindow,
+                                                                     let since = cache.scanSinceKey,
+                                                                     let until = cache.scanUntilKey
             {
-                (since: priorMemo.reportKey.scanSinceKey, until: priorMemo.reportKey.scanUntilKey)
+                (since: since, until: until)
             } else {
                 nil
             }
@@ -845,6 +847,7 @@ extension CostUsageScanner {
             artifact.sourceFileIDs = scanState.sourceFileIDs.filter { sourceInventory[$0.key] != nil }
             artifact.sourceDayBounds = scanState.sourceDayBounds.filter { sourceInventory[$0.key] != nil }
             artifact.sourceProjectPaths = scanState.sourceProjectPaths.filter { sourceInventory[$0.key] != nil }
+            artifact.windowScope = hasWindowScopedBaseline || forceFullScan ? reportKey.scanConfiguration : nil
             cache.roots = nil
 
             for key in cache.files.keys where sourceInventory[key] == nil {
