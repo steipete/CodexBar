@@ -1475,6 +1475,17 @@ package enum CostUsageStoreAccess {
         }
     }
 
+    static func releaseIdleScanState(cacheRoot: URL?) {
+        var stores = self.sharedScanStores.stores
+        #if DEBUG
+        if let store = CostUsageStoreTestHooks.current.scanStoreOverride { stores = [store] }
+        #endif
+        let url = CostUsageStore.databaseURL(cacheRoot: cacheRoot).standardizedFileURL
+        for store in stores where store.databaseURL.standardizedFileURL == url {
+            store.syncReleaseIdleCodexScan()
+        }
+    }
+
     /// The app's variant waits for a busy store without blocking a cooperative thread.
     package static func releaseIdleScans() async {
         #if DEBUG

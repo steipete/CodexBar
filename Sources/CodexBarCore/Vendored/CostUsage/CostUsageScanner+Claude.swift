@@ -903,6 +903,10 @@ extension CostUsageScanner {
                 breakdowns: buildsBreakdowns ? priorMemo.breakdowns : nil)
         }
 
+        if cacheContext == .spendDashboard {
+            // Codex keeps its decoded ledger between passes. Both histories at once double the memory peak.
+            CostUsageStoreAccess.releaseIdleScanState(cacheRoot: options.cacheRoot)
+        }
         var artifact = CostUsageClaudeCacheIO.load(
             provider: provider,
             cacheRoot: options.cacheRoot,
