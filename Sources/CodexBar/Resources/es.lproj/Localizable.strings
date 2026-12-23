@@ -2659,3 +2659,4 @@
 "Mistral billing budget request failed." = "Falló la solicitud del presupuesto de facturación de Mistral.";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ cobrados · %2$d solicitud (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ cobrados · %2$d solicitudes (%3$@)";
+"Claude Code is signed out. Run `claude auth login`." = "La sesión de Claude Code está cerrada. Ejecuta `claude auth login`.";

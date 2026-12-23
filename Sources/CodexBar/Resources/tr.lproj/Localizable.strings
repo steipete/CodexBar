@@ -2664,3 +2664,4 @@
 "Mistral billing budget request failed." = "Mistral faturalandırma bütçesi isteği başarısız oldu.";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ ücretlendirildi · %2$d istek (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ ücretlendirildi · %2$d istek (%3$@)";
+"Claude Code is signed out. Run `claude auth login`." = "Claude Code oturumunuz kapalı. `claude auth login` komutunu çalıştırın.";

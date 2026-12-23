@@ -47,6 +47,25 @@ struct ClaudeCLISessionTests {
         #expect(missingFirst != missingSecond)
     }
 
+    @Test
+    func `reset returns while Claude saves credentials after exit`() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let log = directory.appendingPathComponent("events")
+        let cli = try Self.makeEnvironmentEchoingClaudeCLI(in: directory, logURL: log)
+        let session = ClaudeCLISession(workingDirectory: directory)
+        _ = try await Self.captureProfileStatus(
+            session: session,
+            binary: cli.path,
+            timeout: 5,
+            environment: ["CLAUDE_CONFIG_DIR": directory.path, "CODEXBAR_DISABLE_CLAUDE_WATCHDOG": "1"])
+        await session.reset()
+        #expect(try !String(contentsOf: log, encoding: .utf8).contains("saved"))
+        await TTYCommandRunner.waitForPendingExits()
+        #expect(try String(contentsOf: log, encoding: .utf8).hasSuffix("exit\nsaved\n"))
+    }
+
     @Test(arguments: [0.0, 0.5])
     func `profile environment launches and identifies the reusable session`(responseDelay: TimeInterval) async throws {
         let directory = FileManager.default.temporaryDirectory
@@ -278,6 +297,14 @@ struct ClaudeCLISessionTests {
           "$HOME" >> '\(logURL.path)'
         while IFS= read -r line; do
           case "$line" in
+            *"/exit"*)
+              [ "$CLAUDE_CONFIG_DIR" = "\(directory.path)" ] || exit 0
+              echo exit >> '\(logURL.path)'
+              /bin/dd if=/dev/zero bs=1024 count=128 2>/dev/null
+              /bin/sleep 1
+              echo saved >> '\(logURL.path)'
+              exit 0
+              ;;
             *"/status"*)
               \(delayCommand)
               printf 'Account: %s\n' "$CLAUDE_CONFIG_DIR"

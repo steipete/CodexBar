@@ -11,6 +11,7 @@ private enum TTYCommandRunnerActiveProcessRegistry {
     private struct ProcessInfo {
         let binary: String
         var processGroup: pid_t?
+        var exitHandle: FileHandle?
     }
 
     final class State: @unchecked Sendable {
@@ -20,12 +21,12 @@ private enum TTYCommandRunnerActiveProcessRegistry {
         private var launchesInProgress = 0
 
         @discardableResult
-        func register(pid: pid_t, binary: String) -> Bool {
+        func register(pid: pid_t, binary: String, exitHandle: FileHandle? = nil) -> Bool {
             guard pid > 0 else { return false }
             self.condition.lock()
             defer { self.condition.unlock() }
             guard !self.isShuttingDown else { return false }
-            self.processes[pid] = ProcessInfo(binary: binary, processGroup: nil)
+            self.processes[pid] = ProcessInfo(binary: binary, processGroup: nil, exitHandle: exitHandle)
             return true
         }
 
@@ -69,6 +70,9 @@ private enum TTYCommandRunnerActiveProcessRegistry {
             onFenceSet?()
             while self.launchesInProgress > 0 {
                 self.condition.wait()
+            }
+            for process in self.processes.values {
+                try? process.exitHandle?.write(contentsOf: Data("/exit\r".utf8))
             }
             let drained = self.processes.map {
                 (pid: $0.key, binary: $0.value.binary, processGroup: $0.value.processGroup)
@@ -262,6 +266,7 @@ public struct TTYCommandRunner {
         public var settleAfterStop: TimeInterval
         public var forceCodexStatusMode: Bool
         public var useProviderProbeWorkingDirectory: Bool
+        package var allowGracefulExit = false
         public var returnOnEmptyProcessExit: Bool
         public var cancellationCheck: @Sendable () -> Bool
 
@@ -322,6 +327,42 @@ public struct TTYCommandRunner {
     }
 
     public init() {}
+
+    static let exitGrace: TimeInterval = 3
+    static let pendingExits = DispatchGroup()
+
+    package static func waitForPendingExits() async {
+        await withCheckedContinuation { continuation in
+            self.pendingExits.notify(queue: .global()) { continuation.resume() }
+        }
+    }
+
+    /// Keep the master open until the child can flush its state. Closing it early can deliver SIGHUP.
+    @discardableResult
+    static func finishAfterExit(
+        primaryFD: Int32,
+        isRunning: @escaping @Sendable () -> Bool,
+        cleanup: @escaping @Sendable () async -> Void) -> Task<Void, Never>
+    {
+        self.pendingExits.enter()
+        let deadline = ContinuousClock.now + .seconds(self.exitGrace)
+        return Task(priority: .utility) {
+            defer { self.pendingExits.leave() }
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .utility).async {
+                    // Drain redraws as soon as the PTY is readable. A full buffer can block the child's save.
+                    var descriptor = pollfd(fd: primaryFD, events: Int16(POLLIN), revents: 0)
+                    var buffer = [UInt8](repeating: 0, count: 8192)
+                    while isRunning(), ContinuousClock.now < deadline {
+                        if poll(&descriptor, 1, 50) == 0 { continue }
+                        if read(primaryFD, &buffer, buffer.count) <= 0 { usleep(50000) }
+                    }
+                    continuation.resume()
+                }
+            }
+            await cleanup()
+        }
+    }
 
     public static func terminateActiveProcessesForAppShutdown() {
         let targets = TTYCommandRunnerActiveProcessRegistry.current.drainForShutdown()
@@ -528,6 +569,17 @@ public struct TTYCommandRunner {
                 try? primaryHandle.close()
                 return
             }
+            if options.allowGracefulExit, !didExceedOutputLimit, launchedProcess.isRunning {
+                Self.finishAfterExit(
+                    primaryFD: primaryFD,
+                    isRunning: { launchedProcess.isRunning },
+                    cleanup: {
+                        launchedProcess.hardStopLivePTYRootSynchronously()
+                        try? primaryHandle.close()
+                        TTYCommandRunnerActiveProcessRegistry.current.unregister(pid: launchedProcess.pid)
+                    })
+                return
+            }
             if didExceedOutputLimit {
                 // Once the bounded buffer overflows, do not spend seconds sweeping every process's
                 // descriptors before signaling. Closing the master unblocks a child stuck writing,
@@ -579,7 +631,11 @@ public struct TTYCommandRunner {
         }
 
         let pid = process.pid
-        guard TTYCommandRunnerActiveProcessRegistry.current.register(pid: pid, binary: binaryName) else {
+        guard TTYCommandRunnerActiveProcessRegistry.current.register(
+            pid: pid,
+            binary: binaryName,
+            exitHandle: options.allowGracefulExit ? primaryHandle : nil)
+        else {
             Self.log.debug("PTY launch blocked by shutdown fence", metadata: ["binary": binaryName])
             throw Error.launchFailed("App shutdown in progress")
         }
@@ -1069,8 +1125,10 @@ extension TTYCommandRunner {
 
 extension TTYCommandRunner {
     @discardableResult
-    static func registerActiveProcessForAppShutdown(pid: pid_t, binary: String) -> Bool {
-        TTYCommandRunnerActiveProcessRegistry.current.register(pid: pid, binary: binary)
+    static func registerActiveProcessForAppShutdown(
+        pid: pid_t, binary: String, exitHandle: FileHandle? = nil) -> Bool
+    {
+        TTYCommandRunnerActiveProcessRegistry.current.register(pid: pid, binary: binary, exitHandle: exitHandle)
     }
 
     static func beginActiveProcessLaunchForAppShutdown() -> Bool {
