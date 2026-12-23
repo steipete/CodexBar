@@ -55,11 +55,6 @@ extension SettingsStore {
         return try store.loadAccounts()
     }
 
-    var activeManagedCodexAccount: ManagedCodexAccount? {
-        guard case let .managedAccount(id) = self.codexResolvedActiveSource else { return nil }
-        return try? self.loadManagedCodexAccounts().account(id: id)
-    }
-
     func liveSystemCodexHomePath(forActiveSource source: CodexActiveSource) -> String? {
         guard source == .liveSystem else {
             return nil

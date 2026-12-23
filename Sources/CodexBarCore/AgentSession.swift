@@ -495,15 +495,6 @@ public enum ClaudeSessionProjectMapper {
             .map { $0.appendingPathComponent(project, isDirectory: true) }
     }
 
-    public static func newestTranscript(
-        cwd: String,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
-        fileManager: FileManager = .default) -> (url: URL, modifiedAt: Date)?
-    {
-        self.transcripts(cwd: cwd, homeDirectory: homeDirectory, fileManager: fileManager).first
-            .map { (url: $0.url, modifiedAt: $0.modifiedAt) }
-    }
-
     public static func transcripts(
         cwd: String,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,

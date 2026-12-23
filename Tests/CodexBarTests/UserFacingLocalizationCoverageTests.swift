@@ -169,9 +169,6 @@ struct UserFacingLocalizationCoverageTests {
                 "\"Disabled —",
                 ".accessibilityLabel(\"Sort",
             ],
-            "Sources/CodexBar/StatusItem/StatusItemController+CostMenuCard.swift": [
-                "static let costMenuTitle",
-            ],
             "Sources/CodexBar/Menu/UsageBreakdownChartMenuView.swift": [
                 ".value(\"Day\"",
                 ".value(\"Credits used\"",

@@ -219,20 +219,6 @@ public enum CodexProviderDescriptor {
         let archived = "\(base)/archived_sessions"
         return "No Codex sessions found in \(sessions) or \(archived)."
     }
-
-    public static func resolveUsageStrategy(
-        selectedDataSource: CodexUsageDataSource,
-        hasOAuthCredentials: Bool,
-        hasPATCredentials: Bool = false) -> CodexUsageStrategy
-    {
-        guard selectedDataSource == .auto else { return CodexUsageStrategy(dataSource: selectedDataSource) }
-        if hasPATCredentials { return CodexUsageStrategy(dataSource: .pat) }
-        return CodexUsageStrategy(dataSource: hasOAuthCredentials ? .oauth : .cli)
-    }
-}
-
-public struct CodexUsageStrategy: Equatable, Sendable {
-    public let dataSource: CodexUsageDataSource
 }
 
 struct CodexCLIUsageStrategy: ProviderFetchStrategy {

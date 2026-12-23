@@ -176,7 +176,7 @@ struct CursorSandUsageTests {
         let snapshot = try await CursorStatusProbe(
             baseURL: baseURL,
             browserDetection: BrowserDetection(cacheTTL: 0),
-            urlSession: testSession.urlSession).fetchWithManualCookies("auth=test")
+            urlSession: testSession.urlSession).fetch(cookieHeaderOverride: "auth=test")
 
         #expect(snapshot.sandUsage?.usagePercent == 100)
         #expect(snapshot.sandUsage?.includedLimitZero == isTrial)
@@ -261,7 +261,7 @@ struct CursorSandUsageTests {
         let snapshot = try await CursorStatusProbe(
             baseURL: baseURL,
             browserDetection: BrowserDetection(cacheTTL: 0),
-            urlSession: testSession.urlSession).fetchWithManualCookies("auth=test")
+            urlSession: testSession.urlSession).fetch(cookieHeaderOverride: "auth=test")
         let now = try #require(ISO8601DateParser.parse("2026-10-16T06:50:00Z"))
         let usage = snapshot.toUsageSnapshot(now: now)
         let descriptor = CursorProviderDescriptor.descriptor

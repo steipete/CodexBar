@@ -499,7 +499,7 @@ struct ClaudeSwapAccountProjectionTests {
                 status: .ok,
                 session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset)),
             now: self.now)
-        let cached = ClaudeSwapRetainedUsageStore.snapshotsForRetention(previous)
+        let cached = try ClaudeSwapRetainedUsageStore.decode(#require(ClaudeSwapRetainedUsageStore.encode(previous)))
         let list = self.list(email: "new@example.com", status: .unavailable)
 
         let account = try #require(
@@ -518,7 +518,7 @@ struct ClaudeSwapAccountProjectionTests {
         let previous = ClaudeSwapAccountProjection.accountSnapshots(
             from: self.list(email: "", status: .ok, session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset)),
             now: self.now)
-        let cached = ClaudeSwapRetainedUsageStore.snapshotsForRetention(previous)
+        let cached = try ClaudeSwapRetainedUsageStore.decode(#require(ClaudeSwapRetainedUsageStore.encode(previous)))
         #expect(cached.isEmpty)
         let list = self.list(email: "", status: .unavailable)
 
@@ -541,7 +541,7 @@ struct ClaudeSwapAccountProjectionTests {
                 status: .ok,
                 session: ClaudeSwapUsageWindow(usedPercent: 100, resetsAt: reset)),
             now: self.now)
-        let cached = ClaudeSwapRetainedUsageStore.snapshotsForRetention(previous)
+        let cached = try ClaudeSwapRetainedUsageStore.decode(#require(ClaudeSwapRetainedUsageStore.encode(previous)))
         let list = self.list(email: "same@example.com", status: .unavailable)
 
         let account = try #require(

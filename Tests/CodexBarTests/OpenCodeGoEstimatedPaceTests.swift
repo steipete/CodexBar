@@ -150,12 +150,9 @@ struct OpenCodeGoEstimatedPaceTests {
             provider: .opencodego, window: window, dataConfidence: confidence, now: OpenCodeGoPaceTestSupport.now)
         let text = store.menuBarLayoutPaceText(
             provider: .opencodego, window: window, dataConfidence: confidence, now: OpenCodeGoPaceTestSupport.now)
-        let delta = store.menuBarLayoutPaceDelta(
-            provider: .opencodego, window: window, dataConfidence: confidence, now: OpenCodeGoPaceTestSupport.now)
 
         #expect((pace != nil) == expectedPace)
         #expect((text != nil) == expectedPace)
-        #expect((delta != nil) == expectedPace)
         if !expectedPace {
             for mode in [MenuBarDisplayMode.pace, .both] {
                 #expect(MenuBarDisplayText.displayText(

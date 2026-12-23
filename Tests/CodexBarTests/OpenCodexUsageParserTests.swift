@@ -10,6 +10,14 @@ import Testing
 @testable import CodexBarCore
 
 struct OpenCodexUsageParserTests {
+    private static func parse(_ text: String) throws -> [OpenCodexUsageEntry] {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OpenCodexUsageParserTests-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(text.utf8).write(to: url)
+        return try OpenCodexUsageParser.parse(fileURL: url)
+    }
+
     @Test
     func `large logs use bounded reads and preserve records across chunk boundaries`() throws {
         let root = FileManager.default.temporaryDirectory
@@ -82,13 +90,13 @@ struct OpenCodexUsageParserTests {
     }
 
     @Test
-    func `skips malformed lines and keeps nil usage classes unset`() {
+    func `skips malformed lines and keeps nil usage classes unset`() throws {
         let text = """
         not-json
         {"requestId":"req-2","timestamp":1784179200,"provider":"anthropic",\
         "model":"claude-sonnet-4","usageStatus":"unreported"}
         """
-        let entries = OpenCodexUsageParser.parseLines(text)
+        let entries = try Self.parse(text)
         #expect(entries.count == 1)
         #expect(entries[0].usage == nil)
         #expect(entries[0].usageStatus == .unreported)
@@ -96,7 +104,7 @@ struct OpenCodexUsageParserTests {
     }
 
     @Test
-    func `parseLines splits only on LF so CR and form feed are not record separators`() {
+    func `only LF separates records so CR and form feed do not`() throws {
         func record(_ id: String) -> String {
             """
             {"requestId":"\(id)","timestamp":1784179200000,"provider":"openai","model":"gpt-5.4",\
@@ -105,22 +113,22 @@ struct OpenCodexUsageParserTests {
         }
 
         let crOnly = [record("a"), record("b"), record("c")].joined(separator: "\r")
-        #expect(OpenCodexUsageParser.parseLines(crOnly).isEmpty)
+        #expect(try Self.parse(crOnly).isEmpty)
 
         let formFeed = [record("f"), record("g")].joined(separator: "\u{000C}")
-        #expect(OpenCodexUsageParser.parseLines(formFeed).isEmpty)
+        #expect(try Self.parse(formFeed).isEmpty)
 
         let withLineSeparator = record("x") + "\n" + """
         {"requestId":"y","timestamp":1784179200000,"provider":"openai","model":"gpt-5.4",\
         "usageStatus":"unreported","note":"keep\u{2028}together"}
         """
-        #expect(OpenCodexUsageParser.parseLines(withLineSeparator).map(\.requestID) == ["x", "y"])
+        #expect(try Self.parse(withLineSeparator).map(\.requestID) == ["x", "y"])
 
         let withNextLine = record("x") + "\n" + """
         {"requestId":"y","timestamp":1784179200000,"provider":"openai","model":"gpt-5.4",\
         "usageStatus":"unreported","note":"keep\u{0085}together"}
         """
-        #expect(OpenCodexUsageParser.parseLines(withNextLine).map(\.requestID) == ["x", "y"])
+        #expect(try Self.parse(withNextLine).map(\.requestID) == ["x", "y"])
     }
 
     @Test

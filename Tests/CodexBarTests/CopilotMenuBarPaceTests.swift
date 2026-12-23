@@ -50,8 +50,8 @@ struct CopilotMenuBarPaceTests {
         let reset = try Self.date("2026-08-01T00:00:00Z")
         let chat = RateWindow(usedPercent: 30, windowMinutes: nil, resetsAt: reset, resetDescription: nil)
 
-        #expect(store.menuBarLayoutPaceDelta(
-            provider: .copilot, window: chat, dataConfidence: .unknown, now: now) == -20)
+        #expect(store.weeklyPace(
+            provider: .copilot, window: chat, dataConfidence: .unknown, now: now)?.deltaPercent.rounded() == -20)
         #expect(store.paceWindowForElapsedEligibility(provider: .copilot, window: chat).windowMinutes == 31 * 24 * 60)
     }
 
@@ -64,7 +64,7 @@ struct CopilotMenuBarPaceTests {
 
         #expect(store.menuBarLayoutPaceText(
             provider: .factory, window: window, dataConfidence: .unknown, now: now) == nil)
-        #expect(store.menuBarLayoutPaceDelta(
+        #expect(store.weeklyPace(
             provider: .factory, window: window, dataConfidence: .unknown, now: now) == nil)
         #expect(store.paceWindowForElapsedEligibility(provider: .factory, window: window).windowMinutes == nil)
     }

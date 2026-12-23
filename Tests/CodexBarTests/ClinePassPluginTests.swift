@@ -155,7 +155,7 @@ struct ClinePassPluginTests {
     @Test
     func `descriptor is script-only and credential aliases keep precedence`() async throws {
         let descriptor = ProviderDescriptorRegistry.descriptor(for: .clinepass)
-        let environment = [ClinePassSettingsReader.alternateAPIKeyEnvironmentKey: "test-key"]
+        let environment = [ClinePassProviderDescriptor.spec.environmentAliases[0]: "test-key"]
         let context = Self.context(environment: environment)
         let strategy = try #require(await descriptor.fetchPlan.pipeline.resolveStrategies(context).first)
 

@@ -140,7 +140,7 @@ struct ClaudeSwapAccountAliasProjectionTests {
         #expect(account.displayLabel == "owner@example.com")
         #expect(account.accountEmail == nil)
         #expect(ClaudeSwapRetainedUsageStore.fingerprint(from: account) == nil)
-        #expect(ClaudeSwapRetainedUsageStore.snapshotsForRetention(snapshots).isEmpty)
+        #expect(ClaudeSwapRetainedUsageStore.encode(snapshots) == Data("[]".utf8))
     }
 
     @Test

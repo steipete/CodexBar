@@ -256,7 +256,7 @@ struct OpenCodexUsageStoreIncrementalTests {
     }
 
     @Test
-    func `CRLF file parse matches parseLines and offset parse skips a trailing partial line`() throws {
+    func `file parse accepts CRLF and offset parse skips a trailing partial line`() throws {
         let harness = try Harness.make()
         defer { harness.tearDown() }
 
@@ -270,7 +270,6 @@ struct OpenCodexUsageStoreIncrementalTests {
         try Data(text.utf8).write(to: harness.log)
 
         let fromFile = try OpenCodexUsageParser.parse(fileURL: harness.log)
-        #expect(fromFile.map(\.requestID) == OpenCodexUsageParser.parseLines(text).map(\.requestID))
         #expect(fromFile.map(\.requestID) == ["one", "two", "three"])
 
         let complete = Harness.line(id: "full", input: 4) + "\n"

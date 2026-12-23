@@ -372,7 +372,6 @@ final class UsageStore {
     @ObservationIgnored var codexCostCatchUpToken: UUID?
     @ObservationIgnored var codexCostCatchUpScopeSignature: String?
     @ObservationIgnored var codexCostCatchUpMode: CodexCostCatchUpMode = .automatic
-    @ObservationIgnored var codexCostCatchUpStopRequested = false
     @ObservationIgnored var codexCostCatchUpPassIsRunning = false
     @ObservationIgnored var codexCostCatchUpRestartRequested = false
     @ObservationIgnored var spendDashboardCodexCostCatchUpTask: Task<Void, Never>?

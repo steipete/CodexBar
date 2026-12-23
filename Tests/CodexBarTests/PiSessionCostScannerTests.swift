@@ -810,7 +810,7 @@ extension PiSessionCostScannerTests {
             catalog: secondCatalog,
             fetchedAt: day.addingTimeInterval(1),
             cacheRoot: env.cacheRoot))
-        #expect(PiSessionCostScanner.loadCachedDailyReport(
+        #expect(PiSessionCostScanner.loadCachedDailyReportResult(
             provider: provider,
             since: day,
             until: day,

@@ -60,11 +60,6 @@ public enum OneConsoleJSON {
         self.findFirstConvertedValue(forKeys: keys, in: value, transform: self.int)
     }
 
-    /// Returns the first array value associated with any of `keys` in `value`.
-    public static func findFirstArray(forKeys keys: [String], in value: Any) -> [Any]? {
-        self.findFirstConvertedValue(forKeys: keys, in: value) { $0 as? [Any] }
-    }
-
     /// Search the whole tree for each key in priority order, skipping invalid values.
     private static func findFirstConvertedValue<T>(
         forKeys keys: [String],

@@ -29,7 +29,7 @@ struct ClaudeSessionMappingTests {
             [.modificationDate: Date(timeIntervalSince1970: 200)],
             ofItemAtPath: newer.path)
 
-        let match = try #require(ClaudeSessionProjectMapper.newestTranscript(cwd: cwd, homeDirectory: home))
+        let match = try #require(ClaudeSessionProjectMapper.transcripts(cwd: cwd, homeDirectory: home).first)
         #expect(match.url.lastPathComponent == "newer.jsonl")
         #expect(match.modifiedAt == Date(timeIntervalSince1970: 200))
 

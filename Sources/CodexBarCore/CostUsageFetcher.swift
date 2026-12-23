@@ -203,15 +203,6 @@ public struct CostUsageFetcher: Sendable {
             scannerOptions: self.scannerOptions)
     }
 
-    public func clearCachedCodexLocalProjectUsageSnapshot(codexHomePath: String? = nil) async {
-        _ = try? await CostUsageScanExecutor.run { _ in
-            let options = Self.codexLocalScannerOptions(
-                codexHomePath: codexHomePath,
-                overrideScannerOptions: self.scannerOptions)
-            CodexWorkspaceUsageSidecar(cacheRoot: options.cacheRoot).clear()
-        }
-    }
-
     public func loadTokenSnapshot(
         provider: UsageProvider,
         environment: [String: String] = ProcessInfo.processInfo.environment,

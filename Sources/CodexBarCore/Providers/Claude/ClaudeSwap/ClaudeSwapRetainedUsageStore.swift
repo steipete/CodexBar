@@ -48,14 +48,6 @@ public enum ClaudeSwapRetainedUsageStore {
         try? data.write(to: url, options: .atomic)
     }
 
-    /// In-memory equivalent of save/load, used to prove cache-shaped previous snapshots
-    /// still reject a different account in the same slot.
-    static func snapshotsForRetention(
-        _ accounts: [ProviderAccountUsageSnapshot]) -> [ProviderAccountUsageSnapshot]
-    {
-        accounts.compactMap(Record.init(account:)).map(\.account)
-    }
-
     /// Opaque ownership guard for persisted references to a reusable source-issued slot.
     /// Uses the same fingerprint as retained quota data; never persists the display identity.
     public static func ownershipFingerprint(for account: ProviderAccountUsageSnapshot) -> String? {

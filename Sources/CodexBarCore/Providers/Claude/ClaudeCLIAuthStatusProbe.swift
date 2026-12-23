@@ -35,19 +35,6 @@ enum ClaudeCLIAuthStatusProbe {
         }
     }
 
-    static func isLoggedIn(
-        binary: String,
-        environment: [String: String],
-        workingDirectory: URL? = nil,
-        timeout: TimeInterval = 5) async -> Bool
-    {
-        await self.authenticationStatus(
-            binary: binary,
-            environment: environment,
-            workingDirectory: workingDirectory,
-            timeout: timeout) == .loggedIn
-    }
-
     static func authenticationStatus(
         binary: String,
         environment: [String: String],
@@ -93,10 +80,6 @@ enum ClaudeCLIAuthStatusProbe {
         case let .value(status): return status
         case .failure, .timedOut: return .unavailable
         }
-    }
-
-    static func parseLoggedIn(_ output: String) -> Bool {
-        self.parseStatus(output) == .loggedIn
     }
 
     static func parseStatus(_ output: String) -> AuthenticationStatus? {

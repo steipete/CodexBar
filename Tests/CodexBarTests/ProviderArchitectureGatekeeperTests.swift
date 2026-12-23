@@ -992,11 +992,6 @@ struct ProviderArchitectureGatekeeperTests {
             expectedProviderIDs: ["pi"],
             reason: "This branch checks command selectors for the fixed Pi dialect."),
         SuppressedProviderReference(
-            path: "Sources/CodexBar/Menu/MenuBarMetricWindowResolver.swift",
-            anchor: "provider: .antigravity,",
-            expectedProviderIDs: ["antigravity"],
-            reason: "This named provider resolver supplies its fixed provider identity to the shared presentation helper."),
-        SuppressedProviderReference(
             path: "Sources/CodexBar/PredictivePaceWarnings.swift",
             anchor: "preferredEmail: snapshot.accountEmail(for: .codex),",
             expectedProviderIDs: ["codex"],

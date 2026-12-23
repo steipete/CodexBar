@@ -2,10 +2,6 @@ import Foundation
 
 public enum CodexBarSyncSchema {
     public static let currentVersion = 1
-
-    public static func canApply(_ schemaVersion: Int) -> Bool {
-        schemaVersion <= self.currentVersion
-    }
 }
 
 public enum SyncRecordType: String, Sendable {

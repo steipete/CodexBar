@@ -64,12 +64,6 @@ public enum OpenCodexUsageParser {
         return self.parse(object)
     }
 
-    public static func parseLines(_ text: String) -> [OpenCodexUsageEntry] {
-        var result = JSONLParseResult(nextOffset: 0)
-        self.parseJSONL(Data(text.utf8), into: &result)
-        return result.entries
-    }
-
     public static func parse(fileURL: URL, fileManager: FileManager = .default) throws -> [OpenCodexUsageEntry] {
         try self.parseLog(fileURL: fileURL, from: 0, fileManager: fileManager).entries
     }

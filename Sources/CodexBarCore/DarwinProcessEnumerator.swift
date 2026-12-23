@@ -136,10 +136,6 @@ extension DarwinProcessEnumerator {
         return data
     }
 
-    static func commandLine(pid: Int32) -> String? {
-        self.arguments(pid: pid)?.joined(separator: " ")
-    }
-
     static func currentWorkingDirectory(pid: Int32) -> String? {
         var info = proc_vnodepathinfo()
         let byteCount = proc_pidinfo(
@@ -174,28 +170,6 @@ extension DarwinProcessEnumerator {
         guard actualBytes > 0 else { return [] }
 
         return Array(descriptors.prefix(Int(actualBytes) / descriptorStride))
-    }
-
-    static func listeningTCPPorts(pid: Int32) -> [Int] {
-        var ports: Set<Int> = []
-        for descriptor in self.fileDescriptors(pid: pid)
-            where descriptor.proc_fdtype == PROX_FDTYPE_SOCKET
-        {
-            var info = socket_fdinfo()
-            let byteCount = proc_pidfdinfo(
-                pid,
-                descriptor.proc_fd,
-                PROC_PIDFDSOCKETINFO,
-                &info,
-                Int32(MemoryLayout<socket_fdinfo>.size))
-            guard byteCount == MemoryLayout<socket_fdinfo>.size,
-                  info.psi.soi_kind == SOCKINFO_TCP,
-                  info.psi.soi_proto.pri_tcp.tcpsi_state == TSI_S_LISTEN
-            else { continue }
-            let networkPort = UInt16(truncatingIfNeeded: info.psi.soi_proto.pri_tcp.tcpsi_ini.insi_lport)
-            ports.insert(Int(UInt16(bigEndian: networkPort)))
-        }
-        return ports.sorted()
     }
 }
 #endif
