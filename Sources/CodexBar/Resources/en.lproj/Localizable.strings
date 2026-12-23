@@ -2670,3 +2670,4 @@
 "Mistral billing budget request failed." = "Mistral billing budget request failed.";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %@ charged · %d request (%@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %@ charged · %d requests (%@)";
+"Claude Code is signed out. Run `claude auth login`." = "Claude Code is signed out. Run `claude auth login`.";

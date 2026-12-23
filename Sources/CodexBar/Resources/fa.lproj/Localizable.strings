@@ -2665,3 +2665,4 @@
 "Mistral billing budget request failed." = "درخواست بودجهٔ صورتحساب Mistral ناموفق بود.";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ صورت‌حساب · %2$d درخواست (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ صورت‌حساب · %2$d درخواست (%3$@)";
+"Claude Code is signed out. Run `claude auth login`." = "از Claude Code خارج شده‌اید. دستور `claude auth login` را اجرا کنید.";

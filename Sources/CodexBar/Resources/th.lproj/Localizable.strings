@@ -2663,3 +2663,4 @@
 "Mistral billing budget request failed." = "คำของบประมาณการเรียกเก็บเงินของ Mistral ล้มเหลว";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
+"Claude Code is signed out. Run `claude auth login`." = "คุณออกจากระบบ Claude Code แล้ว เรียกใช้ `claude auth login`";

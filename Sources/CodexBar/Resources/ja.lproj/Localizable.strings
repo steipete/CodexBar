@@ -2661,3 +2661,4 @@
 "Mistral billing budget request failed." = "Mistralの請求予算の取得に失敗しました。";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ 課金 · %2$d リクエスト (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ 課金 · %2$d リクエスト (%3$@)";
+"Claude Code is signed out. Run `claude auth login`." = "Claude Code からサインアウトしています。`claude auth login` を実行してください。";

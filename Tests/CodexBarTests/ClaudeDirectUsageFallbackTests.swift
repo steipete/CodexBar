@@ -143,6 +143,8 @@ struct ClaudeDirectUsageFallbackTests {
             #expect(message.lowercased().contains("could not load usage data"))
         }
 
+        await TTYCommandRunner.waitForPendingExits()
+        #expect(fixture.log.contents().contains("direct-saved"))
         try fixture.expectProbeInvocations()
     }
 
@@ -203,7 +205,9 @@ struct ClaudeDirectUsageFallbackTests {
         try self.makeClaudeCLI(name: "claude-direct-timeout", scriptBody: """
         if [ "$MODE" = "direct" ]; then
           printf 'direct-usage\\n' >> "$LOG_FILE"
-          exec /bin/sleep 30
+          # Finish one second after the eight-second direct usage deadline.
+          /bin/sleep 9
+          echo direct-saved >> "$LOG_FILE"
         fi
         while IFS= read -r line; do
           case "$line" in

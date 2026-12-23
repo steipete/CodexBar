@@ -255,6 +255,10 @@ public enum ClaudeProviderDescriptor {
 
     private static func resolveFallbackError(_ previous: Error?, _ current: Error) -> Error {
         if ClaudeOAuthFetchError.isCancellation(current) { return current }
+        if let previous, case ClaudeUsageError.signedOut = current {
+            if case ClaudeWebAPIFetcher.FetchError.noSessionKeyFound = previous { return current }
+            return previous
+        }
         if let previous, case ClaudeOAuthCredentialsError.credentialsChanged = previous { return previous }
         if let unreadable = previous as? ClaudeOAuthUnreadableCredentialsError,
            unreadable.message.hasPrefix(ClaudeOAuthUnreadableCredentialsError.changedWithoutConsentDescriptionPrefix)
@@ -979,14 +983,7 @@ struct ClaudeCLIFetchStrategy: ProviderFetchStrategy {
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         guard let binary = ClaudeCLIResolver.resolvedBinaryPath(environment: context.env) else { return false }
 
-        if context.runtime == .cli {
-            // A CodexBarCLI invocation is already an explicit user action. Preserve the definitive logged-out guard,
-            // but do not let an unavailable credential-reading `auth status` child override the owner CLI's ability
-            // to provide usage. The app keeps the stricter marker policy below for prompt-free scheduled refreshes.
-            return await ClaudeCLIAuthStatusProbe.authenticationStatus(
-                binary: binary,
-                environment: context.env) != .loggedOut
-        }
+        if context.runtime == .cli { return true }
 
         let isBackgroundAppRefresh = ProviderInteractionContext.current == .background
         // Explicit OAuth may recover through the interactive owner CLI only from a user action. A scheduled
@@ -1023,6 +1020,12 @@ struct ClaudeCLIFetchStrategy: ProviderFetchStrategy {
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let binary = ClaudeCLIResolver.resolvedBinaryPath(environment: context.env)
+        // A failed preflight can still delegate to the owner CLI. Only an explicit logout is definitive.
+        if context.runtime == .cli, let binary,
+           await ClaudeCLIAuthStatusProbe.authenticationStatus(binary: binary, environment: context.env) == .loggedOut
+        {
+            throw ClaudeUsageError.signedOut
+        }
         let throttleKey = binary.flatMap { self.throttleKey(binary: $0, context: context) }
         if context.runtime == .app,
            ProviderInteractionContext.current == .background,

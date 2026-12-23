@@ -169,22 +169,15 @@ public struct ClaudeStatusProbe: Sendable {
                 "opusPercentLeft": "\(snap.opusPercentLeft ?? -1)",
             ])
             if !keepAlive {
-                await Self.resetTransientCLISessionAndCleanupProbeArtifacts(environment: self.environment)
+                await ClaudeCLISession.current.reset()
             }
             return snap
         } catch {
             if !keepAlive {
-                await Self.resetTransientCLISessionAndCleanupProbeArtifacts(environment: self.environment)
+                await ClaudeCLISession.current.reset()
             }
             throw error
         }
-    }
-
-    private static func resetTransientCLISessionAndCleanupProbeArtifacts(environment: [String: String]) async {
-        await ClaudeCLISession.current.reset()
-        let removed = ClaudeProbeSessionArtifactCleaner.cleanupProbeSessionArtifacts(environment: environment)
-        guard !removed.isEmpty else { return }
-        Self.log.debug("Claude probe session artifacts removed", metadata: ["count": "\(removed.count)"])
     }
 }
 
