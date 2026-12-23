@@ -425,19 +425,7 @@ struct UsageStoreWidgetSnapshotTests {
         let fixture = WidgetSnapshotFixture()
         let store = fixture.store
 
-        let snapshot = try AntigravityStatusSnapshot(
-            modelQuotas: [
-                AntigravityModelQuota(
-                    label: "Experimental Model",
-                    modelId: "MODEL_PLACEHOLDER_NEW",
-                    remainingFraction: 0.36,
-                    resetTime: nil,
-                    resetDescription: nil),
-            ],
-            accountEmail: nil,
-            accountPlan: nil,
-            source: .local)
-            .toUsageSnapshot()
+        let snapshot = UsageSnapshot.antigravityCompactFallbackFixture
         store._setSnapshotForTesting(snapshot, provider: .antigravity)
 
         await fixture.persist(reason: "antigravity-compact-fallback-test")
