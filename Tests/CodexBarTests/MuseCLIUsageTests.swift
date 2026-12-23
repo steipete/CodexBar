@@ -213,27 +213,6 @@ struct MuseCLIUsageTests {
     }
 
     @Test
-    func `help runs once per supporting binary and a replacement must advertise usage again`() async throws {
-        let fixture = try Fixture(script: "exit 90")
-        defer { fixture.remove() }
-        let log = fixture.root.appendingPathComponent("calls")
-        try fixture.writeScript("""
-        echo "$1" >> "$HOME/calls"
-        if [ "$1" = --help ]; then echo 'Commands:'; echo '  usage  Show quota'; exit 0; fi
-        echo '\(Self.quota)'
-        """, advertiseUsage: false)
-        for _ in 0..<2 {
-            _ = try await fixture.refresh(mode: .cli).result.get()
-        }
-        try fixture.writeScript("echo \"$1\" >> \"$HOME/calls\"; echo 'Commands:'", advertiseUsage: false)
-        for _ in 0..<2 {
-            let result = await fixture.refresh(mode: .cli)
-            #expect(throws: MuseCLIError.unsupported) { try result.result.get() }
-        }
-        #expect(try String(contentsOf: log, encoding: .utf8) == "--help\nusage\nusage\n--help\n--help\n")
-    }
-
-    @Test
     func `an older CLI never receives usage as a prompt`() async throws {
         let fixture = try Fixture(script: "exit 90")
         defer { fixture.remove() }
