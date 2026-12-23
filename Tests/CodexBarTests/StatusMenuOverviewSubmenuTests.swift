@@ -241,10 +241,7 @@ extension StatusMenuTests {
             ($0.representedObject as? String)?.hasPrefix("overviewRow-") == true
         })
 
-        for _ in 0..<100 where rebuildCount == 0 {
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await expectEventually { rebuildCount != 0 }
 
         let representedIDs = menu.items.compactMap { $0.representedObject as? String }
         let switcherButtons = (menu.items.first?.view as? ProviderSwitcherView)?.subviews

@@ -99,10 +99,7 @@ struct AntigravityFamilyQuotaWarningTests {
                 #expect(store.quotaLowHookUsage[aggregate] == used / 100)
             }
         }
-        for _ in 0..<100 {
-            if let result = try? String(contentsOf: output, encoding: .utf8), !result.isEmpty { break }
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await requireEventually { (try? Data(contentsOf: output).isEmpty) == false }
         let executions = try String(contentsOf: output, encoding: .utf8)
         #expect(executions == "x")
     }

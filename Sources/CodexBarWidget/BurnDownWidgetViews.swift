@@ -705,8 +705,8 @@ func burnAxisDateRange(
     return (reset.addingTimeInterval(-Double(windowMinutes) * 60), reset)
 }
 
-func burnCompactWindowLabel(_ windowMinutes: Int?, fallback: String) -> String {
-    guard let minutes = windowMinutes else { return fallback }
+func burnCompactWindowLabel(_ windowMinutes: Int?) -> String {
+    guard let minutes = windowMinutes else { return "" }
     if minutes > 1440, minutes % 1440 == 0 { return W("%@D", String(describing: minutes / 1440)) }
     if minutes % 60 == 0 { return W("%@H", String(describing: minutes / 60)) }
     return W("%@M", String(describing: minutes))

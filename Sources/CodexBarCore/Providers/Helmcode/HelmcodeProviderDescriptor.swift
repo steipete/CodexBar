@@ -22,8 +22,7 @@ public enum HelmcodeProviderDescriptor {
             },
             costPresenter: { _ in ProviderCostPresentation(menuCardStyle: .prepaidCredits) },
             extraRateWindowSelector: { $0.extraRateWindows ?? [] },
-            menuCard: ProviderMenuCardPresentation(showsPrimaryBalanceDescription: true),
-            menu: ProviderMenuDescriptorPresentation(primaryDescriptionIsDetail: { _ in true })),
+            menuCard: ProviderMenuCardPresentation(showsPrimaryBalanceDescription: true)),
         aliases: ["helm-code"],
         validateContext: { context in
             if context.settings?[HelmcodeProviderSettingsKey.self]?.cookieSource == .manual,

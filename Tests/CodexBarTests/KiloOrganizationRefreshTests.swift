@@ -137,9 +137,6 @@ struct KiloOrganizationRefreshTests {
                 store: store,
                 statusText: { _ in nil },
                 setStatusText: { _, _ in },
-                lastAppActiveRunAt: { _ in nil },
-                setLastAppActiveRunAt: { _, _ in },
-                requestConfirmation: { _ in },
                 runLoginFlow: {})
             var isolatedEnvironment = environment
             isolatedEnvironment["HOME"] = environment["HOME"] ?? FileManager.default.temporaryDirectory
@@ -164,11 +161,7 @@ struct KiloOrganizationRefreshTests {
         }
 
         func waitUntilStarted() async -> Bool {
-            let deadline = ContinuousClock.now + .seconds(5)
-            while !self.started, ContinuousClock.now < deadline {
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-            return self.started
+            await pollUntil { self.started }
         }
 
         func finish(failure: Bool) {

@@ -81,10 +81,13 @@ final class StatusMenuSwitcherWarmupTests: XCTestCase {
         defer { controller.releaseStatusItemsForTesting() }
 
         controller.warmMergedSwitcherSiblingContent(in: menu)
+        // An evicted width entry makes a redundant width pass observable.
+        controller.measuredStandardMenuWidthCache.removeAll()
         let firstItems = controller.mergedSwitcherContentCaches[ObjectIdentifier(menu)]?
             .mapValues { $0.items }
 
         controller.warmMergedSwitcherSiblingContent(in: menu)
+        XCTAssertTrue(controller.measuredStandardMenuWidthCache.isEmpty)
         let secondItems = controller.mergedSwitcherContentCaches[ObjectIdentifier(menu)]?
             .mapValues { $0.items }
 

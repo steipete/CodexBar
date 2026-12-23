@@ -88,11 +88,6 @@ protocol ProviderImplementation: Sendable {
     @MainActor
     func applyTokenAccountCookieSource(settings: SettingsStore)
 
-    /// Optional provider-specific menu entries for the usage section.
-    @MainActor
-    func appendUsageMenuEntries(
-        context: ProviderMenuUsageContext, entries: inout [ProviderMenuEntry])
-
     /// Optional provider-specific menu entries for the actions section.
     @MainActor
     func appendActionMenuEntries(
@@ -224,10 +219,6 @@ extension ProviderImplementation {
 
     @MainActor
     func applyTokenAccountCookieSource(settings _: SettingsStore) {}
-
-    @MainActor
-    func appendUsageMenuEntries(
-        context _: ProviderMenuUsageContext, entries _: inout [ProviderMenuEntry]) {}
 
     @MainActor
     func appendActionMenuEntries(

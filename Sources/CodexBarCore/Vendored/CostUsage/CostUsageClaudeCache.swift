@@ -110,7 +110,7 @@ struct CostUsageClaudeReportMemoKey: Equatable, Sendable, Codable {
             roots: self.roots)
     }
 
-    struct ScanConfiguration: Equatable, Sendable {
+    struct ScanConfiguration: Equatable, Sendable, Codable {
         let provider: UsageProvider
         let providerFilter: String
         let timeZoneIdentifier: String
@@ -131,12 +131,7 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
         var needsMetadataSave = false
         var contentFingerprint: Data?
 
-        func certifiesWindow(reportKey: CostUsageClaudeReportMemoKey, cache: CostUsageCache) -> Bool {
-            self.certifiesStoredWindow(reportKey: reportKey, cache: cache)
-                && self.reportKey.scanSinceKey == reportKey.scanSinceKey
-                && self.reportKey.scanUntilKey == reportKey.scanUntilKey
-        }
-
+        /// Caches saved up to 0.88.1 keep the certificate here only.
         func certifiesStoredWindow(reportKey: CostUsageClaudeReportMemoKey, cache: CostUsageCache) -> Bool {
             self.hasWindowScopedRows
                 && self.reportKey.cacheArtifactStamp == reportKey.cacheArtifactStamp
@@ -543,6 +538,14 @@ struct CostUsageClaudeCache: Codable {
         didSet { self.contentID = UUID() }
     }
 
+    /// Set when the rows are complete for the stored scan window under this configuration. It lives with the rows, so
+    /// a lost or outdated report costs a rebuild from them instead of reading every transcript again.
+    var windowScope: CostUsageClaudeReportMemoKey.ScanConfiguration? {
+        didSet {
+            if oldValue != self.windowScope { self.contentID = UUID() }
+        }
+    }
+
     final class File: Codable, Equatable {
         let usage: CostUsageFileUsage?
         let sourceID: String?
@@ -651,7 +654,7 @@ struct CostUsageClaudeCache: Codable {
     private var fileRecords: [String: File] = [:]
     private(set) var contentID = UUID() // String equality cannot establish byte-identical JSON.
 
-    private enum CodingKeys: String, CodingKey { case sourceFileIDs, sourceDayBounds, sourceProjectPaths }
+    private enum CodingKeys: String, CodingKey { case sourceFileIDs, sourceDayBounds, sourceProjectPaths, windowScope }
 
     init() {}
 
@@ -663,6 +666,8 @@ struct CostUsageClaudeCache: Codable {
             .decodeIfPresent([String: CostUsageClaudeDayBounds].self, forKey: .sourceDayBounds) ?? [:]
         self.sourceProjectPaths = try decoder.container(keyedBy: CodingKeys.self)
             .decodeIfPresent([String: [String: String]].self, forKey: .sourceProjectPaths) ?? [:]
+        self.windowScope = try decoder.container(keyedBy: CodingKeys.self)
+            .decodeIfPresent(CostUsageClaudeReportMemoKey.ScanConfiguration.self, forKey: .windowScope)
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -675,6 +680,7 @@ struct CostUsageClaudeCache: Codable {
         if !self.sourceProjectPaths.isEmpty {
             try container.encode(self.sourceProjectPaths, forKey: .sourceProjectPaths)
         }
+        try container.encodeIfPresent(self.windowScope, forKey: .windowScope)
     }
 }
 
