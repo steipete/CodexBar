@@ -19,8 +19,9 @@ struct DeepSeekProviderImplementation: ProviderImplementation {
         let profiles = presentationSnapshot?.deepseekPlatformProfiles ?? []
         guard profiles.count > 1 || presentationSnapshot?.deepseekDetailedUsageState == .profileSelectionRequired
         else { return [] }
-        let apiKey = context.settings.selectedTokenAccount(for: .deepseek)?.token
-            ?? DeepSeekSettingsReader.apiKey(environment: context.store.environmentBase)
+        let environment = ProviderRegistry.makeEnvironment(
+            base: context.store.environmentBase, provider: .deepseek, settings: context.settings, tokenOverride: nil)
+        let apiKey = DeepSeekSettingsReader.apiKey(environment: environment)
         let source = context.settings.providerConfig(for: .deepseek)?.source ?? .auto
         let selectedProfileID = context.settings.deepseekProfileID(apiKey: apiKey)
         let hasValidSelection = profiles.contains { $0.id == selectedProfileID }

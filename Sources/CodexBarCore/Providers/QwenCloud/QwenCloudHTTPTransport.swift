@@ -5,8 +5,7 @@ import FoundationNetworking
 
 /// Qwen Cloud transport that applies its OneConsole redirect policy per request.
 ///
-/// Redirect behavior stays provider-local: the shared provider client blocks
-/// cross-origin redirects, while Qwen may follow credential-free login navigation.
+/// Stop sign-in redirects so the caller can distinguish an expired session from an API error.
 struct QwenCloudHTTPTransport: ProviderHTTPTransport {
     private static let sharedSession: URLSession = {
         let configuration = ProviderHTTPClient.defaultConfiguration()
@@ -36,7 +35,7 @@ struct QwenCloudHTTPTransport: ProviderHTTPTransport {
             willPerformHTTPRedirection response: HTTPURLResponse,
             newRequest request: URLRequest) async -> URLRequest?
         {
-            guard let original = task.originalRequest,
+            guard !response.isQwenLoginRedirect, let original = task.originalRequest,
                   ProviderNetworkProxy.allowsRedirect(from: response.url, to: request.url)
             else { return nil }
             return self.routing.redirectedRequest(

@@ -1,22 +1,107 @@
 import Foundation
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
 import Testing
 @testable import CodexBarCLI
 @testable import CodexBarCore
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 struct MistralBudgetAPITests {
     private static let key = "synthetic-key"
 
     @Test(arguments: [ProviderSourceMode.auto, .web, .api])
-    func `only API mode selects the key strategy even with a configured key`(mode: ProviderSourceMode) async {
-        let context = Self.context(mode: mode)
+    func `Auto prefers web then allows the key without browser support`(mode: ProviderSourceMode) async {
+        let context = Self.context(mode: mode, cookieSource: .auto)
         let plan = MistralProviderDescriptor.descriptor.fetchPlan
         let strategies = await plan.pipeline.resolveStrategies(context)
-        #expect(strategies.map(\.id) == [mode == .api ? "mistral.api" : "mistral.web"])
+        let expected = mode == .auto ? ["mistral.web", "mistral.api"] : [mode == .api ? "mistral.api" : "mistral.web"]
+        #expect(strategies.map(\.id) == expected)
         let requiresWeb = await CodexBarCLI.sourceModeRequiresWebSupport(provider: .mistral, context: context)
-        #expect(requiresWeb == (mode != .api))
+        #expect(requiresWeb == (mode == .web))
+        #expect(MistralProviderDescriptor.descriptor.cli.isBrowserSupportExempt(
+            sourceMode: mode, environment: context.env, settings: nil) == (mode == .auto))
+    }
+
+    #if os(Linux)
+    @Test
+    func `Auto without browser import reaches the key on Linux`() async throws {
+        let outcome = await Self.auto(Self.context(mode: .auto, cookieSource: .auto))
+        #expect(try outcome.result.get().sourceLabel == "api")
+    }
+    #endif
+
+    @Test(arguments: [ProviderCookieSource.manual, .off])
+    func `Auto reads allowances with no usable session or cookies off`(source: ProviderCookieSource) async throws {
+        let outcome = await Self.auto(Self.context(mode: .auto, cookieSource: source))
+        let result = try outcome.result.get()
+        #expect(result.sourceLabel == "api")
+        #expect(result.usage.primary?.usedPercent == 20)
+        #expect(result.usage.mistralUsage == nil)
+        #expect(MistralProviderDescriptor.descriptor.tokenCost.isUsageUnavailable(result.usage))
+        #expect(outcome.attempts.map(\.wasAvailable) == [source == .manual, true])
+    }
+
+    @Test
+    func `Auto keeps a working billing session ahead of a key`() async throws {
+        let outcome = await Self.auto(Self.context(mode: .auto), webStatus: 200)
+        let result = try outcome.result.get()
+        #expect(result.sourceLabel == "web")
+        #expect(result.usage.mistralUsage != nil)
+        #expect(outcome.attempts.map(\.strategyID) == ["mistral.web"])
+    }
+
+    @Test
+    func `Auto stops at the browser error without a key or with a selected cookie account`() async {
+        for context in [Self.context(mode: .auto, key: nil), Self.context(mode: .auto, selectedAccount: UUID())] {
+            let outcome = await Self.auto(context)
+            #expect(outcome.attempts.map(\.strategyID) == ["mistral.web"])
+            #expect(throws: MistralUsageError.self) { try outcome.result.get() }
+        }
+    }
+
+    @Test
+    func `only a rejected key supersedes browser guidance`() async {
+        let rejected = await Self.auto(Self.context(mode: .auto), keyStatus: 403)
+        #expect(throws: MistralBudgetError.rejectedKey) { try rejected.result.get() }
+        let unavailable = await Self.auto(Self.context(mode: .auto), keyStatus: 500)
+        #expect(unavailable.attempts.map(\.strategyID) == ["mistral.web", "mistral.api"])
+        #expect(throws: MistralUsageError.self) { try unavailable.result.get() }
+    }
+
+    @Test
+    func `Auto never tries a key after cancellation`() async {
+        let errors: [any Error] = [CancellationError(), URLError(.cancelled)]
+        for error in errors {
+            let outcome = await Self.auto(Self.context(mode: .auto), webError: error)
+            #expect(outcome.attempts.map(\.strategyID) == ["mistral.web"])
+            if case let .failure(failure) = outcome.result {
+                #expect(failure is CancellationError || (failure as? URLError)?.code == .cancelled)
+            } else {
+                Issue.record("Expected cancellation")
+            }
+        }
+    }
+
+    private static func auto(
+        _ context: ProviderFetchContext,
+        webStatus: Int = 401,
+        keyStatus: Int = 200,
+        webError: (any Error)? = nil) async -> ProviderFetchOutcome
+    {
+        let transport = ProviderHTTPTransportHandler { request in
+            if request.url?.host == "api.mistral.ai" {
+                let body = #"{"api_budget":{"initial_budget":30,"usage_percentage":20,"currency":"EUR"}}"#
+                return try Self.response(request, status: keyStatus, body: body)
+            }
+            if let webError { throw webError }
+            return try Self.response(
+                request,
+                status: webStatus,
+                body: #"{"completion":{"models":{}},"currency":"EUR"}"#)
+        }
+        let descriptor = MistralProviderDescriptor.makeDescriptor(
+            web: .init(transport: transport), budget: .init(transport: transport))
+        return await descriptor.fetchPlan.fetchOutcome(context: context, provider: .mistral)
     }
 
     @Test
@@ -86,7 +171,8 @@ struct MistralBudgetAPITests {
     private static func context(
         mode: ProviderSourceMode = .api,
         key: String? = key,
-        selectedAccount: UUID? = nil) -> ProviderFetchContext
+        selectedAccount: UUID? = nil,
+        cookieSource: ProviderCookieSource = .manual) -> ProviderFetchContext
     {
         let env = key.map { [MistralBudgetFetchStrategy.environmentKey: $0] } ?? [:]
         let browser = BrowserDetection(cacheTTL: 0)
@@ -98,7 +184,7 @@ struct MistralBudgetAPITests {
             webDebugDumpHTML: false,
             verbose: false,
             env: env,
-            settings: nil,
+            settings: .make(mistral: .init(cookieSource: cookieSource, manualCookieHeader: "ory_session_test=test")),
             fetcher: UsageFetcher(environment: env),
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browser),
             browserDetection: browser,

@@ -297,13 +297,10 @@ struct ClaudeOAuthRefreshRaceTests {
 
     @Test
     func `an unavailable lock cannot queue deletion of an unverified rotation`() async throws {
-        let domain = UUID().uuidString
+        let domain = self.root.appendingPathComponent("preferences").path
         let lock = self.root.appendingPathComponent("cache.lock")
         let pending = ClaudeOAuthPendingCacheClearUserDefaultsStore(domain: domain, key: "pending", lockURL: lock)
-        defer {
-            UserDefaults(suiteName: domain)?.removePersistentDomain(forName: domain)
-            try? FileManager.default.removeItem(at: self.root)
-        }
+        defer { try? FileManager.default.removeItem(at: self.root) }
         try await self.withCache {
             let transport = ProviderHTTPTransportStub { request in
                 self.seed("one", replacement: "external")

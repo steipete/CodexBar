@@ -9,6 +9,14 @@
     );
 
   ctx.http = Object.freeze({
+    checkStatus(status, { only200, authError, message = `HTTP ${status}`, rateLimitMessage = message } = {}) {
+      if (only200 ? status === 200 : status >= 200 && status < 300) return;
+      if (status === 401) throw authError ?? ctx.fail.authenticationExpired(message);
+      if (status === 403) throw authError ?? ctx.fail.permissionDenied(message);
+      if (status === 429) throw ctx.fail.rateLimited(rateLimitMessage);
+      if (status >= 500 && status < 600) throw ctx.fail.providerUnavailable(message);
+      throw ctx.fail.apiFailure(message);
+    },
     getJSON(url, opts) {
       return get(url, opts, true);
     },

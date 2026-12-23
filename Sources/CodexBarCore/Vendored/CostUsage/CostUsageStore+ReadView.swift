@@ -60,6 +60,11 @@ struct CostUsageStoreReadView: Sendable {
         !self.cache.days.isEmpty || self.source?.hasRows == true
     }
 
+    /// Whether the report charges each of these turns at the tier recorded for it.
+    func hasPriced(_ turns: [String: CostUsageScanner.CodexPriorityTurnMetadata]) -> Bool {
+        turns.allSatisfy { self.cache.codexResolvedPriorityTurns?[$0.key] == $0.value }
+    }
+
     func scoped(to roots: [URL]) -> Self {
         let source = self.source?.scope.roots == roots.map(\.standardizedFileURL.path).sorted() ? self.source : nil
         return Self(

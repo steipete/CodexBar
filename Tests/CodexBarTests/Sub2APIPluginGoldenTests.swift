@@ -183,6 +183,70 @@ struct Sub2APIPluginGoldenTests {
         }
     }
 
+    @Test
+    func `cancellation is propagated instead of wrapped as network failure`() async throws {
+        for transportError: any Error in [CancellationError(), URLError(.cancelled)] {
+            let runtime = try ProviderPluginRuntime(
+                bundledPlugin: "sub2api",
+                transport: ProviderHTTPTransportHandler { _ in throw transportError })
+            await #expect(throws: CancellationError.self) {
+                try await runtime.fetchUsage(
+                    settings: [Sub2APISettingsReader.baseURLEnvironmentKey: "https://api.example.com"],
+                    secrets: [Sub2APISettingsReader.apiKeyEnvironmentKey: "fixture-key"])
+            }
+        }
+    }
+
+    @Test
+    func `zero limit rate limits are skipped and empty date strings are ignored`() async throws {
+        let snapshot = try await Self.fetch("""
+        {
+          "mode": "unrestricted",
+          "isValid": true,
+          "expires_at": "",
+          "subscription": {
+            "daily_usage_usd": 10,
+            "daily_limit_usd": 100,
+            "expires_at": "   "
+          },
+          "rate_limits": [
+            { "window": "5h", "limit": 0, "used": 0, "remaining": 0, "reset_at": "" },
+            { "window": "7d", "limit": 200, "used": 40, "remaining": 160, "reset_at": "" }
+          ]
+        }
+        """)
+
+        #expect(snapshot.subscriptionExpiresAt == nil)
+        #expect(snapshot.extraRateWindows?.count == 1)
+        #expect(snapshot.extraRateWindows?.first?.id == "7d")
+        #expect(snapshot.extraRateWindows?.first?.window.usedPercent == 20)
+        #expect(snapshot.extraRateWindows?.first?.window.resetsAt == nil)
+
+        await Self.expectFailure(.parseFailure) {
+            try await Self.fetch("""
+            { "rate_limits": [{ "window": "5h", "limit": 0, "used": "bad", "remaining": 0 }] }
+            """)
+        }
+    }
+
+    @Test
+    func `negative USD amounts format with leading minus sign`() async throws {
+        let snapshot = try await Self.fetch("""
+        {
+          "mode": "unrestricted",
+          "isValid": true,
+          "balance": -5.5,
+          "unit": "USD",
+          "usage": {
+            "today": { "requests": 1, "total_tokens": 10, "actual_cost": -1234.5 }
+          }
+        }
+        """)
+
+        #expect(snapshot.detailRow(label: "Balance")?.value == "-$5.50")
+        #expect(snapshot.detailRow(label: "Today tokens")?.secondaryValue == "-$1,234.50")
+    }
+
     private static func expectFailure(
         _ kind: ProviderFetchClassifiedError.Kind,
         operation: () async throws -> UsageSnapshot) async

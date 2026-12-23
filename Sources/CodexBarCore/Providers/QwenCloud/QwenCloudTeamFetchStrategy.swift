@@ -9,7 +9,8 @@ enum QwenCloudTeamUnavailable: LocalizedError {
 }
 
 struct QwenCloudTeamFetchStrategy: ProviderFetchStrategy {
-    typealias CookieResolver = @Sendable (ProviderFetchContext, Bool) throws -> QwenCloudCookieHeaders
+    typealias CookieResolver = @Sendable (ProviderFetchContext, Bool) async throws
+        -> OneConsoleSession<QwenCloudCookieHeaders>
     let id = "qwen-cloud.team"
     let kind: ProviderFetchKind = .web
     var transport: any ProviderHTTPTransport = ProviderHTTPClient.shared
@@ -24,16 +25,12 @@ struct QwenCloudTeamFetchStrategy: ProviderFetchStrategy {
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         try Task.checkCancellation()
         guard Self.supports(context) else { throw ProviderFetchError.noAvailableStrategy(.qwencloud) }
-        do {
-            return try await self.fetch(context, headers: self.cookieResolver(context, true))
-        } catch let error as ProviderFetchClassifiedError
-            where error.kind == .authenticationExpired
-            && context.settings?.qwenCloud?.cookieSource != .manual
-            && QwenCloudSettingsReader.cookieHeader(environment: context.env) == nil
-        {
-            try Task.checkCancellation()
-            return try await self.fetch(context, headers: self.cookieResolver(context, false))
-        }
+        return try await OneConsoleSession.validated(
+            provider: .qwencloud,
+            resolve: { try await self.cookieResolver(context, $0) },
+            fetch: { headers in
+                try await self.fetch(context, headers: headers)
+            })
     }
 
     private func fetch(
@@ -56,11 +53,12 @@ struct QwenCloudTeamFetchStrategy: ProviderFetchStrategy {
     }
 
     func shouldFallback(on error: Error, context _: ProviderFetchContext) -> Bool {
-        !(error is CancellationError) && !(error is QwenCloudSettingsError)
+        !OneConsole.isCancellation(error) && !(error is QwenCloudSettingsError)
     }
 
     static func fallbackError(previous: Error?, current: Error) -> Error {
-        guard let previous, !(previous is QwenCloudTeamUnavailable) else { return current }
+        guard !OneConsole.isCancellation(current), let previous,
+              !(previous is QwenCloudTeamUnavailable) else { return current }
         return previous
     }
 

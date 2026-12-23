@@ -157,6 +157,12 @@ struct SpendDashboardPublicationTests {
             settings: settings,
             startupBehavior: .testing,
             environmentBase: environment)
+        // Only the catch-up worker is under test. The shared controller otherwise opens a live account ledger.
+        let request = await SpendDashboardSource.makeRequest(settings: settings, store: store, mode: .captureOnly)
+        store.sharedSpendDashboardControllerStorage = SpendDashboardController(
+            userDefaults: InMemoryUserDefaults(),
+            requestBuilder: { _ in request },
+            loader: { _ in .init(inputs: [], failedSourceIDs: []) })
         var statusLoadCount = 0
         store._test_spendDashboardCodexCostCatchUpStatusOverride = { _ in
             statusLoadCount += 1

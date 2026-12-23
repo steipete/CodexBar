@@ -67,8 +67,8 @@ public enum MiMoSettingsReader {
     public static func validateEndpointOverrides(
         environment: [String: String] = ProcessInfo.processInfo.environment) throws
     {
-        guard let override = self.cleaned(environment[self.apiURLKey]) else { return }
-        guard ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: override) == nil else { return }
+        guard let override = self.cleaned(environment[self.apiURLKey]),
+              ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: override) == nil else { return }
         throw MiMoSettingsError.invalidEndpointOverride(self.apiURLKey)
     }
 
@@ -185,19 +185,16 @@ public enum MiMoUsageFetcher {
 
         switch response.statusCode {
         case 200:
-            break
+            guard response.response.mimeType?.lowercased() != "text/html" else { throw MiMoUsageError.loginRequired }
+            return response.data
         // Expired browser sessions can redirect API requests to the login flow.
-        case 300..<400:
-            throw MiMoUsageError.loginRequired
-        case 401:
+        case 300..<400, 401:
             throw MiMoUsageError.loginRequired
         case 403:
             throw MiMoUsageError.invalidCredentials
         default:
             throw MiMoUsageError.networkError("HTTP \(response.statusCode)")
         }
-
-        return response.data
     }
 
     static func parseCombinedSnapshot(
@@ -225,8 +222,13 @@ public enum MiMoUsageFetcher {
     }
 
     static func parseUsageSnapshot(from data: Data, now: Date = Date()) throws -> MiMoUsageSnapshot {
-        let decoder = JSONDecoder()
-        let response = try decoder.decode(BalanceResponse.self, from: data)
+        guard let response = try? JSONDecoder().decode(BalanceResponse.self, from: data) else {
+            let first = String(data: data, encoding: .utf8)?.first { !$0.isWhitespace && $0 != "\u{FEFF}" }
+            if first == "<" {
+                throw MiMoUsageError.loginRequired
+            }
+            throw MiMoUsageError.parseFailed("Invalid balance response")
+        }
 
         guard response.code == 0 else {
             let message = response.message?.trimmingCharacters(in: .whitespacesAndNewlines)

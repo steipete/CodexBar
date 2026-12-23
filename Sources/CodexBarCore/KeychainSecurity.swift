@@ -51,6 +51,10 @@ enum KeychainTestSafety {
         processName: String = ProcessInfo.processInfo.processName,
         environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool
     {
+        #if DEBUG
+        // CLI children can inherit file isolation without a recognizable test executable name.
+        if TestProcessSafety.isolatesUserState(environment) { return true }
+        #endif
         guard environment[self.allowAccessEnvironmentKey] != "1" else { return false }
         return self.isRunningUnderTests(processName: processName, environment: environment)
     }

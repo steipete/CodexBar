@@ -96,6 +96,9 @@ The pasted header or imported browser session is missing required cookies. Re-co
 
 ### “Xiaomi MiMo browser session expired”
 
+An HTML login page returned with HTTP 200 also counts as an expired session. Auto can use the local cache after
+all sessions expire. Malformed balance JSON remains a parse error and does not trigger local fallback.
+
 Your MiMo login is stale. Sign out and back in on the MiMo site, then refresh CodexBar.
 
 ## Local fallback (opt-in)

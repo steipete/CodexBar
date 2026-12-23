@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 import Testing
 @testable import CodexBar
+@testable import CodexBarCLI
 @testable import CodexBarCore
 
 struct TokenPlanMonthlyWindowTests {
@@ -34,6 +35,9 @@ struct TokenPlanMonthlyWindowTests {
         #expect(usage.extraRateWindows?.first?.window.usedPercent == 30)
         #expect(usage.extraRateWindows?.first?.window.windowMinutes == 43200)
         #expect(usage.extraRateWindows?.first?.title == "Monthly")
+        let metrics = CLIRenderer.collectCardMetrics(
+            provider: .alibabatokenplan, snapshot: usage, resetStyle: .countdown, now: Self.now)
+        #expect(metrics.last?.label == "Monthly")
         #expect(usage.tertiary == nil)
     }
 
@@ -159,32 +163,23 @@ struct TokenPlanMonthlyWindowTests {
     @MainActor
     func `menu shows monthly labels and mixed windows`(mixed: Bool) throws {
         let payload = mixed
-            ? #"{"per5HourPercentage":0.1,"per1WeekPercentage":0.2,"per1MonthPercentage":0.3}"#
+            ? """
+            {"per5HourPercentage":0.25,"per5HourResetTime":1790007200000,"per1WeekPercentage":0.4,
+             "per1WeekResetTime":1790260000000,"per1MonthPercentage":0.5}
+            """
             : Self.monthly
-        let result = Result {
-            try QwenCloudUsageFetcher.parseUsageSnapshot(from: Data(payload.utf8), now: Self.now).toUsageSnapshot()
-        }
-        let error: String? = if case let .failure(error) = result {
-            error.localizedDescription
-        } else { nil }
-        let model = UsageMenuCardView.Model.make(.init(
+        let snapshot = try QwenCloudUsageParser.parse(
+            from: Data(payload.utf8),
+            subscriptionData: Data(#"{"specCode":"pro"}"#.utf8),
+            quotaConfigData: Data(#"{"pro":{"fiveHour":1000,"weekly":10000,"monthly":30000}}"#.utf8),
+            now: Self.now).toUsageSnapshot()
+        let model = ProviderMenuCardTestFixture.make(
             provider: .qwencloud,
             metadata: QwenCloudProviderDescriptor.descriptor.metadata,
-            snapshot: try? result.get(),
-            credits: nil,
-            creditsError: nil,
-            dashboardError: nil,
-            tokenSnapshot: nil,
-            tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
-            isRefreshing: false,
-            lastError: error,
+            snapshot: snapshot,
             usageBarsShowUsed: true,
-            resetTimeDisplayStyle: .countdown,
-            tokenCostUsageEnabled: false,
-            showOptionalCreditsAndExtraUsage: true,
-            hidePersonalInfo: true,
-            now: Self.now))
+            paceVisible: false,
+            now: Self.now)
         if let directory = ProcessInfo.processInfo.environment["CODEXBAR_TOKEN_PLAN_PROOF_DIR"] {
             let hosting = NSHostingView(rootView: UsageMenuCardView(model: model, width: 340)
                 .padding(16)
@@ -196,7 +191,21 @@ struct TokenPlanMonthlyWindowTests {
             try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
             try data.write(to: output.appendingPathComponent(mixed ? "mixed.png" : "monthly.png"))
         }
-        #expect(error == nil)
+        let expected = mixed
+            ? ["250 / 1,000 credits used", "4,000 / 10,000 credits used", "15,000 / 30,000 credits used"]
+            : ["7,500 / 30,000 credits used"]
+        #expect(model.metrics.compactMap(\.detailText) == expected)
+        #expect(model.metrics.compactMap(\.resetText).count == (mixed ? 2 : 1))
+        let text = CLIRenderer.renderText(
+            provider: .qwencloud,
+            snapshot: snapshot,
+            credits: nil,
+            context: RenderContext(header: "Quota", status: nil, useColor: false, resetStyle: .countdown),
+            now: Self.now)
+        for detail in expected {
+            #expect(text.contains(detail))
+        }
+        #expect(!text.contains("Resets 15,000"))
         #expect(model.metrics.map(\.title) == (mixed ? ["5-hour", "Weekly", "Monthly"] : ["Monthly"]))
     }
 }

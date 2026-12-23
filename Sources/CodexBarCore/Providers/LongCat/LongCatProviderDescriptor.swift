@@ -56,7 +56,13 @@ public enum LongCatProviderDescriptor {
             cli: ProviderCLIConfig(
                 name: "longcat",
                 aliases: ["long-cat", "lc"],
-                versionDetector: nil))
+                versionDetector: nil,
+                allowsBrowserCookieImport: {
+                    // Read the bundled policy only on explicit cookie refresh, never during registration.
+                    guard let plugin = try? ProviderPluginRuntime(bundledPlugin: "longcat") else { return false }
+                    return plugin.manifest.cookiePolicy?.allowsImportAttempt(runtime: .cli, interaction: .userInitiated)
+                        ?? false
+                }))
     }
 }
 

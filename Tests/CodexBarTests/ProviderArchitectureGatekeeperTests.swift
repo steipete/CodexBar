@@ -205,7 +205,7 @@ struct ProviderArchitectureGatekeeperTests {
             .perplexity,
             .warp, .kilo, .mistral, .deepseek, .deepinfra, .qoder, .chutes, .longcat, .litellm, .bifrost, .manus,
             .mimo, .neuralwatt, .abacus, .v0, .llmman, .aixy, .raycast, .workbuddy, .claudeplatform, .abliteration,
-            .googledeveloper, .trustedrouter, .morse,
+            .googledeveloper, .trustedrouter, .morse, .alibaba, .alibabatokenplan, .qwencloud,
         ])
         #if os(macOS)
         // Antigravity, Grok and Muse use bounded local usage readers.
@@ -1831,8 +1831,6 @@ struct ProviderArchitectureGatekeeperTests {
             path: "Sources/CodexBar/Menu/MenuCardView.swift",
             anchor: "if input.provider == .sub2api {",
             expectedProviderIDs: [
-                "alibaba",
-                "alibabatokenplan",
                 "copilot",
                 "kiro",
                 "perplexity",
@@ -1840,17 +1838,15 @@ struct ProviderArchitectureGatekeeperTests {
                 "synthetic",
                 "zenmux",
             ],
-            expectedReferenceCount: 9,
+            expectedReferenceCount: 7,
             expectedReferenceFingerprint: [
                 "sub2api@0",
                 "kiro@3",
-                "alibaba@15",
-                "alibabatokenplan@15",
-                "copilot@18",
+                "copilot@15",
+                "zenmux@15",
                 "zenmux@18",
-                "zenmux@21",
-                "perplexity@26",
-                "synthetic@29",
+                "perplexity@23",
+                "synthetic@26",
             ],
             reason: "The card preserves provider-owned reset descriptions, balance text and regeneration details."),
         AllowedProviderConstruct(
@@ -2993,13 +2989,6 @@ struct ProviderArchitectureGatekeeperTests {
             expectedReferenceCount: 3,
             expectedReferenceFingerprint: ["antigravity@0", "grok@11", "opencodego@21"],
             reason: "Antigravity, Grok and OpenCode Go each have a dedicated local history reader."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBarCore/CostUsageFetcher.swift",
-            anchor: "var historyCoverageIsEstablished = provider != .codex",
-            expectedProviderIDs: ["codex"],
-            expectedReferenceCount: 2,
-            expectedReferenceFingerprint: ["codex@0", "codex@3"],
-            reason: "This exact cost scanner dispatch selects a provider-owned transcript, cache, or pricing format."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCore/CostUsageFetcher.swift",
             anchor: "provider == .claude || (provider == .codex && options.shouldMergePiUsage)",
