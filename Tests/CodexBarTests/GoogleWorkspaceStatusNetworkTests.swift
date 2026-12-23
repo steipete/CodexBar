@@ -7,6 +7,29 @@ import Testing
 @MainActor
 struct GoogleWorkspaceStatusNetworkTests {
     @Test
+    func `Workspace providers share one request even when the first waiter cancels`() async throws {
+        let transport = ProviderHTTPTransportStub { request in
+            try Task.checkCancellation()
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (Data("[]".utf8), response)
+        }
+        let refresh = ProviderStatusRefresh()
+        let gemini = try #require(ProviderDefaults.metadata[.gemini])
+        let antigravity = try #require(ProviderDefaults.metadata[.antigravity])
+        let first = try #require(refresh.request(for: gemini, transport: transport))
+        let waiter = Task { try await first.value }
+        waiter.cancel()
+        let second = try #require(refresh.request(for: antigravity, transport: transport))
+        _ = try await waiter.value
+        #expect(try await second.value.status.indicator == .none)
+        #expect(await transport.requests().count == 1)
+        let next = try #require(ProviderStatusRefresh().request(for: gemini, transport: transport))
+        _ = try await next.value
+        #expect(await transport.requests().count == 2)
+    }
+
+    @Test
     func `fetchWorkspaceStatus uses shared client`() async throws {
         let transport = ProviderHTTPTransportStub { request in
             let response = try HTTPURLResponse(
