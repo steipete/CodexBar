@@ -168,7 +168,8 @@ enum MuseLocalUsageReader {
             cacheRoot: cacheRoot,
             calendar: calendar)
         // A different line limit can change which records the parser sees, even at the same stamp.
-        if forceRescan || cache.lineByteLimit != limits.lineBytes { cache.files = [:] }
+        var cacheChanged = forceRescan || cache.lineByteLimit != limits.lineBytes
+        if cacheChanged { cache.files = [:] }
         cache.lineByteLimit = limits.lineBytes
         var isComplete = true
         var scannedPaths = Set<String>()
@@ -178,13 +179,16 @@ enum MuseLocalUsageReader {
         do {
             let discovery = try self.discoverSessionLogs(root: context.sessionsRoot, budget: budget) { url in
                 scannedPaths.insert(url.path)
-                let entry = try self.fileEntry(
+                let (entry, isReused) = try self.fileEntry(
                     url: url,
                     cache: cache,
                     calendar: calendar,
                     budget: budget,
                     range: range)
-                cache.files[url.path] = entry
+                if !isReused {
+                    cache.files[url.path] = entry
+                    cacheChanged = true
+                }
                 if !entry.isComplete { isComplete = false }
                 if !self.accumulate(
                     entry: entry,
@@ -204,6 +208,7 @@ enum MuseLocalUsageReader {
             if discovery.isComplete {
                 for path in cache.files.keys where !scannedPaths.contains(path) {
                     cache.files.removeValue(forKey: path)
+                    cacheChanged = true
                 }
             } else {
                 isComplete = false
@@ -215,11 +220,14 @@ enum MuseLocalUsageReader {
             isComplete = false
         }
 
-        MuseLocalUsageCacheIO.save(
-            cache: cache,
-            sessionsRoot: context.sessionsRoot,
-            cacheRoot: cacheRoot,
-            calendar: calendar)
+        // The artifact holds every retained event, so an unchanged tree must not encode and rewrite it.
+        if cacheChanged {
+            MuseLocalUsageCacheIO.save(
+                cache: cache,
+                sessionsRoot: context.sessionsRoot,
+                cacheRoot: cacheRoot,
+                calendar: calendar)
+        }
         return self.result(days: days, isComplete: isComplete)
     }
 
@@ -231,16 +239,15 @@ enum MuseLocalUsageReader {
         cache: MuseLocalUsageCache,
         calendar: Calendar,
         budget: Budget,
-        range: DayRange) throws -> MuseLocalUsageCache.FileEntry
+        range: DayRange) throws -> (entry: MuseLocalUsageCache.FileEntry, isReused: Bool)
     {
-        guard let stamp = LocalUsageFileStamp.read(at: url) else {
-            return .init(stamp: nil, events: [], isComplete: false)
-        }
+        let unreadable = MuseLocalUsageCache.FileEntry(stamp: nil, events: [], isComplete: false)
+        guard let stamp = LocalUsageFileStamp.read(at: url) else { return (unreadable, false) }
         if let cached = cache.files[url.path], cached.stamp == stamp,
            cached.covers(sinceDayKey: range.since, untilDayKey: range.until),
            cached.events.allSatisfy(\.isValid)
         {
-            return cached
+            return (cached, true)
         }
 
         let parsed = try self.parseSessionLog(
@@ -249,10 +256,7 @@ enum MuseLocalUsageReader {
             budget: budget,
             calendar: calendar,
             range: range)
-        guard LocalUsageFileStamp.read(at: url) == stamp else {
-            return .init(stamp: nil, events: [], isComplete: false)
-        }
-        return parsed
+        return (LocalUsageFileStamp.read(at: url) == stamp ? parsed : unreadable, false)
     }
 
     /// Adds a file's turns, skipping only the individual ids another log already contributed.
