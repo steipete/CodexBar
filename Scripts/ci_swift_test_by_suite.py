@@ -682,9 +682,6 @@ ISOLATED_SUITES = {
     "CodexBarTests.CostUsageFairSchedulingTests",
     "CodexBarTests.CostUsagePerformanceGateTests",
     "CodexBarTests.KiroStatusProbeTests",
-    # These exercise real request and SQLite budgets. Don't charge other suites' work to them.
-    "CodexBarTests.OpenAIDashboardSessionAuthorizationTests",
-    "CodexBarTests.OpenCodeLocalHistoryAdapterTests",
     "CodexBarTests.SpendDashboardControllerRevisionTests",
     "CodexBarTests.StatusMenuCodexSwitcherTests",
     "CodexBarTests.StatusMenuSwitcherWarmupTests",
