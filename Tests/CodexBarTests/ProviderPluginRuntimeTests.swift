@@ -1023,6 +1023,30 @@ extension ProviderPluginRuntimeTests {
         #expect(recovered.primary?.usedPercent == 7)
     }
 
+    @Test(arguments: Self.labelValidationEngines)
+    func `a reloaded script keeps the manifest it was loaded with`(engine: ProviderPluginEngineKind) async throws {
+        let (starts, signalStart) = AsyncStream<Void>.makeStream()
+        let runtime = try ProviderPluginRuntime(
+            source: Self.plugin(
+                endpoints: #"["https://api.example.test", `https://api-${Math.random().toString(36).slice(2)}.test`]"#,
+                fetchBody: #"await ctx.http.getJSON("https://api.example.test/slow");"#),
+            transport: ProviderHTTPTransportHandler { _ in
+                signalStart.yield()
+                try await Task.sleep(for: .seconds(60))
+                throw URLError(.cancelled)
+            },
+            engine: engine)
+        let fetch = Task { try await runtime.fetchUsage(secrets: ["TEST_KEY": "ok"]) }
+        var iterator = starts.makeAsyncIterator()
+        await iterator.next()
+        fetch.cancel()
+        await #expect(throws: CancellationError.self) { try await fetch.value }
+
+        await #expect(throws: ProviderPluginError.load("reloaded plugin changed its manifest")) {
+            _ = try await runtime.fetchUsage(secrets: ["TEST_KEY": "ok"])
+        }
+    }
+
     private static func plugin(
         id: String = "synthetic",
         endpoints: String = #"["https://api.example.test"]"#,
