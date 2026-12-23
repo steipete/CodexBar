@@ -179,13 +179,13 @@ enum MuseLocalUsageReader {
         do {
             let discovery = try self.discoverSessionLogs(root: context.sessionsRoot, budget: budget) { url in
                 scannedPaths.insert(url.path)
-                let (entry, isReused) = try self.fileEntry(
+                let entry = try self.fileEntry(
                     url: url,
                     cache: cache,
                     calendar: calendar,
                     budget: budget,
                     range: range)
-                if !isReused {
+                if cache.files[url.path] != entry {
                     cache.files[url.path] = entry
                     cacheChanged = true
                 }
@@ -239,15 +239,16 @@ enum MuseLocalUsageReader {
         cache: MuseLocalUsageCache,
         calendar: Calendar,
         budget: Budget,
-        range: DayRange) throws -> (entry: MuseLocalUsageCache.FileEntry, isReused: Bool)
+        range: DayRange) throws -> MuseLocalUsageCache.FileEntry
     {
-        let unreadable = MuseLocalUsageCache.FileEntry(stamp: nil, events: [], isComplete: false)
-        guard let stamp = LocalUsageFileStamp.read(at: url) else { return (unreadable, false) }
+        guard let stamp = LocalUsageFileStamp.read(at: url) else {
+            return .init(stamp: nil, events: [], isComplete: false)
+        }
         if let cached = cache.files[url.path], cached.stamp == stamp,
            cached.covers(sinceDayKey: range.since, untilDayKey: range.until),
            cached.events.allSatisfy(\.isValid)
         {
-            return (cached, true)
+            return cached
         }
 
         let parsed = try self.parseSessionLog(
@@ -256,7 +257,10 @@ enum MuseLocalUsageReader {
             budget: budget,
             calendar: calendar,
             range: range)
-        return (LocalUsageFileStamp.read(at: url) == stamp ? parsed : unreadable, false)
+        guard LocalUsageFileStamp.read(at: url) == stamp else {
+            return .init(stamp: nil, events: [], isComplete: false)
+        }
+        return parsed
     }
 
     /// Adds a file's turns, skipping only the individual ids another log already contributed.

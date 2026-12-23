@@ -621,20 +621,24 @@ struct MuseLocalUsageReaderTests {
         let root = try Self.makeTree([
             (day: "2026-08-31", session: "a", lines: [Self.record(id: "e1")]),
             (day: "2026-08-31", session: "b", lines: [Self.record(id: "e2")]),
+            (day: "2026-08-31", session: "oversized", lines: [Self.record(id: "e3"), Self.record(id: "e4")]),
         ])
         defer { try? FileManager.default.removeItem(at: root) }
+        var limits = MuseLocalUsageReader.Limits()
+        limits.fileBytes = Self.record(id: "e1").utf8.count
         let cacheRoot = root.appendingPathComponent("cache")
         let artifact = MuseLocalUsageCacheIO.cacheFileURL(cacheRoot: cacheRoot)
         // Every save replaces the file atomically, so its stamp counts the writes.
-        _ = try Self.read(root: root, cacheRoot: cacheRoot)
+        _ = try Self.read(root: root, cacheRoot: cacheRoot, limits: limits)
         let written = try #require(LocalUsageFileStamp.read(at: artifact))
         for _ in 0..<5 {
-            #expect(try Self.read(root: root, cacheRoot: cacheRoot).report.summary?.totalTokens == 70244)
+            #expect(try Self.read(root: root, cacheRoot: cacheRoot, limits: limits).report.summary?
+                .totalTokens == 70244)
         }
         #expect(LocalUsageFileStamp.read(at: artifact) == written)
 
         try FileManager.default.removeItem(at: root.appendingPathComponent("2026/08/31/b"))
-        #expect(try Self.read(root: root, cacheRoot: cacheRoot).report.summary?.totalTokens == 35122)
+        #expect(try Self.read(root: root, cacheRoot: cacheRoot, limits: limits).report.summary?.totalTokens == 35122)
         #expect(LocalUsageFileStamp.read(at: artifact) != written)
     }
 
