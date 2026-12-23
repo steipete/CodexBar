@@ -10,20 +10,15 @@ enum SessionQuotaTransition: Equatable {
 struct SessionQuotaTransitionState: Equatable {
     let remaining: Double
     let source: UsageStore.SessionQuotaWindowSource
-    let observedAt: Date
+    private(set) var observedAt: Date
     let accountDiscriminator: String?
     let trustedResetBoundary: Date?
-    let pendingCodexRestoreObservationAt: Date?
+    fileprivate(set) var pendingCodexRestoreObservationAt: Date?
 
     func advancingObservationWatermark(to observedAt: Date) -> Self {
-        guard observedAt > self.observedAt else { return self }
-        return Self(
-            remaining: self.remaining,
-            source: self.source,
-            observedAt: observedAt,
-            accountDiscriminator: self.accountDiscriminator,
-            trustedResetBoundary: self.trustedResetBoundary,
-            pendingCodexRestoreObservationAt: self.pendingCodexRestoreObservationAt)
+        var updated = self
+        if observedAt > self.observedAt { updated.observedAt = observedAt }
+        return updated
     }
 }
 
@@ -32,10 +27,7 @@ struct CodexSessionQuotaBaselineRequirement: Equatable {
 
     func merging(observedAt: Date?) -> Self {
         guard let observedAt else { return self }
-        guard let watermark = self.observedAtWatermark else {
-            return Self(observedAtWatermark: observedAt)
-        }
-        return Self(observedAtWatermark: max(watermark, observedAt))
+        return self.admits(observedAt: observedAt) ? Self(observedAtWatermark: observedAt) : self
     }
 
     func admits(observedAt: Date) -> Bool {
@@ -80,30 +72,14 @@ struct QuotaWarningEvent: Equatable {
     let window: QuotaWarningWindow
     let threshold: Int
     let currentRemaining: Double
-    let accountDisplayName: String?
+    private(set) var accountDisplayName: String?
     /// Stable id of the extra rate window this warning is for (e.g. `claude-weekly-scoped-fable`),
     /// used to keep OS notification ids unique across sibling windows. `nil` for the primary
     /// session/weekly lanes.
-    let windowID: String?
+    private(set) var windowID: String?
     /// Human-facing window label to render instead of the generic session/weekly name
     /// (e.g. "Fable only", "Daily Routines"). `nil` falls back to the localized lane name.
-    let windowDisplayLabel: String?
-
-    init(
-        window: QuotaWarningWindow,
-        threshold: Int,
-        currentRemaining: Double,
-        accountDisplayName: String? = nil,
-        windowID: String? = nil,
-        windowDisplayLabel: String? = nil)
-    {
-        self.window = window
-        self.threshold = threshold
-        self.currentRemaining = currentRemaining
-        self.accountDisplayName = accountDisplayName
-        self.windowID = windowID
-        self.windowDisplayLabel = windowDisplayLabel
-    }
+    private(set) var windowDisplayLabel: String?
 }
 
 enum SessionQuotaNotificationLogic {
@@ -115,19 +91,10 @@ enum SessionQuotaNotificationLogic {
     }
 
     static func transition(previousRemaining: Double?, currentRemaining: Double?) -> SessionQuotaTransition {
-        guard let currentRemaining else { return .none }
-        guard let previousRemaining else { return .none }
-
-        let wasDepleted = previousRemaining <= Self.depletedThreshold
-        let isDepleted = currentRemaining <= Self.depletedThreshold
-
-        if !wasDepleted, isDepleted {
-            return .depleted
-        }
-        if wasDepleted, !isDepleted {
-            return .restored
-        }
-        return .none
+        guard let previousRemaining, let currentRemaining else { return .none }
+        let depleted = self.isDepleted(currentRemaining)
+        guard self.isDepleted(previousRemaining) != depleted else { return .none }
+        return depleted ? .depleted : .restored
     }
 
     static func notificationCopy(
@@ -156,24 +123,18 @@ enum SessionQuotaTransitionReducer {
         notificationsEnabled: Bool,
         forceBaseline: Bool = false) -> SessionQuotaTransitionEvaluation
     {
-        if forceBaseline {
-            return SessionQuotaTransitionEvaluation(
-                outcome: .baselineChanged,
-                state: self.baselineState(observation: observation))
+        func baseline(_ outcome: SessionQuotaTransitionOutcome) -> SessionQuotaTransitionEvaluation {
+            SessionQuotaTransitionEvaluation(outcome: outcome, state: Self.baselineState(observation: observation))
         }
+        if forceBaseline { return baseline(.baselineChanged) }
         guard let previous else {
-            return SessionQuotaTransitionEvaluation(
-                outcome: notificationsEnabled && SessionQuotaNotificationLogic.isDepleted(observation.remaining)
-                    ? .depleted
-                    : .none,
-                state: self.baselineState(observation: observation))
+            let depleted = notificationsEnabled && SessionQuotaNotificationLogic.isDepleted(observation.remaining)
+            return baseline(depleted ? .depleted : .none)
         }
-
-        let ownerChanged = previous.accountDiscriminator != observation.accountDiscriminator
-        guard previous.source == observation.source, !ownerChanged else {
-            return SessionQuotaTransitionEvaluation(
-                outcome: .baselineChanged,
-                state: Self.baselineState(observation: observation))
+        guard previous.source == observation.source,
+              previous.accountDiscriminator == observation.accountDiscriminator
+        else {
+            return baseline(.baselineChanged)
         }
 
         // Provider-specific by design: Codex rejects stale samples and validates the depleted reset boundary.
@@ -214,50 +175,25 @@ enum SessionQuotaTransitionReducer {
                     preserveCodexResetBoundary: preserveCodexBoundary))
         }
 
-        if let trustedResetBoundary = previous.trustedResetBoundary {
-            // The prior depleted boundary is authoritative while it remains in the future. A transient
-            // positive sample must not replace it, even when that sample advertises an advanced boundary.
-            guard observation.evaluationTime >= trustedResetBoundary,
-                  observation.observedAt >= trustedResetBoundary
-            else {
-                return SessionQuotaTransitionEvaluation(
-                    outcome: .suppressedCodexRestore,
-                    state: Self.preservedDepletedState(
-                        previous: previous,
-                        observation: observation))
+        let updated = self.updatedState(previous: previous, observation: observation)
+        var depleted = previous.advancingObservationWatermark(to: observation.observedAt)
+        if let trusted = previous.trustedResetBoundary {
+            // A transient positive sample cannot advance a depleted boundary before it expires.
+            guard observation.evaluationTime >= trusted, observation.observedAt >= trusted else {
+                depleted.pendingCodexRestoreObservationAt = nil
+                return SessionQuotaTransitionEvaluation(outcome: .suppressedCodexRestore, state: depleted)
             }
-
-            if let resetBoundary = self.validResetBoundary(
-                observation.resetBoundary,
-                observedAt: observation.observedAt,
-                evaluationTime: observation.evaluationTime),
-                !UsageStore.areEquivalentPlanUtilizationResetBoundaries(trustedResetBoundary, resetBoundary)
-            {
-                if resetBoundary > trustedResetBoundary {
-                    return SessionQuotaTransitionEvaluation(
-                        outcome: .restored,
-                        state: Self.updatedState(
-                            previous: previous,
-                            observation: observation))
-                }
+            if updated.trustedResetBoundary != trusted {
+                return SessionQuotaTransitionEvaluation(outcome: .restored, state: updated)
             }
         }
 
-        // Missing, equivalent, regressed, or already elapsed metadata can be a stale post-reset snapshot.
-        // Two fresh positive observations confirm the restore without trusting one ambiguous sample.
+        // Missing, equivalent, regressed, or elapsed metadata needs two fresh positive observations.
         if let pending = previous.pendingCodexRestoreObservationAt, observation.observedAt > pending {
-            return SessionQuotaTransitionEvaluation(
-                outcome: .restored,
-                state: Self.updatedState(
-                    previous: previous,
-                    observation: observation))
+            return SessionQuotaTransitionEvaluation(outcome: .restored, state: updated)
         }
-        return SessionQuotaTransitionEvaluation(
-            outcome: .awaitingCodexRestoreConfirmation,
-            state: Self.preservedDepletedState(
-                previous: previous,
-                observation: observation,
-                pendingRestoreObservationAt: observation.observedAt))
+        depleted.pendingCodexRestoreObservationAt = observation.observedAt
+        return SessionQuotaTransitionEvaluation(outcome: .awaitingCodexRestoreConfirmation, state: depleted)
     }
 
     private static func baselineState(
@@ -301,20 +237,6 @@ enum SessionQuotaTransitionReducer {
             accountDiscriminator: observation.accountDiscriminator,
             trustedResetBoundary: trustedResetBoundary,
             pendingCodexRestoreObservationAt: nil)
-    }
-
-    private static func preservedDepletedState(
-        previous: SessionQuotaTransitionState,
-        observation: SessionQuotaTransitionObservation,
-        pendingRestoreObservationAt: Date? = nil) -> SessionQuotaTransitionState
-    {
-        SessionQuotaTransitionState(
-            remaining: previous.remaining,
-            source: observation.source,
-            observedAt: observation.observedAt,
-            accountDiscriminator: observation.accountDiscriminator,
-            trustedResetBoundary: previous.trustedResetBoundary,
-            pendingCodexRestoreObservationAt: pendingRestoreObservationAt)
     }
 
     private static func monotonicResetBoundary(previous: Date?, current: Date?) -> Date? {
@@ -373,18 +295,11 @@ enum QuotaWarningNotificationLogic {
         thresholds: [Int],
         alreadyFired: Set<Int>) -> Int?
     {
-        let sanitized = QuotaWarningThresholds.active(thresholds)
-        let eligible = sanitized.filter { threshold in
+        // Active thresholds are descending. A single observation can cross several.
+        QuotaWarningThresholds.active(thresholds).last { threshold in
             currentRemaining <= Double(threshold) && !alreadyFired.contains(threshold)
+                && (previousRemaining.map { $0 > Double(threshold) } ?? true)
         }
-        guard !eligible.isEmpty else { return nil }
-
-        if let previousRemaining {
-            let crossed = eligible.filter { previousRemaining > Double($0) }
-            return crossed.min()
-        }
-
-        return eligible.min()
     }
 
     static func firedThresholdsAfterWarning(threshold: Int, thresholds: [Int]) -> Set<Int> {
@@ -392,7 +307,7 @@ enum QuotaWarningNotificationLogic {
     }
 
     static func thresholdsToClear(currentRemaining: Double, alreadyFired: Set<Int>) -> Set<Int> {
-        Set(alreadyFired.filter { currentRemaining > Double($0) })
+        alreadyFired.filter { currentRemaining > Double($0) }
     }
 
     private static func percentText(_ value: Double) -> String {
@@ -580,11 +495,10 @@ final class SessionQuotaNotifier: SessionQuotaNotifying {
         onScreenAlertEnabled: Bool = false)
     {
         let providerName = ProviderDescriptorRegistry.descriptor(for: provider).metadata.displayName
-        let threshold = event.threshold
         let copy = QuotaWarningNotificationLogic.notificationCopy(
             providerName: providerName,
             window: event.window,
-            threshold: threshold,
+            threshold: event.threshold,
             currentRemaining: event.currentRemaining,
             accountDisplayName: event.accountDisplayName,
             windowDisplayLabel: event.windowDisplayLabel)
@@ -598,7 +512,7 @@ final class SessionQuotaNotifier: SessionQuotaNotifying {
             object: QuotaWarningPostedEvent(
                 provider: provider,
                 window: event.window,
-                threshold: threshold,
+                threshold: event.threshold,
                 postedAt: Date()))
         self.warningPoster(idPrefix, copy.title, copy.body, soundEnabled)
     }

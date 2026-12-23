@@ -14,41 +14,28 @@ public enum UsageFormatter {
     private nonisolated(unsafe) static var localeProvider: (@Sendable () -> Locale)?
 
     public static func setLocalizationProvider(_ provider: @escaping @Sendable (String) -> String) {
-        self.localizationLock.lock()
-        self.localizationProvider = provider
-        self.localizationLock.unlock()
+        self.localizationLock.withLock { self.localizationProvider = provider }
     }
 
     public static func clearLocalizationProvider() {
-        self.localizationLock.lock()
-        self.localizationProvider = nil
-        self.localizationLock.unlock()
+        self.localizationLock.withLock { self.localizationProvider = nil }
     }
 
     public static func setLocaleProvider(_ provider: @escaping @Sendable () -> Locale) {
-        self.localizationLock.lock()
-        self.localeProvider = provider
-        self.localizationLock.unlock()
+        self.localizationLock.withLock { self.localeProvider = provider }
     }
 
     public static func clearLocaleProvider() {
-        self.localizationLock.lock()
-        self.localeProvider = nil
-        self.localizationLock.unlock()
+        self.localizationLock.withLock { self.localeProvider = nil }
     }
 
     static func currentLocale() -> Locale {
-        self.localizationLock.lock()
-        let provider = self.localeProvider
-        self.localizationLock.unlock()
+        let provider = self.localizationLock.withLock { self.localeProvider }
         return provider?() ?? Locale(identifier: "en_US_POSIX")
     }
 
     public static func localized(_ key: String) -> String {
-        self.localizationLock.lock()
-        let provider = self.localizationProvider
-        self.localizationLock.unlock()
-        if let provider {
+        if let provider = self.localizationLock.withLock({ self.localizationProvider }) {
             return provider(key)
         }
         #if canImport(ObjectiveC)
@@ -63,8 +50,7 @@ public enum UsageFormatter {
         #endif
 
         switch key {
-        case "Updated relative %@": return "Updated %@"
-        case "Updated absolute %@": return "Updated %@"
+        case "Updated relative %@", "Updated absolute %@": return "Updated %@"
         case "usage_percent_suffix_left": return "left"
         case "usage_percent_suffix_used": return "used"
         case "reset_tomorrow_format": return "tomorrow, %@"
@@ -258,15 +244,6 @@ public enum UsageFormatter {
         return String(format: "%.2f", value)
     }
 
-    /// Formats a USD value into a target currency code with exchange rate conversion applied.
-    public static func convertedCostString(_ usdValue: Double, targetCurrency: String) -> String {
-        let converted = Self.convertedCost(
-            usdValue,
-            preferredCurrency: targetCurrency,
-            providerCurrency: "USD")
-        return self.currencyString(converted.value, currencyCode: converted.currencyCode)
-    }
-
     /// Resolves the effective currency code for cost display given user preference
     /// and an optional provider currency. Returns the provider currency when preference
     /// is "auto", otherwise returns the explicit preference.
@@ -317,10 +294,8 @@ public enum UsageFormatter {
         return (converted, targetCurrency)
     }
 
-    /// Formats a USD value with proper negative handling and thousand separators.
-    /// Uses Swift's modern FormatStyle API (iOS 15+/macOS 12+) for robust, locale-aware formatting.
     public static func usdString(_ value: Double) -> String {
-        value.formatted(.currency(code: "USD").locale(Locale(identifier: "en_US")))
+        self.currencyString(value, currencyCode: "USD")
     }
 
     public static let costEstimateHint = "Estimated from local logs · may differ from your bill"

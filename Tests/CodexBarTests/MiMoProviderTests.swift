@@ -1280,7 +1280,7 @@ extension MiMoProviderTests {
             directoryContents: { path in
                 path == profilesRoot.path ? [profile.lastPathComponent] : nil
             },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
         var queriedFirefoxStores = false
         let sessions = try MiMoCookieImporter.importSessions(

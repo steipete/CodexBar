@@ -28,12 +28,17 @@ extension StatusItemController {
                 {
                     continue
                 }
-                countdownResetDates += self.menuBarLayoutResetDates(forInstanceID: provider, now: now, absolute: false)
-                absoluteResetDates += self.menuBarLayoutResetDates(forInstanceID: provider, now: now, absolute: true)
-                delays += self.menuBarConditionalResetDelays(
-                    provider: provider,
-                    resolution: resolution,
-                    now: now)
+                let resets = self.menuBarLayoutResets(layout: resolution.layout, now: now) {
+                    self.menuBarLayoutRenderData(for: provider, now: now)
+                }
+                for (date, absolute) in resets.dates {
+                    if absolute {
+                        absoluteResetDates.append(date)
+                    } else {
+                        countdownResetDates.append(date)
+                    }
+                }
+                delays += resets.delays
                 if let builtIn = provider.firstPartyProvider {
                     delays += self.menuBarPaceRefreshDelays(
                         provider: builtIn, resolution: resolution, now: now)
@@ -109,7 +114,7 @@ extension StatusItemController {
         calendar: Calendar = .current)
         -> TimeInterval?
     {
-        guard let nextDayStart = calendar.dateInterval(of: .day, for: now)?.end else { return nil }
+        guard !resetDates.isEmpty, let nextDayStart = calendar.dateInterval(of: .day, for: now)?.end else { return nil }
 
         return resetDates.compactMap { resetDate -> TimeInterval? in
             guard resetDate > now else { return nil }
@@ -120,23 +125,33 @@ extension StatusItemController {
         }.min()
     }
 
-    /// Wake when a placed reset predicate crosses its threshold or loses its value at expiration.
-    /// Both can change the branch even when no reset token is visible. Run-out predicates are excluded:
-    /// their estimate drifts with usage rather than crossing a fixed instant, and
-    /// `menuBarPaceRefreshDelays` already covers that lane.
-    private func menuBarConditionalResetDelays(
-        provider: ProviderInstanceID,
-        resolution: MenuBarLayoutResolution,
-        now: Date)
-        -> [TimeInterval]
+    /// Resolve visible clocks and predicate wakeups against one snapshot. Static layouts need neither.
+    func menuBarLayoutResets(
+        layout: MenuBarLayout,
+        now: Date,
+        renderData: () -> MenuBarLayoutRenderData)
+        -> (dates: [(date: Date, absolute: Bool)], delays: [TimeInterval])
     {
-        let predicates = resolution.layout
-            .referencedConditionalPredicates(conditionals: self.settings.menuBarLayoutConditionals)
+        let rules = self.settings.menuBarLayoutConditionals
+        let predicates = layout.referencedConditionalPredicates(conditionals: rules)
             .filter { $0.metric.kind == .hours && $0.metric != .runsOutIn }
-        guard !predicates.isEmpty else { return [] }
+        guard !predicates.isEmpty || layout.flattenedTokens(conditionals: rules).contains(where: {
+            $0.resetWindow != nil || $0.extraResetID != nil
+        }) else { return ([], []) }
 
-        let data = self.menuBarLayoutRenderData(for: provider, now: now)
-        return predicates.compactMap { predicate -> TimeInterval? in
+        let data = renderData()
+        let conditionals = MenuBarLayoutConditional.byID(rules)
+        let outcomes = conditionals.mapValues { $0.evaluatesTrue(data: data, now: now) }
+        let dates = layout.lines.joined().compactMap { token -> (Date, Bool)? in
+            guard let visible = MenuBarLayoutRenderer.resolvedDisplayToken(
+                token, data: data, conditionals: conditionals, outcomes: outcomes),
+                let date = MenuBarLayoutRenderer.resetWindow(for: visible, data: data)?.resetsAt
+            else { return nil }
+            return (date, visible.resetIsAbsolute)
+        }
+
+        // A hidden reset can become visible at a predicate threshold or expiration.
+        let delays = predicates.compactMap { predicate -> TimeInterval? in
             let window: MenuBarLayoutRenderWindow? = switch predicate.metric {
             case .sessionResetsIn: data.session
             case .weeklyResetsIn: data.weekly
@@ -150,6 +165,7 @@ extension StatusItemController {
             let nextChange = flipAt >= now ? min(flipAt, resetsAt) : resetsAt
             return nextChange.timeIntervalSince(now) + Self.menuBarCountdownRefreshEpsilon
         }
+        return (dates, delays)
     }
 
     func menuBarRefreshProviders(mergeIcons: Bool) -> [ProviderInstanceID] {

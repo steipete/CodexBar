@@ -23,7 +23,8 @@ public final class BrowserDetection: Sendable {
     private let now: @Sendable () -> Date
     private let fileExists: @Sendable (String) -> Bool
     private let directoryContents: @Sendable (String) -> [String]?
-    private let applicationURLs: @Sendable (String) -> [URL]
+    private let applicationURLs: @Sendable () -> [URL]
+    private let registeredApplications = OSAllocatedUnfairLock<(urls: [URL], timestamp: Date)?>(initialState: nil)
     private let profileAccessIssue: @Sendable (String) -> BrowserProfileAccessIssue?
 
     private struct CachedResult {
@@ -32,7 +33,6 @@ public final class BrowserDetection: Sendable {
     }
 
     private enum ProbeKind: Int, Hashable {
-        case appInstalled
         case usableProfileData
         case usableCookieStore
     }
@@ -65,7 +65,10 @@ public final class BrowserDetection: Sendable {
             now: now,
             fileExists: fileExists,
             directoryContents: directoryContents,
-            applicationURLs: Self.registeredApplicationURLs,
+            // Every browser registers for https links.
+            applicationURLs: {
+                NSWorkspace.shared.urlsForApplications(toOpen: URL(string: "https://chatgpt.com")!)
+            },
             profileAccessIssue: Self.probeProfileAccessIssue)
     }
 
@@ -75,7 +78,7 @@ public final class BrowserDetection: Sendable {
         now: @escaping @Sendable () -> Date,
         fileExists: @escaping @Sendable (String) -> Bool,
         directoryContents: @escaping @Sendable (String) -> [String]?,
-        applicationURLs: @escaping @Sendable (String) -> [URL],
+        applicationURLs: @escaping @Sendable () -> [URL],
         profileAccessIssue: @escaping @Sendable (String) -> BrowserProfileAccessIssue?)
     {
         self.homeDirectory = homeDirectory
@@ -87,26 +90,12 @@ public final class BrowserDetection: Sendable {
         self.profileAccessIssue = profileAccessIssue
     }
 
-    public func isAppInstalled(_ browser: Browser) -> Bool {
-        // Safari is always available on macOS.
-        if browser == .safari {
-            return true
-        }
-
-        return self.cachedBool(browser: browser, kind: .appInstalled) {
-            self.detectAppInstalled(for: browser)
-        }
-    }
-
     /// Returns true when a cookie import attempt for this browser should be allowed.
     ///
-    /// This is intentionally stricter than `isAppInstalled`: non-Safari browsers must still be installed,
+    /// This is intentionally stricter than app presence: non-Safari browsers must still be installed,
     /// and Chromium browsers must have profile data (to avoid stale sources and unnecessary Keychain prompts).
     public func isCookieSourceAvailable(_ browser: Browser, applicationURL: URL? = nil) -> Bool {
-        let homeURL = URL(fileURLWithPath: self.homeDirectory, isDirectory: true)
-        guard BrowserCookieAccessGate.cookieStoreAccessDecision(homeDirectories: [homeURL]) == .allowed else {
-            return false
-        }
+        guard self.isCookieStoreAccessAllowed else { return false }
 
         // Safari does not need Keychain decryption and can still yield cookies if its storage path changes.
         if browser == .safari {
@@ -129,17 +118,18 @@ public final class BrowserDetection: Sendable {
     /// The concrete application URL lets callers recognize renamed bundles after separately validating their bundle ID.
     /// Ordinary background imports remain stricter and still require an existing cookie store.
     func isInteractiveCookieSourceAvailable(_ browser: Browser, applicationURL: URL? = nil) -> Bool {
-        let homeURL = URL(fileURLWithPath: self.homeDirectory, isDirectory: true)
-        guard BrowserCookieAccessGate.cookieStoreAccessDecision(homeDirectories: [homeURL]) == .allowed else {
-            return false
-        }
+        guard self.isCookieStoreAccessAllowed else { return false }
 
+        // Cursor interactive login needs a concrete readable Safari source before it can safely pin Safari. The
+        // general Safari importer stays best-effort because it can discover new storage paths at read time.
         if browser == .safari {
-            return self.hasReadableSafariCookieSource()
+            return self.safariCookieAccessProbePaths().contains { path in
+                self.fileExists(path) && self.profileAccessIssue(path) == nil
+            }
         }
 
         guard self.hasInstalledApplication(browser, applicationURL: applicationURL),
-              let profilePath = self.profilePath(for: browser, homeDirectory: self.homeDirectory)
+              let profilePath = self.profilePath(for: browser)
         else {
             return false
         }
@@ -148,11 +138,10 @@ public final class BrowserDetection: Sendable {
     }
 
     func cookieSourceProfileAccessIssue(_ browser: Browser) -> BrowserProfileAccessIssue? {
-        let homeURL = URL(fileURLWithPath: self.homeDirectory, isDirectory: true)
-        guard BrowserCookieAccessGate.cookieStoreAccessDecision(homeDirectories: [homeURL]) == .allowed,
+        guard self.isCookieStoreAccessAllowed,
               browser != .safari,
               self.detectAppInstalled(for: browser),
-              let profilePath = self.profilePath(for: browser, homeDirectory: self.homeDirectory)
+              let profilePath = self.profilePath(for: browser)
         else {
             return nil
         }
@@ -160,37 +149,31 @@ public final class BrowserDetection: Sendable {
         return self.profileAccessIssue(profilePath)
     }
 
-    /// Cursor interactive login needs a concrete readable Safari source before it can safely pin Safari. Keep the
-    /// general Safari importer best-effort because it can discover new storage paths at read time.
-    func hasReadableSafariCookieSource() -> Bool {
-        let homeURL = URL(fileURLWithPath: self.homeDirectory, isDirectory: true)
-        guard BrowserCookieAccessGate.cookieStoreAccessDecision(homeDirectories: [homeURL]) == .allowed else {
-            return false
-        }
-        return self.safariCookieAccessProbePaths().contains { path in
-            self.fileExists(path) && self.profileAccessIssue(path) == nil
-        }
-    }
-
     public func hasUsableProfileData(_ browser: Browser) -> Bool {
         self.cachedBool(browser: browser, kind: .usableProfileData) {
-            self.detectUsableProfileData(for: browser)
+            guard let path = self.existingProfilePath(for: browser) else { return false }
+            // For Chromium-based browsers (and Firefox), verify actual profile data exists.
+            return !self.requiresProfileValidation(browser) || self.hasValidProfileDirectory(for: browser, at: path)
         }
     }
 
     private func hasUsableCookieStore(_ browser: Browser) -> Bool {
         self.cachedBool(browser: browser, kind: .usableCookieStore) {
-            self.detectUsableCookieStore(for: browser)
+            self.existingProfilePath(for: browser).map { self.hasValidCookieStore(for: browser, at: $0) } ?? false
         }
     }
 
     public func clearCache() {
-        self.cache.withLock { cache in
-            cache.removeAll()
-        }
+        self.cache.withLock { $0.removeAll() }
+        self.registeredApplications.withLock { $0 = nil }
     }
 
     // MARK: - Detection Logic
+
+    private var isCookieStoreAccessAllowed: Bool {
+        BrowserCookieAccessGate.cookieStoreAccessDecision(
+            homeDirectories: [URL(fileURLWithPath: self.homeDirectory, isDirectory: true)]) == .allowed
+    }
 
     private func cachedBool(browser: Browser, kind: ProbeKind, compute: () -> Bool) -> Bool {
         let now = self.now()
@@ -209,13 +192,32 @@ public final class BrowserDetection: Sendable {
     }
 
     private func detectAppInstalled(for browser: Browser) -> Bool {
-        self.applicationNames(for: browser).contains { appName in
-            let appPaths = [
-                "/Applications/\(appName).app",
-                "\(self.homeDirectory)/Applications/\(appName).app",
-            ]
-            return appPaths.contains(where: self.fileExists) ||
-                self.applicationURLs(appName).contains { self.fileExists($0.path) }
+        let appNames = browser == .firefox
+            ? [browser.appBundleName, "Firefox Developer Edition"]
+            : [browser.appBundleName]
+        return appNames.contains { appName in
+            let bundleName = "\(appName).app"
+            return self.fileExists("/Applications/\(bundleName)")
+                || self.fileExists("\(self.homeDirectory)/Applications/\(bundleName)")
+                || self.registeredApplicationURLs().contains {
+                    $0.lastPathComponent == bundleName && self.fileExists($0.path)
+                }
+        }
+    }
+
+    /// One import pass asks about every known browser, most of them twice. Those questions share one LaunchServices
+    /// query. The lifetime stays far below any refresh interval, and callers still check that each bundle exists,
+    /// so the next pass notices installs and removals.
+    private func registeredApplicationURLs() -> [URL] {
+        let now = self.now()
+        // Query under the lock, so providers that refresh at the same time wait for one answer.
+        return self.registeredApplications.withLock { registered in
+            if let registered, (0..<5).contains(now.timeIntervalSince(registered.timestamp)) {
+                return registered.urls
+            }
+            let urls = self.applicationURLs()
+            registered = (urls, now)
+            return urls
         }
     }
 
@@ -226,60 +228,22 @@ public final class BrowserDetection: Sendable {
         return self.detectAppInstalled(for: browser)
     }
 
-    private func detectUsableProfileData(for browser: Browser) -> Bool {
-        guard let profilePath = self.profilePath(for: browser, homeDirectory: self.homeDirectory) else {
-            return false
-        }
-
-        guard self.fileExists(profilePath) else {
-            return false
-        }
-
-        // For Chromium-based browsers (and Firefox), verify actual profile data exists.
-        if self.requiresProfileValidation(browser) {
-            return self.hasValidProfileDirectory(for: browser, at: profilePath)
-        }
-
-        return true
+    private func existingProfilePath(for browser: Browser) -> String? {
+        guard let path = self.profilePath(for: browser), self.fileExists(path) else { return nil }
+        return path
     }
 
-    private func detectUsableCookieStore(for browser: Browser) -> Bool {
-        guard let profilePath = self.profilePath(for: browser, homeDirectory: self.homeDirectory) else {
-            return false
-        }
-
-        guard self.fileExists(profilePath) else {
-            return false
-        }
-
-        return self.hasValidCookieStore(for: browser, at: profilePath)
-    }
-
-    private func applicationNames(for browser: Browser) -> [String] {
-        if browser == .firefox {
-            return [browser.appBundleName, "Firefox Developer Edition"]
-        }
-        return [browser.appBundleName]
-    }
-
-    private static func registeredApplicationURLs(named appName: String) -> [URL] {
-        let probeURL = URL(string: "https://chatgpt.com")!
-        let bundleName = "\(appName).app"
-        return NSWorkspace.shared.urlsForApplications(toOpen: probeURL)
-            .filter { $0.lastPathComponent == bundleName }
-    }
-
-    private func profilePath(for browser: Browser, homeDirectory: String) -> String? {
+    private func profilePath(for browser: Browser) -> String? {
         if browser == .safari {
-            return "\(homeDirectory)/Library/Cookies/Cookies.binarycookies"
+            return "\(self.homeDirectory)/Library/Cookies/Cookies.binarycookies"
         }
 
         if let relativePath = browser.chromiumProfileRelativePath {
-            return "\(homeDirectory)/Library/Application Support/\(relativePath)"
+            return "\(self.homeDirectory)/Library/Application Support/\(relativePath)"
         }
 
         if let geckoFolder = browser.geckoProfilesFolder {
-            return "\(homeDirectory)/Library/Application Support/\(geckoFolder)/Profiles"
+            return "\(self.homeDirectory)/Library/Application Support/\(geckoFolder)/Profiles"
         }
 
         return nil
@@ -308,14 +272,20 @@ public final class BrowserDetection: Sendable {
         if browser == .claudeDesktop { return self.hasValidCookieStore(for: browser, at: profilePath) }
 
         // Check for Default/ or Profile*/ subdirectories for Chromium browsers.
-        return contents.contains { name in
-            name == "Default" || name.hasPrefix("Profile ") || name.hasPrefix("user-")
-        }
+        return contents.contains(where: Self.isChromiumProfileName)
+    }
+
+    private static func isChromiumProfileName(_ name: String) -> Bool {
+        name == "Default" || name.hasPrefix("Profile ") || name.hasPrefix("user-")
+    }
+
+    private func hasChromiumCookies(in directory: String) -> Bool {
+        self.fileExists("\(directory)/Cookies") || self.fileExists("\(directory)/Network/Cookies")
     }
 
     private func hasValidCookieStore(for browser: Browser, at profilePath: String) -> Bool {
         if browser == .claudeDesktop {
-            return self.fileExists("\(profilePath)/Cookies") || self.fileExists("\(profilePath)/Network/Cookies")
+            return self.hasChromiumCookies(in: profilePath)
         }
         guard let contents = self.directoryContents(profilePath) else { return false }
 
@@ -325,15 +295,9 @@ public final class BrowserDetection: Sendable {
             }
         }
 
-        for name in contents where name == "Default" || name.hasPrefix("Profile ") || name.hasPrefix("user-") {
-            let cookieDBLegacy = "\(profilePath)/\(name)/Cookies"
-            let cookieDBNetwork = "\(profilePath)/\(name)/Network/Cookies"
-            if self.fileExists(cookieDBLegacy) || self.fileExists(cookieDBNetwork) {
-                return true
-            }
+        return contents.contains { name in
+            Self.isChromiumProfileName(name) && self.hasChromiumCookies(in: "\(profilePath)/\(name)")
         }
-
-        return false
     }
 
     static func selectedChromiumProfileAccessIssue(
@@ -427,10 +391,6 @@ public struct BrowserDetection: Sendable {
         _ = now
         _ = fileExists
         _ = directoryContents
-    }
-
-    public func isAppInstalled(_ browser: Browser) -> Bool {
-        false
     }
 
     public func isCookieSourceAvailable(_ browser: Browser, applicationURL: URL? = nil) -> Bool {

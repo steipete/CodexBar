@@ -12,23 +12,17 @@ extension StatusItemController {
     static let persistentRefreshMenuItemID = "persistentRefreshAction"
     private static let defaultMenuOpenRefreshDelay: Duration = .seconds(1.2)
     #if DEBUG
-    private static var menuOpenRefreshDelayForTesting: Duration = .seconds(1.2)
+    private static var menuOpenRefreshDelay = defaultMenuOpenRefreshDelay
     static func setMenuOpenRefreshDelayForTesting(_ delay: Duration) {
-        self.menuOpenRefreshDelayForTesting = delay
+        self.menuOpenRefreshDelay = delay
     }
 
     static func resetMenuOpenRefreshDelayForTesting() {
-        self.menuOpenRefreshDelayForTesting = self.defaultMenuOpenRefreshDelay
+        self.menuOpenRefreshDelay = self.defaultMenuOpenRefreshDelay
     }
+    #else
+    private static let menuOpenRefreshDelay = defaultMenuOpenRefreshDelay
     #endif
-
-    private static var menuOpenRefreshDelay: Duration {
-        #if DEBUG
-        menuOpenRefreshDelayForTesting
-        #else
-        defaultMenuOpenRefreshDelay
-        #endif
-    }
 
     static let usageBreakdownChartID = "usageBreakdownChart"
     static let creditsHistoryChartID = "creditsHistoryChart"
@@ -506,9 +500,7 @@ extension StatusItemController {
 
         menu.addItem(self.makeUsageCardItem(model, context: context, layoutModel: renderedModel))
         self.addFleetAccountMenuCards(fleetProjection.additionalAccounts, to: menu, context: context)
-        if self.addStorageMenuCardSection(to: menu, provider: context.currentProvider, width: context.menuWidth) {
-            menu.addItem(.separator())
-        }
+        self.addStorageMenuCardSection(to: menu, context: context)
         if context.openAIContext.canShowBuyCredits {
             menu.addItem(self.makeBuyCreditsItem())
         }
@@ -783,7 +775,7 @@ extension StatusItemController {
                     }
                     self.refreshProviderSelectionDependentUI(deferRendering: true)
                 }
-                self.requestProviderSwitcherMenuRebuild(menu, provider: provider)
+                self.deferSwitcherMenuRebuildIfStillVisible(menu, provider: provider)
             })
     }
 
@@ -1119,8 +1111,6 @@ extension StatusItemController {
                 secondaryOverrideWindowID: self.settings.copilotIconSecondaryWindowOverrideID(snapshot: $0),
                 now: now)
         }
-        let primary = resolved?.primary
-        let weekly = resolved?.secondary
         let creditsProjection = self.store.codexConsumerProjectionIfNeeded(
             for: provider,
             surface: .menuBar,
@@ -1131,18 +1121,13 @@ extension StatusItemController {
                 snapshotOverride: snapshot,
                 now: now)
             : nil
-        let stale = self.store.isStale(provider: provider)
-        let indicator = self.store.statusIndicator(for: provider)
         let image = IconRenderer.makeIcon(
-            primaryRemaining: primary,
-            weeklyRemaining: weekly,
+            primaryRemaining: resolved?.primary,
+            weeklyRemaining: resolved?.secondary,
             creditsRemaining: credits,
-            stale: stale,
+            stale: self.store.isStale(provider: provider),
             style: style,
-            blink: 0,
-            wiggle: 0,
-            tilt: 0,
-            statusIndicator: indicator,
+            statusIndicator: self.store.statusIndicator(for: provider),
             hideCritters: self.settings.menuBarHidesCritters,
             quotaLayoutPolicy: .provider(provider, snapshot: snapshot))
         image.isTemplate = true
@@ -1201,17 +1186,15 @@ extension StatusItemController {
         if webItems.hasUsageBreakdown {
             return self.makeUsageBreakdownSubmenu(width: width)
         }
-        // Provider-specific by design: OpenAI and Mistral attach cost history to their provider usage row.
-        if provider == .openai, self.settings.costSummaryShowsSubmenu(for: provider) {
-            return self.makeOpenAIAPIUsageSubmenu(provider: provider, width: width)
-        }
-        // Mistral's top usage pane has no rate-limit bars of its own, so its cost history hangs off this row
-        // when the Cost Summary style permits it. Other inline cost dashboards follow the same submenu policy;
-        // Both still keeps the dedicated Cost row.
-        if provider == .mistral || hasInlineCostDashboard, self.settings.costSummaryShowsSubmenu(for: provider) {
-            return self.makeCostHistorySubmenu(provider: provider, width: width)
-        }
-        return nil
+        return self.usageCostSubmenu(provider: provider, showsCost: hasInlineCostDashboard, width: width)
+    }
+
+    func usageCostSubmenu(provider: UsageProvider, showsCost: Bool, width: CGFloat) -> NSMenu? {
+        // Provider-specific by design: OpenAI and Mistral show cost history on the usage row
+        // even without a separate cost dashboard. Other providers require visible cost data.
+        guard provider == .openai || provider == .mistral || showsCost,
+              self.settings.costSummaryShowsSubmenu(for: provider) else { return nil }
+        return self.makeCostHistorySubmenu(provider: provider, width: width)
     }
 
     private func makeUsageBreakdownSubmenu(width: CGFloat) -> NSMenu? {

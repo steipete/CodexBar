@@ -52,6 +52,11 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         self.cacheRoot = cacheRoot
     }
 
+    static func hasCompleteEventDetail(_ usage: CostUsageFileUsage) -> Bool {
+        guard let rows = usage.codexRows, !rows.isEmpty else { return usage.days.isEmpty }
+        return rows.allSatisfy { $0.eventIndex != nil && $0.timestampUnixMs != nil }
+    }
+
     func loadLatestSnapshot(
         scopeSignature: String,
         historyDays: Int,
@@ -83,17 +88,11 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         CostUsageStore.bind(scopeSignature, to: statement, at: 1)
         sqlite3_bind_int64(statement, 2, Int64(historyDays))
         guard sqlite3_step(statement) == SQLITE_ROW,
-              sqlite3_column_int(statement, 6) == Self.snapshotPayloadFormatVersion,
-              let data = CostUsageStore.columnData(statement, at: 0),
-              let snapshot = try? JSONDecoder.codexLocalProjectUsageSidecar.decode(
-                  CodexLocalProjectUsageSnapshot.self,
-                  from: data)
+              sqlite3_column_int(statement, 6) == Self.snapshotPayloadFormatVersion
         else { return nil }
-        // Snapshots written before project-level detail was persisted can still
-        // contain valid totals, but cannot render a selected project's chart or
-        // sessions. Keep the sidecar's normalized rows and rebuild only this
-        // presentation payload on the next background refresh.
-        guard snapshot.hasInspectorDetail, snapshot.modelsAnalytics != nil else { return nil }
+        if let catalog, CostUsageStore.columnText(statement, at: 2) != catalog.fingerprint {
+            return nil
+        }
         if let rootsFingerprint {
             guard let rootsData = CostUsageStore.columnData(statement, at: 1),
                   (try? JSONDecoder().decode([String: Int64].self, from: rootsData)) == rootsFingerprint
@@ -105,53 +104,40 @@ struct CodexWorkspaceUsageSidecar: Sendable {
                   CostUsageStore.columnText(statement, at: 5) == Self.cacheFingerprint(cache)
             else { return nil }
         }
-        if let catalog, CostUsageStore.columnText(statement, at: 2) != catalog.fingerprint {
-            return nil
-        }
+        // Reject stale inputs before decoding the large presentation payload. Older snapshots
+        // may have valid totals but lack the detail required for the inspector.
+        guard let data = CostUsageStore.columnData(statement, at: 0),
+              let snapshot = try? JSONDecoder.codexLocalProjectUsageSidecar.decode(
+                  CodexLocalProjectUsageSnapshot.self, from: data),
+              snapshot.hasInspectorDetail, snapshot.modelsAnalytics != nil
+        else { return nil }
         return snapshot
         #else
         return nil
         #endif
     }
 
-    func synchronize(
-        snapshot: CodexLocalProjectUsageSnapshot,
+    /// The source transaction already ran before aggregation. Publish only the completed payload
+    /// and its validation keys, without touching every rollout a second time.
+    func saveSnapshot(
+        _ snapshot: CodexLocalProjectUsageSnapshot,
         cache: CostUsageCache,
-        catalog: CodexThreadCatalog,
-        catalogIsComplete: Bool = true,
-        rootsFingerprint: [String: Int64]) throws
+        catalog: CodexThreadCatalog) throws
     {
         #if canImport(SQLite3) || canImport(CSQLite3)
-        try self.writeSources(cache, catalog: catalog, catalogIsComplete: catalogIsComplete) { db in
-            try self.storeSnapshot(snapshot, cache: cache, catalog: catalog, rootsFingerprint: rootsFingerprint, db: db)
+        try self.write { db in
+            try self.storeSnapshot(snapshot, cache: cache, catalog: catalog, db: db)
         }
         #endif
     }
 
-    /// Imports only source deltas. Callers can then aggregate from
-    /// `usageCache(roots:)` before committing a new complete snapshot.
     func synchronizeSources(
         cache: CostUsageCache,
         catalog: CodexThreadCatalog,
         catalogIsComplete: Bool = true) throws
     {
         #if canImport(SQLite3) || canImport(CSQLite3)
-        try self.writeSources(cache, catalog: catalog, catalogIsComplete: catalogIsComplete)
-        #endif
-    }
-
-    #if canImport(SQLite3) || canImport(CSQLite3)
-    private func writeSources(
-        _ cache: CostUsageCache,
-        catalog: CodexThreadCatalog,
-        catalogIsComplete: Bool,
-        storeSnapshot: (OpaquePointer) throws -> Void = { _ in }) throws
-    {
-        guard let db = self.open(readOnly: false) else { throw SidecarError.openFailed }
-        defer { sqlite3_close(db) }
-        try Self.ensureSchema(db)
-        try Self.execute(db, "BEGIN IMMEDIATE")
-        do {
+        try self.write { db in
             let generation = UUID().uuidString
             try self.upsertCatalog(catalog, generation: generation, db: db)
             if catalogIsComplete {
@@ -159,7 +145,18 @@ struct CodexWorkspaceUsageSidecar: Sendable {
             }
             try self.importChangedRollouts(cache, catalog: catalog, generation: generation, db: db)
             try self.markMissingRollouts(generation: generation, db: db)
-            try storeSnapshot(db)
+        }
+        #endif
+    }
+
+    #if canImport(SQLite3) || canImport(CSQLite3)
+    private func write(_ operation: (OpaquePointer) throws -> Void) throws {
+        guard let db = self.open(readOnly: false) else { throw SidecarError.openFailed }
+        defer { sqlite3_close(db) }
+        try Self.ensureSchema(db)
+        try Self.execute(db, "BEGIN IMMEDIATE")
+        do {
+            try operation(db)
             try Self.execute(db, "COMMIT")
         } catch {
             try? Self.execute(db, "ROLLBACK")
@@ -523,7 +520,6 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         _ snapshot: CodexLocalProjectUsageSnapshot,
         cache: CostUsageCache,
         catalog: CodexThreadCatalog,
-        rootsFingerprint: [String: Int64],
         db: OpaquePointer) throws
     {
         let data = try JSONEncoder.codexLocalProjectUsageSidecar.encode(snapshot)
@@ -563,7 +559,7 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         guard let state = try? CostUsageStore.prepare(db, stateSQL) else { throw SidecarError.statementFailed }
         defer { sqlite3_finalize(state) }
         CostUsageStore.bind(snapshot.scopeSignature, to: state, at: 1)
-        let rootsData = try JSONEncoder().encode(rootsFingerprint)
+        let rootsData = try JSONEncoder().encode(snapshot.rootsFingerprint)
         CostUsageStore.bind(rootsData, to: state, at: 2)
         CostUsageStore.bind(catalog.fingerprint, to: state, at: 3)
         CostUsageStore.bind(CostUsageStore.cacheGeneration, to: state, at: 4)
@@ -725,11 +721,6 @@ struct CodexWorkspaceUsageSidecar: Sendable {
             CostUsageStore.bind(path, to: statement, at: 1)
             guard sqlite3_step(statement) == SQLITE_DONE else { throw Self.sqliteFailure(db) }
         }
-    }
-
-    private static func hasCompleteEventDetail(_ usage: CostUsageFileUsage) -> Bool {
-        guard let rows = usage.codexRows, !rows.isEmpty else { return usage.days.isEmpty }
-        return rows.allSatisfy { $0.eventIndex != nil && $0.timestampUnixMs != nil }
     }
 
     private static func touchRollout(path: String, generation: String, statement: OpaquePointer) throws {

@@ -19,26 +19,16 @@ public enum CodexActiveSource: Codable, Equatable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        switch try container.decode(Kind.self, forKey: .kind) {
-        case .liveSystem:
-            if let path = try container.decodeIfPresent(String.self, forKey: .homePath),
-               !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            {
-                self = .profileHome(path: path)
-            } else {
-                self = .liveSystem
-            }
-        case .managedAccount:
-            let id = try container.decode(UUID.self, forKey: .accountID)
-            self = .managedAccount(id: id)
-        case .profileHome:
-            let path = try container.decode(String.self, forKey: .homePath)
-            if path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                self = .liveSystem
-            } else {
-                self = .profileHome(path: path)
-            }
+        let kind = try container.decode(Kind.self, forKey: .kind)
+        if kind == .managedAccount {
+            self = try .managedAccount(id: container.decode(UUID.self, forKey: .accountID))
+            return
         }
+        // Profile selections are written as liveSystem plus a path; see encode(to:).
+        let path = kind == .profileHome
+            ? try container.decode(String.self, forKey: .homePath)
+            : try container.decodeIfPresent(String.self, forKey: .homePath) ?? ""
+        self = path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .liveSystem : .profileHome(path: path)
     }
 
     public func encode(to encoder: any Encoder) throws {

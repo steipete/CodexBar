@@ -27,6 +27,26 @@ struct OpenAIDashboardFetcherCreditsWaitTests {
         #expect(enriched.subscriptionExpiresAt == nil)
     }
 
+    private static func probe(
+        creditsHeaderVisible: Bool,
+        didScroll: Bool = false,
+        rowCount: Int = 0) -> OpenAIDashboardFetcher.ReadinessProbe
+    {
+        .init(
+            loginRequired: false,
+            workspacePicker: false,
+            cloudflareInterstitial: false,
+            href: "https://chatgpt.com/codex/cloud/settings/analytics#usage",
+            signedInEmail: "user@example.com",
+            creditsHeaderPresent: creditsHeaderVisible,
+            creditsHeaderInViewport: creditsHeaderVisible,
+            didScrollToCredits: didScroll,
+            rowCount: rowCount,
+            usageBreakdownReady: true,
+            hasCodeReviewSignal: false,
+            hasDashboardSignal: true)
+    }
+
     struct CreditsReadinessCase: Sendable {
         let name: String
         let signalOffset: TimeInterval
@@ -44,20 +64,18 @@ struct OpenAIDashboardFetcherCreditsWaitTests {
     ])
     func `credits history readiness`(testCase: CreditsReadinessCase) {
         let now = Date(timeIntervalSinceReferenceDate: 1000)
-        #expect(OpenAIDashboardFetcher.shouldWaitForCreditsHistory(.init(
-            now: now,
+        #expect(OpenAIDashboardFetcher.shouldWaitForCreditsHistory(
+            probe: Self.probe(creditsHeaderVisible: testCase.headerOffset != nil, didScroll: testCase.didScroll),
             anyDashboardSignalAt: now.addingTimeInterval(testCase.signalOffset),
             creditsHeaderVisibleAt: testCase.headerOffset.map { now.addingTimeInterval($0) },
-            creditsHeaderPresent: testCase.headerOffset != nil,
-            creditsHeaderInViewport: testCase.headerOffset != nil,
-            didScrollToCredits: testCase.didScroll)) == testCase.expected, Comment(rawValue: testCase.name))
+            now: now) == testCase.expected, Comment(rawValue: testCase.name))
     }
 
     @Test(arguments: [(1.0, true), (5.0, false)])
     func `usage breakdown recovery grace`(age: TimeInterval, expected: Bool) {
         let now = Date(timeIntervalSinceReferenceDate: 1000)
-        #expect(OpenAIDashboardFetcher.shouldWaitForUsageBreakdownRecovery(.init(
-            now: now, errorFirstSeenAt: now.addingTimeInterval(-age))) == expected)
+        #expect(OpenAIDashboardFetcher.shouldWaitForUsageBreakdownRecovery(
+            errorFirstSeenAt: now.addingTimeInterval(-age), now: now) == expected)
     }
 
     struct ProbeReadinessCase: Sendable {
@@ -81,26 +99,18 @@ struct OpenAIDashboardFetcherCreditsWaitTests {
     ])
     func `probe readiness`(testCase: ProbeReadinessCase) {
         let now = Date(timeIntervalSinceReferenceDate: 1000)
-        #expect(OpenAIDashboardFetcher.shouldWaitForProbeReadiness(.init(
-            now: now,
+        #expect(OpenAIDashboardFetcher.shouldWaitForProbeReadiness(
             usageRouteSeenAt: now.addingTimeInterval(testCase.routeOffset),
             dashboardSignalSeenAt: testCase.signalOffset.map { now.addingTimeInterval($0) },
             signedInEmail: testCase.email,
-            hasDashboardSignal: testCase.signalOffset != nil)) == testCase.expected, Comment(rawValue: testCase.name))
+            now: now) == testCase.expected, Comment(rawValue: testCase.name))
     }
 
-    @Test(arguments: [
-        ("user@example.com", "Credits remaining 42", true),
-        (nil, "Codex Analytics", false),
-    ] as [(String?, String, Bool)])
-    func `probe handoff requires confirmed email`(email: String?, body: String, expected: Bool) {
+    @Test(arguments: [("user@example.com", true), (nil, false)] as [(String?, Bool)])
+    func `probe handoff requires confirmed email`(email: String?, expected: Bool) {
         let result = OpenAIDashboardFetcher.ProbeResult(
             href: "https://chatgpt.com/codex/cloud/settings/analytics#usage",
-            loginRequired: false,
-            workspacePicker: false,
-            cloudflareInterstitial: false,
-            signedInEmail: email,
-            bodyText: body)
+            signedInEmail: email)
         #expect(OpenAIDashboardFetcher.shouldPreserveLoadedPageAfterProbe(result) == expected)
     }
 
@@ -323,19 +333,7 @@ struct OpenAIDashboardFetcherCreditsWaitTests {
         let now = Date()
         // rowCount > 0 in the readiness probe skipped the pre-extract wait; the post-extract
         // guard must still hold while parsed events are empty and the grace window is open.
-        let probe = OpenAIDashboardFetcher.ReadinessProbe(
-            loginRequired: false,
-            workspacePicker: false,
-            cloudflareInterstitial: false,
-            href: "https://chatgpt.com/codex/cloud/settings/analytics#usage",
-            signedInEmail: "user@example.com",
-            creditsHeaderPresent: true,
-            creditsHeaderInViewport: true,
-            didScrollToCredits: false,
-            rowCount: 3,
-            usageBreakdownReady: true,
-            hasCodeReviewSignal: false,
-            hasDashboardSignal: true)
+        let probe = Self.probe(creditsHeaderVisible: true, rowCount: 3)
 
         #expect(OpenAIDashboardFetcher.shouldWaitForCreditsHistory(
             probe: probe,
@@ -382,14 +380,9 @@ struct OpenAIDashboardFetcherCreditsWaitTests {
             creditsRemaining: 7.5,
             codexCreditLimit: nil,
             accountPlan: "pro")
-        let subscription = OpenAISubscriptionMetadata.parse(
-            activeUntil: "2026-08-20T14:30:07Z",
-            willRenew: true)
-
         let snapshot = OpenAIDashboardFetcher.snapshotByMergingAPI(
             apiData: apiData,
             verifiedEmail: "user@example.com",
-            subscriptionResult: .success(subscription),
             previous: previous,
             updatedAt: Date(timeIntervalSince1970: 2))
 
@@ -402,109 +395,6 @@ struct OpenAIDashboardFetcherCreditsWaitTests {
         #expect(snapshot.usageBreakdown.count == 1)
         #expect(snapshot.codeReviewRemainingPercent == 81)
         #expect(snapshot.creditsPurchaseURL == "https://chatgpt.com/checkout")
-        #expect(snapshot.subscriptionRenewsAt != nil)
-    }
-
-    @Test
-    func `subscription replacement clears the mutually exclusive previous date`() {
-        let previous = OpenAIDashboardSnapshot(
-            signedInEmail: "user@example.com",
-            accountID: "workspace-fixture",
-            codeReviewRemainingPercent: nil,
-            creditEvents: [],
-            dailyBreakdown: [],
-            usageBreakdown: [],
-            creditsPurchaseURL: nil,
-            subscriptionRenewsAt: Date(timeIntervalSince1970: 1_800_000_000),
-            updatedAt: Date(timeIntervalSince1970: 1))
-        let apiData = OpenAIDashboardFetcher.DashboardAPIData(
-            accountID: "workspace-fixture",
-            primaryLimit: nil,
-            secondaryLimit: nil,
-            extraRateWindows: [],
-            creditsRemaining: nil,
-            codexCreditLimit: nil,
-            accountPlan: nil)
-        let subscription = OpenAISubscriptionMetadata.parse(
-            activeUntil: "2026-08-20T14:30:07Z",
-            willRenew: false)
-
-        let snapshot = OpenAIDashboardFetcher.snapshotByMergingAPI(
-            apiData: apiData,
-            verifiedEmail: "user@example.com",
-            subscriptionResult: .success(subscription),
-            previous: previous,
-            updatedAt: Date(timeIntervalSince1970: 2))
-
-        #expect(snapshot.subscriptionExpiresAt != nil)
-        #expect(snapshot.subscriptionRenewsAt == nil)
-    }
-
-    @Test
-    func `page field subscription replacement clears the mutually exclusive previous date`() {
-        let previous = OpenAIDashboardSnapshot(
-            signedInEmail: "user@example.com",
-            accountID: "workspace-fixture",
-            codeReviewRemainingPercent: nil,
-            creditEvents: [],
-            dailyBreakdown: [],
-            usageBreakdown: [],
-            creditsPurchaseURL: nil,
-            subscriptionRenewsAt: Date(timeIntervalSince1970: 1_800_000_000),
-            updatedAt: Date(timeIntervalSince1970: 1))
-        let incoming = OpenAIDashboardSnapshot(
-            signedInEmail: "user@example.com",
-            accountID: "workspace-fixture",
-            codeReviewRemainingPercent: nil,
-            creditEvents: [],
-            dailyBreakdown: [],
-            usageBreakdown: [],
-            creditsPurchaseURL: nil,
-            subscriptionExpiresAt: Date(timeIntervalSince1970: 1_900_000_000),
-            updatedAt: Date(timeIntervalSince1970: 2))
-        let subscription = OpenAISubscriptionMetadata.parse(
-            activeUntil: "2026-08-20T14:30:07Z",
-            willRenew: false)
-
-        let snapshot = OpenAIDashboardFetcher.fillingMissingPageFields(
-            incoming,
-            from: previous,
-            subscriptionResult: .success(subscription))
-
-        #expect(snapshot.subscriptionExpiresAt != nil)
-        #expect(snapshot.subscriptionRenewsAt == nil)
-    }
-
-    @Test
-    func `successful empty subscription response clears stale dates`() {
-        let previous = OpenAIDashboardSnapshot(
-            signedInEmail: "user@example.com",
-            accountID: "workspace-fixture",
-            codeReviewRemainingPercent: nil,
-            creditEvents: [],
-            dailyBreakdown: [],
-            usageBreakdown: [],
-            creditsPurchaseURL: nil,
-            subscriptionRenewsAt: Date(timeIntervalSince1970: 1_800_000_000),
-            updatedAt: Date(timeIntervalSince1970: 1))
-        let apiData = OpenAIDashboardFetcher.DashboardAPIData(
-            accountID: "workspace-fixture",
-            primaryLimit: nil,
-            secondaryLimit: nil,
-            extraRateWindows: [],
-            creditsRemaining: nil,
-            codexCreditLimit: nil,
-            accountPlan: nil)
-
-        let snapshot = OpenAIDashboardFetcher.snapshotByMergingAPI(
-            apiData: apiData,
-            verifiedEmail: "user@example.com",
-            subscriptionResult: .success(nil),
-            previous: previous,
-            updatedAt: Date(timeIntervalSince1970: 2))
-
-        #expect(snapshot.subscriptionExpiresAt == nil)
-        #expect(snapshot.subscriptionRenewsAt == nil)
     }
 
     @Test

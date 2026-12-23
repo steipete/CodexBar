@@ -11,7 +11,7 @@ struct CLIServeDashboardIdentityTests {
     @Test
     func `returning to an expired fill mode rebuilds the dashboard before responding`() async throws {
         let store = testConfigStore(suiteName: "CLIServeDashboardIdentityTests-\(UUID().uuidString)")
-        defer { try? store.deleteIfPresent() }
+        defer { try? FileManager.default.removeItem(at: store.fileURL) }
         let config = CodexBarConfig(providers: UsageProvider.allCases.map {
             ProviderConfig(id: $0.instanceID, enabled: false)
         })

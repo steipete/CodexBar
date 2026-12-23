@@ -54,12 +54,6 @@ public struct ProviderDetailSection: Codable, Equatable, Sendable {
                 self.expectedUsed = expectedUsed
             }
 
-            private enum CodingKeys: String, CodingKey {
-                case used
-                case total
-                case expectedUsed
-            }
-
             public init(from decoder: Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
                 try self.init(
@@ -97,22 +91,10 @@ public struct ProviderDetailSection: Codable, Equatable, Sendable {
             self.secondaryValue = try ProviderDetailSection.optionalString(secondaryValue, path: "row.secondaryValue")
             self.progress = progress
             self.severity = severity
-            if let usageValue {
-                guard usageValue.isFinite else {
-                    throw ValidationError("row.usageValue must be finite")
-                }
+            if let usageValue, !usageValue.isFinite {
+                throw ValidationError("row.usageValue must be finite")
             }
             self.usageValue = usageValue
-        }
-
-        private enum CodingKeys: String, CodingKey {
-            case id
-            case label
-            case value
-            case secondaryValue
-            case progress
-            case severity
-            case usageValue
         }
 
         public init(from decoder: Decoder) throws {
@@ -146,11 +128,6 @@ public struct ProviderDetailSection: Codable, Equatable, Sendable {
                 self.value = value
             }
 
-            private enum CodingKeys: String, CodingKey {
-                case label
-                case value
-            }
-
             public init(from decoder: Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
                 try self.init(
@@ -173,13 +150,6 @@ public struct ProviderDetailSection: Codable, Equatable, Sendable {
             self.title = try ProviderDetailSection.optionalString(title, path: "chart.title")
             self.unit = try ProviderDetailSection.optionalString(unit, path: "chart.unit")
             self.points = points
-        }
-
-        private enum CodingKeys: String, CodingKey {
-            case kind
-            case title
-            case unit
-            case points
         }
 
         public init(from decoder: Decoder) throws {
@@ -221,12 +191,6 @@ public struct ProviderDetailSection: Codable, Equatable, Sendable {
         guard sections.count <= self.maximumSectionsPerSnapshot else {
             throw ValidationError("snapshot.details exceeds \(self.maximumSectionsPerSnapshot) sections")
         }
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case title
-        case rows
-        case chart
     }
 
     public init(from decoder: Decoder) throws {
@@ -280,26 +244,6 @@ extension ProviderDetailSection {
         }
     }
 
-    static func makeChart(
-        kind: Chart.Kind = .bars,
-        title: String? = nil,
-        unit: String? = nil,
-        points: [(label: String, value: Double)]) -> Chart
-    {
-        do {
-            return try Chart(
-                kind: kind,
-                title: self.boundedOptional(title),
-                unit: self.boundedOptional(unit),
-                points: points.prefix(self.maximumPointsPerChart).compactMap { point in
-                    guard point.value.isFinite else { return nil }
-                    return try? Chart.Point(label: self.boundedRequired(point.label), value: point.value)
-                })
-        } catch {
-            preconditionFailure("Bounded provider detail chart failed validation: \(error)")
-        }
-    }
-
     static func makeSection(title: String? = nil, rows: [Row], chart: Chart? = nil) -> Self {
         do {
             return try Self(
@@ -311,12 +255,12 @@ extension ProviderDetailSection {
         }
     }
 
-    private static func boundedRequired(_ value: String) -> String {
+    fileprivate static func boundedRequired(_ value: String) -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return String((trimmed.isEmpty ? "—" : trimmed).prefix(self.maximumStringLength))
     }
 
-    private static func boundedOptional(_ value: String?) -> String? {
+    fileprivate static func boundedOptional(_ value: String?) -> String? {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : String(trimmed.prefix(self.maximumStringLength))
@@ -360,6 +304,17 @@ extension ProviderDetailSection.Chart {
         unit: String? = nil,
         points: [(label: String, value: Double)]) -> Self
     {
-        ProviderDetailSection.makeChart(kind: kind, title: title, unit: unit, points: points)
+        do {
+            return try Self(
+                kind: kind,
+                title: ProviderDetailSection.boundedOptional(title),
+                unit: ProviderDetailSection.boundedOptional(unit),
+                points: points.prefix(ProviderDetailSection.maximumPointsPerChart).compactMap { point in
+                    guard point.value.isFinite else { return nil }
+                    return try? Point(label: ProviderDetailSection.boundedRequired(point.label), value: point.value)
+                })
+        } catch {
+            preconditionFailure("Bounded provider detail chart failed validation: \(error)")
+        }
     }
 }

@@ -37,10 +37,7 @@ public struct OpenAIDashboardBrowserCookieImporter {
             case let .noMatchingAccount(found):
                 if found.isEmpty { return "No matching OpenAI web session found in browsers." }
                 let display = found
-                    .sorted { lhs, rhs in
-                        if lhs.sourceLabel == rhs.sourceLabel { return lhs.email < rhs.email }
-                        return lhs.sourceLabel < rhs.sourceLabel
-                    }
+                    .sorted { ($0.sourceLabel, $0.email) < ($1.sourceLabel, $1.email) }
                     .map { "\($0.sourceLabel)=\($0.email)" }
                     .joined(separator: ", ")
                 return "OpenAI web session does not match Codex account. Found: \(display)."
@@ -203,10 +200,8 @@ public struct OpenAIDashboardBrowserCookieImporter {
         _ = try Self.remainingTimeout(until: deadline)
 
         if !diagnostics.mismatches.isEmpty {
-            let found = Array(Set(diagnostics.mismatches)).sorted { lhs, rhs in
-                if lhs.sourceLabel == rhs.sourceLabel { return lhs.email < rhs.email }
-                return lhs.sourceLabel < rhs.sourceLabel
-            }
+            let found = Set(diagnostics.mismatches)
+                .sorted { ($0.sourceLabel, $0.email) < ($1.sourceLabel, $1.email) }
             log("No matching browser session found. Candidate count: \(found.count)")
             throw ImportError.noMatchingAccount(found: found)
         }
@@ -532,8 +527,7 @@ public struct OpenAIDashboardBrowserCookieImporter {
                 timeout: requestTimeout)
 
             do {
-                let (data, response) = try await CodexAuthenticatedHTTPTransport.current.data(for: request)
-                let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+                let (data, status) = try await OpenAIDashboardFetcher.authenticatedData(for: request)
                 logger("API \(url.host ?? "chatgpt.com") \(url.path) status=\(status)")
                 guard status >= 200, status < 300 else { continue }
                 if let email = OpenAIDashboardFetcher.findFirstEmail(inJSONData: data) {
@@ -742,12 +736,8 @@ public struct OpenAIDashboardBrowserCookieImporter {
             "oai-did",
             "cf_clearance",
         ]
-        let parts: [String] = important.compactMap { name -> String? in
-            guard let c = nameCounts[name], c > 0 else { return nil }
-            return "\(name)=\(c)"
-        }
-        if parts.isEmpty { return "no key cookies detected" }
-        return parts.joined(separator: ", ")
+        let parts = important.compactMap { name in nameCounts[name].map { "\(name)=\($0)" } }
+        return parts.isEmpty ? "no key cookies detected" : parts.joined(separator: ", ")
     }
     #else
     public init() {}
