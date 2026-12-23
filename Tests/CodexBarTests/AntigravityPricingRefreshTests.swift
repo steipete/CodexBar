@@ -13,8 +13,9 @@ import Testing
 struct AntigravityPricingRefreshTests {
     private typealias Fixture = AntigravityLocalFixture
     private static let catalog = Data(#"""
-    {"google":{"id":"google","models":{"gemini-fixture-priced":{
-    "id":"gemini-fixture-priced","cost":{"input":1,"output":2,"cache_read":0.2}}}},
+    {"google":{"id":"google","models":{
+    "gemini-fixture-priced":{"id":"gemini-fixture-priced","cost":{"input":1,"output":2,"cache_read":0.2}},
+    "gemini-helium":{"id":"gemini-helium","cost":{"input":1.5,"output":7.5,"cache_read":0.075}}}},
     "anthropic":{"id":"anthropic","models":{"claude-fixture":{
     "id":"claude-fixture","cost":{"input":1,"output":2}}}},
     "openai":{"id":"openai","models":{"gpt-fixture":{
@@ -93,6 +94,17 @@ struct AntigravityPricingRefreshTests {
         #expect(snapshot.last30DaysTokens == 187)
         // The Vertex entry has no cache read rate, so cache reads use the input rate.
         let expected: Double = 100 * 0.09e-6 + 50 * 0.09e-6 + 37 * 0.36e-6
+        #expect(abs((snapshot.last30DaysCostUSD ?? .nan) - expected) < 1e-9)
+    }
+
+    @Test
+    func `explicit refresh prices gemini 4 helium from a cold catalog through its Google entry`() async throws {
+        let fixture = try Fixture()
+        try fixture.database(blobs: [Fixture.blob(model: "gemini-4-helium")])
+        let snapshot = try await Self.fetch(
+            fixture, force: true, client: ModelsDevClient(transport: AntigravityPricingTransport {}))
+        #expect(snapshot.last30DaysTokens == 187)
+        let expected: Double = 100 * 1.5e-6 + 50 * 0.075e-6 + 37 * 7.5e-6
         #expect(abs((snapshot.last30DaysCostUSD ?? .nan) - expected) < 1e-9)
     }
 

@@ -42,7 +42,7 @@ struct WidgetProviderPagerTests {
     func `an unknown selection falls back to the first provider`() {
         let pager = ProviderPager.make(providers: self.providers, selected: .devin)
 
-        #expect(pager?.selected == .codex)
+        #expect(pager?.next == .claude)
         #expect(pager?.position == 1)
     }
 

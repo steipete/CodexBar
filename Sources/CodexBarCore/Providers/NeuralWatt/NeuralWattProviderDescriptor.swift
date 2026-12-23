@@ -30,8 +30,7 @@ public enum NeuralWattProviderDescriptor {
             costPresenter: { _ in ProviderCostPresentation(menuCardStyle: .payAsYouGoBalance) },
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
-                hidesPrimaryResetWithoutDate: true),
-            menu: ProviderMenuDescriptorPresentation(primaryDescriptionIsDetail: { _ in true })),
+                hidesPrimaryResetWithoutDate: true)),
         aliases: ["nw", "neural"],
         timeout: 45,
         scriptSettings: { ["BASE_URL": NeuralWattSettingsReader.apiURL(environment: $0.env).absoluteString] },

@@ -336,10 +336,7 @@ struct CLIServeRouterTests {
         await providerStarted.wait()
         await fastProvidersReturned.wait()
         // Wait for both fast results to be accepted before expiring only the held operation.
-        while await operations.snapshot().operationCount != 1, !Task.isCancelled {
-            await Task.yield()
-        }
-        #expect(await operations.snapshot().operationCount == 1)
+        await expectEventually { await operations.snapshot().operationCount == 1 }
         await deadline.open()
         let output = await collection.value
         // Collection completes while the slow provider still cannot return.
@@ -647,10 +644,7 @@ struct CLIServeRouterTests {
         #expect(await counter.current() == 2)
 
         releaseSource.signal()
-        for _ in 0..<1000 where await operations.snapshot().operationCount != 0 {
-            await Task.yield()
-        }
-        #expect(await operations.snapshot().operationCount == 0)
+        await expectEventually { await operations.snapshot().operationCount == 0 }
     }
 
     @Test
@@ -1161,6 +1155,30 @@ struct CLIServeRouterTests {
             policy: policy,
             now: expiredAt,
             shouldCache: false)
+    }
+
+    @Test
+    @available(macOS 26.0, *)
+    func `idle listener suspends the accepting task without handling requests`() async throws {
+        let requests = LockIsolated(0)
+        let server = CLILocalHTTPServer(host: "127.0.0.1", port: 0) { _ in
+            requests.setValue(requests.value + 1)
+            return Self.response("[]")
+        }
+        // Task.immediate returns at the first suspension. Unblock a regressed synchronous loop.
+        let rescue = DispatchWorkItem { server.stop() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 5, execute: rescue)
+        let finished = LockIsolated(false)
+        let task = Task.immediate {
+            try await server.run()
+            finished.setValue(true)
+        }
+        rescue.cancel()
+        #expect(server.listeningPort != nil)
+        #expect(!finished.value)
+        server.stop()
+        try await task.value
+        #expect(requests.value == 0)
     }
 
     @Test

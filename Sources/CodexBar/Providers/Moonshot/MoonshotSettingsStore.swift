@@ -19,10 +19,7 @@ extension SettingsStore {
     }
 
     var moonshotRegion: MoonshotRegion {
-        get {
-            let raw = self.configSnapshot.providerConfig(for: .moonshot)?.region
-            return MoonshotRegion(rawValue: raw ?? "") ?? .international
-        }
+        get { self.configuredMoonshotRegion ?? .international }
         set {
             self.updateProviderConfig(provider: .moonshot) { entry in
                 entry.region = newValue.rawValue
@@ -31,7 +28,10 @@ extension SettingsStore {
     }
 
     var configuredMoonshotRegion: MoonshotRegion? {
-        self.configSnapshot.providerConfig(for: .moonshot)?.region
-            .flatMap { MoonshotRegion(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        self.providerConfig(for: .moonshot)?.moonshotRegion
+    }
+
+    func moonshotDashboardURL(environment: [String: String]) -> URL {
+        (self.configuredMoonshotRegion ?? MoonshotSettingsReader.region(environment: environment)).consoleURL
     }
 }

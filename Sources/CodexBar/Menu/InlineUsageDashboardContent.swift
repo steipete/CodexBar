@@ -483,17 +483,20 @@ extension UsageMenuCardView.Model {
         return .currency(symbol: symbol)
     }
 
-    static func shortDayLabel(_ day: String) -> String {
-        let pieces = day.split(separator: "-")
-        guard pieces.count == 3, let rawDay = Int(pieces[2]) else { return day }
-        return "\(rawDay)"
+    struct InlineCostDay {
+        let date: String
+        let label: String
+        let dateLabel: String
+        let costUSD: Double?
+        let totalTokens: Int?
+        let incompleteRequestCount: Int
     }
 
     static func inlineCostHistoryDays(
         snapshot: CostUsageTokenSnapshot,
         historyDays: Int,
         calendar sourceCalendar: Calendar)
-        -> [(date: String, costUSD: Double?, totalTokens: Int?, incompleteRequestCount: Int)]
+        -> [InlineCostDay]
     {
         guard snapshot.historyEndDate != nil || !snapshot.daily.isEmpty
             || snapshot.last30DaysTokens != nil || snapshot.last30DaysCostUSD != nil
@@ -512,41 +515,35 @@ extension UsageMenuCardView.Model {
             uniquingKeysWith: { _, newer in newer })
         let tracksCost = snapshot.last30DaysCostUSD != nil || snapshot.daily.contains { $0.costUSD != nil }
         let tracksTokens = snapshot.last30DaysTokens != nil || snapshot.daily.contains { $0.totalTokens != nil }
+        let formatter = DateFormatter()
+        formatter.locale = codexBarLocalizedLocale()
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("yMMMd")
         return (0..<historyDays).compactMap { offset in
             guard let date = calendar.date(byAdding: .day, value: offset, to: startDate) else { return nil }
-            let dayKey = Self.inlineCostHistoryDayKey(date, calendar: calendar)
-            if let entry = entriesByDay[dayKey] {
-                return (
-                    date: dayKey,
-                    costUSD: entry.costUSD,
-                    totalTokens: entry.totalTokens,
-                    incompleteRequestCount: entry.incompleteRequestCount)
-            }
+            let parts = calendar.dateComponents([.year, .month, .day], from: date)
+            let day = parts.day ?? 0
+            let key = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, day)
+            let entry = entriesByDay[key]
             // A missing date is zero only after the scan has covered the requested history.
-            return (
-                date: dayKey,
-                costUSD: snapshot.historyIsFullyScanned && tracksCost ? 0 : nil,
-                totalTokens: snapshot.historyIsFullyScanned && tracksTokens ? 0 : nil,
-                incompleteRequestCount: 0)
+            let fill = entry == nil && snapshot.historyIsFullyScanned
+            return InlineCostDay(
+                date: key,
+                label: String(day),
+                dateLabel: formatter.string(from: date),
+                costUSD: fill && tracksCost ? 0 : entry?.costUSD,
+                totalTokens: fill && tracksTokens ? 0 : entry?.totalTokens,
+                incompleteRequestCount: entry?.incompleteRequestCount ?? 0)
         }
     }
 
     private static func inlineCostHistoryPoints(
-        days: [(date: String, costUSD: Double?, totalTokens: Int?, incompleteRequestCount: Int)],
+        days: [InlineCostDay],
         displayCurrencyCode: String,
         convertedValue: (Double) -> Double,
         tokensOnly: Bool = false) -> [InlineUsageDashboardModel.Point]
     {
-        let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.timeZone = TimeZone(secondsFromGMT: 0)
-        parser.dateFormat = "yyyy-MM-dd"
-        let formatter = DateFormatter()
-        formatter.locale = codexBarLocalizedLocale()
-        formatter.timeZone = parser.timeZone
-        formatter.setLocalizedDateFormatFromTemplate("yMMMd")
-        return days.map { day in
-            let dateLabel = parser.date(from: day.date).map(formatter.string(from:)) ?? day.date
+        days.map { day in
             let costUSD = tokensOnly ? nil : day.costUSD.flatMap { $0 >= 0 ? $0 : nil }
             let tokenCount = day.totalTokens.flatMap { $0 >= 0 ? $0 : nil }
             let convertedCost = costUSD.map(convertedValue)
@@ -554,7 +551,7 @@ extension UsageMenuCardView.Model {
                 .incompleteRequestCount > 0
             {
                 .init(
-                    dateLabel: dateLabel,
+                    dateLabel: day.dateLabel,
                     cost: convertedCost,
                     tokenCount: tokenCount,
                     currencyCode: displayCurrencyCode,
@@ -565,20 +562,11 @@ extension UsageMenuCardView.Model {
             }
             return InlineUsageDashboardModel.Point(
                 id: day.date,
-                label: Self.shortDayLabel(day.date),
+                label: day.label,
                 value: tokensOnly ? tokenCount.map(Double.init) : convertedCost,
-                accessibilityValue: hoverDetail?.summary ?? "\(dateLabel): \(L("Unknown"))",
+                accessibilityValue: hoverDetail?.summary ?? "\(day.dateLabel): \(L("Unknown"))",
                 hoverDetail: hoverDetail)
         }
-    }
-
-    private static func inlineCostHistoryDayKey(_ date: Date, calendar: Calendar) -> String {
-        let components = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(
-            format: "%04d-%02d-%02d",
-            components.year ?? 0,
-            components.month ?? 0,
-            components.day ?? 0)
     }
 
     private static func shortModelName(_ name: String) -> String {
@@ -730,22 +718,22 @@ struct InlineUsageDashboardContent: View {
             let scale = UsageChartScale(values: self.model.points.compactMap(\.value))
             let selection = self.injectedSelection ?? self.$selectedPointID
             let selectedID = selection.wrappedValue
-            let hoverDetail = self.model.points.first { $0.id == selectedID }?.hoverDetail
+            let summary = selectedID.flatMap { id in self.model.points.first { $0.id == id }?.hoverSummary }
             VStack(alignment: .trailing, spacing: 2) {
                 if let currencyCode = self.model.currencyCode {
                     let scaleLabel = scale.maximum > 0
                         ? UsageFormatter.compactCurrencyString(scale.maximum, currencyCode: currencyCode)
                         : " "
-                    Text(hoverDetail?.summary ?? scaleLabel)
+                    Text(summary ?? scaleLabel)
                         .font(.caption2)
                         .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
                         .allowsTightening(true)
-                        .frame(maxWidth: .infinity, alignment: hoverDetail == nil ? .trailing : .leading)
-                        .opacity(hoverDetail != nil || scale.maximum > 0 ? 1 : 0)
-                        .accessibilityHidden(hoverDetail != nil)
+                        .frame(maxWidth: .infinity, alignment: summary == nil ? .trailing : .leading)
+                        .opacity(summary != nil || scale.maximum > 0 ? 1 : 0)
+                        .accessibilityHidden(summary != nil)
                 }
                 MenuUsageBarStrip(
                     points: self.model.points.map(\.menuUsageBarPoint),

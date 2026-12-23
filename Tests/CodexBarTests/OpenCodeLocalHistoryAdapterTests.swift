@@ -11,12 +11,18 @@ import CSQLite3
 /// The adapter's stage-1/2 behavior: decode → atomic store commit → checkpointed
 /// continuation, including the three #4744 cursor regressions held as explicit tests
 /// (#4752 acceptance checklist).
+@Suite(.serialized)
 struct OpenCodeLocalHistoryAdapterTests {
     // MARK: - Fixture
 
     private struct Fixture {
-        var root: URL
-        var databaseURL: URL
+        let root: URL
+        let databaseURL: URL
+
+        /// Reopen between passes to prove continuation uses the persisted checkpoint.
+        var store: CostUsageStore {
+            CostUsageStore(cacheRoot: self.root.appendingPathComponent("store-cache", isDirectory: true))
+        }
 
         static func make() throws -> Fixture {
             let root = FileManager.default.temporaryDirectory
@@ -42,9 +48,7 @@ struct OpenCodeLocalHistoryAdapterTests {
               seq INTEGER NOT NULL, time_created INTEGER NOT NULL,
               time_updated INTEGER NOT NULL, data TEXT NOT NULL);
             """)
-            return Fixture(
-                root: root,
-                databaseURL: url)
+            return Fixture(root: root, databaseURL: url)
         }
 
         func cleanup() {
@@ -211,9 +215,8 @@ struct OpenCodeLocalHistoryAdapterTests {
         }
 
         func checkpoint() async -> OpenCodeSourceCheckpoint? {
-            let store = await self.makeStore()
             let path = OpenCodeLocalHistoryAdapter.registeredPath(for: self.databaseURL)
-            return await store.withDatabase(default: OpenCodeSourceCheckpoint?.none) { database in
+            return await self.store.withDatabase(default: OpenCodeSourceCheckpoint?.none) { database in
                 guard let file = try CostUsageStore.readFiles(database).first(where: { $0.path == path }) else {
                     return nil
                 }
@@ -221,22 +224,12 @@ struct OpenCodeLocalHistoryAdapterTests {
             }
         }
 
-        func rawUsageRows() async -> [CostUsageStoreUsageRow] {
-            let store = await self.makeStore()
-            let path = OpenCodeLocalHistoryAdapter.registeredPath(for: self.databaseURL)
-            return await store.withDatabase(default: [CostUsageStoreUsageRow]()) { database in
-                try CostUsageStore.readUsageRows(
-                    database,
-                    path: path)
-            }
-        }
-
         func aggregates() async -> (
             file: [CostUsageStoreFileDayAggregate],
             global: [CostUsageStoreDayAggregate])
         {
-            let store = await self.makeStore()
             let path = OpenCodeLocalHistoryAdapter.registeredPath(for: self.databaseURL)
+            let store = self.store
             return await store.withDatabase(
                 default: ([CostUsageStoreFileDayAggregate](), [CostUsageStoreDayAggregate]()))
             { database in
@@ -252,20 +245,10 @@ struct OpenCodeLocalHistoryAdapterTests {
             }
         }
 
-        func makeStore() async -> CostUsageStore {
-            CostUsageStore(cacheRoot: self.root.appendingPathComponent(
-                "store-cache",
-                isDirectory: true))
-        }
-
         func runPass(budget: Int = 100_000) async throws -> OpenCodeLocalHistoryAdapter.PassOutcome? {
-            let store = await self.makeStore()
-            let path = OpenCodeLocalHistoryAdapter.registeredPath(for: self.databaseURL)
-            // Store paths must resolve to the same path only within this fixture.
-            _ = path
-            return try await OpenCodeLocalHistoryAdapter.runPass(
+            try await OpenCodeLocalHistoryAdapter.runPass(
                 databaseURL: self.databaseURL,
-                store: store,
+                store: self.store,
                 rowBudget: budget)
         }
     }
@@ -339,7 +322,6 @@ struct OpenCodeLocalHistoryAdapterTests {
         let (_, globalAfter) = await fixture.aggregates()
         let globalAfterTotal = globalAfter.reduce(0.0) { $0 + Double($1.authoritativeCostNanos) / 1e9 }
         #expect(abs(globalAfterTotal - 2.2) < 0.0001)
-        _ = second
     }
 
     @Test
@@ -392,11 +374,10 @@ struct OpenCodeLocalHistoryAdapterTests {
 
         // Budget 2 with lookahead +1: each pass examines ≤2 raw rows.
         _ = try await fixture.runPass(budget: 2)
-        var checkpoint = await fixture.checkpoint()
+        let checkpoint = await fixture.checkpoint()
         #expect(checkpoint != nil)
 
         _ = try await fixture.runPass(budget: 2)
-        checkpoint = await fixture.checkpoint()
 
         // After enough passes every valid row is represented — no starvation.
         _ = try await fixture.runPass(budget: 2)
@@ -582,10 +563,9 @@ struct OpenCodeLocalHistoryAdapterTests {
             cost: 0.75)
         _ = try await fixture.runPass()
 
-        let store = await fixture.makeStore()
         let path = OpenCodeLocalHistoryAdapter.registeredPath(for: fixture.databaseURL)
         let aggregates = await OpenCodeLocalHistoryAdapter.windowedAggregates(
-            store: store,
+            store: fixture.store,
             path: path,
             sinceDay: "2000-01-01",
             untilDay: "2999-12-31")
@@ -613,10 +593,9 @@ struct OpenCodeLocalHistoryAdapterTests {
             cost: 0.0)
         _ = try await fixture.runPass()
 
-        let store = await fixture.makeStore()
         let path = OpenCodeLocalHistoryAdapter.registeredPath(for: fixture.databaseURL)
         let aggregates = await OpenCodeLocalHistoryAdapter.windowedAggregates(
-            store: store,
+            store: fixture.store,
             path: path,
             sinceDay: "2000-01-01",
             untilDay: "2999-12-31")
@@ -685,10 +664,6 @@ struct OpenCodeLocalHistoryAdapterTests {
     func `the opt-in stays default-off`() {
         #expect(CostUsageScanner.Options().includeOpenCodeLocalHistory == false)
     }
-}
-
-private func sqlite3Errmsg(_ db: OpaquePointer?) -> String {
-    db.map { String(cString: sqlite3_errmsg($0)) } ?? "sqlite"
 }
 
 extension OpenCodeLocalHistoryAdapter {

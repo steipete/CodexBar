@@ -66,9 +66,6 @@ struct DeepSeekProfileTransitionTests {
             store: store,
             statusText: { _ in nil },
             setStatusText: { _, _ in },
-            lastAppActiveRunAt: { _ in nil },
-            setLastAppActiveRunAt: { _, _ in },
-            requestConfirmation: { _ in },
             runLoginFlow: {})
     }
 }

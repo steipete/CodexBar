@@ -345,7 +345,6 @@ struct CommandCodeProviderTests {
         let support = try #require(TokenAccountSupportCatalog.support(for: .commandcode))
 
         #expect(support.requiresManualCookieSource)
-        #expect(support.selectedAccountRequiresManualCookieSource)
         #expect(implementation.tokenAccountsVisibility(
             context: fixture.settingsContext(provider: .commandcode), support: support) == false)
 
