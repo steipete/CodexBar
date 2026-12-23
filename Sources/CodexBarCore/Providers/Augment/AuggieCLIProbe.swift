@@ -66,14 +66,16 @@ public struct AuggieCLIProbe: Sendable {
                     .flatMap { Int($0.replacingOccurrences(of: ",", with: "")) }
             }
 
-            if let monthly = credits(#"([\d,]+)\s+credits\s*/\s*month"#) {
-                maxCredits = monthly
-                total = total ?? monthly
+            if line.contains("credits / month") {
+                maxCredits = credits(#"([\d,]+)\s+credits\s*/\s*month"#) ?? maxCredits
+                total = total ?? maxCredits
             } else if line.contains("Max Plan"), !line.contains("remaining") {
                 maxCredits = credits(#"([\d,]+)\s+credits"#) ?? maxCredits
             }
-            remaining = credits(#"([\d,]+)\s+credits\s+remaining"#) ?? remaining
-            if line.contains("credits used") {
+            if !line.contains("billing cycle") {
+                remaining = credits(#"([\d,]+)\s+credits\s+remaining"#) ?? remaining
+            }
+            if line.contains("remaining"), line.contains("credits used") {
                 remaining = credits(#"([\d,]+)\s+remaining"#) ?? remaining
                 used = credits(#"([\d,]+)\s*/\s*[\d,]+\s+credits used"#) ?? used
                 total = credits(#"[\d,]+\s*/\s*([\d,]+)\s+credits used"#) ?? total
