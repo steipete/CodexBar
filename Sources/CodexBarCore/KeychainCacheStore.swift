@@ -360,15 +360,6 @@ public enum KeychainCacheStore {
         }
     }
 
-    public static func withCurrentServiceOverrideForTesting<T>(
-        operation: () async throws -> T) async rethrows -> T
-    {
-        let service = self.serviceOverride
-        return try await self.$serviceOverride.withValue(service) {
-            try await operation()
-        }
-    }
-
     static func withImplicitTestStoreForTesting<T>(
         operation: () throws -> T) rethrows -> T
     {
@@ -384,10 +375,6 @@ public enum KeychainCacheStore {
         try await self.$forceImplicitTestStore.withValue(true) {
             try await operation()
         }
-    }
-
-    public static var currentServiceOverrideForTesting: String? {
-        self.serviceOverride
     }
 
     #if DEBUG

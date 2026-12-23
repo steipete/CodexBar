@@ -6,6 +6,7 @@ import FoundationNetworking
 public struct MiniMaxUsageFetcher: Sendable {
     static let log = CodexBarLog.logger(LogCategories.provider(.minimax, scope: "usage"))
     private static let billingHistoryLimit = 100
+    private static let maxBillingHistoryPages = 200
     struct WebFetchContext {
         let cookie: String
         let authorizationToken: String?
@@ -67,7 +68,7 @@ public struct MiniMaxUsageFetcher: Sendable {
             return try await self.fetchCodingPlanRemains(context: context, groupID: groupID, now: now)
                 .withPlanNameIfMissing(page.planName)
         } catch {
-            if error is CancellationError || (error as? URLError)?.code == .cancelled ||
+            if self.isCancellationError(error) ||
                 error as? MiniMaxUsageError == .invalidCredentials || error is ProviderEndpointOverrideError
             {
                 throw error
@@ -102,6 +103,8 @@ public struct MiniMaxUsageFetcher: Sendable {
                     now: now,
                     transport: transport)
             } catch {
+                if self.isCancellationError(error) { throw error }
+                try Task.checkCancellation()
                 // Preserve the original invalid-credentials error so the fetch pipeline can fall back to web.
                 Self.log.debug("MiniMax China mainland retry failed, preserving global invalidCredentials")
                 throw MiniMaxUsageError.invalidCredentials
@@ -200,6 +203,12 @@ public struct MiniMaxUsageFetcher: Sendable {
             Self.log.debug("MiniMax multi-service response detected: \(services.count) services")
         }
         return snapshot
+    }
+
+    private static func isCancellationError(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
     }
 
     private static func isUnavailableEndpoint(_ message: String) -> Bool {
@@ -387,6 +396,10 @@ public struct MiniMaxUsageFetcher: Sendable {
             records.append(contentsOf: payload.chargeRecords)
             if MiniMaxBillingHistoryParser.containsRecordBefore30DayWindow(payload.chargeRecords, now: now) { break }
             if let totalCount, records.count >= totalCount { break }
+            // Proxies can return short intermediate pages. Never present a capped subtotal as the full month.
+            guard page < Self.maxBillingHistoryPages else {
+                throw MiniMaxUsageError.apiError("Incomplete billing history")
+            }
             page += 1
         }
 

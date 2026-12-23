@@ -3,7 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-public enum AlibabaTokenPlanUsageError: LocalizedError, Sendable, Equatable {
+public enum AlibabaTokenPlanUsageError: LocalizedError, Sendable, Equatable, ProviderAuthenticationFailure {
     case loginRequired
     case invalidCredentials
     case apiError(String)
@@ -27,6 +27,13 @@ public enum AlibabaTokenPlanUsageError: LocalizedError, Sendable, Equatable {
             "Could not parse Alibaba Token Plan usage: \(message)"
         case .usageWindowsUnavailable:
             "Alibaba Token Plan usage is temporarily unavailable; it will refresh automatically."
+        }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        switch self {
+        case .loginRequired, .invalidCredentials: true
+        default: false
         }
     }
 }

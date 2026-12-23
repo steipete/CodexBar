@@ -101,11 +101,7 @@ struct CloudSyncSettingsTests {
         let watcher = ConfigFileWatcher(fileURL: url, initialData: loaded) { changes.increment() }
         defer { watcher.stop() }
         watcher.start()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while changes.value == 0, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(changes.value == 1)
+        await expectEventually { changes.value == 1 }
     }
 
     @Test
@@ -121,16 +117,9 @@ struct CloudSyncSettingsTests {
         defer { watcher.stop() }
         try FileManager.default.removeItem(at: url)
         watcher.start()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while changes.value == 0, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        try #require(changes.value == 1)
+        try await requireEventually { changes.value == 1 }
         try original.write(to: url, options: .atomic)
-        while changes.value == 1, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(changes.value == 2)
+        await expectEventually { changes.value == 2 }
     }
 
     @Test
@@ -156,11 +145,7 @@ struct CloudSyncSettingsTests {
         #expect(changes.value == 0)
 
         try Data("{\"value\":3}".utf8).write(to: url, options: .atomic)
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while changes.value == 0, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(changes.value >= 1)
+        await expectEventually { changes.value >= 1 }
     }
 
     @Test
@@ -185,10 +170,7 @@ struct CloudSyncSettingsTests {
         }
         try replacement.write(to: url, options: .atomic)
         watcher.start()
-        for _ in 0..<100 where !values.snapshot.contains(replacement) {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(values.snapshot.contains(replacement))
+        await expectEventually { values.snapshot.contains(replacement) }
         watcher.stop()
         try ConfigFileWatcher.withAppWrite(original, watcher: watcher) { try original.write(to: url) }
         #expect(try Data(contentsOf: url) == original)
@@ -214,20 +196,14 @@ struct CloudSyncSettingsTests {
             try original.write(to: url, options: .atomic)
         }
         watcher.start()
-        for _ in 0..<100 where !values.snapshot.contains(external) {
+        func editInPlace(_ data: Data) async throws {
             let handle = try FileHandle(forWritingTo: url)
-            try handle.write(contentsOf: external)
+            try handle.write(contentsOf: data)
             try handle.close()
-            try await Task.sleep(for: .milliseconds(20))
+            try await requireEventually { values.snapshot.contains(data) }
         }
-        #expect(values.snapshot.contains(external))
-        let handle = try FileHandle(forWritingTo: url)
-        try handle.write(contentsOf: original)
-        try handle.close()
-        for _ in 0..<100 where !values.snapshot.contains(original) {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(values.snapshot.contains(original))
+        try await editInPlace(external)
+        try await editInPlace(original)
     }
 
     @Test(arguments: [false, true])
@@ -260,16 +236,10 @@ struct CloudSyncSettingsTests {
         defer { watcher.stop() }
         watcher.start()
         try first.write(to: url, options: .atomic)
-        for _ in 0..<100 where writes.snapshot.isEmpty {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(!writes.snapshot.isEmpty)
+        try await requireEventually { !writes.snapshot.isEmpty }
         #expect(writes.snapshot.allSatisfy { $0 == second })
         #expect(values.snapshot.contains(first))
-        for _ in 0..<100 where !values.snapshot.contains(second) {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(values.snapshot.contains(second))
+        await expectEventually { values.snapshot.contains(second) }
         #expect(try Data(contentsOf: url) == second)
     }
 
@@ -311,20 +281,14 @@ struct CloudSyncSettingsTests {
             })
         defer { watcher.stop() }
         watcher.start()
-        for _ in 0..<100 where !values.snapshot.contains(second) {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await requireEventually { values.snapshot.contains(second) }
         #expect(errors.snapshot.isEmpty)
         #expect(values.snapshot.contains(first))
-        try #require(values.snapshot.contains(second))
 
         let handle = try FileHandle(forWritingTo: url)
         try handle.write(contentsOf: third)
         try handle.close()
-        for _ in 0..<100 where !values.snapshot.contains(third) {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(values.snapshot.contains(third))
+        await expectEventually { values.snapshot.contains(third) }
         #expect(try Data(contentsOf: url) == third)
     }
 
@@ -467,11 +431,7 @@ struct CloudSyncSettingsTests {
         let coordinator = CloudSyncCoordinator(settings: fixture.store, persistence: persistence)
         coordinator.start()
         defer { coordinator.stop() }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while !persistence.load().preferencesDirty, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(persistence.load().preferencesDirty)
+        await expectEventually { persistence.load().preferencesDirty }
         #expect(fixture.defaults.data(forKey: PreferencesDocument.pendingImportKey) == nil)
     }
 
@@ -514,10 +474,7 @@ struct CloudSyncSettingsTests {
         updated.setProviderConfig(claude)
         try fixture.store.configStore.save(updated)
 
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while persistence.load().dirtyProviders.isEmpty, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await requireEventually { !persistence.load().dirtyProviders.isEmpty }
         #expect(fixture.store.configSnapshot.providerConfig(for: .claude)?.extrasEnabled == claude.extrasEnabled)
 
         let envelope = persistence.load()

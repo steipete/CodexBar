@@ -37,25 +37,5 @@
       <string>%d вікон до скидання</string>
     </dict>
   </dict>
-  <key>Weekly can run out ≈%d windows early</key>
-  <dict>
-    <key>NSStringLocalizedFormatKey</key>
-    <string>%#@early@</string>
-    <key>early</key>
-    <dict>
-      <key>NSStringFormatSpecTypeKey</key>
-      <string>NSStringPluralRuleType</string>
-      <key>NSStringFormatValueTypeKey</key>
-      <string>d</string>
-      <key>one</key>
-      <string>Тижневий ліміт може вичерпатися на ≈%d вікно раніше</string>
-      <key>few</key>
-      <string>Тижневий ліміт може вичерпатися на ≈%d вікна раніше</string>
-      <key>many</key>
-      <string>Тижневий ліміт може вичерпатися на ≈%d вікон раніше</string>
-      <key>other</key>
-      <string>Тижневий ліміт може вичерпатися на ≈%d вікон раніше</string>
-    </dict>
-  </dict>
 </dict>
 </plist>

@@ -66,6 +66,7 @@ actor CLIServeOperationCoordinator<Value: Sendable> {
 
     private let now: Now
     private let sleepUntil: SleepUntil
+    private let sourceFinished: @Sendable () -> Void
     // Callers validate route keys and provider keys come from UsageProvider, so
     // retained canceled work has a small, closed key space.
     private var slots: [String: Slot] = [:]
@@ -77,10 +78,12 @@ actor CLIServeOperationCoordinator<Value: Sendable> {
         now: @escaping Now = { ContinuousClock().now },
         sleepUntil: @escaping SleepUntil = { deadline in
             try await ContinuousClock().sleep(until: deadline)
-        })
+        },
+        sourceFinished: @escaping @Sendable () -> Void = {})
     {
         self.now = now
         self.sleepUntil = sleepUntil
+        self.sourceFinished = sourceFinished
     }
 
     func value(
@@ -305,6 +308,7 @@ actor CLIServeOperationCoordinator<Value: Sendable> {
             let value = await makeValue { partial in
                 await self.publishPartial(partial, for: key, generation: generation)
             }
+            self.sourceFinished()
             await self.sourceProduced(value, for: key, generation: generation)
         }
     }

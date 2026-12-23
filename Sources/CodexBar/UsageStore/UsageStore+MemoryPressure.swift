@@ -1,17 +1,15 @@
+import CodexBarCore
 import Foundation
 
 @MainActor
 extension UsageStore {
     func scheduleMemoryPressureRelief() {
-        // Restart a running cycle: state retained after its last pass would otherwise stay resident.
+        // Scans in the same burst reuse the decoded ledger, so drop it only after 30 quiet seconds.
         self.memoryPressureReliefTask?.cancel()
         self.memoryPressureReliefTask = Task.detached(priority: .utility) {
-            // Scans in the same burst reuse the decoded ledger, so drop it only after 30 quiet seconds.
-            for (delay, isQuiet) in [(Duration.seconds(2), false), (.seconds(8), false), (.seconds(20), true)] {
-                try? await Task.sleep(for: delay)
-                guard !Task.isCancelled else { return }
-                await MemoryPressureRelief.release(includingIdleScans: isQuiet)
-            }
+            try? await Task.sleep(for: .seconds(30), tolerance: .seconds(5))
+            guard !Task.isCancelled else { return }
+            await CostUsageStoreAccess.releaseIdleScans()
         }
     }
 

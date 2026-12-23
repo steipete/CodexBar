@@ -640,7 +640,7 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
     }
 }
 
-public enum AlibabaCodingPlanUsageError: LocalizedError, Sendable, Equatable {
+public enum AlibabaCodingPlanUsageError: LocalizedError, Sendable, Equatable, ProviderAuthenticationFailure {
     case loginRequired
     case invalidCredentials
     case networkError(String)
@@ -678,6 +678,13 @@ public enum AlibabaCodingPlanUsageError: LocalizedError, Sendable, Equatable {
             "Alibaba Coding Plan API error: \(message)"
         case let .parseFailed(message):
             "Failed to parse Alibaba Coding Plan response: \(message)"
+        }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        switch self {
+        case .loginRequired, .invalidCredentials: true
+        default: false
         }
     }
 }

@@ -68,14 +68,6 @@ struct ClaudeOAuthRefreshRaceTests {
         return (Data(body.utf8), response)
     }
 
-    private func wait(until ready: () async -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while await !ready() {
-            try #require(ContinuousClock.now < deadline)
-            try await Task.sleep(for: .milliseconds(2))
-        }
-    }
-
     private actor Requests {
         var count = 0
 
@@ -91,15 +83,15 @@ struct ClaudeOAuthRefreshRaceTests {
             let requests = Requests()
             let transport = ProviderHTTPTransportStub { request in
                 if await requests.begin() == 1 {
-                    try await self.wait { self.operations.operations.count >= 2 }
+                    try await requireEventually { self.operations.operations.count >= 2 }
                     return try self.response(request)
                 }
-                try await self.wait { self.operations.operations.contains(.store) }
+                try await requireEventually { self.operations.operations.contains(.store) }
                 return try self.response(request, status: secondStatus)
             }
             try await Store.$refreshTransport.withValue(transport) {
                 let first = Task { try await self.load() }
-                try await self.wait { await transport.requests().count == 1 }
+                try await requireEventually { await transport.requests().count == 1 }
                 let second = Task { try await self.load() }
                 let results = await [first.result, second.result]
                 for result in results {
@@ -117,12 +109,12 @@ struct ClaudeOAuthRefreshRaceTests {
     func `cancelling the initiating waiter leaves the shared refresh running`() async throws {
         try await self.withCache {
             let transport = ProviderHTTPTransportStub { request in
-                try await self.wait { self.operations.operations.count == 2 }
+                try await requireEventually { self.operations.operations.count == 2 }
                 return try self.response(request)
             }
             try await Store.$refreshTransport.withValue(transport) {
                 let first = Task { try await self.load() }
-                try await self.wait { await transport.requests().count == 1 }
+                try await requireEventually { await transport.requests().count == 1 }
                 first.cancel()
                 #expect(try await self.load() == "rotated-one")
                 await #expect(throws: CancellationError.self) { try await first.value }
@@ -136,7 +128,7 @@ struct ClaudeOAuthRefreshRaceTests {
     func `a shared failure reaches both callers and allows another attempt`() async throws {
         try await self.withCache {
             let transport = ProviderHTTPTransportStub { request in
-                try await self.wait { self.operations.operations.count >= 2 }
+                try await requireEventually { self.operations.operations.count >= 2 }
                 return try self.response(request, status: self.operations.operations.count == 2 ? 500 : 200)
             }
             try await Store.$refreshTransport.withValue(transport) {
@@ -165,7 +157,7 @@ struct ClaudeOAuthRefreshRaceTests {
             let requests = Requests()
             let transport = ProviderHTTPTransportStub { request in
                 _ = await requests.begin()
-                try await self.wait { await requests.count == 2 }
+                try await requireEventually { await requests.count == 2 }
                 return try self.response(request)
             }
             try await Store.$refreshTransport.withValue(transport) {
@@ -254,7 +246,7 @@ struct ClaudeOAuthRefreshRaceTests {
         try await self.withCache {
             let profile = Store.credentialsProfileIdentifier(environment: self.environment("one"))
             let transport = ProviderHTTPTransportStub { request in
-                try await self.wait { self.operations.operations.contains(.load) }
+                try await requireEventually { self.operations.operations.contains(.load) }
                 if let replacement { self.seed("one", replacement: replacement) }
                 return try self.response(request, status: 400)
             }
@@ -277,7 +269,7 @@ struct ClaudeOAuthRefreshRaceTests {
                                 try await Store.refreshAccessToken(
                                     refreshToken: "one", existingScopes: [], existingRateLimitTier: nil)
                             }
-                            try await self.wait { await transport.requests().count == 1 }
+                            try await requireEventually { await transport.requests().count == 1 }
                             if let replacement {
                                 let observed = try await self.load()
                                 #expect(observed == replacement)

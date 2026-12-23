@@ -240,7 +240,6 @@ struct TokenAccountEnvironmentPrecedenceTests {
             providers: [
                 ProviderConfig(
                     id: .ollama,
-                    cookieSource: .auto,
                     tokenAccounts: accounts),
             ])
         let selection = TokenAccountCLISelection(label: nil, index: nil, allAccounts: false)
@@ -290,7 +289,7 @@ struct TokenAccountEnvironmentPrecedenceTests {
         #expect(settings.tokenAccounts(for: .cursor).isEmpty)
     }
 
-    @Test
+    @Test(StepFunCacheFixtures())
     func `StepFun app and CLI keep the password out of manual credentials`() throws {
         let settings = Self.makeSettingsStore(suite: "TokenAccountEnvironmentPrecedenceTests-stepfun")
         settings.stepfunUsername = "user@example.invalid"
@@ -772,7 +771,6 @@ struct TokenAccountEnvironmentPrecedenceTests {
             providers: [
                 ProviderConfig(
                     id: .claude,
-                    cookieSource: .auto,
                     tokenAccounts: accounts),
             ])
         let selection = TokenAccountCLISelection(label: nil, index: nil, allAccounts: false)

@@ -95,10 +95,11 @@ struct ClaudeWebRecoveryMenuTests {
         }
         settings.claudeUsageDataSource = source
         settings.claudeSwapShowSingleAccount = showSingleSwapAccount
+        settings.claudeCookieSource = cookieSource
+        // Selecting an account switches Automatic to Manual, so it has to come last.
         if selectedSessionKey {
             settings.addTokenAccount(provider: .claude, label: "Session", token: "sk-ant-session-token")
         }
-        settings.claudeCookieSource = cookieSource
         settings.claudeDesktopCookiesEnabled = desktopCookies
         let fetcher = UsageFetcher()
         let store = UsageStore(

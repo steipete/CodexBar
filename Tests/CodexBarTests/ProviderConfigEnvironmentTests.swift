@@ -116,16 +116,16 @@ struct ProviderConfigEnvironmentTests {
     }
 
     @Test(arguments: [nil, "ark-env"] as [String?])
-    func `incomplete doubao access key preserves the ambient Ark key`(ambientKey: String?) {
+    func `incomplete doubao access key scrubs ambient Ark key`(ambientKey: String?) {
         let config = ProviderConfig(id: .doubao, apiKey: "AKLT-config")
         let env = ProviderConfigEnvironment.applyAPIKeyOverride(
             base: ambientKey.map { [DoubaoSettingsReader.apiKeyEnvironmentKeys[0]: $0] } ?? [:],
             provider: .doubao,
             config: config)
         #expect(env[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] == nil)
-        #expect(env[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] == ambientKey)
+        #expect(env[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] == nil)
         #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env) == nil)
-        #expect(ProviderTokenResolver.token(for: .doubao, environment: env) == ambientKey)
+        #expect(ProviderTokenResolver.token(for: .doubao, environment: env) == nil)
     }
 
     @Test
@@ -149,7 +149,7 @@ struct ProviderConfigEnvironmentTests {
     }
 
     @Test
-    func `merges doubao config access key with environment secret key`() {
+    func `does not merge doubao config access key with environment secret key`() {
         let config = ProviderConfig(
             id: .doubao,
             apiKey: "AKLT-config")
@@ -161,17 +161,14 @@ struct ProviderConfigEnvironmentTests {
             provider: .doubao,
             config: config)
 
-        #expect(env[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] == "AKLT-config")
-        #expect(env[DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]] == "sk-env")
-        #expect(env[DoubaoSettingsReader.regionEnvironmentKeys[0]] == "cn-shanghai")
+        #expect(env[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] == nil)
+        #expect(env[DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]] == nil)
         #expect(env[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] == nil)
-        #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env)?.accessKeyID == "AKLT-config")
-        #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env)?.secretAccessKey == "sk-env")
-        #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env)?.region == "cn-shanghai")
+        #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env) == nil)
     }
 
     @Test
-    func `merges doubao environment access key with config secret key`() {
+    func `does not merge doubao environment access key with config secret key`() {
         let config = ProviderConfig(
             id: .doubao,
             secretKey: "sk-config")
@@ -183,12 +180,10 @@ struct ProviderConfigEnvironmentTests {
             provider: .doubao,
             config: config)
 
-        #expect(env[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] == "AKLT-env")
-        #expect(env[DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]] == "sk-config")
-        #expect(env[DoubaoSettingsReader.regionEnvironmentKeys[0]] == "cn-beijing")
-        #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env)?.accessKeyID == "AKLT-env")
-        #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env)?.secretAccessKey == "sk-config")
-        #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env)?.region == "cn-beijing")
+        #expect(env[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] == nil)
+        #expect(env[DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]] == nil)
+        #expect(env[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] == nil)
+        #expect(DoubaoSettingsReader.codingPlanCredentials(environment: env) == nil)
     }
 
     @Test

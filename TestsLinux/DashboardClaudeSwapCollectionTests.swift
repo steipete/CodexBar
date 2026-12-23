@@ -51,17 +51,15 @@ struct DashboardClaudeSwapCollectionTests {
                         accountUuid: "fixture-account")
                 }
                 // Install hooks inside the detached worker; all credential and HTTP access stays synthetic.
-                return await ClaudeUsageFetcher.$hasCachedCredentialsOverride.withValue(true) {
-                    await ClaudeUsageFetcher.$loadOAuthCredentialsOverride.withValue(loadCredentials) {
-                        await ClaudeUsageFetcher.$fetchOAuthUsageOverride.withValue(fetchUsage) {
-                            await ClaudeUsageFetcher.$fetchOAuthProfileOverride.withValue(fetchProfile) {
-                                await CodexBarCLI.fetchUsageOutputs(
-                                    provider: provider,
-                                    status: nil,
-                                    tokenContext: tokenContext,
-                                    command: command,
-                                    publishPartial: publish)
-                            }
+                return await ClaudeUsageFetcher.$loadOAuthCredentialsOverride.withValue(loadCredentials) {
+                    await ClaudeUsageFetcher.$fetchOAuthUsageOverride.withValue(fetchUsage) {
+                        await ClaudeUsageFetcher.$fetchOAuthProfileOverride.withValue(fetchProfile) {
+                            await CodexBarCLI.fetchUsageOutputs(
+                                provider: provider,
+                                status: nil,
+                                tokenContext: tokenContext,
+                                command: command,
+                                publishPartial: publish)
                         }
                     }
                 }

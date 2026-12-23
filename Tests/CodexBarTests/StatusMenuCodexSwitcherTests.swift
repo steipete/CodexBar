@@ -733,9 +733,7 @@ struct StatusMenuCodexSwitcherTests {
                     accountEmail: "managed@example.com",
                     accountOrganization: nil,
                     loginMethod: "Pro"))))
-        for _ in 0..<10 where store.snapshots[.codex]?.accountEmail(for: .codex) != "managed@example.com" {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
+        await expectEventually { store.snapshots[.codex]?.accountEmail(for: .codex) == "managed@example.com" }
         await refreshTask.value
         #expect(store.snapshots[.codex]?.accountEmail(for: .codex) == "managed@example.com")
     }
@@ -1055,9 +1053,7 @@ extension StatusMenuCodexSwitcherTests {
         switcher._test_selectAccount(id: managedVisibleAccount.id)
 
         #expect(rebuildCount == 0)
-        for _ in 0..<20 where rebuildCount == 0 {
-            await Task.yield()
-        }
+        await expectEventually { rebuildCount != 0 }
         #expect(rebuildCount == 1)
 
         await blocker.waitUntilStarted()
@@ -1132,10 +1128,7 @@ extension StatusMenuCodexSwitcherTests {
         await blocker.waitUntilStarted()
         controller?.releaseStatusItemsForTesting()
         controller = nil
-        for _ in 0..<20 where releasedController.value != nil {
-            await Task.yield()
-        }
-        #expect(releasedController.value == nil)
+        await expectEventually { releasedController.value == nil }
 
         await blocker.resume(with: .success(self.snapshot(email: "managed@example.com", percent: 17)))
     }

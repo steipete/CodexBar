@@ -3,7 +3,7 @@ import CodexBarCore
 import Foundation
 import Testing
 
-struct CLIServeHeapTrimmerTests {
+struct CLIServeMemoryReliefTests {
     @Test
     func `serve releases transient cost scan memory while remaining healthy`() async throws {
         let binary = URL(fileURLWithPath: CommandLine.arguments[0])

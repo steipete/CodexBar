@@ -11,8 +11,9 @@ enum MenuBarMetricWindowResolver {
         now: Date = Date())
         -> RateWindow?
     {
-        guard let snapshot else { return nil }
+        guard let original = snapshot else { return nil }
         let presentation = ProviderDescriptorRegistry.descriptor(for: provider).presentation
+        let snapshot = presentation.quotaSnapshot(original)
         let metric = preference.providerMetric
         switch presentation.menuBarWindow(context: ProviderMenuBarWindowContext(
             metric: metric,
@@ -38,6 +39,9 @@ enum MenuBarMetricWindowResolver {
         case .extraUsage:
             return snapshot.providerCost?.spendLimitWindow
         case .primary, .secondary, .tertiary:
+            if preference == .tertiary, original.tertiary == nil, let projected = snapshot.tertiary {
+                return projected
+            }
             return ProviderUsagePresentation.window(
                 in: snapshot,
                 following: presentation.requestedMenuBarLaneOrder(for: metric))
