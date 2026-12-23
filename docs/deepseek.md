@@ -124,7 +124,7 @@ Full Disk Access grants broad access to files on your Mac. It is not necessarily
   uses the neutral DeepSeek glyph instead of interpreting balance availability as quota progress. The provider-switcher
   tab likewise omits the percentage meter for balance-only readings, which have no quota denominator. Numeric balance,
   add-credits warnings, and the binary `primary` window in JSON remain unchanged.
-- Token-account selection injects the selected key into the fetch environment; otherwise CodexBar reads `DEEPSEEK_API_KEY` / `DEEPSEEK_KEY`.
+- The profile picker and refresh resolve the same key, including keys pasted with matching quotes. Token-account selection injects the selected key into the fetch environment; otherwise CodexBar reads `DEEPSEEK_API_KEY` / `DEEPSEEK_KEY`.
 
 ## Key files
 

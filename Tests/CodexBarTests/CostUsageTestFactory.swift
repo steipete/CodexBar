@@ -47,7 +47,7 @@ extension CostUsageScanner {
         codexBufferedSubagentLines: [CodexBufferedFastLine]? = nil,
         codexBufferedUnresolvedForkLines: [CodexBufferedFastLine]? = nil) -> CostUsageFileUsage
     {
-        CostUsageFileUsage(
+        var usage = CostUsageFileUsage(
             mtimeUnixMs: mtimeUnixMs,
             size: size,
             days: days,
@@ -86,9 +86,10 @@ extension CostUsageScanner {
             codexScanComplete: codexScanComplete,
             codexJSONLResumeState: codexJSONLResumeState,
             codexForkAccountingState: codexForkAccountingState,
-            codexRequestLedgerState: codexRequestLedgerState,
             codexBufferedSubagentLines: codexBufferedSubagentLines,
             codexBufferedUnresolvedForkLines: codexBufferedUnresolvedForkLines)
+        usage.codexRequestLedgerState = codexRequestLedgerState
+        return usage
     }
 }
 

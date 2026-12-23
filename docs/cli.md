@@ -302,6 +302,7 @@ Provider subprocesses retain the caller's environment on both platforms.
     remains on disk and may still contain history.
   - `--all` clears cookies, cost caches and stored usage history. `--provider` is cookie-only and cannot be combined with `--cost` or `--all`.
 - `codexbar cookie refresh` ignores the provider's current cookie caches while importing a replacement through its web strategy. A failed or interrupted import leaves existing cookies intact.
+  - `cookie refresh --all` reports app-only browser imports (LongCat and MiniMax) as skipped before checking Keychain access. Naming either provider directly returns an argument error. Refresh in the app or supply a manual cookie for CLI usage.
   - Choose exactly one of `--provider <id>` or `--all`; provider support comes from shared browser-cookie metadata rather than a fixed CLI list.
   - Prompt-capable Chromium imports require `--allow-keychain-prompt`. Without it, the command fails before cache mutation with an interactive-retry hint.
   - Selected-profile providers use only their configured browser for that check. Safari needs no Chromium Keychain acknowledgment; a validated nonpersistent refresh succeeds without storing cookies.

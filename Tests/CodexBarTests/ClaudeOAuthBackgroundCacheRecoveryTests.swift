@@ -240,11 +240,6 @@ struct ClaudeOAuthBackgroundCacheRecoveryTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let environment = ["HOME": root.path, "CLAUDE_CONFIG_DIR": root.path]
 
-        let registered = URLProtocol.registerClass(ClaudeOAuthRefreshRecoveryStubURLProtocol.self)
-        defer {
-            URLProtocol.unregisterClass(ClaudeOAuthRefreshRecoveryStubURLProtocol.self)
-        }
-        try #require(registered)
         try await KeychainCacheStore.withServiceOverrideForTesting(service) {
             KeychainCacheStore.setTestStoreForTesting(true)
             defer { KeychainCacheStore.setTestStoreForTesting(false) }
@@ -288,17 +283,35 @@ struct ClaudeOAuthBackgroundCacheRecoveryTests {
         memory: ClaudeOAuthCredentialsStore.MemoryCacheStore,
         pending: ClaudeOAuthCredentialsStore.PendingCacheClearMemoryStore) async throws
     {
-        try await ClaudeOAuthRefreshFailureGate.$shouldAttemptOverride.withValue(true) {
+        let key = ClaudeOAuthCredentialsStore.cacheKeyForTesting(profileIdentifier: profileIdentifier)
+        let expired = Data("""
+        {"claudeAiOauth":{"accessToken":"expired","refreshToken":"synthetic-refresh-token","expiresAt":1000,
+        "scopes":["user:profile"]}}
+        """.utf8)
+        KeychainCacheStore.store(
+            key: key,
+            entry: ClaudeOAuthCredentialsStore.CacheEntry(
+                data: expired, storedAt: Date(), owner: .codexbar, profileIdentifier: profileIdentifier))
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            let body = Data("""
+            {"access_token":"synthetic-refreshed-token","refresh_token":"synthetic-rotated-refresh",
+            "expires_in":7200,"token_type":"Bearer"}
+            """.utf8)
+            return (body, response)
+        }
+        try await ClaudeOAuthCredentialsStore.$refreshTransport.withValue(transport) {
             // The refresh completes even when the persistent cache rejects the write; the armed
             // tombstone must keep a matching in-memory recovery or the next load drops the fresh
             // credential.
             try await KeychainCacheStore.withStoreFailureStatusOverrideForTesting(
                 errSecInteractionNotAllowed)
             {
-                let refreshed = try await ClaudeOAuthCredentialsStore.refreshAccessToken(
-                    refreshToken: "synthetic-refresh-token",
-                    existingScopes: ["user:profile"],
-                    existingRateLimitTier: nil)
+                let refreshed = try await ClaudeOAuthCredentialsStore.loadRecordWithAutoRefresh(
+                    environment: environment,
+                    allowKeychainPrompt: false,
+                    allowClaudeKeychainRepairWithoutPrompt: false).credentials
                 #expect(refreshed.accessToken == "synthetic-refreshed-token")
                 #expect(refreshed.refreshToken == "synthetic-rotated-refresh")
             }
@@ -324,7 +337,6 @@ struct ClaudeOAuthBackgroundCacheRecoveryTests {
                 #expect(loaded.owner == .codexbar)
 
                 #expect(!pending.isPending(profileIdentifier: profileIdentifier))
-                let key = ClaudeOAuthCredentialsStore.cacheKeyForTesting(profileIdentifier: profileIdentifier)
                 guard case let .found(entry) = KeychainCacheStore.load(
                     key: key, as: ClaudeOAuthCredentialsStore.CacheEntry.self)
                 else {
@@ -500,33 +512,5 @@ struct ClaudeOAuthBackgroundCacheRecoveryTests {
         "scopes":["user:profile"]}}
         """.utf8)
     }
-}
-
-private final class ClaudeOAuthRefreshRecoveryStubURLProtocol: URLProtocol {
-    override static func canInit(with request: URLRequest) -> Bool {
-        request.url?.host == "platform.claude.com" && request.url?.path == "/v1/oauth/token"
-    }
-
-    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
-        request
-    }
-
-    override func startLoading() {
-        guard let url = self.request.url,
-              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
-        else {
-            self.client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-            return
-        }
-        let data = Data("""
-        {"access_token":"synthetic-refreshed-token","refresh_token":"synthetic-rotated-refresh",
-        "expires_in":7200,"token_type":"Bearer"}
-        """.utf8)
-        self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        self.client?.urlProtocol(self, didLoad: data)
-        self.client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
 }
 #endif

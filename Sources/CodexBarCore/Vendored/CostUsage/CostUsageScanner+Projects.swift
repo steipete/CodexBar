@@ -3,9 +3,8 @@ import Foundation
 extension CostUsageScanner {
     static func codexCache(_ cache: CostUsageCache, scopedTo roots: [URL]) -> CostUsageCache {
         var scoped = cache
-        scoped.files = cache.files.filter { filePath, _ in
-            Self.isWithinCodexRoots(fileURL: URL(fileURLWithPath: filePath), roots: roots)
-        }
+        var folders = CodexSessionFolders(roots: roots)
+        scoped.files = cache.files.filter { filePath, _ in folders.contain(session: filePath) }
         scoped.days = [:]
         for usage in scoped.files.values {
             Self.applyFileDays(cache: &scoped, fileDays: usage.days, sign: 1)
@@ -59,6 +58,7 @@ extension CostUsageScanner {
         var latestSessions: [String: (usage: CostUsageFileUsage, report: CostUsageDailyReport, path: String)] = [:]
         let projectPathResolver = CodexCanonicalProjectPathResolver()
         var accumulatorsByProjectPath: [String: CodexProjectBreakdownAccumulator] = [:]
+        var sessionFolders = sessionRoots.map { CodexSessionFolders(roots: $0) }
         for (filePath, usage) in cache.files {
             guard usage.touchesCodexScanWindow(
                 sinceKey: range.scanSinceKey,
@@ -72,9 +72,7 @@ extension CostUsageScanner {
             fileCache.files[filePath] = usage
             fileCache.days = usage.days
             let report = report(fileCache)
-            let includeSession = sessionRoots.map {
-                Self.isWithinCodexRoots(fileURL: URL(fileURLWithPath: filePath), roots: $0)
-            } ?? true
+            let includeSession = sessionFolders?.contain(session: filePath) ?? true
             if includeSession {
                 let id = usage.sessionId ?? URL(fileURLWithPath: filePath).deletingPathExtension().lastPathComponent
                 if !id.isEmpty, latestSessions[id].map({ $0.usage.mtimeUnixMs < usage.mtimeUnixMs }) ?? true {

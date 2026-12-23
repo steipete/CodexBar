@@ -26,7 +26,8 @@ struct CodexHistoryReport: Sendable {
 struct CodexHistorySources: Equatable, Sendable {
     let window: [String]
     let sessionFiles: Data
-    let prices: [CostUsageClaudeFileStamp?]
+    /// The scan's own key, so prices of other providers do not count as a change.
+    let prices: String
 
     /// A ledger that is up to date for one is up to date for the other. Its days follow the time zone.
     func hasSameContent(as other: Self) -> Bool {
@@ -51,10 +52,8 @@ struct CodexHistorySources: Equatable, Sendable {
                 range.calendar.timeZone.identifier,
             ],
             sessionFiles: Data(digest.finalize()),
-            prices: [
-                .read(at: ModelsDevCache.cacheFileURL(cacheRoot: options.cacheRoot)),
-                .read(at: CostUsageCustomPricing.defaultFileURL()),
-            ])
+            prices: CostUsageScanner.codexPricingKey(
+                modelsDevArtifact: ModelsDevCache.load(cacheRoot: options.cacheRoot).artifact))
     }
 
     /// Costs one `stat` per session, of the target if it is a link.
