@@ -2,6 +2,57 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <item>
+      <title>0.88.1</title>
+      <pubDate>Wed, 23 Dec 2026 02:19:59 +0000</pubDate>
+      <sparkle:version>182</sparkle:version>
+      <sparkle:shortVersionString>0.88.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown">## CodexBar 0.88.1
+
+**Highlights:** Today's Codex cost keeps moving while older history is still being indexed, and large Codex and Claude histories open with less CPU and memory. Muse subscriptions load again after a site change, Muse Code stops asking for the Keychain password after each login renewal, Claude shows the login you are using now, and Kiro joins the Usage and Switcher widgets. Many provider login and balance fixes come from [@LeoLin990405](https://github.com/LeoLin990405).
+
+### Changed
+
+- Providers: the Mac app now honors a usage source saved in the config file, as the CLI already did, so a provider may switch to a source you chose earlier. Xiaomi MiMo gains a Usage source picker ([#5688](https://github.com/steipete/CodexBar/issues/5688), [#5687](https://github.com/steipete/CodexBar/issues/5687), [#5689](https://github.com/steipete/CodexBar/issues/5689), [#5690](https://github.com/steipete/CodexBar/issues/5690)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- Performance: keep animation state only for visible icons, skip rebuilding menus that are already up to date, and reuse layout measurements when switching providers ([#5721](https://github.com/steipete/CodexBar/issues/5721)).
+- Performance: plugin-based providers no longer leave a timer running after each refresh, and use less memory after loading ([#5723](https://github.com/steipete/CodexBar/issues/5723)).
+- Performance: Codex looks up accounts once per refresh, reads dashboard charts in one pass, and uses one timer to close idle dashboard pages ([#5722](https://github.com/steipete/CodexBar/issues/5722)).
+- Performance: Settings panes redraw only when a switch they show changes, and the window opens with less repeated work ([#5724](https://github.com/steipete/CodexBar/issues/5724)).
+- Codex: use much less CPU and memory when loading and refreshing large local cost histories ([#5725](https://github.com/steipete/CodexBar/issues/5725)).
+- Claude: open large local histories faster and with less memory ([#5727](https://github.com/steipete/CodexBar/issues/5727)).
+- Performance: background refreshes skip iCloud and notification bookkeeping that nothing needs ([#5726](https://github.com/steipete/CodexBar/issues/5726)).
+- Widgets: pick Kiro in the Usage and Switcher widgets to see monthly and bonus credits ([#5716](https://github.com/steipete/CodexBar/issues/5716)). Thanks [@dalestubblefield](https://github.com/dalestubblefield)!
+- Performance: load the model price list once and share it between providers, which lowers memory use after launch ([#5728](https://github.com/steipete/CodexBar/issues/5728)).
+
+### Fixed
+
+- Trae CN: send only cookies that belong to the API host, and show the matching cached session in Settings ([#5682](https://github.com/steipete/CodexBar/issues/5682), [#5681](https://github.com/steipete/CodexBar/issues/5681)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- WorkBuddy: keep the balance and the next valid reset when a cycle date is unreadable or frozen credits are missing ([#5686](https://github.com/steipete/CodexBar/issues/5686), [#5685](https://github.com/steipete/CodexBar/issues/5685)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- Kimi: accept environment tokens and manual cookies on Linux, including quoted values and the lowercase variable ([#5684](https://github.com/steipete/CodexBar/issues/5684), [#5683](https://github.com/steipete/CodexBar/issues/5683)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- SiliconFlow: run Auto on Linux and tell a missing session apart from an expired one ([#5680](https://github.com/steipete/CodexBar/issues/5680), [#5679](https://github.com/steipete/CodexBar/issues/5679)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- Helmcode and Zed: send only cookies that belong to the API host; older sessions may need one refresh ([#5692](https://github.com/steipete/CodexBar/issues/5692)).
+- Providers: `--web-timeout 0` uses the default timeout instead of failing in Gemini Web and SiliconFlow, and unavailable sources explain what to check ([#5694](https://github.com/steipete/CodexBar/issues/5694)).
+- Claude: show usage for the login Claude Code is using now, in the menu and Overview, when no claude-swap account is active ([#5693](https://github.com/steipete/CodexBar/issues/5693)).
+- Codex: update cost totals as soon as the shown period has been read, instead of keeping an early partial estimate ([#5695](https://github.com/steipete/CodexBar/issues/5695)).
+- StepFun: clearing the username also clears the saved password, so it can no longer be sent as a session token, and older manual tokens stay out of the Password field ([#5699](https://github.com/steipete/CodexBar/issues/5699), [#5698](https://github.com/steipete/CodexBar/issues/5698)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- MiniMax: keep cookie controls available with standard API keys, and use the selected cookie account even when a Coding Plan key is set ([#5711](https://github.com/steipete/CodexBar/issues/5711), [#5710](https://github.com/steipete/CodexBar/issues/5710)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- Qwen Cloud: look up a missing or invalid session once instead of scanning browser cookies twice ([#5709](https://github.com/steipete/CodexBar/issues/5709), [#5708](https://github.com/steipete/CodexBar/issues/5708)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- DeepSeek: show monthly costs when the first currency is empty, and stop retrying rejected Platform tokens ([#5701](https://github.com/steipete/CodexBar/issues/5701), [#5700](https://github.com/steipete/CodexBar/issues/5700)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- MiniMax: keep unlimited five-hour windows visible when the console adds timestamps ([#5713](https://github.com/steipete/CodexBar/issues/5713), [#5712](https://github.com/steipete/CodexBar/issues/5712)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- z.ai, Poe and Venice: stop showing a blank balance as zero ([#5703](https://github.com/steipete/CodexBar/issues/5703), [#5702](https://github.com/steipete/CodexBar/issues/5702)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- Alibaba Coding Plan: show the active plan's name when an older plan has expired ([#5705](https://github.com/steipete/CodexBar/issues/5705), [#5704](https://github.com/steipete/CodexBar/issues/5704)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- Xiaomi MiMo: accept quoted, padded and uppercase Token Plan region values ([#5707](https://github.com/steipete/CodexBar/issues/5707), [#5706](https://github.com/steipete/CodexBar/issues/5706)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- Alibaba Coding Plan, Alibaba Token Plan and MiniMax: recover from expired web sessions that redirect to sign-in ([#5715](https://github.com/steipete/CodexBar/issues/5715), [#5696](https://github.com/steipete/CodexBar/issues/5696)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- CLI: `codexbar diagnose` recognizes environment and saved credentials for Alibaba Coding Plan, DeepSeek, Doubao, LongCat and StepFun ([#5715](https://github.com/steipete/CodexBar/issues/5715), [#5697](https://github.com/steipete/CodexBar/issues/5697)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- Muse Code: stop repeated Keychain prompts after a login renewal by asking Muse for usage when direct access is gone, and add a Usage source setting ([#5714](https://github.com/steipete/CodexBar/issues/5714)). Thanks [@zichenzheng](https://github.com/zichenzheng)!
+- Claude: keep a login CodexBar manages when the app and `codexbar serve` or the CLI refresh it at the same time ([#5730](https://github.com/steipete/CodexBar/issues/5730)).
+- Muse Code: with the usage source on Auto, wait while the login Keychain is locked instead of starting Muse, which could show an unlock dialog ([#5731](https://github.com/steipete/CodexBar/issues/5731)).
+- Codex: keep today's cost and tokens up to date while older history is still being indexed, including sessions started since the last refresh ([#5732](https://github.com/steipete/CodexBar/issues/5732)).
+- Muse: load subscriptions again after muse.ai changed its site ([#5736](https://github.com/steipete/CodexBar/issues/5736), [#5735](https://github.com/steipete/CodexBar/issues/5735)). Thanks [@jclabsofficial-source](https://github.com/jclabsofficial-source)!
+</description>
+      <enclosure url="https://github.com/steipete/CodexBar/releases/download/v0.88.1/CodexBar-macos-universal-0.88.1.zip" length="88634708" type="application/octet-stream" sparkle:edSignature="IqpCoBhaorjwbiUPj9p+oHRl5UHD5CGAPQ7PZQ/S1fsxOy3MXSDroRXzN7XwCOprIwfuhxkTlvV08N3A4RpaDw==" />
+    </item>
+    <item>
       <title>0.88.0</title>
       <pubDate>Tue, 22 Dec 2026 15:19:16 +0000</pubDate>
       <sparkle:version>181</sparkle:version>
