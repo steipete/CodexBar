@@ -221,9 +221,9 @@ struct CodexManagedOpenAIWebTests {
 
         OpenAIDashboardWebsiteDataStore.clearCacheForTesting()
         let cache = OpenAIDashboardWebViewCache.shared
-        cache.clearAllForTesting()
+        cache.evictAll()
         defer {
-            cache.clearAllForTesting()
+            cache.evictAll()
             OpenAIDashboardWebsiteDataStore.clearCacheForTesting()
         }
 

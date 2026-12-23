@@ -1,10 +1,35 @@
 import Foundation
+import Observation
+import os
 import Testing
 @testable import CodexBar
 @testable import CodexBarCore
 
 @MainActor
 struct ProviderStatusRefreshPublicationTests {
+    @Test
+    func `unchanged status refresh skips redundant publications`() async {
+        let providers = UsageProvider.allCases.filter { $0 != .antigravity }.prefix(30)
+        let store = Self.makeStore(providers: Set(providers))
+        store._test_providerStatusFetchOverride = { Self.status(.none, description: $0.rawValue) }
+        for provider in providers {
+            await store.refreshProviderStatus(provider)
+        }
+        #expect(store.statuses.count == 30)
+
+        let changes = OSAllocatedUnfairLock(initialState: 0)
+        for provider in providers {
+            withObservationTracking {
+                _ = store.statuses
+            } onChange: {
+                changes.withLock { $0 += 1 }
+            }
+            await store.refreshProviderStatus(provider)
+        }
+        #expect(changes.withLock { $0 } == 0)
+        #expect(store.providerStatusRequestGeneration == 60)
+    }
+
     @Test
     func `late scoped status cannot replace a newer background status`() async {
         let store = Self.makeStore()

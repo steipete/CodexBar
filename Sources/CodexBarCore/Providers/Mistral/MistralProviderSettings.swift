@@ -17,9 +17,3 @@ extension ProviderSettingsSnapshot {
         self.make(mistral, for: MistralProviderSettingsKey.self)
     }
 }
-
-extension ProviderSettingsSnapshotContribution {
-    public static func mistral(_ section: MistralProviderSettings) -> Self {
-        Self(section, for: MistralProviderSettingsKey.self)
-    }
-}

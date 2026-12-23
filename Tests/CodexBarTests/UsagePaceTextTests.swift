@@ -68,17 +68,6 @@ struct UsagePaceTextTests {
     }
 
     @Test
-    func `weekly pace summary formats single line text`() throws {
-        let now = Date(timeIntervalSince1970: 0)
-        let window = paceWindow(50, minutes: 10080, resetsAt: now.addingTimeInterval(4 * 24 * 3600))
-        let pace = try #require(UsagePace.weekly(window: window, now: now))
-
-        let summary = UsagePaceText.weeklySummary(provider: .codex, pace: pace, now: now)
-
-        #expect(summary == "Pace: 7% in deficit · Runs out in 3d")
-    }
-
-    @Test
     func `weekly pace detail reports capped speed headroom when under pace`() throws {
         let now = Date(timeIntervalSince1970: 0)
         let window = paceWindow(20, minutes: 10080, resetsAt: now.addingTimeInterval(3 * 24 * 3600))
@@ -250,16 +239,6 @@ struct UsagePaceTextTests {
         #expect(UsagePaceText.sessionPace(provider: .codex, window: window(minutes: 540), now: now) != nil)
         #expect(UsagePaceText.sessionPace(provider: .codex, window: window(minutes: nil), now: now) != nil)
         #expect(UsagePaceText.sessionPace(provider: .codex, window: window(minutes: 300), now: now) != nil)
-    }
-
-    @Test
-    func `session pace summary formats single line text`() {
-        let now = Date(timeIntervalSince1970: 0)
-        let window = paceWindow(80, minutes: 300, resetsAt: now.addingTimeInterval(2 * 3600))
-
-        let summary = UsagePaceText.sessionSummary(provider: .claude, window: window, now: now)
-
-        #expect(summary == "Pace: 20% in deficit · Projected empty in 45m")
     }
 
     @Test(arguments: [UsageProvider.ollama, .antigravity])

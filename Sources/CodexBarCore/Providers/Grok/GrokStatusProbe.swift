@@ -27,30 +27,12 @@ enum GrokProductUsageDetails {
 
 public struct GrokUsageSnapshot: Sendable {
     public let billing: GrokBillingResponse?
-    public let webBilling: GrokWebBillingSnapshot?
+    public internal(set) var webBilling: GrokWebBillingSnapshot?
     public let credentials: GrokCredentials?
     public let localSummary: GrokLocalSessionSummary?
-    public let diagnostic: String?
     public let updatedAt: Date
-    public let subscriptionTier: String?
-
-    public init(
-        billing: GrokBillingResponse?,
-        webBilling: GrokWebBillingSnapshot? = nil,
-        credentials: GrokCredentials?,
-        localSummary: GrokLocalSessionSummary?,
-        updatedAt: Date,
-        diagnostic: String? = nil,
-        subscriptionTier: String? = nil)
-    {
-        self.billing = billing
-        self.webBilling = webBilling
-        self.credentials = credentials
-        self.localSummary = localSummary
-        self.diagnostic = diagnostic
-        self.updatedAt = updatedAt
-        self.subscriptionTier = subscriptionTier
-    }
+    public internal(set) var diagnostic: String?
+    public internal(set) var subscriptionTier: String?
 
     public func toUsageSnapshot() -> UsageSnapshot {
         // Primary window: credit usage (against included limit) from the CLI RPC,

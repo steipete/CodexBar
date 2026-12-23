@@ -6,7 +6,7 @@ struct ShareStatsCardView: View {
     let payload: ShareStatsPayload
 
     static func providerDisplayLimit(for providerCount: Int) -> Int {
-        providerCount > 5 ? 4 : min(providerCount, 5)
+        providerCount > 5 ? 4 : providerCount
     }
 
     @Environment(\.colorScheme) private var colorScheme
@@ -58,7 +58,7 @@ struct ShareStatsCardView: View {
     private var hero: some View {
         HStack(alignment: .bottom, spacing: 52) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(L("TRACKED TOKENS · %@", String(describing: self.periodLabel)))
+                Text(L("TRACKED TOKENS · %@", self.periodLabel))
                     .font(.system(size: 20, weight: .semibold, design: .rounded))
                     .tracking(1.8)
                     .foregroundStyle(.secondary)
@@ -71,7 +71,7 @@ struct ShareStatsCardView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 9) {
-                Text(L("EST. %@", String(describing: self.spendLabel)))
+                Text(L("EST. %@", self.spendLabel))
                     .font(.system(size: 18, weight: .semibold, design: .rounded))
                     .tracking(1.2)
                     .foregroundStyle(.secondary)
@@ -98,7 +98,7 @@ struct ShareStatsCardView: View {
     }
 
     private var currencySummary: String {
-        let hiddenCount = self.payload.currencies.count - min(self.payload.currencies.count, 2)
+        let hiddenCount = self.payload.currencies.count - 2
         return hiddenCount > 0
             ? L("+%d more currencies · see subscription rows", hiddenCount)
             : ShareStatsFormatting.subscriptionSummary(count: self.payload.providers.count)
@@ -162,7 +162,7 @@ struct ShareStatsCardView: View {
     }
 
     private var isAllTime: Bool {
-        self.payload.days >= SpendDashboardSource.scanDays
+        ShareStatsFormatting.isAllTime(self.payload)
     }
 
     private var periodLabel: String {
@@ -206,11 +206,36 @@ struct ShareStatsCardView: View {
         HStack(spacing: 12) {
             Label(L("LOCAL · AGGREGATE ONLY"), systemImage: "lock.shield")
             Spacer()
-            Text(L("DATA THROUGH %@", String(describing: ShareStatsFormatting.dataThrough(self.payload).uppercased())))
+            Text(L("DATA THROUGH %@", ShareStatsFormatting.dataThrough(self.payload).uppercased()))
         }
         .font(.system(size: 14, weight: .medium, design: .rounded))
         .tracking(0.7)
         .foregroundStyle(.secondary)
+    }
+}
+
+extension View {
+    fileprivate func shareStatsRow(height: CGFloat) -> some View {
+        self
+            .padding(.horizontal, 9)
+            .frame(height: height)
+            .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 9))
+            .overlay {
+                RoundedRectangle(cornerRadius: 9)
+                    .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+            }
+    }
+}
+
+private struct ShareStatsRank: View {
+    let rank: Int?
+
+    var body: some View {
+        Text(self.rank.map { String(format: "%02d", $0) } ?? "·")
+            .font(.system(size: 17, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .frame(width: 27, alignment: .leading)
     }
 }
 
@@ -221,11 +246,7 @@ private struct ShareStatsModelRow: View {
     var body: some View {
         HStack(spacing: 9) {
             SpendProviderIcon(provider: self.model.provider, size: 24)
-            Text(self.rank.map { String(format: "%02d", $0) } ?? "·")
-                .font(.system(size: 17, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 27, alignment: .leading)
+            ShareStatsRank(rank: self.rank)
             VStack(alignment: .leading, spacing: 1) {
                 Text(self.model.modelName)
                     .font(.system(size: 20, weight: .semibold, design: .rounded))
@@ -243,13 +264,7 @@ private struct ShareStatsModelRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 9)
-        .frame(height: 48)
-        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 9))
-        .overlay {
-            RoundedRectangle(cornerRadius: 9)
-                .stroke(Color.primary.opacity(0.10), lineWidth: 1)
-        }
+        .shareStatsRow(height: 48)
     }
 
     private var detail: String {
@@ -268,11 +283,7 @@ private struct ShareStatsProviderRow: View {
     var body: some View {
         HStack(spacing: 9) {
             SpendProviderIcon(provider: self.provider.provider, size: 24)
-            Text(String(format: "%02d", self.rank))
-                .font(.system(size: 17, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 27, alignment: .leading)
+            ShareStatsRank(rank: self.rank)
             HStack(spacing: 8) {
                 Text(self.provider.providerName)
                     .font(.system(size: 20, weight: .semibold, design: .rounded))
@@ -293,13 +304,7 @@ private struct ShareStatsProviderRow: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
         }
-        .padding(.horizontal, 9)
-        .frame(height: 44)
-        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 9))
-        .overlay {
-            RoundedRectangle(cornerRadius: 9)
-                .stroke(Color.primary.opacity(0.10), lineWidth: 1)
-        }
+        .shareStatsRow(height: 44)
     }
 
     private var detail: String {
@@ -315,7 +320,7 @@ private struct ShareStatsProviderRow: View {
         } else {
             metrics.append(L("Spend unavailable"))
         }
-        return metrics.isEmpty ? L("connected") : metrics.joined(separator: " · ")
+        return metrics.joined(separator: " · ")
     }
 }
 

@@ -43,9 +43,7 @@ extension StatusItemController {
             menu.addItem(self.makeUsageCardItem(model, context: context))
         }
         menu.addItem(.separator())
-        if self.addStorageMenuCardSection(to: menu, provider: context.currentProvider, width: context.menuWidth) {
-            menu.addItem(.separator())
-        }
+        self.addStorageMenuCardSection(to: menu, context: context)
     }
 
     func addCodexAccountMenuCards(

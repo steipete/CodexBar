@@ -13,9 +13,7 @@ extension StatusItemController {
             _ = self.settings.debugLogLevel
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.observeIconPerfRefreshCycleChanges()
-                self.handleIconPerfRefreshCycleChange()
+                self?.observeIconPerfRefreshCycleChanges()
             }
         }
         self.handleIconPerfRefreshCycleChange()
