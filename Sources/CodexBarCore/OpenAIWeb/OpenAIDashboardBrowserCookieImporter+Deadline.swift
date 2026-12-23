@@ -47,24 +47,10 @@ extension OpenAIDashboardBrowserCookieImporter {
         timeoutObserver: (@Sendable () -> Void)? = nil,
         operation: @escaping @Sendable () throws -> T) async throws -> T
     {
-        // The detached/GCD loader does not inherit TaskLocal prompt policy or retry selection.
+        // The GCD loader does not inherit TaskLocal prompt policy or retry selection.
         let contextualOperation = BrowserCookieAccessGate.operationPreservingAccessContext(operation)
-        guard let deadline else {
-            return try await Task.detached(priority: .userInitiated, operation: contextualOperation).value
-        }
-        let timeout = try self.remainingTimeout(until: deadline)
-        let completion = CookieLoadCompletion()
-        return try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let result = Result(catching: contextualOperation)
-                completion.finish { continuation.resume(with: result) }
-            }
-            self.deadlineQueue.asyncAfter(deadline: .now() + timeout) {
-                completion.finish {
-                    timeoutObserver?()
-                    continuation.resume(throwing: URLError(.timedOut))
-                }
-            }
+        return try await self.runBounded(deadline: deadline, timeoutObserver: timeoutObserver) { finish in
+            DispatchQueue.global(qos: .userInitiated).async { finish(Result(catching: contextualOperation)) }
         }
     }
 
@@ -72,24 +58,8 @@ extension OpenAIDashboardBrowserCookieImporter {
         deadline: Date?,
         operation: @escaping @Sendable () throws -> T) async throws -> T
     {
-        guard let deadline else {
-            return try await withCheckedThrowingContinuation { continuation in
-                self.cookieCacheQueue.async {
-                    continuation.resume(with: Result(catching: operation))
-                }
-            }
-        }
-
-        let timeout = try self.remainingTimeout(until: deadline)
-        let completion = CookieLoadCompletion()
-        return try await withCheckedThrowingContinuation { continuation in
-            self.cookieCacheQueue.async {
-                let result = Result(catching: operation)
-                completion.finish { continuation.resume(with: result) }
-            }
-            self.deadlineQueue.asyncAfter(deadline: .now() + timeout) {
-                completion.finish { continuation.resume(throwing: URLError(.timedOut)) }
-            }
+        try await self.runBounded(deadline: deadline) { finish in
+            self.cookieCacheQueue.async { finish(Result(catching: operation)) }
         }
     }
 
@@ -98,20 +68,24 @@ extension OpenAIDashboardBrowserCookieImporter {
         timeoutObserver: (@Sendable () -> Void)? = nil,
         start: (@escaping @Sendable (T) -> Void) -> Void) async throws -> T
     {
-        let completion = CookieLoadCompletion()
-        guard let deadline else {
-            return await withCheckedContinuation { continuation in
-                start { value in
-                    completion.finish { continuation.resume(returning: value) }
-                }
-            }
+        try await self.runBounded(deadline: deadline, timeoutObserver: timeoutObserver) { finish in
+            start { finish(.success($0)) }
         }
+    }
 
-        let timeout = try self.remainingTimeout(until: deadline)
+    /// Resumes once, with whichever comes first: the started work or the deadline.
+    private nonisolated(nonsending) static func runBounded<T: Sendable>(
+        deadline: Date?,
+        timeoutObserver: (@Sendable () -> Void)? = nil,
+        start: (@escaping @Sendable (Result<T, any Error>) -> Void) -> Void) async throws -> T
+    {
+        let timeout = try deadline.map { try self.remainingTimeout(until: $0) }
+        let completion = CookieLoadCompletion()
         return try await withCheckedThrowingContinuation { continuation in
-            start { value in
-                completion.finish { continuation.resume(returning: value) }
+            start { result in
+                completion.finish { continuation.resume(with: result) }
             }
+            guard let timeout else { return }
             self.deadlineQueue.asyncAfter(deadline: .now() + timeout) {
                 completion.finish {
                     timeoutObserver?()
