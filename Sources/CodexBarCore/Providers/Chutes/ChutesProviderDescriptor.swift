@@ -21,10 +21,7 @@ public enum ChutesProviderDescriptor {
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
                 showsSecondaryBalanceDescription: true,
-                hidesPrimaryResetWithoutDate: true),
-            menu: ProviderMenuDescriptorPresentation(
-                primaryDescriptionIsDetail: { _ in true },
-                secondaryDescriptionMode: .detailWhenResetDatePresent)),
+                hidesPrimaryResetWithoutDate: true)),
         aliases: ["chutes.ai"],
         scriptSettings: { ["BASE_URL": ChutesSettingsReader.apiURL(environment: $0.env).absoluteString] },
         validateContext: { context in

@@ -73,7 +73,6 @@ struct CodexProviderImplementation: ProviderImplementation {
                 actions: [],
                 isVisible: isVisible,
                 onChange: nil,
-                onAppDidBecomeActive: nil,
                 onAppearWhenEnabled: nil)
         }
 
@@ -187,43 +186,6 @@ struct CodexProviderImplementation: ProviderImplementation {
                     context.settings.codexCookieSource == .manual
                 }),
         ]
-    }
-
-    @MainActor
-    func appendUsageMenuEntries(context: ProviderMenuUsageContext, entries: inout [ProviderMenuEntry]) {
-        guard context.settings.showOptionalCreditsAndExtraUsage,
-              context.metadata.supportsCredits
-        else { return }
-
-        if let credits = CodexExtraUsageCost.creditsForDisplay(
-            context.store.credits,
-            attached: context.snapshot?.providerCost)
-        {
-            if let remaining = credits.displayRemaining {
-                entries.append(.text(
-                    String(format: L("credits_remaining"), UsageFormatter.creditsString(from: remaining)),
-                    .primary))
-            } else {
-                entries.append(.text("\(L("Credits")) · \(L("Balance")): \(L("Unavailable"))", .secondary))
-            }
-            if let limit = credits.codexCreditLimit {
-                var parts = [
-                    L("%@ used", UsageFormatter.creditsNumberString(from: limit.used)),
-                ]
-                if let resetsAt = limit.resetsAt {
-                    parts.append(L("resets %@", UsageFormatter.resetDescription(from: resetsAt)))
-                }
-                entries.append(.text(parts.joined(separator: " · "), .secondary))
-            }
-            if let latest = credits.events.first {
-                entries.append(.text(
-                    String(format: L("last_spend"), UsageFormatter.creditEventSummary(latest)),
-                    .secondary))
-            }
-        } else {
-            let hint = context.store.userFacingLastCreditsError ?? context.metadata.creditsHint
-            entries.append(.text(hint, .secondary))
-        }
     }
 
     @MainActor

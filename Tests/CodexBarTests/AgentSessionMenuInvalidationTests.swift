@@ -113,9 +113,7 @@ extension StatusMenuTests {
 
         // Session data changes while the user hovers an Overview row's chart submenu.
         controller.agentSessions.applyLocalScanResult([self.makeSession()])
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
 
         // The tracked parent must stay attached (stale) instead of being structurally rebuilt in
         // place, which would force-close the hovered submenu and feed the #2652 flicker loop.
@@ -125,9 +123,7 @@ extension StatusMenuTests {
 
         // Once the hovered submenu closes, the deferred rebuild lands exactly once.
         controller.menuDidClose(submenu)
-        for _ in 0..<20 where parentRebuildCount == 0 {
-            await Task.yield()
-        }
+        await expectEventually { parentRebuildCount != 0 }
         #expect(controller.openMenus[submenuKey] == nil)
         #expect(parentRebuildCount == 1)
         #expect(controller.menuVersions[menuKey] == controller.menuContentVersion)

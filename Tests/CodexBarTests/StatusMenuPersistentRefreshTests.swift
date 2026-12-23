@@ -51,7 +51,7 @@ private final class UpdateReadyUpdater: UpdaterProviding {
 }
 
 @MainActor
-private final class ManualRefreshGate {
+final class ManualRefreshGate {
     private var continuation: CheckedContinuation<Void, Never>?
     private var isOpen = false
 
@@ -75,13 +75,7 @@ private final class ManualRefreshGate {
     }
 
     func waitUntilSignaled(timeout: Duration = .seconds(5)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while !self.isOpen {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        guard await pollUntil(timeout: timeout, { self.isOpen }) else { return false }
         self.isOpen = false
         return true
     }
@@ -203,9 +197,7 @@ struct StatusMenuPersistentRefreshTests {
         let gate = ManualRefreshGate()
         controller._test_manualRefreshOperation = { await gate.wait() }
         #expect(try controller.handleMenuTrackingShortcutEvent(self.keyEvent("r", keyCode: 15), menu: menu))
-        for _ in 0..<20 where controller.manualRefreshTasks[.provider(.codex)] == nil {
-            await Task.yield()
-        }
+        await expectEventually { controller.manualRefreshTasks[.provider(.codex)] != nil }
 
         let task = try #require(controller.manualRefreshTasks[.provider(.codex)])
         #expect(!refreshItem.isEnabled)
@@ -1020,9 +1012,7 @@ extension StatusMenuPersistentRefreshTests {
         #expect(controller.isPersistentRefreshItem(refreshItem))
         let refreshView = try #require(refreshItem.view as? PersistentRefreshMenuView)
         #expect(refreshView.accessibilityPerformPress())
-        for _ in 0..<20 where controller.manualRefreshTasks[.provider(.claude)] == nil {
-            await Task.yield()
-        }
+        await expectEventually { controller.manualRefreshTasks[.provider(.claude)] != nil }
         let mouseTask = try #require(controller.manualRefreshTasks[.provider(.claude)])
 
         // Refreshing Claude greys the Claude row but must leave the Codex row available.
@@ -1035,9 +1025,7 @@ extension StatusMenuPersistentRefreshTests {
         let keyboardGate = ManualRefreshGate()
         controller._test_manualRefreshOperation = { await keyboardGate.wait() }
         #expect(try menu.performKeyEquivalent(with: self.keyEvent("r", keyCode: 15)))
-        for _ in 0..<20 where controller.manualRefreshTasks[.provider(.claude)] == nil {
-            await Task.yield()
-        }
+        await expectEventually { controller.manualRefreshTasks[.provider(.claude)] != nil }
         let keyboardTask = try #require(controller.manualRefreshTasks[.provider(.claude)])
         keyboardGate.resume()
         await keyboardTask.value
@@ -1063,9 +1051,7 @@ extension StatusMenuPersistentRefreshTests {
         #expect(controller.isPersistentRefreshItem(refreshItem))
         controller.performPersistentRefreshAction(in: ObjectIdentifier(menu))
         #expect(try menu.performKeyEquivalent(with: self.keyEvent("r", keyCode: 15)))
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
 
         #expect(requestCount == 0)
         #expect(controller.manualRefreshTasks.isEmpty)
@@ -1090,9 +1076,7 @@ extension StatusMenuPersistentRefreshTests {
         let refreshItem = try #require(menu.items.first { $0.title == "Refresh" })
         #expect(controller.isPersistentRefreshItem(refreshItem))
         controller.performPersistentRefreshAction(in: ObjectIdentifier(menu))
-        for _ in 0..<20 where controller.manualRefreshTasks[.global] == nil {
-            await Task.yield()
-        }
+        await expectEventually { controller.manualRefreshTasks[.global] != nil }
         let overviewTask = try #require(controller.manualRefreshTasks[.global])
         overviewGate.resume()
         await overviewTask.value
@@ -1102,9 +1086,7 @@ extension StatusMenuPersistentRefreshTests {
         let providerGate = ManualRefreshGate()
         controller._test_manualRefreshOperation = { await providerGate.wait() }
         #expect(try menu.performKeyEquivalent(with: self.keyEvent("r", keyCode: 15)))
-        for _ in 0..<20 where controller.manualRefreshTasks[.provider(.claude)] == nil {
-            await Task.yield()
-        }
+        await expectEventually { controller.manualRefreshTasks[.provider(.claude)] != nil }
         let providerTask = try #require(controller.manualRefreshTasks[.provider(.claude)])
         providerGate.resume()
         await providerTask.value
@@ -1337,11 +1319,7 @@ extension StatusMenuPersistentRefreshTests {
 
         controller.refreshNow()
         await claudeStarted.wait()
-        for _ in 0..<20 where controller.store.refreshingProviders != [.claude] {
-            await Task.yield()
-        }
-
-        #expect(controller.store.refreshingProviders == [.claude])
+        await expectEventually { controller.store.refreshingProviders == [.claude] }
         #expect(!monitor.isManualRefreshInFlight(for: .codex))
         #expect(monitor.isManualRefreshInFlight(for: .claude))
         #expect(monitor.subtitle(for: .codex, fallback: fallback).style == .info)
@@ -1665,9 +1643,7 @@ extension StatusMenuPersistentRefreshTests {
 
         // A Codex refresh must still start rather than being blocked by the in-flight Claude one.
         controller.performPersistentRefreshAction(in: ObjectIdentifier(codexMenu))
-        for _ in 0..<20 where controller.manualRefreshTasks[.provider(.codex)] == nil {
-            await Task.yield()
-        }
+        await expectEventually { controller.manualRefreshTasks[.provider(.codex)] != nil }
         let codexTask = try #require(controller.manualRefreshTasks[.provider(.codex)])
         #expect(controller.isRefreshActionInFlight(for: codexMenu))
 
@@ -1705,9 +1681,7 @@ extension StatusMenuPersistentRefreshTests {
         var requestCount = 0
         controller._test_manualRefreshOperation = { requestCount += 1 }
         controller.performPersistentRefreshAction(in: ObjectIdentifier(menu))
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
         #expect(requestCount == 0)
         #expect(controller.manualRefreshTasks[.global] == nil)
     }

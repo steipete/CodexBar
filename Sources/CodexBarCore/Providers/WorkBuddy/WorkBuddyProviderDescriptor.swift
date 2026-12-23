@@ -33,8 +33,6 @@ public enum WorkBuddyProviderDescriptor {
                 // Reward credits lapse instead of resetting, so the window carries the balance
                 // rather than a countdown the API cannot supply.
                 extraRateWindowUsesResetDescriptionAsDetail: { $0.id == "rewards" }),
-            menu: ProviderMenuDescriptorPresentation(
-                primaryDescriptionIsDetail: { _ in true }),
             planRow: ProviderPlanRowPresentation(label: "Plan")),
         webSource: .init(
             settingsSection: .init(

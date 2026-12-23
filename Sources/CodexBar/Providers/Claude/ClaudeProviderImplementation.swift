@@ -17,25 +17,6 @@ struct ClaudeProviderImplementation: ProviderImplementation {
     }
 
     @MainActor
-    func observeSettings(_ settings: SettingsStore) {
-        _ = settings.claudeUsageDataSource
-        _ = settings.claudeWorkspaceSpendEnabled
-        _ = settings.claudeAdminAPIKey
-        _ = settings.claudeCookieSource
-        _ = settings.claudeDesktopCookiesEnabled
-        _ = settings.claudeCookieHeader
-        _ = settings.claudeOAuthKeychainPromptMode
-        _ = settings.claudeOAuthDirectKeychainReadAllowed
-        _ = settings.claudeOAuthKeychainReadStrategy
-        _ = settings.claudeWebExtrasEnabled
-        _ = settings.claudeSwapEnabled
-        _ = settings.claudeSwapShowSingleAccount
-        _ = settings.claudeSwapExecutablePath
-        _ = settings.claudeSwapSource
-        _ = settings.claudeSwapCostDeclarations
-    }
-
-    @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
         .claude(context.settings.claudeSettingsSnapshot(tokenOverride: context.tokenOverride))
     }
@@ -175,7 +156,6 @@ struct ClaudeProviderImplementation: ProviderImplementation {
                 isVisible: isVisible,
                 isEnabled: isEnabled,
                 onChange: nil,
-                onAppDidBecomeActive: nil,
                 onAppearWhenEnabled: nil)
         }
 
@@ -223,7 +203,6 @@ struct ClaudeProviderImplementation: ProviderImplementation {
                 isVisible: nil,
                 isEnabled: nil,
                 onChange: nil,
-                onAppDidBecomeActive: nil,
                 onAppearWhenEnabled: nil),
             toggle(
                 id: "claude-swap-show-single-account",
@@ -354,35 +333,6 @@ struct ClaudeProviderImplementation: ProviderImplementation {
     @MainActor
     func runLoginFlow(context: ProviderLoginContext) async -> Bool {
         await context.controller.runClaudeLoginFlow()
-    }
-
-    @MainActor
-    func appendUsageMenuEntries(context: ProviderMenuUsageContext, entries: inout [ProviderMenuEntry]) {
-        if context.snapshot?.secondary == nil {
-            entries.append(.text(L("Weekly usage unavailable for this account."), .secondary))
-        }
-
-        if let cost = context.snapshot?.providerCost,
-           context.settings.showOptionalCreditsAndExtraUsage,
-           cost.currencyCode != "Quota"
-        {
-            func formatCost(_ value: Double) -> String {
-                UsageFormatter.convertedCostString(
-                    value,
-                    preferredCurrency: context.settings.preferredCurrencyCode,
-                    providerCurrency: cost.currencyCode)
-            }
-            if cost.limit > 0 {
-                let used = formatCost(cost.used)
-                let limit = formatCost(cost.limit)
-                entries.append(.text(String(format: L("extra_usage_format"), used, limit), .primary))
-            }
-            if let balance = cost.balance {
-                let value = formatCost(balance)
-                let label = cost.limit > 0 ? L("Balance") : L("Credits")
-                entries.append(.text("\(label): \(value)", .primary))
-            }
-        }
     }
 
     @MainActor

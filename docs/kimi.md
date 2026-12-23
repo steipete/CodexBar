@@ -23,7 +23,7 @@ Code subscription credentials.
 - Displays membership from the API/CLI usage response, with the active web subscription title as a fallback
 - Detects the installed Kimi CLI version, including standalone installs outside the GUI app PATH
 - Enriches Code API/CLI usage with the monthly membership pool when a web session is available
-- Automatic menu-bar usage prioritizes an exhausted monthly Total usage pool over reset Code windows; explicit window selections remain authoritative
+- Automatic menu-bar usage prioritizes a current exhausted Total usage pool over Code windows. It also shows a known current monthly pool on its own when the subscription lapses. Expired pools are ignored and explicit window selections remain authoritative.
 - When a known monthly Total usage pool is exhausted, the menu card marks shorter Code windows as blocked by the monthly limit and omits their pace forecasts. Raw API percentages and explicit menu-bar selections remain available; unknown or expired monthly limits do not block the card.
 - API-key, Kimi Code CLI, automatic cookie, and manual cookie authentication methods
 - Multiple labeled web accounts through the shared token-account editor
@@ -163,7 +163,8 @@ For advanced users or when automatic import fails:
 7. Paste it into the "Auth Token" field in CodexBar
 
 Manual mode never imports Desktop or browser credentials, including when the token field is empty or invalid.
-An explicit cookie environment variable can still supply the web token.
+An explicit cookie environment variable can supply the web token only when the Manual field is blank.
+An unreadable nonempty entry stops the web request so another account cannot take its place.
 
 ### Multiple Web Accounts
 
@@ -213,7 +214,8 @@ does not inspect Kimi Desktop or browser cookies.
 
 **Note**: Browser cookie import requires Full Disk Access permission.
 
-Setting **Cookie source** to **Off** prevents browser import on every Kimi path. Context-free token resolution is
+Setting **Cookie source** to **Off** disables web environment tokens and browser import on every Kimi path.
+Code API keys and the official CLI credential remain available. Context-free token resolution is
 limited to explicit environment values; only the provider's settings-aware web strategy may inspect browsers.
 
 ## API Details

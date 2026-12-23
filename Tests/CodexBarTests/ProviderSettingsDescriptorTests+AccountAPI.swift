@@ -3,7 +3,7 @@ import Testing
 @testable import CodexBarCore
 
 extension ProviderSettingsDescriptorTests {
-    @Test
+    @Test(StepFunCacheFixtures())
     func `StepFun region preserves the manual token and isolates the saved password`() throws {
         let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-stepfun-region")
         let settings = fixture.settings

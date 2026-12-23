@@ -211,7 +211,6 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
         Date,
         TimeInterval,
         [String: String]) async -> ClaudeOAuthDelegatedRefreshCoordinator.Outcome)?
-    @TaskLocal static var hasCachedCredentialsOverride: Bool?
     #endif
 
     /// Creates a new ClaudeUsageFetcher.

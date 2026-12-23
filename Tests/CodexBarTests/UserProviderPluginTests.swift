@@ -209,11 +209,19 @@ struct UserProviderPluginTests {
         _ = try fixture.write(
             name: "first.js",
             source: Self.menuPlugin(id: "first-meter", name: "First Meter"))
-        _ = try fixture.write(
-            name: "second.js",
-            source: Self.menuPlugin(id: "second-meter", name: "Second Meter"))
-        let plugins = UserProviderPluginRegistry.refresh(
-            loader: fixture.loader(transport: RecordingTransport(responseJSON: "{}"))).compactMap(\.plugin)
+        _ = try fixture.write(name: "second.js", source: """
+        defineProvider({
+          id: "second-meter", name: "Second Meter", endpoints: ["https://second-meter.example"],
+          settings: [],
+          async fetchUsage(ctx) {
+            const response = await ctx.http.getJSON("https://second-meter.example/usage");
+            return { primary: { usedPercent: response.json.used } };
+          },
+        });
+        """)
+        let transport = UserPluginRefreshTests.GatedTransport()
+        let plugins = UserProviderPluginRegistry.refresh(loader: fixture.loader(transport: transport))
+            .compactMap(\.plugin)
         let selectedID = try #require(ProviderInstanceID(rawValue: "second-meter"))
         let selectedPlugin = try #require(plugins.first { $0.manifest.id == selectedID })
         try fixture.approvals.record(selectedPlugin.approvalBinding(settings: [:]))
@@ -255,28 +263,21 @@ struct UserProviderPluginTests {
                 isARepeat: false,
                 keyCode: 15))
             #expect(menu.performKeyEquivalent(with: event))
-            for _ in 0..<20 where controller.manualRefreshTasks[.provider(selectedID)] == nil {
-                await Task.yield()
-            }
         } else {
             controller.refreshMenuProviderNow(in: menu)
         }
 
+        try await transport.waitForRequests(1)
         #expect(controller.manualRefreshTasks[.provider(selectedID)] != nil)
         #expect(controller.manualRefreshTasks[.global] == nil)
         #expect(controller.manualRefreshTasks[.provider(.codex)] == nil)
         #expect(controller.isRefreshActionInFlight(for: menu))
 
+        await transport.finish(1, used: 12)
         await controller.manualRefreshTasks[.provider(selectedID)]?.value
         #expect(store.snapshots[selectedID]?.primary?.usedPercent == 12)
         let menuID = ObjectIdentifier(menu)
-        for _ in 0..<20 where controller.menuNeedsRefresh(menu) {
-            if let rebuild = controller.openMenuRebuildTasks[menuID] {
-                await rebuild.value
-            } else {
-                await Task.yield()
-            }
-        }
+        await expectEventually { !controller.menuNeedsRefresh(menu) }
         #expect(!controller.menuSession.isParentRebuildDeferred(menuID))
         let menuIsFresh = !controller.menuNeedsRefresh(menu)
         #expect(menuIsFresh)
@@ -1023,19 +1024,13 @@ extension UserProviderPluginTests {
         let menu = controller.statusItem.menu
         let signature = controller.lastObservedStoreIconWorkSignature
         store.snapshots[plugin.manifest.id] = try pluginSummarySnapshot(claudeUsed: 80, codexUsed: 30, items: items)
-        for _ in 0..<1000 where controller.lastObservedStoreIconWorkSignature == signature {
-            await Task.yield()
-        }
-        #expect(controller.lastObservedStoreIconWorkSignature != signature)
+        await expectEventually { controller.lastObservedStoreIconWorkSignature != signature }
         #expect(button.accessibilityTitle()?.contains(UsageFormatter.percentString(70)) == true)
         #expect(controller.statusItem.menu === menu)
         let grouped = controller.lastObservedStoreIconWorkSignature
         controller.menuBarLayoutRenderer.removeAll()
         store.snapshots[plugin.manifest.id] = try pluginSummarySnapshot(claudeUsed: 80, codexUsed: 30, items: [])
-        for _ in 0..<1000 where controller.lastObservedStoreIconWorkSignature == grouped {
-            await Task.yield()
-        }
-        #expect(controller.lastObservedStoreIconWorkSignature != grouped)
+        await expectEventually { controller.lastObservedStoreIconWorkSignature != grouped }
         #expect(button.accessibilityTitle()?.contains("Codex") != true)
         #expect(button.accessibilityTitle()?.contains("Summary") == true)
         #expect(button.accessibilityTitle()?.contains(UsageFormatter.percentString(20)) == true)
@@ -1084,10 +1079,7 @@ extension UserProviderPluginTests {
             let iconSignature = controller.lastObservedStoreIconWorkSignature
             let menuSignature = controller.menuLocalizationSignature()
             store.snapshots[plugin.manifest.id] = snapshot(provider)
-            for _ in 0..<1000 where controller.lastObservedStoreIconWorkSignature == iconSignature {
-                await Task.yield()
-            }
-            #expect(controller.lastObservedStoreIconWorkSignature != iconSignature)
+            await expectEventually { controller.lastObservedStoreIconWorkSignature != iconSignature }
             #expect(controller.menuLocalizationSignature() != menuSignature)
             let expected = try #require(provider.flatMap { ProviderBrandIcon.image(for: $0) }
                 ?? ProviderBrandIcon.image(for: plugin))

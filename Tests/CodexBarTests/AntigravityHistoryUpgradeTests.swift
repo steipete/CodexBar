@@ -71,10 +71,7 @@ struct AntigravityHistoryUpgradeTests {
         #expect(expected.unscoped == before.unscoped)
         #expect(expected.sessionEquivalentWindowPairIdentities == before.sessionEquivalentWindowPairIdentities)
         // Wait only for the real async persistence coordinator, with a bounded deadline.
-        for _ in 0..<200 {
-            if disk.load()[UsageProvider.antigravity.instanceID] == expected { break }
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await requireEventually { disk.load()[UsageProvider.antigravity.instanceID] == expected }
         #expect(disk.load()[UsageProvider.antigravity.instanceID] == expected)
         let gate = PlanUtilizationHistoryLoadGate()
         gate.open()

@@ -29,21 +29,5 @@
       <string>%d finestre al reset</string>
     </dict>
   </dict>
-  <key>Weekly can run out ≈%d windows early</key>
-  <dict>
-    <key>NSStringLocalizedFormatKey</key>
-    <string>%#@early@</string>
-    <key>early</key>
-    <dict>
-      <key>NSStringFormatSpecTypeKey</key>
-      <string>NSStringPluralRuleType</string>
-      <key>NSStringFormatValueTypeKey</key>
-      <string>d</string>
-      <key>one</key>
-      <string>La quota settimanale può esaurirsi ≈%d finestra prima</string>
-      <key>other</key>
-      <string>La quota settimanale può esaurirsi ≈%d finestre prima</string>
-    </dict>
-  </dict>
 </dict>
 </plist>
