@@ -455,6 +455,7 @@ extension UsageStore {
                 spend: spend)
         }
 
+        let snapshot = snapshot.map(ProviderDescriptorRegistry.descriptor(for: provider).presentation.quotaSnapshot)
         let semanticWindows = MenuBarLayoutSemanticWindowResolver.windows(
             provider: provider,
             snapshot: snapshot)
