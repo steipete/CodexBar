@@ -154,7 +154,7 @@ struct VercelTokenPassPluginTests {
             #expect(snapshot.details.map(\.title) == ["Team credits", "Token Pass"])
             #expect(snapshot.detailRow(label: "Available balance")?.value == "$95.50")
             #expect(snapshot.detailRow(label: "Remaining credit")?.value == "$12.34")
-            #expect(snapshot.detailRow(label: "Monthly usage")?.value == "Unavailable")
+            #expect(snapshot.detailRow(label: "Monthly usage") == nil)
             #expect(snapshot.secondary == nil)
             #expect(snapshot.extraRateWindows == nil)
             #expect(snapshot.primary?.usedPercent == 31.25)

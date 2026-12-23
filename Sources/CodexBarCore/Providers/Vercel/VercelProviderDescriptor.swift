@@ -39,9 +39,7 @@ public enum VercelProviderDescriptor {
                     tertiary: metadata.opusLabel ?? "Sonnet",
                     showsTertiary: metadata.supportsOpus)
             },
-            extraRateWindowSelector: { snapshot in
-                (snapshot.extraRateWindows ?? []).filter { $0.id == "token-pass-monthly" }
-            },
+            extraRateWindowSelector: { $0.extraRateWindows ?? [] },
             menuBarBalanceDetailLabels: ["Available balance"]),
         apiKeyField: .init(
             id: "vercel-api-key",

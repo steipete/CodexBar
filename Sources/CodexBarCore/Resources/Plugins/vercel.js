@@ -44,12 +44,6 @@ defineProvider({
       if (amount < 0) return fail();
       return amount;
     }
-    function optionalCredit(value) {
-      if (typeof value !== "string" || !/^\d+(?:\.\d+)?$/.test(value)) return null;
-      const amount = Number(value);
-      if (!Number.isFinite(amount) || amount < 0) return null;
-      return amount;
-    }
     function timestamp(value) {
       if (
         typeof value !== "string" ||
@@ -82,8 +76,8 @@ defineProvider({
     const pass = data.token_pass;
     if (pass == null) return snapshot;
     if (!record(pass)) return fail();
-    const grantedPresent = pass.granted != null;
-    const granted = grantedPresent ? optionalCredit(pass.granted) : null;
+    // Undocumented, so an unknown format only leaves out the monthly usage.
+    const granted = /^\d+(?:\.\d+)?$/.test(String(pass.granted)) ? Number(pass.granted) : 0;
     const remaining = pass.remaining == null ? null : credit(pass.remaining);
     const monthlyReset = timestamp(pass.resets_at);
     const rows = [
@@ -91,7 +85,7 @@ defineProvider({
       { label: "Monthly reset", value: ctx.format.monthDay(monthlyReset) },
     ];
     details.push({ title: "Token Pass", rows });
-    if (granted != null && granted > 0 && remaining != null) {
+    if (granted > 0 && remaining != null) {
       const monthlyUsed = Math.max(0, granted - remaining);
       const monthlyAmounts = `${ctx.format.usd(monthlyUsed)} / ${ctx.format.usd(granted)}`;
       rows.splice(1, 0, { label: "Monthly usage", value: monthlyAmounts });
