@@ -71,7 +71,8 @@ struct CodexHistoryReuseTests {
         func update(
             at now: Date,
             bypassDebounce: Bool = true,
-            historyDays: Int = 30) async throws -> (CostUsageTokenSnapshot, scanned: Bool)
+            historyDays: Int = 30,
+            for context: CostUsageReportContext = .regular) async throws -> (CostUsageTokenSnapshot, scanned: Bool)
         {
             let before = self.work.snapshot()
             var hooks = CostUsageStoreTestHooks.current
@@ -85,7 +86,8 @@ struct CodexHistoryReuseTests {
                     allowPricingRefresh: false,
                     includePiSessions: false,
                     bypassScannerDebounce: bypassDebounce,
-                    scannerOptions: self.options)
+                    scannerOptions: self.options,
+                    reportContext: context)
             }
             return (result.snapshot, self.work.snapshot() != before)
         }
@@ -211,7 +213,7 @@ struct CodexHistoryReuseTests {
             contents: fixture.session("old", input: 200)
                 .replacingOccurrences(of: day, with: fixture.env.isoString(for: old)))
         func overview(at now: Date) async throws -> (CostUsageTokenSnapshot, scanned: Bool) {
-            try await fixture.update(at: now, bypassDebounce: false, historyDays: 3650)
+            try await fixture.update(at: now, bypassDebounce: false, historyDays: 3650, for: .spendDashboard)
         }
         // A ledger that only holds the menu's days is not enough for the overview, which has to scan the rest.
         try await fixture.settle()
@@ -228,6 +230,8 @@ struct CodexHistoryReuseTests {
             let (all, allScanned) = try await overview(at: clock.addingTimeInterval(1))
             #expect(!menuScanned && !allScanned, "round \(round)")
             #expect(menu.last30DaysTokens == 110)
+            #expect(menu.quotaSlices.map(\.totalTokens) == [110])
+            #expect(all.quotaSlices.isEmpty && all.hourly.count == 2)
             #expect(all.daily.compactMap(\.totalTokens).reduce(0, +) == 320)
             #expect(fixture.store.syncKeptCodexHistories().count == 2)
         }
@@ -244,6 +248,24 @@ struct CodexHistoryReuseTests {
         #expect(menu.last30DaysTokens == 510)
         await fixture.forget()
         #expect(try await fixture.update(at: clock).0 == menu)
+    }
+
+    @Test
+    func `the menu never gets a history without its quota events`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write("a")
+        try await fixture.settle()
+        await fixture.forget()
+        let overview = try await fixture.update(at: fixture.day, for: .spendDashboard).0
+        #expect(overview.quotaSlices.isEmpty)
+        let (menu, scanned) = try await fixture.update(at: fixture.day)
+        #expect(menu.quotaSlices.map(\.totalTokens) == [110])
+        // The same days with the events also answer the overview, so one history is enough.
+        #expect(fixture.store.syncKeptCodexHistories().map(\.report.includesQuotaSlices) == [true])
+        let (again, scannedAgain) = try await fixture.update(at: fixture.day, for: .spendDashboard)
+        #expect(!scanned && !scannedAgain)
+        #expect(again.droppingQuotaSlices() == overview)
     }
 
     @Test

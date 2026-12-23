@@ -20,6 +20,8 @@ struct CodexHistoryReport: Sendable {
     let projectSessionIDs: [String: Set<String>]
     let coverage: CostUsageStoreReadView.HistoryCoverage
     let hasCurrentProjects: Bool
+    /// Only the menu reads them, and they are the largest part of a long history.
+    let includesQuotaSlices: Bool
 }
 
 /// Everything a scan reads besides its ledger and the priority turns, which are compared separately.
@@ -143,6 +145,10 @@ struct KeptCodexHistory: Sendable {
         self.priorityTurns = turns
         self.ledgerStamp = ledgerStamp
         self.report = report
+    }
+
+    func answers(window: [String], needsQuotaSlices: Bool) -> Bool {
+        self.sources.window == window && (self.report.includesQuotaSlices || !needsQuotaSlices)
     }
 
     /// Whether the ledger still holds everything in `sources`, whose window can be another one.

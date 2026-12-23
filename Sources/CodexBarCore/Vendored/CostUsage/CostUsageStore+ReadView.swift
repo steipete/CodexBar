@@ -224,7 +224,8 @@ struct CostUsageStoreReadView: Sendable {
         cacheRoot: URL?,
         roots: [URL],
         includeBreakdowns: Bool = true,
-        includeProjects: Bool = true)
+        includeProjects: Bool = true,
+        includeQuotaSlices: Bool = true)
         -> (daily: CostUsageDailyReport, projects: [CostUsageProjectBreakdown], sessions: [CostUsageSessionBreakdown])
     {
         let result = CostUsageScanner.buildCodexReportProjectionsFromCache(
@@ -233,7 +234,8 @@ struct CostUsageStoreReadView: Sendable {
             modelsDevCacheRoot: cacheRoot,
             sessionRoots: roots,
             includeBreakdowns: includeBreakdowns,
-            includeProjects: includeProjects)
+            includeProjects: includeProjects,
+            includeQuotaSlices: includeQuotaSlices)
         return (self.mergingSource(into: result.daily, range: range), result.projects, result.sessions)
     }
 

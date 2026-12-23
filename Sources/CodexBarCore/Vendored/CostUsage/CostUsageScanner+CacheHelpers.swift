@@ -1110,6 +1110,7 @@ extension CostUsageScanner {
         onPricedRow: ((CodexUsageRow, Double?, Bool) -> Void)? = nil,
         preparedFiles: [String: CodexReportDayPricingContext]? = nil,
         includeTemporal: Bool = true,
+        includeQuotaSlices: Bool = true,
         modelsDevCatalogLoader: (URL?) -> ModelsDevCatalog? = {
             CostUsagePricing.modelsDevCatalog(cacheRoot: $0)
         }) -> CostUsageDailyReport
@@ -1120,7 +1121,7 @@ extension CostUsageScanner {
         let priorityTurns = priorityTurns ?? cache.codexResolvedPriorityTurns ?? [:]
         let customPricing = customPricing ?? CostUsagePricing.customPricingOverlay()
         var entries: [CostUsageDailyReport.Entry] = []
-        var temporalBuckets = TemporalBuckets()
+        var temporalBuckets = TemporalBuckets(collectsQuotaSlices: includeQuotaSlices)
         var totalInput = CostUsageDailyReport.OptionalCountAccumulator(0)
         var totalCacheRead = CostUsageDailyReport.OptionalCountAccumulator(0)
         var totalOutput = CostUsageDailyReport.OptionalCountAccumulator(0)

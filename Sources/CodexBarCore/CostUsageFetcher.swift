@@ -946,24 +946,29 @@ public struct CostUsageFetcher: Sendable {
         let range = CostUsageScanner.CostUsageDayRange(since: since, until: now, calendar: scanner.calendar)
         let sources = openCode.scope == nil && !scanner.forceRescan
             ? try CodexHistorySources.read(options: scanner, range: range, checkCancellation: checkCancellation) : nil
+        let needsQuotaSlices = options.reportContext != .spendDashboard
         let store = CostUsageStoreAccess.scanStore(options: scanner)
         var stampBeforeScan: CostUsageStore.DatabaseStamp?
         if let sources {
             let kept = store.syncKeptCodexHistories()
-            let current = kept.first { $0.sources.window == sources.window } ?? kept.first
+            let answer = kept.first { $0.answers(window: sources.window, needsQuotaSlices: needsQuotaSlices) }
+            let current = answer ?? kept.first
             // An update of another window, or before a restart, left the ledger up to date, so it only has to be read.
             let isCurrent = current?.isCurrent(for: sources, options: scanner)
                 ?? (store.syncScannedSources()?.hasSameContent(as: sources) == true)
             if isCurrent {
-                if let current, current.sources.window == sources.window {
-                    return self.namedCodexReport(current.report, options: options)
-                }
+                if let answer { return self.namedCodexReport(answer.report, options: options) }
                 let ledgerStamp = current?.ledgerStamp ?? store.syncDatabaseStamp()
                 let (view, roots, rootsFingerprint) = Self.codexReportView(
                     options: scanner, range: range, sourceScope: nil)
                 let coverage = view.historyCoverage(range: range, rootsFingerprint: rootsFingerprint)
                 let report = Self.codexHistoryReport(
-                    view, range: range, roots: roots, options: scanner, coverage: coverage)
+                    view,
+                    range: range,
+                    roots: roots,
+                    options: scanner,
+                    coverage: coverage,
+                    includeQuotaSlices: needsQuotaSlices)
                 if let ledgerStamp, let history = KeptCodexHistory(
                     report, view: view, sources: sources, ledgerStamp: ledgerStamp, scannedAt: nil, options: scanner)
                 {
@@ -1007,7 +1012,13 @@ public struct CostUsageFetcher: Sendable {
                 detailsAreComplete: false)
         }
 
-        let report = Self.codexHistoryReport(view, range: range, roots: roots, options: scanner, coverage: coverage)
+        let report = Self.codexHistoryReport(
+            view,
+            range: range,
+            roots: roots,
+            options: scanner,
+            coverage: coverage,
+            includeQuotaSlices: needsQuotaSlices)
         // A scan soon after the last one is skipped and leaves the ledger as it was, without the newest sessions.
         let didScan = scanner.refreshMinIntervalSeconds == 0
             || (stampBeforeScan != nil && stampBeforeScan != ledgerStamp)
@@ -1025,7 +1036,8 @@ public struct CostUsageFetcher: Sendable {
         roots: [URL],
         options: CostUsageScanner.Options,
         coverage: CostUsageStoreReadView.HistoryCoverage,
-        includeBreakdowns: Bool = true) -> CodexHistoryReport
+        includeBreakdowns: Bool = true,
+        includeQuotaSlices: Bool = true) -> CodexHistoryReport
     {
         let hasCurrentProjects = view.projectMetadataVersion == CostUsageScanner.codexProjectMetadataVersion
         let reports = view.reports(
@@ -1033,14 +1045,16 @@ public struct CostUsageFetcher: Sendable {
             cacheRoot: options.cacheRoot,
             roots: roots,
             includeBreakdowns: includeBreakdowns,
-            includeProjects: hasCurrentProjects)
+            includeProjects: hasCurrentProjects,
+            includeQuotaSlices: includeQuotaSlices)
         return CodexHistoryReport(
             daily: reports.daily,
             projects: reports.projects,
             sessions: reports.sessions,
             projectSessionIDs: includeBreakdowns ? view.projectSessionIDs(range: range) : [:],
             coverage: coverage,
-            hasCurrentProjects: view.days.isEmpty || hasCurrentProjects)
+            hasCurrentProjects: view.days.isEmpty || hasCurrentProjects,
+            includesQuotaSlices: includeQuotaSlices)
     }
 
     /// Codex renames threads and projects without touching their sessions, so names are looked up at every update.
