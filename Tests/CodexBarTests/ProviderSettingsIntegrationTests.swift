@@ -110,6 +110,43 @@ struct ProviderSettingsIntegrationTests {
     }
 
     @Test
+    func `alibaba coding plan cookie picker offers and persists off`() throws {
+        let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
+        defer { settings.debugDisableKeychainAccess = false }
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: [:])
+        let context = ProviderSettingsContext(
+            provider: .alibaba,
+            settings: settings,
+            store: store,
+            statusText: { _ in nil },
+            setStatusText: { _, _ in })
+        let implementation = try #require(ProviderCatalog.implementation(for: .alibaba))
+        let picker = try #require(implementation.settingsPickers(context: context)
+            .first { $0.id == "alibaba-coding-plan-cookie-source" })
+
+        #expect(picker.options.map(\.id) == ["auto", "manual", "off"])
+
+        picker.binding.wrappedValue = "off"
+        #expect(settings.providerConfig(for: .alibaba)?.cookieSource == .off)
+        #expect(settings.alibabaCodingPlanCookieSource == .off)
+        #expect(picker.binding.wrappedValue == "off")
+        #expect(picker.dynamicSubtitle?() == L("%@ cookies are disabled.", "Alibaba"))
+        #expect(store.makeFetchContext(provider: .alibaba, override: nil).settings?.alibaba?.cookieSource == .off)
+
+        settings.debugDisableKeychainAccess = true
+        let keychainDisabledPicker = try #require(implementation.settingsPickers(context: context)
+            .first { $0.id == "alibaba-coding-plan-cookie-source" })
+        #expect(keychainDisabledPicker.options.map(\.id) == ["manual", "off"])
+        #expect(settings.alibabaCodingPlanCookieSource == .off)
+        #expect(keychainDisabledPicker.dynamicSubtitle?() == L("%@ cookies are disabled.", "Alibaba"))
+    }
+
+    @Test
     func `standard app cookie sections preserve configured modes and empty headers`() throws {
         let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
         defer { settings.debugDisableKeychainAccess = false }
