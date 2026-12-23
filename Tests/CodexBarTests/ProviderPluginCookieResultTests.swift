@@ -174,7 +174,7 @@ struct ProviderPluginCookieResultTests {
             now: Date.init,
             fileExists: { $0.contains("/Google/Chrome") || $0.contains("/Google Chrome.app") },
             directoryContents: { _ in ["Default"] },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
         let importJar: ProviderPluginCookieBroker.JarImporter = { batch in
             try KeychainAccessGate.withTaskOverrideForTesting(false) {
