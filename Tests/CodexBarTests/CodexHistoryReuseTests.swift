@@ -6,6 +6,8 @@ import SQLite3
 #endif
 
 /// An update reads the ledger only when something it depends on has changed.
+/// Serialized because dozens of scans at once starve suites with short time limits.
+@Suite(.serialized)
 struct CodexHistoryReuseTests {
     fileprivate struct Fixture {
         let env: CostUsageTestEnvironment
