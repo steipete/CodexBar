@@ -17,9 +17,3 @@ extension ProviderSettingsSnapshot {
         self.make(factory, for: FactoryProviderSettingsKey.self)
     }
 }
-
-extension ProviderSettingsSnapshotContribution {
-    public static func factory(_ section: FactoryProviderSettings) -> Self {
-        Self(section, for: FactoryProviderSettingsKey.self)
-    }
-}

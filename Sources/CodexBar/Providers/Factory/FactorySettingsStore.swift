@@ -26,11 +26,6 @@ extension SettingsStore {
         set { self[providerConfig: .factory, field: .apiKey] = newValue }
     }
 
-    var factoryCookieHeader: String {
-        get { self[providerConfig: .factory, field: .cookieHeader] }
-        set { self[providerConfig: .factory, field: .cookieHeader] = newValue }
-    }
-
     var factoryCookieSource: ProviderCookieSource {
         get { self.resolvedCookieSource(provider: .factory, fallback: .auto) }
         set { self.setCookieSource(newValue, provider: .factory) }

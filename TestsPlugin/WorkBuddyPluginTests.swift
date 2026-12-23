@@ -230,12 +230,20 @@ struct WorkBuddyPluginTests {
           {"PackageCode":"TCACA_code_002_AkiJS3ZHF5","CapacityUnit":"credits","CycleEndTime":"2026-11-24 12:44:13"}
         ]}}
         """#
+        // Express the last second of the local day in WorkBuddy's China Standard Time.
+        let calendar = Calendar(identifier: .gregorian)
+        let midnight = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 12)))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 8 * 3600)
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let expiry = formatter.string(from: midnight.addingTimeInterval(-1))
         // The trial grant lapses before any reward grant, so it must not bound the reward window.
         let free = #"""
         {"code":0,"msg":"OK","data":{"Accounts":[
           {"PackageCode":"TCACA_code_008_cfWoLwvjU4","CapacityUnit":"credits","CycleEndTime":"2026-10-31 23:59:59"},
           {"PackageCode":"TCACA_code_007_nzdH5h4Nl0","CapacityUnit":"credits","CycleEndTime":"2026-11-18 17:11:10","CycleCapacityRemain":"600"},
-          {"PackageCode":"TCACA_code_007_nzdH5h4Nl0","CapacityUnit":"credits","CycleEndTime":"2026-11-11 23:09:21","CycleCapacityRemain":"21"}
+          {"PackageCode":"TCACA_code_007_nzdH5h4Nl0","CapacityUnit":"credits","CycleEndTime":"\#(expiry)","CycleCapacityRemain":"21"}
         ]}}
         """#
         let snapshot = try await Self.fetch(
@@ -245,89 +253,6 @@ struct WorkBuddyPluginTests {
         let rows = try #require(snapshot.details.first?.rows)
         // The window carries the balance, so the row only carries what a window cannot: the expiry date.
         #expect(rows.contains { $0.label == "Reward expiry" && $0.value == "Nov 11" })
-    }
-
-    @Test(arguments: BundledPluginTestSupport.engines)
-    func `reward expiry keeps the inclusive 23:59:59 CST date while paid and free resets shift to midnight`(
-        engine: ProviderPluginEngineKind) async throws
-    {
-        let summary = #"""
-        {"code":0,"msg":"OK","data":{"SubscriptionPackageName":"标准版","Packages":[
-          {"CycleTotalCapacity":"2000","CycleRemainCapacity":"1500","CapacityUnit":"credits"},
-          {"CycleTotalCapacity":"500","CycleRemainCapacity":"200","CapacityUnit":"credits"}
-        ],"CreditGroups":[{
-          "Kind":"benefit","Name":"平台奖励积分","CycleTotalCapacity":"500",
-          "CycleRemainCapacity":"200","CapacityUnit":"credits","TotalCount":1
-        }]}}
-        """#
-        let paid = #"""
-        {"code":0,"msg":"OK","data":{"Accounts":[
-          {"PackageCode":"TCACA_code_002_AkiJS3ZHF5","CapacityUnit":"credits","CycleEndTime":"2026-11-30 23:59:59"}
-        ]}}
-        """#
-        let free = #"""
-        {"code":0,"msg":"OK","data":{"Accounts":[
-          {"PackageCode":"TCACA_code_008_cfWoLwvjU4","CapacityUnit":"credits","CycleEndTime":"2026-10-31 23:59:59"},
-          {
-            "PackageCode":"TCACA_code_007_nzdH5h4Nl0","CapacityUnit":"credits",
-            "CycleEndTime":"2026-11-30 23:59:59","CycleCapacityRemain":"200"
-          }
-        ]}}
-        """#
-        let bundle = try #require(CodexBarCoreResources.bundle)
-        let source = try String(
-            contentsOf: #require(bundle.url(forResource: "workbuddy", withExtension: "js")),
-            encoding: .utf8)
-        let formatInCST = """
-        const originalDefineProvider = defineProvider;
-        defineProvider = (definition) => originalDefineProvider({
-          ...definition,
-          fetchUsage(ctx) {
-            const format = Object.create(ctx.format, {
-              monthDay: {
-                value(value) {
-                  const ms = value instanceof Date ? value.getTime() : new Date(value).getTime();
-                  const cst = new Date(ms + 8 * 60 * 60 * 1000);
-                  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-                  return `${months[cst.getUTCMonth()]} ${cst.getUTCDate()} (${ms})`;
-                },
-              },
-            });
-            return definition.fetchUsage(Object.create(ctx, { format: { value: format } }));
-          },
-        });
-        """
-
-        // Paid cycle resets at 2026-12-01T00:00:00+08:00 while reward expiry stays at 2026-11-30T23:59:59+08:00.
-        for (paidBody, expectedReset) in [
-            (paid, Date(timeIntervalSince1970: 1_796_054_400)),
-            (Self.emptyPackages, Self.octoberReset),
-        ] {
-            let routes: [String: (Int, String)] = [
-                Self.summaryPath: (200, summary),
-                Self.paidPath: (200, paidBody),
-                Self.freePath: (200, free),
-            ]
-            let runtime = try ProviderPluginRuntime(
-                source: formatInCST + "\n" + source,
-                resourceBundle: bundle,
-                transport: ProviderHTTPTransportHandler { request in
-                    let path = request.url?.path ?? ""
-                    let (status, body) = routes[path] ?? Self.route(path)
-                    return try BundledPluginTestSupport.response(request, body: body, status: status)
-                },
-                timeout: BundledPluginTestSupport.timeout,
-                contextOptions: BundledPluginTestSupport.contextOptions,
-                engine: engine)
-            let sessions = SessionTrace(headers: [Self.fixtureCookie])
-            let snapshot = try await runtime.fetchUsage(
-                now: Self.now,
-                cookieSessionResolver: { _, _ in sessions.next() },
-                cookieSessionValidator: { _, _ in })
-            #expect(snapshot.primary?.resetsAt == expectedReset)
-            let rows = try #require(snapshot.details.first?.rows)
-            #expect(rows.filter { $0.label == "Reward expiry" }.map(\.value) == ["Nov 30 (1796054399000)"])
-        }
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)

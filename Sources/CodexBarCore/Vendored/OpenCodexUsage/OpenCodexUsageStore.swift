@@ -24,7 +24,6 @@ public struct OpenCodexUsageStore: Sendable {
     public static let databaseFilename = "opencodex-usage-v2.sqlite"
     private static let schemaVersion = 2
     private static let cursorMetaKey = "parseCursor"
-    private static let prefixDigestByteLimit = 64 * 1024
 
     private let databaseURL: URL
 
@@ -76,7 +75,7 @@ public struct OpenCodexUsageStore: Sendable {
         var shouldRetryStaleWrite = true
         while true {
             guard let identity = try Self.statLog(at: logURL) else { return [] }
-            if let cached = self.readCachedState(), Self.canReuseCursor(cached.parseCursor, identity: identity) {
+            if let cached = self.readCachedState(for: identity) {
                 if identity.size == cached.parseCursor.parsedOffset {
                     return cached.entries
                 }
@@ -123,7 +122,7 @@ public struct OpenCodexUsageStore: Sendable {
             fileIdentity: fileIdentity,
             parsedOffset: parsedOffset,
             prefixDigest: prefixDigest)
-        _ = self.writeEntries(entries, cursor: cursor, replaceAll: false, baseCursor: cursor)
+        _ = self.writeEntries(entries, cursor: cursor, baseCursor: cursor)
     }
 
     private func fullReload(
@@ -135,31 +134,17 @@ public struct OpenCodexUsageStore: Sendable {
         let parsed: OpenCodexUsageParser.JSONLParseResult
         do {
             parsed = try OpenCodexUsageParser.parseLog(fileURL: logURL, from: 0, fileManager: fileManager)
-        } catch {
-            if error is OpenCodexUsageParser.ChangedUnderReadError, allowRetry {
-                guard let current = try Self.statLog(at: logURL) else { return [] }
-                return try self.fullReload(
-                    logURL: logURL,
-                    identity: current,
-                    fileManager: fileManager,
-                    allowRetry: false)
-            }
-            throw error
+        } catch is OpenCodexUsageParser.ChangedUnderReadError where allowRetry {
+            guard let current = try Self.statLog(at: logURL) else { return [] }
+            return try self.fullReload(logURL: logURL, identity: current, fileManager: fileManager, allowRetry: false)
         }
         guard let parsedIdentity = parsed.fileIdentity else { return [] }
         let pathIdentity: LogIdentity?
         do {
             pathIdentity = try Self.statLog(at: logURL)
-        } catch {
-            if allowRetry {
-                guard let current = try Self.statLog(at: logURL) else { return [] }
-                return try self.fullReload(
-                    logURL: logURL,
-                    identity: current,
-                    fileManager: fileManager,
-                    allowRetry: false)
-            }
-            throw error
+        } catch where allowRetry {
+            guard let current = try Self.statLog(at: logURL) else { return [] }
+            return try self.fullReload(logURL: logURL, identity: current, fileManager: fileManager, allowRetry: false)
         }
         guard let pathIdentity else { return [] }
         if pathIdentity.fileIdentity != parsedIdentity {
@@ -170,15 +155,17 @@ public struct OpenCodexUsageStore: Sendable {
                     fileManager: fileManager,
                     allowRetry: false)
             }
-            return Self.dedupedAndSorted(parsed.entries)
+            return OpenCodexUsageEntry.dedupedAndSorted(parsed.entries)
         }
-        let entries = Self.dedupedAndSorted(parsed.entries)
+        let entries = OpenCodexUsageEntry.dedupedAndSorted(parsed.entries)
         let cursor = ParseCursor(
             path: identity.path,
             fileIdentity: parsedIdentity,
             parsedOffset: parsed.nextOffset,
             prefixDigest: parsed.prefixDigest)
-        self.replaceCachedEntries(Self.dedupedAndSorted(parsed.newlineTerminatedEntries), cursor: cursor)
+        let committed = parsed.newlineTerminatedEntryCount == parsed.entries.count
+            ? entries : OpenCodexUsageEntry.dedupedAndSorted(parsed.newlineTerminatedEntries)
+        self.writeEntries(committed, cursor: cursor)
         return entries
     }
 
@@ -195,12 +182,10 @@ public struct OpenCodexUsageStore: Sendable {
             parsed = try OpenCodexUsageParser.parseLog(
                 fileURL: logURL,
                 from: cursor.parsedOffset,
-                fileManager: fileManager)
-        } catch {
-            if error is OpenCodexUsageParser.ChangedUnderReadError {
-                return try self.fullReload(logURL: logURL, identity: identity, fileManager: fileManager)
-            }
-            throw error
+                fileManager: fileManager,
+                previousPrefixDigest: cursor.prefixDigest)
+        } catch is OpenCodexUsageParser.ChangedUnderReadError {
+            return try self.fullReload(logURL: logURL, identity: identity, fileManager: fileManager)
         }
         Self.incrementalPostParseHookForTesting?()
         // Closes the TOCTOU window between the pre-read `canReuseCursor` check and this tail
@@ -209,122 +194,94 @@ public struct OpenCodexUsageStore: Sendable {
         // names that file. A replacement that preserves path, st_dev, st_ino, size, AND the first
         // min(64 KiB, parsedOffset) bytes remains undetectable. `parsed.fileIdentity` is the
         // descriptor we actually read.
-        guard let parsedIdentity = parsed.fileIdentity else { return [] }
-        guard let postIdentity = try Self.statLog(at: logURL) else { return [] }
+        guard let parsedIdentity = parsed.fileIdentity,
+              let postIdentity = try Self.statLog(at: logURL) else { return [] }
         if parsedIdentity != identity.fileIdentity
             || !Self.isSameLogAfterTailRead(preRead: identity, postRead: postIdentity, cursor: cursor)
         {
             return try self.fullReload(logURL: logURL, identity: postIdentity, fileManager: fileManager)
         }
-        let nextOffset = parsed.nextOffset
-        let committed = parsed.newlineTerminatedEntries
-        let pending = parsed.pendingTrailingEntries
-        if committed.isEmpty, nextOffset == cursor.parsedOffset {
-            return Self.dedupedAndSorted(existing + pending)
-        }
-        let digest = nextOffset == cursor.parsedOffset ? cursor.prefixDigest : parsed.prefixDigest
-        if self.insertCachedEntries(
-            committed,
-            baseCursor: cursor,
-            cursor: ParseCursor(
+        if parsed.nextOffset != cursor.parsedOffset {
+            let next = ParseCursor(
                 path: identity.path,
                 fileIdentity: parsedIdentity,
-                parsedOffset: nextOffset,
-                prefixDigest: digest)) == .stale
-        {
-            return nil
+                parsedOffset: parsed.nextOffset,
+                prefixDigest: parsed.prefixDigest)
+            if self.writeEntries(parsed.newlineTerminatedEntries, cursor: next, baseCursor: cursor) == .stale {
+                return nil
+            }
         }
-        return Self.dedupedAndSorted(existing + committed + pending)
+        return parsed.entries.isEmpty ? existing : OpenCodexUsageEntry.dedupedAndSorted(existing + parsed.entries)
     }
 
-    private func readCachedState() -> (parseCursor: ParseCursor, entries: [OpenCodexUsageEntry])? {
+    private func readCachedState(for identity: LogIdentity)
+    -> (parseCursor: ParseCursor, entries: [OpenCodexUsageEntry])? {
         guard let db = self.open(readOnly: true) else { return nil }
         defer { sqlite3_close(db) }
-        guard Self.userVersion(db) == Self.schemaVersion else { return nil }
-        guard sqlite3_exec(db, "BEGIN", nil, nil, nil) == SQLITE_OK else { return nil }
+        guard Self.userVersion(db) == Self.schemaVersion,
+              sqlite3_exec(db, "BEGIN", nil, nil, nil) == SQLITE_OK else { return nil }
         defer { _ = sqlite3_exec(db, "ROLLBACK", nil, nil, nil) }
         guard let cursor = Self.parseCursor(from: db),
+              Self.canReuseCursor(cursor, identity: identity),
               let entries = Self.readEntries(from: db)
         else { return nil }
         return (parseCursor: cursor, entries: entries)
     }
 
-    private static func readEntries(from db: OpaquePointer?) -> [OpenCodexUsageEntry]? {
-        var statement: OpaquePointer?
+    private static func readEntries(from db: OpaquePointer) -> [OpenCodexUsageEntry]? {
         let sql = """
         SELECT request_id, timestamp, provider, model, usage_status, account_label, surface, conversation_id, \
         input_tokens, output_tokens, cached_input_tokens, cache_read_input_tokens, \
         cache_creation_input_tokens, reasoning_output_tokens, usage_total_tokens, total_tokens
         FROM entries
         """
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return nil }
+        guard let statement = try? CostUsageStore.prepare(db, sql) else { return nil }
         defer { sqlite3_finalize(statement) }
         var entries: [OpenCodexUsageEntry] = []
         var step = sqlite3_step(statement)
         while step == SQLITE_ROW {
-            if let requestID = Self.text(statement, 0),
-               let provider = Self.text(statement, 2),
-               let model = Self.text(statement, 3),
-               let statusRaw = Self.text(statement, 4)
+            if let requestID = CostUsageStore.columnText(statement, at: 0),
+               let provider = CostUsageStore.columnText(statement, at: 2),
+               let model = CostUsageStore.columnText(statement, at: 3),
+               let statusRaw = CostUsageStore.columnText(statement, at: 4)
             {
-                let usage = Self.tokenUsage(
-                    inputTokens: Self.int(statement, 8),
-                    outputTokens: Self.int(statement, 9),
-                    cachedInputTokens: Self.int(statement, 10),
-                    cacheReadInputTokens: Self.int(statement, 11),
-                    cacheCreationInputTokens: Self.int(statement, 12),
-                    reasoningOutputTokens: Self.int(statement, 13),
-                    totalTokens: Self.int(statement, 14))
                 entries.append(OpenCodexUsageEntry(
                     requestID: requestID,
                     timestamp: Date(timeIntervalSince1970: sqlite3_column_double(statement, 1)),
                     provider: provider,
                     model: model,
                     usageStatus: OpenCodexUsageStatus(rawValue: statusRaw) ?? .unreported,
-                    accountLogLabel: Self.text(statement, 5),
-                    surface: Self.text(statement, 6),
-                    conversationID: Self.text(statement, 7),
-                    usage: usage,
-                    totalTokens: Self.int(statement, 15)))
+                    accountLogLabel: CostUsageStore.columnText(statement, at: 5),
+                    surface: CostUsageStore.columnText(statement, at: 6),
+                    conversationID: CostUsageStore.columnText(statement, at: 7),
+                    usage: Self.tokenUsage(statement),
+                    totalTokens: CostUsageStore.columnInt64(statement, at: 15).map(Int.init)))
             }
             step = sqlite3_step(statement)
         }
         guard step == SQLITE_DONE else { return nil }
-        return Self.dedupedAndSorted(entries)
-    }
-
-    private func replaceCachedEntries(_ entries: [OpenCodexUsageEntry], cursor: ParseCursor) {
-        self.writeEntries(entries, cursor: cursor, replaceAll: true)
-    }
-
-    private func insertCachedEntries(
-        _ entries: [OpenCodexUsageEntry],
-        baseCursor: ParseCursor,
-        cursor: ParseCursor) -> CachedWriteResult
-    {
-        self.writeEntries(entries, cursor: cursor, replaceAll: false, baseCursor: baseCursor)
+        return OpenCodexUsageEntry.dedupedAndSorted(entries)
     }
 
     @discardableResult
     private func writeEntries(
         _ entries: [OpenCodexUsageEntry],
         cursor: ParseCursor,
-        replaceAll: Bool,
         baseCursor: ParseCursor? = nil) -> CachedWriteResult
     {
         guard let db = self.open(readOnly: false) else { return .applied }
         defer { sqlite3_close(db) }
         guard sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else { return .applied }
-        // Incremental appends only (`replaceAll == false`): after BEGIN IMMEDIATE, re-read the
+        // Incremental appends only: after BEGIN IMMEDIATE, re-read the
         // durable cursor. Reject the write whenever it differs from the exact base cursor this
         // parse was derived from — another writer replaced the cache, including a different
         // home/path. Full reloads re-derived the whole file and must still replace even a newer
         // cursor (truncation, rotation, schema rebuild).
-        if !replaceAll, Self.isStaleIncrementalCursor(base: baseCursor, durable: Self.parseCursor(from: db)) {
+        if let baseCursor, Self.parseCursor(from: db) != baseCursor {
             _ = sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
             return .stale
         }
-        if replaceAll {
+        if baseCursor == nil {
             _ = sqlite3_exec(db, "DELETE FROM entries", nil, nil, nil)
         }
         Self.setCursor(db, cursor)
@@ -346,7 +303,7 @@ public struct OpenCodexUsageStore: Sendable {
         let flags = readOnly
             ? SQLITE_OPEN_READONLY
             : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
-        guard sqlite3_open_v2(self.databaseURL.path, &db, flags, nil) == SQLITE_OK else {
+        guard sqlite3_open_v2(self.databaseURL.path, &db, flags, nil) == SQLITE_OK, let db else {
             sqlite3_close(db)
             return nil
         }
@@ -366,15 +323,16 @@ public struct OpenCodexUsageStore: Sendable {
         return Self.parseCursor(from: db)
     }
 
-    private static func parseCursor(from db: OpaquePointer?) -> ParseCursor? {
-        guard let raw = self.meta(db, key: cursorMetaKey),
-              let data = raw.data(using: .utf8)
+    private static func parseCursor(from db: OpaquePointer) -> ParseCursor? {
+        guard let statement = try? CostUsageStore.prepare(db, "SELECT value FROM meta WHERE key = ?") else {
+            return nil
+        }
+        defer { sqlite3_finalize(statement) }
+        CostUsageStore.bind(Self.cursorMetaKey, to: statement, at: 1)
+        guard sqlite3_step(statement) == SQLITE_ROW,
+              let data = CostUsageStore.columnData(statement, at: 0)
         else { return nil }
         return try? JSONDecoder().decode(ParseCursor.self, from: data)
-    }
-
-    private static func isStaleIncrementalCursor(base: ParseCursor?, durable: ParseCursor?) -> Bool {
-        durable != base
     }
 
     /// Threat model: the digest covers only the first min(64 KiB, parsedOffset) bytes, so an
@@ -399,7 +357,7 @@ public struct OpenCodexUsageStore: Sendable {
             && self.canReuseCursor(cursor, identity: postRead)
     }
 
-    private static func ensureSchema(_ db: OpaquePointer?) {
+    private static func ensureSchema(_ db: OpaquePointer) {
         // Schema v2 lives in `opencodex-usage-v2.sqlite` so a v1 build keeps using
         // `opencodex-usage.sqlite`. Never delete that older file.
         // `!= schemaVersion` still rebuilds THIS file if the version is wrong (corrupt header,
@@ -432,11 +390,10 @@ public struct OpenCodexUsageStore: Sendable {
         );
         """
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { return }
-        Self.setUserVersion(db, Self.schemaVersion)
+        _ = sqlite3_exec(db, "PRAGMA user_version = \(Self.schemaVersion)", nil, nil, nil)
     }
 
-    private static func insertEntries(_ db: OpaquePointer?, _ entries: [OpenCodexUsageEntry]) -> Bool {
-        var statement: OpaquePointer?
+    private static func insertEntries(_ db: OpaquePointer, _ entries: [OpenCodexUsageEntry]) -> Bool {
         let sql = """
         INSERT OR REPLACE INTO entries(
             request_id, timestamp, provider, model, usage_status, account_label, surface, conversation_id,
@@ -444,150 +401,56 @@ public struct OpenCodexUsageStore: Sendable {
             cache_creation_input_tokens, reasoning_output_tokens, usage_total_tokens, total_tokens
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return false }
+        guard let statement = try? CostUsageStore.prepare(db, sql) else { return false }
         defer { sqlite3_finalize(statement) }
         for entry in entries {
             sqlite3_reset(statement)
             sqlite3_clear_bindings(statement)
-            Self.bind(statement, 1, entry.requestID)
+            CostUsageStore.bind(entry.requestID, to: statement, at: 1)
             sqlite3_bind_double(statement, 2, entry.timestamp.timeIntervalSince1970)
-            Self.bind(statement, 3, entry.provider)
-            Self.bind(statement, 4, entry.model)
-            Self.bind(statement, 5, entry.usageStatus.rawValue)
-            Self.bind(statement, 6, entry.accountLogLabel)
-            Self.bind(statement, 7, entry.surface)
-            Self.bind(statement, 8, entry.conversationID)
-            Self.bind(statement, 9, entry.usage?.inputTokens)
-            Self.bind(statement, 10, entry.usage?.outputTokens)
-            Self.bind(statement, 11, entry.usage?.cachedInputTokens)
-            Self.bind(statement, 12, entry.usage?.cacheReadInputTokens)
-            Self.bind(statement, 13, entry.usage?.cacheCreationInputTokens)
-            Self.bind(statement, 14, entry.usage?.reasoningOutputTokens)
-            Self.bind(statement, 15, entry.usage?.totalTokens)
-            Self.bind(statement, 16, entry.totalTokens)
+            CostUsageStore.bind(entry.provider, to: statement, at: 3)
+            CostUsageStore.bind(entry.model, to: statement, at: 4)
+            CostUsageStore.bind(entry.usageStatus.rawValue, to: statement, at: 5)
+            CostUsageStore.bind(entry.accountLogLabel, to: statement, at: 6)
+            CostUsageStore.bind(entry.surface, to: statement, at: 7)
+            CostUsageStore.bind(entry.conversationID, to: statement, at: 8)
+            CostUsageStore.bind(entry.usage?.inputTokens, to: statement, at: 9)
+            CostUsageStore.bind(entry.usage?.outputTokens, to: statement, at: 10)
+            CostUsageStore.bind(entry.usage?.cachedInputTokens, to: statement, at: 11)
+            CostUsageStore.bind(entry.usage?.cacheReadInputTokens, to: statement, at: 12)
+            CostUsageStore.bind(entry.usage?.cacheCreationInputTokens, to: statement, at: 13)
+            CostUsageStore.bind(entry.usage?.reasoningOutputTokens, to: statement, at: 14)
+            CostUsageStore.bind(entry.usage?.totalTokens, to: statement, at: 15)
+            CostUsageStore.bind(entry.totalTokens, to: statement, at: 16)
             guard sqlite3_step(statement) == SQLITE_DONE else { return false }
         }
         return true
     }
 
-    private static func userVersion(_ db: OpaquePointer?) -> Int {
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "PRAGMA user_version", -1, &statement, nil) == SQLITE_OK else { return 0 }
-        defer { sqlite3_finalize(statement) }
-        guard sqlite3_step(statement) == SQLITE_ROW else { return 0 }
-        return Int(sqlite3_column_int(statement, 0))
+    private static func userVersion(_ db: OpaquePointer) -> Int {
+        (try? Int(CostUsageStore.scalarInt(db, "PRAGMA user_version"))) ?? 0
     }
 
-    private static func setUserVersion(_ db: OpaquePointer?, _ version: Int) {
-        _ = sqlite3_exec(db, "PRAGMA user_version = \(version)", nil, nil, nil)
-    }
-
-    private static func meta(_ db: OpaquePointer?, key: String) -> String? {
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT value FROM meta WHERE key = ?", -1, &statement, nil) == SQLITE_OK else {
-            return nil
-        }
-        defer { sqlite3_finalize(statement) }
-        Self.bind(statement, 1, key)
-        guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
-        return Self.text(statement, 0)
-    }
-
-    private static func setCursor(_ db: OpaquePointer?, _ cursor: ParseCursor) {
+    private static func setCursor(_ db: OpaquePointer, _ cursor: ParseCursor) {
+        let sql = "INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
         guard let data = try? JSONEncoder().encode(cursor),
-              let value = String(data: data, encoding: .utf8)
-        else { return }
-        Self.setMeta(db, key: Self.cursorMetaKey, value: value)
-    }
-
-    private static func setMeta(_ db: OpaquePointer?, key: String, value: String) {
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(
-            db,
-            "INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            -1,
-            &statement,
-            nil) == SQLITE_OK
-        else { return }
+              let statement = try? CostUsageStore.prepare(db, sql) else { return }
         defer { sqlite3_finalize(statement) }
-        Self.bind(statement, 1, key)
-        Self.bind(statement, 2, value)
+        CostUsageStore.bind(Self.cursorMetaKey, to: statement, at: 1)
+        CostUsageStore.bind(String(data: data, encoding: .utf8), to: statement, at: 2)
         _ = sqlite3_step(statement)
     }
 
-    private static func bind(_ statement: OpaquePointer?, _ index: Int32, _ value: String?) {
-        guard let value else {
-            sqlite3_bind_null(statement, index)
-            return
-        }
-        sqlite3_bind_text(statement, index, value, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
-    }
-
-    private static func bind(_ statement: OpaquePointer?, _ index: Int32, _ value: Int?) {
-        guard let value else {
-            sqlite3_bind_null(statement, index)
-            return
-        }
-        sqlite3_bind_int64(statement, index, Int64(value))
-    }
-
-    private static func text(_ statement: OpaquePointer?, _ index: Int32) -> String? {
-        guard let pointer = sqlite3_column_text(statement, index) else { return nil }
-        return String(cString: pointer)
-    }
-
-    private static func int(_ statement: OpaquePointer?, _ index: Int32) -> Int? {
-        guard sqlite3_column_type(statement, index) != SQLITE_NULL else { return nil }
-        return Int(sqlite3_column_int64(statement, index))
-    }
-
-    // Token fields are stored as independent nullable columns; keep the mapping explicit.
-    // swiftlint:disable:next function_parameter_count
-    private static func tokenUsage(
-        inputTokens: Int?,
-        outputTokens: Int?,
-        cachedInputTokens: Int?,
-        cacheReadInputTokens: Int?,
-        cacheCreationInputTokens: Int?,
-        reasoningOutputTokens: Int?,
-        totalTokens: Int?) -> OpenCodexTokenUsage?
-    {
-        if inputTokens == nil,
-           outputTokens == nil,
-           cachedInputTokens == nil,
-           cacheReadInputTokens == nil,
-           cacheCreationInputTokens == nil,
-           reasoningOutputTokens == nil,
-           totalTokens == nil
-        {
-            return nil
-        }
+    private static func tokenUsage(_ statement: OpaquePointer) -> OpenCodexTokenUsage? {
+        guard (8...14).contains(where: { sqlite3_column_type(statement, $0) != SQLITE_NULL }) else { return nil }
         return OpenCodexTokenUsage(
-            inputTokens: inputTokens,
-            outputTokens: outputTokens,
-            cachedInputTokens: cachedInputTokens,
-            cacheReadInputTokens: cacheReadInputTokens,
-            cacheCreationInputTokens: cacheCreationInputTokens,
-            reasoningOutputTokens: reasoningOutputTokens,
-            totalTokens: totalTokens)
-    }
-
-    private static func dedupedAndSorted(_ entries: [OpenCodexUsageEntry]) -> [OpenCodexUsageEntry] {
-        var unique: [String: OpenCodexUsageEntry] = [:]
-        unique.reserveCapacity(entries.count)
-        for entry in entries {
-            unique[entry.requestID] = entry
-        }
-        return self.sortedEntries(Array(unique.values))
-    }
-
-    private static func sortedEntries(_ entries: [OpenCodexUsageEntry]) -> [OpenCodexUsageEntry] {
-        entries.sorted {
-            if $0.timestamp != $1.timestamp {
-                return $0.timestamp < $1.timestamp
-            }
-            return $0.requestID < $1.requestID
-        }
+            inputTokens: CostUsageStore.columnInt64(statement, at: 8).map(Int.init),
+            outputTokens: CostUsageStore.columnInt64(statement, at: 9).map(Int.init),
+            cachedInputTokens: CostUsageStore.columnInt64(statement, at: 10).map(Int.init),
+            cacheReadInputTokens: CostUsageStore.columnInt64(statement, at: 11).map(Int.init),
+            cacheCreationInputTokens: CostUsageStore.columnInt64(statement, at: 12).map(Int.init),
+            reasoningOutputTokens: CostUsageStore.columnInt64(statement, at: 13).map(Int.init),
+            totalTokens: CostUsageStore.columnInt64(statement, at: 14).map(Int.init))
     }
 
     private static func statLog(at url: URL) throws -> LogIdentity? {
@@ -613,7 +476,7 @@ public struct OpenCodexUsageStore: Sendable {
 
     /// Covers only the first min(64 KiB, parsedOffset) bytes; see `canReuseCursor` for the threat model.
     private static func prefixDigest(fileURL: URL, parsedOffset: Int64) -> String? {
-        let length = min(Int64(Self.prefixDigestByteLimit), max(0, parsedOffset))
+        let length = min(Int64(OpenCodexUsageParser.prefixDigestByteLimit), max(0, parsedOffset))
         let prefix: Data
         if length == 0 {
             prefix = Data()

@@ -15,18 +15,6 @@ public struct DevinUsageFetcher: Sendable {
         public let organization: String?
         public let internalOrganizationID: String?
         public let sourceLabel: String
-
-        public init(
-            bearerToken: String,
-            organization: String?,
-            internalOrganizationID: String?,
-            sourceLabel: String)
-        {
-            self.bearerToken = bearerToken
-            self.organization = organization
-            self.internalOrganizationID = internalOrganizationID
-            self.sourceLabel = sourceLabel
-        }
     }
 
     public let browserDetection: BrowserDetection

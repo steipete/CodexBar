@@ -4,16 +4,8 @@ extension StatusItemController {
     func prepareForAppShutdown() {
         guard !self.hasPreparedForAppShutdown else { return }
         self.hasPreparedForAppShutdown = true
-        #if DEBUG
-        self.isReleasedForTesting = true
-        #endif
 
-        let openMenus = Array(self.openMenus.values)
-        for menu in openMenus {
-            menu.cancelTrackingWithoutAnimation()
-            self.forgetClosedMenu(menu)
-        }
-
+        self.closeOpenMenusFromShortcutIfNeeded()
         self.cancelShutdownTasks()
         self.clearShutdownMenuState()
         self.removeShutdownStatusItems()
@@ -73,15 +65,11 @@ extension StatusItemController {
         self.providerSelectionUIRefreshTask?.cancel()
         self.providerSelectionUIRefreshTask = nil
         self.deferredMergedIconRenderAfterTracking = false
-        self.providerSwitcherPointerInteractionMenuID = nil
-        self.pendingProviderSwitcherPointerRebuild = nil
     }
 
     private func clearShutdownMenuState() {
         self.removeProviderSwitcherShortcutMonitor()
         self.menuRefreshTasks.removeAll(keepingCapacity: false)
-        self.closedMenuRebuildTasks.removeAll(keepingCapacity: false)
-        self.closedMenuRebuildRequests.cancelAll()
         self.openMenuRebuildTasks.removeAll(keepingCapacity: false)
         self.openMenuRebuildRequests.cancelAll()
         self.openMenuRebuildsClosingHostedSubviewMenus.removeAll(keepingCapacity: false)

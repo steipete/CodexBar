@@ -97,11 +97,11 @@ struct DeepSeekTransportRetentionTests {
         let prior = try await Fixture.project(Fixture.successfulResolution(candidate: Fixture.candidateA, cache: cache))
         let rejection = DeepSeekValidationSequence(last: "auth")
         try await Fixture.withStore(prior: prior) { store in
-            let rejected = await DeepSeekPlatformTokenImporter._resolvePlatformBalanceForTesting(
+            let rejected = await DeepSeekPlatformTokenImporter.resolve(
                 candidates: [Fixture.candidateA],
                 selectedProfileID: Fixture.candidateA.id,
                 cache: cache,
-                validate: { _ in try await rejection.next() })
+                validate: { _ in try await .balance(rejection.next()) })
             #expect(await rejection.count == 2)
             #expect(rejected.selectedTransportError == nil)
             let firstError = await Fixture.failure(rejected)

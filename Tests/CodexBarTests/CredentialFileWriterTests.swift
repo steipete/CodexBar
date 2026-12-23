@@ -60,7 +60,7 @@ struct CredentialFileWriterTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["auth.json"])
     }
 
-    @Test(arguments: ["config", "accounts", "live-auth", "cookie-cache"])
+    @Test(arguments: ["config", "live-auth"])
     func `credential stores use private staging before publication`(kind: String) throws {
         let root = CodexCredentialFixtures.root.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -78,17 +78,8 @@ struct CredentialFileWriterTests {
                 switch kind {
                 case "config":
                     try CodexBarConfigStore(fileURL: url).save(CodexBarConfig(providers: []))
-                case "accounts":
-                    try FileTokenAccountStore(fileURL: url).storeAccounts([:])
-                case "live-auth":
-                    try DefaultCodexLiveAuthSwapper().swapLiveAuthData(Data("synthetic".utf8), liveHomeURL: root)
                 default:
-                    CookieHeaderCache.store(
-                        .init(cookieHeader: "session=synthetic", storedAt: Date(), sourceLabel: "fixture"),
-                        to: url)
-                    // The legacy cache deliberately swallows persistence failures.
-                    #expect(try Data(contentsOf: url) == original)
-                    throw CancellationError()
+                    try DefaultCodexLiveAuthSwapper().swapLiveAuthData(Data("synthetic".utf8), liveHomeURL: root)
                 }
             }
         }

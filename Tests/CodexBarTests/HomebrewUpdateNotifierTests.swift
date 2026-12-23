@@ -44,6 +44,18 @@ struct HomebrewUpdateNotifierTests {
     }
 
     @Test
+    func `replacing a submitted notice removes its identifier just once`() {
+        let fixture = Fixture()
+        let notifier = fixture.makeNotifier()
+        notifier.update(availableVersion: "0.74.0", notify: true)
+        fixture.requests[0].completion(true)
+        notifier.update(availableVersion: "0.75.0", notify: true)
+
+        #expect(fixture.removedVersions == ["0.74.0"])
+        #expect(fixture.requests.map(\.version) == ["0.74.0", "0.75.0"])
+    }
+
+    @Test
     func `a newer release is announced but a lagging tap is not announced again`() {
         let fixture = Fixture()
         fixture.submittedVersion = "0.74.0"

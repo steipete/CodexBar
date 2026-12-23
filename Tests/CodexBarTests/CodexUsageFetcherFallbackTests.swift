@@ -26,8 +26,8 @@ struct CodexUsageFetcherFallbackTests {
 
     @Test
     func `CLI usage recovers from RPC decode mismatch body payload`() {
-        let snapshot = UsageFetcher._recoverCodexRPCUsageFromErrorForTesting(
-            Self.decodeMismatchBodyMessage)
+        let snapshot = UsageFetcher.recoverAccountSnapshot(
+            from: RPCWireError.requestFailed(Self.decodeMismatchBodyMessage))?.usage
 
         #expect(snapshot?.primary?.usedPercent == 4)
         #expect(snapshot?.primary?.windowMinutes == 300)
@@ -41,7 +41,8 @@ struct CodexUsageFetcherFallbackTests {
 
     @Test
     func `CLI credits recover from RPC decode mismatch body payload`() {
-        let credits = UsageFetcher._recoverCodexRPCCreditsFromErrorForTesting(Self.decodeMismatchBodyMessage)
+        let credits = UsageFetcher.recoverAccountSnapshot(
+            from: RPCWireError.requestFailed(Self.decodeMismatchBodyMessage))?.credits
 
         #expect(credits?.remaining == 0)
     }
@@ -62,8 +63,8 @@ struct CodexUsageFetcherFallbackTests {
 
     @Test
     func `CLI usage does not partially recover malformed RPC body without session lane`() {
-        let snapshot = UsageFetcher._recoverCodexRPCUsageFromErrorForTesting(
-            Self.partialDecodeBodyMessage)
+        let snapshot = UsageFetcher.recoverAccountSnapshot(
+            from: RPCWireError.requestFailed(Self.partialDecodeBodyMessage))?.usage
 
         #expect(snapshot == nil)
     }
@@ -105,6 +106,40 @@ struct CodexUsageFetcherFallbackTests {
         await #expect(throws: UsageError.noRateLimitsFound) {
             _ = try await fetcher.loadLatestUsage()
         }
+    }
+
+    @Test(arguments: [false, true])
+    func `CLI credit caps decode from camel case and snake case app servers`(snakeCase: Bool) async throws {
+        let cap: [String: Any] = [
+            "limit": "400",
+            "used": 100,
+            snakeCase ? "remaining_percent" : "remainingPercent": 75,
+            snakeCase ? "resets_at" : "resetsAt": 1_776_216_359,
+        ]
+        let named: [String: Any] = [
+            snakeCase ? "limit_id" : "limitId": "team",
+            snakeCase ? "limit_name" : "limitName": "Team pool",
+            snakeCase ? "individual_limit" : "individualLimit": cap,
+        ]
+        let stubCLIPath = try self.makeStubCodexCLI(
+            rateLimitsResponse: ["result": [
+                "rateLimits": [snakeCase ? "plan_type" : "planType": "team", "primary": ["usedPercent": "oops"]],
+                snakeCase ? "rate_limits_by_limit_id" : "rateLimitsByLimitId": ["team_pool": named],
+            ]],
+            accountPlan: "plus")
+        defer { try? FileManager.default.removeItem(atPath: stubCLIPath) }
+
+        let snapshot = try await self.makeStubUsageFetcher(stubCLIPath).loadLatestCLIAccountSnapshot()
+
+        let limit = try #require(snapshot.credits?.codexCreditLimit)
+        #expect(limit.title == "Team pool")
+        #expect(limit.limit == 400)
+        #expect(limit.used == 100)
+        #expect(limit.remainingPercent == 75)
+        #expect(limit.resetsAt == Date(timeIntervalSince1970: 1_776_216_359))
+        #expect(snapshot.credits?.balanceReadSucceeded == false)
+        #expect(snapshot.identity?.loginMethod == "team")
+        #expect(snapshot.usage?.primary == nil)
     }
 
     @Test
@@ -499,6 +534,22 @@ struct CodexUsageFetcherFallbackTests {
         try Data(script.utf8).write(to: url)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
         return url.path
+    }
+}
+
+extension UsageFetcher {
+    func loadLatestUsage() async throws -> UsageSnapshot {
+        guard let usage = try await self.loadLatestCLIAccountSnapshot().usage else {
+            throw UsageError.noRateLimitsFound
+        }
+        return usage
+    }
+
+    func loadLatestCredits() async throws -> CreditsSnapshot {
+        guard let credits = try await self.loadLatestCLIAccountSnapshot().credits else {
+            throw UsageError.noRateLimitsFound
+        }
+        return credits
     }
 }
 

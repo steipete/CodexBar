@@ -27,27 +27,35 @@ func `ProviderTokenAccountData encoding`() throws {
 }
 
 @Test
-func `FileTokenAccountStore round trip`() throws {
-    let tempDir = FileManager.default.temporaryDirectory
-    let fileURL = tempDir.appendingPathComponent("codexbar-token-accounts-test.json")
+func `FileTokenAccountStore loads the legacy accounts file`() throws {
+    let fileURL = FileManager.default.temporaryDirectory
+        .appendingPathComponent("codexbar-token-accounts-\(UUID().uuidString).json")
     defer { try? FileManager.default.removeItem(at: fileURL) }
+    try Data("""
+    {
+      "version": 1,
+      "providers": {
+        "zai": {
+          "version": 1,
+          "activeIndex": 0,
+          "accounts": [{
+            "id": "6F1B0B3E-2D0B-4E43-9C5B-0C3A8E7B1F10",
+            "label": "user@example.com",
+            "token": "test-token",
+            "addedAt": 1700000000,
+            "usageScope": "team",
+            "organizationId": "org-test",
+            "workspaceID": "proj-test"
+          }]
+        },
+        "retired-provider": { "version": 1, "activeIndex": 0, "accounts": [] }
+      }
+    }
+    """.utf8).write(to: fileURL)
 
-    let now = Date().timeIntervalSince1970
-    let account = ProviderTokenAccount(
-        id: UUID(),
-        label: "user@example.com",
-        token: "test-token",
-        addedAt: now,
-        lastUsed: nil,
-        usageScope: "team",
-        organizationID: "org-test",
-        workspaceID: "proj-test")
-    let data = ProviderTokenAccountData(version: 1, accounts: [account], activeIndex: 0)
-    let store = FileTokenAccountStore(fileURL: fileURL)
+    let loaded = try FileTokenAccountStore(fileURL: fileURL).loadAccounts()
 
-    try store.storeAccounts([.zai: data])
-    let loaded = try store.loadAccounts()
-
+    #expect(loaded.keys.map(\.rawValue) == ["zai"])
     #expect(loaded[.zai]?.accounts.count == 1)
     #expect(loaded[.zai]?.accounts[0].label == "user@example.com")
     #expect(loaded[.zai]?.accounts[0].usageScope == "team")

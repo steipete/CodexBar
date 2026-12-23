@@ -12,6 +12,7 @@ final class MenuCardMenuItem: NSMenuItem {
 extension StatusItemController {
     func refreshMenuCardHeights(in menu: NSMenu) {
         let width = self.renderedMenuWidth(for: menu)
+        lazy var provider = self.menuProvider(for: menu)?.rawValue
         for item in menu.items {
             if let view = item.view as? PersistentRefreshMenuView {
                 guard abs(view.frame.width - width) > 0.5 else { continue }
@@ -21,7 +22,7 @@ extension StatusItemController {
             guard let view = item.view, let measuring = view as? any MenuCardMeasuring,
                   abs(view.frame.width - width) > 0.5 else { continue }
             let id = item.representedObject as? String ?? "menuCard"
-            let scope = self.menuProvider(for: menu)?.rawValue ?? id
+            let scope = provider ?? id
             let height = self.cachedMenuCardHeight(for: id, scope: scope, width: width) {
                 self.menuCardHeight(for: measuring, width: width)
             }

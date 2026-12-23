@@ -84,8 +84,7 @@ extension CodexBarCLI {
     /// actually report (e.g. Claude with no live five-hour session), so it must not read as free
     /// headroom and let the gate pass on a phantom metric.
     static func guardRemainingHeadroom(for window: RateWindow?) -> Double? {
-        guard let window, !window.isSyntheticPlaceholder else { return nil }
-        return 100 - window.usedPercent
+        window?.measured.map { 100 - $0.usedPercent }
     }
 
     static func runGuard(_ values: ParsedValues) async {
@@ -224,54 +223,13 @@ extension CodexBarCLI {
         verbose: Bool,
         webTimeout: TimeInterval) async -> GuardFetchOutcome
     {
-        let tokenContext: TokenAccountCLIContext
+        let fetchContext: ProviderFetchContext
         do {
-            tokenContext = try TokenAccountCLIContext(
-                selection: TokenAccountCLISelection(label: nil, index: nil, allAccounts: false),
-                config: config,
-                verbose: verbose)
+            fetchContext = try Self.readOnlyFetchContext(
+                provider: provider, config: config, verbose: verbose, webTimeout: webTimeout)
         } catch {
             return .unavailable(.accountResolution)
         }
-
-        // Resolve the configured token account the same way `usage` does, so token-only
-        // providers (e.g. Claude, z.ai, OpenAI) fetch their quota instead of returning unknown.
-        let account: ProviderTokenAccount?
-        do {
-            account = try tokenContext.resolvedAccounts(for: provider).first
-        } catch {
-            return .unavailable(.accountResolution)
-        }
-
-        let browserDetection = BrowserDetection()
-        let fetcher = UsageFetcher()
-        let claudeFetcher = ClaudeUsageFetcher(browserDetection: browserDetection)
-
-        let env = tokenContext.environment(
-            base: ProcessInfo.processInfo.environment,
-            provider: provider,
-            account: account)
-        let settings = tokenContext.settingsSnapshot(for: provider, account: account)
-        let baseSource = tokenContext.preferredSourceMode(for: provider)
-        let effectiveSourceMode = tokenContext.effectiveSourceMode(
-            base: baseSource,
-            provider: provider,
-            account: account)
-
-        let fetchContext = ProviderFetchContext(
-            runtime: .cli,
-            sourceMode: effectiveSourceMode,
-            includeCredits: false,
-            webTimeout: webTimeout,
-            webDebugDumpHTML: false,
-            verbose: verbose,
-            env: env,
-            settings: settings,
-            fetcher: tokenContext.fetcher(base: fetcher, provider: provider, env: env),
-            claudeFetcher: claudeFetcher,
-            browserDetection: browserDetection,
-            // Guard is read-only: omit updater callbacks so refresh-dependent credentials fail unavailable.
-            selectedTokenAccountID: account?.id)
 
         let outcome = await Self.fetchProviderUsage(provider: provider, context: fetchContext)
         if verbose {

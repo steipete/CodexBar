@@ -19,7 +19,7 @@ struct GrokSettingsReaderTests {
 
         #expect(creds?.accessToken == "pasted-token")
         #expect(creds?.loginMethod == "SuperGrok")
-        #expect(GrokSettingsReader.oauthAccessToken(environment: [:]) == nil)
+        #expect(GrokSettingsReader.pastedCredentials(environment: [:]) == nil)
     }
 
     @Test

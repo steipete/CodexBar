@@ -7,33 +7,11 @@ public struct GrokCredentials: Sendable {
     public let teamId: String?
     /// The principal scope reported by Grok's cached OIDC credential, when available.
     /// Keep this optional because older auth.json entries do not include it.
-    public let principalType: String?
+    public internal(set) var principalType: String?
     public let expiresAt: Date?
 
-    public init(
-        accessToken: String,
-        authMode: String?,
-        email: String?,
-        teamId: String?,
-        principalType: String? = nil,
-        expiresAt: Date?)
-    {
-        self.accessToken = accessToken
-        self.authMode = authMode
-        self.email = email
-        self.teamId = teamId
-        self.principalType = principalType
-        self.expiresAt = expiresAt
-    }
-
     public static func pasted(accessToken: String) -> GrokCredentials {
-        GrokCredentials(
-            accessToken: accessToken,
-            authMode: "oidc",
-            email: nil,
-            teamId: nil,
-            principalType: nil,
-            expiresAt: nil)
+        GrokCredentials(accessToken: accessToken, authMode: "oidc", email: nil, teamId: nil, expiresAt: nil)
     }
 
     public var isExpired: Bool {
@@ -76,8 +54,6 @@ public enum GrokCredentialsError: LocalizedError, Sendable {
 public enum GrokCredentialsStore {
     /// Top-level OIDC scope used by `grok login` for SuperGrok subscribers.
     public static let oidcScopePrefix = "https://auth.x.ai::"
-    /// Legacy/session scope used by older `grok login` flows.
-    public static let legacySessionScope = "https://accounts.x.ai/sign-in"
 
     public static func grokHomeURL(
         env: [String: String] = ProcessInfo.processInfo.environment,
