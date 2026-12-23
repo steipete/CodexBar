@@ -76,16 +76,16 @@ struct CostUsageCodexResolverTests {
         let work = CostUsagePricing.CodexPricingWorkRecorder()
         CostUsagePricing.$codexPricingWorkRecorder.withValue(work) {
             for _ in 0..<3 {
-                #expect(resolver.lookup("gpt-5.4") != nil)
-                #expect(resolver.lookup("missing-model") == nil)
-                #expect(resolver.lookup("café") == nil)
-                #expect(resolver.lookup("cafe\u{301}") == nil)
+                #expect(resolver.currentPricing("gpt-5.4") != nil)
+                #expect(resolver.currentPricing("missing-model") == nil)
+                #expect(resolver.currentPricing("café") == nil)
+                #expect(resolver.currentPricing("cafe\u{301}") == nil)
             }
         }
         #expect(work.catalogLookups == 4)
         let empty = CostUsagePricing.CodexResolver(catalog: ModelsDevCatalog(providers: [:]))
-        #expect(empty.lookup("gpt-5.4") == nil)
-        #expect(resolver.lookup("gpt-5.4") != nil)
+        #expect(empty.currentPricing("missing-model") == nil)
+        #expect(resolver.currentPricing("gpt-5.4") != nil)
     }
 
     @Test
@@ -95,13 +95,13 @@ struct CostUsageCodexResolverTests {
         CostUsagePricing.$codexPricingWorkRecorder.withValue(work) {
             for index in 0..<CostUsageModelMemo<String>.entryLimit {
                 let model = "missing-\(index)"
-                #expect(resolver.lookup(model) == nil)
+                #expect(resolver.currentPricing(model) == nil)
                 #expect(resolver.normalize(model) == CostUsagePricing.normalizeCodexModel(model))
             }
             for _ in 0..<2 {
-                #expect(resolver.lookup("missing-0") == nil)
-                #expect(resolver.lookup("gpt-5.4") != nil)
-                #expect(resolver.lookup("overflow-model") == nil)
+                #expect(resolver.currentPricing("missing-0") == nil)
+                #expect(resolver.currentPricing("gpt-5.4") != nil)
+                #expect(resolver.currentPricing("overflow-model") == nil)
                 #expect(resolver.normalize("openai/gpt-5.4") ==
                     CostUsagePricing.normalizeCodexModel("openai/gpt-5.4"))
             }
@@ -125,8 +125,8 @@ struct CostUsageCodexResolverTests {
                     #expect(Array(resolver.normalize(key).utf8) ==
                         Array(CostUsagePricing.normalizeCodexModel(key).utf8))
                 }
-                #expect(resolver.lookup(oversizedKnown) != nil)
-                #expect(resolver.lookup(oversizedUnicode) == nil)
+                #expect(resolver.currentPricing(oversizedKnown) != nil)
+                #expect(resolver.currentPricing(oversizedUnicode) == nil)
             }
             #expect(work.catalogLookups == 4)
             #expect(resolver.memoizedKeyByteCountForTesting == 0)
@@ -134,7 +134,7 @@ struct CostUsageCodexResolverTests {
             let boundary = String(repeating: " ", count: limit - model.utf8.count) + model
             for _ in 0..<2 {
                 #expect(resolver.normalize(boundary) == model)
-                #expect(resolver.lookup(boundary) != nil)
+                #expect(resolver.currentPricing(boundary) != nil)
             }
             #expect(work.catalogLookups == 5)
             #expect(resolver.memoizedKeyByteCountForTesting == 2 * limit)

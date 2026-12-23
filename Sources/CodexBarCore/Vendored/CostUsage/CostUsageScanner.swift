@@ -2432,12 +2432,32 @@ enum CostUsageScanner {
         return out
     }
 
-    static func isWithinCodexRoots(fileURL: URL, roots: [URL]) -> Bool {
-        let folder = self.codexResolvedPath(fileURL.deletingLastPathComponent()) + "/"
-        return roots.contains { root in
-            let rootPath = self.codexResolvedPath(root)
-            return folder.hasPrefix(rootPath.hasSuffix("/") ? rootPath : rootPath + "/")
+    /// Tells which sessions the roots contain. Resolving a folder takes several system calls, and sessions share
+    /// folders.
+    struct CodexSessionFolders {
+        private let roots: [String]
+        private var known: [String: Bool] = [:]
+
+        init(roots: [URL]) {
+            self.roots = roots.map { root in
+                let path = CostUsageScanner.codexResolvedPath(root)
+                return path.hasSuffix("/") ? path : path + "/"
+            }
         }
+
+        mutating func contain(session path: String) -> Bool {
+            let folder = (path as NSString).deletingLastPathComponent
+            if let isInside = self.known[folder] { return isInside }
+            let resolved = CostUsageScanner.codexResolvedPath(URL(fileURLWithPath: folder, isDirectory: true)) + "/"
+            let isInside = self.roots.contains { resolved.hasPrefix($0) }
+            self.known[folder] = isInside
+            return isInside
+        }
+    }
+
+    static func isWithinCodexRoots(fileURL: URL, roots: [URL]) -> Bool {
+        var folders = CodexSessionFolders(roots: roots)
+        return folders.contain(session: fileURL.path)
     }
 
     /// A session belongs to the folder that lists it, even when the file itself is a link to another disk. Every
