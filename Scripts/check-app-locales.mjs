@@ -14,12 +14,13 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const resources = path.join(repoRoot, "Sources/CodexBar/Resources");
 const english = readCatalog("en");
 const englishKeys = Object.keys(english).sort();
-const strictLocales = ["ar", "ca", "fa", "th"];
+const strictLocales = ["ar", "ca", "cs", "fa", "th"];
 // Catalogs that have reached full English-key coverage. New locales can remain
 // warning-only while they are being bootstrapped, then join this list once complete.
 const completeLocales = [
   "ar",
   "ca",
+  "cs",
   "de",
   "es",
   "fa",

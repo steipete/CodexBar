@@ -14,7 +14,7 @@ The Manus provider tracks credit usage on [manus.im](https://manus.im) via brows
 
 - **Monthly credit gauge**: Shows Pro monthly credits used vs. plan total (`proMonthlyCredits` − `periodicCredits`).
 - **Daily refresh gauge**: Shows daily refresh credits used vs. max refresh allotment, with reset timing.
-- **Balance display**: Total credits available, shown in the menu identity line.
+- **Balance display**: Total credits available, shown as Balance in Settings and available to the menu bar Balance element.
 - **Cookie auth**: Automatic browser cookie import (Safari, Chrome, Firefox) or manual cookie header.
 - **Env var support**: `MANUS_SESSION_TOKEN` (raw token) or `MANUS_COOKIE` (full cookie header) for CLI/headless usage.
 
@@ -39,7 +39,8 @@ produces a reset clock; monthly renewal dates remain unavailable.
 - `MANUS_SESSION_TOKEN`: the raw `session_id` value.
 - `MANUS_COOKIE`: a full cookie header; the provider extracts `session_id` from it.
 
-Either works; raw-token form is preferred when only one value is needed.
+On Linux, Auto and Web work with an environment session, a manual cookie or a selected cookie account.
+Selecting an account clears ambient Manus credentials for that fetch. Off disables all three sources.
 
 ## How it works
 
@@ -48,7 +49,8 @@ A single API endpoint is fetched with a bearer token derived from the `session_i
 - `POST https://api.manus.im/user.v1.UserService/GetAvailableCredits` — returns credit fields including `totalCredits`, `freeCredits`, `periodicCredits`, `proMonthlyCredits`, `refreshCredits`, `maxRefreshCredits`, `nextRefreshTime`, and `refreshInterval`.
 
 Cookie domain: `manus.im`. The shared cookie broker reuses cached sessions, then visits browser profiles in order.
-Rejected sessions advance to the next candidate in the same refresh, followed by the environment token. Manual
+An HTTP 200 HTML login page rejects the current session just like HTTP 401 or 403. Rate limits (429) and server
+errors (5xx) stop the refresh without discarding the session. Rejected sessions advance to the next candidate in the same refresh, followed by the environment token. Manual
 mode uses only the supplied cookie or bare token; Off disables all sources, including the environment fallback.
 
 The bundled plugin runs on QuickJS and JavaScriptCore and tolerates both a direct object and common envelope shapes (`data` / `result` / `response` / `availableCredits`). The selected credits object must contain at least one credit field; empty, error-only, and timing-only objects are rejected rather than surfacing a misleading zero-credit snapshot. Sparse responses and explicit zero balances remain valid.

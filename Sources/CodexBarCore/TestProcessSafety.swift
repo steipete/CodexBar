@@ -1,6 +1,19 @@
 import Foundation
 
 package enum TestProcessSafety {
+    #if DEBUG
+    static func isolatesUserState(_ environment: [String: String]) -> Bool {
+        environment[ProviderSessionStoreFile.isolationEnvironmentKey] == "1" ||
+            environment[CodexCredentialFileAccess.isolationEnvironmentKey] == "1"
+    }
+
+    package static func requireLiveUserState(_ resource: StaticString) {
+        precondition(
+            !self.isolatesUserState(ProcessInfo.processInfo.environment),
+            "Isolated test attempted to access \(resource). Inject a fixture.")
+    }
+    #endif
+
     package static var isRunning: Bool {
         if self.isRunningUnderTests(
             hasLoadedXCTestCase: NSClassFromString("XCTestCase") != nil,

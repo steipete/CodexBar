@@ -24,11 +24,11 @@ public enum SiliconFlowProviderDescriptor {
         },
         pipeline: ProviderFetchPipeline(resolveStrategies: { context in
             // Auto must retain API-key authority; browser identity requires explicit Web selection.
-            let china = SiliconFlowSettingsReader.baseURL(environment: context.env)
-                == SiliconFlowSettingsReader.chinaOrigin
             switch context.sourceMode {
             case .auto, .api: return [Self.spec.makeStrategy()]
-            case .web: return china ? [Self.webStrategy(context)] : []
+            case .web:
+                let origin = SiliconFlowSettingsReader.baseURL(environment: context.env)
+                return origin == SiliconFlowSettingsReader.internationalOrigin ? [] : [Self.webStrategy(context)]
             case .cli, .oauth, .statusline: return []
             }
         })))
@@ -41,6 +41,7 @@ public enum SiliconFlowProviderDescriptor {
             sourceLabel: "web",
             kind: .web,
             timeout: context.webTimeout,
+            validateContext: self.spec.validateContext,
             resolveValues: { .init(settings: Self.spec.scriptSettings($0)) },
             isEnabled: { _ in true })
     }

@@ -395,6 +395,7 @@ const languageShortNames = {
   th: "TH",
   ca: "CA",
   sv: "SV",
+  cs: "CS",
 };
 const languages = localeCatalog.map((language) => ({
   ...language,

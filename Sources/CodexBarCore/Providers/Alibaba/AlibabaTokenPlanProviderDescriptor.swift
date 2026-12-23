@@ -60,6 +60,7 @@ public enum AlibabaTokenPlanProviderDescriptor {
                     "token plan plus": "Token Plan Plus",
                 ],
                 debugLogUnavailableMessage: "Alibaba Token Plan debug log not yet implemented",
+                usesDetailBackedWindow: true,
                 browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
                 dashboardURL: AlibabaTokenPlanUsageFetcher.dashboardURL.absoluteString,
                 statusPageURL: nil,
@@ -78,8 +79,9 @@ public enum AlibabaTokenPlanProviderDescriptor {
                 noDataMessage: { "Alibaba Token Plan cost summary is not supported." }),
             pace: .calendarMonthResetWindow,
             presentation: ProviderUsagePresentation(
+                extraRateWindowSelector: { $0.extraRateWindows ?? [] },
                 primaryBindingQuotaLanes: [.secondary],
-                menuCard: ProviderMenuCardPresentation(showsPrimaryBalanceDescription: true)),
+                menuCard: .oneConsoleQuota),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .cli, .web],
                 hasDirectWebSource: { AlibabaTokenPlanWebFetchStrategy.explicitCookie($0) != nil },
@@ -130,8 +132,8 @@ struct AlibabaTokenPlanCLIFetchStrategy: ProviderFetchStrategy {
         return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "cli")
     }
 
-    func shouldFallback(on _: Error, context: ProviderFetchContext) -> Bool {
-        context.sourceMode == .auto
+    func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
+        context.sourceMode == .auto && !OneConsole.isCancellation(error)
     }
 }
 
@@ -176,33 +178,20 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        let cookieSource = context.settings?.alibabaTokenPlan?.cookieSource ?? .auto
         let region = context.settings?.alibabaTokenPlan?.apiRegion ?? .international
-        let cookieHeaders = try Self.resolveCookieHeaders(context: context, allowCached: true, region: region)
-        do {
-            let usage = try await self.fetchUsage(cookieHeaders, region, context.env)
-            return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
-        } catch let error as AlibabaTokenPlanUsageError
-            where error.isCredentialFailure
-            && cookieSource != .manual
-            && AlibabaTokenPlanSettingsReader.cookieHeader(environment: context.env) == nil
-        {
-            #if os(macOS)
-            if Self.usesRegionalCache(context) {
-                // Provider-specific by design: This strategy clears the co-located Token Plan variant's cookie cache.
-                CookieHeaderCache.clear(provider: .alibabatokenplan, scope: region.cookieCacheScope)
-            }
-            let refreshedHeaders = try Self.resolveCookieHeaders(context: context, allowCached: false, region: region)
-            let usage = try await self.fetchUsage(refreshedHeaders, region, context.env)
-            return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
-            #else
-            throw error
-            #endif
-        }
+        // Provider-specific by design: Token Plan has a separate cache for each gateway and plan type.
+        let usage = try await OneConsoleSession.validated(
+            provider: .alibabatokenplan,
+            scope: region.cookieCacheScope,
+            resolve: { try Self.resolveCookieHeaders(context: context, allowCached: $0, region: region) },
+            fetch: { headers in
+                try await self.fetchUsage(headers, region, context.env)
+            })
+        return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
     }
 
-    func shouldFallback(on _: Error, context: ProviderFetchContext) -> Bool {
-        context.sourceMode == .auto
+    func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
+        context.sourceMode == .auto && !OneConsole.isCancellation(error)
     }
 
     private static func cookieMetadata(
@@ -220,7 +209,7 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
     static func resolveCookieHeaders(
         context: ProviderFetchContext,
         allowCached: Bool,
-        region: AlibabaTokenPlanAPIRegion = .international) throws -> AlibabaTokenPlanCookieHeaders
+        region: AlibabaTokenPlanAPIRegion = .international) throws -> OneConsoleSession<AlibabaTokenPlanCookieHeaders>
     {
         let source = context.settings?.alibabaTokenPlan?.cookieSource ?? .auto
         if let header = Self.explicitCookie(context) {
@@ -228,7 +217,7 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
             Self.log.info(
                 "Alibaba Token Plan using explicit cookie header",
                 metadata: self.cookieMetadata(headers, source: source == .manual ? "manual" : "environment"))
-            return headers
+            return .init(headers: headers, source: .uncached)
         }
         if source == .manual { throw AlibabaTokenPlanSettingsError.invalidCookie }
         if source == .off { throw AlibabaTokenPlanSettingsError.missingCookie() }
@@ -243,7 +232,7 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
             Self.log.info(
                 "Alibaba Token Plan using cached browser cookie header",
                 metadata: self.cookieMetadata(headers, source: cached.sourceLabel))
-            return headers
+            return .init(headers: headers, source: .cached)
         }
 
         do {
@@ -269,19 +258,15 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
                 throw AlibabaTokenPlanSettingsError.missingCookie(
                     details: "No Alibaba Token Plan browser cookies were available after import.")
             }
-            if useCache {
-                // Provider-specific by design: This strategy stores cookies for the co-located Token Plan variant.
-                CookieHeaderCache.store(
-                    provider: .alibabatokenplan,
-                    scope: region.cookieCacheScope,
-                    cookieHeader: headers.cacheAlibabaTokenPlanCookieHeader(),
-                    sourceLabel: session.sourceLabel)
-            }
             var metadata = self.cookieMetadata(headers, source: session.sourceLabel)
             metadata["rawCookieNames"] = rawCookieNames.joined(separator: ",")
             metadata["importLogLines"] = String(importLogLines)
             Self.log.info("Alibaba Token Plan imported browser cookies", metadata: metadata)
-            return headers
+            return .init(
+                headers: headers,
+                source: useCache
+                    ? .imported(header: headers.cacheAlibabaTokenPlanCookieHeader(), label: session.sourceLabel)
+                    : .uncached)
         } catch {
             Self.log.warning(
                 "Alibaba Token Plan cookie resolution failed",
@@ -307,16 +292,5 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
         }
         let message = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
         return message.isEmpty ? nil : message
-    }
-}
-
-extension AlibabaTokenPlanUsageError {
-    fileprivate var isCredentialFailure: Bool {
-        switch self {
-        case .loginRequired, .invalidCredentials:
-            true
-        case .apiError, .networkError, .parseFailed, .usageWindowsUnavailable:
-            false
-        }
     }
 }

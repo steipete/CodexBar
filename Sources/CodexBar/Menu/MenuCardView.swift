@@ -1057,7 +1057,7 @@ extension UsageMenuCardView.Model {
                 title: labels.tertiary,
                 percent: Self.clamped(input.usageBarsShowUsed ? opus.usedPercent : opus.remainingPercent),
                 percentStyle: percentStyle,
-                resetText: opusResetText,
+                resetText: tertiaryDetailText != nil && opus.resetsAt == nil ? nil : opusResetText,
                 detailText: tertiaryDetailText,
                 warningMarkerPercents: Self.warningMarkerPercents(
                     thresholds: input.quotaWarningThresholds[.weekly],
@@ -1189,9 +1189,6 @@ extension UsageMenuCardView.Model {
         {
             paceDetail = PaceDetail(
                 leftLabel: String(format: L("%@ of %@ bonus credits left"), bonus.value, totalText))
-        }
-        if input.provider == .alibaba || input.provider == .alibabatokenplan {
-            weeklyDetailText = Self.nonEmptyResetDescription(weekly)
         }
         if [.copilot, .zenmux].contains(input.provider), let detail = Self.trimmedResetDescription(weekly) {
             paceDetail = PaceDetail(leftLabel: detail)

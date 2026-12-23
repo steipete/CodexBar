@@ -18,7 +18,7 @@ import tempfile
 import threading
 import time
 
-from ci_swift_test_by_suite import TestSelection, filter_for, run_command
+from ci_swift_test_by_suite import TestSelection, filter_for, run_command, run_swift_testing
 from swift_test_diagnostics import print_crash_reports, redact
 
 
@@ -165,7 +165,8 @@ def run_worker(manifest: dict, index: int) -> int:
             if remaining <= 0:
                 return 124
             os.environ["SWIFT_TESTING_ENABLED"] = "0" if command[0] == runtime["xctest"] else "1"
-            result = run_command(command, remaining)
+            run = run_command if command[0] == runtime["xctest"] else run_swift_testing
+            result = run(command, remaining)
             if result == 124:
                 return 124
             if failure == 0:

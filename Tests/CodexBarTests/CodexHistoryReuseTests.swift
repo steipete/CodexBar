@@ -1,0 +1,374 @@
+import Foundation
+import Testing
+@testable import CodexBarCore
+#if canImport(SQLite3)
+import SQLite3
+#endif
+
+/// An update reads the ledger only when something it depends on has changed.
+/// Serialized because dozens of scans at once starve suites with short time limits.
+@Suite(.serialized)
+struct CodexHistoryReuseTests {
+    fileprivate struct Fixture {
+        let env: CostUsageTestEnvironment
+        let day: Date
+        let trace: URL
+        let work = CostUsageScanner.CodexScanWorkRecorder()
+        /// Other suites share the process, and only a few stores stay open.
+        let store: CostUsageStore
+
+        init() throws {
+            self.env = try CostUsageTestEnvironment()
+            // The tier lookup keeps its place in the log only for windows that reach today.
+            self.day = Calendar.current.startOfDay(for: Date()).addingTimeInterval(12 * 60 * 60)
+            self.trace = self.env.codexHomeRoot.appendingPathComponent("logs_2.sqlite")
+            self.store = CostUsageStore(cacheRoot: self.env.cacheRoot, home: self.env.codexStoreHome)
+        }
+
+        var options: CostUsageScanner.Options {
+            var options = CostUsageScanner.Options(
+                codexSessionsRoot: self.env.codexSessionsRoot,
+                claudeProjectsRoots: [],
+                cacheRoot: self.env.cacheRoot,
+                codexTraceDatabaseURL: self.trace)
+            options.codexScanWorkRecorderForTesting = self.work
+            return options
+        }
+
+        func usage(_ input: Int, turn: String = "turn") -> String {
+            """
+            {"type":"event_msg","timestamp":"\(self.env.isoString(for: self.day))","payload":{"type":"task_started",\
+            "turn_id":"\(turn)"}}
+            {"type":"event_msg","timestamp":"\(self.env.isoString(for: self.day))","payload":{"type":"token_count",\
+            "info":{"model":"gpt-5.5","total_token_usage":{"input_tokens":\(input),"output_tokens":10}}}}
+
+            """
+        }
+
+        func session(_ id: String, input: Int = 100) -> String {
+            """
+            {"type":"session_meta","timestamp":"\(self.env.isoString(for: self.day))",\
+            "payload":{"session_id":"\(id)","cwd":"/work/\(id)"}}
+            {"type":"turn_context","timestamp":"\(self.env.isoString(for: self.day))","payload":{"model":"gpt-5.5"}}
+
+            """ + self.usage(input, turn: "turn-\(id)")
+        }
+
+        @discardableResult
+        func write(_ id: String, input: Int = 100) throws -> URL {
+            try self.env.writeCodexSessionFile(
+                day: self.day, filename: "rollout-\(id).jsonl", contents: self.session(id, input: input))
+        }
+
+        func append(_ text: String, to url: URL) throws {
+            let handle = try FileHandle(forWritingTo: url)
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(text.utf8))
+            try handle.close()
+        }
+
+        /// Returns the history and whether it took a scan.
+        func update(
+            at now: Date,
+            bypassDebounce: Bool = true,
+            historyDays: Int = 30) async throws -> (CostUsageTokenSnapshot, scanned: Bool)
+        {
+            let before = self.work.snapshot()
+            var hooks = CostUsageStoreTestHooks.current
+            hooks.scanStoreOverride = self.store
+            let result = try await CostUsageStoreTestHooks.$current.withValue(hooks) {
+                try await CostUsageFetcher.loadTokenResult(
+                    provider: .codex,
+                    environment: [:],
+                    now: now,
+                    historyDays: historyDays,
+                    allowPricingRefresh: false,
+                    includePiSessions: false,
+                    bypassScannerDebounce: bypassDebounce,
+                    scannerOptions: self.options)
+            }
+            return (result.snapshot, self.work.snapshot() != before)
+        }
+
+        /// A first scan can leave work for the next one, and only a finished history is kept.
+        func settle(from start: Date? = nil) async throws {
+            let start = start ?? self.day.addingTimeInterval(-60)
+            for offset in 0..<8 where try await !self.update(at: start.addingTimeInterval(Double(offset))).scanned {
+                return
+            }
+            Issue.record("The history never settled.")
+        }
+
+        func forget() {
+            self.store.syncForgetKeptCodexHistories()
+        }
+    }
+
+    enum Change: String, CaseIterable {
+        case appendedUsage, newSession, removedSession, replacedSession, archivedSession, removedArchive
+        case grownLinkedSession, movedToArchivedSessions, removedLedger, changedPrices
+        #if canImport(SQLite3)
+        case lateServiceTier, removedServiceTier, foreignLedgerWrite
+        #endif
+    }
+
+    @Test
+    func `an empty session does not keep the history unfinished`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        try fixture.write("a")
+        let empty = try fixture.env.writeCodexSessionFile(
+            day: fixture.day, filename: "rollout-empty.jsonl", contents: "")
+        try await fixture.settle()
+        let (first, scanned) = try await fixture.update(at: fixture.day)
+        #expect(!scanned)
+        #expect(first.historyCoverageIsEstablished)
+        #expect(first.sessionTokens == 110)
+
+        try fixture.append(fixture.session("b", input: 200), to: empty)
+        try await fixture.settle(from: fixture.day.addingTimeInterval(900))
+        let (second, _) = try await fixture.update(at: fixture.day.addingTimeInterval(1000))
+        #expect(second.historyCoverageIsEstablished)
+        #expect(second.sessionTokens == 320)
+    }
+
+    @Test
+    func `an update without changes keeps the history and does not scan`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        try fixture.write("a")
+        try await fixture.settle()
+        let (first, _) = try await fixture.update(at: fixture.day)
+        #expect(first.historyCoverageIsEstablished)
+        #expect(first.sessionTokens == 110)
+
+        let later = fixture.day.addingTimeInterval(900)
+        let (second, scanned) = try await fixture.update(at: later)
+        #expect(!scanned)
+        #expect(second.updatedAt == later)
+        fixture.forget()
+        let (fresh, scannedAgain) = try await fixture.update(at: later)
+        #expect(scannedAgain)
+        #expect(second == fresh)
+    }
+
+    /// The app loads the menu's days and then the spend overview's much longer history.
+    @Test
+    func `the menu and the spend overview keep a history each`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let session = try fixture.write("a")
+        let old = fixture.day.addingTimeInterval(-90 * 24 * 60 * 60)
+        let day = fixture.env.isoString(for: fixture.day)
+        _ = try fixture.env.writeCodexSessionFile(
+            day: old,
+            filename: "rollout-old.jsonl",
+            contents: fixture.session("old", input: 200)
+                .replacingOccurrences(of: day, with: fixture.env.isoString(for: old)))
+        func overview(at now: Date) async throws -> (CostUsageTokenSnapshot, scanned: Bool) {
+            try await fixture.update(at: now, bypassDebounce: false, historyDays: 3650)
+        }
+        // A ledger that only holds the menu's days is not enough for the overview, which has to scan the rest.
+        try await fixture.settle()
+        #expect(fixture.store.syncKeptCodexHistories().count == 1)
+        let (first, widened) = try await overview(at: fixture.day.addingTimeInterval(-30))
+        #expect(widened)
+        #expect(first.daily.compactMap(\.totalTokens).reduce(0, +) == 320)
+        try await fixture.settle(from: fixture.day.addingTimeInterval(-20))
+
+        var clock = fixture.day
+        for round in 0..<3 {
+            clock.addTimeInterval(900)
+            let (menu, menuScanned) = try await fixture.update(at: clock)
+            let (all, allScanned) = try await overview(at: clock.addingTimeInterval(1))
+            #expect(!menuScanned && !allScanned, "round \(round)")
+            #expect(menu.last30DaysTokens == 110)
+            #expect(all.daily.compactMap(\.totalTokens).reduce(0, +) == 320)
+            #expect(fixture.store.syncKeptCodexHistories().count == 2)
+        }
+
+        // Growth noticed by either of them reaches the other.
+        try fixture.append(fixture.usage(500), to: session)
+        clock.addTimeInterval(900)
+        let (grown, scanned) = try await overview(at: clock)
+        #expect(scanned)
+        #expect(grown.daily.compactMap(\.totalTokens).reduce(0, +) == 720)
+        try await fixture.settle(from: clock.addingTimeInterval(1))
+        clock.addTimeInterval(60)
+        let (menu, _) = try await fixture.update(at: clock)
+        #expect(menu.last30DaysTokens == 510)
+        fixture.forget()
+        #expect(try await fixture.update(at: clock).0 == menu)
+    }
+
+    @Test(arguments: Change.allCases)
+    func `every kind of change is noticed`(_ change: Change) async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let files = FileManager.default
+        let first = try fixture.write("a")
+        let second = try fixture.write("b", input: 200)
+        let outside = fixture.env.root.appendingPathComponent("outside", isDirectory: true)
+        try files.createDirectory(at: outside, withIntermediateDirectories: true)
+        let linked = outside.appendingPathComponent("rollout-linked.jsonl")
+        try fixture.session("linked", input: 300).write(to: linked, atomically: true, encoding: .utf8)
+        try files.createSymbolicLink(
+            at: first.deletingLastPathComponent().appendingPathComponent("rollout-linked.jsonl"),
+            withDestinationURL: linked)
+        #if canImport(SQLite3)
+        try CostUsageScannerCodexPriorityTests.createTestLogsDatabase(at: fixture.trace)
+        try fixture.recordTier(turn: "turn-b")
+        #endif
+        if change == .removedArchive {
+            try await fixture.settle()
+            try files.moveItem(at: second, to: second.appendingPathExtension("zst"))
+        }
+
+        try await fixture.settle()
+        var clock = fixture.day.addingTimeInterval(1)
+        let (before, scannedBefore) = try await fixture.update(at: clock)
+        try #require(!scannedBefore)
+
+        switch change {
+        case .appendedUsage: try fixture.append(fixture.usage(500), to: first)
+        case .newSession: try fixture.write("c")
+        case .removedSession: try files.removeItem(at: second)
+        case .replacedSession: try fixture.write("b", input: 900)
+        case .archivedSession: try files.moveItem(at: second, to: second.appendingPathExtension("zst"))
+        case .removedArchive: try files.removeItem(at: second.appendingPathExtension("zst"))
+        case .grownLinkedSession: try fixture.append(fixture.usage(700), to: linked)
+        case .movedToArchivedSessions:
+            try files.moveItem(
+                at: second,
+                to: fixture.env.codexArchivedSessionsRoot.appendingPathComponent(second.lastPathComponent))
+        case .removedLedger:
+            for suffix in ["", "-wal", "-shm"] {
+                try? files.removeItem(
+                    atPath: CostUsageStore.databaseURL(cacheRoot: fixture.env.cacheRoot).path + suffix)
+            }
+        case .changedPrices:
+            let prices = ModelsDevCache.cacheFileURL(cacheRoot: fixture.env.cacheRoot)
+            try files.createDirectory(at: prices.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: prices)
+        #if canImport(SQLite3)
+        case .lateServiceTier: try fixture.recordTier(turn: "turn-a")
+        case .removedServiceTier:
+            try CostUsageScannerCodexPriorityCursorTests.deleteTestLog(dbURL: fixture.trace, rowID: 1)
+        case .foreignLedgerWrite: try fixture.writeToLedger()
+        #endif
+        }
+
+        clock.addTimeInterval(1)
+        #expect(try await fixture.update(at: clock).scanned)
+        try await fixture.settle(from: clock.addingTimeInterval(1))
+        clock.addTimeInterval(60)
+        let (after, scanned) = try await fixture.update(at: clock)
+        #expect(!scanned)
+        fixture.forget()
+        let (fresh, _) = try await fixture.update(at: clock)
+        #expect(after == fresh)
+        switch change {
+        case .archivedSession, .movedToArchivedSessions, .removedLedger, .changedPrices: break
+        #if canImport(SQLite3)
+        // A recorded tier outlives its log entry.
+        case .foreignLedgerWrite, .removedServiceTier: break
+        case .lateServiceTier: #expect(after.sessionCostUSD != before.sessionCostUSD)
+        #endif
+        default: #expect(after.sessionTokens != before.sessionTokens)
+        }
+    }
+
+    @Test
+    func `a new day and another time zone are new windows`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        try fixture.write("a")
+        let scan = CostUsageScanner.CostUsageDayRange(since: fixture.day, until: fixture.day)
+        let next = CostUsageScanner.CostUsageDayRange(
+            since: fixture.day, until: fixture.day.addingTimeInterval(24 * 60 * 60))
+        var elsewhere = Calendar.current
+        elsewhere.timeZone = try #require(TimeZone(secondsFromGMT: TimeZone.current.secondsFromGMT() == 0 ? 3600 : 0))
+        let zoned = CostUsageScanner.CostUsageDayRange(since: fixture.day, until: fixture.day, calendar: elsewhere)
+        func sources(_ range: CostUsageScanner.CostUsageDayRange) throws -> CodexHistorySources? {
+            try CodexHistorySources.read(options: fixture.options, range: range, checkCancellation: nil)
+        }
+        let first = try #require(try sources(scan))
+        #expect(try sources(scan) == first)
+        #expect(try sources(next) != first)
+        #expect(try sources(zoned) != first)
+    }
+
+    @Test
+    func `a skipped scan does not count as a look at the newest sessions`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let session = try fixture.write("a")
+        try await fixture.settle()
+        try fixture.append(fixture.usage(500), to: session)
+        let (_, scanned) = try await fixture.update(at: fixture.day)
+        #expect(scanned)
+        try fixture.append(fixture.usage(900), to: session)
+        // Same instant: too soon for a caller that waits between scans.
+        let (early, _) = try await fixture.update(at: fixture.day, bypassDebounce: false)
+        #expect(early.sessionTokens == 510)
+        let (full, _) = try await fixture.update(at: fixture.day)
+        #expect(full.sessionTokens == 910)
+    }
+
+    @Test
+    func `new names show up without a scan`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        try fixture.write("a")
+        try await fixture.settle()
+        try Data(#"{"id":"a","thread_name":"Fix the icon","updated_at":"2026-04-08T12:00:00Z"}"#.utf8 + [10]).write(
+            to: fixture.env.codexHomeRoot.appendingPathComponent("session_index.jsonl"))
+        let (snapshot, scanned) = try await fixture.update(at: fixture.day.addingTimeInterval(60))
+        #expect(!scanned)
+        #expect(snapshot.sessions.map(\.title) == ["Fix the icon"])
+    }
+
+    @Test
+    func `an unfinished history is not kept`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        try fixture.write("a")
+        // The tier lookup cannot be trusted while the log cannot be read, and the scan postpones itself.
+        try Data("not a database".utf8).write(to: fixture.trace)
+        for offset in 3..<6 {
+            _ = try await fixture.update(at: fixture.day.addingTimeInterval(TimeInterval(offset)))
+        }
+        #expect(fixture.store.syncKeptCodexHistories().isEmpty)
+    }
+
+    @Test
+    func `linked folders are left to the scanner`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        try FileManager.default.createSymbolicLink(
+            at: fixture.env.codexSessionsRoot.appendingPathComponent("2020"),
+            withDestinationURL: fixture.env.codexSessionsRoot)
+        #expect(try CodexHistorySources.read(
+            options: fixture.options, range: .init(since: fixture.day, until: fixture.day), checkCancellation: nil)
+            == nil)
+    }
+}
+
+#if canImport(SQLite3)
+extension CodexHistoryReuseTests.Fixture {
+    fileprivate func recordTier(turn: String) throws {
+        try CostUsageScannerCodexPriorityTests.insertTestLog(
+            dbURL: self.trace,
+            epochSeconds: Int64(self.day.timeIntervalSince1970),
+            body: CostUsageScannerCodexPriorityCursorTests.priorityRequestBody(threadID: "thread", turnID: turn))
+    }
+
+    fileprivate func writeToLedger() throws {
+        var database: OpaquePointer?
+        defer { sqlite3_close(database) }
+        let path = CostUsageStore.databaseURL(cacheRoot: self.env.cacheRoot).path
+        try #require(sqlite3_open(path, &database) == SQLITE_OK)
+        try #require(sqlite3_exec(database, "UPDATE files SET path = path", nil, nil, nil) == SQLITE_OK)
+    }
+}
+#endif

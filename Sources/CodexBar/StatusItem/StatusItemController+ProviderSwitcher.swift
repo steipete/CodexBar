@@ -83,7 +83,7 @@ final class ProviderSwitcherEventPeekGate {
 final class ProviderSwitcherShortcutEventMonitor {
     private let observer: CFRunLoopObserver
     private let trackingState = ProviderSwitcherMenuTrackingState()
-    private var isActive = false
+    private(set) var isActive = false
 
     /// A run-loop mode nothing else registers sources or timers in, so running the loop in
     /// this mode while polling the event queue cannot dispatch menu-session work re-entrantly.
@@ -146,7 +146,8 @@ final class ProviderSwitcherShortcutEventMonitor {
     }
 
     func start() {
-        guard !self.isActive else { return }
+        // Synthetic menus dispatch events directly. Peeking AppKit's queue can stop Swift Testing's outer run loop.
+        guard !SettingsStore.isRunningTests, !self.isActive else { return }
         CFRunLoopAddObserver(
             RunLoop.main.getCFRunLoop(),
             self.observer,

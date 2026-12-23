@@ -274,6 +274,12 @@ so portable third-party plugins must use the host helpers below instead of ECMA-
 
 - `await ctx.http.getJSON(url, opts?)` performs GET and returns `{status, headers, json}`.
 - `await ctx.http.get(url, opts?)` performs GET and returns `{status, headers, bodyText}`.
+- `ctx.http.checkStatus(response.status, options?)` accepts 2xx by default. Set `only200: true` to require HTTP 200.
+  It throws `authenticationExpired` for 401, `permissionDenied` for 403, `rateLimited` for 429, `providerUnavailable`
+  for 5xx and `apiFailure` for other unsuccessful statuses. Pass `authError` to throw the same error object for
+  401 and 403, `message` to replace the default `HTTP <status>`, or `rateLimitMessage` for separate 429 guidance.
+  Handle provider-specific redirects or session retries first. This optional helper adds no retries and does not
+  change the `http-status` capability or existing request methods.
 - `await ctx.http.getWithOptional(url, optional, opts?)` runs a required text GET concurrently with an optional
   request through the host. A string `optional` is a GET URL that shares `opts`; an object
   `{url, method: "POST", body, headers?, timeoutSeconds?}` supplies an independent JSON POST, or use `form` instead

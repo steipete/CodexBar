@@ -27,6 +27,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     case galician = "gl"
     case catalan = "ca"
     case swedish = "sv"
+    case czech = "cs"
 
     var id: String {
         self.rawValue
@@ -62,6 +63,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         case .galician: "language_galician"
         case .catalan: "language_catalan"
         case .swedish: "language_swedish"
+        case .czech: "language_czech"
         }
     }
 }

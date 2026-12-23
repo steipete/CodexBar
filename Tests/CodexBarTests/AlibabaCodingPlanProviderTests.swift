@@ -536,37 +536,27 @@ struct AlibabaCodingPlanUsageParsingTests {
         }
     }
 
-    @Test
-    func `console need login payload maps to login required`() {
-        let json = """
-        {
-          "code": "ConsoleNeedLogin",
-          "message": "You need to log in.",
-          "requestId": "abc",
-          "successResponse": false
-        }
-        """
-
+    @Test(arguments: [
+        "<!DOCTYPE html><html><title>Alibaba Cloud Sign In</title></html>",
+        #"{"code":"ConsoleNeedLogin","successResponse":false}"#,
+        #"{"code":"PostonlyOrTokenError","successResponse":false}"#,
+        #"{"errorMsg":"Your request has expired. Please refresh page."}"#,
+        #"{"statusCode":500,"data":{"success":false,"errorCode":"BailianGateway.Login.NotLogined"}}"#,
+    ])
+    func `expired console sessions distinguish browser and API key recovery`(body: String) {
+        let data = Data(body.utf8)
         #expect(throws: AlibabaCodingPlanUsageError.loginRequired) {
-            try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(json.utf8))
+            try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: data)
+        }
+        #expect(throws: AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion) {
+            try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: data, authMode: .apiKey)
         }
     }
 
     @Test
-    func `console need login payload maps to unavailable API key mode`() {
-        let json = """
-        {
-          "code": "ConsoleNeedLogin",
-          "message": "You need to log in.",
-          "requestId": "abc",
-          "successResponse": false
-        }
-        """
-
-        #expect(throws: AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion) {
-            try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(
-                from: Data(json.utf8),
-                authMode: .apiKey)
+    func `unreadable gateway responses are not login failures`() {
+        #expect(throws: AlibabaCodingPlanUsageError.parseFailed("Invalid JSON response")) {
+            try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data("<html>Bad gateway</html>".utf8))
         }
     }
 }
@@ -601,9 +591,8 @@ struct AlibabaCodingPlanFallbackTests {
         #expect(strategy.shouldFallback(on: URLError(.secureConnectionFailed), context: context) == false)
     }
 
-    @Test
-    func `browser sessions isolate identically named regional cookies and ignore the old mixed cache`() throws {
-        let cookies = try ["aliyun.com", "alibabacloud.com"].flatMap { domain in
+    private static func regionalCookies() throws -> [HTTPCookie] {
+        try ["aliyun.com", "alibabacloud.com"].flatMap { domain in
             try ["login_aliyunid_ticket", "login_aliyunid_pk"].map { name in
                 try #require(HTTPCookie(properties: [
                     .domain: ".\(domain)", .path: "/", .name: name, .value: domain,
@@ -611,6 +600,11 @@ struct AlibabaCodingPlanFallbackTests {
                 ]))
             }
         }
+    }
+
+    @Test
+    func `browser sessions isolate identically named regional cookies and ignore the old mixed cache`() throws {
+        let cookies = try Self.regionalCookies()
         let mainland = cookies.filter { $0.domain.contains("aliyun.com") }
         #expect(!AlibabaCodingPlanCookieImporter.isAuthenticatedSession(cookies: mainland, region: .international))
         #expect(AlibabaCodingPlanCookieImporter.isAuthenticatedSession(cookies: mainland, region: .chinaMainland))
@@ -634,12 +628,9 @@ struct AlibabaCodingPlanFallbackTests {
                         try AlibabaCodingPlanWebFetchStrategy.resolveCookies(
                             context: context,
                             region: region,
-                            allowCached: true).api
+                            allowCached: true).headers.api
                     }
-                    let cached = try #require(CookieHeaderCache.load(
-                        provider: .alibaba,
-                        scope: region.cookieCacheScope))
-                    #expect(AlibabaCodingPlanCookies(cached: cached.cookieHeader)?.api == header)
+                    #expect(CookieHeaderCache.load(provider: .alibaba, scope: region.cookieCacheScope) == nil)
                     #expect(header == "login_aliyunid_pk=\(expected); login_aliyunid_ticket=\(expected)")
                 }
             }
@@ -719,23 +710,57 @@ struct AlibabaCodingPlanFallbackTests {
         }
     }
 
-    @Test
-    func `auto mode skips web when no alibaba session is available`() async throws {
-        let strategy = AlibabaCodingPlanWebFetchStrategy()
-        let settings = ProviderSettingsSnapshot.make(
-            alibaba: ProviderSettingsSnapshot.AlibabaCodingPlanProviderSettings(
-                cookieSource: .auto,
-                manualCookieHeader: nil,
-                apiRegion: .international))
-        let context = self.makeContext(
-            sourceMode: .auto,
-            settings: settings,
-            env: [AlibabaCodingPlanSettingsReader.apiTokenKey: "token-abc"])
-
-        try await AlibabaCodingPlanCookieImporter.withImportSessionOverrideForTesting { _, _ in
-            throw AlibabaCodingPlanSettingsError.missingCookie()
-        } operation: {
-            #expect(await strategy.isAvailable(context) == false)
+    @Test(arguments: [true, false])
+    func `only validated mainland cookies survive an international rejection`(refresh: Bool) async throws {
+        let cookies = try Self.regionalCookies()
+        let calls = LockIsolated(0)
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            let intl = url.host?.hasSuffix(".alibabacloud.com") == true
+            let body = request.httpMethod == "GET" ? #"<script>SEC_TOKEN: "fixture"</script>"# : """
+            {"codingPlanQuotaInfo":{"per5HourUsedQuota":15,"per5HourTotalQuota":100}}
+            """
+            let status = intl && request.httpMethod == "POST" ? 401 : 200
+            return try (Data(body.utf8), #require(HTTPURLResponse(
+                url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
+        }
+        let strategy = AlibabaCodingPlanWebFetchStrategy(transport: transport)
+        let context = self.makeContext(sourceMode: .web, settings: .make(alibaba: .init(
+            cookieSource: .auto, manualCookieHeader: nil, apiRegion: .international)))
+        let intl = AlibabaCodingPlanAPIRegion.international.cookieCacheScope
+        let mainland = AlibabaCodingPlanAPIRegion.chinaMainland.cookieCacheScope
+        try await KeychainCacheStore.withServiceOverrideForTesting("coding-plan-\(UUID())") {
+            try await KeychainCacheStore.withImplicitTestStoreForTesting {
+                let gate = refresh ? CookieHeaderCache.beginRefreshReadSuppression(provider: .alibaba) : nil
+                if refresh { try #require(gate != nil) }
+                defer { if let gate { CookieHeaderCache.endRefreshReadSuppression(gate) } }
+                if !refresh {
+                    let stale = try JSONEncoder().encode(AlibabaCodingPlanCookies(header: "stale=1"))
+                    CookieHeaderCache.store(
+                        provider: .alibaba,
+                        scope: intl,
+                        cookieHeader: stale.base64EncodedString(),
+                        sourceLabel: "Stale")
+                }
+                try await AlibabaCodingPlanCookieImporter.withImportSessionOverrideForTesting { _, _ in
+                    calls.setValue(calls.value + 1)
+                    return .init(cookies: cookies, sourceLabel: "Fixture")
+                } operation: {
+                    #expect(await strategy.isAvailable(context))
+                    #expect(calls.value == 0)
+                    let result = try await strategy.fetch(context)
+                    #expect(result.usage.primary?.usedPercent == 15)
+                }
+                #expect(calls.value == 2)
+                if let gate {
+                    let commit = CookieHeaderCache.commitRefreshReadSuppression(gate)
+                    #expect(commit == CookieRefreshCommitSummary(stagedCount: 1, committedCount: 1, failedCount: 0))
+                }
+                #expect(CookieHeaderCache.load(provider: .alibaba, scope: intl) == nil)
+                let entry = try #require(CookieHeaderCache.load(provider: .alibaba, scope: mainland))
+                #expect(AlibabaCodingPlanCookies(cached: entry.cookieHeader)?.api ==
+                    "login_aliyunid_pk=aliyun.com; login_aliyunid_ticket=aliyun.com")
+            }
         }
     }
 }
@@ -844,6 +869,16 @@ struct AlibabaCodingPlanRegionTests {
 
 @Suite(.serialized)
 struct AlibabaCodingPlanUsageFetcherRequestTests {
+    @Test
+    func `dashboard cancellation skips cookie and regional fallback`() async {
+        let transport = ProviderHTTPTransportStub { _ in throw CancellationError() }
+        await #expect(throws: CancellationError.self) {
+            try await AlibabaCodingPlanUsageFetcher.fetchUsage(
+                cookieHeader: "sec_token=fixture", environment: [:], transport: transport)
+        }
+        #expect(await transport.requests().count == 1)
+    }
+
     @Test
     func `login redirects reject only web sessions`() async {
         let transport = ProviderHTTPTransportStub { request in
