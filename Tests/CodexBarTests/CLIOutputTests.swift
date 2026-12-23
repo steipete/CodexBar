@@ -43,6 +43,22 @@ struct CLIOutputTests {
         #expect(decoded.identity?.loginMethod == "Balance: $1.90")
     }
 
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `Vercel text shows the named Token Pass monthly quota`(engine: ProviderPluginEngineKind) async throws {
+        let snapshot = try await VercelTokenPassPluginTests.fetch(
+            VercelTokenPassPluginTests.active.replacingOccurrences(
+                of: #"{"remaining":"12.34""#,
+                with: #"{"granted":"20.00","remaining":"12.34""#),
+            engine: engine)
+        let text = Self.render(
+            provider: .vercel,
+            snapshot: snapshot,
+            header: "Vercel AI Gateway (api)")
+        #expect(text.contains("Token Pass 5-hour"))
+        #expect(text.contains("Token Pass monthly"))
+        #expect(text.contains("Monthly usage: $7.66 / $20.00"))
+    }
+
     @Test
     func `output preferences json only forces JSON`() {
         let output = CLIOutputPreferences.from(argv: ["--json-only"])
