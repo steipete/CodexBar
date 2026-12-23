@@ -78,16 +78,16 @@ defineProvider({
     if (!record(pass)) return fail();
     const granted = pass.granted == null ? null : credit(pass.granted);
     const remaining = pass.remaining == null ? null : credit(pass.remaining);
-    const monthlyUsed = granted != null && remaining != null ? Math.max(0, granted - remaining) : null;
     const monthlyReset = timestamp(pass.resets_at);
-    const monthlyAmounts = monthlyUsed == null ? null : `${ctx.format.usd(monthlyUsed)} / ${ctx.format.usd(granted)}`;
-    const rows = [{ label: "Remaining credit", value: remaining == null ? "Unavailable" : ctx.format.usd(remaining) }];
-    if (granted != null) {
-      rows.push({ label: "Monthly usage", value: monthlyAmounts ?? "Unavailable" });
-    }
-    rows.push({ label: "Monthly reset", value: ctx.format.monthDay(monthlyReset) });
+    const rows = [
+      { label: "Remaining credit", value: remaining == null ? "Unavailable" : ctx.format.usd(remaining) },
+      { label: "Monthly reset", value: ctx.format.monthDay(monthlyReset) },
+    ];
     details.push({ title: "Token Pass", rows });
-    if (monthlyAmounts != null && granted > 0) {
+    if (granted != null && granted > 0 && remaining != null) {
+      const monthlyUsed = Math.max(0, granted - remaining);
+      const monthlyAmounts = `${ctx.format.usd(monthlyUsed)} / ${ctx.format.usd(granted)}`;
+      rows.splice(1, 0, { label: "Monthly usage", value: monthlyAmounts });
       snapshot.extraWindows = [
         {
           id: "token-pass-monthly",

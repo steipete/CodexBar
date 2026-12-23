@@ -125,14 +125,14 @@ struct VercelTokenPassPluginTests {
         let unknownRemaining = try await Self.fetch(
             #"{"granted":"20.00","remaining":null,"resets_at":"2026-12-01T00:00:00Z","window":null}"#,
             engine: engine)
-        #expect(unknownRemaining.detailRow(label: "Monthly usage")?.value == "Unavailable")
+        #expect(unknownRemaining.detailRow(label: "Monthly usage") == nil)
         #expect(unknownRemaining.secondary == nil)
         #expect(unknownRemaining.extraRateWindows == nil)
 
         let zeroGrant = try await Self.fetch(
             #"{"granted":"0","remaining":"0","resets_at":"2026-12-01T00:00:00Z","window":null}"#,
             engine: engine)
-        #expect(zeroGrant.detailRow(label: "Monthly usage")?.value == "$0.00 / $0.00")
+        #expect(zeroGrant.detailRow(label: "Monthly usage") == nil)
         #expect(zeroGrant.secondary == nil)
         #expect(zeroGrant.extraRateWindows == nil)
     }
