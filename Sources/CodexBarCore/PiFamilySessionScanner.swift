@@ -28,7 +28,9 @@ enum PiFamilySessionFileParser {
         modifiedAt: Date,
         now: Date) -> PiFamilySessionRecord?
     {
-        guard let data = readPrefix(from: url) else { return nil }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let data = readPrefix(from: handle) else { return nil }
         let lines = data.split(separator: 0x0A)
         guard let firstLine = lines.first, let first = Self.jsonObject(from: firstLine) else { return nil }
 
@@ -42,7 +44,7 @@ enum PiFamilySessionFileParser {
 
         let rawTitle = switch dialect {
         case .pi:
-            Self.latestPiSessionName(in: url, prefixLines: lines)
+            Self.latestPiSessionName(in: handle, prefixLines: lines)
         case .omp:
             (hasTitle ? first : header)["title"] as? String
         }
@@ -58,10 +60,8 @@ enum PiFamilySessionFileParser {
             url: url)
     }
 
-    private static func latestPiSessionName(in url: URL, prefixLines: [Data]) -> String? {
+    private static func latestPiSessionName(in handle: FileHandle, prefixLines: [Data]) -> String? {
         let latest = Self.latestPiSessionName(in: prefixLines[...])
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return latest }
-        defer { try? handle.close() }
         guard let size = try? handle.seekToEnd(), size > UInt64(Self.maximumReadSize) else { return latest }
 
         let tailReadSize = 64 * 1024
@@ -88,10 +88,8 @@ enum PiFamilySessionFileParser {
         return nil
     }
 
-    private static func readPrefix(from url: URL) -> Data? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: Self.maximumReadSize) else { return nil }
+    private static func readPrefix(from handle: FileHandle) -> Data? {
+        guard let data = try? handle.read(upToCount: maximumReadSize) else { return nil }
         // At the read limit the final unterminated line may be a partial record.
         guard data.count == Self.maximumReadSize else { return data }
         guard let newline = data.lastIndex(of: 0x0A) else { return nil }
@@ -169,6 +167,28 @@ struct PiFamilySessionScanner: Sendable {
         }
     }
 
+    /// Shared roots keep discovery order, the strictest availability contract, and every
+    /// retention key, whether they came from a live process or a previous cost scan.
+    struct CostSessionRoots {
+        private(set) var roots: [CostSessionRoot] = []
+        private var indices: [String: Int] = [:]
+
+        mutating func append(_ root: CostSessionRoot) {
+            guard let index = self.indices[root.url.path] else {
+                self.indices[root.url.path] = self.roots.count
+                self.roots.append(root)
+                return
+            }
+            let current = self.roots[index]
+            self.roots[index] = CostSessionRoot(
+                url: root.url,
+                missingIsKnownEmpty: current.missingIsKnownEmpty && root.missingIsKnownEmpty,
+                resolutionIsComplete: current.resolutionIsComplete && root.resolutionIsComplete,
+                preserveAfterProcessExit: current.preserveAfterProcessExit || root.preserveAfterProcessExit,
+                retentionKeys: current.retentionKeys.union(root.retentionKeys))
+        }
+    }
+
     enum RetainedSettingsRootResolution: Sendable {
         case resolved(url: URL, retentionKey: String)
         case removed
@@ -221,10 +241,10 @@ struct PiFamilySessionScanner: Sendable {
                               !recordCWD.isEmpty,
                               Self.standardizedPath(recordCWD) == processStandardizedCWD
                         else { return false }
-                        return !usedRecordURLs.contains(OMPSessionRootResolver.canonicalURL(candidate.url).path)
+                        return !usedRecordURLs.contains(candidate.url.path)
                     }) {
                         record = candidate
-                        usedRecordURLs.insert(OMPSessionRootResolver.canonicalURL(candidate.url).path)
+                        usedRecordURLs.insert(candidate.url.path)
                         break
                     }
                 }
@@ -354,35 +374,8 @@ struct PiFamilySessionScanner: Sendable {
         // Provider-specific by design: historical cost scans must resolve both Pi dialects through the shared root
         // resolver.
         let dialects: [AgentSession.Dialect] = [.pi, .omp]
-        var output: [CostSessionRoot] = []
-        var outputIndexByPath: [String: Int] = [:]
+        var output = CostSessionRoots()
         var skippedContexts = 0
-
-        func appendCostRoot(_ root: CostSessionRoot) {
-            let canonical = OMPSessionRootResolver.canonicalURL(root.url)
-            let candidate = CostSessionRoot(
-                url: canonical,
-                missingIsKnownEmpty: root.missingIsKnownEmpty,
-                resolutionIsComplete: root.resolutionIsComplete,
-                preserveAfterProcessExit: root.preserveAfterProcessExit,
-                retentionKeys: root.retentionKeys)
-            guard let index = outputIndexByPath[canonical.path] else {
-                outputIndexByPath[canonical.path] = output.count
-                output.append(candidate)
-                return
-            }
-
-            // A shared root can be discovered through both dialects. Preserve the strictest
-            // availability contract and all durable provenance when those discoveries converge.
-            let existing = output[index]
-            output[index] = CostSessionRoot(
-                url: canonical,
-                missingIsKnownEmpty: existing.missingIsKnownEmpty && candidate.missingIsKnownEmpty,
-                resolutionIsComplete: existing.resolutionIsComplete && candidate.resolutionIsComplete,
-                preserveAfterProcessExit: existing.preserveAfterProcessExit || candidate.preserveAfterProcessExit,
-                retentionKeys: existing.retentionKeys.union(candidate.retentionKeys))
-        }
-
         for dialect in dialects {
             var roots: [SessionRoot] = []
             var rootResolutionIsComplete = true
@@ -447,17 +440,16 @@ struct PiFamilySessionScanner: Sendable {
                 rootResolutionIsComplete = rootResolutionIsComplete && resolution.isComplete
             }
             for root in roots {
-                appendCostRoot(CostSessionRoot(
-                    url: root.url,
+                output.append(CostSessionRoot(
+                    url: OMPSessionRootResolver.canonicalURL(root.url),
                     missingIsKnownEmpty: root.missingIsKnownEmpty,
-                    resolutionIsComplete: true,
                     preserveAfterProcessExit: root.preserveAfterProcessExit,
                     retentionKey: root.retentionKey))
             }
             if !rootResolutionIsComplete || (roots.isEmpty && hasExplicitSelection) {
                 let unresolved = Self.unresolvedCostSessionRoot(for: dialect)
-                appendCostRoot(CostSessionRoot(
-                    url: unresolved,
+                output.append(CostSessionRoot(
+                    url: OMPSessionRootResolver.canonicalURL(unresolved),
                     missingIsKnownEmpty: false,
                     resolutionIsComplete: false))
             }
@@ -467,7 +459,7 @@ struct PiFamilySessionScanner: Sendable {
                 "Pi cost discovery skipped process contexts with unreadable environments",
                 metadata: ["skippedContexts": String(skippedContexts)])
         }
-        return output
+        return output.roots
     }
 
     private static func unresolvedCostSessionRoot(for dialect: AgentSession.Dialect) -> URL {
@@ -964,7 +956,7 @@ struct PiFamilySessionScanner: Sendable {
     }
 
     private static func records(
-        in root: URL,
+        in canonicalRoot: URL,
         now: Date,
         dialect: AgentSession.Dialect,
         layout: PiFamilySessionRootLayout,
@@ -972,7 +964,6 @@ struct PiFamilySessionScanner: Sendable {
     {
         let fileManager = FileManager.default
         var records: [PiFamilySessionRecord] = []
-        let canonicalRoot = OMPSessionRootResolver.canonicalURL(root)
 
         guard directoryBudget.hasTimeRemaining() else { return [] }
         let projectDirectories: [URL]
@@ -1028,7 +1019,7 @@ struct PiFamilySessionScanner: Sendable {
                 return lhs.url.path < rhs.url.path
             }
             .filter {
-                seenURLs.insert(OMPSessionRootResolver.canonicalURL($0.url).path).inserted &&
+                seenURLs.insert($0.url.path).inserted &&
                     seenIDs.insert($0.id).inserted
             }
     }
