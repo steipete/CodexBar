@@ -495,6 +495,46 @@ struct UsageStoreWidgetSnapshotTests {
         #expect(entry.tokenUsage?.last30DaysTokens == 42000)
     }
 
+    @Test(arguments: ["read", "empty", "off"])
+    func `widget keeps its cost until a launch has read the histories`(end: String) async throws {
+        let fixture = WidgetSnapshotFixture()
+        let store = fixture.store
+        let updatedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        store._setSnapshotForTesting(
+            UsageSnapshot(
+                primary: RateWindow(usedPercent: 30, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+                secondary: nil,
+                updatedAt: updatedAt),
+            provider: .claude)
+        store._setTokenSnapshotForTesting(
+            CostUsageTokenSnapshot(
+                sessionTokens: 4200,
+                sessionCostUSD: 1.25,
+                last30DaysTokens: 42000,
+                last30DaysCostUSD: 12.50,
+                daily: [],
+                updatedAt: updatedAt),
+            provider: .claude)
+        await fixture.persist(reason: "before-launch")
+
+        store.tokenSnapshotPublications = [:]
+        store.launchHistories = .reading
+        store.settings.costUsageEnabled = true
+        await fixture.persist(reason: "launch")
+        let atLaunch = try #require(fixture.snapshots.last?.entries.first { $0.provider == .claude })
+        #expect(atLaunch.tokenUsage?.sessionTokens == 4200)
+        #expect(atLaunch.tokenUsage?.updatedAt == updatedAt)
+
+        switch end {
+        case "off": store.settings.costUsageEnabled = false
+        case "empty": store.publishTokenSnapshot(nil, for: .claude)
+        default: store.launchHistories = .read
+        }
+        await fixture.persist(reason: "no-history")
+        let afterLaunch = try #require(fixture.snapshots.last?.entries.first { $0.provider == .claude })
+        #expect(afterLaunch.tokenUsage == nil)
+    }
+
     @Test
     func `widget snapshot preserves prior Claude quota rows during token only refresh`() async throws {
         let fixture = WidgetSnapshotFixture()

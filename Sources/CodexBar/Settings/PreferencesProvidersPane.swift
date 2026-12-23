@@ -87,8 +87,7 @@ struct ProvidersPane: View {
             accountUsageOverview: overview,
             usageItems: usageItems,
             openAIWebDiagnostic: self.openAIWebDiagnostic(for: self.provider),
-            settingsPickers: implementation?.settingsPickers(context: context)
-                .filter { $0.isVisible?() ?? true } ?? [],
+            settingsPickers: context.visiblePickers(for: implementation),
             settingsToggles: implementation?.settingsToggles(context: context)
                 .filter { $0.isVisible?() ?? true } ?? [],
             settingsFields: implementation?.settingsFields(context: context)

@@ -68,9 +68,18 @@ struct ProviderPluginCookieResultTests {
         let domain = "fixture-\(UUID().uuidString.lowercased()).example.test"
         let storage = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: storage) }
+        let choice = try #require(ProviderDescriptorRegistry.descriptor(for: .lithosai)
+            .automaticCookieBrowser(id: "chrome", source: .auto))
+        @Sendable func withCache<T>(_ operation: () throws -> T) rethrows -> T {
+            try KeychainCacheStore.withImplicitTestStoreForTesting {
+                try KeychainCacheStore.withServiceOverrideForTesting(domain) {
+                    try CookieHeaderCache.withLegacyBaseURLOverrideForTesting(storage, operation: operation)
+                }
+            }
+        }
         defer {
-            _ = CookieHeaderCache.withLegacyBaseURLOverrideForTesting(storage) {
-                CookieHeaderCache.clear(provider: .lithosai, scope: .providerVariant(domain))
+            BrowserCookieSelection.$current.withValue(choice) {
+                _ = withCache { CookieHeaderCache.clear(provider: .lithosai, scope: .providerVariant(domain)) }
             }
         }
         let runtime = try ProviderPluginRuntime(source: """
@@ -90,24 +99,27 @@ struct ProviderPluginCookieResultTests {
                     #expect(ProviderInteractionContext.current == .userInitiated)
                     return batch == 0 ? [ProviderPluginCookieSession(header: "", source: "Chrome", origin: "")] : nil
                 }
-                let broker = ProviderPluginCookieBroker(
-                    provider: .lithosai,
-                    domains: [domain, "unused.example.test"],
-                    settings: .init(cookieSource: .auto, manualCookieHeader: nil),
-                    batches: { _, batch in
-                        #expect(ProviderInteractionContext.current == .userInitiated)
-                        return batch == 0 ? [("session=fixture", "Chrome")] : nil
-                    },
-                    jarImporter: jar ? importJar : nil)
+                let broker = BrowserCookieSelection.$current.withValue(choice) {
+                    ProviderPluginCookieBroker(
+                        provider: .lithosai,
+                        domains: [domain, "unused.example.test"],
+                        settings: .init(cookieSource: .auto, manualCookieHeader: nil),
+                        batches: { _, batch in
+                            #expect(BrowserCookieSelection.current?.browserID == "chrome")
+                            #expect(ProviderInteractionContext.current == .userInitiated)
+                            return batch == 0 ? [("session=fixture", "Chrome")] : nil
+                        },
+                        jarImporter: jar ? importJar : nil)
+                }
                 let usage = try await runtime.fetchUsage(cookieSessionResolver: { domain, cachedOnly in
-                    try CookieHeaderCache.withLegacyBaseURLOverrideForTesting(storage) {
-                        try broker.nextSession(domain: domain, cachedOnly: cachedOnly)
-                    }
+                    try withCache { try broker.nextSession(domain: domain, cachedOnly: cachedOnly) }
                 })
                 #expect(usage.primary?.usedPercent == 42)
                 if !jar {
-                    #expect(CookieHeaderCache.load(provider: .lithosai, scope: .providerVariant(domain))?
-                        .cookieHeader == "session=fixture")
+                    let entry = BrowserCookieSelection.$current.withValue(choice) {
+                        withCache { CookieHeaderCache.load(provider: .lithosai, scope: .providerVariant(domain)) }
+                    }
+                    #expect(entry?.cookieHeader == "session=fixture")
                 }
             }
         }

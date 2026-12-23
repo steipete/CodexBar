@@ -5,6 +5,34 @@ import Testing
 
 struct BrowserCookieImportSupportTests {
     @Test
+    func `automatic selection filters candidates before discovery and keeps all profiles in one browser`() throws {
+        let detection = BrowserDetection(
+            homeDirectory: "/synthetic",
+            cacheTTL: 0,
+            now: Date.init,
+            fileExists: { path in
+                #expect(path.contains("Brave"))
+                return true
+            },
+            directoryContents: { _ in ["Default", "Profile 1"] },
+            applicationURLs: { [] },
+            profileAccessIssue: { _ in nil })
+        let descriptor = GeminiProviderDescriptor.descriptor
+        #expect(descriptor.automaticCookieBrowser(id: "brave", source: .manual) == nil)
+        let chosen = try #require(descriptor.automaticCookieBrowser(id: "brave", source: .auto))
+        let order = descriptor.automaticCookieBrowsers
+        #expect(order.restrictedToBrowser(nil) == order)
+        #expect(order.restrictedToBrowser(descriptor.automaticCookieBrowser(id: "removed", source: .auto)).isEmpty)
+        BrowserCookieSelection.$current.withValue(chosen) {
+            KeychainAccessGate.withTaskOverrideForTesting(false) {
+                BrowserCookieAccessGate.withShouldAttemptOverrideForTesting(true) {
+                    #expect(order.cookieImportCandidates(using: detection) == [.brave])
+                }
+            }
+        }
+    }
+
+    @Test
     func `mimo candidates leave later browsers unread after a usable Safari session`() throws {
         let detection = BrowserDetection(
             homeDirectory: "/synthetic-mimo-cookie-home",

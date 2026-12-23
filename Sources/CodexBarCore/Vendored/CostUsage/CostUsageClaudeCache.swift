@@ -610,7 +610,7 @@ struct CostUsageClaudeCache: Codable {
 
         private static func sameString(_ lhs: String?, _ rhs: String?) -> Bool {
             guard let lhs, let rhs else { return lhs == nil && rhs == nil }
-            return lhs.utf8.elementsEqual(rhs.utf8)
+            return lhs.hasSameBytes(as: rhs)
         }
     }
 

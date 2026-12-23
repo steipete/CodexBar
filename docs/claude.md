@@ -725,7 +725,7 @@ mode. The additive field is omitted after recovery and from shell rows.
   2) Handle first-run prompts during startup and command capture. For the modern trust dialog, move the `❯`
      selection to "Yes, I trust this folder" before confirming. Modern and legacy trust prompts are accepted only
      in the dedicated probe directory. Redirected paths are rejected before local settings are prepared; headless
-     probes require that isolated directory and do not launch from the shared temporary fallback. Transcript cleanup
+     probes require that isolated directory and do not launch from the temporary fallback. Transcript cleanup
      is also limited to that directory. An explicitly supplied different working directory never receives trust.
   3) Send `/usage`, wait for rendered panel; send Enter retries if needed.
   4) Dismiss the open panel with Escape before reusing the session for `/status` identity or the next `/usage` refresh.

@@ -1922,6 +1922,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "Подсказки";
 "Session cookies" = "Сеанс cookies";
+"All saved sessions use the same User-Agent." = "Все сохранённые сеансы используют один и тот же User-Agent.";
 "Store multiple TypeSafe Cookie headers." = "Сохраните несколько заголовков TypeSafe Cookie.";
 "Base" = "База";
 "T3 Chat cost summary is not supported." = "Сводка затрат T3 Chat не поддерживается.";

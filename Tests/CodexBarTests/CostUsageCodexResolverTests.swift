@@ -4,6 +4,19 @@ import Testing
 
 struct CostUsageCodexResolverTests {
     @Test
+    func `model names are compared byte by byte`() {
+        let name = "claude-sonnet-5-6-20260901"
+        #expect(name.hasSameBytes(as: name.map(String.init).joined()))
+        #expect(name.hasSameBytes(as: NSMutableString(string: name) as String))
+        #expect(!name.hasSameBytes(as: "claude-sonnet-5-6-20260902"))
+        #expect(!name.hasSameBytes(as: name + "-fast"))
+        #expect("".hasSameBytes(as: "") && !"".hasSameBytes(as: name))
+        let spellings = ("e\u{301}\u{323}", "e\u{323}\u{301}")
+        #expect(spellings.0 == spellings.1)
+        #expect(!spellings.0.hasSameBytes(as: spellings.1))
+    }
+
+    @Test
     func `memoized pricing preserves scalar costs across dates thresholds routes and overlays`() throws {
         let catalog = try Self.catalog()
         let resolver = CostUsagePricing.CodexResolver(catalog: catalog)

@@ -122,7 +122,8 @@ public struct PluginProviderSpec: Sendable {
             balanceOnly: self.balanceOnly,
             usesDetailBackedWindow: self.usesDetailBackedWindow,
             browserCookieOrder: (self.settingsSection ?? self.webSource?.settingsSection)?.selectedProfileCookieOrder
-                ?? self.webSource?.browserCookieOrder ?? self.browserCookieOrder,
+                ?? self.webSource?.browserCookieOrder ?? self.browserCookieOrder
+                ?? (self.webSource?.picker == nil ? nil : ProviderBrowserCookieDefaults.defaultImportOrder),
             dashboardURL: self.dashboardURL,
             subscriptionDashboardURL: self.subscriptionDashboardURL,
             changelogURL: self.changelogURL,
