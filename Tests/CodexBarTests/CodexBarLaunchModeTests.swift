@@ -6,7 +6,7 @@ import Testing
 struct CodexBarLaunchModeTests {
     @Test @MainActor
     func `app allocator policy does not remain in the inherited environment`() {
-        let key = "MallocLargeCache"
+        let key = "MallocSpaceEfficient"
         let original = getenv(key).map { String(cString: $0) }
         defer {
             if let original {
@@ -15,10 +15,10 @@ struct CodexBarLaunchModeTests {
                 unsetenv(key)
             }
         }
-        setenv(key, "0", 1)
+        setenv(key, "1", 1)
         // Materialize Foundation's view too, as subprocess launchers use it.
         let before = ProcessInfo.processInfo.environment[key]
-        #expect(before == "0")
+        #expect(before == "1")
 
         CodexBarEntryPoint.removeAllocatorEnvironmentOverride()
 
