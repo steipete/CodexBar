@@ -676,6 +676,7 @@ malloc reads the policy before `main`; the app then removes the variable before 
 so provider CLIs and the HTTP helper retain their normal allocator policy. The separately launched widget has no
 override. Sparkle relaunches through LaunchServices. Direct binary execution does not apply `LSEnvironment`;
 explicitly pass `MallocSpaceEfficient=1` when reproducing the packaged allocator policy from a shell.
+`codexbar serve` has no launch configuration of its own, so on macOS it restarts itself in place with the same policy.
 
 ### Local Development Build
 ```bash
