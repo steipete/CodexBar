@@ -388,7 +388,7 @@ extension CostUsageStore.StoredFileDetails {
                 recorder?.recordFullRequestLedgerDecode()
                 self.requestLedgerState = try container.decode(
                     CostUsageScanner.CodexRequestLedgerState.self,
-                    forKey: .requestLedgerState)
+                    forKey: .requestLedgerState).compactingIdentities()
             } else {
                 self.requestLedgerState = nil
             }

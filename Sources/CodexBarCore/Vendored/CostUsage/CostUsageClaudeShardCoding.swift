@@ -168,8 +168,10 @@ extension CostUsageClaudeCache.File: CostUsageClaudeShardValue {
                         let day = try string(reader.integer())
                         let model = try string(reader.integer())
                         let session = try flags.contains(.session) ? string(reader.integer()) : nil
-                        let message = try flags.contains(.message) ? reader.string() : nil
-                        let request = try flags.contains(.request) ? reader.string() : nil
+                        let message = try flags.contains(.message) ? CostUsageScanner
+                            .compactClaudeIdentifier(reader.string()) : nil
+                        let request = try flags.contains(.request) ? CostUsageScanner
+                            .compactClaudeIdentifier(reader.string()) : nil
                         if flags.contains(.timestamp) { timestamp = try timestamp &+ Int64(reader.integer()) }
                         let input = try reader.integer()
                         let cacheRead = try reader.integer()

@@ -64,6 +64,8 @@ extension CostUsageStore {
     {
         guard var row = try? decoder.decode(CostUsageScanner.CodexUsageRow.self, from: payload) else { return nil }
         row.turnID = row.turnID.map(strings.intern)
+        row.responseID = row.responseID.map(CostUsageIdentity.compact)
+        row.requestMirrorKeys = row.requestMirrorKeys?.map(CostUsageIdentity.compact)
         return row
     }
 

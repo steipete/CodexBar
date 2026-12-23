@@ -30,7 +30,9 @@ extension CostUsageScanner.ClaudeUsageRow {
         self.model = pool?.intern(model) ?? model
         self.sessionId = try values.decodeIfPresent(String.self, forKey: .sessionId).map { pool?.intern($0) ?? $0 }
         self.messageId = try values.decodeIfPresent(String.self, forKey: .messageId)
+            .map(CostUsageScanner.compactClaudeIdentifier)
         self.requestId = try values.decodeIfPresent(String.self, forKey: .requestId)
+            .map(CostUsageScanner.compactClaudeIdentifier)
         self.timestampUnixMs = try values.decodeIfPresent(Int64.self, forKey: .timestampUnixMs)
         self.isSidechain = try values.decode(Bool.self, forKey: .isSidechain)
         self.pathRole = try values.decode(CostUsageScanner.ClaudePathRole.self, forKey: .pathRole)
