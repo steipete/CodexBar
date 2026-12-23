@@ -2,7 +2,6 @@ import CodexBarCore
 
 @MainActor
 final class ClaudeProviderRuntime: ProviderRuntime {
-    let id: UsageProvider = .claude
     private var lastSwapConfiguration: Configuration?
 
     func start(context: ProviderRuntimeContext) {

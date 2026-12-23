@@ -233,42 +233,18 @@ extension HistoricalUsagePaceTests {
         }
     }
 
-    static func waitForHistoricalRecords(
-        at fileURL: URL,
-        minimumCount: Int,
-        timeoutMilliseconds: UInt64 = 10000) async throws -> [HistoricalUsageRecord]
-    {
-        let deadline = ContinuousClock.now + .milliseconds(timeoutMilliseconds)
-        while ContinuousClock.now < deadline {
-            if let records = try? Self.readHistoricalRecords(from: fileURL), records.count >= minimumCount {
-                return records
-            }
-            try await Task.sleep(for: .milliseconds(25))
-        }
-
-        return try Self.readHistoricalRecords(from: fileURL)
-    }
-
     @MainActor
     static func waitForHistoricalWrite(
         store: UsageStore,
         at fileURL: URL,
-        minimumCount: Int,
-        expectedAccountKey: String?,
-        timeoutMilliseconds: UInt64 = 10000) async throws -> [HistoricalUsageRecord]
+        expectedAccountKey: String?) async throws -> [HistoricalUsageRecord]
     {
-        let deadline = ContinuousClock.now + .milliseconds(timeoutMilliseconds)
-        while ContinuousClock.now < deadline {
-            let records = (try? Self.readHistoricalRecords(from: fileURL)) ?? []
-            if records.count >= minimumCount,
-               store.codexHistoricalDatasetAccountKey == expectedAccountKey
-            {
-                return records
-            }
-            try await Task.sleep(for: .milliseconds(25))
+        var records: [HistoricalUsageRecord] = []
+        try await requireEventually {
+            records = (try? Self.readHistoricalRecords(from: fileURL)) ?? []
+            return !records.isEmpty && store.codexHistoricalDatasetAccountKey == expectedAccountKey
         }
-
-        return try Self.readHistoricalRecords(from: fileURL)
+        return records
     }
 
     @MainActor

@@ -126,7 +126,6 @@
 "Refill" = "دوباره پر کنید";
 "Remaining budget compared with an ideal steady burn rate." = "بودجه باقی مانده در مقایسه با نرخ سوزاندن ثابت ایده آل.";
 "Requests" = "درخواست ها";
-"Reset: %@" = "تنظیم مجدد: %@";
 "Resets %@" = "ریست %@";
 "Resets in" = "بازنشانی می شود";
 "Resets in %@" = "ریست ها در %@";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "هفتگی (7 روزه)";
 "Weekly Window" = "پنجره هفتگی";
 "Weekly quota" = "هفتگی سهمیه";
-"Weekly tokens" = "هفتگی توکن ها";
 "Window" = "پنجره استفاده";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "پس از تنظیم مجدد";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "بودجه سهمیه تمام شده است";
 "conserving" = "حفظ سهمیه";

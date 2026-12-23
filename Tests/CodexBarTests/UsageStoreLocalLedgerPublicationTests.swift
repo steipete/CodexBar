@@ -106,7 +106,7 @@ struct UsageStoreLocalLedgerPublicationTests {
             let gate = fixture.gate(load: 1)
             store.scheduleTokenRefresh()
             let task = try #require(store.tokenRefreshSequenceTask)
-            try await Self.waitUntil { gate.isWaiting }
+            try await requireEventually { gate.isWaiting }
 
             if disableProvider {
                 store.settings.setProviderEnabled(
@@ -152,7 +152,7 @@ struct UsageStoreLocalLedgerPublicationTests {
                 let staleGate = fixture.gate(load: 1)
                 let retryGate = fixture.gate(load: 2)
                 store.scheduleTokenRefresh()
-                try await Self.waitUntil { staleGate.isWaiting }
+                try await requireEventually { staleGate.isWaiting }
 
                 switch change {
                 case .history:
@@ -181,7 +181,7 @@ struct UsageStoreLocalLedgerPublicationTests {
                     store.settings.codexLocalSessionCostLedgerEnabled = false
                 }
                 staleGate.release()
-                try await Self.waitUntil { retryGate.isWaiting }
+                try await requireEventually { retryGate.isWaiting }
 
                 #expect(store.tokenSnapshotPublicationRevision(for: .codex) == 0)
                 #expect(store.tokenSnapshot(for: .codex) == nil)
@@ -210,7 +210,7 @@ struct UsageStoreLocalLedgerPublicationTests {
             let gate = fixture.gate(load: 1)
             store.scheduleTokenRefresh()
             let task = try #require(store.tokenRefreshSequenceTask)
-            try await Self.waitUntil { gate.isWaiting }
+            try await requireEventually { gate.isWaiting }
             task.cancel()
             gate.release()
             await task.value
@@ -242,14 +242,6 @@ struct UsageStoreLocalLedgerPublicationTests {
                 modelsUsed: nil,
                 modelBreakdowns: nil)],
             updatedAt: updatedAt)
-    }
-
-    private static func waitUntil(_ condition: () -> Bool) async throws {
-        // Bound observation turns rather than wall time: architecture checks can occupy the main actor.
-        for _ in 0..<1000 where !condition() {
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        try #require(condition(), "Timed out waiting for the isolated snapshot loader")
     }
 
     private static func withFixture(

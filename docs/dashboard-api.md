@@ -34,6 +34,10 @@ On the default loopback bind, `/usage` and `/cost` are unchanged and unauthentic
 
 The browser keeps the last successfully merged snapshot in localStorage under `codexbar.lastSnapshot` and paints that data immediately on the next load, preserving the identity detail served by the configured mode. It then fetches the config-only shell and streams concurrent per-provider snapshot updates into the page as they finish. Signing out clears both the token and cached snapshot.
 
+After the page has been visible, hiding the tab pauses automatic snapshot and cost polling and the freshness clock.
+Returning to the tab runs one overdue refresh or keeps the scheduled refresh if it is still in the future.
+Embedded panes that always report themselves hidden continue polling.
+
 Usage labels and bar widths follow the app's **Usage bars fill** preference through `host.usageBarsShowUsed`: `true`
 shows used percentages; `false` shows remaining percentages. On macOS the server reads the preference for each request,
 so changes apply without restarting `serve`. The default is remaining when no preference exists, including on Linux;

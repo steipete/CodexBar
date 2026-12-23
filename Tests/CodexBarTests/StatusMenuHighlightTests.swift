@@ -99,9 +99,7 @@ extension StatusMenuTests {
             provider: .codex,
             resyncReadinessBaselineAfterRebuild: true)
         controller.scheduleOpenMenuRebuildIfStillVisible(menu, provider: .codex)
-        for _ in 0..<20 where controller.nativeHighlightDeferredMenuRebuilds[key] == nil {
-            await Task.yield()
-        }
+        await expectEventually { controller.nativeHighlightDeferredMenuRebuilds[key] != nil }
 
         #expect(rebuildCount == 0)
         #expect(controller.nativeHighlightDeferredMenuRebuilds[key] != nil)
@@ -109,16 +107,12 @@ extension StatusMenuTests {
         #expect(controller.menuNeedsRefresh(menu))
 
         controller.menu(menu, willHighlight: cost)
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
         #expect(rebuildCount == 0)
         #expect(controller.nativeHighlightDeferredMenuRebuilds[key] != nil)
 
         controller.menu(menu, willHighlight: nil)
-        for _ in 0..<20 where rebuildCount == 0 {
-            await Task.yield()
-        }
+        await expectEventually { rebuildCount != 0 }
 
         #expect(rebuildCount == 1)
         #expect(controller.nativeHighlightDeferredMenuRebuilds[key] == nil)
@@ -162,18 +156,14 @@ extension StatusMenuTests {
         controller._test_openMenuRebuildObserver = { _ in rebuildCount += 1 }
         defer { controller._test_openMenuRebuildObserver = nil }
         controller.scheduleOpenMenuRebuildIfStillVisible(menu, provider: .claude)
-        for _ in 0..<20 where controller.nativeHighlightDeferredMenuRebuilds[key] == nil {
-            await Task.yield()
-        }
+        await expectEventually { controller.nativeHighlightDeferredMenuRebuilds[key] != nil }
 
         #expect(rebuildCount == 0)
         #expect(controller.nativeHighlightDeferredMenuRebuilds[key]?.provider == .claude)
         #expect(!controller.menuNeedsRefresh(menu))
 
         controller.menu(menu, willHighlight: nil)
-        for _ in 0..<20 where rebuildCount == 0 {
-            await Task.yield()
-        }
+        await expectEventually { rebuildCount != 0 }
 
         #expect(rebuildCount == 1)
         #expect(controller.nativeHighlightDeferredMenuRebuilds[key] == nil)
@@ -219,9 +209,7 @@ extension StatusMenuTests {
         }
         defer { controller._test_openMenuRebuildObserver = nil }
         controller.scheduleOpenMenuRebuildIfStillVisible(parent, provider: .claude)
-        for _ in 0..<20 where controller.nativeHighlightDeferredMenuRebuilds[parentKey] == nil {
-            await Task.yield()
-        }
+        await expectEventually { controller.nativeHighlightDeferredMenuRebuilds[parentKey] != nil }
 
         #expect(rebuildCount == 0)
         #expect(controller.nativeHighlightDeferredMenuRebuilds[parentKey]?.provider == .claude)
@@ -233,18 +221,14 @@ extension StatusMenuTests {
         let submenuKey = ObjectIdentifier(submenu)
         controller.openMenus[submenuKey] = submenu
         controller.menu(parent, willHighlight: nil)
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
 
         #expect(rebuildCount == 0)
         #expect(controller.nativeHighlightDeferredMenuRebuilds[parentKey]?.provider == .claude)
         #expect(!controller.menuNeedsRefresh(parent))
 
         controller.menuDidClose(submenu)
-        for _ in 0..<40 where rebuildCount == 0 {
-            await Task.yield()
-        }
+        await expectEventually { rebuildCount != 0 }
 
         #expect(controller.openMenus[submenuKey] == nil)
         #expect(rebuildCount == 1)
@@ -291,9 +275,7 @@ extension StatusMenuTests {
         }
         defer { controller._test_openMenuRebuildObserver = nil }
         controller.scheduleOpenMenuRebuildIfStillVisible(parent, provider: .claude)
-        for _ in 0..<20 where controller.nativeHighlightDeferredMenuRebuilds[parentKey] == nil {
-            await Task.yield()
-        }
+        await expectEventually { controller.nativeHighlightDeferredMenuRebuilds[parentKey] != nil }
 
         let submenu = controller.makeHostedSubviewPlaceholderMenu(
             chartID: StatusItemController.costHistoryChartID,
@@ -303,18 +285,14 @@ extension StatusMenuTests {
         #expect(controller.menuNeedsRefresh(parent))
 
         controller.menuDidClose(submenu)
-        for _ in 0..<40 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(40)
 
         #expect(rebuildCount == 0)
         #expect(controller.nativeHighlightDeferredMenuRebuilds[parentKey]?.provider == .claude)
         #expect(controller.menuNeedsRefresh(parent))
 
         controller.menu(parent, willHighlight: nil)
-        for _ in 0..<40 where rebuildCount == 0 {
-            await Task.yield()
-        }
+        await expectEventually { rebuildCount != 0 }
 
         #expect(rebuildCount == 1)
         #expect(controller.nativeHighlightDeferredMenuRebuilds[parentKey] == nil)
@@ -367,18 +345,14 @@ extension StatusMenuTests {
             parent,
             provider: .codex,
             resyncReadinessBaselineAfterRebuild: true)
-        for _ in 0..<20 where controller.openMenuRebuildTasks[parentKey] != nil {
-            await Task.yield()
-        }
+        await expectEventually { controller.openMenuRebuildTasks[parentKey] == nil }
 
         #expect(rebuildCount == 0)
         #expect(controller.pendingMenuBaselineResyncs.contains(parentKey))
         #expect(controller.menuNeedsRefresh(parent))
 
         controller.menuDidClose(submenu)
-        for _ in 0..<40 where rebuildCount == 0 {
-            await Task.yield()
-        }
+        await expectEventually { rebuildCount != 0 }
 
         #expect(controller.openMenus[submenuKey] == nil)
         #expect(rebuildCount == 1)
@@ -421,16 +395,10 @@ extension StatusMenuTests {
             menu,
             provider: .codex,
             resyncReadinessBaselineAfterRebuild: true)
-        for _ in 0..<20 where controller.nativeHighlightDeferredMenuRebuilds[key] == nil {
-            await Task.yield()
-        }
-
-        #expect(controller.nativeHighlightDeferredMenuRebuilds[key] != nil)
+        await expectEventually { controller.nativeHighlightDeferredMenuRebuilds[key] != nil }
         #expect(controller.pendingMenuBaselineResyncs.contains(key))
         controller.menuDidClose(menu)
-        for _ in 0..<10 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(10)
 
         #expect(rebuildCount == 0)
         #expect(controller.openMenus[key] == nil)
@@ -490,9 +458,7 @@ extension StatusMenuTests {
         defer { controller._test_openMenuRebuildObserver = nil }
 
         controller.refreshOpenMenusAllowingParentRebuild()
-        for _ in 0..<20 where controller.nativeHighlightDeferredMenuRebuilds[key] == nil {
-            await Task.yield()
-        }
+        await expectEventually { controller.nativeHighlightDeferredMenuRebuilds[key] != nil }
 
         #expect(rebuildCount == 0)
         #expect(controller.nativeHighlightDeferredMenuRebuilds[key] != nil)
@@ -500,9 +466,7 @@ extension StatusMenuTests {
         #expect(submenu.items.first === originalLink)
 
         controller.menu(submenu, willHighlight: nil)
-        for _ in 0..<20 where rebuildCount == 0 {
-            await Task.yield()
-        }
+        await expectEventually { rebuildCount != 0 }
 
         #expect(rebuildCount == 1)
         #expect(controller.nativeHighlightDeferredMenuRebuilds[key] == nil)

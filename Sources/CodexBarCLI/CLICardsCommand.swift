@@ -86,6 +86,6 @@ extension CodexBarCLI {
             print(rendered)
         }
 
-        Self.exit(code: exitCode, output: output, kind: exitCode == .success ? .runtime : .provider)
+        await Self.finishUsageCommand(code: exitCode, output: output)
     }
 }

@@ -126,7 +126,6 @@
 "Refill" = "Пополнить";
 "Remaining budget compared with an ideal steady burn rate." = "Оставшийся бюджет по сравнению с идеальной постоянной скоростью расходования средств.";
 "Requests" = "Запросы";
-"Reset: %@" = "Сброс: %@";
 "Resets %@" = "Сброс %@";
 "Resets in" = "Сбрасывается через";
 "Resets in %@" = "Сбрасывается через %@";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "Еженедельно (7 дней)";
 "Weekly Window" = "Еженедельное окно";
 "Weekly quota" = "Еженедельно Квота";
-"Weekly tokens" = "Еженедельно токены";
 "Window" = "Окно использования";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "после сброса";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "Бюджет Квота исчерпан";
 "conserving" = "сохранение Квота";

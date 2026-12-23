@@ -132,7 +132,7 @@ public struct DoubaoCodingPlanUsage: Sendable, Equatable {
     }
 }
 
-public enum DoubaoUsageError: LocalizedError, Sendable {
+public enum DoubaoUsageError: LocalizedError, Sendable, ProviderAuthenticationFailure {
     case missingCredentials
     case networkError(String)
     case apiError(Int, String)
@@ -173,6 +173,13 @@ public enum DoubaoUsageError: LocalizedError, Sendable {
             } else {
                 "arkcli returned no active Coding or Agent Plan usage."
             }
+        }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        switch self {
+        case .arkcliAuthenticationRequired, .apiError(401, _): true
+        default: false
         }
     }
 }

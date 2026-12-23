@@ -114,7 +114,6 @@ struct OpenAIAPIProviderImplementation: ProviderImplementation {
             actions: [],
             isVisible: nil,
             onChange: nil,
-            onAppDidBecomeActive: nil,
             onAppearWhenEnabled: nil)]
     }
 

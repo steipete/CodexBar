@@ -101,7 +101,7 @@ struct OpenRouterMultiAccountTests {
         let store = try Self.makeStore(settings: settings)
         let descriptor = try #require(
             ProvidersPane(settings: settings, store: store).tokenAccountDescriptor(for: .openrouter))
-        #expect(descriptor.provider == .openrouter)
+        #expect(descriptor.id == "token-accounts-openrouter")
         #expect(descriptor.title == support.title)
         #expect(descriptor.isVisible?() == true)
     }

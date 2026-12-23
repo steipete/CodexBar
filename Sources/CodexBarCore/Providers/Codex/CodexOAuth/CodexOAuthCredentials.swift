@@ -62,7 +62,7 @@ public struct CodexOAuthCredentials: Equatable, Sendable {
     }
 }
 
-public enum CodexOAuthCredentialsError: LocalizedError, Sendable {
+public enum CodexOAuthCredentialsError: LocalizedError, Sendable, ProviderAuthenticationFailure {
     case notFound
     case unreadable
     case decodeFailed(String)
@@ -85,6 +85,13 @@ public enum CodexOAuthCredentialsError: LocalizedError, Sendable {
         case .readOnlySource:
             "This external Codex credential source is stale and read-only. "
                 + "Sign in again with its owning app or run `codex login` to create fresh native credentials."
+        }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        switch self {
+        case .nativeRefreshRequired, .readOnlySource: true
+        default: false
         }
     }
 }

@@ -15,17 +15,6 @@ public enum KiloProviderSettingsKey: ProviderSettingsSectionKey {
     public typealias Section = KiloProviderSettings
 }
 
-extension ProviderSettingsSnapshot {
-    public typealias KiloProviderSettings = CodexBarCore.KiloProviderSettings
-    public var kilo: KiloProviderSettings? {
-        self[KiloProviderSettingsKey.self]
-    }
-
-    public static func make(kilo: KiloProviderSettings?) -> Self {
-        self.make(kilo, for: KiloProviderSettingsKey.self)
-    }
-}
-
 extension ProviderSettingsSnapshotContribution {
     public static func kilo(_ section: KiloProviderSettings) -> Self {
         Self(section, for: KiloProviderSettingsKey.self)
