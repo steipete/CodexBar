@@ -4,11 +4,28 @@ import Observation
 import Testing
 @testable import CodexBar
 
+/// Let observation and gate signals drive these suites. Keep explicit timeout tests and the suite watchdog.
+struct DashboardFixtureWaits: SuiteTrait, TestTrait, TestScoping {
+    @TaskLocal static var timeout: Duration? = .seconds(5)
+    var isRecursive: Bool {
+        true
+    }
+
+    func provideScope(
+        for test: Test,
+        testCase: Test.Case?,
+        performing function: @Sendable () async throws -> Void) async throws
+    {
+        try await Self.$timeout.withValue(nil, operation: function)
+    }
+}
+
+@Suite(DashboardFixtureWaits(), .timeLimit(.minutes(1)))
 @MainActor
 struct SpendDashboardSourceConcurrencyTests {
     @Test(arguments: [false, true])
     func `recovered plugin capture clears a forced failure`(hasCostUsage: Bool) async throws {
-        let gate = SpendDashboardPendingLoads<Void>(releaseTimeout: nil)
+        let gate = SpendDashboardPendingLoads<Void>()
         defer { gate.close() }
         let sourceID = "plugin/refresh-fixture"
         let failed = SpendDashboardConfiguration(
@@ -47,10 +64,10 @@ struct SpendDashboardSourceConcurrencyTests {
             })
         defer { controller.stop() }
         controller.update(configuration: failed, force: true)
-        try await requireEventually { gate.pendingCount == 1 }
+        try await gate.waitForPendingCount(1)
         controller.update(configuration: recovered)
         gate.resume()
-        try await requireEventually { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
         #expect(controller.failedSourceCount == 0)
         let model = controller.publication.model(
             requestedDays: 7,
@@ -63,7 +80,7 @@ struct SpendDashboardSourceConcurrencyTests {
 
     @Test
     func `failed plugin capture cannot restore a successful forced input`() async throws {
-        let gate = SpendDashboardPendingLoads<Void>(releaseTimeout: nil)
+        let gate = SpendDashboardPendingLoads<Void>()
         defer { gate.close() }
         let sourceID = "plugin/refresh-fixture"
         let initial = SpendDashboardConfiguration(
@@ -102,10 +119,10 @@ struct SpendDashboardSourceConcurrencyTests {
             })
         defer { controller.stop() }
         controller.update(configuration: initial, force: true)
-        try await requireEventually { gate.pendingCount == 1 }
+        try await gate.waitForPendingCount(1)
         controller.update(configuration: failed)
         gate.resume()
-        try await requireEventually { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
         #expect(modes == [.forceRefresh, .captureOnly])
         #expect(controller.publication.inputs.isEmpty)
         #expect(controller.model.groups.isEmpty)
@@ -1046,7 +1063,10 @@ private final class SpendDashboardTestSignal<Value: Sendable> {
         continuation?.resume(with: result)
     }
 
-    func wait(timeout: Duration? = .seconds(5), ignoringCancellation: Bool = false) async throws -> Value {
+    func wait(
+        timeout: Duration? = DashboardFixtureWaits.timeout,
+        ignoringCancellation: Bool = false) async throws -> Value
+    {
         try await withTaskCancellationHandler {
             if !ignoringCancellation {
                 try Task.checkCancellation()
@@ -1082,7 +1102,7 @@ final class SpendDashboardStateWait {
     }
 
     static func until(
-        timeout: Duration? = .seconds(5),
+        timeout: Duration? = DashboardFixtureWaits.timeout,
         _ condition: @escaping @MainActor () -> Bool) async throws
     {
         let wait = Self(condition)
@@ -1111,7 +1131,7 @@ final class SpendDashboardPendingLoads<Value: Sendable> {
     /// Pass nil when the test does unbounded real work before releasing; close() then owns the release.
     private let releaseTimeout: Duration?
 
-    init(releaseTimeout: Duration? = .seconds(5)) {
+    init(releaseTimeout: Duration? = DashboardFixtureWaits.timeout) {
         self.releaseTimeout = releaseTimeout
     }
 
@@ -1140,7 +1160,7 @@ final class SpendDashboardPendingLoads<Value: Sendable> {
         }
     }
 
-    func waitForPendingCount(_ count: Int, timeout: Duration? = .seconds(5)) async throws {
+    func waitForPendingCount(_ count: Int, timeout: Duration? = DashboardFixtureWaits.timeout) async throws {
         self.readinessWaiterCount += 1
         defer { self.readinessWaiterCount -= 1 }
         do {
@@ -1183,7 +1203,7 @@ extension SpendDashboardPendingLoads where Value == Void {
 }
 
 @MainActor
-private final class SpendDashboardResultBatchGate {
+final class SpendDashboardResultBatchGate {
     private var requests: [SpendDashboardLoadRequest] = []
     private let pending = SpendDashboardPendingLoads<SpendDashboardLoadResult>()
 

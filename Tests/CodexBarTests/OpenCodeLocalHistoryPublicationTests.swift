@@ -3,6 +3,7 @@ import SQLite3
 import Testing
 @testable import CodexBarCore
 
+@Suite(OpenCodeHistoryFixtureBudget())
 struct OpenCodeLocalHistoryPublicationTests {
     @Test
     func `ambient OpenCode history stays cached and out of Spend Dashboard`() async throws {
