@@ -235,9 +235,9 @@ struct OpenAIAPIUsageFetcherTests {
         let completionRequests = requests.filter { $0.url?.path.contains("/usage/completions") == true }
 
         #expect(snapshot.daily.count == 1)
-        #expect(snapshot.latestDay.costUSD == 4.0)
-        #expect(snapshot.latestDay.requests == 3)
-        #expect(snapshot.latestDay.totalTokens == 45)
+        #expect(snapshot.summary(days: 1).costUSD == 4.0)
+        #expect(snapshot.summary(days: 1).requests == 3)
+        #expect(snapshot.summary(days: 1).totalTokens == 45)
         #expect(costsRequests.count == 2)
         #expect(completionRequests.count == 2)
         #expect(Self.queryValue("page", in: costsRequests[0]) == nil)
@@ -348,8 +348,8 @@ struct OpenAIAPIUsageFetcherTests {
             now: now,
             historyDays: 1)
 
-        #expect(snapshot.latestDay.totalTokens == 15)
-        #expect(snapshot.latestDay.requests == 1)
+        #expect(snapshot.summary(days: 1).totalTokens == 15)
+        #expect(snapshot.summary(days: 1).requests == 1)
         #expect(await transport.completionsRequestCount() == 2)
     }
 

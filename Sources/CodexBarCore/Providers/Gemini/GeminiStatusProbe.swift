@@ -19,26 +19,8 @@ public struct GeminiModelQuota: Sendable {
 
 public struct GeminiStatusSnapshot: Sendable {
     public let modelQuotas: [GeminiModelQuota]
-    public let rawText: String
     public let accountEmail: String?
     public let accountPlan: String?
-
-    private var lowestQuota: GeminiModelQuota? {
-        self.modelQuotas.min { $0.percentLeft < $1.percentLeft }
-    }
-
-    public var lowestPercentLeft: Double? {
-        self.lowestQuota?.percentLeft
-    }
-
-    /// Legacy compatibility
-    public var dailyPercentLeft: Double? {
-        self.lowestPercentLeft
-    }
-
-    public var resetDescription: String? {
-        self.lowestQuota?.resetDescription
-    }
 
     /// Converts Gemini quotas to a unified UsageSnapshot.
     /// Groups quotas by tier: Pro (24h window) as primary, Flash (24h window) as secondary,
@@ -145,12 +127,12 @@ public struct GeminiStatusProbe: Sendable {
     private var oauthClientResolver: @Sendable () -> GeminiOAuthConfig.ClientCredentials?
     private var antigravityAvailability: @Sendable () -> Bool
     private static let log = CodexBarLog.logger(LogCategories.provider(.gemini, scope: "probe"))
-    private static let quotaEndpoint = "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota"
-    private static let loadCodeAssistEndpoint = "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist"
-    private static let projectsEndpoint = "https://cloudresourcemanager.googleapis.com/v1/projects"
+    private static let quotaURL = URL(string: "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota")!
+    private static let loadCodeAssistURL = URL(string: "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist")!
+    private static let projectsURL = URL(string: "https://cloudresourcemanager.googleapis.com/v1/projects")!
     private static let credentialsPath = "/.gemini/oauth_creds.json"
     private static let settingsPath = "/.gemini/settings.json"
-    private static let tokenRefreshEndpoint = "https://oauth2.googleapis.com/token"
+    private static let tokenRefreshURL = URL(string: "https://oauth2.googleapis.com/token")!
 
     public init(
         timeout: TimeInterval = 10.0,
@@ -212,12 +194,25 @@ public struct GeminiStatusProbe: Sendable {
 
         let snap = try await self.fetchViaAPI()
         Self.log.info("Gemini API fetch ok", metadata: [
-            "dailyPercentLeft": "\(snap.dailyPercentLeft ?? -1)",
+            "dailyPercentLeft": "\(snap.modelQuotas.map(\.percentLeft).min() ?? -1)",
         ])
         return snap
     }
 
     // MARK: - Direct API approach
+
+    /// Requests without a body stay GET; the Cloud Code endpoints take a JSON POST.
+    private func request(_ url: URL, accessToken: String, jsonBody: String? = nil) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.timeoutInterval = self.timeout
+        if let jsonBody {
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Data(jsonBody.utf8)
+        }
+        return request
+    }
 
     private func fetchViaAPI() async throws -> GeminiStatusSnapshot {
         let creds = try Self.loadCredentials(homeDirectory: self.homeDirectory)
@@ -255,7 +250,8 @@ public struct GeminiStatusProbe: Sendable {
         }
 
         // Extract account info from JWT
-        let claims = Self.extractClaimsFromToken(idToken)
+        let token = idToken.flatMap(UsageFetcher.parseJWT)
+        let claims = (email: token?["email"] as? String, hostedDomain: token?["hd"] as? String)
 
         // Load Code Assist status to get project ID and tier (aligned with CLI setupUser logic)
         let caStatus = try await self.loadCodeAssistStatus(accessToken: accessToken, hostedDomain: claims.hostedDomain)
@@ -264,24 +260,11 @@ public struct GeminiStatusProbe: Sendable {
             projectId = try? await self.discoverGeminiProjectId(accessToken: accessToken)
         }
 
-        guard let url = URL(string: Self.quotaEndpoint) else {
-            throw GeminiStatusProbeError.apiError("Invalid endpoint URL")
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
         // Include project ID for accurate quota
-        if let projectId {
-            request.httpBody = Data("{\"project\": \"\(projectId)\"}".utf8)
-        } else {
-            request.httpBody = Data("{}".utf8)
-        }
-        request.timeoutInterval = self.timeout
-
-        let (data, response) = try await self.dataLoader(request)
+        let (data, response) = try await self.dataLoader(self.request(
+            Self.quotaURL,
+            accessToken: accessToken,
+            jsonBody: projectId.map { "{\"project\": \"\($0)\"}" } ?? "{}"))
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw GeminiStatusProbeError.apiError("Invalid response")
@@ -305,7 +288,6 @@ public struct GeminiStatusProbe: Sendable {
 
         return try GeminiStatusSnapshot(
             modelQuotas: Self.parseAPIResponse(data),
-            rawText: String(data: data, encoding: .utf8) ?? "",
             accountEmail: claims.email,
             accountPlan: Self.resolveAccountPlan(
                 tier: caStatus.tier,
@@ -314,13 +296,7 @@ public struct GeminiStatusProbe: Sendable {
     }
 
     private func discoverGeminiProjectId(accessToken: String) async throws -> String? {
-        guard let url = URL(string: Self.projectsEndpoint) else { return nil }
-
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.timeoutInterval = self.timeout
-
-        let (data, response) = try await self.dataLoader(request)
+        let (data, response) = try await self.dataLoader(self.request(Self.projectsURL, accessToken: accessToken))
 
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -364,18 +340,10 @@ public struct GeminiStatusProbe: Sendable {
     }
 
     private func loadCodeAssistStatus(accessToken: String, hostedDomain: String?) async throws -> CodeAssistStatus {
-        guard let url = URL(string: Self.loadCodeAssistEndpoint) else {
-            Self.log.warning("loadCodeAssist: invalid endpoint URL")
-            return .empty
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data("{\"metadata\":{\"ideType\":\"GEMINI_CLI\",\"pluginType\":\"GEMINI\"}}".utf8)
-        request.timeoutInterval = self.timeout
-
+        let request = self.request(
+            Self.loadCodeAssistURL,
+            accessToken: accessToken,
+            jsonBody: "{\"metadata\":{\"ideType\":\"GEMINI_CLI\",\"pluginType\":\"GEMINI\"}}")
         let data: Data
         let response: URLResponse
         do {
@@ -531,18 +499,10 @@ public struct GeminiStatusProbe: Sendable {
     .ClientCredentials? {
         // Check the standard distributed file first, then any sibling core package
         let oauthFile = "dist/src/code_assist/oauth2.js"
-        let candidatePaths = [
+        return Self.firstOAuthCredentials(inFiles: [
             "\(packageRoot)/\(oauthFile)",
             "\(packageRoot)/node_modules/@google/gemini-cli-core/\(oauthFile)",
-        ]
-
-        for path in candidatePaths {
-            if let credentials = Self.parseOAuthCredentials(fromFile: path) {
-                return credentials
-            }
-        }
-
-        return Self.extractOAuthCredentialsFromBundle(packageRoot: packageRoot)
+        ]) ?? Self.extractOAuthCredentialsFromBundle(packageRoot: packageRoot)
     }
 
     private static func extractOAuthCredentialsFromBundle(packageRoot: String) -> GeminiOAuthConfig.ClientCredentials? {
@@ -630,7 +590,7 @@ public struct GeminiStatusProbe: Sendable {
         let nixShareSubpath =
             "share/gemini-cli/node_modules/@google/gemini-cli-core/dist/src/code_assist/oauth2.js"
         let oauthFile = "dist/src/code_assist/oauth2.js"
-        let possiblePaths = [
+        return Self.firstOAuthCredentials(inFiles: [
             // Homebrew nested structure
             "\(baseDir)/libexec/lib/\(oauthSubpath)",
             "\(baseDir)/lib/\(oauthSubpath)",
@@ -640,50 +600,28 @@ public struct GeminiStatusProbe: Sendable {
             "\(baseDir)/../gemini-cli-core/\(oauthFile)",
             // npm nested inside gemini-cli
             "\(baseDir)/node_modules/@google/gemini-cli-core/\(oauthFile)",
-        ]
-
-        for path in possiblePaths {
-            if let credentials = Self.parseOAuthCredentials(fromFile: path) {
-                return credentials
-            }
-        }
-
-        return nil
+        ])
     }
 
     private static func parseOAuthCredentials(from content: String) -> GeminiOAuthConfig.ClientCredentials? {
         // Match: const/let/var OAUTH_CLIENT_ID = '...';
         let clientIdPattern = #"(?:const|let|var)?\s*OAUTH_CLIENT_ID\s*=\s*['"]([\w\-\.]+)['"]\s*;"#
         let secretPattern = #"(?:const|let|var)?\s*OAUTH_CLIENT_SECRET\s*=\s*['"]([\w\-]+)['"]\s*;"#
+        guard let clientID = TextParsing.firstCapture(pattern: clientIdPattern, text: content),
+              let clientSecret = TextParsing.firstCapture(pattern: secretPattern, text: content)
+        else { return nil }
+        return GeminiOAuthConfig.ClientCredentials(clientID: clientID, clientSecret: clientSecret)
+    }
 
-        guard let clientIdRegex = try? NSRegularExpression(pattern: clientIdPattern),
-              let secretRegex = try? NSRegularExpression(pattern: secretPattern)
-        else {
-            return nil
+    private static func firstOAuthCredentials(inFiles paths: [String]) -> GeminiOAuthConfig.ClientCredentials? {
+        for path in paths {
+            if let credentials = self.parseOAuthCredentials(fromFile: path) { return credentials }
         }
-
-        let range = NSRange(content.startIndex..., in: content)
-
-        guard let clientIdMatch = clientIdRegex.firstMatch(in: content, range: range),
-              let clientIdRange = Range(clientIdMatch.range(at: 1), in: content),
-              let secretMatch = secretRegex.firstMatch(in: content, range: range),
-              let secretRange = Range(secretMatch.range(at: 1), in: content)
-        else {
-            return nil
-        }
-
-        let clientId = String(content[clientIdRange])
-        let clientSecret = String(content[secretRange])
-
-        return GeminiOAuthConfig.ClientCredentials(clientID: clientId, clientSecret: clientSecret)
+        return nil
     }
 
     private func refreshAccessToken(refreshToken: String) async throws -> String {
-        guard let url = URL(string: Self.tokenRefreshEndpoint) else {
-            throw GeminiStatusProbeError.apiError("Invalid token refresh URL")
-        }
-
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: Self.tokenRefreshURL)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = self.timeout
@@ -766,58 +704,17 @@ public struct GeminiStatusProbe: Sendable {
             throw GeminiStatusProbeError.parseFailed("Invalid credentials file")
         }
 
-        let accessToken = json["access_token"] as? String
-        let idToken = json["id_token"] as? String
-        let refreshToken = json["refresh_token"] as? String
-
-        var expiryDate: Date?
-        if let expiryMs = json["expiry_date"] as? Double {
-            expiryDate = Date(timeIntervalSince1970: expiryMs / 1000)
-        }
-
         return OAuthCredentials(
-            accessToken: accessToken,
-            idToken: idToken,
-            refreshToken: refreshToken,
-            expiryDate: expiryDate)
-    }
-
-    private struct TokenClaims {
-        let email: String?
-        let hostedDomain: String?
-    }
-
-    private static func extractClaimsFromToken(_ idToken: String?) -> TokenClaims {
-        guard let token = idToken else { return TokenClaims(email: nil, hostedDomain: nil) }
-
-        let parts = token.components(separatedBy: ".")
-        guard parts.count >= 2 else { return TokenClaims(email: nil, hostedDomain: nil) }
-
-        var payload = parts[1]
-            .replacingOccurrences(of: "-", with: "+")
-            .replacingOccurrences(of: "_", with: "/")
-
-        let remainder = payload.count % 4
-        if remainder > 0 {
-            payload += String(repeating: "=", count: 4 - remainder)
-        }
-
-        guard let data = Data(base64Encoded: payload, options: .ignoreUnknownCharacters),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
-            return TokenClaims(email: nil, hostedDomain: nil)
-        }
-
-        return TokenClaims(
-            email: json["email"] as? String,
-            hostedDomain: json["hd"] as? String)
+            accessToken: json["access_token"] as? String,
+            idToken: json["id_token"] as? String,
+            refreshToken: json["refresh_token"] as? String,
+            expiryDate: (json["expiry_date"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) })
     }
 
     private struct QuotaBucket: Decodable {
         let remainingFraction: Double?
         let resetTime: String?
         let modelId: String?
-        let tokenType: String?
     }
 
     private struct QuotaResponse: Decodable {
@@ -858,46 +755,6 @@ public struct GeminiStatusProbe: Sendable {
         let minutes = Int(interval.truncatingRemainder(dividingBy: 3600) / 60)
         return hours > 0 ? "Resets in \(hours)h \(minutes)m" : "Resets in \(minutes)m"
     }
-
-    // MARK: - Legacy CLI parsing
-
-    public static func parse(text: String) throws -> GeminiStatusSnapshot {
-        let clean = TextParsing.stripANSICodes(text)
-        guard !clean.isEmpty else { throw GeminiStatusProbeError.timedOut }
-
-        let quotas = Self.parseModelUsageTable(clean)
-
-        if !quotas.isEmpty {
-            return GeminiStatusSnapshot(modelQuotas: quotas, rawText: text, accountEmail: nil, accountPlan: nil)
-        }
-        if clean.contains("Login with Google") || clean.contains("Use Gemini API key")
-            || (clean.contains("Waiting for auth") && !clean.contains("Usage"))
-        {
-            throw GeminiStatusProbeError.notLoggedIn
-        }
-        throw GeminiStatusProbeError.parseFailed("No usage data found in /stats output")
-    }
-
-    private static let modelRow = try? NSRegularExpression(
-        pattern: #"(gemini[-\w.]+)\s+[\d-]+\s+([0-9]+(?:\.[0-9]+)?)\s*%\s*\(([^)]+)\)"#,
-        options: [.caseInsensitive])
-
-    private static func parseModelUsageTable(_ text: String) -> [GeminiModelQuota] {
-        guard let regex = self.modelRow else { return [] }
-        return text.components(separatedBy: .newlines).compactMap { line in
-            let row = line.replacingOccurrences(of: "│", with: " ")
-            guard let match = regex.firstMatch(in: row, range: NSRange(row.startIndex..., in: row)),
-                  let model = Range(match.range(at: 1), in: row),
-                  let percent = Range(match.range(at: 2), in: row),
-                  let value = Double(row[percent]) else { return nil }
-            let reset = Range(match.range(at: 3), in: row).map { row[$0].trimmingCharacters(in: .whitespaces) }
-            return GeminiModelQuota(
-                modelId: String(row[model]),
-                percentLeft: value,
-                resetTime: nil,
-                resetDescription: reset)
-        }
-    }
 }
 
 extension GeminiStatusProbe {
@@ -927,20 +784,15 @@ extension GeminiStatusProbe {
         // When tests inject Homebrew prefixes, skip the hard-coded host paths so
         // fixture Cellar trees are not shadowed by the developer's real install.
         if Self.knownInstallPrefixesForTesting == nil {
-            let possiblePaths = [
+            let credentials = Self.firstOAuthCredentials(inFiles: [
                 "/opt/homebrew/lib/node_modules/@google/gemini-cli-core/\(oauthFile)",
                 "/opt/homebrew/lib/\(nestedOAuthFile)",
                 "/usr/local/lib/node_modules/@google/gemini-cli-core/\(oauthFile)",
                 "/usr/local/lib/\(nestedOAuthFile)",
                 "\(home)/.npm-global/lib/node_modules/@google/gemini-cli-core/\(oauthFile)",
                 "\(home)/.npm-global/lib/\(nestedOAuthFile)",
-            ]
-
-            for path in possiblePaths {
-                if let credentials = Self.parseOAuthCredentials(fromFile: path) {
-                    return credentials
-                }
-            }
+            ])
+            if let credentials { return credentials }
         }
 
         // Homebrew Cellar/opt libexec layouts keep credentials inside the package
@@ -966,27 +818,13 @@ extension GeminiStatusProbe {
         var seen = Set<String>()
 
         func appendPackageRoot(under prefixRoot: String) {
-            let packageRoot = URL(fileURLWithPath: prefixRoot)
-                .appendingPathComponent("libexec")
-                .appendingPathComponent("lib")
-                .appendingPathComponent("node_modules")
-                .appendingPathComponent("@google")
-                .appendingPathComponent("gemini-cli")
-                .path
-            guard fileManager.fileExists(atPath: packageRoot),
-                  seen.insert(packageRoot).inserted
-            else {
-                return
-            }
+            let packageRoot = "\(prefixRoot)/libexec/lib/node_modules/@google/gemini-cli"
+            guard fileManager.fileExists(atPath: packageRoot), seen.insert(packageRoot).inserted else { return }
             roots.append(packageRoot)
         }
 
         for prefix in Self.knownHomebrewPrefixes() {
-            let optRoot = "\(prefix)/opt/gemini-cli"
-            if fileManager.fileExists(atPath: optRoot) {
-                appendPackageRoot(under: optRoot)
-            }
-
+            appendPackageRoot(under: "\(prefix)/opt/gemini-cli")
             let cellarRoot = "\(prefix)/Cellar/gemini-cli"
             guard let versions = try? fileManager.contentsOfDirectory(atPath: cellarRoot) else {
                 continue

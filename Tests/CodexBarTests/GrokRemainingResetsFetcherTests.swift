@@ -53,7 +53,7 @@ struct GrokRemainingResetsFetcherTests {
     @Test
     func `maps available inventory onto Limit Reset Credits`() {
         let now = Date(timeIntervalSince1970: 1_787_647_576)
-        let sections = GrokRemainingResetsFetcher.detailSections(
+        let snapshot = GrokRemainingResetsFetcher.snapshot(
             tokens: [
                 GrokRemainingReset(
                     tokenID: "restok_sample",
@@ -61,6 +61,7 @@ struct GrokRemainingResetsFetcherTests {
                     expiresAt: Date(timeIntervalSince1970: 1_789_238_940)),
             ],
             now: now)
+        let sections = GrokRemainingResetsFetcher.detailSections(snapshot: snapshot, now: now)
 
         #expect(sections.count == 1)
         #expect(sections[0].rows.count == 1)
@@ -72,7 +73,7 @@ struct GrokRemainingResetsFetcherTests {
     @Test
     func `hides remaining resets when none are still valid`() {
         let now = Date(timeIntervalSince1970: 1_789_238_941)
-        let sections = GrokRemainingResetsFetcher.detailSections(
+        let snapshot = GrokRemainingResetsFetcher.snapshot(
             tokens: [
                 GrokRemainingReset(
                     tokenID: "restok_sample",
@@ -80,6 +81,7 @@ struct GrokRemainingResetsFetcherTests {
                     expiresAt: Date(timeIntervalSince1970: 1_789_238_940)),
             ],
             now: now)
+        let sections = GrokRemainingResetsFetcher.detailSections(snapshot: snapshot, now: now)
         #expect(sections.isEmpty)
     }
 
@@ -142,12 +144,12 @@ struct GrokRemainingResetsFetcherTests {
             return try Self.response(for: request, body: Self.liveFrame)
         }
 
-        let tokens = await GrokRemainingResetsFetcher.fetch(
+        let tokens = try #require(await GrokRemainingResetsFetcher.fetchResult(
             credentials: Self.credentials,
             cookieHeader: nil,
             now: Date(timeIntervalSince1970: 1_787_647_576),
             session: session,
-            endpoint: endpoint)
+            endpoint: endpoint))
 
         #expect(GrokRemainingResetsStubURLProtocol.requests.count == 1)
         #expect(tokens.count == 1)
@@ -158,7 +160,7 @@ struct GrokRemainingResetsFetcherTests {
     func `coupon requests use only the winning authentication context`(cookie: Bool) async throws {
         let endpoint = try #require(URL(string: "https://grok.test/remaining-resets"))
         let called = LockIsolated(false)
-        let tokens = await GrokRemainingResetsFetcher.fetch(
+        let tokens = await GrokRemainingResetsFetcher.fetchResult(
             credentials: cookie ? nil : Self.credentials,
             cookieHeader: cookie ? "sso=synthetic-winner" : nil,
             now: Date(timeIntervalSince1970: 1_787_647_576),
@@ -172,7 +174,7 @@ struct GrokRemainingResetsFetcherTests {
             },
             endpoint: endpoint)
         #expect(called.value)
-        #expect(tokens.count == 1)
+        #expect(tokens?.count == 1)
     }
 
     @Test
@@ -217,7 +219,7 @@ struct GrokRemainingResetsFetcherTests {
             localSummary: nil,
             updatedAt: Date(timeIntervalSince1970: 1_787_647_576))
         let usage = snapshot.toUsageSnapshot().replacing(
-            details: .value(GrokRemainingResetsFetcher.detailSections(tokens: [], now: snapshot.updatedAt)))
+            details: .value(GrokRemainingResetsFetcher.detailSections(snapshot: nil, now: snapshot.updatedAt)))
 
         #expect(usage.primary?.usedPercent == 29)
         #expect(usage.details.isEmpty)

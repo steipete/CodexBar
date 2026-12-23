@@ -70,4 +70,44 @@ struct GoogleWorkspaceStatusTests {
         #expect(status.indicator == .none)
         #expect(status.description == nil)
     }
+
+    @Test
+    func `ended incidents are skipped without decoding their history`() throws {
+        // Any decoding of the ended incident would throw on these values.
+        let data = Data(#"""
+        [
+          {
+            "id": "inc-4",
+            "begin": "not a date",
+            "end": "2025-12-02T09:00:00+00:00",
+            "affected_products": "not a list",
+            "most_recent_update": "not an update",
+            "updates": "not a list"
+          },
+          {
+            "id": "inc-5",
+            "begin": "2025-12-02T11:00:00+00:00",
+            "currently_affected_products": [
+              {"title": "Gemini", "id": "npdyhgECDJ6tB66MxXyo"}
+            ],
+            "external_desc": "First headline",
+            "status_impact": "SERVICE_DISRUPTION"
+          },
+          {
+            "id": "inc-6",
+            "begin": "2025-12-02T12:00:00+00:00",
+            "affected_products": [
+              {"title": "Gemini", "id": "npdyhgECDJ6tB66MxXyo"}
+            ],
+            "external_desc": "Second headline",
+            "status_impact": "SERVICE_DISRUPTION"
+          }
+        ]
+        """#.utf8)
+
+        let status = try ProviderStatusFetcher.parseGoogleWorkspaceStatus(data: data, productID: self.productID)
+        #expect(status.indicator == .major)
+        #expect(status.description == "First headline")
+        #expect(status.updatedAt == Date(timeIntervalSince1970: 1_764_673_200))
+    }
 }

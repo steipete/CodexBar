@@ -92,7 +92,7 @@ struct CookieHeaderCacheTests {
                 cookieHeader: "sessionKey=sk-ant-legacy",
                 storedAt: Date(timeIntervalSince1970: 1),
                 sourceLabel: "Chrome")
-            CookieHeaderCache.store(legacy, to: CookieHeaderCache.legacyURLForTesting(provider: .claude))
+            CookieHeaderCache.store(legacy, to: CookieHeaderCache.legacyURL(for: .claude))
 
             let loaded = KeychainCacheStore.withStoreFailureStatusOverrideForTesting(errSecInteractionNotAllowed) {
                 CookieHeaderCache.load(provider: .claude)
@@ -448,7 +448,7 @@ struct CookieHeaderCacheTests {
                     cookieHeader: "auth=legacy",
                     storedAt: Date(timeIntervalSince1970: 0),
                     sourceLabel: "Legacy"),
-                to: CookieHeaderCache.legacyURLForTesting(provider: provider))
+                to: CookieHeaderCache.legacyURL(for: provider))
 
             let cleared = CookieHeaderCache.clearAllScopesDetailed(provider: provider)
 
@@ -517,7 +517,7 @@ struct CookieHeaderCacheTests {
                     cookieHeader: "auth=legacy-display",
                     storedAt: Date(timeIntervalSince1970: 0),
                     sourceLabel: "Legacy"),
-                to: CookieHeaderCache.legacyURLForTesting(provider: provider))
+                to: CookieHeaderCache.legacyURL(for: provider))
 
             #expect(CookieHeaderCache.loadForDisplay(provider: provider)?.cookieHeader == "auth=legacy-display")
             for _ in 0..<500 {
@@ -550,10 +550,10 @@ struct CookieHeaderCacheTests {
                     cookieHeader: "auth=legacy-display",
                     storedAt: Date(timeIntervalSince1970: 0),
                     sourceLabel: "Legacy"),
-                to: CookieHeaderCache.legacyURLForTesting(provider: provider))
+                to: CookieHeaderCache.legacyURL(for: provider))
 
             CookieHeaderCache.clear(provider: provider)
-            #expect(CookieHeaderCache.migrateLegacyEntryIfNeededForTesting(provider: provider) == nil)
+            #expect(CookieHeaderCache.migrateLegacyEntryIfNeeded(provider: provider) == nil)
             #expect(!CookieHeaderCache.hasLegacyEntryForTesting(provider: provider))
             #expect(!CookieHeaderCache.hasKeychainEntryForTesting(provider: provider))
         }
@@ -569,19 +569,19 @@ struct CookieHeaderCacheTests {
             DispatchQueue.concurrentPerform(iterations: 5000) { index in
                 if index.isMultiple(of: 3) {
                     CookieHeaderCache.withLegacyBaseURLOverrideForTesting(legacyBases[index % legacyBases.count]) {
-                        _ = CookieHeaderCache.legacyURLForTesting(provider: .codex)
+                        _ = CookieHeaderCache.legacyURL(for: .codex)
                     }
                 } else if index.isMultiple(of: 5) {
                     CookieHeaderCache.withLegacyBaseURLOverrideForTesting(nil) {
-                        _ = CookieHeaderCache.legacyURLForTesting(provider: .codex)
+                        _ = CookieHeaderCache.legacyURL(for: .codex)
                     }
                 } else {
-                    _ = CookieHeaderCache.legacyURLForTesting(provider: .codex)
+                    _ = CookieHeaderCache.legacyURL(for: .codex)
                 }
             }
 
             #expect(
-                CookieHeaderCache.legacyURLForTesting(provider: .codex)
+                CookieHeaderCache.legacyURL(for: .codex)
                     == legacyBases[0].appendingPathComponent("codex-cookie.json"))
         }
     }
@@ -593,7 +593,7 @@ struct CookieHeaderCacheTests {
         defer { KeychainCacheStore.setTestStoreForTesting(false) }
         CookieHeaderCache.resetDisplayCacheForTesting()
         defer { CookieHeaderCache.resetDisplayCacheForTesting() }
-        try await CookieHeaderCache.withDisplayUnavailableRetryIntervalOverrideForTesting(0.05) {
+        try await CookieHeaderCache.$taskDisplayUnavailableRetryIntervalOverride.withValue(0.05) {
             let provider: UsageProvider = .codex
             KeychainCacheStore.store(
                 key: .cookie(provider: provider.instanceID),
@@ -633,7 +633,7 @@ struct CookieHeaderCacheTests {
         _ = CookieHeaderCache.beginDisplayReadGenerationForTesting(provider: provider)
         CookieHeaderCache.store(provider: provider, cookieHeader: "auth=concurrent", sourceLabel: "Chrome")
 
-        #expect(CookieHeaderCache.currentDisplayEntryForTesting(provider: provider)?
+        #expect(CookieHeaderCache.displayCache[CookieHeaderCache.key(for: provider, scope: nil)]?.entry?
             .cookieHeader == "auth=concurrent")
     }
 
@@ -678,7 +678,7 @@ struct CookieHeaderCacheTests {
                         cookieHeader: "auth=legacy",
                         storedAt: Date(timeIntervalSince1970: 0),
                         sourceLabel: "Legacy"),
-                    to: CookieHeaderCache.legacyURLForTesting(provider: provider))
+                    to: CookieHeaderCache.legacyURL(for: provider))
 
                 let displayed = KeychainCacheStore
                     .withStoreFailureStatusOverrideForTesting(errSecInteractionNotAllowed) {
@@ -723,9 +723,9 @@ struct CookieHeaderCacheTests {
                     cookieHeader: "auth=legacy",
                     storedAt: Date(timeIntervalSince1970: 0),
                     sourceLabel: "Legacy"),
-                to: CookieHeaderCache.legacyURLForTesting(provider: provider))
+                to: CookieHeaderCache.legacyURL(for: provider))
 
-            let summary = CookieHeaderCache.withLegacyRemovalFailureForTesting {
+            let summary = CookieHeaderCache.$legacyRemovalFailureOverride.withValue(true) {
                 CookieHeaderCache.clearDetailed(provider: provider)
             }
 
@@ -815,7 +815,7 @@ struct CookieHeaderCacheTests {
 
         let staleGeneration = CookieHeaderCache.beginDisplayReadGenerationForTesting(provider: provider)
         let staleEntry = CookieHeaderCache.load(provider: provider)
-        CookieHeaderCache.clearAll()
+        _ = CookieHeaderCache.clearAllDetailed()
 
         CookieHeaderCache.commitDisplaySnapshotIfCurrentForTesting(
             provider: provider,
@@ -843,7 +843,7 @@ struct CookieHeaderCacheTests {
         // A first display load registers its key, then reads the Keychain outside the lock.
         let staleGeneration = CookieHeaderCache.beginDisplayReadGenerationForTesting(provider: provider)
         let staleEntry = CookieHeaderCache.load(provider: provider)
-        CookieHeaderCache.clearAll()
+        _ = CookieHeaderCache.clearAllDetailed()
 
         let committed = CookieHeaderCache.commitDisplaySnapshotIfCurrentForTesting(
             provider: provider,
@@ -860,7 +860,7 @@ struct CookieHeaderCacheTests {
         defer { KeychainCacheStore.setTestStoreForTesting(false) }
         CookieHeaderCache.resetDisplayCacheForTesting()
         defer { CookieHeaderCache.resetDisplayCacheForTesting() }
-        try await CookieHeaderCache.withDisplayStalenessIntervalOverrideForTesting(0) {
+        try await CookieHeaderCache.$taskDisplayStalenessIntervalOverride.withValue(0) {
             let provider: UsageProvider = .codex
             KeychainCacheStore.store(
                 key: .cookie(provider: provider.instanceID),
@@ -982,7 +982,7 @@ extension CookieHeaderCacheTests {
                     preflightCount.setValue(preflightCount.value + 1)
                     return .interactionRequired
                 } operation: {
-                    try await CookieHeaderCache.withDisplayUnavailableRetryIntervalOverrideForTesting(0.01) {
+                    try await CookieHeaderCache.$taskDisplayUnavailableRetryIntervalOverride.withValue(0.01) {
                         let first = KeychainCacheStore.withRealKeychainPathForTesting {
                             CookieHeaderCache.loadForDisplay(provider: provider)
                         }
@@ -1027,5 +1027,47 @@ extension CookieHeaderCacheTests {
             #expect(CookieHeaderCache.load(provider: .lithosai)?.cookieHeader == "session=old")
             #expect(CookieHeaderCache.commitRefreshReadSuppression(gate).failedCount == 1)
         }
+    }
+}
+
+extension CookieHeaderCache {
+    static func store(_ entry: Entry, to url: URL) {
+        do {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try encoder.encode(entry).write(to: url)
+        } catch {
+            Issue.record("Could not write the legacy cookie fixture: \(error)")
+        }
+    }
+
+    static func hasLegacyEntryForTesting(provider: UsageProvider) -> Bool {
+        self.loadLegacyEntry(for: provider) != nil
+    }
+
+    static func hasKeychainEntryForTesting(provider: UsageProvider, scope: Scope? = nil) -> Bool {
+        switch KeychainCacheStore.load(key: self.key(for: provider, scope: scope), as: Entry.self) {
+        case .found, .invalid: true
+        case .interactionRequired, .missing, .temporarilyUnavailable: false
+        }
+    }
+
+    static func beginDisplayReadGenerationForTesting(provider: UsageProvider) -> UInt64 {
+        self.beginDisplayRead(key: self.key(for: provider, scope: nil)).1
+    }
+
+    @discardableResult
+    static func commitDisplaySnapshotIfCurrentForTesting(
+        provider: UsageProvider,
+        entry: Entry?,
+        generation: UInt64) -> Entry?
+    {
+        self.commitDisplaySnapshotIfCurrent(
+            key: self.key(for: provider, scope: nil),
+            outcome: .authoritative(entry, loadedFromLegacy: false),
+            generation: generation)
     }
 }

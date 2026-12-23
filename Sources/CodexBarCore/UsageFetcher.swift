@@ -184,52 +184,52 @@ public struct NamedRateWindow: Codable, Equatable, Sendable {
 }
 
 public struct UsageSnapshot: Codable, Sendable {
-    public let primary: RateWindow?
-    public let secondary: RateWindow?
-    public let tertiary: RateWindow?
-    public let extraRateWindows: [NamedRateWindow]?
-    public let providerCost: ProviderCostSnapshot?
+    public private(set) var primary: RateWindow?
+    public private(set) var secondary: RateWindow?
+    public private(set) var tertiary: RateWindow?
+    public private(set) var extraRateWindows: [NamedRateWindow]?
+    public private(set) var providerCost: ProviderCostSnapshot?
     /// Live provider-reported cost history supplied through the generic plugin contract.
-    public let costUsage: CostUsageTokenSnapshot?
-    public let details: [ProviderDetailSection]
+    public private(set) var costUsage: CostUsageTokenSnapshot?
+    public private(set) var details: [ProviderDetailSection]
     /// Built-in branding requested by a plugin; does not change its identity or quota source.
     public let iconProvider: UsageProvider?
     public let menuBarItems: [ProviderMenuBarItem]
-    public let deepseekDetailedUsageState: DeepSeekDetailedUsageState
-    public let deepseekPlatformProfiles: [DeepSeekPlatformProfile]
+    public private(set) var deepseekDetailedUsageState = DeepSeekDetailedUsageState.notRequested
+    public private(set) var deepseekPlatformProfiles: [DeepSeekPlatformProfile] = []
     /// Live-only ownership proof; decoded usage cannot authorize browser balance retention.
-    public let deepseekPlatformBalanceOwner: DeepSeekPlatformBalanceOwner?
+    public private(set) var deepseekPlatformBalanceOwner: DeepSeekPlatformBalanceOwner?
     /// Live-only ownership proof; a profile directory alone does not identify an account.
-    public let browserSessionOwner: ProviderBrowserSessionOwner?
-    public let opencodegoUsage: OpenCodeGoUsageSnapshot?
+    public private(set) var browserSessionOwner: ProviderBrowserSessionOwner?
+    public private(set) var opencodegoUsage: OpenCodeGoUsageSnapshot?
     public let throughput: ProviderThroughputSnapshot?
     public let openAIAPIUsage: OpenAIAPIUsageSnapshot?
-    public let codexResetCredits: CodexRateLimitResetCreditsSnapshot?
+    public private(set) var codexResetCredits: CodexRateLimitResetCreditsSnapshot?
     /// Live-only display inventory. Grok redemption token identifiers are intentionally excluded.
-    public let grokResetCredits: GrokRateLimitResetCreditsSnapshot?
+    public private(set) var grokResetCredits: GrokRateLimitResetCreditsSnapshot?
     /// Live-only display inventory. Claude grant identifiers are never decoded.
-    public let claudeResetCredits: ClaudeRateLimitResetCreditsSnapshot?
+    public private(set) var claudeResetCredits: ClaudeRateLimitResetCreditsSnapshot?
     public let mistralUsage: MistralUsageSnapshot?
     /// Retains an observed zero when a metered Copilot seat has no visible credit row.
     public let copilotMeteredZeroCredits: Bool
     /// Cursor API explicitly designated the primary window as the unified weekly pool.
     public let cursorHasUnifiedWeeklyPool: Bool
     /// Live-only marker for optional Command Code subscription lookup failure.
-    public let commandCodeSubscriptionEnrichmentUnavailable: Bool
+    public private(set) var commandCodeSubscriptionEnrichmentUnavailable = false
     /// Live-only marker that Command Code returned a recognized subscription plan.
-    public let commandCodeHasSubscriptionPlan: Bool
+    public private(set) var commandCodeHasSubscriptionPlan = false
     /// Live-only marker that Command Code's monthly grant has no remaining credits.
-    public let commandCodeMonthlyGrantDepleted: Bool
-    public let subscriptionExpiresAt: Date?
-    public let subscriptionRenewsAt: Date?
-    public let subscriptionRenewsAtIsDateOnly: Bool
-    public let subscriptionExpiresAtIsDateOnly: Bool
+    public private(set) var commandCodeMonthlyGrantDepleted = false
+    public private(set) var subscriptionExpiresAt: Date?
+    public private(set) var subscriptionRenewsAt: Date?
+    public private(set) var subscriptionRenewsAtIsDateOnly: Bool
+    public private(set) var subscriptionExpiresAtIsDateOnly: Bool
     public let updatedAt: Date
-    public let identity: ProviderIdentitySnapshot?
+    public private(set) var identity: ProviderIdentitySnapshot?
     /// Raw plan provenance observed by the fetch that produced this snapshot. Nil when the
     /// winning source did not report a plan identifier.
     public let planObservation: ProviderPlanObservation?
-    public let dataConfidence: UsageDataConfidence
+    public private(set) var dataConfidence: UsageDataConfidence
 
     private enum CodingKeys: String, CodingKey {
         case primary
@@ -294,9 +294,7 @@ public struct UsageSnapshot: Codable, Sendable {
         planObservation: ProviderPlanObservation? = nil,
         dataConfidence: UsageDataConfidence = .unknown)
     {
-        precondition(
-            details.count <= ProviderDetailSection.maximumSectionsPerSnapshot,
-            "UsageSnapshot details exceeds \(ProviderDetailSection.maximumSectionsPerSnapshot) sections")
+        Self.requireBoundedDetails(details)
         precondition(menuBarItems.count <= ProviderMenuBarItem.maximumItems, "Too many plugin menu-bar items")
         self.primary = primary
         self.secondary = secondary
@@ -388,6 +386,8 @@ public struct UsageSnapshot: Codable, Sendable {
         self.replacing(providerCost: .value(providerCost))
     }
 
+    /// Properties without a coding key are live-only: a decoded snapshot keeps their defaults, so persisted
+    /// data can never restore ownership proofs, reset inventories, or provider cost history.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let decodedIdentity: ProviderIdentitySnapshot?
@@ -412,7 +412,6 @@ public struct UsageSnapshot: Codable, Sendable {
         self.tertiary = try container.decodeIfPresent(RateWindow.self, forKey: .tertiary)
         self.extraRateWindows = try container.decodeIfPresent([NamedRateWindow].self, forKey: .extraRateWindows)
         self.providerCost = try container.decodeIfPresent(ProviderCostSnapshot.self, forKey: .providerCost)
-        self.costUsage = nil // Live-only provider history; refresh from the authoritative source.
         self.iconProvider = try container.decodeIfPresent(UsageProvider.self, forKey: .iconProvider)
         self.menuBarItems = try container.decodeIfPresent([ProviderMenuBarItem].self, forKey: .menuBarItems) ?? []
         guard self.menuBarItems.count <= ProviderMenuBarItem.maximumItems else {
@@ -424,26 +423,16 @@ public struct UsageSnapshot: Codable, Sendable {
         self.details = decodedIdentity?.providerID == .grok || decodedIdentity?.providerID == .claude
             ? Self.removingLiveResetCreditDetails(from: details)
             : details
-        self.deepseekDetailedUsageState = .notRequested // Live-only fetch state
-        self.deepseekPlatformProfiles = [] // Live-only browser profile catalog
-        self.deepseekPlatformBalanceOwner = nil // Live-only balance ownership
-        self.browserSessionOwner = nil // Live-only browser session ownership
-        self.opencodegoUsage = nil // Not persisted, fetched fresh each time
         self.throughput = try container.decodeIfPresent(ProviderThroughputSnapshot.self, forKey: .throughput)
         self.openAIAPIUsage = try container.decodeIfPresent(OpenAIAPIUsageSnapshot.self, forKey: .openAIAPIUsage)
         self.codexResetCredits = try container.decodeIfPresent(
             CodexRateLimitResetCreditsSnapshot.self,
             forKey: .codexResetCredits)
-        self.grokResetCredits = nil // Live-only inventory; refresh without persisting redemption state.
-        self.claudeResetCredits = nil // Live-only inventory; a reset used on claude.ai must not reappear.
         self.mistralUsage = try container.decodeIfPresent(MistralUsageSnapshot.self, forKey: .mistralUsage)
         self.copilotMeteredZeroCredits = try container
             .decodeIfPresent(Bool.self, forKey: .copilotMeteredZeroCredits) ?? false
         self.cursorHasUnifiedWeeklyPool = try container
             .decodeIfPresent(Bool.self, forKey: .cursorHasUnifiedWeeklyPool) ?? false
-        self.commandCodeSubscriptionEnrichmentUnavailable = false // Live-only fetch state
-        self.commandCodeHasSubscriptionPlan = false // Live-only fetch state
-        self.commandCodeMonthlyGrantDepleted = false // Live-only fetch state
         self.subscriptionExpiresAt = try container.decodeIfPresent(Date.self, forKey: .subscriptionExpiresAt)
         self.subscriptionRenewsAt = try container.decodeIfPresent(Date.self, forKey: .subscriptionRenewsAt)
         self.subscriptionRenewsAtIsDateOnly = try container.decodeIfPresent(
@@ -640,11 +629,8 @@ public struct UsageSnapshot: Codable, Sendable {
         case unchanged
         case value(Value)
 
-        func resolving(_ current: Value) -> Value {
-            switch self {
-            case .unchanged: current
-            case let .value(value): value
-            }
+        fileprivate func apply(to current: inout Value) {
+            if case let .value(value) = self { current = value }
         }
     }
 
@@ -668,42 +654,33 @@ public struct UsageSnapshot: Codable, Sendable {
         identity: Replacement<ProviderIdentitySnapshot?> = .unchanged,
         dataConfidence: Replacement<UsageDataConfidence> = .unchanged) -> UsageSnapshot
     {
-        UsageSnapshot(
-            primary: primary.resolving(self.primary),
-            secondary: secondary.resolving(self.secondary),
-            tertiary: tertiary.resolving(self.tertiary),
-            extraRateWindows: extraRateWindows.resolving(self.extraRateWindows),
-            providerCost: providerCost.resolving(self.providerCost),
-            costUsage: costUsage.resolving(self.costUsage),
-            details: details.resolving(self.details),
-            iconProvider: self.iconProvider,
-            menuBarItems: self.menuBarItems,
-            deepseekDetailedUsageState: deepseekDetailedUsageState.resolving(self.deepseekDetailedUsageState),
-            deepseekPlatformProfiles: deepseekPlatformProfiles.resolving(self.deepseekPlatformProfiles),
-            deepseekPlatformBalanceOwner: self.deepseekPlatformBalanceOwner,
-            browserSessionOwner: browserSessionOwner.resolving(self.browserSessionOwner),
-            opencodegoUsage: self.opencodegoUsage,
-            throughput: self.throughput,
-            openAIAPIUsage: self.openAIAPIUsage,
-            codexResetCredits: codexResetCredits.resolving(self.codexResetCredits),
-            grokResetCredits: grokResetCredits.resolving(self.grokResetCredits),
-            claudeResetCredits: self.claudeResetCredits,
-            mistralUsage: self.mistralUsage,
-            copilotMeteredZeroCredits: self.copilotMeteredZeroCredits,
-            cursorHasUnifiedWeeklyPool: self.cursorHasUnifiedWeeklyPool,
-            commandCodeSubscriptionEnrichmentUnavailable: self.commandCodeSubscriptionEnrichmentUnavailable,
-            commandCodeHasSubscriptionPlan: self.commandCodeHasSubscriptionPlan,
-            commandCodeMonthlyGrantDepleted: self.commandCodeMonthlyGrantDepleted,
-            subscriptionExpiresAt: subscriptionExpiresAt.resolving(self.subscriptionExpiresAt),
-            subscriptionRenewsAt: subscriptionRenewsAt.resolving(self.subscriptionRenewsAt),
-            subscriptionRenewsAtIsDateOnly: subscriptionRenewsAtIsDateOnly
-                .resolving(self.subscriptionRenewsAtIsDateOnly),
-            subscriptionExpiresAtIsDateOnly: subscriptionExpiresAtIsDateOnly
-                .resolving(self.subscriptionExpiresAtIsDateOnly),
-            updatedAt: self.updatedAt,
-            identity: identity.resolving(self.identity),
-            planObservation: self.planObservation,
-            dataConfidence: dataConfidence.resolving(self.dataConfidence))
+        var copy = self
+        primary.apply(to: &copy.primary)
+        secondary.apply(to: &copy.secondary)
+        tertiary.apply(to: &copy.tertiary)
+        extraRateWindows.apply(to: &copy.extraRateWindows)
+        providerCost.apply(to: &copy.providerCost)
+        costUsage.apply(to: &copy.costUsage)
+        details.apply(to: &copy.details)
+        Self.requireBoundedDetails(copy.details)
+        deepseekDetailedUsageState.apply(to: &copy.deepseekDetailedUsageState)
+        deepseekPlatformProfiles.apply(to: &copy.deepseekPlatformProfiles)
+        browserSessionOwner.apply(to: &copy.browserSessionOwner)
+        codexResetCredits.apply(to: &copy.codexResetCredits)
+        grokResetCredits.apply(to: &copy.grokResetCredits)
+        subscriptionExpiresAt.apply(to: &copy.subscriptionExpiresAt)
+        subscriptionRenewsAt.apply(to: &copy.subscriptionRenewsAt)
+        subscriptionRenewsAtIsDateOnly.apply(to: &copy.subscriptionRenewsAtIsDateOnly)
+        subscriptionExpiresAtIsDateOnly.apply(to: &copy.subscriptionExpiresAtIsDateOnly)
+        identity.apply(to: &copy.identity)
+        dataConfidence.apply(to: &copy.dataConfidence)
+        return copy
+    }
+
+    private static func requireBoundedDetails(_ details: [ProviderDetailSection]) {
+        precondition(
+            details.count <= ProviderDetailSection.maximumSectionsPerSnapshot,
+            "UsageSnapshot details exceeds \(ProviderDetailSection.maximumSectionsPerSnapshot) sections")
     }
 }
 
@@ -743,14 +720,11 @@ public struct CodexCLIAccountSnapshot: Sendable {
 }
 
 public enum UsageError: LocalizedError, Sendable {
-    case noSessions
     case noRateLimitsFound
     case decodeFailed
 
     public var errorDescription: String? {
         switch self {
-        case .noSessions:
-            "No Codex sessions found yet. Run at least one Codex prompt first."
         case .noRateLimitsFound:
             "Found sessions, but no rate limit events yet."
         case .decodeFailed:
@@ -810,7 +784,6 @@ public enum UsageLimitsAvailability: Equatable, Sendable {
 
 private struct RPCAccountResponse: Decodable {
     let account: RPCAccountDetails?
-    let requiresOpenaiAuth: Bool?
 }
 
 private enum RPCAccountDetails: Decodable {
@@ -846,27 +819,11 @@ private struct RPCRateLimitsResponse: Codable {
     let rateLimits: RPCRateLimitSnapshot
     let rateLimitsByLimitId: [String: RPCRateLimitSnapshot]?
 
-    enum CodingKeys: String, CodingKey {
-        case rateLimits
-        case rateLimitsByLimitId
-        case rateLimitsByLimitIdSnake = "rate_limits_by_limit_id"
-    }
-
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.rateLimits = try container.decode(RPCRateLimitSnapshot.self, forKey: .rateLimits)
-        self.rateLimitsByLimitId = (try? container.decodeIfPresent(
-            [String: RPCRateLimitSnapshot].self,
-            forKey: .rateLimitsByLimitId))
-            ?? (try? container.decodeIfPresent(
-                [String: RPCRateLimitSnapshot].self,
-                forKey: .rateLimitsByLimitIdSnake))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.rateLimits, forKey: .rateLimits)
-        try container.encodeIfPresent(self.rateLimitsByLimitId, forKey: .rateLimitsByLimitId)
+        self.rateLimitsByLimitId = try? container.decodeIfPresent(
+            [String: RPCRateLimitSnapshot].self, forKey: .rateLimitsByLimitId)
     }
 }
 
@@ -880,51 +837,18 @@ private struct RPCRateLimitSnapshot: Codable {
     let planType: String?
     let rateLimitReachedType: String?
 
-    enum CodingKeys: String, CodingKey {
-        case limitId
-        case limitIdSnake = "limit_id"
-        case limitName
-        case limitNameSnake = "limit_name"
-        case primary
-        case secondary
-        case credits
-        case individualLimit
-        case individualLimitSnake = "individual_limit"
-        case planType
-        case planTypeSnake = "plan_type"
-        case rateLimitReachedType
-        case rateLimitReachedTypeSnake = "rate_limit_reached_type"
-    }
-
+    /// Each field fails on its own, so one malformed lane cannot discard the others.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.limitId = (try? container.decodeIfPresent(String.self, forKey: .limitId))
-            ?? (try? container.decodeIfPresent(String.self, forKey: .limitIdSnake))
-        self.limitName = (try? container.decodeIfPresent(String.self, forKey: .limitName))
-            ?? (try? container.decodeIfPresent(String.self, forKey: .limitNameSnake))
+        self.limitId = try? container.decodeIfPresent(String.self, forKey: .limitId)
+        self.limitName = try? container.decodeIfPresent(String.self, forKey: .limitName)
         self.primary = try? container.decodeIfPresent(RPCRateLimitWindow.self, forKey: .primary)
         self.secondary = try? container.decodeIfPresent(RPCRateLimitWindow.self, forKey: .secondary)
         self.credits = try? container.decodeIfPresent(RPCCreditsSnapshot.self, forKey: .credits)
-        self.individualLimit = (try? container.decodeIfPresent(
-            RPCSpendControlLimitSnapshot.self,
-            forKey: .individualLimit))
-            ?? (try? container.decodeIfPresent(RPCSpendControlLimitSnapshot.self, forKey: .individualLimitSnake))
-        self.planType = (try? container.decodeIfPresent(String.self, forKey: .planType))
-            ?? (try? container.decodeIfPresent(String.self, forKey: .planTypeSnake))
-        self.rateLimitReachedType = (try? container.decodeIfPresent(String.self, forKey: .rateLimitReachedType))
-            ?? (try? container.decodeIfPresent(String.self, forKey: .rateLimitReachedTypeSnake))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeIfPresent(self.limitId, forKey: .limitId)
-        try container.encodeIfPresent(self.limitName, forKey: .limitName)
-        try container.encodeIfPresent(self.primary, forKey: .primary)
-        try container.encodeIfPresent(self.secondary, forKey: .secondary)
-        try container.encodeIfPresent(self.credits, forKey: .credits)
-        try container.encodeIfPresent(self.individualLimit, forKey: .individualLimit)
-        try container.encodeIfPresent(self.planType, forKey: .planType)
-        try container.encodeIfPresent(self.rateLimitReachedType, forKey: .rateLimitReachedType)
+        self.individualLimit = try? container.decodeIfPresent(
+            RPCSpendControlLimitSnapshot.self, forKey: .individualLimit)
+        self.planType = try? container.decodeIfPresent(String.self, forKey: .planType)
+        self.rateLimitReachedType = try? container.decodeIfPresent(String.self, forKey: .rateLimitReachedType)
     }
 }
 
@@ -946,31 +870,12 @@ private struct RPCSpendControlLimitSnapshot: Codable {
     let remainingPercent: Double?
     let resetsAt: Int?
 
-    enum CodingKeys: String, CodingKey {
-        case limit
-        case used
-        case remainingPercent
-        case remainingPercentSnake = "remaining_percent"
-        case resetsAt
-        case resetsAtSnake = "resets_at"
-    }
-
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.limit = CodexSpendControlNumber.double(container, forKey: .limit)
         self.used = CodexSpendControlNumber.double(container, forKey: .used)
         self.remainingPercent = CodexSpendControlNumber.double(container, forKey: .remainingPercent)
-            ?? CodexSpendControlNumber.double(container, forKey: .remainingPercentSnake)
         self.resetsAt = CodexSpendControlNumber.integer(container, forKey: .resetsAt)
-            ?? CodexSpendControlNumber.integer(container, forKey: .resetsAtSnake)
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeIfPresent(self.limit, forKey: .limit)
-        try container.encodeIfPresent(self.used, forKey: .used)
-        try container.encodeIfPresent(self.remainingPercent, forKey: .remainingPercent)
-        try container.encodeIfPresent(self.resetsAt, forKey: .resetsAt)
     }
 }
 
@@ -1122,7 +1027,7 @@ private final class CodexRPCClient: @unchecked Sendable {
                         continue
                     }
 
-                    guard let messageID = self.jsonID(message["id"]), messageID == id else { continue }
+                    guard (message["id"] as? NSNumber)?.intValue == id else { continue }
 
                     if let error = message["error"] as? [String: Any], let messageText = error["message"] as? String {
                         throw RPCWireError.requestFailed(messageText)
@@ -1171,18 +1076,10 @@ private final class CodexRPCClient: @unchecked Sendable {
             throw RPCWireError.malformed("missing result field")
         }
         let data = try JSONSerialization.data(withJSONObject: result)
-        return try JSONDecoder().decode(T.self, from: data)
-    }
-
-    private func jsonID(_ value: Any?) -> Int? {
-        switch value {
-        case let int as Int:
-            int
-        case let number as NSNumber:
-            number.intValue
-        default:
-            nil
-        }
+        let decoder = JSONDecoder()
+        // App-server releases differ in key style, one style per payload. Camel-case keys pass through unchanged.
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(T.self, from: data)
     }
 }
 
@@ -1213,13 +1110,6 @@ public struct UsageFetcher: Sendable {
         self.codexArguments = codexArguments
     }
 
-    public func loadLatestUsage(keepCLISessionsAlive _: Bool = false) async throws -> UsageSnapshot {
-        guard let usage = try await self.loadLatestCLIAccountSnapshot().usage else {
-            throw UsageError.noRateLimitsFound
-        }
-        return usage
-    }
-
     private func makeRPCClient() throws -> CodexRPCClient {
         try CodexRPCClient(
             arguments: self.codexArguments,
@@ -1241,14 +1131,11 @@ public struct UsageFetcher: Sendable {
             let limits = limitsResponse.rateLimits
             let account = try? await rpc.fetchAccount()
             let rateLimitsPlan = Self.normalizedCodexAccountField(limits.planType)
-            let accountEmail: String?
-            let accountPlan: String?
+            var accountEmail: String?
+            var accountPlan: String?
             if case let .chatgpt(email, plan) = account?.account {
                 accountEmail = email
                 accountPlan = plan
-            } else {
-                accountEmail = nil
-                accountPlan = nil
             }
             let observedAt = Date()
             // Provider-specific by design: Codex app-server responses construct Codex reconciled identity.
@@ -1287,13 +1174,6 @@ public struct UsageFetcher: Sendable {
             }
             throw CodexCLIBackendRateLimitError.classify(error, environment: self.environment) ?? error
         }
-    }
-
-    public func loadLatestCredits(keepCLISessionsAlive _: Bool = false) async throws -> CreditsSnapshot {
-        guard let credits = try await self.loadLatestCLIAccountSnapshot().credits else {
-            throw UsageError.noRateLimitsFound
-        }
-        return credits
     }
 
     public func debugRawRateLimits() async -> String {
@@ -1354,10 +1234,12 @@ public struct UsageFetcher: Sendable {
     {
         let updatedAt = Date()
         let balance = limits.credits?.balance.flatMap(Double.init)
-        let creditLimit = self.codexCreditLimit(
-            from: limits,
-            rateLimitsByLimitId: rateLimitsByLimitId,
-            updatedAt: updatedAt)
+        let namedLimits = (rateLimitsByLimitId ?? [:]).values.sorted {
+            ($0.limitName ?? $0.limitId ?? "") < ($1.limitName ?? $1.limitId ?? "")
+        }
+        let creditLimit = ([limits] + namedLimits).lazy
+            .compactMap { self.codexCreditLimit(from: $0, updatedAt: updatedAt) }
+            .first
         guard limits.credits != nil || creditLimit != nil else { return nil }
         return CreditsSnapshot(
             remaining: balance ?? 0,
@@ -1366,22 +1248,6 @@ public struct UsageFetcher: Sendable {
             codexCreditLimit: creditLimit,
             // A cap-only response omits the balance entirely; that placeholder zero is unread, not spent.
             balanceReadSucceeded: balance != nil)
-    }
-
-    private static func codexCreditLimit(
-        from limits: RPCRateLimitSnapshot,
-        rateLimitsByLimitId: [String: RPCRateLimitSnapshot]?,
-        updatedAt: Date) -> CodexCreditLimitSnapshot?
-    {
-        let candidates = [limits] + (rateLimitsByLimitId?.values.sorted {
-            ($0.limitName ?? $0.limitId ?? "") < ($1.limitName ?? $1.limitId ?? "")
-        } ?? [])
-        for candidate in candidates {
-            if let limit = self.codexCreditLimit(from: candidate, updatedAt: updatedAt) {
-                return limit
-            }
-        }
-        return nil
     }
 
     private static func codexCreditLimit(
@@ -1413,19 +1279,18 @@ public struct UsageFetcher: Sendable {
 
     private static func emptyCodexUsageSnapshotIfIdentified(
         identity: ProviderIdentitySnapshot,
-        planObservation: ProviderPlanObservation? = nil) -> UsageSnapshot?
+        planObservation: ProviderPlanObservation?) -> UsageSnapshot?
     {
         guard identity.accountEmail != nil || identity.loginMethod != nil else { return nil }
         return UsageSnapshot(
             primary: nil,
             secondary: nil,
-            tertiary: nil,
             updatedAt: Date(),
             identity: identity,
             planObservation: planObservation)
     }
 
-    private static func recoverAccountSnapshot(from error: Error) -> CodexCLIAccountSnapshot? {
+    static func recoverAccountSnapshot(from error: Error) -> CodexCLIAccountSnapshot? {
         guard case let RPCWireError.requestFailed(message) = error,
               let json = self.extractJSONObject(in: message),
               let body = try? JSONDecoder().decode(RPCRateLimitsErrorBody.self, from: Data(json.utf8))
@@ -1533,46 +1398,3 @@ public struct UsageFetcher: Sendable {
         return json
     }
 }
-
-#if DEBUG
-extension UsageFetcher {
-    static func _mapCodexRPCLimitsForTesting(
-        primary: (usedPercent: Double, windowMinutes: Int, resetsAt: Int?)?,
-        secondary: (usedPercent: Double, windowMinutes: Int, resetsAt: Int?)?,
-        planType: String? = nil) throws -> UsageSnapshot
-    {
-        let identity = ProviderIdentitySnapshot(
-            providerID: .codex,
-            accountEmail: nil,
-            accountOrganization: nil,
-            loginMethod: self.normalizedCodexAccountField(planType))
-        guard let state = CodexReconciledState.fromCLI(
-            primary: primary.map(self.makeTestingWindow),
-            secondary: secondary.map(self.makeTestingWindow),
-            identity: identity)
-        else {
-            if let usage = self.emptyCodexUsageSnapshotIfIdentified(identity: identity) {
-                return usage
-            }
-            throw UsageError.noRateLimitsFound
-        }
-        return state.toUsageSnapshot()
-    }
-
-    public static func _recoverCodexRPCUsageFromErrorForTesting(_ message: String) -> UsageSnapshot? {
-        self.recoverAccountSnapshot(from: RPCWireError.requestFailed(message))?.usage
-    }
-
-    public static func _recoverCodexRPCCreditsFromErrorForTesting(_ message: String) -> CreditsSnapshot? {
-        self.recoverAccountSnapshot(from: RPCWireError.requestFailed(message))?.credits
-    }
-
-    private static func makeTestingWindow(
-        _ value: (usedPercent: Double, windowMinutes: Int, resetsAt: Int?))
-        -> RateWindow
-    {
-        self.makeWindow(from: RPCRateLimitWindow(
-            usedPercent: value.usedPercent, windowDurationMins: value.windowMinutes, resetsAt: value.resetsAt))
-    }
-}
-#endif

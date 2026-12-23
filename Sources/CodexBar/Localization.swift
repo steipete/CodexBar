@@ -48,69 +48,34 @@ func codexBarLocalizationSignature() -> String {
     resolvedAppLanguage()
 }
 
-/// Resolving the `.lproj`/resource bundles repeats `Bundle(url:)`/`Bundle(path:)` filesystem lookups,
-/// which are surprisingly hot: every `L(…)` and `codexBarLocalizationSignature()` call runs them, and
-/// menu row bodies (`MetricRow`, `ProviderCostContent`, `UsageMenuCardView.Model`) re-evaluate them on
-/// every closed-menu rebuild tick on the main thread (#1347). The resolved bundles never change unless
-/// the language changes, so cache them. A single lock with compute-happening-outside-the-lock keeps the
-/// disk work off the critical section and avoids re-entrant deadlock when the localized-bundle compute
-/// closure calls back into the resource-bundle accessor.
+/// The packaged resources are fixed for the process. Only the language selection changes.
+let codexBarResourceBundle = codexBarLocalizationResourceBundle(mainBundle: .main)
+
 private enum LocalizationBundleCache {
+    static let english = lprojBundle(named: "en", in: codexBarResourceBundle)
     private static let lock = NSLock()
-    private nonisolated(unsafe) static var resourceBundle: Bundle?
-    private nonisolated(unsafe) static var localizedBundlesByLanguage: [String: Bundle] = [:]
+    private nonisolated(unsafe) static var bundles: [String: Bundle] = [:]
 
-    static func defaultResourceBundle(_ compute: () -> Bundle) -> Bundle {
-        self.lock.lock()
-        if let resourceBundle {
-            self.lock.unlock()
-            return resourceBundle
-        }
-        self.lock.unlock()
-        let computed = compute()
-        self.lock.lock()
-        resourceBundle = computed
-        self.lock.unlock()
-        return computed
-    }
+    static func bundle(for language: String) -> Bundle {
+        if let cached = self.lock.withLock({ self.bundles[language] }) { return cached }
 
-    static func localizedBundle(forLanguage language: String, _ compute: () -> Bundle) -> Bundle {
-        self.lock.lock()
-        if let cachedLocalizedBundle = self.localizedBundlesByLanguage[language] {
-            self.lock.unlock()
-            return cachedLocalizedBundle
-        }
-        self.lock.unlock()
-        let computed = compute()
-        self.lock.lock()
-        self.localizedBundlesByLanguage[language] = computed
-        self.lock.unlock()
-        return computed
+        // Keep filesystem lookups outside the lock on a language change (#1347).
+        let preferred = language.isEmpty ? Bundle.preferredLocalizations(
+            from: codexBarResourceBundle.localizations.filter { $0 != "Base" },
+            forPreferences: Locale.preferredLanguages).first : language
+        let resolved = preferred.flatMap { lprojBundle(named: $0, in: codexBarResourceBundle) }
+            ?? self.english ?? codexBarResourceBundle
+        self.lock.withLock { self.bundles[language] = resolved }
+        return resolved
     }
 
     static func reset() {
-        self.lock.lock()
-        self.resourceBundle = nil
-        self.localizedBundlesByLanguage = [:]
-        self.lock.unlock()
+        self.lock.withLock { self.bundles.removeAll() }
     }
 }
 
-func codexBarLocalizationResourceBundle(
-    mainBundle: Bundle = .main,
-    bundleName: String = "CodexBar_CodexBar") -> Bundle
-{
-    // Only the default (process `.main`) resolution is cached: it is constant for the lifetime of the
-    // process. Custom arguments (tests) keep resolving directly so they stay isolated from the cache.
-    guard mainBundle === Bundle.main, bundleName == "CodexBar_CodexBar" else {
-        return resolveLocalizationResourceBundle(mainBundle: mainBundle, bundleName: bundleName)
-    }
-    return LocalizationBundleCache.defaultResourceBundle {
-        resolveLocalizationResourceBundle(mainBundle: mainBundle, bundleName: bundleName)
-    }
-}
-
-private func resolveLocalizationResourceBundle(mainBundle: Bundle, bundleName: String) -> Bundle {
+func codexBarLocalizationResourceBundle(mainBundle: Bundle) -> Bundle {
+    let bundleName = "CodexBar_CodexBar"
     guard mainBundle.bundleURL.pathExtension == "app" else {
         return Bundle.module
     }
@@ -130,48 +95,13 @@ private func resolveLocalizationResourceBundle(mainBundle: Bundle, bundleName: S
     return mainBundle
 }
 
-private func localizedBundle() -> Bundle {
-    // Keyed on the resolved language so a language switch (settings change or test override) transparently
-    // re-resolves; otherwise the cached bundle is returned without touching the filesystem.
-    let language = resolvedAppLanguage()
-    return localizedBundle(forLanguage: language)
-}
-
-private func localizedBundle(forLanguage language: String) -> Bundle {
-    LocalizationBundleCache.localizedBundle(forLanguage: language) {
-        resolveLocalizedBundle(forLanguage: language)
-    }
-}
-
-private func resolveLocalizedBundle(forLanguage language: String) -> Bundle {
-    let resourceBundle = codexBarLocalizationResourceBundle()
-    if !language.isEmpty {
-        if let bundle = lprojBundle(named: language, in: resourceBundle) {
-            return bundle
-        }
-    } else {
-        // System mode: follow macOS language preferences
-        let localizations = resourceBundle.localizations.filter { $0 != "Base" }
-        let preferred = Bundle.preferredLocalizations(
-            from: localizations,
-            forPreferences: Locale.preferredLanguages).first
-        if let preferred,
-           let bundle = lprojBundle(named: preferred, in: resourceBundle)
-        {
-            return bundle
-        }
-    }
-    // Fallback to en.lproj
-    if let path = resourceBundle.path(forResource: "en", ofType: "lproj"),
-       let bundle = Bundle(path: path)
-    {
-        return bundle
-    }
-    return resourceBundle
+func localizedBundle() -> Bundle {
+    LocalizationBundleCache.bundle(for: resolvedAppLanguage())
 }
 
 private func lprojBundle(named language: String, in resourceBundle: Bundle) -> Bundle? {
-    let candidates = [language, language.lowercased()]
+    let lowercased = language.lowercased()
+    let candidates = language == lowercased ? [language] : [language, lowercased]
     for candidate in candidates where !candidate.isEmpty {
         if let path = resourceBundle.path(forResource: candidate, ofType: "lproj"),
            let bundle = Bundle(path: path)
@@ -183,8 +113,7 @@ private func lprojBundle(named language: String, in resourceBundle: Bundle) -> B
 }
 
 func L(_ key: String) -> String {
-    let resourceBundle = codexBarLocalizationResourceBundle()
-    return codexBarLocalizedString(key, bundle: localizedBundle(), resourceBundle: resourceBundle)
+    L(key, language: resolvedAppLanguage())
 }
 
 func L(_ key: String, _ arguments: CVarArg...) -> String {
@@ -192,9 +121,8 @@ func L(_ key: String, _ arguments: CVarArg...) -> String {
 }
 
 func L(_ key: String, language: String) -> String {
-    let resourceBundle = codexBarLocalizationResourceBundle()
-    let bundle = localizedBundle(forLanguage: language)
-    return codexBarLocalizedString(key, bundle: bundle, resourceBundle: resourceBundle)
+    codexBarLocalizedString(
+        key, bundle: LocalizationBundleCache.bundle(for: language), resourceBundle: codexBarResourceBundle)
 }
 
 /// Uses an explicit duration for Simplified Chinese quota surfaces while preserving the generic
@@ -260,9 +188,10 @@ func codexBarLocalizedString(_ key: String, bundle: Bundle, resourceBundle: Bund
         return value
     }
 
-    guard bundle.bundleURL.lastPathComponent != "en.lproj",
-          let englishBundle = lprojBundle(named: "en", in: resourceBundle)
-    else {
+    guard bundle.bundleURL.lastPathComponent != "en.lproj" else { return trimmed.isEmpty ? key : value }
+    let englishBundle = resourceBundle === codexBarResourceBundle
+        ? LocalizationBundleCache.english : lprojBundle(named: "en", in: resourceBundle)
+    guard let englishBundle else {
         return trimmed.isEmpty ? key : value
     }
 
@@ -274,21 +203,8 @@ func resetCodexBarLocalizationCache() {
     LocalizationBundleCache.reset()
 }
 
-#if DEBUG
-func codexBarLocalizedBundleForTesting() -> Bundle {
-    localizedBundle()
-}
-
-func resetCodexBarLocalizationCacheForTesting() {
-    resetCodexBarLocalizationCache()
-}
-#endif
-
 func configureUsageFormatterLocalizationProvider() {
-    UsageFormatter.setLocalizationProvider { key in
-        let resourceBundle = codexBarLocalizationResourceBundle()
-        return codexBarLocalizedString(key, bundle: localizedBundle(), resourceBundle: resourceBundle)
-    }
+    UsageFormatter.setLocalizationProvider { L($0) }
     UsageFormatter.setLocaleProvider {
         codexBarLocalizedLocale()
     }

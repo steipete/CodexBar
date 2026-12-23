@@ -6,6 +6,32 @@ import Testing
 @MainActor
 extension SessionEquivalentForecastTests {
     @Test
+    func `exhausted weekly quota skips idle history scans until it recovers`() {
+        let store = UsageStorePlanUtilizationTests.makeStore()
+        let fixture = Self.historyFixture(burns: [4, 8, 6, 10])
+        store.planUtilizationHistory[.claude] = PlanUtilizationHistoryBuckets(unscoped: fixture.histories)
+        let start = fixture.currentSessionReset.addingTimeInterval(-3600)
+        let session = paceWindow(0, minutes: 300, resetsAt: nil)
+        let reset = start.addingTimeInterval(2 * 24 * 3600)
+        let exhausted = paceWindow(100, minutes: 10080, resetsAt: reset)
+
+        for minute in 0..<60 {
+            #expect(store.sessionEquivalentForecast(
+                provider: .claude,
+                sessionWindow: session,
+                weeklyWindow: exhausted,
+                now: start.addingTimeInterval(Double(minute * 60))) == nil)
+        }
+        #expect(store.sessionEquivalentHistoryScanCount == 0)
+        #expect(store.sessionEquivalentForecast(
+            provider: .claude,
+            sessionWindow: session,
+            weeklyWindow: paceWindow(60, minutes: 10080, resetsAt: reset),
+            now: start.addingTimeInterval(3600)) != nil)
+        #expect(store.sessionEquivalentHistoryScanCount == 1)
+    }
+
+    @Test
     func `unchanged sample keeps the learned forecast scan`() async throws {
         let store = UsageStorePlanUtilizationTests.makeStore()
         store.settings.historicalTrackingEnabled = true
