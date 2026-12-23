@@ -70,6 +70,40 @@ struct KimiMenuBarWindowTests {
         }
     }
 
+    @Test
+    func `expired exhausted monthly usage does not override live Code windows`() throws {
+        let weekly = Self.window(used: 20, minutes: 10080)
+        let session = Self.window(used: 15, minutes: 300)
+        for offset: TimeInterval in [0, -60] {
+            let expired = Self.monthly(used: 100, resetsAt: Self.now.addingTimeInterval(offset))
+            #expect(try Self.resolve(primary: weekly, secondary: session, extra: expired) == session)
+        }
+        let active = Self.monthly(used: 100, resetsAt: Self.now.addingTimeInterval(3600))
+        #expect(try Self.resolve(primary: weekly, secondary: session, extra: active) == active.window)
+    }
+
+    @Test
+    func `lapsed monthly-only snapshot falls back to the monthly gauge`() throws {
+        let monthly = Self.monthly(used: 35, resetsAt: Self.now.addingTimeInterval(3600))
+        #expect(try Self.resolve(primary: nil, secondary: nil, extra: monthly) == monthly.window)
+
+        let snapshot = UsageSnapshot(
+            primary: nil, secondary: nil, extraRateWindows: [monthly], updatedAt: Self.now)
+        #expect(MenuBarMetricWindowResolver.rateWindow(
+            preference: .automatic,
+            provider: .kimi,
+            snapshot: snapshot,
+            supportsAverage: false,
+            now: Self.now) == monthly.window)
+
+        let expired = Self.monthly(used: 100, resetsAt: Self.now)
+        #expect(try Self.resolve(primary: nil, secondary: nil, extra: expired) == nil)
+        let unknown = Self.monthly(used: 35, known: false)
+        #expect(try Self.resolve(primary: nil, secondary: nil, extra: unknown) == nil)
+    }
+
+    private static let now = Date(timeIntervalSince1970: 1_788_000_000)
+
     private static func resolve(
         primary: RateWindow?, secondary: RateWindow?, extra: NamedRateWindow?) throws -> RateWindow?
     {
@@ -86,25 +120,27 @@ struct KimiMenuBarWindowTests {
         metric: ProviderMenuBarMetric, primary: RateWindow?, secondary: RateWindow?, extra: NamedRateWindow?)
         -> ProviderMenuBarWindowResolution
     {
-        let now = Date(timeIntervalSince1970: 1_788_000_000)
-        return KimiProviderDescriptor.descriptor.presentation.menuBarWindow(context: .init(
+        KimiProviderDescriptor.descriptor.presentation.menuBarWindow(context: .init(
             metric: metric,
             snapshot: UsageSnapshot(
-                primary: primary, secondary: secondary, extraRateWindows: extra.map { [$0] }, updatedAt: now),
+                primary: primary, secondary: secondary, extraRateWindows: extra.map { [$0] }, updatedAt: self.now),
             supportsAverage: false,
             prioritizesExhaustedQuotas: false,
-            now: now))
+            now: self.now))
     }
 
-    private static func monthly(used: Double, known: Bool = true) -> NamedRateWindow {
+    private static func monthly(used: Double, known: Bool = true, resetsAt: Date? = nil) -> NamedRateWindow {
         NamedRateWindow(
             id: "kimi-monthly",
             title: "Total usage",
-            window: self.window(used: used, minutes: ProviderPaceCapability.monthlyWindowSentinelMinutes),
+            window: self.window(
+                used: used,
+                minutes: ProviderPaceCapability.monthlyWindowSentinelMinutes,
+                resetsAt: resetsAt),
             usageKnown: known)
     }
 
-    private static func window(used: Double, minutes: Int?) -> RateWindow {
-        RateWindow(usedPercent: used, windowMinutes: minutes, resetsAt: nil, resetDescription: nil)
+    private static func window(used: Double, minutes: Int?, resetsAt: Date? = nil) -> RateWindow {
+        RateWindow(usedPercent: used, windowMinutes: minutes, resetsAt: resetsAt, resetDescription: nil)
     }
 }
