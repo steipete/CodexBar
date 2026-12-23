@@ -7,7 +7,7 @@ extension UsageStore {
         if self.statusComponents[id] != nil { self.statusComponents[id] = nil }
     }
 
-    func refreshProviderStatus(_ provider: UsageProvider) async {
+    func refreshProviderStatus(_ provider: UsageProvider, refresh: ProviderStatusRefresh = .init()) async {
         guard self.settings.statusChecksEnabled else { return }
         // Provider-specific by design: Antigravity statusLine reads suppress public status polling.
         if provider == .antigravity, self.settings.antigravityUsageDataSource == .statusline {
@@ -24,14 +24,9 @@ extension UsageStore {
             var components: [ProviderStatusComponent]?
             if let override = self._test_providerStatusFetchOverride {
                 status = try await override(provider)
-            } else if let urlString = meta.statusPageURL, let baseURL = URL(string: urlString) {
-                let summary = try await ProviderStatusFetcher.fetchStatusSummary(from: baseURL)
-                status = summary.status
-                components = summary.components
-            } else if let productID = meta.statusWorkspaceProductID {
-                status = try await ProviderStatusFetcher.fetchWorkspaceStatus(productID: productID)
             } else {
-                return
+                guard let request = refresh.request(for: meta) else { return }
+                (status, components) = try await request.value
             }
             guard self.statusRefreshPublicationIsCurrent(
                 publicationRevision, requestGeneration: requestGeneration, for: provider) else { return }
@@ -72,5 +67,34 @@ extension UsageStore {
             self.settings.isProviderEnabledCached(
                 provider: provider,
                 metadataByProvider: self.providerMetadata)
+    }
+}
+
+/// One refresh owns the requests, so a late sibling can reuse a completed response.
+@MainActor
+final class ProviderStatusRefresh {
+    typealias Request = Task<(status: ProviderStatus, components: [ProviderStatusComponent]?), Error>
+    private var requests: [String: Request] = [:]
+
+    func request(
+        for metadata: ProviderMetadata,
+        transport: any ProviderHTTPTransport = ProviderHTTPClient.shared) -> Request?
+    {
+        guard let key = metadata.statusPageURL ?? metadata.statusWorkspaceProductID else { return nil }
+        if let request = self.requests[key] { return request }
+        let request: Request
+        if let page = metadata.statusPageURL, let url = URL(string: page) {
+            request = Task { try await ProviderStatusFetcher.fetchStatusSummary(from: url, transport: transport) }
+        } else if let id = metadata.statusWorkspaceProductID {
+            request = Task {
+                try await (
+                    status: ProviderStatusFetcher.fetchWorkspaceStatus(productID: id, transport: transport),
+                    components: nil)
+            }
+        } else {
+            return nil
+        }
+        self.requests[key] = request
+        return request
     }
 }

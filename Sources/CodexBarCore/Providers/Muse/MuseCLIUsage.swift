@@ -38,6 +38,9 @@ struct MuseCLIFetchStrategy: ProviderFetchStrategy {
             fileManager: .default)
     }
 
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var usageSupport: [String: (stamp: LocalUsageFileStamp, supported: Bool)] = [:]
+
     static func fetchUsage(
         binary: String,
         environment: [String: String],
@@ -55,30 +58,34 @@ struct MuseCLIFetchStrategy: ProviderFetchStrategy {
         env["MUSE_LOGIN"] = "0"
         env["NO_COLOR"] = "1"
         let started = ProcessInfo.processInfo.systemUptime
-        do {
-            // Older builds can treat an unknown subcommand as a model prompt. Check the command
-            // list before passing any positional argument, even for an explicitly selected CLI.
-            let help = try await SubprocessRunner.run(
+        func run(_ arguments: [String], timeout: TimeInterval, label: String) async throws -> String {
+            try await SubprocessRunner.run(
                 binary: binary,
-                arguments: ["--help"],
+                arguments: arguments,
                 environment: env,
-                timeout: min(5, timeout),
+                timeout: timeout,
                 maxOutputBytes: 64 * 1024,
                 standardInput: FileHandle.nullDevice,
-                label: "muse help")
-            guard Self.supportsUsage(help.stdout) else { throw MuseCLIError.unsupported }
+                label: label).stdout
+        }
+
+        do {
+            // Older builds can treat an unknown subcommand as a model prompt.
+            let stamp = LocalUsageFileStamp.read(at: URL(fileURLWithPath: binary).resolvingSymlinksInPath())
+            let supported: Bool
+            if let cached = self.lock.withLock({ self.usageSupport[binary] }), cached.stamp == stamp {
+                supported = cached.supported
+            } else {
+                let help = try await run(["--help"], timeout: min(5, timeout), label: "muse help")
+                supported = self.supportsUsage(help)
+                if let stamp { self.lock.withLock { self.usageSupport[binary] = (stamp, supported) } }
+            }
+            guard supported else { throw MuseCLIError.unsupported }
             try Task.checkCancellation()
             let remaining = timeout - (ProcessInfo.processInfo.systemUptime - started)
             guard remaining > 0 else { throw SubprocessRunnerError.timedOut("muse usage") }
-            let result = try await SubprocessRunner.run(
-                binary: binary,
-                arguments: ["usage", "--json"],
-                environment: env,
-                timeout: remaining,
-                maxOutputBytes: 64 * 1024,
-                standardInput: FileHandle.nullDevice,
-                label: "muse usage")
-            return try MuseCLIUsage.parse(result.stdout)
+            let output = try await run(["usage", "--json"], timeout: remaining, label: "muse usage")
+            return try MuseCLIUsage.parse(output)
         } catch let SubprocessRunnerError.nonZeroExit(_, stderr) {
             // The CLI's stdout/stderr may include account details. Never surface either verbatim.
             if stderr.contains("unrecognized subcommand 'usage'") || stderr.contains("unknown command \"usage\"") {
