@@ -1110,7 +1110,10 @@ extension CostUsageScanner {
         includesTemporal: Bool,
         temporalBuckets: inout TemporalBuckets) -> [ClaudeDayModelKey: ClaudeReportAggregate]
     {
-        var repricedCosts: [ClaudeDayModelKey: ClaudeReportAggregate] = [:]
+        // Rows are grouped by transcript, so neighbors usually share their day and model.
+        var aggregates: [ClaudeReportAggregate] = []
+        var indices: [ClaudeDayModelKey: Int] = [:]
+        var current: (key: ClaudeDayModelKey, index: Int)?
         if !rows.isEmpty {
             pricingResolver.prepareCatalog()
         }
@@ -1120,18 +1123,27 @@ extension CostUsageScanner {
             Self.recordClaudeScanWork(.reprice)
             #endif
             let key = ClaudeDayModelKey(day: row.dayKey, model: row.model)
-            var aggregate = repricedCosts[key] ?? ClaudeReportAggregate()
+            let index: Int
+            if let current, current.key == key {
+                index = current.index
+            } else {
+                index = indices[key] ?? aggregates.count
+                if index == aggregates.count {
+                    aggregates.append(ClaudeReportAggregate())
+                    indices[key] = index
+                }
+                current = (key, index)
+            }
             if row.isIncomplete == true {
-                aggregate.cacheSavings.isPartial = true
-                aggregate.incompleteRequestCount += 1
-                repricedCosts[key] = aggregate
+                aggregates[index].cacheSavings.isPartial = true
+                aggregates[index].incompleteRequestCount += 1
                 continue
             }
-            aggregate.sampleCount += 1
-            aggregate.input.add(row.input)
-            aggregate.output.add(row.output)
-            aggregate.cacheRead.add(row.cacheRead)
-            aggregate.cacheCreate.add(row.cacheCreate)
+            aggregates[index].sampleCount += 1
+            aggregates[index].input.add(row.input)
+            aggregates[index].output.add(row.output)
+            aggregates[index].cacheRead.add(row.cacheRead)
+            aggregates[index].cacheCreate.add(row.cacheCreate)
             let isPriced = row.costPriced ?? (row.costNanos > 0)
             let currentPricingCost = pricingResolver.costUSD(
                 model: row.model,
@@ -1144,7 +1156,7 @@ extension CostUsageScanner {
                     Date(timeIntervalSince1970: Double($0) / 1000)
                 })
             if includesTemporal {
-                aggregate.cacheSavings.merge(Self.claudeCacheSavings(
+                aggregates[index].cacheSavings.merge(Self.claudeCacheSavings(
                     row: row,
                     pricedCost: currentPricingCost,
                     pricingResolver: pricingResolver))
@@ -1159,17 +1171,16 @@ extension CostUsageScanner {
                 nil
             }
             if let cost {
-                aggregate.total += cost
+                aggregates[index].total += cost
             } else {
-                aggregate.unresolved = true
+                aggregates[index].unresolved = true
             }
-            repricedCosts[key] = aggregate
 
             if includesTemporal {
                 self.addClaudeTemporal(row: row, costUSD: cost, range: range, into: &temporalBuckets)
             }
         }
 
-        return repricedCosts
+        return indices.mapValues { aggregates[$0] }
     }
 }
