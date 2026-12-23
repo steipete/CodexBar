@@ -6,6 +6,26 @@ import Testing
 
 struct WidgetLocalizationTests {
     @Test
+    func `native widget bundles every app language`() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let url = root.appendingPathComponent("WidgetExtension/CodexBarWidgetExtension.xcodeproj/project.pbxproj")
+        let project = try #require(NSDictionary(contentsOf: url))
+        let objects = try #require(project["objects"] as? [String: [String: Any]])
+        let group = try #require(objects.values.first {
+            $0["isa"] as? String == "PBXVariantGroup" && $0["name"] as? String == "Localizable.strings"
+        })
+        let children = try #require(group["children"] as? [String])
+        let paths = Set(children.compactMap { objects[$0]?["path"] as? String })
+        let projectID = try #require(project["rootObject"] as? String)
+        let regions = try #require(objects[projectID]?["knownRegions"] as? [String])
+        for language in AppLanguage.allCases where language != .system {
+            #expect(regions.contains(language.rawValue))
+            #expect(paths.contains("\(language.rawValue).lproj/Localizable.strings"))
+        }
+    }
+
+    @Test
     func `Arabic widget formats numeric arguments using its own resource locale`() {
         WidgetLocalizationOverride.$language.withValue("ar") {
             #expect(W("%dd", 12).contains("١٢"))

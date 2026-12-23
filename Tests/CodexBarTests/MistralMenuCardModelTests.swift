@@ -86,10 +86,23 @@ struct MistralMenuCardModelTests {
             provider: .mistral,
             metadata: metadata,
             snapshot: snapshot,
+            tokenSnapshot: CostUsageTokenSnapshot(
+                sessionTokens: nil,
+                sessionCostUSD: 1,
+                last30DaysTokens: nil,
+                last30DaysCostUSD: 3,
+                daily: [],
+                updatedAt: now),
+            tokenCostUsageEnabled: true,
             costSummaryInlineEnabled: true,
+            sourceLabel: "api",
             hidePersonalInfo: false,
             now: now)
 
+        #expect(model.providerCost == nil)
+        #expect(model.tokenUsage == nil)
+        #expect(model.inlineUsageDashboard == nil)
+        #expect(model.usageNotes == ["Detailed usage unavailable."])
         let primary = try #require(model.metrics.first)
         #expect(primary.title == "Included API")
     }
