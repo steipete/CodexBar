@@ -40,15 +40,19 @@ extension CostUsageScanner {
 }
 
 extension CostUsageScanner.CodexRequestLedgerState {
-    /// Earlier versions stored the full text of every key and response identifier. A save writes them all alike.
+    /// Earlier versions stored the full text of every key and response identifier. Sources can supply short ones too,
+    /// so one compact entry says nothing about the others.
     var storesFullIdentities: Bool {
-        func isFull(_ identity: String?) -> Bool {
-            (identity?.utf8.count ?? 0) > CostUsageIdentity.inlineLength
+        func isFull(_ identity: String) -> Bool {
+            identity.utf8.count > CostUsageIdentity.inlineLength
         }
-        return isFull(self.mirroredResponses?.first?.key) || isFull(self.mirroredResponses?.first?.value)
-            || isFull(self.legacyRowIndices.first?.key) || isFull(self.responseIDs.first)
-            || isFull(self.pendingLedgerMirrors?.first) || isFull(self.pendingLegacyMirrors?.first)
-            || isFull(self.pendingLedgerResponseID) || isFull(self.pendingLedgerPricingResponseID)
+        return self.responseIDs.contains(where: isFull)
+            || self.legacyRowIndices.keys.contains(where: isFull)
+            || self.mirroredResponses?.contains { isFull($0.key) || isFull($0.value) } == true
+            || self.pendingLedgerMirrors?.contains(where: isFull) == true
+            || self.pendingLegacyMirrors?.contains(where: isFull) == true
+            || self.pendingLedgerResponseID.map(isFull) == true
+            || self.pendingLedgerPricingResponseID.map(isFull) == true
     }
 
     func compactingIdentities() -> Self {

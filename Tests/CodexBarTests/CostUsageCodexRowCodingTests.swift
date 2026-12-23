@@ -110,15 +110,29 @@ struct CostUsageCodexRowCodingTests {
 
     @Test
     func `request ledgers with full identities count as outdated`() {
-        var state = CostUsageScanner.CodexRequestLedgerState()
-        #expect(!state.storesFullIdentities)
-        state.responseIDs = ["resp_" + String(repeating: "a", count: 48)]
-        #expect(state.storesFullIdentities)
-        #expect(!state.compactingIdentities().storesFullIdentities)
-        state = .init()
-        state.mirroredResponses = ["short": String(repeating: "b", count: 64)]
-        #expect(state.storesFullIdentities)
-        #expect(!state.compactingIdentities().storesFullIdentities)
+        let full = "resp_" + String(repeating: "a", count: 48)
+        let short = (0..<40).map { "id-\($0)" }
+        let changes: [(inout CostUsageScanner.CodexRequestLedgerState) -> Void] = [
+            { $0.responseIDs.insert(full) },
+            { $0.legacyRowIndices[full] = 1 },
+            { $0.mirroredResponses?[full] = "id-1" },
+            { $0.mirroredResponses?["id-1"] = full },
+            { $0.pendingLedgerMirrors = [full] },
+            { $0.pendingLegacyMirrors = [full] },
+            { $0.pendingLedgerResponseID = full },
+            { $0.pendingLedgerPricingResponseID = full },
+        ]
+        for change in changes {
+            var state = CostUsageScanner.CodexRequestLedgerState()
+            state.responseIDs = Set(short)
+            state.legacyRowIndices = Dictionary(uniqueKeysWithValues: short.map { ($0, 0) })
+            state.mirroredResponses = Dictionary(uniqueKeysWithValues: short.map { ($0, $0) })
+            #expect(!state.storesFullIdentities)
+            // One long identity among many short ones is enough.
+            change(&state)
+            #expect(state.storesFullIdentities)
+            #expect(!state.compactingIdentities().storesFullIdentities)
+        }
     }
 }
 
