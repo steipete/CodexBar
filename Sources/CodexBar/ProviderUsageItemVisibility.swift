@@ -99,6 +99,22 @@ extension UsageMenuCardView.Model {
         self.usageNotes.filter { !self.quotaSubscriptionNotes.contains($0) }
     }
 
+    /// Provider-specific by design: Claude's Admin API spend is separate from Extra usage.
+    private var claudeExtraUsageTitle: String? {
+        guard self.provider == .claude, let title = self.providerCost?.title,
+              title == L("Extra usage") || title == L("Credits") else { return nil }
+        return title
+    }
+
+    /// Provider-specific by design: reset credits have distinct persisted IDs for each provider.
+    private var resetCreditsItemID: ProviderUsageItemID? {
+        switch self.provider {
+        case .codex: .codexResetCredits
+        case .claude: .claudeResetCredits
+        default: nil
+        }
+    }
+
     @MainActor
     var usageItemDescriptors: [ProviderUsageItemDescriptor] {
         var descriptors = self.metrics.map { metric in
@@ -116,14 +132,8 @@ extension UsageMenuCardView.Model {
         if !self.quotaSubscriptionNotes.isEmpty {
             descriptors.append(.init(id: .subscription, title: L("Plan renewal / expiry")))
         }
-        // Provider-specific by design: Codex reset credits are a non-metric section with their own visibility choice.
-        if self.provider == .codex, self.limitResetCredits != nil {
-            descriptors.append(ProviderUsageItemDescriptor(
-                id: .codexResetCredits,
-                title: L("Limit Reset Credits")))
-        }
-        if self.provider == .claude, self.limitResetCredits != nil {
-            descriptors.append(.init(id: .claudeResetCredits, title: L("Limit Reset Credits")))
+        if self.limitResetCredits != nil, let id = self.resetCreditsItemID {
+            descriptors.append(.init(id: id, title: L("Limit Reset Credits")))
         }
         if self.creditsText != nil {
             descriptors.append(ProviderUsageItemDescriptor(
@@ -151,10 +161,8 @@ extension UsageMenuCardView.Model {
                 requiresOptionalUsage: true))
         }
 
-        if self.provider == .claude, let cost = self.providerCost,
-           cost.title == L("Extra usage") || cost.title == L("Credits")
-        {
-            descriptors.append(.init(id: .claudeExtraUsage, title: cost.title, requiresOptionalUsage: true))
+        if let title = self.claudeExtraUsageTitle {
+            descriptors.append(.init(id: .claudeExtraUsage, title: title, requiresOptionalUsage: true))
         }
 
         var seen = Set<ProviderUsageItemID>()
@@ -197,19 +205,14 @@ extension UsageMenuCardView.Model {
             projected.creditsHintText = nil
             projected.creditsHintCopyText = nil
         }
-        // Provider-specific by design: Claude Extra usage excludes Admin API spend; reset choices stay provider-owned.
-        if hiddenItemIDs.contains(.claudeExtraUsage), self.provider == .claude, let cost = self.providerCost,
-           cost.title == L("Extra usage") || cost.title == L("Credits")
-        {
+        if hiddenItemIDs.contains(.claudeExtraUsage), self.claudeExtraUsageTitle != nil {
             projected.providerCost = nil
         }
         if hiddenItemIDs.contains(.subscription), !self.quotaSubscriptionNotes.isEmpty {
             projected.usageNotes.removeAll { self.subscriptionNotes.contains($0) }
             projected.subscriptionNotes = []
         }
-        if (self.provider == .codex && hiddenItemIDs.contains(.codexResetCredits)) ||
-            (self.provider == .claude && hiddenItemIDs.contains(.claudeResetCredits))
-        {
+        if let id = self.resetCreditsItemID, hiddenItemIDs.contains(id) {
             projected.limitResetCredits = nil
         }
         let hiddenTitles = Set(hiddenItemIDs.compactMap(\.detailSectionTitle))
@@ -276,7 +279,6 @@ extension SettingsStore {
         guard changed else { return }
 
         self.persistHiddenUsageItemIDs(hiddenIDs, for: provider)
-        self.updateLegacyUsageVisibility(provider: provider, hiddenItemIDs: hiddenIDs)
     }
 
     func restoreDefaultUsageItemVisibility(for provider: UsageProvider) {
@@ -286,7 +288,6 @@ extension SettingsStore {
 
         let defaultIDs = Self.defaultHiddenUsageItemIDs(for: provider)
         self.persistHiddenUsageItemIDs(defaultIDs, for: provider)
-        self.updateLegacyUsageVisibility(provider: provider, hiddenItemIDs: defaultIDs)
     }
 
     private func persistHiddenUsageItemIDs(
@@ -297,12 +298,7 @@ extension SettingsStore {
         self.updateProviderConfig(provider: provider, affectsBackgroundWork: false) { entry in
             entry.hiddenUsageItemIDs = rawIDs
         }
-    }
 
-    private func updateLegacyUsageVisibility(
-        provider: UsageProvider,
-        hiddenItemIDs: Set<ProviderUsageItemID>)
-    {
         // Provider-specific by design: keep legacy toggles synchronized so downgrades preserve the closest behavior.
         if provider == .codex {
             let sparkIDs: Set<ProviderUsageItemID> = [

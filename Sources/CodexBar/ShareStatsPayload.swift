@@ -41,35 +41,13 @@ struct ShareStatsCurrencyPayload: Sendable, Equatable, Identifiable {
 struct ShareStatsPayload: Sendable, Equatable {
     let days: Int
     let periodEnd: Date
-    let periodEndTimeZone: TimeZone
     let providers: [ShareStatsProviderPayload]
     let topModels: [ShareStatsModelPayload]
     let currencies: [ShareStatsCurrencyPayload]
     let totalTokens: Int?
-    let hasPartialTokens: Bool
-    let hasPartialModels: Bool
-
-    init(
-        days: Int,
-        periodEnd: Date,
-        providers: [ShareStatsProviderPayload],
-        topModels: [ShareStatsModelPayload],
-        currencies: [ShareStatsCurrencyPayload],
-        totalTokens: Int?,
-        hasPartialTokens: Bool = false,
-        hasPartialModels: Bool = false,
-        periodEndTimeZone: TimeZone = .current)
-    {
-        self.days = days
-        self.periodEnd = periodEnd
-        self.periodEndTimeZone = periodEndTimeZone
-        self.providers = providers
-        self.topModels = topModels
-        self.currencies = currencies
-        self.totalTokens = totalTokens
-        self.hasPartialTokens = hasPartialTokens
-        self.hasPartialModels = hasPartialModels
-    }
+    private(set) var hasPartialTokens = false
+    private(set) var hasPartialModels = false
+    private(set) var periodEndTimeZone = TimeZone.current
 
     var modelRankingDetail: String {
         self.hasPartialModels ? L("PARTIAL") : L("BY USAGE")
