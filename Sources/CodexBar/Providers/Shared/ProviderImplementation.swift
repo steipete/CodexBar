@@ -218,7 +218,13 @@ extension ProviderImplementation {
     }
 
     @MainActor
-    func applyTokenAccountCookieSource(settings _: SettingsStore) {}
+    func applyTokenAccountCookieSource(settings: SettingsStore) {
+        guard let account = settings.selectedTokenAccount(for: self.id),
+              let support = TokenAccountSupportCatalog.support(for: self.id),
+              support.isPassive(account, cookieSource: settings.providerConfig(for: self.id)?.cookieSource)
+        else { return }
+        settings.setCookieSource(.manual, provider: self.id)
+    }
 
     @MainActor
     func appendActionMenuEntries(

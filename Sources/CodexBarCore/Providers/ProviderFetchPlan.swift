@@ -282,7 +282,15 @@ public enum ProviderFetchError: LocalizedError, Sendable {
     }
 }
 
-public struct ProviderFetchClassifiedError: LocalizedError, Sendable, Equatable {
+package protocol ProviderAuthenticationFailure: Error {
+    var isAuthenticationFailure: Bool { get }
+}
+
+public struct ProviderFetchClassifiedError: LocalizedError, Sendable, Equatable, ProviderAuthenticationFailure {
+    package var isAuthenticationFailure: Bool {
+        self.kind == .authenticationExpired || self.kind == .missingCredential
+    }
+
     public static let maximumRetryAfterSeconds: TimeInterval = 10
 
     public enum Kind: String, Sendable, CaseIterable {
