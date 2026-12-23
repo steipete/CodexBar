@@ -54,7 +54,10 @@ struct MiniMaxProviderImplementation: ProviderImplementation {
                         manual: L("Paste a Cookie header or cURL capture from %@.", "the Token Plan page"),
                         off: L("%@ cookies are disabled.", "MiniMax"))
                 },
-                isVisible: { context.settings.minimaxAuthMode().allowsCookies },
+                isVisible: {
+                    context.settings.minimaxAuthMode().allowsCookies ||
+                        !context.settings.tokenAccounts(for: context.provider).isEmpty
+                },
                 onChange: nil,
                 trailingText: {
                     ProviderCookieSourceUI.cachedTrailingText(provider: .minimax)

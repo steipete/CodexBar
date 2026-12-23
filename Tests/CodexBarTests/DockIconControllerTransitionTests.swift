@@ -14,7 +14,7 @@ struct DockIconControllerTransitionTests {
             return []
         }
         controller.start()
-        try await self.drain(controller)
+        try await requireEventually { !controller.isReevaluationScheduled }
         let initialScans = scans
 
         for _ in 0..<50 {
@@ -22,7 +22,7 @@ struct DockIconControllerTransitionTests {
             NotificationCenter.default.post(name: NSWindow.didUpdateNotification, object: nil)
         }
         #expect(!controller.isReevaluationScheduled)
-        try await self.drain(controller)
+        try await requireEventually { !controller.isReevaluationScheduled }
         #expect(scans == initialScans)
     }
 
@@ -36,7 +36,7 @@ struct DockIconControllerTransitionTests {
         }
         controller.start()
         controller.start()
-        try await self.drain(controller)
+        try await requireEventually { !controller.isReevaluationScheduled }
         #expect(scans == 1)
 
         for name in [
@@ -53,16 +53,8 @@ struct DockIconControllerTransitionTests {
             NotificationCenter.default.post(name: name, object: nil)
             NotificationCenter.default.post(name: name, object: nil)
             #expect(controller.isReevaluationScheduled)
-            try await self.drain(controller)
+            try await requireEventually { !controller.isReevaluationScheduled }
             #expect(scans == before + 1)
         }
-    }
-
-    private func drain(_ controller: DockIconController) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while controller.isReevaluationScheduled, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        #expect(!controller.isReevaluationScheduled)
     }
 }

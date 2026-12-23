@@ -84,8 +84,9 @@ public struct ClaudeUsageSnapshot: Sendable {
     }
 }
 
-public enum ClaudeUsageError: LocalizedError, Sendable {
+public enum ClaudeUsageError: LocalizedError, Sendable, ProviderAuthenticationFailure {
     case claudeNotInstalled
+    case signedOut
     case parseFailed(String)
     case oauthFailed(String)
 
@@ -101,6 +102,8 @@ public enum ClaudeUsageError: LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
+        case .signedOut:
+            "Claude Code is signed out. Run `claude auth login`."
         case .claudeNotInstalled:
             "Claude CLI is not installed. Install it from https://code.claude.com/docs/en/overview."
         case let .parseFailed(details):
@@ -108,6 +111,18 @@ public enum ClaudeUsageError: LocalizedError, Sendable {
         case let .oauthFailed(details):
             details
         }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        // This legacy wrapper erases the type. Match only our own authentication messages.
+        guard case let .oauthFailed(message) = self else { return false }
+        return (message.hasPrefix("Claude OAuth token refresh failed:") &&
+            ClaudeOAuthCredentialsError.isRejectedRefresh(message)) ||
+            message == ClaudeOAuthFetchError.unauthorized.localizedDescription ||
+            message == ClaudeOAuthCredentialsError.notFound.localizedDescription ||
+            message == ClaudeOAuthCredentialsError.noRefreshToken.localizedDescription ||
+            message.hasPrefix("Claude OAuth token expired") ||
+            message.hasPrefix("Claude OAuth token is still unavailable after delegated Claude CLI refresh.")
     }
 }
 
@@ -199,7 +214,6 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
         Date,
         TimeInterval,
         [String: String]) async -> ClaudeOAuthDelegatedRefreshCoordinator.Outcome)?
-    @TaskLocal static var hasCachedCredentialsOverride: Bool?
     #endif
 
     /// Creates a new ClaudeUsageFetcher.
@@ -516,13 +530,13 @@ public struct ClaudeUsageFetcher: ClaudeUsageFetching, Sendable {
         }
 
         private func loadViaAutoCLI() async throws -> ClaudeUsageSnapshot {
-            guard let binary = ClaudeCLIResolver
-                .resolvedBinaryPath(environment: self.fetcher.environment),
-                await ClaudeCLIAuthStatusProbe.isLoggedIn(
-                    binary: binary,
-                    environment: self.fetcher.environment)
-            else {
-                throw ClaudeUsageError.parseFailed("Claude CLI is not logged in.")
+            let binary = try self.fetcher.requiredCLIBinary()
+            switch await ClaudeCLIAuthStatusProbe.authenticationStatus(
+                binary: binary, environment: self.fetcher.environment)
+            {
+            case .loggedIn: break
+            case .loggedOut: throw ClaudeUsageError.signedOut
+            case .unavailable: throw ClaudeUsageError.parseFailed("Claude CLI sign-in status unavailable.")
             }
             return try await self.loadViaCLIWithRetry(timeout: ClaudeUsageFetcher.cliAutoProbeTimeout)
         }
@@ -1026,20 +1040,30 @@ extension ClaudeUsageFetcher {
         let workingDirectory = try ClaudeCLISession.isolatedProbeWorkingDirectoryURL()
         var environment = ClaudeCLISession.launchEnvironment(baseEnv: self.environment)
         environment["PWD"] = workingDirectory.path
-        defer {
-            ClaudeProbeSessionArtifactCleaner.cleanupProbeSessionArtifacts(
-                probeDirectory: workingDirectory,
-                environment: environment)
-        }
+        let launchEnvironment = environment
+        let command = try await ClaudeCLISession.current.startDirectUsage {
+            defer {
+                ClaudeProbeSessionArtifactCleaner.cleanupProbeSessionArtifacts(
+                    probeDirectory: workingDirectory,
+                    environment: launchEnvironment)
+            }
 
-        let result = try await SubprocessRunner.run(
-            binary: claudeBinary,
-            arguments: ["--strict-mcp-config"] + ClaudeCLISession.probeSettingsArguments + ["/usage"],
-            environment: environment,
-            timeout: timeout,
-            standardInput: FileHandle.nullDevice,
-            currentDirectoryURL: workingDirectory,
-            label: "claude-direct-usage")
+            return try await SubprocessRunner.run(
+                binary: claudeBinary,
+                arguments: ["--strict-mcp-config"] + ClaudeCLISession.probeSettingsArguments + ["/usage"],
+                environment: launchEnvironment,
+                timeout: timeout + TTYCommandRunner.exitGrace,
+                standardInput: FileHandle.nullDevice,
+                currentDirectoryURL: workingDirectory,
+                label: "claude-direct-usage")
+        }
+        let waiter = Task { try await command.value }
+        let result: SubprocessResult
+        switch await BoundedTaskJoin(sourceTask: waiter).value(joinGrace: .seconds(timeout)) {
+        case let .value(value): result = value
+        case let .failure(error): throw error
+        case .timedOut: throw SubprocessRunnerError.timedOut("claude-direct-usage")
+        }
         return try Self.makeSnapshot(from: ClaudeStatusProbe.parse(text: result.stdout))
     }
 

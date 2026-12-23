@@ -29,21 +29,5 @@
       <string>sıfırlamaya %d pencere</string>
     </dict>
   </dict>
-  <key>Weekly can run out ≈%d windows early</key>
-  <dict>
-    <key>NSStringLocalizedFormatKey</key>
-    <string>%#@early@</string>
-    <key>early</key>
-    <dict>
-      <key>NSStringFormatSpecTypeKey</key>
-      <string>NSStringPluralRuleType</string>
-      <key>NSStringFormatValueTypeKey</key>
-      <string>d</string>
-      <key>one</key>
-      <string>Haftalık kota ≈%d pencere erken tükenebilir</string>
-      <key>other</key>
-      <string>Haftalık kota ≈%d pencere erken tükenebilir</string>
-    </dict>
-  </dict>
 </dict>
 </plist>

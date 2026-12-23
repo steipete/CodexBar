@@ -112,17 +112,17 @@ struct HTTPServerSettingsTests {
         config.token = "synthetic-token"
         try config.save(to: directory.appendingPathComponent("http-server.json"))
         await controller.startSaved()
-        try await self.waitForStatus("Running", controller)
+        try await requireEventually { controller.status == "Running" }
         #expect(controller.runningURL == "http://127.0.0.1:8080/")
         await controller.apply(config)
-        try await self.waitForStatus("Running", controller)
+        try await requireEventually { controller.status == "Running" }
         config.enabled = false
         await controller.apply(config)
         #expect(controller.status == "Stopped")
         #expect(controller.runningURL == nil)
         config.enabled = true
         await controller.apply(config)
-        try await self.waitForStatus("Running", controller)
+        try await requireEventually { controller.status == "Running" }
         await controller.stopForTermination()?.value
         await controller.apply(config)
         #expect(controller.runningURL == nil)
@@ -152,7 +152,7 @@ struct HTTPServerSettingsTests {
         #expect(controller.runningURL == nil)
         let exited = HTTPServerController(configURL: url, helperURL: URL(fileURLWithPath: "/usr/bin/false"))
         await exited.apply(config)
-        try await self.waitForStatus("Server exited (status 1). Check the bind address and port.", exited)
+        try await requireEventually { exited.status == "Server exited (status 1). Check the bind address and port." }
         #expect(exited.runningURL == nil)
     }
 
@@ -177,11 +177,11 @@ struct HTTPServerSettingsTests {
         config.enabled = true
         config.token = "synthetic-token"
         await controller.apply(config)
-        try await self.waitForStatus("Running", controller)
+        try await requireEventually { controller.status == "Running" }
         let pid = try #require(Int32(String(contentsOf: receipt, encoding: .utf8)
                 .trimmingCharacters(in: .whitespacesAndNewlines)))
         let restart = Task { await controller.apply(config) }
-        try await self.waitForStatus("Stopping…", controller)
+        try await requireEventually { controller.status == "Stopping…" }
         let shutdown = controller.stopForTermination()
         #expect(shutdown != nil)
         await shutdown?.value
@@ -193,13 +193,5 @@ struct HTTPServerSettingsTests {
 
     private func temporaryDirectory() -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("HTTPServerTests-\(UUID().uuidString)")
-    }
-
-    private func waitForStatus(_ expected: String, _ controller: HTTPServerController) async throws {
-        for _ in 0..<200 {
-            if controller.status == expected { return }
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        #expect(controller.status == expected)
     }
 }

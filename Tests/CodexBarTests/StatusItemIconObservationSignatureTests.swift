@@ -497,10 +497,7 @@ struct StatusItemIconObservationSignatureTests {
             Self.makeTokenSnapshot(todayCost: 1.25, last30DaysCost: 12.50),
             provider: .codex)
 
-        for _ in 0..<100 where controller.lastObservedStoreIconWorkSignature == baseline {
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await expectEventually { controller.lastObservedStoreIconWorkSignature != baseline }
         #expect(store.snapshot(for: .codex)?.updatedAt == usageUpdatedAt)
         #expect(store.snapshot(for: .codex)?.primary?.usedPercent == usagePrimaryPercent)
         #expect(controller.lastObservedStoreIconWorkSignature != baseline)

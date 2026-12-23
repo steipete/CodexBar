@@ -126,7 +126,6 @@
 "Refill" = "Nạp tiền";
 "Remaining budget compared with an ideal steady burn rate." = "Ngân sách còn lại so với tốc độ đốt ổn định lý tưởng.";
 "Requests" = "Yêu cầu";
-"Reset: %@" = "Đặt lại: %@";
 "Resets %@" = "Đặt lại %@";
 "Resets in" = "Đặt lại trong";
 "Resets in %@" = "Đặt lại sau %@";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "Hàng tuần (7 ngày)";
 "Weekly Window" = "Cửa sổ hàng tuần";
 "Weekly quota" = "Hạn mức hàng tuần";
-"Weekly tokens" = "mã thông báo hàng tuần";
 "Window" = "Cửa sổ sử dụng";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "sau khi thiết lập lại";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "Ngân sách Hạn mức đã cạn";
 "conserving" = "bảo tồn Hạn mức";

@@ -126,7 +126,6 @@
 "Refill" = "Ricarica";
 "Remaining budget compared with an ideal steady burn rate." = "Budget rimanente rispetto a una velocità di combustione costante ideale.";
 "Requests" = "Richieste";
-"Reset: %@" = "Ripristina: %@";
 "Resets %@" = "Si resetta %@";
 "Resets in" = "Si reimposta";
 "Resets in %@" = "Si reimposta tra %@";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "Settimanale (7 giorni)";
 "Weekly Window" = "Finestra settimanale";
 "Weekly quota" = "Settimanale Limite";
-"Weekly tokens" = "Settimanale token";
 "Window" = "Finestra di utilizzo";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "dopo il ripristino";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "Budget Limite esaurito";
 "conserving" = "conservando Limite";

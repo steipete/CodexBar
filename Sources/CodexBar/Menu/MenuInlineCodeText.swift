@@ -5,7 +5,7 @@ enum MenuInlineCodeText {
 
     /// Only paired single backticks carry formatting; all other text stays literal.
     static func attributed(_ text: String) -> AttributedString {
-        guard let spans else { return AttributedString(text) }
+        guard text.utf8.contains(UInt8(ascii: "`")), let spans else { return AttributedString(text) }
         var result = AttributedString()
         var cursor = text.startIndex
         for match in spans.matches(in: text, range: NSRange(text.startIndex..., in: text)) {

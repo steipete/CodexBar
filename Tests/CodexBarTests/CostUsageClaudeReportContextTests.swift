@@ -279,6 +279,59 @@ struct CostUsageClaudeReportContextTests {
         #expect(fixture.loadLegacy(days: 30).summary?.totalInputTokens == 7)
     }
 
+    @Test(arguments: [CostUsageReportContext.regular, .spendDashboard])
+    func `a lost report is rebuilt from the cached rows`(context: CostUsageReportContext) throws {
+        var fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        // The same response in two files: which copy wins depends on the rows kept for this window.
+        _ = try fixture.write(path: "project/old.jsonl", day: fixture.day(-12), id: "shared", input: 5)
+        _ = try fixture.write(path: "project/new.jsonl", day: fixture.day(-2), id: "shared", input: 5)
+        _ = try fixture.write(path: "project/today.jsonl", day: fixture.now, id: "today", input: 7)
+        let (original, first) = try fixture.load(context: context, days: 10)
+        #expect(first.transcriptParses == 3)
+
+        try fixture.removeReport(context: context)
+        let (rebuilt, work) = try fixture.load(context: context, days: 10, cold: true)
+        #expect(rebuilt.data == original.data)
+        #expect(work.transcriptParses == 0)
+
+        // The next day moves the window. Only the file at its edge can hold rows that were left out before.
+        try fixture.removeReport(context: context)
+        let (moved, rollover) = try fixture.load(context: context, days: 11, until: fixture.day(1), cold: true)
+        #expect(rollover.transcriptParses <= 1)
+        try fixture.expectColdOracle(moved, context: context, days: 11, until: fixture.day(1))
+
+        // Rows are only complete for the roots they were read from.
+        try fixture.removeReport(context: context)
+        let more = fixture.env.root.appendingPathComponent("more")
+        fixture.options.claudeProjectsRoots = [fixture.env.claudeProjectsRoot, more]
+        let (_, other) = try fixture.load(context: context, days: 11, until: fixture.day(1), cold: true)
+        #expect(other.transcriptParses == 3)
+    }
+
+    @Test
+    func `a report older than its cache reads only what changed since`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        for index in 0..<4 {
+            _ = try fixture.write(path: "project/\(index).jsonl", day: fixture.now, id: "\(index)", input: 1)
+        }
+        _ = try fixture.load(context: .spendDashboard, days: 30)
+        let files = fixture.reportFiles(context: .spendDashboard)
+        let saved = files.map { try? Data(contentsOf: $0) }
+        _ = try fixture.write(path: "project/3.jsonl", day: fixture.now, id: "3", input: 20)
+        let (current, _) = try fixture.load(context: .spendDashboard, days: 30)
+
+        // The app quit after it saved the rows and before it saved the report.
+        for (file, data) in zip(files, saved) {
+            if let data { try data.write(to: file) } else { try? FileManager.default.removeItem(at: file) }
+        }
+        let (recovered, work) = try fixture.load(context: .spendDashboard, days: 30, cold: true)
+        #expect(recovered.data == current.data)
+        #expect(recovered.summary?.totalInputTokens == 23)
+        #expect(work.transcriptParses <= 1)
+    }
+
     struct Fixture {
         let env: CostUsageTestEnvironment
         let now: Date
@@ -327,6 +380,20 @@ struct CostUsageClaudeReportContextTests {
                     checkCancellation: nil)
             }
             return (report, recorder.snapshot())
+        }
+
+        func reportFiles(context: CostUsageReportContext) -> [URL] {
+            let cache = CostUsageClaudeCacheIO.cacheFileURL(
+                provider: .claude, cacheRoot: self.env.cacheRoot, reportContext: context)
+            let report = CostUsageClaudeReportMemo.reportMemoFileURL(
+                cacheFileURL: cache.standardizedFileURL.resolvingSymlinksInPath())
+            return [report, report.appendingPathExtension("metadata")]
+        }
+
+        func removeReport(context: CostUsageReportContext) throws {
+            for file in self.reportFiles(context: context) where FileManager.default.fileExists(atPath: file.path) {
+                try FileManager.default.removeItem(at: file)
+            }
         }
 
         func loadLegacy(days: Int, cacheRoot: URL? = nil) -> CostUsageDailyReport {

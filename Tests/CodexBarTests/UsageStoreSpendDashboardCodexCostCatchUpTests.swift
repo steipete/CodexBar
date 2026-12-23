@@ -176,7 +176,7 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
         }
 
         store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts, mode: .accelerated)
-        await Self.waitUntil {
+        await expectEventually {
             store.spendDashboardCodexCostCatchUpTask == nil
         }
 
@@ -258,7 +258,7 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
         }
 
         store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts, mode: .accelerated)
-        await Self.waitUntil {
+        await expectEventually {
             store.spendDashboardCodexCostCatchUpTask == nil
         }
 
@@ -286,7 +286,7 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
         }
 
         store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts, mode: .accelerated)
-        await Self.waitUntil {
+        await expectEventually {
             store.spendDashboardCodexCostCatchUpTask == nil
         }
 
@@ -319,7 +319,7 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
         }
 
         store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts, mode: .accelerated)
-        await Self.waitUntil {
+        await expectEventually {
             store.spendDashboardCodexCostCatchUpTask == nil
         }
 
@@ -351,7 +351,7 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
         store._test_spendDashboardCodexCostCatchUpResourceStateOverride = { (.ac, false, .nominal) }
 
         store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts, mode: .accelerated)
-        await Self.waitUntil { store.spendDashboardCodexCostCatchUpTask == nil }
+        await expectEventually { store.spendDashboardCodexCostCatchUpTask == nil }
         let pausedActivity = try #require(store.spendDashboardCodexCostCatchUpActivity)
         #expect(pausedActivity.phase == .paused)
         #expect(advanceCount == 1)
@@ -367,7 +367,7 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
         #expect(!store.spendDashboardCodexCostCatchUpRestartRequested)
 
         store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts, mode: .automatic)
-        await Self.waitUntil { store.spendDashboardCodexCostCatchUpTask == nil }
+        await expectEventually { store.spendDashboardCodexCostCatchUpTask == nil }
         #expect(advanceCount == 2)
         #expect(store.spendDashboardCodexCostCatchUpActivity?.phase == .complete)
     }
@@ -398,7 +398,7 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
             loader: { _ in .init(inputs: [], failedSourceIDs: []) })
         store.sharedSpendDashboardControllerStorage = controller
         controller.update(configuration: configuration)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         requestedModes.removeAll()
         store.spendDashboardCodexCostCatchUpActivity = Self.pausedActivity(reason: reason)
         store.spendDashboardCodexCostCatchUpStopRequested = reason == .user
@@ -412,7 +412,7 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
 
         try #require(store.spendDashboardCodexCostCatchUpTask != nil)
         #expect(!store.spendDashboardCodexCostCatchUpStopRequested)
-        await Self.waitUntil { store.spendDashboardCodexCostCatchUpTask == nil && !controller.isRefreshing }
+        await expectEventually { store.spendDashboardCodexCostCatchUpTask == nil && !controller.isRefreshing }
         #expect(store.spendDashboardCodexCostCatchUpActivity?.phase == .complete)
         #expect(requestedModes.count(where: { $0 == .forceRefresh }) == 1)
         #expect(statusAccounts == ["account"])
@@ -459,7 +459,7 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
         store._test_spendDashboardCodexCostCatchUpResourceStateOverride = { (.ac, false, .nominal) }
 
         store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts, mode: .accelerated)
-        await Self.waitUntil { store.spendDashboardCodexCostCatchUpTask == nil }
+        await expectEventually { store.spendDashboardCodexCostCatchUpTask == nil }
 
         #expect(statusLoadCount == 1)
         #expect(advanceCount == 1)
@@ -493,7 +493,7 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
 
         store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts)
         store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts)
-        await Self.waitUntil {
+        await expectEventually {
             store.spendDashboardCodexCostCatchUpTask == nil && statusLoadCount == 2
         }
 
@@ -807,7 +807,7 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
         }
 
         store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: [account], mode: .accelerated)
-        await Self.waitUntil {
+        await expectEventually {
             store.spendDashboardCodexCostCatchUpTask == nil
         }
 
@@ -850,16 +850,6 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
             pauseReason: reason,
             staleSnapshotUpdatedAt: nil)
     }
-
-    private static func waitUntil(_ condition: @escaping @MainActor () -> Bool) async {
-        for _ in 0..<1000 {
-            if condition() {
-                return
-            }
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
-        Issue.record("Timed out waiting for Spend Dashboard Codex cost catch-up")
-    }
 }
 
 extension UsageStoreSpendDashboardCodexCostCatchUpTests {
@@ -879,7 +869,7 @@ extension UsageStoreSpendDashboardCodexCostCatchUpTests {
         store._test_spendDashboardCodexCostCatchUpSleepOverride = { _ in await Task.yield() }
         store._test_spendDashboardCodexCostCatchUpResourceStateOverride = { (.ac, false, .nominal) }
         store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts, mode: .accelerated)
-        await Self.waitUntil { store.spendDashboardCodexCostCatchUpTask == nil }
+        await expectEventually { store.spendDashboardCodexCostCatchUpTask == nil }
         #expect(store.spendDashboardCodexCostCatchUpActivity?.pauseReason == .noProgress)
 
         store._test_spendDashboardCodexCostCatchUpStatusOverride = { _ in
@@ -916,7 +906,7 @@ extension UsageStoreSpendDashboardCodexCostCatchUpTests {
         }
         store._test_spendDashboardCodexCostCatchUpResourceStateOverride = { (.ac, false, .nominal) }
         store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts)
-        await Self.waitUntil { store.spendDashboardCodexCostCatchUpTask == nil }
+        await expectEventually { store.spendDashboardCodexCostCatchUpTask == nil }
         #expect(advances == 3)
         #expect(sleeps.contains { $0 > 0 })
         #expect(store.spendDashboardCodexCostCatchUpActivity?.phase == .complete)

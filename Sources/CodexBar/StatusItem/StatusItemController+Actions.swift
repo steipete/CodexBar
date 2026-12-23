@@ -358,6 +358,9 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         environment: [String: String] = ProcessInfo.processInfo.environment) -> URL?
     {
         // Provider-specific by design: these dashboards depend on region, source label, scope, or subscription plan.
+        if provider == .moonshot {
+            return self.settings.moonshotDashboardURL(environment: environment)
+        }
         if provider == .kimi {
             return self.settings.kimiRegion.consoleURL
         }
@@ -396,7 +399,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         if provider == .qoder {
             return QoderProviderDescriptor.dashboardURL(
                 settings: self.settings.resolvedCookieSettings(provider: provider, tokenOverride: nil),
-                sourceLabel: self.store.sourceLabel(for: .qoder))
+                sourceLabel: self.store.sourceLabel(for: provider))
         }
 
         if provider == .siliconflow {

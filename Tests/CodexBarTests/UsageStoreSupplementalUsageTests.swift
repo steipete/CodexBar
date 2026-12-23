@@ -29,9 +29,7 @@ struct UsageStoreSupplementalUsageTests {
         #expect(store.snapshot(for: .grok)?.grokResetCredits == nil)
 
         await gate.resume()
-        await Self.waitForResetCredits(in: store)
-
-        #expect(store.snapshot(for: .grok)?.grokResetCredits == resetCredits)
+        await expectEventually { store.snapshot(for: .grok)?.grokResetCredits == resetCredits }
     }
 
     @Test
@@ -58,7 +56,7 @@ struct UsageStoreSupplementalUsageTests {
         }
         await store.refreshProvider(.grok, allowDisabled: true)
         await gate.resume()
-        await Self.waitForResetCredits(in: store)
+        await yieldForPendingTasks(100)
 
         #expect(store.snapshot(for: .grok)?.updatedAt == secondUpdatedAt)
         #expect(store.snapshot(for: .grok)?.grokResetCredits == nil)
@@ -90,10 +88,9 @@ struct UsageStoreSupplementalUsageTests {
         #expect(store.snapshot(for: .grok)?.detailRow(label: "Limit Reset Credits") != nil)
 
         await gate.resume()
-        await Self.waitForLegacyResetDetailRemoval(in: store)
+        await expectEventually { store.snapshot(for: .grok)?.detailRow(label: "Limit Reset Credits") == nil }
 
         #expect(store.snapshot(for: .grok)?.grokResetCredits == nil)
-        #expect(store.snapshot(for: .grok)?.detailRow(label: "Limit Reset Credits") == nil)
     }
 
     @Test
@@ -120,11 +117,13 @@ struct UsageStoreSupplementalUsageTests {
             makeFetchContext: baseSpec.makeFetchContext)
 
         await store.refreshTokenAccounts(provider: .grok, accounts: accounts)
-        await Self.waitForAccountResetCredits(in: store, count: accounts.count)
+        try await requireEventually {
+            let snapshots = store.accountSnapshots[.grok] ?? []
+            return snapshots.count == accounts.count && snapshots.allSatisfy { $0.snapshot?.grokResetCredits != nil }
+        }
 
         let snapshots = try #require(store.accountSnapshots[.grok])
         #expect(snapshots.map(\.account.id) == accounts.map(\.id))
-        #expect(snapshots.allSatisfy { $0.snapshot?.grokResetCredits != nil })
         let selected = try #require(store.settings.effectiveSelectedTokenAccount(for: .grok))
         let selectedCredits = try #require(
             snapshots.first(where: { $0.account.id == selected.id })?.snapshot?.grokResetCredits)
@@ -163,28 +162,6 @@ struct UsageStoreSupplementalUsageTests {
                 strategyKind: .cli,
                 supplementalUsageTask: supplementalUsageTask)),
             attempts: [])
-    }
-
-    private static func waitForResetCredits(in store: UsageStore) async {
-        for _ in 0..<100 where store.snapshot(for: .grok)?.grokResetCredits == nil {
-            await Task.yield()
-        }
-    }
-
-    private static func waitForLegacyResetDetailRemoval(in store: UsageStore) async {
-        for _ in 0..<100 where store.snapshot(for: .grok)?.detailRow(label: "Limit Reset Credits") != nil {
-            await Task.yield()
-        }
-    }
-
-    private static func waitForAccountResetCredits(in store: UsageStore, count: Int) async {
-        for _ in 0..<100 {
-            let snapshots = store.accountSnapshots[.grok] ?? []
-            if snapshots.count == count, snapshots.allSatisfy({ $0.snapshot?.grokResetCredits != nil }) {
-                return
-            }
-            await Task.yield()
-        }
     }
 }
 

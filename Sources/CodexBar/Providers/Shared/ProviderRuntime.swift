@@ -14,8 +14,6 @@ enum ProviderRuntimeAction {
 
 @MainActor
 protocol ProviderRuntime: AnyObject {
-    var id: UsageProvider { get }
-
     func start(context: ProviderRuntimeContext)
     func stop(context: ProviderRuntimeContext)
     func settingsDidChange(context: ProviderRuntimeContext)

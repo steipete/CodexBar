@@ -3,7 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-public enum ClaudeOAuthFetchError: LocalizedError, Sendable {
+public enum ClaudeOAuthFetchError: LocalizedError, Sendable, ProviderAuthenticationFailure {
     case unauthorized
     case rateLimited(retryAfter: Date?)
     case invalidResponse
@@ -54,6 +54,11 @@ public enum ClaudeOAuthFetchError: LocalizedError, Sendable {
         case let .networkError(error):
             return "Claude OAuth network error: \(error.localizedDescription)"
         }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        if case .unauthorized = self { return true }
+        return false
     }
 }
 

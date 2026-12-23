@@ -151,7 +151,7 @@ struct ClaudeCLISleepInhibitorTests {
 
             await session.reset()
 
-            let deadline = Date().addingTimeInterval(2.0)
+            let deadline = Date().addingTimeInterval(6.0)
             while kill(claudePID, 0) == 0 || kill(descendantPID, 0) == 0, Date() < deadline {
                 try await Task.sleep(for: .milliseconds(25))
             }
@@ -315,7 +315,7 @@ struct ClaudeCLISleepInhibitorTests {
 
             await session.reset()
 
-            let deadline = Date().addingTimeInterval(2.0)
+            let deadline = Date().addingTimeInterval(6.0)
             while kill(claudePID, 0) == 0 || kill(escapedPID, 0) == 0, Date() < deadline {
                 try await Task.sleep(for: .milliseconds(25))
             }

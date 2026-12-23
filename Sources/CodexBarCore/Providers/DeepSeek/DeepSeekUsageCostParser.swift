@@ -529,7 +529,10 @@ enum DeepSeekUsageCostParser {
         var dayCosts: [String: Double] = [:]
         var modelCosts = ModelCostTotals()
         let costBlocks = cost.data ?? []
-        let selectedBlock = self.preferredCostBlock(costBlocks)
+        let selectedBlock = self.preferredCostBlock(
+            costBlocks,
+            startSeconds: startSeconds,
+            endSeconds: endSeconds)
         let currency = selectedBlock?.currency?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "CNY"
         for series in selectedBlock?.series ?? [] {
             if let id = series.apiKey?.id {
@@ -541,7 +544,7 @@ enum DeepSeekUsageCostParser {
             }
             for bucket in buckets where bucket.time >= startSeconds && bucket.time < endSeconds {
                 let date = self.dayString(fromUnix: bucket.time, calendar: calendar)
-                let amount = bucket.cost.flatMap { Double($0.value) }
+                let amount = bucket.amount
                 dayCosts[date, default: 0] += amount ?? 0
                 modelCosts.add(amount, model: series.model)
             }
@@ -616,16 +619,25 @@ enum DeepSeekUsageCostParser {
             ?? blocks.first { $0.currency == "USD" } ?? blocks.first
     }
 
-    private static func preferredCostBlock(_ blocks: [ByAPIKeyCostCurrency]) -> ByAPIKeyCostCurrency? {
-        func spend(_ block: ByAPIKeyCostCurrency) -> Double {
-            (block.series ?? []).reduce(0) { total, series in
-                total + (series.buckets ?? []).reduce(0) { $0 + ($1.cost.flatMap { Double($0.value) } ?? 0) }
+    private static func preferredCostBlock(
+        _ blocks: [ByAPIKeyCostCurrency],
+        startSeconds: Int,
+        endSeconds: Int) -> ByAPIKeyCostCurrency?
+    {
+        guard blocks.count > 1 else { return blocks.first }
+        func hasCost(_ block: ByAPIKeyCostCurrency) -> Bool {
+            (block.series ?? []).contains { series in
+                (series.buckets ?? []).contains { bucket in
+                    guard bucket.time >= startSeconds, bucket.time < endSeconds else { return false }
+                    return (bucket.amount ?? 0) != 0
+                }
             }
         }
-        return blocks.first { $0.currency == "USD" && spend($0) > 0 }
-            ?? blocks.first { spend($0) > 0 }
-            ?? blocks.first { $0.currency == "USD" }
-            ?? blocks.first
+        // A refund or a pair of offsetting adjustments is still real usage, and
+        // out-of-range buckets must not hijack currency selection.
+        let populated = blocks.filter(hasCost)
+        return populated.first { $0.currency == "USD" } ?? populated.first
+            ?? blocks.first { $0.currency == "USD" } ?? blocks.first
     }
 
     private static func dayString(fromUnix time: Int, calendar: Calendar) -> String {
@@ -680,6 +692,12 @@ private struct ByAPIKeyCostSeries: Decodable {
 private struct ByAPIKeyCostBucket: Decodable {
     let time: Int
     let cost: ByAPIKeyScalar?
+
+    var amount: Double? {
+        guard let value = cost?.value.trimmingCharacters(in: .whitespacesAndNewlines),
+              let amount = Double(value), amount.isFinite else { return nil }
+        return amount
+    }
 }
 
 private struct ByAPIKeyIdentity: Decodable {

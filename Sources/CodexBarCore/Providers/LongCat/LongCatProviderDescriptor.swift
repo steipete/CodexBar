@@ -48,10 +48,7 @@ public enum LongCatProviderDescriptor {
                 menuCard: ProviderMenuCardPresentation(
                     showsPrimaryBalanceDescription: true,
                     showsSecondaryBalanceDescription: true,
-                    hidesPrimaryResetWithoutDate: true),
-                menu: ProviderMenuDescriptorPresentation(
-                    primaryDescriptionIsDetail: { _ in true },
-                    secondaryDescriptionMode: .detailWhenResetDatePresent)),
+                    hidesPrimaryResetWithoutDate: true)),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .web],
                 hasDirectWebSource: { Self.cookieSettings($0).manualCookieHeader != nil },

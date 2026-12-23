@@ -59,11 +59,7 @@ public enum Sub2APIProviderDescriptor {
             },
             menuCard: ProviderMenuCardPresentation(
                 extraRateWindowUsesResetDescriptionAsDetail: { _ in true },
-                usesRawPrimaryResetDescription: true),
-            menu: ProviderMenuDescriptorPresentation(
-                primaryDescriptionIsDetail: { _ in true },
-                secondaryDescriptionMode: .resetOverride,
-                tertiaryDescriptionOverridesReset: true)),
+                usesRawPrimaryResetDescription: true)),
         aliases: ["sub-2-api"],
         apiKeyField: .init(
             id: "sub2api-api-key",

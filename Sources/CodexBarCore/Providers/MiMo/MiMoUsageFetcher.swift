@@ -25,7 +25,7 @@ public enum MiMoSettingsError: LocalizedError, Sendable, Equatable {
     }
 }
 
-public enum MiMoUsageError: LocalizedError, Sendable {
+public enum MiMoUsageError: LocalizedError, Sendable, ProviderAuthenticationFailure {
     case invalidCredentials
     case loginRequired
     case parseFailed(String)
@@ -41,6 +41,13 @@ public enum MiMoUsageError: LocalizedError, Sendable {
             "Could not parse Xiaomi MiMo balance: \(message)"
         case let .networkError(message):
             "Xiaomi MiMo request failed: \(message)"
+        }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        switch self {
+        case .loginRequired, .invalidCredentials: true
+        default: false
         }
     }
 }

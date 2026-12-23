@@ -39,6 +39,9 @@ Environment credentials apply to the selected gateway. Before switching sites, r
        2. `POST …/RegisterDevice` → anonymous token
        3. `POST …/SignInByPassword` → authenticated Oasis-Token
      The token is cached in Keychain-backed `CookieHeaderCache` and reused until it expires.
+     In Settings, changing the username retires both regional sessions. Changing the password retires
+     only the selected gateway's session. An older login finishing later cannot reactivate a retired
+     session. Cancelling a token refresh keeps the cache and stops password fallback.
    - **Manual mode**: Paste an Oasis-Token directly in Settings → Providers → StepFun.
    - **Environment variables**: `STEPFUN_USERNAME` + `STEPFUN_PASSWORD`, or `STEPFUN_TOKEN`.
 
