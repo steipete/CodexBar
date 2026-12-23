@@ -57,7 +57,6 @@
 "About" = "درباره";
 "Account" = "حساب";
 "Accounts" = "حساب‌ها";
-"Accounts subtitle" = "زیرنویس حساب ها";
 "Active" = "فعال";
 "Add" = "افزودن";
 "Add Workspace" = "افزودن فضای کاری";
@@ -145,7 +144,6 @@
 "Disable Keychain access" = "غیرفعال کردن دسترسی Keychain";
 "Disabled" = "معلول";
 "Dismiss" = "اخراج";
-"Disconnected" = "قطع ارتباط";
 "Display" = "نمایش";
 "Display mode" = "حالت نمایش";
 "Done" = "انجام شد";
@@ -156,7 +154,6 @@
 "False" = "نادرست";
 "Fetching" = "جمع آوری";
 "Field" = "میدان";
-"Field subtitle" = "زیرنویس فیلد";
 "Finish the current managed account change before switching the system account." = "قبل از تغییر حساب سیستم، تغییر حساب مدیریت شده فعلی را تکمیل کنید.";
 "Gateway region" = "منطقه گیت وی";
 "Gemini CLI not found" = "Gemini CLI پیدا نشد";
@@ -186,7 +183,6 @@
 "Local" = "محلی";
 "Logging" = "چوب بری";
 "Login failed" = "ورود ناموفق";
-"Login timed out" = "زمان ورود تمام شد";
 "Managed Codex accounts unavailable" = "حساب های مدیریت شده Codex در دسترس نیستند";
 "Manual" = "دستی";
 "Menu bar" = "نوار منو";
@@ -198,7 +194,6 @@
 "No cost history data." = "داده های تاریخچه رایگان.";
 "No data available" = "داده ای در دسترس نیست";
 "Workspaces" = "فضاهای کاری";
-"No providers selected" = "هیچ ارائه دهنده ای انتخاب نشده است";
 "No token accounts yet." = "هنوز حساب توکنی ندارم.";
 "No usage breakdown data." = "هیچ داده ای درباره تقسیم بندی مصرف وجود ندارد.";
 "None" = "هیچ کدام";
@@ -225,8 +220,6 @@
 "Open token file" = "فایل توکن باز";
 "OpenAI cookies" = "OpenAI کوکی";
 "OpenAI web extras" = "OpenAI افزونه های وب";
-"Option A" = "گزینه الف";
-"Option B" = "گزینه B";
 "Optional override if workspace lookup fails." = "اگر جستجوی workspace شکست بخورد، جایگزین اختیاری است.";
 "Options" = "گزینه ها";
 "Override auto-detection with a custom IDE base path" = "لغو تشخیص خودکار با یک مسیر پایه سفارشی IDE";
@@ -238,7 +231,6 @@
 "Paste token…" = "توکن چسباندن...";
 "Personal" = "زندگی شخصی";
 "Picker" = "پیکر";
-"Picker subtitle" = "زیرعنوان پیکر";
 "Placeholder" = "جایگزین جایگزین";
 "Plan" = "طرح";
 "Plan Usage" = "استفاده از طرح";
@@ -275,7 +267,6 @@
 "terminal_app_title" = "ترمینال پیش فرض";
 "The default Codex account on this Mac." = "حساب پیش فرض Codex این مک.";
 "Toggle" = "تغییر وضعیت";
-"Toggle subtitle" = "تغییر زیرنویس";
 "Token" = "توکن";
 "True" = "درسته";
 "Unsupported" = "بدون پشتیبانی";
@@ -361,9 +352,6 @@
 "cost_summary_style_inline" = "فقط درون‌خطی";
 "cost_summary_style_submenu" = "فقط زیرمنو";
 "cost_summary_style_both" = "هر دو";
-"cost_summary_style_inline_help" = "خلاصه هزینه را مستقیماً در منوی اصلی نشان می‌دهد.";
-"cost_summary_style_submenu_help" = "در عوض زیرمنوی جزئیات هزینه را نشان می‌دهد.";
-"cost_summary_style_both_help" = "هم خلاصه منوی اصلی و هم زیرمنوی جزئیات هزینه را نشان می‌دهد.";
 "Month to date" = "از ابتدای ماه تاکنون";
 "cost_history_window_title" = "پنجره تاریخچه";
 "cost_history_days_title" = "پنجره تاریخچه: %d روز";
@@ -668,14 +656,7 @@
 "metric_mistral_monthly_plan" = "طرح اشتراک ماهانه";
 
 /* Display modes */
-"display_mode_percent" = "درصد";
 "display_mode_pace" = "سرعت";
-"display_mode_both" = "هر دو";
-"display_mode_reset_time" = "زمان بازنشانی";
-"display_mode_percent_desc" = "درصد باقی مانده /used را نشان دهید (مثلا 45%)";
-"display_mode_pace_desc" = "نمایش شاخص سرعت (مثلا +5%)";
-"display_mode_both_desc" = "هم درصد و هم سرعت را نشان دهید (مثلا 45% · +5%)";
-"display_mode_reset_time_desc" = "زمان بازنشانی متریک انتخاب شده را نشان دهید (مثلا ↻ ساعت ۳:۵۶ بعدازظهر)";
 
 /* Provider status */
 "status_operational" = "عملیاتی";
@@ -710,15 +691,11 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "هیچ JetBrains IDE ای با AI Assistant شناسایی نشد. یک JetBrains IDE نصب کنید و AI Assistant را فعال کنید.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "z.ai API توکن پیدا نشد. apiKey را در ~/.codexbar/config.json یا Z_AI_API_KEY تنظیم کنید.";
 "Missing DeepSeek API key." = "کلید DeepSeek API گم شده.";
-"All Systems Operational" = "تمام سیستم ها عملیاتی هستند";
 "Last 30 days" = "۳۰ روز آخر";
 "This month" = "این ماه";
 "Store multiple OpenAI API keys." = "چند کلید OpenAI API را ذخیره کنید.";
 "Admin API key" = "کلید API مدیریت";
 "Open billing" = "صورتحساب باز";
-"Google accounts" = "Google حساب ها";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "چندین حساب Antigravity Google OAuth را برای تعویض سریع ذخیره کنید.";
-"Add Google Account" = "افزودن Google حساب کاربری";
 "Open Token Plan" = "طرح توکن باز";
 "Text Generation" = "تولید متن";
 "Text to Speech" = "تبدیل متن به گفتار";
@@ -800,7 +777,6 @@
 "No usage breakdown data available." = "هیچ داده ای درباره تقسیم بندی استفاده در دسترس نیست.";
 
 "Today: %@ · %@ tokens" = "امروز: %@ · توکن های %@";
-"Today: %@" = "امروز: %@";
 "Est. total (%@): %@" = "برآورد کل (%@): %@";
 "Hover a bar for details" = "برای جزئیات بیشتر روی یک نوار نگه دارید";
 "%@: %@ · %@ tokens" = "%@: %@ · توکن های %@";
@@ -810,7 +786,6 @@
 "Login with Google" = "با Google وارد شوید";
 
 /* Popup panels */
-"No usage configured." = "هیچ استفاده ای تنظیم نشده است.";
 "Quota" = "سهمیه";
 "Daily quota" = "سهمیه روزانه";
 "Total" = "مجموع";
@@ -883,9 +858,7 @@
 "output" = "خروجی";
 "Requests" = "درخواست ها";
 "Reported by Mistral billing usage." = "بر اساس Mistral استفاده از صورتحساب گزارش شده است.";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "حساب ها را از طریق GitHub OAuth Device Flow روی میزبان انتخاب شده اضافه کنید.";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "هر حساب کاربری وارد شده Google را برای تعویض سریع Antigravity ذخیره می کند. در صورت امکان از Antigravity.app OAuth استفاده می کند، یا ANTIGRAVITY_OAUTH_CLIENT_ID و ANTIGRAVITY_OAUTH_CLIENT_SECRET را به عنوان یک اورراید استفاده می کند.";
 "Manual cleanup: past sessions" = "تمیزکاری دستی: جلسات قبلی";
 "Clearing removes past resume, continue, and rewind history." = "پاک سازی گذشته را حذف می کند، ادامه می دهد و تاریخ را به عقب برمی گرداند.";
 "Manual cleanup: file checkpoints" = "پاک سازی دستی: نقاط کنترل فایل";
@@ -954,8 +927,6 @@
 "Weekly limit reached" = "به سقف هفتگی رسیده‌اید";
 "antigravity_cli_install" = "رابط خط فرمان Antigravity را به نسخهٔ agy v1.5.22 یا جدیدتر نصب یا به‌روزرسانی کنید.";
 "antigravity_cli_run_command" = "%@ را در ترمینال اجرا کنید، سپس داده‌های CodexBar را تازه‌سازی کنید.";
-"Antigravity login failed" = "ورود Antigravity ناموفق";
-"Antigravity login timed out" = "ورود Antigravity به پایان رسید";
 "Auth source" = "منبع احراز هویت";
 "Automatic imports browser cookies from Xiaomi MiMo." = "کوکی های مرورگر را به طور خودکار از شیائومی MiMo وارد می کند.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "وارد کردن خودکار داده های نشست Windsurf از مرورگر Chromium localStorage.";
@@ -993,7 +964,6 @@
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar از macOS Keychain کلید Synthetic API می خواهید تا بتواند استفاده را دریافت کند. برای ادامه روی OK کلیک کنید.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar از macOS Keychain توکن z.ai API شما را درخواست می کند تا بتواند استفاده را دریافت کند. برای ادامه روی OK کلیک کنید.";
 "Could not open Grok Build login in your browser." = "نتوانستم مرورگر Grok Build ورود را باز کنم.";
-"Could not open browser for Antigravity" = "برای مدت Antigravity نتوانستم مرورگر را باز کنم";
 "Credits used" = "اعتبارات استفاده شده";
 "Day" = "روز";
 "Deployment" = "استقرار";
@@ -1025,7 +995,6 @@
 "Open T3 Chat Settings" = "تنظیمات باز T3 Chat";
 "Open Volcengine Ark Console" = "کنسول Open Volcengine Ark";
 "Open projects" = "پروژه های باز";
-"Open this URL manually to continue login:\n\n%@" = "این URL را به صورت دستی باز کنید تا ورود ادامه یابد \n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "شناسه سازمان اختیاری برای حساب هایی که به چندین سازمان انسان شناس متصل هستند.";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "اختیاری. روی کلید API مدیر پیکربندی شده اعمال می شود؛ حساب های توکن منتخب OPENAI_PROJECT_ID را به ارث نمی برند.";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "اختیاری. برای مثال، میزبان GitHub Enterprise شما وارد octocorp.ghe.com. برای github.com خالی بگذارید.";
@@ -1048,7 +1017,6 @@
 "Paste a full cookie header or the %@ value." = "یک هدر کامل کوکی یا مقدار %@ را بچسبانید.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "یک هدر کوکی یا ضبط کامل CURL از تنظیمات T3 Chat بچسبان.";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "هدر کوکی را از درخواست به admin.mistral.ai بچسبانید. باید یک کوکی ory_session_* داشته باشد.";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "Oasis-Token را از یک نشست مرورگر وارد شده در platform.stepfun.com بچسبانید.";
 "Paste the %@ JSON bundle from %@." = "بسته %@ JSON را از %@ پیست کنید.";
 "Paste the %@ value or a full Cookie header." = "مقدار %@ یا یک هدر کامل کوکی را بچسبانید.";
 "Personal account" = "حساب شخصی";
@@ -1082,7 +1050,6 @@
 "T3 Chat cookie" = "T3 Chat کوکی";
 "Team mode" = "حالت تیم";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "آن حساب دیگر در CodexBar در دسترس نیست. لیست حساب ها را تازه کنید و دوباره تلاش کنید.";
-"The browser login did not complete in time. Try Antigravity login again." = "ورود به مرورگر به موقع کامل نشد. دوباره Antigravity حساب کاربری امتحان کن.";
 "Timed out waiting for Grok Build login. %@" = "زمان خروج منتظر ورود Grok Build هستم. %@";
 "Timed out waiting for Grok Build login. %@ Last error: %@" = "زمان خروج منتظر ورود Grok Build هستم. %@ آخرین خطا: %@";
 "Today requests" = "درخواست های امروز";
@@ -1519,7 +1486,6 @@
 "Allow reading Claude Code's credentials" = "اجازه خواندن اعتبارنامه Claude Code را بدهید";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "احراز هویت";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "گزارش‌های agy بدون هویت حساب را برای حساب‌های انتخابی یا تزریقی Google به‌طور خودکار رد می‌کند. Local API / agy CLI را برای استفاده از برنامه محلی یا حساب ورود به سیستم agy امتحان کنید، که ممکن است متفاوت باشد.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "خودکار ابتدا یک کلید Factory API را امتحان می کند، سپس در صورت خرابی های معتبر یا قابل بازیابی API به cookies/WorkOS برمی گردد.";
 "Auto tries the Amp CLI, access token, then browser cookies." = "خودکار Amp CLI را امتحان می کند، به توکن ها و سپس مرورگر cookies دسترسی پیدا کنید.";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "خودکار Grok CLI، SuperGrok OAuth، مرورگر cookies و سپس حامل gRPC را امتحان می‌کند.";
@@ -1622,7 +1588,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "دروازه محلی Wayfinder. نظرسنجی فقط خواندنی سلامت، تقسیم مسیر، و صرفه جویی - درخواست ها هرگز خوانده یا ارسال نمی شوند.";
 "Local session cost estimates" = "برآورد هزینه جلسات محلی";
 "Login Failed" = "ورود ناموفق بود";
-"Login Successful" = "ورود با موفقیت";
 "Low Power Mode" = "حالت کم مصرف";
 "Managed Codex account data is unavailable." = "داده های حساب مدیریت شده Codex در دسترس نیست.";
 "Managed Codex login in progress…" = "ورود مدیریت شده Codex در حال انجام است…";
@@ -1740,7 +1705,6 @@
 "Request quota" = "درخواست سهمیه";
 "Requesting login…" = "در حال درخواست ورود…";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "مورد نیاز. یک کلید معمولی API یا یک کلید مدیریت API را در اینجا وارد کنید. کلیدهای مدیریتی همچنین فعالیت حساب را در OpenRouter API رسمی فعال می کنند.";
-"Reset: %@" = "تنظیم مجدد: %@";
 "Resets every 5 hours" = "هر 5 ساعت یکبار بازنشانی می شود";
 "Resets in" = "بازنشانی می شود";
 "Runs out" = "پایان پیش‌بینی‌شده سهمیه";
@@ -1814,8 +1778,6 @@
 "Weekly (7-day)" = "هفتگی (7 روزه)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "وقتی روشن است، ارائه‌دهنده خودکار اجرا می‌شود، استفاده محلی، و فضای ذخیره‌سازی بیشتر از هر 30 دقیقه به‌روزرسانی می‌شود. بازخوانی دستی همچنان در دسترس است. خودکار از تنظیمات حالت کم مصرف سیستم پیروی می کند.";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "بدون مجوزهای پیکربندی شده API، \"arkcli\" را برای استفاده از برنامه کدنویسی/عامل نصب و احراز هویت کنید. اعتبار API موجود همچنان معتبر است.";
-"You can close this window and return to CodexBar." = "می توانید این پنجره را ببندید و به CodexBar برگردید.";
-"You can close this window and try again." = "می توانید این پنجره را ببندید و دوباره امتحان کنید.";
 "ZoomMate capture" = "ضبط ZoomMate";
 "a1.small-equivalent hours" = "ساعت معادل a1.small";
 "after reset" = "پس از تنظیم مجدد";
@@ -2048,7 +2010,6 @@
 "Atlas Cloud API key" = "کلید Atlas Cloud API";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "در فایل پیکربندی محلی CodexBar ذخیره شده است. یا ATLASCLOUD_API_KEY را تنظیم کنید.";
 "Five-hour quota" = "پنج ساعته سهمیه";
-"Weekly tokens" = "هفتگی توکن ها";
 "Synthetic cost summary is not supported." = "خلاصه هزینه Synthetic پشتیبانی نمی شود.";
 "Unlimited" = "نامحدود";
 "Add-on credits" = "افزونه اعتبارات";
@@ -2076,10 +2037,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "چندین سرصفحه یا مقادیر جلسه Ollama Cookie را ذخیره کنید.";
 "Cookie header or bare session value" = "سرآیند Cookie یا مقدار نشست بدون سرآیند";
-"Antigravity OAuth credentials JSON" = "Antigravity OAuth اعتبارنامه JSON";
 "Gemini Models" = "مدل های Gemini";
 "Claude and GPT" = "Claude و GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "بودجه شخصی";
 "Team budget" = "بودجه تیم";

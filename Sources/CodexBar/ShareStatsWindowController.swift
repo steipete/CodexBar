@@ -5,22 +5,19 @@ import SwiftUI
 final class ShareStatsPresenter {
     static let shared = ShareStatsPresenter()
 
-    private var windowController: ShareStatsWindowController?
+    private lazy var windowController = ShareStatsWindowController()
 
     func present(payload: ShareStatsPayload) {
-        let controller = self.windowController ?? ShareStatsWindowController(payload: payload)
-        controller.update(payload: payload)
-        self.windowController = controller
-        controller.present()
+        self.windowController.update(payload: payload)
+        self.windowController.present()
     }
 }
 
 @MainActor
 final class ShareStatsWindowController: NSWindowController, NSWindowDelegate {
-    private(set) var payload: ShareStatsPayload
+    private(set) var payload: ShareStatsPayload?
 
-    init(payload: ShareStatsPayload) {
-        self.payload = payload
+    init() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 820, height: 565),
             styleMask: [.titled, .closable, .miniaturizable],
@@ -46,6 +43,7 @@ final class ShareStatsWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         guard let window else { return }
+        self.payload = nil
         let frame = window.frame
         // Clearing the controller resizes the window; keep its reusable geometry with an empty view.
         window.contentViewController = nil
@@ -56,18 +54,17 @@ final class ShareStatsWindowController: NSWindowController, NSWindowDelegate {
     func update(payload: ShareStatsPayload) {
         self.payload = payload
         self.window?.contentViewController = NSHostingController(rootView: ShareStatsPreviewView(
-            payload: self.payload,
+            payload: payload,
             copyImage: { [weak self] in
-                guard let self else { return false }
-                return ShareStatsExporter.copyImage(self.payload)
+                guard let payload = self?.payload else { return false }
+                return ShareStatsExporter.copyImage(payload)
             },
             copyText: { [weak self] in
-                guard let self else { return }
-                ShareStatsExporter.copyText(self.payload)
+                if let payload = self?.payload { ShareStatsExporter.copyText(payload) }
             },
             saveImage: { [weak self] in
-                guard let self else { return false }
-                return ShareStatsExporter.saveImage(self.payload)
+                guard let payload = self?.payload else { return false }
+                return ShareStatsExporter.saveImage(payload)
             }).codexBarLocalized())
     }
 }
@@ -140,11 +137,11 @@ private struct ShareStatsPreviewView: View {
 
                 Spacer()
 
-                Text(self.statusMessage ?? L("Nothing is uploaded. This image is created on your Mac."))
+                let message = self.statusMessage ?? L("Nothing is uploaded. This image is created on your Mac.")
+                Text(message)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel(self
-                        .statusMessage ?? L("Nothing is uploaded. This image is created on your Mac."))
+                    .accessibilityLabel(message)
             }
         }
         .padding(24)
@@ -156,36 +153,23 @@ private struct ShareStatsPreviewView: View {
 
     private func copyImageToPasteboard() {
         self.imageCopyResetTask?.cancel()
-        guard self.copyImage() else {
-            self.imageCopyFeedback = .failed
-            self.statusMessage = self.imageCopyFeedback.title
-            self.imageCopyResetTask = self.makeCopyFeedbackResetTask()
-            return
-        }
-        if !self.reduceMotion {
-            withAnimation(.easeOut(duration: 0.12)) {
-                self.imageCopyFeedback = .copied
-            }
-        } else {
-            self.imageCopyFeedback = .copied
-        }
+        let copied = self.copyImage()
+        self.setFeedback(copied ? .copied : .failed)
         self.statusMessage = self.imageCopyFeedback.title
-        self.imageCopyResetTask = self.makeCopyFeedbackResetTask()
-    }
-
-    /// Returns the button to its idle label after a beat. Failure needs this as much as success:
-    /// without it a single failed copy leaves "Could not copy image" on the control, and on its
-    /// accessibility label, until the window is closed and reopened.
-    private func makeCopyFeedbackResetTask() -> Task<Void, Never> {
-        Task { @MainActor in
+        // Reset failures too, so the accessibility label recovers after a failed copy.
+        self.imageCopyResetTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(0.9))
             guard !Task.isCancelled else { return }
-            if !self.reduceMotion {
-                withAnimation(.easeOut(duration: 0.12)) {
-                    self.imageCopyFeedback = .idle
-                }
-            } else {
-                self.imageCopyFeedback = .idle
+            self.setFeedback(.idle)
+        }
+    }
+
+    private func setFeedback(_ feedback: ShareStatsImageCopyFeedback) {
+        if self.reduceMotion || feedback == .failed {
+            self.imageCopyFeedback = feedback
+        } else {
+            withAnimation(.easeOut(duration: 0.12)) {
+                self.imageCopyFeedback = feedback
             }
         }
     }

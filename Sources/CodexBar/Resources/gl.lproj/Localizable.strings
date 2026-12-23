@@ -57,7 +57,6 @@
 "About" = "Acerca de";
 "Account" = "Conta";
 "Accounts" = "Contas";
-"Accounts subtitle" = "Subtítulo de contas";
 "Active" = "Activo";
 "Add" = "Engadir";
 "Add Workspace" = "Engadir espazo de traballo";
@@ -143,7 +142,6 @@
 "Disable Keychain access" = "Desactivar o acceso ao Chaveiro";
 "Disabled" = "Desactivado";
 "Dismiss" = "Descartar";
-"Disconnected" = "Desconectado";
 "Display" = "Pantalla";
 "Display mode" = "Modo de visualización";
 "Done" = "Feito";
@@ -154,7 +152,6 @@
 "False" = "Falso";
 "Fetching" = "Obtendo";
 "Field" = "Campo";
-"Field subtitle" = "Subtítulo do campo";
 "Finish the current managed account change before switching the system account." = "Remata o cambio de conta xestionada actual antes de cambiar a conta do sistema.";
 "Gateway region" = "Rexión da pasarela";
 "Gemini CLI not found" = "Non se atopou a CLI de Gemini";
@@ -183,7 +180,6 @@
 "Local" = "Local";
 "Logging" = "Rexistro";
 "Login failed" = "O inicio de sesión fallou";
-"Login timed out" = "O inicio de sesión esgotou o tempo de espera";
 "Managed Codex accounts unavailable" = "Contas xestionadas de Codex non dispoñibles";
 "Manual" = "Manual";
 "Menu bar" = "Barra de menús";
@@ -196,7 +192,6 @@
 "No credits history data." = "Non hai datos de historial de créditos.";
 "No data available" = "Non hai datos dispoñibles";
 "Workspaces" = "Espazos de traballo";
-"No providers selected" = "Non se seleccionou ningún provedor";
 "No token accounts yet." = "Aínda non hai contas con token.";
 "No usage breakdown data." = "Non hai datos de desglose de uso.";
 "None" = "Ningún";
@@ -223,8 +218,6 @@
 "Open token file" = "Abrir o ficheiro de token";
 "OpenAI cookies" = "Cookies de OpenAI";
 "OpenAI web extras" = "Extras web de OpenAI";
-"Option A" = "Opción A";
-"Option B" = "Opción B";
 "Optional override if workspace lookup fails." = "Substitución opcional se falla a busca do espazo de traballo.";
 "Options" = "Opcións";
 "Override auto-detection with a custom IDE base path" = "Substituír a detección automática por unha ruta base de IDE personalizada";
@@ -236,7 +229,6 @@
 "Paste token…" = "Pegar token…";
 "Personal" = "Persoal";
 "Picker" = "Selector";
-"Picker subtitle" = "Subtítulo do selector";
 "Placeholder" = "Texto de marcador";
 "Plan" = "Plan";
 "Provider" = "Provedor";
@@ -270,7 +262,6 @@
 "System" = "Sistema";
 "The default Codex account on this Mac." = "A conta de Codex por defecto neste Mac.";
 "Toggle" = "Alternar";
-"Toggle subtitle" = "Subtítulo do alternador";
 "Token" = "Token";
 "True" = "Verdadeiro";
 "Unsupported" = "Non soportado";
@@ -357,9 +348,6 @@
 "cost_summary_style_inline" = "Só integrado";
 "cost_summary_style_submenu" = "Só submenú";
 "cost_summary_style_both" = "Ambos";
-"cost_summary_style_inline_help" = "Amosa o resumo de custos directamente no menú principal.";
-"cost_summary_style_submenu_help" = "Amosa no seu lugar o submenú Custo detallado.";
-"cost_summary_style_both_help" = "Amosa o resumo do menú principal e o submenú Custo detallado.";
 "Month to date" = "Mes ata hoxe";
 "cost_history_window_title" = "Xanela do historial";
 "cost_history_days_title" = "Xanela de historial: %d días";
@@ -637,14 +625,7 @@
 "metric_mistral_monthly_plan" = "Plan mensual";
 
 /* Display modes */
-"display_mode_percent" = "Porcentaxe";
 "display_mode_pace" = "Ritmo";
-"display_mode_both" = "Ambos";
-"display_mode_reset_time" = "Tempo de restablecemento";
-"display_mode_percent_desc" = "Amosa a porcentaxe restante/usada (ex. 45 %)";
-"display_mode_pace_desc" = "Amosa o indicador de ritmo (ex. +5 %)";
-"display_mode_both_desc" = "Amosa a porcentaxe e o ritmo (ex. 45 % · +5 %)";
-"display_mode_reset_time_desc" = "Amosa o tempo de restablecemento da métrica seleccionada (p. ex. ↻ 15:56)";
 
 /* Provider status */
 "status_operational" = "Operativo";
@@ -672,7 +653,6 @@
 "cost_data_explanation" = "Os custos poden ser comunicados polo provedor ou estimados a partir do uso de tokens cos prezos públicos da API. As estimacións non son cargos de subscrición.";
 
 /* Popup panels */
-"No usage configured." = "Non hai ningún uso configurado.";
 "Quota" = "Cota";
 "Daily quota" = "Cota diaria";
 "Total" = "Total";
@@ -772,7 +752,6 @@
 "30d cash" = "Gasto en 30 d";
 "AWS Cost Explorer billing can lag." = "A facturación de AWS Cost Explorer pode levar atraso.";
 "Today: %@ · %@ tokens" = "Hoxe: %@ · %@ tokens";
-"Today: %@" = "Hoxe: %@";
 "API key limit" = "Límite da chave de API";
 "Limits not available" = "Límites non dispoñibles";
 "No usage yet" = "Aínda non hai uso";
@@ -796,8 +775,6 @@
 "Weekly limit reached" = "Acadouse o límite semanal";
 "antigravity_cli_install" = "Instala ou actualiza a CLI de Antigravity a agy v1.5.22 ou posterior.";
 "antigravity_cli_run_command" = "Executa %@ no terminal e despois actualiza os datos de CodexBar.";
-"Antigravity login failed" = "Erro ao iniciar sesión en Antigravity";
-"Antigravity login timed out" = "O inicio de sesión en Antigravity esgotou o tempo";
 "Auth source" = "Fonte de autenticación";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Importa automaticamente as cookies do navegador desde Xiaomi MiMo.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Importa automaticamente datos da sesión de Windsurf desde o localStorage de Chromium.";
@@ -835,7 +812,6 @@
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar pediralle ao Chaveiro de macOS a túa chave de API de Synthetic para obter o uso. Preme Aceptar para continuar.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar pediralle ao Chaveiro de macOS o teu token de API de z.ai para obter o uso. Preme Aceptar para continuar.";
 "Could not open Grok Build login in your browser." = "Non se puido abrir o inicio de sesión de Grok Build no teu navegador.";
-"Could not open browser for Antigravity" = "Non se puido abrir o navegador para Antigravity";
 "Credits used" = "Créditos utilizados";
 "Day" = "Día";
 "Deployment" = "Despregamento";
@@ -867,7 +843,6 @@
 "Open T3 Chat Settings" = "Abrir os axustes de T3 Chat";
 "Open Volcengine Ark Console" = "Abrir a consola de Volcengine Ark";
 "Open projects" = "Abrir proxectos";
-"Open this URL manually to continue login:\n\n%@" = "Abre este URL manualmente para continuar o inicio de sesión:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "ID de organización opcional para contas vinculadas a varias organizacións de Anthropic.";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "Opcional. Aplícase á chave configurada da API de administración; as contas de token seleccionadas non herdan OPENAI_PROJECT_ID.";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "Opcional. Introduce o teu servidor de GitHub Enterprise, por exemplo octocorp.ghe.com. Deixa en branco para github.com.";
@@ -890,7 +865,6 @@
 "Paste a full cookie header or the %@ value." = "Pega unha cabeceira de cookie completa ou o valor %@.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "Pega unha cabeceira Cookie ou unha captura cURL completa desde os axustes de T3 Chat.";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "Pega a cabeceira Cookie dunha solicitude a admin.mistral.ai. Debe conter unha cookie ory_session_*.";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "Pega o Oasis-Token desde unha sesión de navegador iniciada en platform.stepfun.com.";
 "Paste the %@ JSON bundle from %@." = "Pega o paquete %@ JSON de %@.";
 "Paste the %@ value or a full Cookie header." = "Pega o valor %@ ou unha cabeceira completa da cookie.";
 "Personal account" = "Conta persoal";
@@ -924,7 +898,6 @@
 "T3 Chat cookie" = "Cookie de T3 Chat";
 "Team mode" = "Modo de equipo";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Esa conta xa non está dispoñible en CodexBar. Actualiza a lista de contas e téntao de novo.";
-"The browser login did not complete in time. Try Antigravity login again." = "O inicio de sesión do navegador non rematou a tempo. Tenta iniciar sesión en Antigravity de novo.";
 "Timed out waiting for Grok Build login. %@" = "Esgotouse o tempo de espera polo inicio de sesión de Grok Build. %@";
 "Timed out waiting for Grok Build login. %@ Last error: %@" = "Esgotouse o tempo de espera polo inicio de sesión de Grok Build. %@ Último erro: %@";
 "Today requests" = "Solicitudes de hoxe";
@@ -983,10 +956,8 @@
 "1.5× headroom" = "1,5× de marxe";
 "About CodexBar" = "Acerca de CodexBar";
 "Add Account..." = "Engadir conta...";
-"Add Google Account" = "Engadir conta de Google";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Engade contas mediante o fluxo de dispositivo OAuth de GitHub no servidor seleccionado.";
 "Admin API key" = "Chave de API de administración";
-"All Systems Operational" = "Todos os sistemas operativos";
 "Alternatively, set a custom path in Settings." = "Tamén podes definir unha ruta personalizada en Axustes.";
 "Auto" = "Automático";
 "Cleanup ideas" = "Suxestións de limpeza";
@@ -1011,8 +982,6 @@
 "Enable" = "Activar";
 "Est. total (%@): %@" = "Total estimado (%@): %@";
 "Estimated from local Codex logs for the selected account." = "Estimado a partir dos rexistros locais de Codex para a conta seleccionada.";
-"Google OAuth" = "Google OAuth";
-"Google accounts" = "Contas de Google";
 "Hover a bar for details" = "Pasa o cursor sobre unha barra para ver os detalles";
 "Image Generation" = "Xeración de imaxes";
 "Install a JetBrains IDE with AI Assistant enabled, then refresh CodexBar." = "Instala un IDE de JetBrains co Asistente de IA activado e despois actualiza CodexBar.";
@@ -1066,10 +1035,8 @@
 "Source" = "Orixe";
 "State" = "Estado";
 "Status Page" = "Páxina de estado";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "Garda varias contas de Google OAuth de Antigravity para cambiar rapidamente.";
 "Store multiple DeepSeek API keys." = "Garda varias chaves de API de DeepSeek.";
 "Store multiple OpenAI API keys." = "Garda varias chaves de API de OpenAI.";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "Garda cada conta de Google coa sesión iniciada para cambiar rapidamente en Antigravity. Usa o OAuth de Antigravity.app cando está dispoñible ou ANTIGRAVITY_OAUTH_CLIENT_ID e ANTIGRAVITY_OAUTH_CLIENT_SECRET como substitución.";
 "Switch Account..." = "Cambiar conta...";
 "Text Generation" = "Xeración de texto";
 "Text to Speech" = "Texto a voz";
@@ -1514,7 +1481,6 @@
 "Allow reading Claude Code's credentials" = "Permitir ler as credenciais de Claude Code";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "Autenticación";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "Omite automaticamente os informes agy sen a identidade da conta para as contas Google seleccionadas ou inxectadas. Proba Local API / agy CLI para usar a aplicación local ou a conta de inicio de sesión de agy, que pode ser diferente.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Auto tenta primeiro unha clave Factory API e despois volve a cookies/WorkOS en caso de fallos de autenticación ou API recuperables.";
 "Auto tries the Amp CLI, access token, then browser cookies." = "Auto proba o Amp CLI, o token de acceso e despois o navegador cookies.";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "Auto proba o Grok CLI, SuperGrok OAuth, o navegador cookies e despois o portador gRPC.";
@@ -1617,7 +1583,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "Pasarela local Wayfinder. Enquisas de só lectura de estado, división de rutas e aforro: as solicitudes nunca se len nin se envían.";
 "Local session cost estimates" = "Estimacións de custos das sesións locais";
 "Login Failed" = "Fallou o inicio de sesión";
-"Login Successful" = "Inicio de sesión exitoso";
 "Low Power Mode" = "Modo de baixa potencia";
 "Managed Codex account data is unavailable." = "Os datos da conta xestionada de Codex non están dispoñibles.";
 "Managed Codex login in progress…" = "Inicio de sesión xestionado Codex en curso...";
@@ -1735,7 +1700,6 @@
 "Request quota" = "Solicitar Cota";
 "Requesting login…" = "Solicitando inicio de sesión...";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "Obrigatorio. Introduza aquí unha clave API normal ou unha clave de xestión API. As claves de xestión tamén permiten a actividade da conta no OpenRouter API oficial.";
-"Reset: %@" = "Restablecer: %@";
 "Resets every 5 hours" = "Reinicia cada 5 horas";
 "Resets in" = "Restablece en";
 "Runs out" = "Esgotamento previsto";
@@ -1809,8 +1773,6 @@
 "Weekly (7-day)" = "Semanal (7 días)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "Cando está activado, executa o provedor automático, o uso local e as actualizacións de almacenamento non máis frecuentemente que cada 30 minutos. A actualización manual segue dispoñible. Automático segue a configuración do modo de baixo consumo do sistema.";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "Sen as credenciais API configuradas, instale e autentique \"arkcli\" para o uso do plan de codificación/axente. As credenciais API existentes seguen sendo autorizadas.";
-"You can close this window and return to CodexBar." = "Podes pechar esta xanela e volver a CodexBar.";
-"You can close this window and try again." = "Podes pechar esta xanela e tentalo de novo.";
 "ZoomMate capture" = "Captura ZoomMate";
 "a1.small-equivalent hours" = "a1.small horas equivalentes";
 "after reset" = "despois do reinicio";
@@ -2043,7 +2005,6 @@
 "Atlas Cloud API key" = "Chave Atlas Cloud API";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "Gardado no ficheiro de configuración local de CodexBar. Ou configura ATLASCLOUD_API_KEY.";
 "Five-hour quota" = "Cota de cinco horas";
-"Weekly tokens" = "tokens semanal";
 "Synthetic cost summary is not supported." = "O resumo de custos Synthetic non é compatible.";
 "Unlimited" = "Sen límite";
 "Add-on credits" = "Complemento Créditos";
@@ -2071,10 +2032,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "Almacene varias cabeceiras Ollama Cookie ou valores de sesión.";
 "Cookie header or bare session value" = "Encabezado Cookie ou valor de sesión simple";
-"Antigravity OAuth credentials JSON" = "Antigravity OAuth credenciais JSON";
 "Gemini Models" = "Modelos Gemini";
 "Claude and GPT" = "Claude e GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "Orzamento persoal";
 "Team budget" = "Orzamento do equipo";

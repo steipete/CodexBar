@@ -78,7 +78,6 @@
 "About" = "Om";
 "Account" = "Konto";
 "Accounts" = "Konton";
-"Accounts subtitle" = "Kontounderrubrik";
 "Active" = "Aktiv";
 "Add" = "Lägg till";
 "Add Workspace" = "Lägg till arbetsyta";
@@ -162,7 +161,6 @@
 "Disable Keychain access" = "Inaktivera åtkomst till Nyckelring";
 "Disabled" = "Inaktiverad";
 "Dismiss" = "Stäng";
-"Disconnected" = "Frånkopplad";
 "Display" = "Visning";
 "Display mode" = "Visningsläge";
 "Done" = "Klar";
@@ -173,7 +171,6 @@
 "False" = "Falskt";
 "Fetching" = "Hämtar";
 "Field" = "Fält";
-"Field subtitle" = "Fältunderrubrik";
 "Finish the current managed account change before switching the system account." = "Slutför den pågående hanterade kontoändringen innan du byter systemkonto.";
 "Gateway region" = "Gateway-region";
 "Gemini CLI not found" = "Gemini CLI hittades inte";
@@ -202,7 +199,6 @@
 "Local" = "Lokal";
 "Logging" = "Loggning";
 "Login failed" = "Inloggningen misslyckades";
-"Login timed out" = "Inloggningen tog för lång tid";
 "Managed Codex accounts unavailable" = "Hanterade Codex-konton är inte tillgängliga";
 "Manual" = "Manuellt";
 "Menu bar" = "Menyrad";
@@ -215,7 +211,6 @@
 "No credits history data." = "Ingen kredithistorik.";
 "No data available" = "Inga data tillgängliga";
 "Workspaces" = "Arbetsytor";
-"No providers selected" = "Inga leverantörer valda";
 "No token accounts yet." = "Inga tokenkonton än.";
 "No usage breakdown data." = "Ingen användningsuppdelning.";
 "None" = "Ingen";
@@ -242,8 +237,6 @@
 "Open token file" = "Öppna tokenfil";
 "OpenAI cookies" = "OpenAI-cookies";
 "OpenAI web extras" = "OpenAI-webbtillägg";
-"Option A" = "Alternativ A";
-"Option B" = "Alternativ B";
 "Optional override if workspace lookup fails." = "Valfri ersättning om sökning efter arbetsyta misslyckas.";
 "Options" = "Alternativ";
 "Override auto-detection with a custom IDE base path" = "Ersätt automatisk identifiering med en anpassad bas-sökväg till IDE:n";
@@ -255,7 +248,6 @@
 "Paste token…" = "Klistra in token…";
 "Personal" = "Personligt";
 "Picker" = "Väljare";
-"Picker subtitle" = "Väljarunderrubrik";
 "Placeholder" = "Platshållare";
 "Plan" = "Abonnemang";
 "Plan Usage" = "Plananvändning";
@@ -291,7 +283,6 @@
 "terminal_app_title" = "Standardterminal";
 "The default Codex account on this Mac." = "Standardkontot för Codex på den här Macen.";
 "Toggle" = "Växla";
-"Toggle subtitle" = "Växlingsunderrubrik";
 "Token" = "Token";
 "True" = "Sant";
 "Unsupported" = "Stöds inte";
@@ -377,9 +368,6 @@
 "cost_summary_style_inline" = "Endast inbäddad";
 "cost_summary_style_submenu" = "Endast undermeny";
 "cost_summary_style_both" = "Båda";
-"cost_summary_style_inline_help" = "Visar kostnadssammanfattningen direkt i huvudmenyn.";
-"cost_summary_style_submenu_help" = "Visar den detaljerade Kostnad-undermenyn i stället.";
-"cost_summary_style_both_help" = "Visar både huvudmenyns sammanfattning och den detaljerade Kostnad-undermenyn.";
 "Month to date" = "Sedan månadens början";
 "cost_history_window_title" = "Historikfönster";
 "cost_history_days_title" = "Historikfönster: %d dagar";
@@ -661,14 +649,7 @@
 "metric_mistral_monthly_plan" = "Månatlig prenumerationsplan";
 
 /* Display modes */
-"display_mode_percent" = "Procent";
 "display_mode_pace" = "Takt";
-"display_mode_both" = "Båda";
-"display_mode_reset_time" = "Återställningstid";
-"display_mode_percent_desc" = "Visa återstående/förbrukad procent (t.ex. 45 %)";
-"display_mode_pace_desc" = "Visa taktindikator (t.ex. +5 %)";
-"display_mode_both_desc" = "Visa både procent och takt (t.ex. 45 % · +5 %)";
-"display_mode_reset_time_desc" = "Visa återställningstiden för valt mått (t.ex. ↻ 3:56 PM)";
 
 /* Provider status */
 "status_operational" = "Fungerar normalt";
@@ -703,15 +684,11 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "Ingen JetBrains IDE med AI Assistant hittades. Installera en JetBrains IDE och aktivera AI Assistant.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "z.ai-API-token hittades inte. Ange apiKey i ~/.codexbar/config.json eller Z_AI_API_KEY.";
 "Missing DeepSeek API key." = "DeepSeek-API-nyckel saknas.";
-"All Systems Operational" = "Alla system fungerar";
 "Last 30 days" = "Senaste 30 dagarna";
 "This month" = "Den här månaden";
 "Store multiple OpenAI API keys." = "Spara flera OpenAI-API-nycklar.";
 "Admin API key" = "Admin-API-nyckel";
 "Open billing" = "Öppna fakturering";
-"Google accounts" = "Google-konton";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "Spara flera Google OAuth-konton för Antigravity så att du snabbt kan växla.";
-"Add Google Account" = "Lägg till Google-konto";
 "Open Token Plan" = "Öppna tokenplan";
 "Text Generation" = "Textgenerering";
 "Text to Speech" = "Text till tal";
@@ -793,16 +770,13 @@
 "No usage breakdown data available." = "Ingen användningsuppdelning tillgänglig.";
 
 "Today: %@ · %@ tokens" = "Idag: %@ · %@ token";
-"Today: %@" = "Idag: %@";
 "Est. total (%@): %@" = "Uppsk. totalt (%@): %@";
 "Hover a bar for details" = "Håll pekaren över en stapel för detaljer";
 "%@: %@ · %@ tokens" = "%@: %@ · %@ token";
 "No providers selected for Overview." = "Inga leverantörer valda för översikten.";
 "No overview data available." = "Inga översiktsdata tillgängliga.";
 "Login with Google" = "Logga in med Google";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Lägg till konton via GitHub OAuth Device Flow på vald värd.";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "Sparar varje inloggat Google-konto för snabb växling i Antigravity. Använder Antigravity.app OAuth när det finns, eller ANTIGRAVITY_OAUTH_CLIENT_ID och ANTIGRAVITY_OAUTH_CLIENT_SECRET som ersättning.";
 "Manual cleanup: past sessions" = "Manuell rensning: tidigare sessioner";
 "Clearing removes past resume, continue, and rewind history." = "Rensning tar bort historik för tidigare återuppta, fortsätt och spola tillbaka.";
 "Manual cleanup: file checkpoints" = "Manuell rensning: filkontrollpunkter";
@@ -856,11 +830,9 @@
 "API spend" = "API-kostnad";
 "Open Command Code Settings" = "Öppna Command Code-inställningar";
 "Plan utilization chart" = "Diagram över plananvändning";
-"The browser login did not complete in time. Try Antigravity login again." = "Webbläsarinloggningen blev inte klar i tid. Försök logga in i Antigravity igen.";
 "Organizations" = "Organisationer";
 "Organization ID" = "Organisations-ID";
 "Your StepFun platform password. Used to login and obtain a session token." = "Ditt lösenord för StepFun-plattformen. Används för att logga in och hämta en sessionstoken.";
-"Open this URL manually to continue login:\n\n%@" = "Öppna denna URL manuellt för att fortsätta inloggningen:\n\n%@";
 "CodexBar could not replace the live Codex auth on this Mac." = "CodexBar kunde inte ersätta aktiv Codex-autentisering på den här Mac-datorn.";
 "Stored in ~/.codexbar/config.json. Used for /v1/quota-stats." = "Sparas i ~/.codexbar/config.json. Används för /v1/quota-stats.";
 "CodexBar could not safely preserve the current system account before switching." = "CodexBar kunde inte spara det aktuella systemkontot säkert före bytet.";
@@ -890,14 +862,12 @@
 "Stored in ~/.codexbar/config.json. Only needed when llmman serve requires API keys." = "Lagras i ~/.codexbar/config.json. Behövs bara när llmman serve kräver API-nycklar.";
 "Address of llmman serve. Defaults to http://127.0.0.1:17434." = "Adress till llmman serve. Standard är http://127.0.0.1:17434.";
 "Requests" = "Förfrågningar";
-"Antigravity login timed out" = "Antigravity-inloggning tog för lång tid";
 "%@ requests" = "%@ förfrågningar";
 "Open StepFun Platform" = "Öppna StepFun-plattformen";
 "Endpoint" = "Slutpunkt";
 "Paste the %@ JSON bundle from %@." = "Klistra in %@-JSON-paketet från %@.";
 "Uses username + password to login and obtain an %@ automatically." = "Använder användarnamn och lösenord för att logga in och hämta ett %@ automatiskt.";
 "Capacity Start" = "Kapacitetsstart";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "Klistra in Oasis-Token från en inloggad webbläsarsession på platform.stepfun.com.";
 "Monthly" = "Månadsvis";
 "Gemini Flash" = "Gemini Flash";
 "Cost history chart" = "Diagram över kostnadshistorik";
@@ -954,7 +924,6 @@
 "Weekly limit reached" = "Veckogränsen har nåtts";
 "antigravity_cli_install" = "Installera eller uppdatera Antigravity CLI till agy v1.5.22 eller senare.";
 "antigravity_cli_run_command" = "Kör %@ i terminalen och uppdatera sedan uppgifterna i CodexBar.";
-"Antigravity login failed" = "Antigravity-inloggning misslyckades";
 "Keychain access is disabled in Advanced, so browser cookie import is unavailable." = "Åtkomst till Nyckelring är inaktiverad under Avancerat, så import av webbläsarcookies är inte tillgänglig.";
 "Browser cookies" = "Webbläsarcookies";
 "Usage history (%d days)" = "Användningshistorik (%d dagar)";
@@ -1057,7 +1026,6 @@
 "%d days of credits data" = "%d dagar med kreditdata";
 "used after next regen" = "använt efter nästa regenerering";
 "Usage breakdown chart" = "Diagram över användningsfördelning";
-"Could not open browser for Antigravity" = "Kunde inte öppna webbläsare för Antigravity";
 "Stored in ~/.codexbar/config.json. AZURE_OPENAI_API_KEY is also supported." = "Sparas i ~/.codexbar/config.json. AZURE_OPENAI_API_KEY stöds också.";
 "Could not open Grok Build login in your browser." = "Kunde inte öppna Grok Build-inloggning i webbläsaren.";
 "Latest" = "Senaste";
@@ -1074,7 +1042,6 @@
 "Total" = "Totalt";
 "Auth source" = "Autentiseringskälla";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Importerar webbläsarcookies från Xiaomi MiMo automatiskt.";
-"No usage configured." = "Ingen användning konfigurerad.";
 "Extra usage" = "Extra användning";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Kontot finns inte längre i CodexBar. Uppdatera kontolistan och försök igen.";
 "%@ is waiting for permission" = "%@ väntar på behörighet";
@@ -1514,7 +1481,6 @@
 "Allow reading Claude Code's credentials" = "Tillåt läsning av Claude Codes referenser";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "Autentisering";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "Automatiskt hoppar över agy-rapporter utan kontoidentitet för valda eller injicerade Google-konton. Prova Local API / agy CLI för att använda den lokala appen eller agys inloggade konto, vilket kan skilja sig åt.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Auto provar en Factory API-nyckel först och faller sedan tillbaka till cookies/WorkOS vid autentiserings- eller återställningsbara API-fel.";
 "Auto tries the Amp CLI, access token, then browser cookies." = "Auto provar Amp CLI, öppna token, sedan webbläsaren cookies.";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "Auto provar Grok CLI, SuperGrok OAuth, webbläsaren cookies, sedan bäraren gRPC.";
@@ -1617,7 +1583,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "Lokal Wayfinder-gateway. Skrivskyddad polling av hälsa, ruttdelning och besparingar – uppmaningar läses eller skickas aldrig.";
 "Local session cost estimates" = "Lokal session kostnadsberäkningar";
 "Login Failed" = "Inloggning misslyckades";
-"Login Successful" = "Inloggningen lyckades";
 "Low Power Mode" = "Lågeffektläge";
 "Managed Codex account data is unavailable." = "Hanterade Codex-kontodata är inte tillgängliga.";
 "Managed Codex login in progress…" = "Hanterad Codex-inloggning pågår...";
@@ -1735,7 +1700,6 @@
 "Request quota" = "Begär Kvot";
 "Requesting login…" = "Begär inloggning...";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "Krävs. Ange en vanlig API-nyckel eller en Management API-nyckel här. Hanteringsnycklar aktiverar även kontoaktivitet på den officiella OpenRouter API.";
-"Reset: %@" = "Återställ: %@";
 "Resets every 5 hours" = "Återställs var 5:e timme";
 "Resets in" = "Återställs in";
 "Runs out" = "Beräknas ta slut";
@@ -1809,8 +1773,6 @@
 "Weekly (7-day)" = "Varje vecka (7 dagar)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "När på, körs automatisk leverantör, lokal användning och lagringsuppdateringar inte oftare än var 30:e minut. Manuell uppdatering är fortfarande tillgänglig. Automatisk följer systemets inställning för lågeffektläge.";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "Utan konfigurerade API-uppgifter, installera och autentisera 'arkcli' för användning av kodning/agentplan. Befintliga API-uppgifter förblir auktoritativa.";
-"You can close this window and return to CodexBar." = "Du kan stänga det här fönstret och återgå till CodexBar.";
-"You can close this window and try again." = "Du kan stänga det här fönstret och försöka igen.";
 "ZoomMate capture" = "ZoomMate fånga";
 "a1.small-equivalent hours" = "a1.small-ekvivalenta timmar";
 "after reset" = "efter återställning";
@@ -2043,7 +2005,6 @@
 "Atlas Cloud API key" = "Atlas Cloud API nyckel";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "Sparad i CodexBar:s lokala konfigurationsfil. Eller ställ in ATLASCLOUD_API_KEY.";
 "Five-hour quota" = "Fem timmars Kvot";
-"Weekly tokens" = "Veckovis token";
 "Synthetic cost summary is not supported." = "Synthetic kostnadsöversikt stöds inte.";
 "Unlimited" = "Obegränsat";
 "Add-on credits" = "Tillägg Krediter";
@@ -2071,10 +2032,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "Lagra flera Ollama Cookie rubriker eller sessionsvärden.";
 "Cookie header or bare session value" = "Cookie rubrik eller obegränsat sessionsvärde";
-"Antigravity OAuth credentials JSON" = "Antigravity OAuth referenser JSON";
 "Gemini Models" = "Gemini-modeller";
 "Claude and GPT" = "Claude och GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "Personlig budget";
 "Team budget" = "Lagbudget";

@@ -145,10 +145,6 @@ public struct OpenAIAPIUsageSnapshot: Codable, Equatable, Sendable {
         self.summary(forLocalDayContaining: self.updatedAt)
     }
 
-    public var latestDay: Summary {
-        self.summary(days: 1)
-    }
-
     public func summary(forLocalDayContaining date: Date, calendar _: Calendar = .current) -> Summary {
         Self.summary(of: self.daily.filter {
             CostUsageBucketInterval.contains(date, startTime: $0.startTime, endTime: $0.endTime)
@@ -186,18 +182,6 @@ public struct OpenAIAPIUsageSnapshot: Codable, Equatable, Sendable {
         return totals.values.sorted {
             $0.totalTokens == $1.totalTokens ? $0.name < $1.name : $0.totalTokens > $1.totalTokens
         }
-    }
-
-    public var topLineItems: [LineItemBreakdown] {
-        var totals: [String: Double] = [:]
-        for item in self.daily.lazy.flatMap(\.lineItems) {
-            totals[item.name, default: 0] += item.costUSD
-        }
-        return totals
-            .map { LineItemBreakdown(name: $0.key, costUSD: $0.value) }
-            .sorted {
-                $0.costUSD == $1.costUSD ? $0.name < $1.name : $0.costUSD > $1.costUSD
-            }
     }
 
     public func toUsageSnapshot() -> UsageSnapshot {

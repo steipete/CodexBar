@@ -574,6 +574,7 @@ extension CLIServeWebUI {
           snapshot: null,
           usageDisplay: storedUsageDisplay(),
           timer: null,
+          refreshDue: false,
           fetching: false,
           fillPromise: null,
           fillGeneration: 0,
@@ -1040,6 +1041,7 @@ extension CLIServeWebUI {
 
         function showTokenForm() {
           state.fillGeneration += 1;
+          state.refreshDue = false;
           state.snapshot = null;
           elements.providers.replaceChildren();
           elements.error.classList.remove("visible");
@@ -1060,7 +1062,10 @@ extension CLIServeWebUI {
         function scheduleRefresh() {
           clearTimeout(state.timer);
           if (elements.auth.classList.contains("visible")) return;
-          state.timer = setTimeout(refresh, state.refreshSeconds * 1000);
+          state.timer = setTimeout(() => {
+            if (hasBeenVisible && document.hidden) state.refreshDue = true;
+            else refresh();
+          }, state.refreshSeconds * 1000);
         }
 
         function requestHeaders(overrideToken) {
@@ -1201,6 +1206,7 @@ extension CLIServeWebUI {
         async function refresh(overrideToken) {
           if (state.fetching) return;
           state.fetching = true;
+          state.refreshDue = false;
           clearTimeout(state.timer);
           try {
             const headers = requestHeaders(overrideToken);
@@ -1255,9 +1261,18 @@ extension CLIServeWebUI {
           else startProgressiveFill();
         });
 
-        // No document.hidden gating: embedded panes and sidebars often report
-        // "hidden" permanently, and browsers already throttle background timers.
-        setInterval(updateFreshness, 1000);
+        // Embedded panes can report "hidden" permanently. Only pause after seeing a visible page.
+        let hasBeenVisible = !document.hidden;
+        let freshnessTimer = setInterval(updateFreshness, 1000);
+        document.onvisibilitychange = () => {
+          if (!hasBeenVisible && document.hidden) return;
+          clearInterval(freshnessTimer);
+          if (document.hidden) return;
+          hasBeenVisible = true;
+          updateFreshness();
+          freshnessTimer = setInterval(updateFreshness, 1000);
+          if (state.refreshDue) refresh();
+        };
         const cached = storedSnapshot();
         if (cached) renderSnapshot(cached, true);
         startProgressiveFill();

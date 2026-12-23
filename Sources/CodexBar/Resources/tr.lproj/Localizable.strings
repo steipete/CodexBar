@@ -57,7 +57,6 @@
 "About" = "Hakkında";
 "Account" = "Hesap";
 "Accounts" = "Hesaplar";
-"Accounts subtitle" = "Hesaplar alt başlığı";
 "Active" = "Etkin";
 "Add" = "Ekle";
 "Add Workspace" = "Çalışma alanı ekle";
@@ -145,7 +144,6 @@
 "Disable Keychain access" = "Anahtar Zinciri erişimini devre dışı bırak";
 "Disabled" = "Devre dışı";
 "Dismiss" = "Kapat";
-"Disconnected" = "Bağlantı kesildi";
 "Display" = "Görünüm";
 "Display mode" = "Görünüm modu";
 "Done" = "Bitti";
@@ -156,7 +154,6 @@
 "False" = "Yanlış";
 "Fetching" = "Alınıyor";
 "Field" = "Alan";
-"Field subtitle" = "Alan alt başlığı";
 "Finish the current managed account change before switching the system account." = "Sistem hesabını değiştirmeden önce geçerli yönetilen hesap değişikliğini tamamlayın.";
 "Gateway region" = "Ağ geçidi bölgesi";
 "Gemini CLI not found" = "Gemini CLI bulunamadı";
@@ -186,7 +183,6 @@
 "Local" = "Yerel";
 "Logging" = "Günlükleme";
 "Login failed" = "Giriş başarısız";
-"Login timed out" = "Giriş zaman aşımına uğradı";
 "Managed Codex accounts unavailable" = "Yönetilen Codex hesapları kullanılamıyor";
 "Manual" = "El ile";
 "Menu bar" = "Menü çubuğu";
@@ -198,7 +194,6 @@
 "No cost history data." = "Maliyet geçmişi verisi yok.";
 "No data available" = "Kullanılabilir veri yok";
 "Workspaces" = "Çalışma Alanları";
-"No providers selected" = "Sağlayıcı seçilmedi";
 "No token accounts yet." = "Henüz token hesabı yok.";
 "No usage breakdown data." = "Kullanım dökümü verisi yok.";
 "None" = "Hiçbiri";
@@ -225,8 +220,6 @@
 "Open token file" = "Token dosyasını aç";
 "OpenAI cookies" = "OpenAI çerezleri";
 "OpenAI web extras" = "OpenAI web ek özellikleri";
-"Option A" = "Seçenek A";
-"Option B" = "Seçenek B";
 "Optional override if workspace lookup fails." = "Çalışma alanı araması başarısız olursa isteğe bağlı geçersiz kılma.";
 "Options" = "Seçenekler";
 "Override auto-detection with a custom IDE base path" = "Otomatik algılamayı özel bir IDE temel yoluyla geçersiz kıl";
@@ -238,7 +231,6 @@
 "Paste token…" = "Token yapıştır…";
 "Personal" = "Kişisel";
 "Picker" = "Seçici";
-"Picker subtitle" = "Seçici alt başlığı";
 "Placeholder" = "Yer tutucu";
 "Plan" = "Plan";
 "Plan Usage" = "Plan kullanımı";
@@ -273,7 +265,6 @@
 "System" = "Sistem";
 "The default Codex account on this Mac." = "Bu Mac'teki varsayılan Codex hesabı.";
 "Toggle" = "Aç/kapat";
-"Toggle subtitle" = "Aç/kapat alt başlığı";
 "Token" = "Token";
 "True" = "Doğru";
 "Unsupported" = "Desteklenmiyor";
@@ -361,9 +352,6 @@
 "cost_summary_style_inline" = "Yalnızca satır içi";
 "cost_summary_style_submenu" = "Yalnızca alt menü";
 "cost_summary_style_both" = "İkisi de";
-"cost_summary_style_inline_help" = "Maliyet özetini doğrudan ana menüde gösterir.";
-"cost_summary_style_submenu_help" = "Bunun yerine ayrıntılı Maliyet alt menüsünü gösterir.";
-"cost_summary_style_both_help" = "Hem ana menü özetini hem de ayrıntılı Maliyet alt menüsünü gösterir.";
 "Month to date" = "Ay başından bugüne";
 "cost_history_window_title" = "Geçmiş penceresi";
 "cost_history_days_title" = "Geçmiş penceresi: %d gün";
@@ -668,12 +656,7 @@
 "metric_mistral_monthly_plan" = "Aylık plan";
 
 /* Display modes */
-"display_mode_percent" = "Yüzde";
 "display_mode_pace" = "Tempo";
-"display_mode_both" = "İkisi de";
-"display_mode_percent_desc" = "Kalan veya harcanan yüzdesini göster (ör. %45)";
-"display_mode_pace_desc" = "Tempo göstergesini göster (ör. +%5)";
-"display_mode_both_desc" = "Hem yüzdeyi hem tempoyu göster (ör. %45 · +%5)";
 
 /* Provider status */
 "status_operational" = "Çalışır durumda";
@@ -708,15 +691,11 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "AI Asistan içeren JetBrains IDE algılanmadı. Bir JetBrains IDE kurun ve AI Asistan'ı etkinleştirin.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "z.ai API tokenı bulunamadı. ~/.codexbar/config.json dosyasında apiKey ayarlayın veya Z_AI_API_KEY kullanın.";
 "Missing DeepSeek API key." = "DeepSeek API anahtarı eksik.";
-"All Systems Operational" = "Tüm sistemler çalışır durumda";
 "Last 30 days" = "Son 30 gün";
 "This month" = "Bu ay";
 "Store multiple OpenAI API keys." = "Birden fazla OpenAI API anahtarı depolayın.";
 "Admin API key" = "Yönetici API anahtarı";
 "Open billing" = "Faturalandırmayı aç";
-"Google accounts" = "Google hesapları";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "Hızlı geçiş için birden fazla Antigravity Google OAuth hesabı depolayın.";
-"Add Google Account" = "Google hesabı ekle";
 "Open Token Plan" = "Token planını aç";
 "Text Generation" = "Metin üretimi";
 "Text to Speech" = "Metinden sese";
@@ -798,7 +777,6 @@
 "No usage breakdown data available." = "Kullanılabilir kullanım dökümü verisi yok.";
 
 "Today: %@ · %@ tokens" = "Bugün: %@ · %@ token";
-"Today: %@" = "Bugün: %@";
 "Est. total (%@): %@" = "Tah. toplam (%@): %@";
 "Hover a bar for details" = "Ayrıntılar için bir çubuğun üzerine gelin";
 "%@: %@ · %@ tokens" = "%@: %@ · %@ token";
@@ -808,7 +786,6 @@
 "Login with Google" = "Google ile giriş yap";
 
 /* Popup panels */
-"No usage configured." = "Kullanım yapılandırılmamış.";
 "Quota" = "Kota";
 "Daily quota" = "Günlük kota";
 "Total" = "Toplam";
@@ -881,9 +858,7 @@
 "output" = "çıktı";
 "Requests" = "İstekler";
 "Reported by Mistral billing usage." = "Mistral faturalandırma kullanım verilerinden alınmıştır.";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Seçili sunucuda GitHub OAuth Cihaz Akışı ile hesap ekleyin.";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "Hızlı Antigravity geçişi için oturum açmış her Google hesabını depolar. Kullanılabilir olduğunda Antigravity.app OAuth kullanır veya geçersiz kılma olarak ANTIGRAVITY_OAUTH_CLIENT_ID ve ANTIGRAVITY_OAUTH_CLIENT_SECRET kullanır.";
 "Manual cleanup: past sessions" = "El ile temizlik: geçmiş oturumlar";
 "Clearing removes past resume, continue, and rewind history." = "Temizleme, geçmiş devam ettirme, sürdürme ve geri sarma geçmişini kaldırır.";
 "Manual cleanup: file checkpoints" = "El ile temizlik: dosya kontrol noktaları";
@@ -951,8 +926,6 @@
 "Weekly limit reached" = "Haftalık sınıra ulaşıldı";
 "antigravity_cli_install" = "Antigravity CLI için agy v1.5.22 veya üzerini yükleyin ya da bu sürüme güncelleyin.";
 "antigravity_cli_run_command" = "Terminalde %@ komutunu çalıştırın, ardından CodexBar’ı yenileyin.";
-"Antigravity login failed" = "Antigravity girişi başarısız";
-"Antigravity login timed out" = "Antigravity girişi zaman aşımına uğradı";
 "Auth source" = "Kimlik doğrulama kaynağı";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Xiaomi MiMo'dan tarayıcı çerezlerini otomatik olarak içe aktarır.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Otomatik olarak Chromium tarayıcı yerel depolamasından Windsurf oturum verilerini içe aktarır.";
@@ -990,7 +963,6 @@
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar, kullanımı almak için macOS Anahtar Zinciri'nden Synthetic API anahtarınızı isteyecek. Devam etmek için Tamam'a tıklayın.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar, kullanımı almak için macOS Anahtar Zinciri'nden z.ai API tokenınızı isteyecek. Devam etmek için Tamam'a tıklayın.";
 "Could not open Grok Build login in your browser." = "Tarayıcınızda Grok Build girişi açılamadı.";
-"Could not open browser for Antigravity" = "Antigravity için tarayıcı açılamadı";
 "Credits used" = "Kullanılan krediler";
 "Day" = "Gün";
 "Deployment" = "Dağıtım";
@@ -1022,7 +994,6 @@
 "Open T3 Chat Settings" = "T3 Chat ayarlarını aç";
 "Open Volcengine Ark Console" = "Volcengine Ark konsolunu aç";
 "Open projects" = "Projeleri aç";
-"Open this URL manually to continue login:\n\n%@" = "Girişe devam etmek için bu URL'yi el ile açın:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "Birden fazla Anthropic kuruluşuna bağlı hesaplar için isteğe bağlı kuruluş kimliği.";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "İsteğe bağlı. Yapılandırılan Yönetici API anahtarına uygulanır; seçili token hesapları OPENAI_PROJECT_ID'yi devralmaz.";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "İsteğe bağlı. GitHub Enterprise sunucunuzu girin, örneğin octocorp.ghe.com. github.com için boş bırakın.";
@@ -1045,7 +1016,6 @@
 "Paste a full cookie header or the %@ value." = "Tam bir çerez başlığı veya %@ değerini yapıştırın.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "T3 Chat ayarlarından bir çerez başlığı veya tam cURL yakalaması yapıştırın.";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "admin.mistral.ai'a yapılan bir istekten çerez başlığını yapıştırın. Bir ory_session_* çerezi içermelidir.";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "platform.stepfun.com'da oturum açmış bir tarayıcı oturumundan Oasis-Token yapıştırın.";
 "Paste the %@ JSON bundle from %@." = "%@ üzerinden %@ JSON paketini yapıştırın.";
 "Paste the %@ value or a full Cookie header." = "%@ değerini veya tam bir çerez başlığı yapıştırın.";
 "Personal account" = "Kişisel hesap";
@@ -1078,7 +1048,6 @@
 "T3 Chat cookie" = "T3 Chat çerezi";
 "Team mode" = "Takım modu";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Bu hesap artık CodexBar'da kullanılamıyor. Hesap listesini yenileyin ve tekrar deneyin.";
-"The browser login did not complete in time. Try Antigravity login again." = "Tarayıcı girişi zamanında tamamlanmadı. Antigravity girişini tekrar deneyin.";
 "Timed out waiting for Grok Build login. %@" = "Grok Build girişi beklenirken zaman aşımına uğradı. %@";
 "Timed out waiting for Grok Build login. %@ Last error: %@" = "Grok Build girişi beklenirken zaman aşımına uğradı. %@ Son hata: %@";
 "Today requests" = "Bugünkü istekler";
@@ -1101,8 +1070,6 @@
 "No matching settings or providers" = "Eşleşen ayar veya sağlayıcı yok";
 "Search settings" = "Ayarlarda ara";
 "Re-login at claude.ai" = "claude.ai'da yeniden oturum aç";
-"display_mode_reset_time" = "Sıfırlama zamanı";
-"display_mode_reset_time_desc" = "Seçilen metrik için sıfırlama zamanını göster (örn. ↻ 15:56)";
 "terminal_app_title" = "Varsayılan Terminal";
 "terminal_app_subtitle" = "Terminali aç eyleminde kullanılan terminal";
 "language_arabic" = "العربية";
@@ -1518,7 +1485,6 @@
 "Allow reading Claude Code's credentials" = "Claude Code'nin kimlik bilgilerinin okunmasına izin ver";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "Kimlik doğrulama";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "Seçilen veya eklenen Google hesapları için hesap kimliği olmadan agy raporlarını otomatik olarak atlar. Yerel uygulamayı veya agy'nin oturum açtığı hesabı kullanmak için Yerel API / agy CLI'yi deneyin; bu durum farklılık gösterebilir.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Otomatik önce bir Factory API anahtarını dener, ardından kimlik doğrulama veya kurtarılabilir API arızalarında cookies/WorkOS'ye geri döner.";
 "Auto tries the Amp CLI, access token, then browser cookies." = "Otomatik olarak Amp CLI'yi dener, token'ye erişir ve ardından cookies tarayıcısını kullanır.";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "Otomatik olarak Grok CLI, SuperGrok OAuth, tarayıcı cookies ve ardından taşıyıcı gRPC'yi dener.";
@@ -1621,7 +1587,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "Yerel Wayfinder ağ geçidi. Durum, yönlendirme bölünmesi ve tasarrufların salt okunur yoklaması; istemler hiçbir zaman okunmaz veya gönderilmez.";
 "Local session cost estimates" = "Yerel oturum maliyeti tahminleri";
 "Login Failed" = "Giriş Başarısız Oldu";
-"Login Successful" = "Giriş Başarılı";
 "Low Power Mode" = "Düşük Güç Modu";
 "Managed Codex account data is unavailable." = "Yönetilen Codex hesap verileri kullanılamıyor.";
 "Managed Codex login in progress…" = "Yönetilen Codex oturum açma işlemi devam ediyor…";
@@ -1739,7 +1704,6 @@
 "Request quota" = "Kota talebinde bulunun";
 "Requesting login…" = "Giriş isteniyor…";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "Gerekli. Buraya normal bir API anahtarı veya Yönetim API anahtarı girin. Yönetim anahtarları ayrıca resmi OpenRouter API'deki hesap Etkinliğini de etkinleştirir.";
-"Reset: %@" = "Sıfırla: %@";
 "Resets every 5 hours" = "Her 5 saatte bir sıfırlanır";
 "Resets in" = "Sıfırlama süresi";
 "Runs out" = "Tükenmesi bekleniyor";
@@ -1813,8 +1777,6 @@
 "Weekly (7-day)" = "Haftalık (7 günlük)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "Açık olduğunda otomatik sağlayıcıyı çalıştırır, yerel kullanım sağlar ve depolama alanı her 30 dakikada bir yenilenmez. Manuel yenileme kullanılabilir durumda kalır. Otomatik, sistemin Düşük Güç Modu ayarını takip eder.";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "Yapılandırılmış API kimlik bilgileri olmadan, Kodlama/Ajan Planı kullanımı için 'arkcli'yi yükleyin ve kimliğini doğrulayın. Mevcut API kimlik bilgileri yetkili kalır.";
-"You can close this window and return to CodexBar." = "Bu pencereyi kapatıp CodexBar'ye dönebilirsiniz.";
-"You can close this window and try again." = "Bu pencereyi kapatıp tekrar deneyebilirsiniz.";
 "ZoomMate capture" = "ZoomMate yakalama";
 "a1.small-equivalent hours" = "a1.small-eşdeğer saat";
 "after reset" = "sıfırlamadan sonra";
@@ -2047,7 +2009,6 @@
 "Atlas Cloud API key" = "Atlas Cloud API anahtarı";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "CodexBar'nin yerel yapılandırma dosyasına kaydedildi. Veya ATLASCLOUD_API_KEY'yi ayarlayın.";
 "Five-hour quota" = "Beş saatlik Kota";
-"Weekly tokens" = "Haftalık token";
 "Synthetic cost summary is not supported." = "Synthetic maliyet özeti desteklenmiyor.";
 "Unlimited" = "Sınırsız";
 "Add-on credits" = "Eklenti Krediler";
@@ -2075,10 +2036,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "Birden fazla Ollama Cookie üstbilgisini veya oturum değerini saklayın.";
 "Cookie header or bare session value" = "Cookie üstbilgisi veya çıplak oturum değeri";
-"Antigravity OAuth credentials JSON" = "Antigravity OAuth kimlik bilgileri JSON";
 "Gemini Models" = "Gemini Modelleri";
 "Claude and GPT" = "Claude ve GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "Kişisel bütçe";
 "Team budget" = "Takım bütçesi";

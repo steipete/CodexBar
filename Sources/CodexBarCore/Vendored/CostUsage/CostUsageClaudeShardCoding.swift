@@ -22,7 +22,8 @@ extension CostUsageClaudeFileStamp: CostUsageClaudeShardValue {}
 /// Keep the small per-file records as JSON and pack the rows behind them:
 /// magic, record length (UInt32, little endian), JSON records, then each file's rows in path order.
 extension CostUsageClaudeCache.File: CostUsageClaudeShardValue {
-    private static let magic = Data("CBCR1\n".utf8)
+    /// Version 2 stores compact response identities, which must never meet the full text of version 1.
+    private static let magic = Data("CBCR2\n".utf8)
 
     private struct Records: Codable {
         var files: [String: Record]

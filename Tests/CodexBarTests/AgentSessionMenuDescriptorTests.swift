@@ -264,7 +264,7 @@ struct AgentSessionMenuDescriptorTests {
 
     @Test
     func `remote refresh gate retries changed settings and rejects stale result`() throws {
-        var gate = AgentSessionRemoteRefreshGate()
+        var gate = AgentSessionRefreshGate()
         let initialGenerationCandidate = gate.begin()
         let initialGeneration = try #require(initialGenerationCandidate)
         gate.settingsDidChange()
@@ -283,7 +283,7 @@ struct AgentSessionMenuDescriptorTests {
 
     @Test
     func `remote refresh gate coalesces ordinary overlaps without retry`() throws {
-        var gate = AgentSessionRemoteRefreshGate()
+        var gate = AgentSessionRefreshGate()
         let generationCandidate = gate.begin()
         let generation = try #require(generationCandidate)
         #expect(gate.begin() == nil)
@@ -295,7 +295,7 @@ struct AgentSessionMenuDescriptorTests {
 
     @Test
     func `remote refresh gate coalesces multiple ordinary overlaps into one pass`() throws {
-        var gate = AgentSessionRemoteRefreshGate()
+        var gate = AgentSessionRefreshGate()
         let generationCandidate = gate.begin()
         let generation = try #require(generationCandidate)
         for _ in 0..<5 {
@@ -310,7 +310,7 @@ struct AgentSessionMenuDescriptorTests {
 
     @Test
     func `remote refresh gate still retries after ordinary overlap then settings change`() throws {
-        var gate = AgentSessionRemoteRefreshGate()
+        var gate = AgentSessionRefreshGate()
         let staleGenerationCandidate = gate.begin()
         let staleGeneration = try #require(staleGenerationCandidate)
         #expect(gate.begin() == nil)
@@ -384,7 +384,7 @@ struct AgentSessionMenuDescriptorTests {
 
     /// Pure state-machine pass counter: each successful `begin()`/`finish()` pair is one remote pass.
     private static func remotePassCount(for scenario: RemoteRefreshScenario) -> Int {
-        var gate = AgentSessionRemoteRefreshGate()
+        var gate = AgentSessionRefreshGate()
         var passes = 0
 
         guard let generation = gate.begin() else { return 0 }

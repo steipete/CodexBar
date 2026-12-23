@@ -200,30 +200,20 @@ public enum MiMoUsageFetcher {
         now: Date = Date()) throws -> MiMoUsageSnapshot
     {
         let balanceSnapshot = try self.parseUsageSnapshot(from: balanceData, now: now)
-        let planDetail: (planCode: String?, periodEnd: Date?, expired: Bool) = {
-            guard let data = tokenDetailData, let result = try? self.parseTokenPlanDetail(from: data) else {
-                return (planCode: nil, periodEnd: nil, expired: false)
-            }
-            return result
-        }()
-        let planUsage: (used: Int, limit: Int, percent: Double) = {
-            guard let data = tokenUsageData, let result = try? self.parseTokenPlanUsage(from: data) else {
-                return (used: 0, limit: 0, percent: 0)
-            }
-            return result
-        }()
+        let planDetail = tokenDetailData.flatMap { try? self.parseTokenPlanDetail(from: $0) }
+        let planUsage = tokenUsageData.flatMap { try? self.parseTokenPlanUsage(from: $0) }
 
         return MiMoUsageSnapshot(
             balance: balanceSnapshot.balance,
             currency: balanceSnapshot.currency,
             cashBalance: balanceSnapshot.cashBalance,
             giftBalance: balanceSnapshot.giftBalance,
-            planCode: planDetail.planCode,
-            planPeriodEnd: planDetail.periodEnd,
-            planExpired: planDetail.expired,
-            tokenUsed: planUsage.used,
-            tokenLimit: planUsage.limit,
-            tokenPercent: planUsage.percent,
+            planCode: planDetail?.planCode,
+            planPeriodEnd: planDetail?.periodEnd,
+            planExpired: planDetail?.expired ?? false,
+            tokenUsed: planUsage?.used ?? 0,
+            tokenLimit: planUsage?.limit ?? 0,
+            tokenPercent: planUsage?.percent ?? 0,
             updatedAt: now)
     }
 
@@ -277,13 +267,10 @@ public enum MiMoUsageFetcher {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
 
-        let periodEnd: Date? = if let dateStr = payload.currentPeriodEnd {
-            formatter.date(from: dateStr)
-        } else {
-            nil
-        }
-
-        return (planCode: payload.planCode, periodEnd: periodEnd, expired: payload.expired)
+        return (
+            planCode: payload.planCode,
+            periodEnd: payload.currentPeriodEnd.flatMap(formatter.date(from:)),
+            expired: payload.expired)
     }
 
     static func parseTokenPlanUsage(from data: Data) throws -> (used: Int, limit: Int, percent: Double) {
@@ -315,7 +302,6 @@ public enum MiMoUsageFetcher {
 
     private struct TokenPlanDetailResponse: Decodable {
         let code: Int
-        let message: String?
         let data: TokenPlanDetailPayload?
     }
 
@@ -327,7 +313,6 @@ public enum MiMoUsageFetcher {
 
     private struct TokenPlanUsageResponse: Decodable {
         let code: Int
-        let message: String?
         let data: TokenPlanUsagePayload?
     }
 
@@ -336,12 +321,10 @@ public enum MiMoUsageFetcher {
     }
 
     private struct MonthUsage: Decodable {
-        let percent: Double
         let items: [UsageItem]
     }
 
     private struct UsageItem: Decodable {
-        let name: String
         let used: Int
         let limit: Int
         let percent: Double

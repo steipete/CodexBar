@@ -67,6 +67,12 @@ struct CostUsageCodexRowStorageTests {
         #expect(Set(strings.map { Data($0.utf8) }) == Set(turns.compactMap(\.self).map { Data($0.utf8) }))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        #expect(try encoder.encode(actual) == encoder.encode(rows))
+        let expected = rows.map { original in
+            var row = original
+            row.responseID = row.responseID.map(CostUsageIdentity.compact)
+            row.requestMirrorKeys = row.requestMirrorKeys?.map(CostUsageIdentity.compact)
+            return row
+        }
+        #expect(try encoder.encode(actual) == encoder.encode(expected))
     }
 }

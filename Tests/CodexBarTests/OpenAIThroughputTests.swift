@@ -360,7 +360,6 @@ struct OpenAIThroughputTests {
         #expect(utilization.peakTPMPercent == 177.5)
         #expect(utilization.latestTPMPercent == 177.5)
         #expect(snapshot.highestUtilization(limits: limits)?.peakTPMPercent == 177.5)
-        #expect(snapshot.modelRows(limits: limits).first?.peakTPMPercent == 177.5)
     }
 
     @Test
