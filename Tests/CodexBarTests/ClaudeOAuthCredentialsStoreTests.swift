@@ -62,14 +62,13 @@ struct ClaudeOAuthCredentialsStoreTests {
             return
         }
 
-        let domain = "ClaudeOAuthPendingCacheIsolationTests.\(UUID().uuidString)"
         let key = "ClaudeOAuthPendingCodexBarOAuthKeychainCacheClearV1"
         let tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+        let domain = tempDirectory.appendingPathComponent("preferences").path
         let defaults = try #require(UserDefaults(suiteName: domain))
         defer {
-            defaults.removePersistentDomain(forName: domain)
-            defaults.synchronize()
             try? FileManager.default.removeItem(at: tempDirectory)
             ClaudeOAuthCredentialsStore._resetCredentialsFileTrackingForTesting()
         }

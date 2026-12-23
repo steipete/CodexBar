@@ -43,7 +43,7 @@ Tests use synthetic keys and injected HTTP responses on both plugin engines; liv
 
 ## Quota mapping
 
-The shared UI's existing translated labels are reused across all 23 app catalogs. The descriptor passes translated
+The shared UI's existing translated labels are reused across all app catalogs. The descriptor passes translated
 recovery guidance through the existing plugin settings context; HTTP errors retain their status codes, and the CLI
 uses English when no app localization is installed. No shared settings or error presentation changes are needed.
 The detail section shows **remaining / total** counts:

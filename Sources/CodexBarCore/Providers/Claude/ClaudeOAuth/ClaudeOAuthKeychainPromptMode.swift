@@ -1,9 +1,20 @@
 import Foundation
 
 enum ClaudeOAuthApplicationDefaults {
+    static func resolve(domain: String) -> UserDefaults {
+        #if DEBUG
+        if domain == ClaudeOAuthKeychainPromptPreference.releaseApplicationDefaultsDomain ||
+            domain == ClaudeOAuthKeychainPromptPreference.debugApplicationDefaultsDomain
+        {
+            TestProcessSafety.requireLiveUserState("Claude OAuth application preferences")
+        }
+        #endif
+        return self.resolve(domain: domain, currentBundleIdentifier: Bundle.main.bundleIdentifier)
+    }
+
     static func resolve(
         domain: String,
-        currentBundleIdentifier: String? = Bundle.main.bundleIdentifier,
+        currentBundleIdentifier: String?,
         suiteFactory: (String) -> UserDefaults? = { UserDefaults(suiteName: $0) }) -> UserDefaults
     {
         // The app already owns its standard domain; child processes still need the shared suite.

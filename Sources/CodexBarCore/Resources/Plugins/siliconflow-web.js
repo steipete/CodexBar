@@ -40,10 +40,12 @@ defineProvider({
           ),
         );
       }
-      if (response.status === 429)
-        throw ctx.fail.rateLimited(message("SiliconFlow is rate limiting requests. Try again later."));
-      if (response.status === 408 || response.status >= 500) throw ctx.fail.providerUnavailable(tryLater);
-      throw ctx.fail.apiFailure(tryLater);
+      if (response.status === 408) throw ctx.fail.providerUnavailable(tryLater);
+      ctx.http.checkStatus(response.status, {
+        only200: true,
+        message: tryLater,
+        rateLimitMessage: message("SiliconFlow is rate limiting requests. Try again later."),
+      });
     };
     const record = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : undefined);
     // Wallet amounts are integer strings in 10^-12 CNY; split the digits instead of dividing a lossy number.

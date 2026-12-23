@@ -32,11 +32,12 @@ defineProvider({
     const checkKey = message("Check your API key in Settings.");
     const tryLater = message("SiliconFlow request failed. Try refreshing later.");
     if (response.status === 410) throw ctx.fail.providerUnavailable(retired);
-    if (response.status === 401 || response.status === 403) throw ctx.fail.authenticationExpired(checkKey);
-    if (response.status === 429)
-      throw ctx.fail.rateLimited(message("SiliconFlow is rate limiting requests. Try again later."));
-    if (response.status >= 500) throw ctx.fail.providerUnavailable(tryLater);
-    if (response.status !== 200) throw ctx.fail.apiFailure(tryLater);
+    ctx.http.checkStatus(response.status, {
+      only200: true,
+      authError: ctx.fail.authenticationExpired(checkKey),
+      message: tryLater,
+      rateLimitMessage: message("SiliconFlow is rate limiting requests. Try again later."),
+    });
     const fail = () => {
       throw ctx.fail.parseFailure(
         message("SiliconFlow returned an unrecognized response. Update CodexBar and try again."),

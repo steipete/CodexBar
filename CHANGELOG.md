@@ -1,6 +1,29 @@
 # Changelog
 
-## 0.88.2 — Unreleased
+## 0.88.3 — Unreleased
+
+### Added
+
+- Czech in the app, widgets and website (#5801). Thanks @karelmatusiak!
+- Google AI Ultra: show the shared monthly allowance and reset through the signed-in OMP CLI as an alternative to Hermes Agent (#5834). Thanks @nud3l!
+
+### Changed
+
+- Codex: cost updates that find nothing new reuse the last result for the menu and the spend overview instead of reading the whole history twice every 15 minutes (#5833).
+
+### Fixed
+
+- Mistral: Auto uses a saved API key for allowances when browser billing is unavailable or cookies are off (#5803, #5804). Thanks @marcus7989!
+- Menu, settings, CLI: "Updated" shows the date when the numbers are older than a day (#5831). Thanks @karthikodes!
+- Alibaba and Qwen Cloud: stop cancelled refreshes, recover expired sessions, save only validated cookies, let Coding Plan users turn cookies off, and show credit totals separately from reset times (#5805, #5809, #5813, #5815, #5821, #5827, #5828). Thanks @LeoLin990405!
+- Providers: SiliconFlow flags invalid Web origins, ZenMux and Manus distinguish throttling from outages, and Manus and MiMo recover from login pages. Manus also supports direct CLI credentials and clearer balances, and Sub2API respects cancellation and displays limits and negative balances correctly (#5811, #5817, #5819, #5823, #5825, #5829, #5830). Thanks @LeoLin990405!
+- DeepSeek: browser profile selections survive refresh when a saved API key includes quotes (#5807, #5808). Thanks @LeoLin990405!
+- CLI: `cookie refresh --all` skips LongCat and MiniMax before checking Keychain access and explains how to use them when requested directly (#5806, #5832). Thanks @LeoLin990405!
+- Codex: an empty session file no longer keeps the usage history unfinished and rebuilt on every update (#5833).
+
+## 0.88.2 — 2026-12-23
+
+**Highlights:** With a long history, CodexBar now launches with about half the CPU and a third of the peak memory of 0.88.1, and rests at less than half the memory. Claude Code gets time to save a renewed login after a usage check instead of being stopped right away, which could sign you out. A full year of Codex history now completes even when old sessions are linked from another disk. Proton Lumo joins as a provider, and many sign-in and balance fixes come from @LeoLin990405.
 
 ### Added
 
@@ -9,9 +32,9 @@
 ### Changed
 
 - Memory: the app rests at about half the memory of 0.88.1 with a long history, because it gives memory back to macOS right after each refresh (#5795).
-- Cost history: opening long Codex and Claude histories takes less than half the CPU and a third of the peak memory of 0.88.1, and the saved Codex history shrinks by almost half. The first launch converts it once (#5754, #5739).
+- Cost history: opening long Codex and Claude histories takes about half the CPU and a third of the peak memory of 0.88.1, and the saved Codex history shrinks by almost half. The first launch converts it once (#5754, #5739).
 - Background refreshes: skip unchanged status, error, history and icon updates, blink timers and forecasts that would not be shown (#5740, #5743, #5745).
-- CLI: `codexbar serve` rests at about 20 MB instead of 270 MB with a long history, answers repeat polls with about 98% less CPU, and its dashboard stops polling while the tab is in the background. `codexbar hooks watch` sleeps between checks instead of waking five times a second (#5799, #5783, #5738).
+- CLI: `codexbar serve` rests at about 20 MB with a long history instead of 170 MB or more, answers repeat polls with about 98% less CPU, and its dashboard stops polling while the tab is in the background. `codexbar hooks watch` sleeps between checks instead of waking five times a second (#5799, #5783, #5738).
 - OpenCode Go: idle refreshes reuse daily totals for unchanged local histories (#5737).
 - Sessions and workspaces: reduce repeated file reads and lookups while scanning local Codex, Pi and OpenCodex sessions (#5741).
 - Performance: Gemini and Antigravity status checks skip Google incidents that have already ended, and browser cookie checks look up installed browsers once instead of dozens of times (#5749).
@@ -20,6 +43,7 @@
 ### Fixed
 
 - Claude: give Claude Code up to three seconds to save a renewed login after a usage check instead of stopping it right away, never run two sign-in checks at once, and say "Claude Code is signed out" instead of reporting a missing browser cookie (#5784, #5794). Thanks @marcus7989!
+- Codex: a long history with old sessions linked from another disk now completes. Those sessions used to drop out and be read again without end, which cost several seconds of CPU per refresh (#5802).
 - Augment: the menu offers "Open Augment (Log Out & Back In)" again when the session is missing or expired, and CodexBar no longer reads browser cookies every minute while the session is healthy (#5753).
 - Claude: rebuild a missing or outdated cost report from the cached history instead of reading every transcript again, which could take over a minute of CPU time (#5786).
 - StepFun: retire the cached session when you change the username or password, and keep it when a refresh is cancelled (#5759, #5760). Thanks @LeoLin990405!

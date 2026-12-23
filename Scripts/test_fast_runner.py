@@ -30,6 +30,7 @@ class NativeTestRunnerTests(unittest.TestCase):
             "Path(os.environ['NATIVE_TEST_CAPTURE']).write_text(json.dumps("
             "{'arguments': sys.argv[1:], 'environment': {key: os.environ.get(key) for key in keys}}))\n"
             "if sys.argv[1:] == ['test', 'list']: print('CodexBarTests.FixtureTests/example()')\n"
+            "else: print('◇ Test run started.\\n✔ Test run with 1 test passed after 0.001 seconds.')\n"
             "raise SystemExit(int(os.environ.get('NATIVE_TEST_EXIT', '0')))\n",
             encoding="utf-8",
         )
@@ -176,7 +177,8 @@ class NativeTestRunnerTests(unittest.TestCase):
             "'flag_preserved': os.environ.get('CODEXBAR_DISABLE_KEYCHAIN_ACCESS') == '1',\n"
             "'local_dependency_preserved': os.environ.get('CODEXBAR_USE_LOCAL_SWEETCOOKIEKIT') == '1',\n"
             "}))\n"
-            "if sys.argv[1:] == ['test', 'list']: print('CodexBarTests.FixtureTests/example()')\n",
+            "if sys.argv[1:] == ['test', 'list']: print('CodexBarTests.FixtureTests/example()')\n"
+            "else: print('◇ Test run started.\\n✔ Test run with 1 test passed after 0.001 seconds.')\n",
             encoding="utf-8",
         )
         self.environment.update(dict.fromkeys(sensitive_names, "sentinel-harness-secret"))

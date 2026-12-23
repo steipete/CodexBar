@@ -31,6 +31,7 @@ public struct ProviderCLIConfig: Sendable {
     public let prefersBinaryLocatorForWhich: Bool
     public let ttyStatusCommand: String?
     public let ttyLaunch: ProviderTTYLaunchConfig?
+    public let allowsBrowserCookieImport: @Sendable () -> Bool
     private let browserSupportExemption: BrowserSupportExemption
 
     public init(
@@ -43,6 +44,7 @@ public struct ProviderCLIConfig: Sendable {
         prefersBinaryLocatorForWhich: Bool = false,
         ttyStatusCommand: String? = nil,
         ttyLaunch: ProviderTTYLaunchConfig? = nil,
+        allowsBrowserCookieImport: @escaping @Sendable () -> Bool = { true },
         browserSupportExemption: @escaping BrowserSupportExemption = { _, _, _ in false })
     {
         self.name = name
@@ -54,6 +56,7 @@ public struct ProviderCLIConfig: Sendable {
         self.prefersBinaryLocatorForWhich = prefersBinaryLocatorForWhich
         self.ttyStatusCommand = ttyStatusCommand
         self.ttyLaunch = ttyLaunch
+        self.allowsBrowserCookieImport = allowsBrowserCookieImport
         self.browserSupportExemption = browserSupportExemption
     }
 

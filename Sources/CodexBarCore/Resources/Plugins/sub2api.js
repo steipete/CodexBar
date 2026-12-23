@@ -18,20 +18,16 @@ defineProvider({
         timeoutSeconds: 15,
       });
     } catch (error) {
+      if (error && error.transportClass === "cancelled") throw error;
       throw ctx.fail.networkFailure(`sub2api network error: ${(error && error.message) || error}`);
     }
-    if (response.status === 401 || response.status === 403) {
-      throw ctx.fail.authenticationExpired(
-        "sub2api rejected the API key. Check that the key is active and assigned to a group.",
-      );
-    }
-    if (response.status === 429) throw ctx.fail.rateLimited("sub2api API returned HTTP 429.");
-    if (response.status >= 500) {
-      throw ctx.fail.providerUnavailable(`sub2api API returned HTTP ${response.status}.`);
-    }
-    if (response.status < 200 || response.status >= 300) {
-      throw ctx.fail.apiFailure(`sub2api API returned HTTP ${response.status}.`);
-    }
+    const invalidKey = ctx.fail.authenticationExpired(
+      "sub2api rejected the API key. Check that the key is active and assigned to a group.",
+    );
+    ctx.http.checkStatus(response.status, {
+      authError: invalidKey,
+      message: `sub2api API returned HTTP ${response.status}.`,
+    });
 
     let data;
     try {
@@ -64,7 +60,7 @@ defineProvider({
     }
     function parseDate(value, field) {
       const text = optional(value, field, "string");
-      if (text === null) return undefined;
+      if (text === null || !text.trim()) return undefined;
       try {
         return ctx.date.iso(text);
       } catch {
@@ -79,11 +75,7 @@ defineProvider({
     optional(data.remaining, "remaining", "number");
     const balance = optional(data.balance, "balance", "number");
     const rootUnit = optional(data.unit, "unit", "string");
-    if (isValid === false) {
-      throw ctx.fail.authenticationExpired(
-        "sub2api rejected the API key. Check that the key is active and assigned to a group.",
-      );
-    }
+    if (isValid === false) throw invalidKey;
 
     let quota = null;
     if (data.quota !== null && data.quota !== undefined) {
@@ -116,12 +108,7 @@ defineProvider({
     }
 
     const money = (value, valueUnit = "USD") =>
-      valueUnit.toUpperCase() === "USD"
-        ? `$${ctx.format.number(value, {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}`
-        : `${Number(value).toFixed(2)} ${valueUnit}`;
+      valueUnit.toUpperCase() === "USD" ? ctx.format.usd(value) : `${Number(value).toFixed(2)} ${valueUnit}`;
     const amount = (used, limit, valueUnit = "USD") => `${money(used, valueUnit)} / ${money(limit, valueUnit)}`;
     const window = (used, limit, minutes, valueUnit = "USD") =>
       limit !== null && limit > 0
@@ -139,18 +126,17 @@ defineProvider({
       secondary = window(subscription.weeklyUsage, subscription.weeklyLimit, 10080);
       tertiary = window(subscription.monthlyUsage, subscription.monthlyLimit, 43200);
     } else if (quota) {
-      primary = window(quota.used, quota.limit, null, quota.unit || unit);
-      if (primary) delete primary.windowMinutes;
+      primary = window(quota.used, quota.limit, undefined, quota.unit || unit);
     }
 
-    let rateLimits = data.rate_limits;
-    if (rateLimits === null || rateLimits === undefined) rateLimits = [];
+    const rateLimits = data.rate_limits ?? [];
     if (!Array.isArray(rateLimits)) {
       throw ctx.fail.parseFailure("Could not parse sub2api usage: rate_limits must be an array");
     }
     const minuteMap = { "5h": 300, "1d": 1440, "7d": 10080 };
     const titleMap = { "5h": "5 hour limit", "1d": "Daily limit", "7d": "7 day limit" };
-    const extraWindows = rateLimits.map((rate, index) => {
+    const extraWindows = [];
+    for (const [index, rate] of rateLimits.entries()) {
       if (!rate || typeof rate !== "object" || Array.isArray(rate)) {
         throw ctx.fail.parseFailure(`Could not parse sub2api usage: rate_limits[${index}] must be an object`);
       }
@@ -158,17 +144,17 @@ defineProvider({
       const limit = requiredNumber(rate.limit, `rate_limits[${index}].limit`);
       const used = requiredNumber(rate.used, `rate_limits[${index}].used`);
       requiredNumber(rate.remaining, `rate_limits[${index}].remaining`);
-      return {
-        id: rateWindow,
-        title: titleMap[rateWindow.toLowerCase()] || `${rateWindow} limit`,
-        window: {
-          usedPercent: ctx.pct(used, limit),
-          windowMinutes: minuteMap[rateWindow.toLowerCase()],
-          resetsAt: parseDate(rate.reset_at, `rate_limits[${index}].reset_at`),
-          resetDescription: amount(used, limit),
-        },
-      };
-    });
+      const resetsAt = parseDate(rate.reset_at, `rate_limits[${index}].reset_at`);
+      const key = rateWindow.toLowerCase();
+      const quotaWindow = window(used, limit, minuteMap[key]);
+      if (quotaWindow) {
+        extraWindows.push({
+          id: rateWindow,
+          title: titleMap[key] || `${rateWindow} limit`,
+          window: { ...quotaWindow, resetsAt },
+        });
+      }
+    }
 
     function totals(value, field) {
       if (value === null || value === undefined) return null;

@@ -10,10 +10,11 @@ struct GoogleAIUltraScreenshotRenderTests {
     func `Google AI Ultra allowance renders as one monthly window`() throws {
         let now = Date(timeIntervalSince1970: 1_797_000_000) // 2026-12-11T14:40:00Z
         let report = #"""
-        {"provider":"google-ai-ultra","source":"google","fetched_at":"2026-12-11T14:40:00+00:00",
-         "windows":[{"label":"Monthly allowance","used_percent":37.6,"resets_at":"2027-01-01T08:00:00+00:00"}]}
+        {"reports":[{"provider":"google-ai-ultra","fetchedAt":1797000000000,
+          "limits":[{"id":"monthly","window":{"resetsAt":1798790400000},"amount":{"used":37.6,"unit":"percent"}}],
+          "metadata":{"email":"ultra@example.com"}}]}
         """#
-        let snapshot = try GoogleAIUltraCLIFetchStrategy.parse(Data(report.utf8), now: now)
+        let snapshot = try GoogleAIUltraCLIFetchStrategy.omp.parse(Data(report.utf8), now: now)
         let model = try UsageMenuCardView.Model.make(.init(
             provider: .googleaiultra,
             metadata: #require(ProviderDefaults.metadata[.googleaiultra]),
@@ -23,14 +24,14 @@ struct GoogleAIUltraScreenshotRenderTests {
             dashboardError: nil,
             tokenSnapshot: nil,
             tokenError: nil,
-            account: AccountInfo(email: nil, plan: nil),
+            account: AccountInfo(email: snapshot.identity?.accountEmail, plan: nil),
             isRefreshing: false,
             lastError: nil,
             usageBarsShowUsed: false,
             resetTimeDisplayStyle: .countdown,
             tokenCostUsageEnabled: false,
             showOptionalCreditsAndExtraUsage: true,
-            hidePersonalInfo: true,
+            hidePersonalInfo: false,
             usesLiveSubtitle: false,
             preferredCurrencyCode: "USD",
             now: now))
@@ -51,6 +52,6 @@ struct GoogleAIUltraScreenshotRenderTests {
         let png = try #require(MenuLayoutScreenshotRenderTests.pngDataWithWindow(hosting: hosting))
         let directory = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try png.write(to: directory.appendingPathComponent("googleaiultra-menu-cli.png"))
+        try png.write(to: directory.appendingPathComponent("googleaiultra-menu-omp.png"))
     }
 }

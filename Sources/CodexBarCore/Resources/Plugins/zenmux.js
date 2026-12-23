@@ -14,9 +14,10 @@ defineProvider({
     );
     async function get(path) {
       const response = await ctx.http.get(`https://zenmux.ai/api/v1/management/${path}`);
-      if (response.status === 401 || response.status === 403) throw authenticationRejected;
-      if (response.status < 200 || response.status >= 300)
-        throw ctx.fail.apiFailure(`ZenMux Management API returned HTTP ${response.status}.`);
+      ctx.http.checkStatus(response.status, {
+        authError: authenticationRejected,
+        message: `ZenMux Management API returned HTTP ${response.status}.`,
+      });
       let envelope;
       try {
         envelope = JSON.parse(response.bodyText);

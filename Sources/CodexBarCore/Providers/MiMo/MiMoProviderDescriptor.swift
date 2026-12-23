@@ -208,9 +208,6 @@ struct MiMoWebFetchStrategy: ProviderFetchStrategy {
     }
 
     private static func shouldRetryNextSession(for error: Error) -> Bool {
-        if error is DecodingError {
-            return true
-        }
         guard let mimoError = error as? MiMoUsageError else {
             return false
         }

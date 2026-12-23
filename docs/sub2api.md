@@ -37,8 +37,11 @@ The response mode determines what CodexBar shows:
 
 - Quota-limited key: total quota plus optional 5-hour, daily, and 7-day rate-limit windows.
 - Subscription group: daily, weekly, and monthly spend against configured limits, plus expiration.
-- Wallet group: current wallet balance.
+- Wallet group: current wallet balance. Negative USD amounts use a leading minus sign, such as `-$5.50`.
 - All modes: today and total key-scoped requests, tokens, and actual cost when sub2api returns them.
+
+A rate window needs a positive limit to show a percentage. Blank expiration and reset dates are treated as
+absent. Malformed dates still fail validation. Cancelling a refresh stops it without a network error.
 
 The menu bar meters prefer the key quota or subscription limits. If a meter has no standard limit,
 the upper meter uses the 5-hour rate limit and the lower meter uses the 7-day rate limit when available.

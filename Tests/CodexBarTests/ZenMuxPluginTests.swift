@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct ZenMuxPluginTests {
     static let subscription = #"""
@@ -90,12 +90,53 @@ struct ZenMuxPluginTests {
         }
     }
 
-    private static func fetch(_ body: String, engine: ProviderPluginEngineKind) async throws -> UsageSnapshot {
+    @Test(arguments: [
+        (429, ProviderFetchClassifiedError.Kind.rateLimited),
+        (503, .providerUnavailable),
+        (400, .apiFailure),
+    ], BundledPluginTestSupport.engines)
+    func `HTTP status failures on subscription detail preserve classification`(
+        statusCase: (Int, ProviderFetchClassifiedError.Kind),
+        engine: ProviderPluginEngineKind) async
+    {
+        await #expect {
+            try await Self.fetch("busy", engine: engine, status: statusCase.0)
+        } throws: { error in
+            (error as? ProviderFetchClassifiedError)?.kind == statusCase.1
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `PAYG outages preserve subscription usage`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let transport = ProviderHTTPTransportHandler { request in
+            let url = try #require(request.url)
+            if url.path.hasSuffix("/payg/balance") {
+                return try (Data(#"{"error":"unavailable"}"#.utf8), #require(HTTPURLResponse(
+                    url: url, statusCode: 500, httpVersion: nil, headerFields: nil)))
+            }
+            return try (Data(Self.subscription.utf8), #require(HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+        }
+        let runtime = try BundledPluginTestSupport.runtime("zenmux", engine: engine, transport: transport)
+        let snapshot = try await runtime.fetchUsage(
+            settings: ["INCLUDE_PAYG": "1"],
+            secrets: ["ZENMUX_MANAGEMENT_API_KEY": "fixture-key"])
+        #expect(abs((snapshot.primary?.usedPercent ?? -1) - 7.15) < 0.000001)
+        #expect(snapshot.providerCost == nil)
+    }
+
+    private static func fetch(
+        _ body: String,
+        engine: ProviderPluginEngineKind,
+        status: Int = 200) async throws -> UsageSnapshot
+    {
         let runtime = try BundledPluginTestSupport.runtime(
             "zenmux", engine: engine, transport: ProviderHTTPTransportHandler { request in
                 let url = try #require(request.url)
                 return try (Data(body.utf8), #require(HTTPURLResponse(
-                    url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+                    url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
             })
         return try await runtime.fetchUsage(secrets: ["ZENMUX_MANAGEMENT_API_KEY": "fixture-key"])
     }

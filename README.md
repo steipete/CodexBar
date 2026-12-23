@@ -211,7 +211,7 @@ See [CLI configuration](docs/cli-configuration.md) for the full flow.
 - [Morse](docs/morse.md) — API key for the account's credit balance, or a limited key's remaining spend and limit.
 - [Meshy](docs/meshy.md) — API key for available account or shared team credits from the official balance endpoint.
 - [Higgsfield](docs/higgsfield.md) — Higgsfield CLI session for the selected workspace’s remaining credits and plan.
-- [Google AI Ultra](docs/googleaiultra.md) — Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent CLI.
+- [Google AI Ultra](docs/googleaiultra.md) — Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent or OMP CLI.
 - [Proton Lumo](docs/lumo.md) — Remaining Lumo API credit balance from the read-only Lumo Code file login or a manual AUTH cookie.
 <!-- End generated provider additions -->
 - Open to new providers: [provider authoring guide](docs/provider.md).
@@ -235,7 +235,7 @@ show an incident indicator.
   invalid preferences resolve to 5 minutes. Manual and fixed 1m, 2m, 5m, 15m, and 30m alternatives remain available.
 - Bundled CLI (`codexbar`) for scripts and CI (including `codexbar cost --provider codex`, `claude`, or `both` for local cost usage); macOS and Linux CLI builds available.
 - WidgetKit widgets for supported providers.
-- Localized app and website with a shared 23-language catalog, automatic website detection, persistent pickers, and RTL support.
+- Localized app and website with a shared 24-language catalog, automatic website detection, persistent pickers, and RTL support.
 - Optional session quota notifications, upcoming-reset warnings for unused Codex quota, and weekly-reset confetti.
 - Privacy-first: on-device parsing by default; browser cookies are opt-in and reused (no passwords stored).
 
