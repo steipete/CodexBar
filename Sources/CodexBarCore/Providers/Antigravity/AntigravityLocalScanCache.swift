@@ -19,7 +19,7 @@ extension AntigravityLocalReader {
         }
     }
 
-    private struct CachedConversation: Codable, Equatable {
+    private struct CachedConversation: CostUsageClaudeShardValue {
         let stamp: ConversationStamp
         let source: SourceResult
     }

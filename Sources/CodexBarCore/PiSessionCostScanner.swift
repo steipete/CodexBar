@@ -442,24 +442,11 @@ enum PiSessionCostScanner {
         _ roots: [SessionRoot],
         fingerprint: String?) -> [SessionRoot]
     {
-        var output: [SessionRoot] = []
-        var indices: [String: Int] = [:]
-        func appendRoot(_ root: SessionRoot) {
-            guard let index = indices[root.url.path] else {
-                indices[root.url.path] = output.count
-                output.append(root)
-                return
-            }
-            let current = output[index]
-            output[index] = SessionRoot(
-                url: root.url,
-                missingIsKnownEmpty: current.missingIsKnownEmpty && root.missingIsKnownEmpty,
-                resolutionIsComplete: current.resolutionIsComplete && root.resolutionIsComplete,
-                preserveAfterProcessExit: current.preserveAfterProcessExit || root.preserveAfterProcessExit,
-                retentionKeys: current.retentionKeys.union(root.retentionKeys))
+        var output = PiFamilySessionScanner.CostSessionRoots()
+        for root in roots {
+            output.append(root)
         }
-        roots.forEach(appendRoot)
-        guard let fingerprint, !fingerprint.isEmpty else { return output }
+        guard let fingerprint, !fingerprint.isEmpty else { return output.roots }
         let currentRetentionKeys = Set(roots.flatMap(\.retentionKeys))
         let hasSettingsSelector = currentRetentionKeys.contains { $0.hasPrefix("settings:") }
         for component in fingerprint.split(separator: "\u{1E}", omittingEmptySubsequences: true) {
@@ -467,49 +454,34 @@ enum PiSessionCostScanner {
             guard fields.count >= 4, fields[3] == "live" else { continue }
             let path = String(fields[0])
             guard !path.isEmpty, !path.hasPrefix("/.codexbar-unresolved-") else { continue }
-            let retentionKey = fields.count >= 5 && !fields[4].isEmpty ? String(fields[4]) : nil
-            // A settings file is a replacement point: if it now resolves to another root, the
-            // prior root belonged to the superseded selector and must not be carried forward.
+            var retentionKey = fields.count >= 5 && !fields[4].isEmpty ? String(fields[4]) : nil
+            // A selector that now resolves elsewhere replaces its prior root. Legacy fingerprints
+            // without provenance cannot safely override a current settings selector either.
             if let retentionKey, currentRetentionKeys.contains(retentionKey) { continue }
-            if let retentionKey, retentionKey.hasPrefix("settings:") {
-                switch PiFamilySessionScanner.retainedSettingsRootResolution(retentionKey: retentionKey) {
+            if retentionKey == nil, hasSettingsSelector { continue }
+            var url = URL(fileURLWithPath: path, isDirectory: true)
+            var complete = fields[2] == "resolved"
+            if let key = retentionKey, key.hasPrefix("settings:") {
+                switch PiFamilySessionScanner.retainedSettingsRootResolution(retentionKey: key) {
                 case .removed:
-                    // The settings selector was removed, so its retained root is obsolete.
                     continue
-                case let .resolved(url, resolvedRetentionKey):
-                    let resolvedURL = url.standardizedFileURL
-                    appendRoot(SessionRoot(
-                        url: resolvedURL,
-                        missingIsKnownEmpty: fields[1] == "known-empty",
-                        resolutionIsComplete: true,
-                        preserveAfterProcessExit: true,
-                        retentionKeys: [resolvedRetentionKey]))
-                    continue
+                case let .resolved(resolved, resolvedKey):
+                    url = resolved
+                    retentionKey = resolvedKey
+                    complete = true
                 case .unavailable:
-                    // Preserve the cached root while marking the scope incomplete. This avoids
-                    // silently dropping history when the settings file cannot be revalidated.
-                    let url = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
-                    appendRoot(SessionRoot(
-                        url: url,
-                        missingIsKnownEmpty: fields[1] == "known-empty",
-                        resolutionIsComplete: false,
-                        preserveAfterProcessExit: true,
-                        retentionKeys: [retentionKey]))
-                    continue
+                    // Keep cached history when the settings file cannot be revalidated.
+                    complete = false
                 }
             }
-            // Legacy fingerprints did not record provenance. If the current scope has a settings
-            // selector, prefer its current value over an ambiguous retained settings root.
-            if retentionKey == nil, hasSettingsSelector { continue }
-            let url = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
-            appendRoot(SessionRoot(
-                url: url,
+            output.append(SessionRoot(
+                url: url.standardizedFileURL,
                 missingIsKnownEmpty: fields[1] == "known-empty",
-                resolutionIsComplete: fields[2] == "resolved",
+                resolutionIsComplete: complete,
                 preserveAfterProcessExit: true,
-                retentionKeys: retentionKey.map { [$0] } ?? []))
+                retentionKey: retentionKey))
         }
-        return output
+        return output.roots
     }
 
     private static func sessionRootsFingerprint(_ roots: [SessionRoot]) -> String {
@@ -610,7 +582,7 @@ enum PiSessionCostScanner {
                 else { return false }
             }
         }
-        return paths == Set(cache.files.keys)
+        return paths.count == cache.files.count
     }
 
     private static func listPiSessionFiles(
@@ -666,9 +638,8 @@ enum PiSessionCostScanner {
                 output.append(item)
             }
         }
-        return SessionFileListResult(
-            files: output.sorted(by: { $0.path < $1.path }),
-            isComplete: isComplete)
+        // The scanner sorts canonical paths after deduplication. Cache validation only needs membership.
+        return SessionFileListResult(files: output, isComplete: isComplete)
     }
 
     private static func scanPiSessionFile(
@@ -855,10 +826,8 @@ enum PiSessionCostScanner {
             // A scan can stop at the last complete newline while an active writer leaves a
             // partial JSON object at EOF. The committed offset then trails the file size, so
             // keep the cache incomplete and retry the tail on a later refresh.
-            let observedFileSize = (try? FileManager.default
-                .attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?
-                            .int64Value
-            guard observedFileSize == parsedBytes else { return nil }
+            // The caller rechecks the full identity and size after parsing.
+            guard fileMetadata.size == parsedBytes else { return nil }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -1044,52 +1013,42 @@ enum PiSessionCostScanner {
     {
         guard let usage = message["usage"] as? [String: Any] else { return nil }
         var hasCounter = false
-        func read(_ value: Any?) -> Int? {
-            if value != nil { hasCounter = true }
-            return Self.readNonNegativeInt(value)
-        }
-        let input = read(
-            usage["input"]
-                ?? usage["inputTokens"]
-                ?? usage["input_tokens"]
-                ?? usage["promptTokens"]
-                ?? usage["prompt_tokens"])
-        let cacheRead = read(
-            usage["cacheRead"]
-                ?? usage["cacheReadTokens"]
-                ?? usage["cache_read"]
-                ?? usage["cache_read_tokens"]
-                ?? usage["cacheReadInputTokens"]
-                ?? usage["cache_read_input_tokens"])
-        let cacheWrite = read(
-            usage["cacheWrite"]
-                ?? usage["cacheWriteTokens"]
-                ?? usage["cache_write"]
-                ?? usage["cache_write_tokens"]
-                ?? usage["cacheCreationTokens"]
-                ?? usage["cache_creation_tokens"]
-                ?? usage["cacheCreationInputTokens"]
-                ?? usage["cache_creation_input_tokens"])
-        let cttl = usage["cttl"] as? [String: Any]
         // First present spelling wins, including malformed values rejected by the shared reader.
+        func read(_ keys: [String], fallback: Any? = nil) -> Int? {
+            for key in keys {
+                if let value = usage[key] {
+                    hasCounter = true
+                    return Self.readNonNegativeInt(value)
+                }
+            }
+            if fallback != nil { hasCounter = true }
+            return Self.readNonNegativeInt(fallback)
+        }
+        let input = read(["input", "inputTokens", "input_tokens", "promptTokens", "prompt_tokens"])
+        let cacheRead = read([
+            "cacheRead",
+            "cacheReadTokens",
+            "cache_read",
+            "cache_read_tokens",
+            "cacheReadInputTokens",
+            "cache_read_input_tokens",
+        ])
+        let cacheWrite = read([
+            "cacheWrite",
+            "cacheWriteTokens",
+            "cache_write",
+            "cache_write_tokens",
+            "cacheCreationTokens",
+            "cache_creation_tokens",
+            "cacheCreationInputTokens",
+            "cache_creation_input_tokens",
+        ])
+        let cttl = usage["cttl"] as? [String: Any]
         let cacheWrite1h = read(
-            usage["cacheWrite1h"]
-                ?? usage["cache_write_1h"]
-                ?? cttl?["ephemeral1h"]
-                ?? cttl?["ephemeral_1h"])
-        let output = read(
-            usage["output"]
-                ?? usage["outputTokens"]
-                ?? usage["output_tokens"]
-                ?? usage["completionTokens"]
-                ?? usage["completion_tokens"])
-
-        let directTotal = read(
-            usage["totalTokens"]
-                ?? usage["total_tokens"]
-                ?? usage["tokenCount"]
-                ?? usage["token_count"]
-                ?? usage["tokens"])
+            ["cacheWrite1h", "cache_write_1h"],
+            fallback: cttl?["ephemeral1h"] ?? cttl?["ephemeral_1h"])
+        let output = read(["output", "outputTokens", "output_tokens", "completionTokens", "completion_tokens"])
+        let directTotal = read(["totalTokens", "total_tokens", "tokenCount", "token_count", "tokens"])
         guard hasCounter, let input, let cacheRead, let cacheWrite, let cacheWrite1h,
               cacheWrite1h <= cacheWrite, let output, let directTotal,
               let derivedTotal = CheckedSum.integers([input, cacheRead, cacheWrite, output])

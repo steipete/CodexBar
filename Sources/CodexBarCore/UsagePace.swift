@@ -109,21 +109,18 @@ public struct UsagePace: Sendable {
             etaSeconds = 0
         } else if paceElapsed > 0, actual > 0 {
             let rate = actual / paceElapsed
-            if rate > 0 {
-                let remaining = 100 - actual
-                let candidate = remaining / rate
-                if candidate >= effectiveTimeUntilReset {
-                    willLastToReset = true
-                } else if let workDays = workdayProgress?.workDays {
-                    etaSeconds = Self.wallClockInterval(
-                        from: now,
-                        to: resetsAt,
-                        consumingWorkSeconds: candidate,
-                        workDays: workDays,
-                        calendar: calendar)
-                } else {
-                    etaSeconds = candidate
-                }
+            let candidate = (100 - actual) / rate
+            if candidate >= effectiveTimeUntilReset {
+                willLastToReset = true
+            } else if let workDays = workdayProgress?.workDays {
+                etaSeconds = Self.wallClockInterval(
+                    from: now,
+                    to: resetsAt,
+                    consumingWorkSeconds: candidate,
+                    workDays: workDays,
+                    calendar: calendar)
+            } else {
+                etaSeconds = candidate
             }
         } else if paceElapsed > 0, actual == 0 {
             willLastToReset = true
@@ -136,7 +133,6 @@ public struct UsagePace: Sendable {
             actualUsedPercent: actual,
             etaSeconds: etaSeconds,
             willLastToReset: willLastToReset,
-            runOutProbability: nil,
             speedMultiplierToReset: speedMultiplierToReset)
     }
 
@@ -194,40 +190,19 @@ public struct UsagePace: Sendable {
         workDays: Int,
         calendar: Calendar) -> WorkdayProgress?
     {
-        let windowStart = resetsAt.addingTimeInterval(-duration)
-
-        var totalWorkSeconds: TimeInterval = 0
-        var elapsedWorkSeconds: TimeInterval = 0
-        var remainingWorkSeconds: TimeInterval = 0
-
-        var cursor = windowStart
-        while cursor < resetsAt {
-            guard let startOfNextDay = Self.nextDayBoundary(after: cursor, calendar: calendar),
-                  startOfNextDay > cursor
-            else {
-                return nil
-            }
-            let sliceEnd = min(startOfNextDay, resetsAt)
-
-            if Self.isWorkday(cursor, calendar: calendar, workDays: workDays) {
-                let sliceDuration = sliceEnd.timeIntervalSince(cursor)
-                totalWorkSeconds += sliceDuration
-                if now > cursor {
-                    elapsedWorkSeconds += min(now, sliceEnd).timeIntervalSince(cursor)
-                }
-                if now < sliceEnd {
-                    remainingWorkSeconds += sliceEnd.timeIntervalSince(max(now, cursor))
-                }
-            }
-            cursor = sliceEnd
-        }
-
-        guard totalWorkSeconds > 0 else { return nil }
+        guard let slices = self.workSlices(
+            from: resetsAt.addingTimeInterval(-duration),
+            to: resetsAt,
+            workDays: workDays,
+            calendar: calendar)
+        else { return nil }
+        let totalSeconds = slices.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) }
+        guard totalSeconds > 0 else { return nil }
         return WorkdayProgress(
             workDays: workDays,
-            totalSeconds: totalWorkSeconds,
-            elapsedSeconds: elapsedWorkSeconds,
-            remainingSeconds: remainingWorkSeconds)
+            totalSeconds: totalSeconds,
+            elapsedSeconds: slices.reduce(0) { $0 + max(0, min(now, $1.end).timeIntervalSince($1.start)) },
+            remainingSeconds: slices.reduce(0) { $0 + max(0, $1.end.timeIntervalSince(max(now, $1.start))) })
     }
 
     private static func wallClockInterval(
@@ -237,31 +212,39 @@ public struct UsagePace: Sendable {
         workDays: Int,
         calendar: Calendar) -> TimeInterval?
     {
-        guard requiredWorkSeconds > 0 else { return 0 }
-
+        guard let slices = self.workSlices(from: now, to: resetsAt, workDays: workDays, calendar: calendar)
+        else { return nil }
         var remaining = requiredWorkSeconds
-        var cursor = now
-        while cursor < resetsAt {
-            guard let startOfNextDay = Self.nextDayBoundary(after: cursor, calendar: calendar),
-                  startOfNextDay > cursor
-            else {
-                return nil
+        for slice in slices {
+            let available = slice.end.timeIntervalSince(slice.start)
+            if remaining <= available {
+                return slice.start.addingTimeInterval(remaining).timeIntervalSince(now)
             }
-            let sliceEnd = min(startOfNextDay, resetsAt)
-            if Self.isWorkday(cursor, calendar: calendar, workDays: workDays) {
-                let available = sliceEnd.timeIntervalSince(cursor)
-                if remaining <= available {
-                    return cursor.addingTimeInterval(remaining).timeIntervalSince(now)
-                }
-                remaining -= available
-            }
-            cursor = sliceEnd
+            remaining -= available
         }
         return nil
     }
 
-    private static func nextDayBoundary(after date: Date, calendar: Calendar) -> Date? {
-        calendar.dateInterval(of: .day, for: date)?.end
+    /// The parts of a range that fall on work days, cut at local midnights. Nil when the calendar cannot advance.
+    private static func workSlices(
+        from start: Date,
+        to end: Date,
+        workDays: Int,
+        calendar: Calendar) -> [(start: Date, end: Date)]?
+    {
+        var slices: [(start: Date, end: Date)] = []
+        var cursor = start
+        while cursor < end {
+            guard let startOfNextDay = calendar.dateInterval(of: .day, for: cursor)?.end,
+                  startOfNextDay > cursor
+            else { return nil }
+            let sliceEnd = min(startOfNextDay, end)
+            if self.isWorkday(cursor, calendar: calendar, workDays: workDays) {
+                slices.append((cursor, sliceEnd))
+            }
+            cursor = sliceEnd
+        }
+        return slices
     }
 
     private static func isWorkday(_ date: Date, calendar: Calendar, workDays: Int) -> Bool {

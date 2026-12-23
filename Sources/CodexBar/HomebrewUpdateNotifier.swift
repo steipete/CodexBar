@@ -27,11 +27,12 @@ final class HomebrewUpdateNotifier {
     }
 
     func update(availableVersion: String?, notify: Bool) {
-        if let submitted = self.dependencies.lastSubmittedVersion(), submitted != availableVersion {
+        let submitted = self.dependencies.lastSubmittedVersion()
+        if let submitted, submitted != availableVersion {
             self.dependencies.remove(submitted)
         }
         if self.availableVersion != availableVersion {
-            if let previousVersion = self.availableVersion {
+            if let previousVersion = self.availableVersion, previousVersion != submitted {
                 self.dependencies.remove(previousVersion)
             }
             self.availableVersion = availableVersion

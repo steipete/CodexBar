@@ -34,16 +34,13 @@ struct CostUsageClaudeReconciliationMemoryTests {
         cache.files["empty"] = .init(mtimeUnixMs: 0, size: 0, days: [:], claudeRows: [])
         let rows = CostUsageScanner.reconciledClaudeRows(cache: cache)
         CostUsageScanner.rebuildClaudeDays(cache: &cache, rows: rows)
-        let report = CostUsageScanner.buildClaudeReportFromCache(
-            cache: cache,
-            range: CostUsageClaudeRebuildTests.range,
-            now: CostUsageClaudeRebuildTests.now,
-            modelsDevCacheRoot: env.cacheRoot)
+        let ordered = CostUsageClaudeRebuildTests.inKeyOrder(rows)
+        let report = CostUsageClaudeRebuildTests.report(cache: cache, rows: ordered, cacheRoot: env.cacheRoot)
         #expect(report.data.contains { $0.cacheSavings != nil })
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let bytes = try [
-            encoder.encode(Array(rows)), encoder.encode(cache.days),
+            encoder.encode(ordered), encoder.encode(cache.days),
             encoder.encode(CostUsageClaudeRebuildTests.withoutCacheSavings(report)),
             encoder.encode(report.hourly.map(CostUsageCodexPreviousReport.HourlyEntry.init)),
             encoder.encode(report.quotaSlices.map(CostUsageCodexPreviousReport.QuotaSlice.init)),

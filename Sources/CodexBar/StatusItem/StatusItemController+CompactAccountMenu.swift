@@ -174,9 +174,7 @@ extension StatusItemController {
         if !plan.rows.isEmpty {
             menu.addItem(.separator())
         }
-        if self.addStorageMenuCardSection(to: menu, provider: provider, width: context.menuWidth) {
-            menu.addItem(.separator())
-        }
+        self.addStorageMenuCardSection(to: menu, context: context)
     }
 
     /// Classic stacked layout: one full card per account. Shared fallback for
@@ -201,9 +199,7 @@ extension StatusItemController {
                 planAction: planAction?(index)))
             menu.addItem(.separator())
         }
-        if self.addStorageMenuCardSection(to: menu, provider: context.currentProvider, width: context.menuWidth) {
-            menu.addItem(.separator())
-        }
+        self.addStorageMenuCardSection(to: menu, context: context)
     }
 
     // MARK: - Projections

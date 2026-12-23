@@ -58,18 +58,8 @@ public struct CodexBarConfigStore: @unchecked Sendable {
         return try Data(contentsOf: self.fileURL)
     }
 
-    public func loadOrCreateDefault() throws -> CodexBarConfig {
-        if let existing = try self.load() {
-            return existing
-        }
-        let config = CodexBarConfig.makeDefault()
-        try self.save(config)
-        return config
-    }
-
     public func save(_ config: CodexBarConfig) throws {
-        let data = try self.encodedData(for: config)
-        try self.saveEncodedData(data)
+        try self.saveEncodedData(self.encodedData(for: config))
     }
 
     /// Compare and publish under the same interprocess lock used by app saves.
@@ -115,15 +105,6 @@ public struct CodexBarConfigStore: @unchecked Sendable {
         try PrivateFileWriteLock.withLock(for: self.fileURL, fileManager: self.fileManager, wait: false) {
             guard var config = try self.load(), try update(&config) else { return }
             try CredentialFileWriter.writePrivate(self.encodedData(for: config), to: self.fileURL)
-        }
-    }
-
-    public func deleteIfPresent() throws {
-        guard self.fileManager.fileExists(atPath: self.fileURL.path) else { return }
-        try PrivateFileWriteLock.withLock(for: self.fileURL, fileManager: self.fileManager) {
-            if self.fileManager.fileExists(atPath: self.fileURL.path) {
-                try self.fileManager.removeItem(at: self.fileURL)
-            }
         }
     }
 

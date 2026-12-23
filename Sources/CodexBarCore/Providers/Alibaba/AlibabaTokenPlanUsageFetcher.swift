@@ -155,39 +155,7 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
             url: url, cookie: normalizedAPIHeader, region: region, environment: environment, accept: "*/*")
         request.httpBody = self.subscriptionSummaryRequestBody(region: region, secToken: secToken)
 
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await apiSession.data(for: request)
-        } catch {
-            Self.log.error(
-                "Alibaba Token Plan request failed",
-                metadata: [
-                    "apiHost": url.host ?? "unknown",
-                    "error": error.localizedDescription,
-                ])
-            throw AlibabaTokenPlanUsageError.networkError(error.localizedDescription)
-        }
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            Self.log.error("Alibaba Token Plan response was not HTTP")
-            throw AlibabaTokenPlanUsageError.networkError("Invalid response")
-        }
-        Self.log.info(
-            "Alibaba Token Plan HTTP response",
-            metadata: [
-                "status": "\(httpResponse.statusCode)",
-                "bodyBytes": "\(data.count)",
-                "contentType": httpResponse.value(forHTTPHeaderField: "Content-Type") ?? "none",
-            ])
-        guard httpResponse.statusCode == 200 else {
-            if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 || httpResponse.isAlibabaLoginRedirect {
-                throw AlibabaTokenPlanUsageError.loginRequired
-            }
-            Self.log.error("Alibaba Token Plan returned HTTP \(httpResponse.statusCode)")
-            throw AlibabaTokenPlanUsageError.apiError("HTTP \(httpResponse.statusCode)")
-        }
-
+        let data = try await self.quotaResponse(for: request, session: apiSession)
         return try self.parseUsageSnapshot(from: data, now: now)
     }
 
@@ -357,29 +325,47 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
             accept: "application/json, text/plain, */*")
         request.httpBody = try self.personalAPIRequestBody(api: api, dataParameters: dataParameters, context: context)
 
+        return try await self.quotaResponse(for: request, session: context.session, personalAPI: api)
+    }
+
+    private static func quotaResponse(
+        for request: URLRequest,
+        session: any ProviderHTTPTransport,
+        personalAPI: String? = nil) async throws -> Data
+    {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await context.session.data(for: request)
+            (data, response) = try await session.data(for: request)
         } catch {
+            if personalAPI == nil {
+                Self.log.error(
+                    "Alibaba Token Plan request failed",
+                    metadata: ["apiHost": request.url?.host ?? "unknown", "error": error.localizedDescription])
+            }
             throw AlibabaTokenPlanUsageError.networkError(error.localizedDescription)
         }
-        guard let httpResponse = response as? HTTPURLResponse else {
+        guard let http = response as? HTTPURLResponse else {
+            if personalAPI == nil { Self.log.error("Alibaba Token Plan response was not HTTP") }
             throw AlibabaTokenPlanUsageError.networkError("Invalid response")
         }
-        Self.log.info(
-            "Alibaba Token Plan Personal HTTP response",
-            metadata: [
-                "api": api,
-                "status": "\(httpResponse.statusCode)",
-                "bodyBytes": "\(data.count)",
-                "contentType": httpResponse.value(forHTTPHeaderField: "Content-Type") ?? "none",
-            ])
-        guard httpResponse.statusCode == 200 else {
-            if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 || httpResponse.isAlibabaLoginRedirect {
+        var metadata = [
+            "status": "\(http.statusCode)",
+            "bodyBytes": "\(data.count)",
+            "contentType": http.value(forHTTPHeaderField: "Content-Type") ?? "none",
+        ]
+        if let personalAPI {
+            metadata["api"] = personalAPI
+            Self.log.info("Alibaba Token Plan Personal HTTP response", metadata: metadata)
+        } else {
+            Self.log.info("Alibaba Token Plan HTTP response", metadata: metadata)
+        }
+        guard http.statusCode == 200 else {
+            if http.statusCode == 401 || http.statusCode == 403 || http.isAlibabaLoginRedirect {
                 throw AlibabaTokenPlanUsageError.loginRequired
             }
-            throw AlibabaTokenPlanUsageError.apiError("HTTP \(httpResponse.statusCode)")
+            if personalAPI == nil { Self.log.error("Alibaba Token Plan returned HTTP \(http.statusCode)") }
+            throw AlibabaTokenPlanUsageError.apiError("HTTP \(http.statusCode)")
         }
         return data
     }
@@ -836,8 +822,8 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
     }
 
     private static func findResetDate(in payload: [String: Any]) -> Date? {
-        self.anyDate(for: self.resetDateKeys, in: payload) ??
-            self.findFirstDate(forKeys: self.resetDateKeys, in: payload)
+        OneConsoleJSON.firstValue(forKeys: self.resetDateKeys, in: payload, transform: OneConsoleJSON.date) ??
+            OneConsoleJSON.findFirstValue(forExactKeys: self.resetDateKeys, in: payload, transform: self.parseDate)
     }
 
     private static func payloadDiagnostics(payload: [String: Any]) -> String {
@@ -867,16 +853,8 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         OneConsoleJSON.findFirstValue(forExactKeys: keys, in: value, transform: OneConsoleJSON.int)
     }
 
-    private static func findFirstDate(forKeys keys: [String], in value: Any) -> Date? {
-        OneConsoleJSON.findFirstValue(forExactKeys: keys, in: value, transform: self.parseDate)
-    }
-
     private static func anyDouble(for keys: [String], in dict: [String: Any]) -> Double? {
         OneConsoleJSON.firstValue(forKeys: keys, in: dict, transform: self.parseDouble)
-    }
-
-    private static func anyDate(for keys: [String], in dict: [String: Any]) -> Date? {
-        OneConsoleJSON.firstValue(forKeys: keys, in: dict, transform: OneConsoleJSON.date)
     }
 
     private static func parseDouble(_ raw: Any?) -> Double? {

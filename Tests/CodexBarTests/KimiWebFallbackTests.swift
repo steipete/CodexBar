@@ -67,49 +67,32 @@ struct KimiWebFallbackTests {
         #expect(calls.snapshot.isEmpty)
     }
 
-    @Test(arguments: [
+    @Test(arguments: [ProviderCookieSource.off, .manual], [
         ["KIMI_AUTH_TOKEN": "eyJ.fixture.token"],
-        ["KIMI_AUTH_TOKEN": "raw-ambient-token"],
+        ["kimi_auth_token": "raw-ambient-token"],
         ["KIMI_MANUAL_COOKIE": "kimi-auth=ambient-manual"],
     ])
-    func `cookie source off ignores ambient environment tokens`(environment: [String: String]) async {
-        let calls = KimiFallbackCalls()
-        let strategy = Self.strategy(calls: calls) { _ in Self.usage() }
-        let context = Self.context(source: .off, manual: "kimi-auth=saved", environment: environment)
-
-        #expect(KimiCookieHeader.resolveCookieOverride(context: context) == nil)
-        #expect(KimiWebFetchStrategy.hasDirectCredential(context) == false)
-        #expect(await strategy.isAvailable(context) == false)
-        do {
-            _ = try await strategy.fetch(context)
-            Issue.record("Expected missing token when cookieSource is off")
-        } catch KimiAPIError.missingToken {} catch {
-            Issue.record("Unexpected error: \(error)")
-        }
-        #expect(calls.snapshot.isEmpty)
-    }
-
-    @Test(arguments: [
-        ["KIMI_AUTH_TOKEN": "eyJ.fixture.token"],
-        ["KIMI_AUTH_TOKEN": "raw-ambient-token"],
-        ["KIMI_MANUAL_COOKIE": "kimi-auth=ambient-manual"],
-    ])
-    func `unparseable non-empty manual cookie does not fall through to ambient environment tokens`(
-        environment: [String: String]) async
+    func `Off and invalid Manual block ambient tokens in diagnostics and requests`(
+        source: ProviderCookieSource, environment: [String: String]) async throws
     {
         let calls = KimiFallbackCalls()
         let strategy = Self.strategy(calls: calls) { _ in Self.usage() }
-        let context = Self.context(source: .manual, manual: "not-a-token", environment: environment)
-
+        let manual = source == .off ? "kimi-auth=saved" : "not-a-token"
+        let context = Self.context(source: source, manual: manual, environment: environment)
+        let credentials = try #require(KimiProviderDescriptor.descriptor.credentials)
+        let summary = credentials.diagnosticAuthSummary(
+            account: nil,
+            config: ProviderConfig(id: .kimi, cookieHeader: manual, cookieSource: source),
+            environment: environment,
+            settings: context.settings)
+        #expect(!summary.configured)
         #expect(KimiCookieHeader.resolveCookieOverride(context: context) == nil)
-        #expect(KimiWebFetchStrategy.hasDirectCredential(context) == false)
+        #expect(!KimiWebFetchStrategy.hasDirectCredential(context))
         #expect(await strategy.isAvailable(context) == false)
         do {
             _ = try await strategy.fetch(context)
-            Issue.record("Expected missing token for unparseable manual cookie")
-        } catch KimiAPIError.missingToken {} catch {
-            Issue.record("Unexpected error: \(error)")
-        }
+            Issue.record("Expected missing token")
+        } catch KimiAPIError.missingToken {}
         #expect(calls.snapshot.isEmpty)
     }
 

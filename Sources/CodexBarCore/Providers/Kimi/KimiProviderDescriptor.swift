@@ -37,15 +37,17 @@ public enum KimiProviderDescriptor {
                     environment.removeValue(forKey: key)
                 }
             }),
-        authDetector: { environment, _ in
-            var modes: [String] = []
-            if KimiSettingsReader.apiKey(environment: environment) != nil {
+        diagnosticSummary: { account, config, environment, settings in
+            var modes = account == nil ? [] : ["tokenAccount"]
+            if config?.sanitizedAPIKey != nil || KimiSettingsReader.apiKey(environment: environment) != nil {
                 modes.append("api")
             }
-            if KimiSettingsReader.authToken(environment: environment) != nil {
+            if KimiCookieHeader.resolveCookieOverride(settings: settings?.kimi, environment: environment) != nil ||
+                KimiCookieHeader.fallbackToken(settings: settings?.kimi, environment: environment) != nil
+            {
                 modes.append("web")
             }
-            return modes
+            return ProviderDiagnosticAuthSummary(configured: !modes.isEmpty, modes: modes)
         },
         configValidator: ProviderCredentialAdapter.regionValidator(
             displayName: "Kimi", isValid: { KimiRegion(rawValue: $0) != nil }),
@@ -137,6 +139,7 @@ public enum KimiProviderDescriptor {
                 aliases: ["kimi-ai"],
                 versionDetector: { _ in ProviderVersionDetector.kimiVersion() },
                 browserSupportExemption: { sourceMode, environment, settings in
+                    if let source = settings?.kimi?.cookieSource, source != .auto { return true }
                     guard sourceMode == .auto else { return false }
                     return environment.map { environment in
                         ProviderTokenResolver.token(for: .kimi, kind: .secondary, environment: environment) != nil ||
@@ -325,23 +328,12 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
         self.browserTokens = browserTokens
     }
 
-    private static func hasUnparseableManualCookie(_ context: ProviderFetchContext) -> Bool {
-        guard let settings = context.settings?.kimi,
-              settings.cookieSource == .manual,
-              SettingsValue.cleaned(settings.manualCookieHeader) != nil
-        else { return false }
-        return KimiCookieHeader.resolveCookieOverride(context: context) == nil
-    }
-
     static func hasDirectCredential(_ context: ProviderFetchContext) -> Bool {
-        guard context.settings?.kimi?.cookieSource != .off else { return false }
-        if KimiCookieHeader.resolveCookieOverride(context: context) != nil { return true }
-        guard !self.hasUnparseableManualCookie(context) else { return false }
-        return ProviderTokenResolver.token(for: .kimi, environment: context.env) != nil
+        KimiCookieHeader.resolveCookieOverride(context: context) != nil ||
+            KimiCookieHeader.fallbackToken(settings: context.settings?.kimi, environment: context.env) != nil
     }
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        guard context.settings?.kimi?.cookieSource != .off else { return false }
         if Self.hasDirectCredential(context) { return true }
         guard KimiBrowserImportPolicy.allowsImport(context) else { return false }
         let region = context.settings?.kimi?.region ?? .china
@@ -350,22 +342,18 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         try Task.checkCancellation()
-        guard context.settings?.kimi?.cookieSource != .off else {
-            throw KimiAPIError.missingToken
-        }
         let region = context.settings?.kimi?.region ?? .china
         let snapshot: KimiUsageSnapshot
         if let override = KimiCookieHeader.resolveCookieOverride(context: context) {
             snapshot = try await self.fetchUsage(KimiWebCredential(token: override.token), region)
         } else {
-            guard !Self.hasUnparseableManualCookie(context) else {
-                throw KimiAPIError.missingToken
-            }
             let automatic = KimiBrowserImportPolicy.allowsImport(context)
             snapshot = try await Self.fetchWithFallback(
                 desktopCredential: automatic ? self.desktopCredential(region) : nil,
                 browserTokens: { automatic ? self.browserTokens(region) : [] },
-                environmentToken: ProviderTokenResolver.token(for: .kimi, environment: context.env),
+                environmentToken: KimiCookieHeader.fallbackToken(
+                    settings: context.settings?.kimi,
+                    environment: context.env),
                 fetchUsage: { try await self.fetchUsage($0, region) })
         }
         return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "Kimi web cookie")

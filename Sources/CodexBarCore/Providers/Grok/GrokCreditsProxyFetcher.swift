@@ -20,16 +20,19 @@ public enum GrokCreditsProxyFetcher {
             throw GrokWebBillingError.missingCredentials
         }
 
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "GET"
-        request.timeoutInterval = Self.requestTimeoutSeconds
+        let request = self.request(endpoint, credentials: credentials, timeout: Self.requestTimeoutSeconds)
+        let response = try await GrokWebBillingFetcher.billingResponse(for: request, transport: transport)
+        return try Self.parseSnapshot(response.data)
+    }
+
+    /// Every CLI proxy route authenticates as the Grok CLI.
+    static func request(_ endpoint: URL, credentials: GrokCredentials, timeout: TimeInterval) -> URLRequest {
+        var request = URLRequest(url: endpoint, timeoutInterval: timeout)
         request.setValue("Bearer \(credentials.accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("xai-grok-cli", forHTTPHeaderField: "x-xai-token-auth")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
-
-        let response = try await GrokWebBillingFetcher.billingResponse(for: request, transport: transport)
-        return try Self.parseSnapshot(response.data)
+        return request
     }
 
     static func parseSnapshot(_ data: Data, now: Date = .now) throws -> GrokWebBillingSnapshot {

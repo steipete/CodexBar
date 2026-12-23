@@ -1,7 +1,7 @@
 import Foundation
 
 extension ProviderConfig {
-    private enum CodingKeys: String, CodingKey, CaseIterable {
+    private enum CodingKeys: String, CodingKey {
         case id
         case enabled
         case source
@@ -23,75 +23,60 @@ extension ProviderConfig {
     }
 
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: ProviderConfigCodingKey.self)
-        self.id = try container.decode(ProviderInstanceID.self, forKey: .init(CodingKeys.id.rawValue))
-        self.enabled = try container.decodeIfPresent(Bool.self, forKey: .init(CodingKeys.enabled.rawValue))
-        self.source = try container.decodeIfPresent(ProviderSourceMode.self, forKey: .init(CodingKeys.source.rawValue))
-        self.extrasEnabled = try container.decodeIfPresent(Bool.self, forKey: .init(CodingKeys.extrasEnabled.rawValue))
-        self.apiKey = try container.decodeIfPresent(String.self, forKey: .init(CodingKeys.apiKey.rawValue))
-        self.secretKey = try container.decodeIfPresent(String.self, forKey: .init(CodingKeys.secretKey.rawValue))
-        self.cookieHeader = try container.decodeIfPresent(String.self, forKey: .init(CodingKeys.cookieHeader.rawValue))
-        self.cookieSource = try container.decodeIfPresent(
-            ProviderCookieSource.self,
-            forKey: .init(CodingKeys.cookieSource.rawValue))
-        self.region = try container.decodeIfPresent(String.self, forKey: .init(CodingKeys.region.rawValue))
-        self.workspaceID = try container.decodeIfPresent(String.self, forKey: .init(CodingKeys.workspaceID.rawValue))
-        self.enterpriseHost = try container.decodeIfPresent(
-            String.self,
-            forKey: .init(CodingKeys.enterpriseHost.rawValue))
-        self.tokenAccounts = try container.decodeIfPresent(
-            ProviderTokenAccountData.self,
-            forKey: .init(CodingKeys.tokenAccounts.rawValue))
-        self.quotaWarnings = try container.decodeIfPresent(
-            QuotaWarningConfig.self,
-            forKey: .init(CodingKeys.quotaWarnings.rawValue))
-        self.accentColor = try container.decodeIfPresent(String.self, forKey: .init(CodingKeys.accentColor.rawValue))
-        self.hiddenUsageItemIDs = try container.decodeIfPresent(
-            [String].self,
-            forKey: .init(CodingKeys.hiddenUsageItemIDs.rawValue))
-        self.modelRateLimits = try container.decodeIfPresent(
-            [ProviderModelRateLimit].self,
-            forKey: .init(CodingKeys.modelRateLimits.rawValue)).map(ProviderModelRateLimit.validated)
-        self.pluginSettings = try container.decodeIfPresent(
-            [String: String].self,
-            forKey: .init(CodingKeys.pluginSettings.rawValue))
-        self.pluginSecrets = try container.decodeIfPresent(
-            [String: String].self,
-            forKey: .init(CodingKeys.pluginSecrets.rawValue))
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(ProviderInstanceID.self, forKey: .id)
+        self.enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled)
+        self.source = try container.decodeIfPresent(ProviderSourceMode.self, forKey: .source)
+        self.extrasEnabled = try container.decodeIfPresent(Bool.self, forKey: .extrasEnabled)
+        self.apiKey = try container.decodeIfPresent(String.self, forKey: .apiKey)
+        self.secretKey = try container.decodeIfPresent(String.self, forKey: .secretKey)
+        self.cookieHeader = try container.decodeIfPresent(String.self, forKey: .cookieHeader)
+        self.cookieSource = try container.decodeIfPresent(ProviderCookieSource.self, forKey: .cookieSource)
+        self.region = try container.decodeIfPresent(String.self, forKey: .region)
+        self.workspaceID = try container.decodeIfPresent(String.self, forKey: .workspaceID)
+        self.enterpriseHost = try container.decodeIfPresent(String.self, forKey: .enterpriseHost)
+        self.tokenAccounts = try container.decodeIfPresent(ProviderTokenAccountData.self, forKey: .tokenAccounts)
+        self.quotaWarnings = try container.decodeIfPresent(QuotaWarningConfig.self, forKey: .quotaWarnings)
+        self.accentColor = try container.decodeIfPresent(String.self, forKey: .accentColor)
+        self.hiddenUsageItemIDs = try container.decodeIfPresent([String].self, forKey: .hiddenUsageItemIDs)
+        self.modelRateLimits = try container.decodeIfPresent([ProviderModelRateLimit].self, forKey: .modelRateLimits)
+            .map(ProviderModelRateLimit.validated)
+        self.pluginSettings = try container.decodeIfPresent([String: String].self, forKey: .pluginSettings)
+        self.pluginSecrets = try container.decodeIfPresent([String: String].self, forKey: .pluginSecrets)
 
-        let genericKeys = Set(CodingKeys.allCases.map(\.rawValue))
-        self.extensionValues = try container.allKeys.reduce(into: [:]) { values, key in
-            guard !genericKeys.contains(key.stringValue), try !container.decodeNil(forKey: key) else { return }
-            values[key.stringValue] = try container.decode(ProviderConfigExtensionValue.self, forKey: key)
+        let extensions = try decoder.container(keyedBy: ProviderConfigCodingKey.self)
+        self.extensionValues = try extensions.allKeys.reduce(into: [:]) { values, key in
+            guard CodingKeys(stringValue: key.stringValue) == nil, try !extensions.decodeNil(forKey: key)
+            else { return }
+            values[key.stringValue] = try extensions.decode(ProviderConfigExtensionValue.self, forKey: key)
         }
     }
 
     public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: ProviderConfigCodingKey.self)
-        try container.encode(self.id, forKey: .init(CodingKeys.id.rawValue))
-        try container.encodeIfPresent(self.enabled, forKey: .init(CodingKeys.enabled.rawValue))
-        try container.encodeIfPresent(self.source, forKey: .init(CodingKeys.source.rawValue))
-        try container.encodeIfPresent(self.extrasEnabled, forKey: .init(CodingKeys.extrasEnabled.rawValue))
-        try container.encodeIfPresent(self.apiKey, forKey: .init(CodingKeys.apiKey.rawValue))
-        try container.encodeIfPresent(self.secretKey, forKey: .init(CodingKeys.secretKey.rawValue))
-        try container.encodeIfPresent(self.cookieHeader, forKey: .init(CodingKeys.cookieHeader.rawValue))
-        try container.encodeIfPresent(self.cookieSource, forKey: .init(CodingKeys.cookieSource.rawValue))
-        try container.encodeIfPresent(self.region, forKey: .init(CodingKeys.region.rawValue))
-        try container.encodeIfPresent(self.workspaceID, forKey: .init(CodingKeys.workspaceID.rawValue))
-        try container.encodeIfPresent(self.enterpriseHost, forKey: .init(CodingKeys.enterpriseHost.rawValue))
-        try container.encodeIfPresent(self.tokenAccounts, forKey: .init(CodingKeys.tokenAccounts.rawValue))
-        try container.encodeIfPresent(self.quotaWarnings, forKey: .init(CodingKeys.quotaWarnings.rawValue))
-        try container.encodeIfPresent(self.accentColor, forKey: .init(CodingKeys.accentColor.rawValue))
-        try container.encodeIfPresent(
-            self.hiddenUsageItemIDs,
-            forKey: .init(CodingKeys.hiddenUsageItemIDs.rawValue))
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.id, forKey: .id)
+        try container.encodeIfPresent(self.enabled, forKey: .enabled)
+        try container.encodeIfPresent(self.source, forKey: .source)
+        try container.encodeIfPresent(self.extrasEnabled, forKey: .extrasEnabled)
+        try container.encodeIfPresent(self.apiKey, forKey: .apiKey)
+        try container.encodeIfPresent(self.secretKey, forKey: .secretKey)
+        try container.encodeIfPresent(self.cookieHeader, forKey: .cookieHeader)
+        try container.encodeIfPresent(self.cookieSource, forKey: .cookieSource)
+        try container.encodeIfPresent(self.region, forKey: .region)
+        try container.encodeIfPresent(self.workspaceID, forKey: .workspaceID)
+        try container.encodeIfPresent(self.enterpriseHost, forKey: .enterpriseHost)
+        try container.encodeIfPresent(self.tokenAccounts, forKey: .tokenAccounts)
+        try container.encodeIfPresent(self.quotaWarnings, forKey: .quotaWarnings)
+        try container.encodeIfPresent(self.accentColor, forKey: .accentColor)
+        try container.encodeIfPresent(self.hiddenUsageItemIDs, forKey: .hiddenUsageItemIDs)
         if let limits = self.modelRateLimits, !limits.isEmpty {
-            try container.encode(limits, forKey: .init(CodingKeys.modelRateLimits.rawValue))
+            try container.encode(limits, forKey: .modelRateLimits)
         }
-        try container.encodeIfPresent(self.pluginSettings, forKey: .init(CodingKeys.pluginSettings.rawValue))
-        try container.encodeIfPresent(self.pluginSecrets, forKey: .init(CodingKeys.pluginSecrets.rawValue))
+        try container.encodeIfPresent(self.pluginSettings, forKey: .pluginSettings)
+        try container.encodeIfPresent(self.pluginSecrets, forKey: .pluginSecrets)
+        var extensions = encoder.container(keyedBy: ProviderConfigCodingKey.self)
         for (key, value) in self.extensionValues {
-            try container.encode(value, forKey: .init(key))
+            try extensions.encode(value, forKey: .init(key))
         }
     }
 
@@ -103,9 +88,7 @@ extension ProviderConfig {
     }
 
     mutating func setExtensionValue(_ value: (some Codable)?, forKey key: String) {
-        precondition(
-            !CodingKeys.allCases.map(\.rawValue).contains(key),
-            "Provider extension key collides with a generic key")
+        precondition(CodingKeys(stringValue: key) == nil, "Provider extension key collides with a generic key")
         guard let value else {
             self.extensionValues[key] = nil
             return

@@ -76,7 +76,7 @@ struct UsageStoreSupplementalUsageTests {
         let resetCredits = try #require(GrokRemainingResetsFetcher.snapshot(tokens: [token], now: now))
         let initial = Self.snapshot(updatedAt: now)
             .withGrokResetCredits(resetCredits)
-            .replacing(details: .value(GrokRemainingResetsFetcher.detailSections(tokens: [token], now: now)))
+            .replacing(details: .value(GrokRemainingResetsFetcher.detailSections(snapshot: resetCredits, now: now)))
         store._test_providerFetchOutcomeOverride = { _ in
             Self.outcome(
                 snapshot: initial,
