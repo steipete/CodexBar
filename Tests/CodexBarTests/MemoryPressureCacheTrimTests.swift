@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct MemoryPressureCacheTrimTests {
     @Test
-    func `memory pressure monitor invokes app cache trim and allocator relief handlers`() async {
+    func `memory pressure monitor trims app caches and releases idle scans`() async {
         var handlerCalls = 0
         let releaseProbe = MemoryPressureReleaseProbe()
         let monitor = MemoryPressureMonitor(
@@ -37,12 +37,11 @@ struct MemoryPressureCacheTrimTests {
         hooks.scanStoreOverride = fixture.store
         await CostUsageStoreTestHooks.$current.withValue(hooks) {
             let scan = fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
-            await MemoryPressureRelief.release()
+            await CostUsageStoreAccess.releaseIdleScans()
             #expect(await fixture.store.keepsDecodedScan, "An active scan keeps its rows")
             scan.release()
-            await MemoryPressureRelief.release(includingIdleScans: false)
             #expect(await fixture.store.keepsDecodedScan)
-            await MemoryPressureRelief.release()
+            await CostUsageStoreAccess.releaseIdleScans()
             #expect(await !fixture.store.keepsDecodedScan)
         }
     }
