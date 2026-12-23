@@ -5,8 +5,6 @@ import Testing
 
 struct UsagePaceTextTests {
     private static let localizedKeys: [String] = [
-        "Pace: %@",
-        "Pace: %@ · %@",
         "On pace",
         "%d%% in deficit",
         "%d%% in reserve",
@@ -22,7 +20,6 @@ struct UsagePaceTextTests {
         "session quotas",
         "session_quota_estimate_value_format",
         "≈%d full 5h windows of weekly left · %d windows until reset",
-        "Weekly can run out ≈%d windows early",
         "Estimated: %@",
         "%@ · %@",
     ]

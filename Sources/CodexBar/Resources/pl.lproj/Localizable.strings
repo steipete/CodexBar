@@ -287,7 +287,6 @@
 "Website" = "Strona internetowa";
 "Weekly token limit" = "Tygodniowy limit tokenów";
 "Weekly usage" = "Tygodniowe użycie";
-"Weekly usage unavailable for this account." = "Dane tygodniowego użycia są niedostępne dla tego konta.";
 "Yes" = "Tak";
 "built_format" = "Zbudowano %@";
 "copilot_device_code" = "Kod urządzenia skopiowano do schowka: %1$@\n\nZweryfikuj na: %2$@";
@@ -298,14 +297,9 @@
 "cost_status_no_data" = "%@: brak danych";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: nieobsługiwane";
-"credits_remaining" = "Kredyty: %@";
-"cursor_on_demand" = "Na żądanie: %@";
-"cursor_on_demand_with_limit" = "Na żądanie: %1$@ / %2$@";
-"extra_usage_format" = "Dodatkowe użycie: %1$@ / %2$@";
 "jetbrains_detected_generate" = "Wykryto: %@. Użyj raz asystenta AI, aby wygenerować dane limitu, a następnie odśwież CodexBar.";
 "jetbrains_detected_select" = "Wykryto: %@. Wybierz preferowane IDE w Ustawieniach, a następnie odśwież CodexBar.";
 "last_fetch_failed_with_provider" = "Ostatnie pobranie %@ nie powiodło się:";
-"last_spend" = "Ostatni wydatek: %@";
 "multiple_workspaces_found" = "CodexBar znalazł wiele workspace dla %@. Wybierz workspace do dodania.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Wybierz maksymalnie %@ dostawców";
@@ -742,8 +736,6 @@
 "Updated just now" = "Zaktualizowano przed chwilą";
 "Projected empty in %@" = "Szacowane wyczerpanie za %@";
 "Runs out in %@" = "Skończy się za %@";
-"Pace: %@" = "Tempo: %@";
-"Pace: %@ · %@" = "Tempo: %@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% ryzyka wyczerpania)";
 "%d%% in deficit" = "%d%% deficytu";
@@ -974,7 +966,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Posortowano alfabetycznie (włączeni najpierw) — kliknij, aby użyć własnej kolejności";
 "Endpoint" = "Punkt końcowy";
 "Enterprise host" = "Host Enterprise";
-"Extra usage balance: %@" = "Saldo dodatkowego użycia: %@";
 "Keychain Access Required" = "Wymagany dostęp do pęku kluczy";
 "keychain_prompt_learn_more" = "Dowiedz się więcej…";
 "keychain_prompt_privacy_note" = "Hasło logowania do Maca jest obsługiwane przez macOS, a nie CodexBar. Dostęp do pęku kluczy możesz wyłączyć w dowolnym momencie w Ustawienia → Zaawansowane.";
@@ -1150,7 +1141,6 @@
 "%d hours of usage data across 1 service" = "%d godzin danych użycia w 1 usłudze";
 "1 hour of usage data across %d services" = "1 godzina danych użycia w %d usługach";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d pełnych 5-godz. okien limitu tygodniowego · %d okien do resetu";
-"Weekly can run out ≈%d windows early" = "Limit tygodniowy może wyczerpać się ≈%d okien wcześniej";
 "Estimated: %@" = "Szacunek: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "limit sesji";

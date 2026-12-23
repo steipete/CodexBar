@@ -29,21 +29,5 @@
       <string>リセットまで%d回</string>
     </dict>
   </dict>
-  <key>Weekly can run out ≈%d windows early</key>
-  <dict>
-    <key>NSStringLocalizedFormatKey</key>
-    <string>%#@early@</string>
-    <key>early</key>
-    <dict>
-      <key>NSStringFormatSpecTypeKey</key>
-      <string>NSStringPluralRuleType</string>
-      <key>NSStringFormatValueTypeKey</key>
-      <string>d</string>
-      <key>one</key>
-      <string>週間枠は約%dウィンドウ早く使い切る可能性があります</string>
-      <key>other</key>
-      <string>週間枠は約%dウィンドウ早く使い切る可能性があります</string>
-    </dict>
-  </dict>
 </dict>
 </plist>

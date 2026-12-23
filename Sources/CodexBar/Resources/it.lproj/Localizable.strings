@@ -287,7 +287,6 @@
 "Website" = "Sito web";
 "Weekly token limit" = "Limite token settimanale";
 "Weekly usage" = "Utilizzo settimanale";
-"Weekly usage unavailable for this account." = "Utilizzo settimanale non disponibile per questo account.";
 "Yes" = "Sì";
 "built_format" = "Build %@";
 "copilot_device_code" = "Codice dispositivo copiato negli appunti: %1$@\n\nVerifica su: %2$@";
@@ -298,14 +297,9 @@
 "cost_status_no_data" = "%@: nessun dato ancora";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@: %4$@";
 "cost_status_unsupported" = "%@: non supportato";
-"credits_remaining" = "Crediti: %@";
-"cursor_on_demand" = "Su richiesta: %@";
-"cursor_on_demand_with_limit" = "Su richiesta: %1$@ / %2$@";
-"extra_usage_format" = "Uso extra: %1$@ / %2$@";
 "jetbrains_detected_generate" = "Rilevato: %@. Usa l'assistente AI una volta per generare i dati di quota, poi aggiorna CodexBar.";
 "jetbrains_detected_select" = "Rilevato: %@. Seleziona l'IDE preferito nelle Impostazioni, poi aggiorna CodexBar.";
 "last_fetch_failed_with_provider" = "Ultimo recupero %@ non riuscito:";
-"last_spend" = "Ultima spesa: %@";
 "multiple_workspaces_found" = "CodexBar ha trovato più workspace per %@. Scegli il workspace da aggiungere.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Scegli fino a %@ provider";
@@ -742,8 +736,6 @@
 "Updated just now" = "Aggiornato ora";
 "Projected empty in %@" = "Esaurimento previsto tra %@";
 "Runs out in %@" = "Si esaurisce tra %@";
-"Pace: %@" = "Andamento: %@";
-"Pace: %@ · %@" = "Andamento: %@ · %@";
 "%@ · %@" = "%@ • %@";
 "(%d%% risk)" = "(%d%% rischio di esaurimento)";
 "%d%% in deficit" = "deficit del %d%%";
@@ -974,7 +966,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Ordinati alfabeticamente (prima quelli attivi) — fai clic per usare l’ordine personalizzato";
 "Endpoint" = "Punto finale";
 "Enterprise host" = "Host Enterprise";
-"Extra usage balance: %@" = "Saldo uso extra: %@";
 "Keychain Access Required" = "Accesso Portachiavi richiesto";
 "keychain_prompt_learn_more" = "Ulteriori informazioni…";
 "keychain_prompt_privacy_note" = "L'inserimento della password di accesso al Mac è gestito da macOS, non da CodexBar. Puoi disattivare l'accesso al Portachiavi in qualsiasi momento in Impostazioni → Avanzate.";
@@ -1150,7 +1141,6 @@
 "%d hours of usage data across 1 service" = "%d ore di dati di utilizzo su 1 servizio";
 "1 hour of usage data across %d services" = "1 ora di dati di utilizzo su %d servizi";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d finestre complete da 5 h di quota settimanale · %d finestre al reset";
-"Weekly can run out ≈%d windows early" = "La quota settimanale può esaurirsi ≈%d finestre prima";
 "Estimated: %@" = "Stima: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "quota di sessione";

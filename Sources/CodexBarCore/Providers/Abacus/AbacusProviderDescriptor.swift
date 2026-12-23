@@ -41,10 +41,7 @@ public enum AbacusProviderDescriptor {
         presentation: ProviderUsagePresentation(
             semanticWindowResolver: { .init(session: $0.primary, weekly: nil) },
             menuBarLayoutPrimaryLabel: "Credits",
-            menuCard: ProviderMenuCardPresentation(usesAbacusPace: true),
-            menu: ProviderMenuDescriptorPresentation(
-                primaryDescriptionIsDetail: { _ in true },
-                showsPrimaryWeeklyPace: true)),
+            menuCard: ProviderMenuCardPresentation(usesAbacusPace: true)),
         aliases: ["abacus-ai"])
 
     static func refreshTimeout(for requestTimeout: TimeInterval) -> TimeInterval {

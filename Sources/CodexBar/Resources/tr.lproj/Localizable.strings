@@ -285,7 +285,6 @@
 "Website" = "Web sitesi";
 "Weekly token limit" = "Haftalık token limiti";
 "Weekly usage" = "Haftalık kullanım";
-"Weekly usage unavailable for this account." = "Bu hesap için haftalık kullanım verisi kullanılamıyor.";
 "Yes" = "Evet";
 "built_format" = "Derlenme %@";
 "copilot_device_code" = "Cihaz kodu panoya kopyalandı: %1$@\n\nDoğrulayın: %2$@";
@@ -296,14 +295,9 @@
 "cost_status_no_data" = "%@: henüz veri yok";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: desteklenmiyor";
-"credits_remaining" = "Krediler: %@";
-"cursor_on_demand" = "İsteğe bağlı: %@";
-"cursor_on_demand_with_limit" = "İsteğe bağlı: %1$@ / %2$@";
-"extra_usage_format" = "Ek kullanım: %1$@ / %2$@";
 "jetbrains_detected_generate" = "Algılandı: %@. Kota verisini oluşturmak için AI asistanını bir kez kullanın, ardından CodexBar'ı yenileyin.";
 "jetbrains_detected_select" = "Algılandı: %@. Ayarlar'da tercih ettiğiniz IDE'yi seçin, ardından CodexBar'ı yenileyin.";
 "last_fetch_failed_with_provider" = "Son %@ veri alma işlemi başarısız:";
-"last_spend" = "Son harcama: %@";
 "multiple_workspaces_found" = "CodexBar %@ için birden fazla çalışma alanı buldu. Lütfen eklenecek çalışma alanını seçin.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "En fazla %@ sağlayıcı seçin";
@@ -740,8 +734,6 @@
 "Updated just now" = "Az önce güncellendi";
 "Projected empty in %@" = "%@ içinde tükenmesi tahmin ediliyor";
 "Runs out in %@" = "%@ içinde biter";
-"Pace: %@" = "Tempo: %@";
-"Pace: %@ · %@" = "Tempo: %@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% tükenme riski)";
 "%d%% in deficit" = "%%%d açıkta";
@@ -971,7 +963,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Alfabetik sıralandı (etkin olanlar önce) — özel sıranızı kullanmak için tıklayın";
 "Endpoint" = "Uç nokta";
 "Enterprise host" = "Kurumsal sunucu";
-"Extra usage balance: %@" = "Ek kullanım bakiyesi: %@";
 "Keychain Access Required" = "Anahtar Zinciri erişimi gerekli";
 "keychain_prompt_learn_more" = "Daha fazla bilgi…";
 "keychain_prompt_privacy_note" = "Mac oturum açma parolası girişini CodexBar değil macOS yönetir. Anahtar Zinciri erişimini istediğiniz zaman Ayarlar → Gelişmiş bölümünden devre dışı bırakabilirsiniz.";
@@ -1148,7 +1139,6 @@
 "%d hours of usage data across 1 service" = "%d saat kullanım verisi, 1 hizmet";
 "1 hour of usage data across %d services" = "1 saat kullanım verisi, %d hizmet";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "Haftalık kotadan ≈%d tam 5 saatlik pencere kaldı · sıfırlamaya %d pencere";
-"Weekly can run out ≈%d windows early" = "Haftalık kota ≈%d pencere erken tükenebilir";
 "Estimated: %@" = "Tahmini: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "oturum kotası";

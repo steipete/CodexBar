@@ -47,7 +47,6 @@ extension StatusItemController {
             provider: provider,
             store: self.store,
             account: self.account,
-            managedCodexAccountCoordinator: self.managedCodexAccountCoordinator,
             codexAccountPromotionCoordinator: self.codexAccountPromotionCoordinator,
             updateReady: self.updater.updateStatus.isUpdateReady,
             availableUpdateVersion: self.updater.updateStatus.availableVersion,

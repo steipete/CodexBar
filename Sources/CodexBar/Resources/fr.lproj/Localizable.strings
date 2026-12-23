@@ -301,7 +301,6 @@
 "Website" = "Site web";
 "Weekly token limit" = "Limite hebdomadaire de jetons";
 "Weekly usage" = "Utilisation hebdomadaire";
-"Weekly usage unavailable for this account." = "Utilisation hebdomadaire indisponible pour ce compte.";
 "Yes" = "Oui";
 "built_format" = "Construit %@";
 "copilot_device_code" = "Code de l'appareil copié dans le presse-papier : %1$@\n\nVérifiez à : %2$@";
@@ -312,14 +311,9 @@
 "cost_status_no_data" = "%@ : aucune donnée pour l'instant";
 "cost_status_snapshot" = "%1$@ : %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@ : non pris en charge";
-"credits_remaining" = "Crédits : %@";
-"cursor_on_demand" = "À la demande : %@";
-"cursor_on_demand_with_limit" = "À la demande : %1$@ / %2$@";
-"extra_usage_format" = "Utilisation supplémentaire : %1$@ / %2$@";
 "jetbrains_detected_generate" = "Détecté : %@. Utilisez l'assistant IA une fois pour générer des données de quota, puis actualisez CodexBar.";
 "jetbrains_detected_select" = "Détecté : %@. Sélectionnez votre IDE préféré dans Paramètres, puis actualisez CodexBar.";
 "last_fetch_failed_with_provider" = "La dernière récupération de %@ a échoué :";
-"last_spend" = "Dernière dépense : %@";
 "multiple_workspaces_found" = "CodexBar a trouvé plusieurs espaces de travail pour %@. Veuillez choisir l'espace de travail à ajouter.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Choisissez jusqu'à %@ fournisseurs";
@@ -734,8 +728,6 @@
 "Updated just now" = "Mis à jour tout à l'heure";
 "Projected empty in %@" = "Projeté vide dans %@";
 "Runs out in %@" = "S'épuise dans %@";
-"Pace: %@" = "Rythme : %@";
-"Pace: %@ · %@" = "Rythme : %@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% risque d'épuisement)";
 "%d%% in deficit" = "%d%% en déficit";
@@ -959,7 +951,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Triés par ordre alphabétique (activés en premier) — cliquez pour utiliser votre ordre personnalisé";
 "Endpoint" = "Point de terminaison";
 "Enterprise host" = "Hôte d'entreprise";
-"Extra usage balance: %@" = "Solde d'utilisation supplémentaire : %@";
 "Keychain Access Required" = "Accès au Trousseau requis";
 "keychain_prompt_learn_more" = "En savoir plus…";
 "keychain_prompt_privacy_note" = "La saisie du mot de passe de connexion au Mac est gérée par macOS, pas par CodexBar. Vous pouvez désactiver l'accès au Trousseau à tout moment dans Réglages → Avancé.";
@@ -1146,7 +1137,6 @@
 "%d hours of usage data across 1 service" = "%d heures de données d’usage sur 1 service";
 "1 hour of usage data across %d services" = "1 heure de données d’usage sur %d services";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d fenêtres complètes de 5 h de quota hebdomadaire · %d fenêtres avant réinitialisation";
-"Weekly can run out ≈%d windows early" = "Le quota hebdomadaire peut être épuisé ≈%d fenêtres plus tôt";
 "Estimated: %@" = "Estimation : %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "quota de session";

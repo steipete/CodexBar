@@ -301,7 +301,6 @@
 "Website" = "Web サイト";
 "Weekly token limit" = "週間トークン上限";
 "Weekly usage" = "週間使用量";
-"Weekly usage unavailable for this account." = "このアカウントでは週間使用量を取得できません。";
 "Yes" = "はい";
 "built_format" = "ビルド: %@";
 "copilot_device_code" = "デバイスコードをクリップボードにコピーしました: %1$@\n\n確認先: %2$@";
@@ -312,14 +311,9 @@
 "cost_status_no_data" = "%@: データなし";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: 未対応";
-"credits_remaining" = "クレジット: %@";
-"cursor_on_demand" = "オンデマンド: %@";
-"cursor_on_demand_with_limit" = "オンデマンド: %1$@ / %2$@";
-"extra_usage_format" = "追加使用量: %1$@ / %2$@";
 "jetbrains_detected_generate" = "検出: %@。AI アシスタントを一度使用してクォータデータを生成してから、CodexBar を更新してください。";
 "jetbrains_detected_select" = "検出: %@。設定でお使いの IDE を選択してから、CodexBar を更新してください。";
 "last_fetch_failed_with_provider" = "前回の %@ の取得に失敗しました:";
-"last_spend" = "直近の支出: %@";
 "multiple_workspaces_found" = "CodexBar は %@ の複数のワークスペースを見つけました。追加するワークスペースを選択してください。";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "最大 %@ 個のプロバイダを選択";
@@ -731,8 +725,6 @@
 "Updated just now" = "たった今更新";
 "Projected empty in %@" = "%@ 後に枯渇する見込み";
 "Runs out in %@" = "%@ 後に使い切る見込み";
-"Pace: %@" = "ペース: %@";
-"Pace: %@ · %@" = "ペース: %@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(枯渇リスク %d%%)";
 "%d%% in deficit" = "%d%% 不足";
@@ -956,7 +948,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "アルファベット順（有効なものを先頭）— クリックしてカスタム順に戻す";
 "Endpoint" = "エンドポイント";
 "Enterprise host" = "Enterprise ホスト";
-"Extra usage balance: %@" = "追加使用量の残高: %@";
 "Keychain Access Required" = "キーチェーンへのアクセスが必要です";
 "keychain_prompt_learn_more" = "詳しく見る…";
 "keychain_prompt_privacy_note" = "Macのログインパスワード入力を処理するのはCodexBarではなくmacOSです。キーチェーンへのアクセスは「設定」→「詳細」でいつでも無効にできます。";
@@ -1147,7 +1138,6 @@
 "%d hours of usage data across 1 service" = "%d 時間の使用データ（1 サービス）";
 "1 hour of usage data across %d services" = "1 時間の使用データ（%d サービス）";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "週間枠は約%d回分の完全な5時間ウィンドウ · リセットまで%d回";
-"Weekly can run out ≈%d windows early" = "週間枠は約%dウィンドウ早く使い切る可能性があります";
 "Estimated: %@" = "推定：%@";
 "session_quota_estimate_value_format" = "%1$@%2$@";
 "session quota" = "セッション枠";

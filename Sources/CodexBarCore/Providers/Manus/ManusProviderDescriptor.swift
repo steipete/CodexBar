@@ -19,10 +19,7 @@ public enum ManusProviderDescriptor {
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
                 showsSecondaryBalanceDescription: true,
-                clearsPrimaryReset: true),
-            menu: ProviderMenuDescriptorPresentation(
-                primaryDescriptionIsDetail: { _ in true },
-                secondaryDescriptionMode: .detailWhenResetDatePresent)),
+                clearsPrimaryReset: true)),
         webSource: .init(
             settingsSection: .init(ManusProviderSettingsKey.self, cookieSettings: ManusProviderSettings.self),
             browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
