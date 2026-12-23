@@ -33,6 +33,19 @@ extension ProviderConfig {
         set { self.setExtensionValue(newValue, forKey: "stepfunRegion") }
     }
 
+    package func stepfunCacheScope(for region: StepFunRegion) -> CookieHeaderCache.Scope? {
+        guard let id = self.extensionValue(UUID.self, forKey: "stepfunSession-\(region.rawValue)") else {
+            return region.cookieCacheScope
+        }
+        return .providerVariant("stepfun.\(region.rawValue).\(id)")
+    }
+
+    /// An older in-flight login can still write to its old scope after deletion.
+    package mutating func invalidateStepFunSession(for region: StepFunRegion) {
+        CookieHeaderCache.clear(provider: .stepfun, scope: self.stepfunCacheScope(for: region))
+        self.setExtensionValue(UUID(), forKey: "stepfunSession-\(region.rawValue)")
+    }
+
     /// Only the old CLI stored a manual token in the password slot.
     var stepfunLegacyToken: String? {
         guard self.cookieSource == .manual, self.sanitizedAPIKey == nil,
@@ -62,6 +75,7 @@ public struct StepFunProviderSettings: Sendable {
     public let manualToken: String
     public let username: String
     public let password: String
+    package internal(set) var cacheScope: CookieHeaderCache.Scope?
 
     public init(
         region: StepFunRegion = .chinaMainland,
@@ -75,6 +89,7 @@ public struct StepFunProviderSettings: Sendable {
         self.manualToken = manualToken
         self.username = username
         self.password = password
+        self.cacheScope = region.cookieCacheScope
     }
 }
 
