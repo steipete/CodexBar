@@ -6,29 +6,10 @@ import FoundationNetworking
 public struct BedrockUsageSnapshot: Codable, Sendable {
     public let monthlySpend: Double
     public let monthlyBudget: Double?
-    public let inputTokens: Int?
-    public let outputTokens: Int?
-    public let requestCount: Int?
-    public let region: String
+    public internal(set) var inputTokens: Int?
+    public internal(set) var outputTokens: Int?
+    public internal(set) var requestCount: Int?
     public let updatedAt: Date
-
-    public init(
-        monthlySpend: Double,
-        monthlyBudget: Double?,
-        inputTokens: Int? = nil,
-        outputTokens: Int? = nil,
-        requestCount: Int? = nil,
-        region: String,
-        updatedAt: Date)
-    {
-        self.monthlySpend = monthlySpend
-        self.monthlyBudget = monthlyBudget
-        self.inputTokens = inputTokens
-        self.outputTokens = outputTokens
-        self.requestCount = requestCount
-        self.region = region
-        self.updatedAt = updatedAt
-    }
 
     public var budgetUsedPercent: Double? {
         guard let budget = self.monthlyBudget, budget > 0 else { return nil }
@@ -43,7 +24,7 @@ public struct BedrockUsageSnapshot: Codable, Sendable {
 
 extension BedrockUsageSnapshot {
     public func toUsageSnapshot() -> UsageSnapshot {
-        let reset = Self.endOfCurrentMonth()
+        let reset = Calendar.current.dateInterval(of: .month, for: Date())?.end
         let primary = self.budgetUsedPercent.map {
             RateWindow(usedPercent: $0, windowMinutes: nil, resetsAt: reset, resetDescription: "Monthly budget")
         }
@@ -80,14 +61,6 @@ extension BedrockUsageSnapshot {
             providerCost: cost,
             updatedAt: self.updatedAt,
             identity: identity)
-    }
-
-    private static func endOfCurrentMonth() -> Date? {
-        let calendar = Calendar.current
-        guard let range = calendar.range(of: .day, in: .month, for: Date()) else { return nil }
-        let components = calendar.dateComponents([.year, .month], from: Date())
-        guard let startOfMonth = calendar.date(from: components) else { return nil }
-        return calendar.date(byAdding: .day, value: range.count, to: startOfMonth)
     }
 
     static func formattedTokenCount(_ count: Int) -> String {
@@ -158,7 +131,6 @@ enum BedrockUsageFetcher {
             inputTokens: activity?.inputTokens,
             outputTokens: activity?.outputTokens,
             requestCount: activity?.requestCount,
-            region: region,
             updatedAt: spend.updatedAt)
     }
 
@@ -417,7 +389,6 @@ public enum BedrockUsageError: LocalizedError, Sendable, Equatable {
     case missingCredentials
     case awsCLINotFound
     case profileSessionExpired(String)
-    case networkError(String)
     case apiError(String)
     case parseFailed(String)
     case cloudWatchAPIError(String)
@@ -432,8 +403,6 @@ public enum BedrockUsageError: LocalizedError, Sendable, Equatable {
             "AWS CLI not found. Install the AWS CLI (v2) or set AWS_CLI_PATH to its location."
         case let .profileSessionExpired(profile):
             "AWS profile session expired. Run `aws sso login --profile \(profile)` and try again."
-        case let .networkError(message):
-            "AWS Bedrock network error: \(message)"
         case let .apiError(message):
             "AWS Cost Explorer API error: \(message)"
         case let .parseFailed(message):

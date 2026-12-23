@@ -691,12 +691,6 @@ private final class CountingTokenAccountStore: ProviderTokenAccountStoring, @unc
         }
         return [:]
     }
-
-    func storeAccounts(_: [UsageProvider: ProviderTokenAccountData]) throws {}
-
-    func ensureFileExists() throws -> URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("codexbar-empty-accounts.json")
-    }
 }
 
 private enum TestStoreError: Error {

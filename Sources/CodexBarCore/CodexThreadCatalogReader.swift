@@ -38,8 +38,7 @@ struct CodexThreadCatalogReadResult: Sendable {
     let completeness: CodexThreadCatalogCompleteness
 
     var isComplete: Bool {
-        if case .complete = self.completeness { return true }
-        return false
+        self.completeness == .complete
     }
 }
 
@@ -63,7 +62,7 @@ enum CodexThreadCatalogReader {
     }
 
     static func loadResult(options: CostUsageScanner.Options) -> CodexThreadCatalogReadResult {
-        let url = self.databaseURL(options: options)
+        let url = CodexLocalDataScope.resolve(options: options).stateDatabaseURL
         guard FileManager.default.fileExists(atPath: url.path) else {
             return CodexThreadCatalogReadResult(
                 catalog: .empty,
@@ -73,46 +72,24 @@ enum CodexThreadCatalogReader {
         #if canImport(SQLite3) || canImport(CSQLite3)
         var db: OpaquePointer?
         let openResult = sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil)
-        guard openResult == SQLITE_OK else {
-            let failure: CodexThreadCatalogFailure = openResult == SQLITE_BUSY || openResult == SQLITE_LOCKED
-                ? .locked
-                : openResult == SQLITE_CORRUPT || openResult == SQLITE_NOTADB ? .corrupt : .unreadable
+        guard openResult == SQLITE_OK, let db else {
             sqlite3_close(db)
-            return CodexThreadCatalogReadResult(
-                catalog: .empty,
-                completeness: .unavailable(failure))
+            return self.failure(openResult)
         }
         defer { sqlite3_close(db) }
         sqlite3_busy_timeout(db, 250)
         sqlite3_exec(db, "PRAGMA query_only = ON", nil, nil, nil)
 
-        guard let hasThreadsTable = self.hasThreadsTable(db) else {
-            let code = sqlite3_errcode(db)
-            let failure: CodexThreadCatalogFailure = code == SQLITE_BUSY || code == SQLITE_LOCKED
-                ? .locked
-                : code == SQLITE_CORRUPT || code == SQLITE_NOTADB ? .corrupt : .unreadable
-            return CodexThreadCatalogReadResult(
-                catalog: .empty,
-                completeness: .unavailable(failure))
+        let sql = "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'threads')"
+        guard let exists = try? CostUsageStore.scalarInt(db, sql) else { return self.failure(sqlite3_errcode(db)) }
+        guard exists != 0 else {
+            return CodexThreadCatalogReadResult(catalog: .empty, completeness: .unavailable(.incompatible))
         }
-        guard hasThreadsTable else {
-            return CodexThreadCatalogReadResult(
-                catalog: .empty,
-                completeness: .unavailable(.incompatible))
-        }
-        guard let entries = self.readEntries(db) else {
-            let code = sqlite3_errcode(db)
-            let failure: CodexThreadCatalogFailure = code == SQLITE_BUSY || code == SQLITE_LOCKED
-                ? .locked
-                : code == SQLITE_CORRUPT || code == SQLITE_NOTADB ? .corrupt : .unreadable
-            return CodexThreadCatalogReadResult(
-                catalog: .empty,
-                completeness: .unavailable(failure))
-        }
+        guard let entries = self.readEntries(db) else { return self.failure(sqlite3_errcode(db)) }
         let fingerprint = self.fingerprint(databaseURL: url, db: db)
         let catalog = CodexThreadCatalog(
-            entriesById: Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) }),
-            entriesByRolloutPath: Dictionary(uniqueKeysWithValues: entries.map {
+            entriesById: Dictionary(uniqueKeysWithValues: entries.lazy.map { ($0.id, $0) }),
+            entriesByRolloutPath: Dictionary(uniqueKeysWithValues: entries.lazy.map {
                 (URL(fileURLWithPath: $0.rolloutPath).standardizedFileURL.path, $0)
             }),
             fingerprint: fingerprint)
@@ -124,39 +101,23 @@ enum CodexThreadCatalogReader {
         #endif
     }
 
-    private static func databaseURL(options: CostUsageScanner.Options) -> URL {
-        CodexLocalDataScope.resolve(options: options).stateDatabaseURL
-    }
-
     #if canImport(SQLite3) || canImport(CSQLite3)
-    private static func hasThreadsTable(_ db: OpaquePointer?) -> Bool? {
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(
-            db,
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'threads' LIMIT 1",
-            -1,
-            &stmt,
-            nil) == SQLITE_OK
-        else { return nil }
-        defer { sqlite3_finalize(stmt) }
-        switch sqlite3_step(stmt) {
-        case SQLITE_ROW:
-            return true
-        case SQLITE_DONE:
-            return false
-        default:
-            return nil
+    private static func failure(_ code: Int32) -> CodexThreadCatalogReadResult {
+        let failure: CodexThreadCatalogFailure = switch code {
+        case SQLITE_BUSY, SQLITE_LOCKED: .locked
+        case SQLITE_CORRUPT, SQLITE_NOTADB: .corrupt
+        default: .unreadable
         }
+        return CodexThreadCatalogReadResult(catalog: .empty, completeness: .unavailable(failure))
     }
 
-    private static func readEntries(_ db: OpaquePointer?) -> [CodexThreadCatalogEntry]? {
+    private static func readEntries(_ db: OpaquePointer) -> [CodexThreadCatalogEntry]? {
         let query = """
         SELECT id, rollout_path, cwd, title, preview, model_provider, model, reasoning_effort,
                created_at_ms, updated_at_ms, created_at, updated_at, archived
         FROM threads
         """
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, query, -1, &stmt, nil) == SQLITE_OK else { return nil }
+        guard let stmt = try? CostUsageStore.prepare(db, query) else { return nil }
         defer { sqlite3_finalize(stmt) }
 
         var entries: [CodexThreadCatalogEntry] = []
@@ -164,18 +125,18 @@ enum CodexThreadCatalogReader {
             let step = sqlite3_step(stmt)
             if step == SQLITE_DONE { break }
             guard step == SQLITE_ROW else { return nil }
-            guard let id = self.text(stmt, 0),
-                  let rolloutPath = self.text(stmt, 1)
+            guard let id = CostUsageStore.columnText(stmt, at: 0),
+                  let rolloutPath = CostUsageStore.columnText(stmt, at: 1)
             else { continue }
             entries.append(CodexThreadCatalogEntry(
                 id: id,
                 rolloutPath: rolloutPath,
-                cwd: self.text(stmt, 2),
-                title: self.nonEmptyText(stmt, 3),
-                preview: self.nonEmptyText(stmt, 4),
-                modelProvider: self.nonEmptyText(stmt, 5),
-                model: self.nonEmptyText(stmt, 6),
-                reasoningEffort: self.nonEmptyText(stmt, 7),
+                cwd: CostUsageStore.columnText(stmt, at: 2),
+                title: CodexThreadMetadataReader.string(stmt, column: 3),
+                preview: CodexThreadMetadataReader.string(stmt, column: 4),
+                modelProvider: CodexThreadMetadataReader.string(stmt, column: 5),
+                model: CodexThreadMetadataReader.string(stmt, column: 6),
+                reasoningEffort: CodexThreadMetadataReader.string(stmt, column: 7),
                 createdAtUnixMs: self.integer(stmt, preferredColumn: 8, fallbackColumn: 10),
                 updatedAtUnixMs: self.integer(stmt, preferredColumn: 9, fallbackColumn: 11),
                 archived: sqlite3_column_int(stmt, 12) != 0))
@@ -183,7 +144,7 @@ enum CodexThreadCatalogReader {
         return entries
     }
 
-    private static func fingerprint(databaseURL: URL, db: OpaquePointer?) -> String {
+    private static func fingerprint(databaseURL: URL, db: OpaquePointer) -> String {
         let attributes = (try? FileManager.default.attributesOfItem(atPath: databaseURL.path)) ?? [:]
         let size = (attributes[.size] as? NSNumber)?.int64Value ?? -1
         let mtime = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? -1
@@ -203,52 +164,24 @@ enum CodexThreadCatalogReader {
         ].joined(separator: "|")
     }
 
-    private static func catalogSummary(_ db: OpaquePointer?) -> (rowCount: Int64, maxUpdatedAtUnixMs: Int64?) {
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(
-            db,
-            "SELECT COUNT(*), MAX(CASE WHEN updated_at_ms IS NOT NULL THEN updated_at_ms " +
-                "ELSE updated_at * 1000 END) FROM threads",
-            -1,
-            &stmt,
-            nil) == SQLITE_OK
-        else { return (0, nil) }
+    private static func catalogSummary(_ db: OpaquePointer) -> (rowCount: Int64, maxUpdatedAtUnixMs: Int64?) {
+        let sql = """
+        SELECT COUNT(*), MAX(CASE WHEN updated_at_ms IS NOT NULL THEN updated_at_ms
+            ELSE updated_at * 1000 END) FROM threads
+        """
+        guard let stmt = try? CostUsageStore.prepare(db, sql) else { return (0, nil) }
         defer { sqlite3_finalize(stmt) }
         guard sqlite3_step(stmt) == SQLITE_ROW else { return (0, nil) }
-        let rowCount = sqlite3_column_int64(stmt, 0)
-        let maxUpdated = sqlite3_column_type(stmt, 1) == SQLITE_NULL ? nil : sqlite3_column_int64(stmt, 1)
-        return (rowCount, maxUpdated)
-    }
-
-    private static func nonEmptyText(_ stmt: OpaquePointer?, _ index: Int32) -> String? {
-        self.text(stmt, index)?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-    }
-
-    private static func text(_ stmt: OpaquePointer?, _ index: Int32) -> String? {
-        guard sqlite3_column_type(stmt, index) != SQLITE_NULL,
-              let cString = sqlite3_column_text(stmt, index)
-        else { return nil }
-        return String(cString: cString)
+        return (sqlite3_column_int64(stmt, 0), CostUsageStore.columnInt64(stmt, at: 1))
     }
 
     private static func integer(
-        _ stmt: OpaquePointer?,
+        _ stmt: OpaquePointer,
         preferredColumn: Int32,
         fallbackColumn: Int32) -> Int64?
     {
-        if sqlite3_column_type(stmt, preferredColumn) != SQLITE_NULL {
-            return sqlite3_column_int64(stmt, preferredColumn)
-        }
-        if sqlite3_column_type(stmt, fallbackColumn) != SQLITE_NULL {
-            return sqlite3_column_int64(stmt, fallbackColumn) * 1000
-        }
-        return nil
+        CostUsageStore.columnInt64(stmt, at: preferredColumn)
+            ?? CostUsageStore.columnInt64(stmt, at: fallbackColumn).map { $0 * 1000 }
     }
     #endif
-}
-
-extension String {
-    fileprivate var nilIfEmpty: String? {
-        self.isEmpty ? nil : self
-    }
 }

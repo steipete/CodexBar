@@ -6,6 +6,7 @@ extension CostUsageScanner {
     struct TemporalBuckets {
         var hourly: [Date: HourlyBucket] = [:]
         var quotaSlices: [Date: HourlyBucket] = [:]
+        var collectsQuotaSlices = true
     }
 
     static func hourStart(for timestamp: Date, calendar: Calendar) -> Date {
@@ -38,16 +39,15 @@ extension CostUsageScanner {
               let timestamp = self.date(fromUnixMs: row.timestampUnixMs)
         else { return }
         let hour = self.hourStart(for: timestamp, calendar: range.calendar)
-        var hourly = buckets.hourly[hour] ?? HourlyBucket()
-        var timed = buckets.quotaSlices[timestamp] ?? HourlyBucket()
-        for tokens in [row.input, row.cacheRead, row.cacheCreate, row.output] {
-            hourly.addTokens(tokens)
-            timed.addTokens(tokens)
+        func add(to bucket: inout HourlyBucket) {
+            for tokens in [row.input, row.cacheRead, row.cacheCreate, row.output] {
+                bucket.addTokens(tokens)
+            }
+            bucket.addCost(costUSD)
         }
-        hourly.addCost(costUSD)
-        timed.addCost(costUSD)
-        buckets.hourly[hour] = hourly
-        buckets.quotaSlices[timestamp] = timed
+        add(to: &buckets.hourly[hour, default: HourlyBucket()])
+        guard buckets.collectsQuotaSlices else { return }
+        add(to: &buckets.quotaSlices[timestamp, default: HourlyBucket()])
     }
 
     static func addCodexHourly(

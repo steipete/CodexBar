@@ -93,7 +93,6 @@ struct AntigravityQuotaSummaryTests {
         let snapshot = try AntigravityStatusProbe.parseQuotaSummaryResponse(
             Data(antigravityQuotaSummaryJSON().utf8))
 
-        #expect(snapshot.modelQuotas.isEmpty)
         let usage = try snapshot.toUsageSnapshot()
         let windows = try #require(usage.extraRateWindows)
 

@@ -504,7 +504,7 @@ struct CLIServeRawHTTPTests {
     @Test
     func `snapshot response preserves usage cache metadata`() async throws {
         let store = testConfigStore(suiteName: "CLIServeRawHTTPTests-\(UUID().uuidString)")
-        defer { try? store.deleteIfPresent() }
+        defer { try? FileManager.default.removeItem(at: store.fileURL) }
         try store.save(CodexBarConfig(providers: UsageProvider.allCases.map {
             ProviderConfig(id: $0.instanceID, enabled: false)
         }))
@@ -552,7 +552,7 @@ struct CLIServeRawHTTPTests {
         body: (UInt16) async throws -> Void) async throws
     {
         let store = testConfigStore(suiteName: "CLIServeRawHTTPTests-\(UUID().uuidString)")
-        defer { try? store.deleteIfPresent() }
+        defer { try? FileManager.default.removeItem(at: store.fileURL) }
         try store.save(config ?? CodexBarConfig(providers: UsageProvider.allCases.map {
             ProviderConfig(id: $0.instanceID, enabled: false)
         }))

@@ -17,9 +17,3 @@ extension ProviderSettingsSnapshot {
         self.make(mimo, for: MiMoProviderSettingsKey.self)
     }
 }
-
-extension ProviderSettingsSnapshotContribution {
-    public static func mimo(_ section: MiMoProviderSettings) -> Self {
-        Self(section, for: MiMoProviderSettingsKey.self)
-    }
-}

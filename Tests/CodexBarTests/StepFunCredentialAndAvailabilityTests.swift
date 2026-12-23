@@ -3,6 +3,27 @@ import Testing
 @testable import CodexBar
 @testable import CodexBarCore
 
+struct StepFunCacheFixtures: TestTrait, SuiteTrait, TestScoping {
+    var isRecursive: Bool {
+        true
+    }
+
+    func provideScope(
+        for _: Test,
+        testCase _: Test.Case?,
+        performing function: @Sendable () async throws -> Void) async throws
+    {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try await CookieHeaderCache.withLegacyBaseURLOverrideForTesting(base) {
+            try await KeychainCacheStore.withServiceOverrideForTesting(UUID().uuidString) {
+                try await KeychainCacheStore.withImplicitTestStoreForTesting(operation: function)
+            }
+        }
+    }
+}
+
+@Suite(StepFunCacheFixtures())
 @MainActor
 struct StepFunCredentialAndAvailabilityTests {
     @Test
@@ -82,83 +103,37 @@ struct StepFunCredentialAndAvailabilityTests {
     }
 
     @Test
-    func `changing username clears cached sessions across all StepFun regions`() {
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: base) }
-        CookieHeaderCache.withLegacyBaseURLOverrideForTesting(base) {
-            KeychainCacheStore.withServiceOverrideForTesting(UUID().uuidString) {
-                KeychainCacheStore.withImplicitTestStoreForTesting {
-                    let settings = testSettingsStore(suiteName: #function)
-                    settings.stepfunUsername = "alice@example.invalid"
-
-                    for region in StepFunRegion.allCases {
-                        CookieHeaderCache.store(
-                            provider: .stepfun,
-                            scope: region.cookieCacheScope,
-                            cookieHeader: "token-\(region.rawValue)",
-                            sourceLabel: "login")
-                    }
-
-                    // Setting the same normalized value must keep existing regional caches intact.
-                    settings.stepfunUsername = "  alice@example.invalid  "
-                    for region in StepFunRegion.allCases {
-                        #expect(CookieHeaderCache.load(
-                            provider: .stepfun,
-                            scope: region.cookieCacheScope)?.cookieHeader == "token-\(region.rawValue)")
-                    }
-
-                    settings.stepfunUsername = "bob@example.invalid"
-                    for region in StepFunRegion.allCases {
-                        #expect(CookieHeaderCache.load(
-                            provider: .stepfun,
-                            scope: region.cookieCacheScope) == nil)
-                    }
-                }
-            }
+    func `credential edits invalidate only affected cached logins`() {
+        let settings = testSettingsStore(suiteName: #function)
+        settings.stepfunUsername = "alice@example.invalid"
+        settings.stepfunRegion = .international
+        settings.stepfunPassword = "old-password"
+        func scope(_ region: StepFunRegion) -> CookieHeaderCache.Scope? {
+            settings.providerConfig(for: .stepfun)?.stepfunCacheScope(for: region)
         }
-    }
-
-    @Test
-    func `changing password clears only the active StepFun region cache`() {
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: base) }
-        CookieHeaderCache.withLegacyBaseURLOverrideForTesting(base) {
-            KeychainCacheStore.withServiceOverrideForTesting(UUID().uuidString) {
-                KeychainCacheStore.withImplicitTestStoreForTesting {
-                    let settings = testSettingsStore(suiteName: #function)
-                    settings.stepfunUsername = "alice@example.invalid"
-                    settings.stepfunRegion = .international
-                    settings.stepfunPassword = "old-password"
-
-                    CookieHeaderCache.store(
-                        provider: .stepfun,
-                        scope: StepFunRegion.chinaMainland.cookieCacheScope,
-                        cookieHeader: "mainland-token",
-                        sourceLabel: "login")
-                    CookieHeaderCache.store(
-                        provider: .stepfun,
-                        scope: StepFunRegion.international.cookieCacheScope,
-                        cookieHeader: "intl-token",
-                        sourceLabel: "login")
-
-                    // Setting the same normalized password must keep both caches intact.
-                    settings.stepfunPassword = "  old-password  "
-                    #expect(CookieHeaderCache.load(
-                        provider: .stepfun,
-                        scope: StepFunRegion.chinaMainland.cookieCacheScope)?.cookieHeader == "mainland-token")
-                    #expect(CookieHeaderCache.load(
-                        provider: .stepfun,
-                        scope: StepFunRegion.international.cookieCacheScope)?.cookieHeader == "intl-token")
-
-                    settings.stepfunPassword = "new-password"
-                    #expect(CookieHeaderCache.load(
-                        provider: .stepfun,
-                        scope: StepFunRegion.chinaMainland.cookieCacheScope)?.cookieHeader == "mainland-token")
-                    #expect(CookieHeaderCache.load(
-                        provider: .stepfun,
-                        scope: StepFunRegion.international.cookieCacheScope) == nil)
-                }
-            }
+        let oldScope = scope(.international)
+        for region in StepFunRegion.allCases {
+            CookieHeaderCache.store(
+                provider: .stepfun,
+                scope: scope(region),
+                cookieHeader: region.rawValue,
+                sourceLabel: "login")
         }
+        func cached(_ region: StepFunRegion) -> String? {
+            CookieHeaderCache.load(provider: .stepfun, scope: scope(region))?.cookieHeader
+        }
+
+        settings.stepfunUsername = "  alice@example.invalid "
+        settings.stepfunPassword = " old-password "
+        #expect(cached(.international) == "intl")
+        settings.stepfunPassword = "replacement"
+        #expect(CookieHeaderCache.load(provider: .stepfun, scope: oldScope) == nil)
+        // A login that started before the edit finishes late.
+        CookieHeaderCache.store(provider: .stepfun, scope: oldScope, cookieHeader: "late", sourceLabel: "login")
+        #expect(cached(.international) == nil)
+        #expect(settings.stepfunSettingsSnapshot(tokenOverride: nil).cacheScope == scope(.international))
+        #expect(cached(.chinaMainland) == "cn")
+        settings.stepfunUsername = "bob@example.invalid"
+        #expect(cached(.chinaMainland) == nil)
     }
 }

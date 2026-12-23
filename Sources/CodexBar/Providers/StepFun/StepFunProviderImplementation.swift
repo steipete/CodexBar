@@ -17,7 +17,7 @@ struct StepFunProviderImplementation: ProviderImplementation {
             return !StepFunTokenNormalizer.normalize(settings.manualToken).isEmpty
         }
         return (!settings.username.isEmpty && !settings.password.isEmpty)
-            || CookieHeaderCache.load(provider: .stepfun, scope: settings.region.cookieCacheScope) != nil
+            || CookieHeaderCache.load(provider: .stepfun, scope: settings.cacheScope) != nil
             || (StepFunSettingsReader.username(environment: context.environment) != nil
                 && StepFunSettingsReader.password(environment: context.environment) != nil)
             || StepFunSettingsReader.token(environment: context.environment) != nil
@@ -73,7 +73,8 @@ struct StepFunProviderImplementation: ProviderImplementation {
                 title: "Auth source",
                 trailingText: {
                     ProviderCookieSourceUI.cachedTrailingText(
-                        provider: .stepfun, scope: context.settings.stepfunRegion.cookieCacheScope)
+                        provider: .stepfun,
+                        scope: context.settings.stepfunSettingsSnapshot(tokenOverride: nil).cacheScope)
                 }),
         ]
     }

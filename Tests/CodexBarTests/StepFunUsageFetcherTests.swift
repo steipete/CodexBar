@@ -632,7 +632,7 @@ struct StepFunTokenNormalizerTests {
     }
 }
 
-@Suite(.serialized)
+@Suite(.serialized, StepFunCacheFixtures())
 struct StepFunTokenRefreshTests {
     @Test(arguments: StepFunRegion.allCases)
     func `a saved password without a username never reaches either gateway as a manual session`(

@@ -48,7 +48,10 @@ struct MuseLocalUsageCache: Codable {
         }
     }
 
-    struct FileEntry: Codable {
+    struct FileEntry: Codable, Equatable {
+        /// Only a stable read through EOF gets a reusable stamp, even when token coverage is partial.
+        static let incomplete = FileEntry(stamp: nil, events: [], isComplete: false)
+
         var stamp: LocalUsageFileStamp?
         var events: [Event]
         var isComplete: Bool
