@@ -23,15 +23,6 @@ struct ClaudeDirectUsageFallbackTests {
                 line.hasPrefix(prefix) ? String(line.dropFirst(prefix.count)) : nil
             }
         }
-
-        func waitForDirectUsage() async throws {
-            let clock = ContinuousClock()
-            let deadline = clock.now.advanced(by: TestTimingBudget.scaled(.seconds(10)))
-            while !self.contents().contains("direct-usage\n") {
-                try #require(clock.now < deadline, "The direct fallback did not start")
-                try await Task.sleep(for: .milliseconds(20))
-            }
-        }
     }
 
     private struct Fixture: Sendable {
@@ -163,7 +154,9 @@ struct ClaudeDirectUsageFallbackTests {
             try await fixture.loadUsage()
         }
         do {
-            try await fixture.log.waitForDirectUsage()
+            try await requireEventually(timeout: TestTimingBudget.scaled(.seconds(10))) {
+                fixture.log.contents().contains("direct-usage\n")
+            }
         } catch {
             task.cancel()
             _ = await task.result

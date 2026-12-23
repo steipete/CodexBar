@@ -336,10 +336,7 @@ struct CLIServeRouterTests {
         await providerStarted.wait()
         await fastProvidersReturned.wait()
         // Wait for both fast results to be accepted before expiring only the held operation.
-        while await operations.snapshot().operationCount != 1, !Task.isCancelled {
-            await Task.yield()
-        }
-        #expect(await operations.snapshot().operationCount == 1)
+        await expectEventually { await operations.snapshot().operationCount == 1 }
         await deadline.open()
         let output = await collection.value
         // Collection completes while the slow provider still cannot return.
@@ -647,10 +644,7 @@ struct CLIServeRouterTests {
         #expect(await counter.current() == 2)
 
         releaseSource.signal()
-        for _ in 0..<1000 where await operations.snapshot().operationCount != 0 {
-            await Task.yield()
-        }
-        #expect(await operations.snapshot().operationCount == 0)
+        await expectEventually { await operations.snapshot().operationCount == 0 }
     }
 
     @Test

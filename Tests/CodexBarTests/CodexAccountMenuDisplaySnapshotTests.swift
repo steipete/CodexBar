@@ -233,7 +233,7 @@ struct CodexAccountMenuDisplaySnapshotTests {
         }
 
         let task = Task { await settings.revalidateCodexAccountMenuProjection() }
-        await probe.waitUntilCalled()
+        await expectEventually { probe.callCount > 0 }
         settings.invalidateCodexAccountReconciliationSnapshotCache()
         probe.release()
 
@@ -295,7 +295,7 @@ struct CodexAccountMenuDisplaySnapshotTests {
         controller.menuWillOpen(menu)
         let revalidation = try #require(controller.codexAccountMenuProjectionRevalidationTask)
         controller.menuWillOpen(menu)
-        await probe.waitUntilCalled()
+        await expectEventually { probe.callCount > 0 }
 
         #expect(probe.callCount == 1)
         #expect(probe.loadedOffMainThread)
@@ -375,12 +375,6 @@ private final class CodexAccountSnapshotLoaderProbe: @unchecked Sendable {
             self.releaseSemaphore.wait()
         }
         return self.snapshot
-    }
-
-    func waitUntilCalled() async {
-        while self.callCount == 0 {
-            await Task.yield()
-        }
     }
 
     func release() {

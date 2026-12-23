@@ -252,18 +252,23 @@ struct UserPluginRefreshTests {
         defer { fixture.remove() }
         let first = Task { await fixture.store.refreshUserPlugin(fixture.id) }
         try await fixture.transport.waitForRequests(1)
-        var replacementEntered = false
-        let replacement = Task {
-            replacementEntered = true
-            await fixture.store.refreshUserPlugin(fixture.id)
-        }
-        while !replacementEntered {
-            await Task.yield()
-        }
+        // A cancelled plugin can abandon its HTTP call immediately. Hold retirement itself instead.
+        let coordinator = fixture.store.providerRefreshCoordinator
+        let retired = coordinator.beginReplacingRequest(for: fixture.id)
+        let gate = ManualRefreshGate()
+        defer { gate.resume() }
+        retired.state.install(task: Task {
+            await gate.wait()
+            coordinator.complete(retired.state, for: fixture.id, retryRequired: false)
+        })
+        let replacement = Task { await fixture.store.refreshUserPlugin(fixture.id) }
+        try await requireEventually { !coordinator.isCurrent(retired.generation, for: fixture.id) }
+        #expect(await fixture.transport.requestCount == 1)
         fixture.settings.updatePluginConfig(instanceID: fixture.id) { $0.pluginSettings = ["ACCOUNT": "after-queue"] }
 
         await fixture.transport.finish(1, used: 10)
         await first.value
+        gate.resume()
         try await fixture.transport.waitForRequests(2)
         #expect(fixture.store.snapshots[fixture.id] == nil)
         #expect(fixture.store.refreshingProviders.contains(fixture.id))
@@ -286,15 +291,8 @@ struct UserPluginRefreshTests {
         fixture.settings.setPluginEnabled(fixture.id, enabled: false)
         fixture.store.clearDisabledProviderState(enabledProviders: Set(UsageProvider.allCases.map(\.instanceID)))
         fixture.settings.setPluginEnabled(fixture.id, enabled: true)
-        var replacementEntered = false
-        let replacement = Task {
-            replacementEntered = true
-            await fixture.store.refreshUserPlugin(fixture.id)
-        }
-        while !replacementEntered {
-            await Task.yield()
-        }
-        #expect(fixture.store.refreshingProviders.contains(fixture.id))
+        let replacement = Task { await fixture.store.refreshUserPlugin(fixture.id) }
+        try await requireEventually { fixture.store.refreshingProviders.contains(fixture.id) }
         await fixture.transport.finish(1, used: 10)
         await first.value
         #expect(fixture.store.refreshingProviders.contains(fixture.id))
@@ -513,7 +511,7 @@ struct UserPluginRefreshTests {
         }
     }
 
-    private actor GatedTransport: ProviderHTTPTransport {
+    actor GatedTransport: ProviderHTTPTransport {
         private var requests: [URLRequest] = []
         private var continuations: [Int: CheckedContinuation<(Data, URLResponse), any Error>] = [:]
         private var immediateFailure: Bool?
@@ -546,11 +544,7 @@ struct UserPluginRefreshTests {
         }
 
         func waitForRequests(_ count: Int) async throws {
-            let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-            while self.requests.count < count, ContinuousClock.now < deadline {
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            try #require(self.requests.count >= count)
+            try await requireEventually { self.requests.count >= count }
         }
 
         func finish(_ index: Int, used: Int, failure: Bool = false) {
