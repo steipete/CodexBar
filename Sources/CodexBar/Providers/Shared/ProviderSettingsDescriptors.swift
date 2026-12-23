@@ -253,7 +253,14 @@ struct ProviderSettingsPickerDescriptor: Identifiable {
     let id: String
     let title: String
     let subtitle: String
+    private(set) var isCookieSource = false
     private(set) var placement: ProviderSettingsPickerPlacement = .connection
+
+    mutating func scopeCookieLabel(to choice: BrowserCookieSelection) {
+        guard let label = self.trailingText else { return }
+        self.trailingText = { BrowserCookieSelection.$current.withValue(choice) { label() } }
+    }
+
     private(set) var dynamicSubtitle: (() -> String?)?
     let binding: Binding<String>
     let options: [ProviderSettingsPickerOption]

@@ -12,7 +12,14 @@ public enum WorkBuddyProviderDescriptor {
 
     private static let webTimeout = PluginProviderSpec.WebSource.Timeout.web(
         minimum: 30, maximum: .infinity, padding: 0, nonFinite: 30)
-    public static let descriptor: ProviderDescriptor = Self.spec.makeDescriptor()
+    public static let descriptor: ProviderDescriptor = Self.spec.makeDescriptor(
+        credentials: ProviderCredentialAdapter(tokenAccountSupport: TokenAccountSupport(
+            title: "Session cookies",
+            subtitle: "All saved sessions use the same User-Agent.",
+            placeholder: "Cookie: …",
+            injection: .cookieHeader,
+            requiresManualCookieSource: true,
+            cookieName: nil)))
     public static let spec = PluginProviderSpec(
         id: .workbuddy,
         displayName: "WorkBuddy",
@@ -40,7 +47,8 @@ public enum WorkBuddyProviderDescriptor {
                 cookieSettings: { $0.cookies },
                 credentialSettings: { context in
                     WorkBuddyProviderSettings(
-                        cookies: context.cookieSettings(for: .workbuddy),
+                        cookies: context.config?.cookieSource == .off
+                            ? .init(cookieSource: .off) : context.cookieSettings(for: .workbuddy),
                         manualUserAgent: context.config?.workBuddyUserAgent)
                 }),
             browserCookieOrder: Self.browserCookieOrder,

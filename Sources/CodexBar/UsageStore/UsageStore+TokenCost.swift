@@ -438,6 +438,8 @@ extension UsageStore {
             self.installCachedTokenSnapshot(result.snapshot, for: .codex, accounting: result.accounting)
             self.tokenErrors[.codex] = nil
             if result.staleSnapshotUpdatedAt != nil {
+                // The first refresh after launch finishes the history, so it must not count as fresh here.
+                guard self.launchHistories != .waiting else { return }
                 self.startCodexCostCatchUpIfNeeded()
             }
             if let tokenFetchTTL = self.tokenFetchTTL,

@@ -287,8 +287,9 @@ public final class ProviderPluginRuntime: @unchecked Sendable {
             return worker
         }
         let worker = try self.makeWorker()
-        guard worker.manifest.id == self.manifest.id else {
-            throw ProviderPluginError.load("reloaded plugin changed provider id")
+        // A script can build its manifest at run time. The one shown to the user stays in force.
+        guard worker.manifest == self.manifest else {
+            throw ProviderPluginError.load("reloaded plugin changed its manifest")
         }
         self.worker = worker
         return worker

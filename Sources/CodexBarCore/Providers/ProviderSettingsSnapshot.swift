@@ -10,14 +10,17 @@ public protocol ProviderSettingsSectionKey: Sendable {
 public struct ProviderSettingsSnapshot: Sendable {
     private let sections: [ProviderInstanceID: any Sendable]
 
+    package let browserID: String?
     public let debugMenuEnabled: Bool
     public let debugKeepCLISessionsAlive: Bool
 
     public init(
         debugMenuEnabled: Bool = false,
         debugKeepCLISessionsAlive: Bool = false,
+        browserID: String? = nil,
         contributions: [ProviderSettingsSnapshotContribution] = [])
     {
+        self.browserID = browserID
         self.debugMenuEnabled = debugMenuEnabled
         self.debugKeepCLISessionsAlive = debugKeepCLISessionsAlive
         self.sections = Dictionary(
