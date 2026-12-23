@@ -1930,6 +1930,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "Prompty";
 "Session cookies" = "Cookies relace";
+"All saved sessions use the same User-Agent." = "Všechny uložené relace používají stejný User-Agent.";
 "Store multiple TypeSafe Cookie headers." = "Uložit více hlaviček Cookie pro TypeSafe.";
 "Base" = "Základ";
 "T3 Chat cost summary is not supported." = "Souhrn nákladů T3 Chat není podporován.";

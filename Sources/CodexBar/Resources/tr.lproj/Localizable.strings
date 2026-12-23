@@ -1924,6 +1924,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "İstemler";
 "Session cookies" = "Oturum cookies";
+"All saved sessions use the same User-Agent." = "Tüm kayıtlı oturumlar aynı User-Agent değerini kullanır.";
 "Store multiple TypeSafe Cookie headers." = "Birden fazla TypeSafe Cookie başlığını saklayın.";
 "Base" = "Baz";
 "T3 Chat cost summary is not supported." = "T3 Chat maliyet özeti desteklenmiyor.";
