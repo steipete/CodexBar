@@ -2,6 +2,11 @@ import Foundation
 
 public enum DoubaoProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
+    fileprivate static let incompletePair = "CODEXBAR_DOUBAO_INCOMPLETE_KEY_PAIR"
+    private static let credentialKeys = DoubaoSettingsReader.apiKeyEnvironmentKeys
+        + DoubaoSettingsReader.accessKeyIDEnvironmentKeys
+        + DoubaoSettingsReader.secretAccessKeyEnvironmentKeys
+        + [incompletePair]
     private static let credentials = ProviderCredentialAdapter(
         supportsAPIKeyOverride: true,
         usesRegion: true,
@@ -20,13 +25,11 @@ public enum DoubaoProviderDescriptor {
             injection: .environment(key: DoubaoSettingsReader.apiKeyEnvironmentKeys[0]),
             requiresManualCookieSource: false,
             cookieName: nil,
-            environmentKeysToScrub: DoubaoSettingsReader.apiKeyEnvironmentKeys
-                + DoubaoSettingsReader.accessKeyIDEnvironmentKeys
-                + DoubaoSettingsReader.secretAccessKeyEnvironmentKeys),
+            environmentKeysToScrub: Self.credentialKeys),
         diagnosticSummary: { account, config, environment, _ in
             var modes = account == nil ? [] : ["tokenAccount"]
             let resolved = account == nil ? Self.applyCredentialConfig(base: environment, config: config) : environment
-            if Self.hasConfiguredAPICredentials(environment: resolved) { modes.append("api") }
+            if Self.hasUsableAPICredentials(environment: resolved) { modes.append("api") }
             return ProviderDiagnosticAuthSummary(configured: !modes.isEmpty, modes: modes)
         },
         selectedAccountSourceModeResolver: { base, account, _ in account == nil ? base : .api })
@@ -112,30 +115,19 @@ public enum DoubaoProviderDescriptor {
             environment[DoubaoSettingsReader.regionEnvironmentKeys[0]] = region
         }
         let apiKey = config.sanitizedAPIKey
-        if let apiKey, !apiKey.hasPrefix("AKLT") {
-            for key in DoubaoSettingsReader.accessKeyIDEnvironmentKeys
-                + DoubaoSettingsReader.secretAccessKeyEnvironmentKeys
-            {
-                environment.removeValue(forKey: key)
-            }
-            environment[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] = apiKey
-            return environment
+        let secretKey = config.sanitizedSecretKey
+        guard apiKey != nil || secretKey != nil else { return environment }
+        for key in Self.credentialKeys {
+            environment.removeValue(forKey: key)
         }
-        let accessKeyID = apiKey ?? DoubaoSettingsReader.accessKeyID(environment: base)
-        let secretAccessKey = config.sanitizedSecretKey ?? DoubaoSettingsReader.secretAccessKey(environment: base)
-        if let accessKeyID, let secretAccessKey {
-            if apiKey != nil || config.sanitizedSecretKey != nil {
-                for key in DoubaoSettingsReader.apiKeyEnvironmentKeys {
-                    environment.removeValue(forKey: key)
-                }
-            }
-            environment[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] = accessKeyID
-            environment[DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]] = secretAccessKey
-            let region = config.sanitizedRegion
-                ?? SettingsValue.first(in: base, keys: DoubaoSettingsReader.regionEnvironmentKeys)
-            if let region {
-                environment[DoubaoSettingsReader.regionEnvironmentKeys[0]] = region
-            }
+        if let apiKey, !apiKey.hasPrefix("AKLT") {
+            environment[DoubaoSettingsReader.apiKeyEnvironmentKeys[0]] = apiKey
+        } else if let apiKey, let secretKey {
+            environment[DoubaoSettingsReader.accessKeyIDEnvironmentKeys[0]] = apiKey
+            environment[DoubaoSettingsReader.secretAccessKeyEnvironmentKeys[0]] = secretKey
+        } else {
+            // Auto must not fall through to an unrelated arkcli session. Do not export a lone secret.
+            environment[Self.incompletePair] = "1"
         }
         return environment
     }
@@ -161,7 +153,12 @@ public enum DoubaoProviderDescriptor {
         }
     }
 
+    /// Half a key pair counts as configured so Auto reports it instead of using an unrelated login.
     fileprivate static func hasConfiguredAPICredentials(environment: [String: String]) -> Bool {
+        environment[self.incompletePair] == "1" || self.hasUsableAPICredentials(environment: environment)
+    }
+
+    private static func hasUsableAPICredentials(environment: [String: String]) -> Bool {
         DoubaoSettingsReader.codingPlanCredentials(environment: environment) != nil ||
             ProviderTokenResolver.token(for: .doubao, environment: environment) != nil
     }
@@ -200,6 +197,9 @@ struct DoubaoAPIFetchStrategy: ProviderFetchStrategy {
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
+        if context.env[DoubaoProviderDescriptor.incompletePair] == "1" {
+            throw DoubaoUsageError.incompleteCredentials
+        }
         let apiKey = ProviderTokenResolver.token(for: .doubao, environment: context.env)
         if let credentials = DoubaoSettingsReader.codingPlanCredentials(environment: context.env) {
             do {

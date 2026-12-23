@@ -17,6 +17,10 @@ Doubao reads Coding Plan and Agent Plan quota windows from the official `arkcli`
 
 To keep using API credentials instead, paste an API key or AK/SK pair in provider settings. Environment variables `ARK_API_KEY`, `VOLCENGINE_API_KEY`, and `DOUBAO_API_KEY` remain supported.
 
+Keep the Volcengine access key and secret together. If you previously split the pair between settings and
+environment variables, save both in settings or clear both fields and set both variables together. With only
+one saved half, Auto and API stop before contacting Ark or starting an ambient arkcli session.
+
 ### Multiple Ark API keys
 
 Use **Doubao API-key accounts** in Settings → Providers → Doubao to save labeled Ark API keys. The shared account
