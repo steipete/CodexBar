@@ -175,10 +175,11 @@ use the shared multi-account display controls. The CLI supports `--account <labe
 Manual account cookies use HTTP directly and do not require browser-cookie import support.
 
 Saved accounts use the web usage source with their own manual cookie, even when **Usage source** is
-Auto or API key and **Cookie source** is Automatic or Off. These overrides apply only to the fetch;
-your saved source preferences and single-account credentials are preserved. Removing the final account
-restores those preferences. Invalid or expired account cookies fail for that account without importing
-another browser/Desktop session or falling back to an environment credential.
+Auto or API key. Switching **Cookie source** to Automatic leaves those accounts saved but inactive.
+Selecting an account in Settings switches Automatic to Manual. With no cookie source in the config file,
+the saved account remains active. Explicit CLI account selectors still use the requested cookie.
+Invalid or expired account cookies fail for that account without importing another browser/Desktop
+session or falling back to an environment credential.
 
 All saved Kimi accounts use the provider's selected **Region**. Add accounts issued for that region;
 the account list does not support mixing China and International credentials. Accounts and labels use

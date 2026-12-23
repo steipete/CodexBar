@@ -240,7 +240,6 @@ struct TokenAccountEnvironmentPrecedenceTests {
             providers: [
                 ProviderConfig(
                     id: .ollama,
-                    cookieSource: .auto,
                     tokenAccounts: accounts),
             ])
         let selection = TokenAccountCLISelection(label: nil, index: nil, allAccounts: false)
@@ -772,7 +771,6 @@ struct TokenAccountEnvironmentPrecedenceTests {
             providers: [
                 ProviderConfig(
                     id: .claude,
-                    cookieSource: .auto,
                     tokenAccounts: accounts),
             ])
         let selection = TokenAccountCLISelection(label: nil, index: nil, allAccounts: false)

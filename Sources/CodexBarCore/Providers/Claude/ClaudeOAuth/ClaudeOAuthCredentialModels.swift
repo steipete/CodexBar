@@ -221,7 +221,7 @@ public struct ClaudeOAuthCredentialRecord: Sendable {
     }
 }
 
-public enum ClaudeOAuthCredentialsError: LocalizedError, Sendable {
+public enum ClaudeOAuthCredentialsError: LocalizedError, Sendable, ProviderAuthenticationFailure {
     case decodeFailed
     case missingOAuth
     case mcpOAuthOnlyKeychain
@@ -278,5 +278,18 @@ public enum ClaudeOAuthCredentialsError: LocalizedError, Sendable {
         case .refreshDelegatedToClaudeCLI:
             return "Claude OAuth refresh is delegated to Claude CLI."
         }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        switch self {
+        case .missingOAuth, .missingAccessToken, .notFound, .noRefreshToken: true
+        case let .refreshFailed(message): Self.isRejectedRefresh(message)
+        default: false
+        }
+    }
+
+    static func isRejectedRefresh(_ message: String) -> Bool {
+        let normalized = message.lowercased()
+        return normalized.contains("invalid_grant") || normalized.contains("invalid refresh token")
     }
 }
