@@ -175,11 +175,29 @@ package enum ProviderStatusFetcher {
         return (status, topLevel)
     }
 
+    /// Creating these formatters costs several times as much as decoding a whole status page (#1399), so share them.
+    private static let dateFormatterLock = NSLock()
+    private nonisolated(unsafe) static let fractionalSeconds = makeDateFormatter([
+        .withInternetDateTime,
+        .withFractionalSeconds,
+    ])
+    private nonisolated(unsafe) static let wholeSeconds = makeDateFormatter([.withInternetDateTime])
+
+    private static func makeDateFormatter(_ options: ISO8601DateFormatter.Options) -> ISO8601DateFormatter {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = options
+        return formatter
+    }
+
     private static func dateDecoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
-            guard let date = try ISO8601DateParser.parse(container.decode(String.self)) else {
+            let text = try container.decode(String.self)
+            let date = self.dateFormatterLock.withLock {
+                self.fractionalSeconds.date(from: text) ?? self.wholeSeconds.date(from: text)
+            }
+            guard let date else {
                 throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid ISO8601 date")
             }
             return date
