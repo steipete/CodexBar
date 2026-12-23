@@ -150,8 +150,9 @@ extension StatusMenuTests {
             $0.windowController as? ShareStatsWindowController
         }.first { $0.window?.isVisible == true })
         defer { preview.close() }
-        #expect(preview.payload.providers.map(\.providerName) == ["codex:visible"])
-        #expect(preview.payload.currencies.first?.estimatedCost == 2)
+        let payload = try #require(preview.payload)
+        #expect(payload.providers.map(\.providerName) == ["codex:visible"])
+        #expect(payload.currencies.first?.estimatedCost == 2)
         try self.capturePreviewAndOptionallyCopy(
             preview,
             outputDirectory: outputDirectory,

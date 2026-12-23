@@ -1,7 +1,6 @@
 import Foundation
 
 public enum MistralUsageError: LocalizedError, Sendable {
-    case missingCookie
     case invalidCredentials
     case httpStatus(Int)
     case apiError(String)
@@ -20,8 +19,6 @@ public enum MistralUsageError: LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .missingCookie:
-            "No Mistral session cookies found in browsers."
         case .invalidCredentials:
             UsageFormatter.localized("Mistral session expired or invalid.")
         case let .httpStatus(status):

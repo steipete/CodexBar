@@ -26,6 +26,12 @@ defineProvider({
         return malformed();
       }
     };
+    const readSession = (response) => {
+      if (rejected(response)) return null;
+      const payload = read(response);
+      if (payload?.code === 1001 || payload?.ResponseMetadata?.Error?.Code === "Unauthorized") return null;
+      return payload ?? malformed();
+    };
     if (ctx.browser.availability(domain) === "off") throw ctx.fail.missingCredential(signIn);
     let sessionRejected = false;
     for await (const session of ctx.browser.sessions(domain)) {
@@ -35,21 +41,13 @@ defineProvider({
         body: {},
         timeoutSeconds: 15,
       });
-      if (rejected(tokenResponse)) {
+      const tokenPayload = readSession(tokenResponse);
+      if (tokenPayload === null) {
         sessionRejected = true;
         ctx.browser.rejectCookie(domain, session);
         continue;
       }
-      const tokenPayload = read(tokenResponse);
       const token = tokenPayload?.Result?.Token;
-      const hasResult =
-        tokenPayload?.Result != null && typeof tokenPayload.Result === "object" && !Array.isArray(tokenPayload.Result);
-      const missingToken = token == null || (typeof token === "string" && !token.trim());
-      if (tokenPayload?.code === 1001 || tokenPayload?.ResponseMetadata?.Error != null || (hasResult && missingToken)) {
-        sessionRejected = true;
-        ctx.browser.rejectCookie(domain, session);
-        continue;
-      }
       if (typeof token !== "string" || !token.trim()) return malformed();
       // The exchanged token lives only for this refresh, and only goes back to the declared API origin.
       const usageResponse = await ctx.http.post("https://api.trae.cn/trae/api/v2/pay/user_current_entitlement_list", {
@@ -57,18 +55,13 @@ defineProvider({
         body: { require_usage: true, full_data: true },
         timeoutSeconds: 15,
       });
-      if (rejected(usageResponse)) {
+      const payload = readSession(usageResponse);
+      if (payload === null) {
         sessionRejected = true;
         ctx.browser.rejectCookie(domain, session);
         continue;
       }
-      const payload = read(usageResponse);
       const { total_amount: total, consumed_amount: used } = payload?.usage_summary ?? {};
-      if (payload?.code === 1001) {
-        sessionRejected = true;
-        ctx.browser.rejectCookie(domain, session);
-        continue;
-      }
       if (payload?.is_credits_billing !== true || !finite(total) || !finite(used)) return malformed();
       const packs = Array.isArray(payload.user_entitlement_pack_list) ? payload.user_entitlement_pack_list : [];
       const subscription = packs.find(

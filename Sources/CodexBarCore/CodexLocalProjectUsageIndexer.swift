@@ -6,30 +6,26 @@ enum CodexLocalProjectUsageIndexer {
     }
 
     struct Options: Sendable {
-        var scannerOptions: CostUsageScanner.Options
-
-        init(scannerOptions: CostUsageScanner.Options = CostUsageScanner.Options()) {
-            self.scannerOptions = scannerOptions
-        }
+        var scannerOptions = CostUsageScanner.Options()
     }
 
     static func cachedSnapshot(
-        now: Date = Date(),
+        now _: Date = Date(),
         historyDays: Int = 30,
         options: Options = Options()) -> CodexLocalProjectUsageSnapshot?
     {
-        _ = now
         let clampedHistoryDays = max(1, min(365, historyDays))
         let stableScopeSignature = self.stableScopeSignature(options: options.scannerOptions)
         let sidecar = CodexWorkspaceUsageSidecar(cacheRoot: options.scannerOptions.cacheRoot)
         let catalogResult = CodexThreadCatalogReader.loadResult(options: options.scannerOptions)
         let sourceStatus = CodexLocalProjectUsageSourceStatus(catalog: catalogResult.completeness)
-        if let snapshot = sidecar.loadLatestSnapshot(
+        if var snapshot = sidecar.loadLatestSnapshot(
             scopeSignature: stableScopeSignature,
             historyDays: clampedHistoryDays,
             catalog: catalogResult.isComplete ? catalogResult.catalog : nil)
         {
-            return self.projecting(snapshot, sourceStatus: sourceStatus)
+            snapshot.sourceStatus = sourceStatus
+            return snapshot
         }
         return nil
     }
@@ -73,9 +69,9 @@ enum CodexLocalProjectUsageIndexer {
             cacheRoot: scannerOptions.cacheRoot,
             home: CodexHomeCostStoreScope.key(options: scannerOptions),
             calendar: scannerOptions.calendar)
-        let expectedRoots = CostUsageScanner.codexRootsFingerprint(options: scannerOptions)
+        let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: scannerOptions)
         // Sidecar rehydration stamps the requested roots, so validate the scanner cache before importing it.
-        guard cache.roots == expectedRoots else {
+        guard cache.roots == rootsFingerprint else {
             throw IndexError.cacheScopeMismatch
         }
         let modelsDevLoad = ModelsDevCache.load(now: now, cacheRoot: scannerOptions.cacheRoot)
@@ -83,10 +79,9 @@ enum CodexLocalProjectUsageIndexer {
         let catalogResult = CodexThreadCatalogReader.loadResult(options: scannerOptions)
         let catalog = catalogResult.catalog
         let sourceStatus = CodexLocalProjectUsageSourceStatus(catalog: catalogResult.completeness)
-        let rootsFingerprint = self.rootsFingerprint(expectedRoots)
         let sidecar = CodexWorkspaceUsageSidecar(cacheRoot: scannerOptions.cacheRoot)
         if !forceRefresh {
-            if let snapshot = sidecar.loadLatestSnapshot(
+            if var snapshot = sidecar.loadLatestSnapshot(
                 scopeSignature: self.stableScopeSignature(options: scannerOptions),
                 historyDays: clampedHistoryDays,
                 rootsFingerprint: rootsFingerprint,
@@ -94,7 +89,8 @@ enum CodexLocalProjectUsageIndexer {
                 catalog: catalogResult.isComplete ? catalog : nil)
             {
                 CodexModelsTelemetry.cacheHit(historyDays: clampedHistoryDays)
-                return self.projecting(snapshot, sourceStatus: sourceStatus)
+                snapshot.sourceStatus = sourceStatus
+                return snapshot
             }
         }
 
@@ -120,34 +116,8 @@ enum CodexLocalProjectUsageIndexer {
             progress: progress,
             checkCancellation: checkCancellation)
         progress?(CodexLocalProjectUsageIndexProgress(phase: .saving))
-        try sidecar.synchronize(
-            snapshot: snapshot,
-            cache: cache,
-            catalog: catalog,
-            catalogIsComplete: catalogResult.isComplete,
-            rootsFingerprint: rootsFingerprint)
+        try sidecar.saveSnapshot(snapshot, cache: cache, catalog: catalog)
         return snapshot
-    }
-
-    private static func projecting(
-        _ snapshot: CodexLocalProjectUsageSnapshot,
-        sourceStatus: CodexLocalProjectUsageSourceStatus) -> CodexLocalProjectUsageSnapshot
-    {
-        guard snapshot.sourceStatus != sourceStatus else { return snapshot }
-        return CodexLocalProjectUsageSnapshot(
-            updatedAt: snapshot.updatedAt,
-            historyDays: snapshot.historyDays,
-            scopeSignature: snapshot.scopeSignature,
-            rootsFingerprint: snapshot.rootsFingerprint,
-            indexedFileCount: snapshot.indexedFileCount,
-            skippedFileCount: snapshot.skippedFileCount,
-            total: snapshot.total,
-            projects: snapshot.projects,
-            sessions: snapshot.sessions,
-            modelBreakdowns: snapshot.modelBreakdowns,
-            daily: snapshot.daily,
-            sourceStatus: sourceStatus,
-            modelsAnalytics: snapshot.modelsAnalytics)
     }
 
     static func buildSnapshotFromCostCache(
@@ -177,11 +147,10 @@ enum CodexLocalProjectUsageIndexer {
             modelsDevCatalog: modelsDevCatalogOverride
                 ?? CostUsagePricing.modelsDevCatalog(now: now, cacheRoot: options.cacheRoot),
             cacheRoot: options.cacheRoot)
-        let expectedRoots = CostUsageScanner.codexRootsFingerprint(options: options)
+        let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options)
         let scopeSignature = self.stableScopeSignature(options: options)
-        let rootsFingerprint = self.rootsFingerprint(expectedRoots)
 
-        guard cache.roots == expectedRoots else {
+        guard cache.roots == rootsFingerprint else {
             // The cost cache belongs to a different Codex home. Publishing an
             // empty replacement would erase a still-valid last-complete view.
             throw IndexError.cacheScopeMismatch
@@ -193,112 +162,68 @@ enum CodexLocalProjectUsageIndexer {
             context: SessionBucketContext(catalog: catalog, pricing: pricing),
             progress: progress,
             checkCancellation: checkCancellation)
-        let indexedFiles = indexed.indexedFiles
-        let skippedFiles = indexed.skippedFiles
         let sessionBuckets = indexed.sessionBuckets
-
         let sessions = sessionBuckets.values.map { bucket in
-            CodexLocalSessionUsage(
+            let topModel = self.topModel(from: bucket.summary.models)
+            return CodexLocalSessionUsage(
                 id: bucket.id,
-                projectId: bucket.projectId,
+                projectId: bucket.project.id,
                 displayTitle: self.sessionTitle(
                     explicitTitle: bucket.title,
                     startedAt: bucket.startedAt,
                     latestActivity: bucket.latestActivity,
-                    model: bucket.topModel),
+                    model: topModel),
                 cwd: bucket.cwd,
                 startedAt: bucket.startedAt,
                 latestActivity: bucket.latestActivity,
-                totals: bucket.total,
-                costEstimate: CodexLocalCostEstimate(
-                    knownUSD: self.usd(fromNanos: bucket.costNanos) ?? 0,
-                    unknownTokens: bucket.unknownCostTokens),
-                topModel: bucket.displayModel,
-                daily: self.dailyPoints(from: bucket.dailyTotals))
-        }.sorted { lhs, rhs in
-            self.sortSessions(lhs, rhs)
-        }
+                totals: bucket.summary.total.tokens,
+                costEstimate: bucket.summary.total.costEstimate,
+                topModel: bucket.catalogModel ?? topModel,
+                daily: self.dailyPoints(from: bucket.summary.days))
+        }.sorted(by: self.sortSessions)
 
-        let projectBuckets = Dictionary(grouping: sessionBuckets.values, by: \.projectId)
-        let rawProjects = projectBuckets.values.map { buckets in
-            let sortedSessions = buckets.map { bucket in
-                CodexLocalSessionUsage(
-                    id: bucket.id,
-                    projectId: bucket.projectId,
-                    displayTitle: self.sessionTitle(
-                        explicitTitle: bucket.title,
-                        startedAt: bucket.startedAt,
-                        latestActivity: bucket.latestActivity,
-                        model: bucket.topModel),
-                    cwd: bucket.cwd,
-                    startedAt: bucket.startedAt,
-                    latestActivity: bucket.latestActivity,
-                    totals: bucket.total,
-                    costEstimate: CodexLocalCostEstimate(
-                        knownUSD: self.usd(fromNanos: bucket.costNanos) ?? 0,
-                        unknownTokens: bucket.unknownCostTokens),
-                    topModel: bucket.displayModel,
-                    daily: self.dailyPoints(from: bucket.dailyTotals))
-            }.sorted { lhs, rhs in
-                self.sortSessions(lhs, rhs)
-            }
-            var total = CodexLocalUsageTotals.empty
-            var costNanos: Int64?
-            var unknownCostTokens = 0
+        var topSessions: [String: [CodexLocalSessionUsage]] = [:]
+        for session in sessions where (topSessions[session.projectId]?.count ?? 0) < 5 {
+            topSessions[session.projectId, default: []].append(session)
+        }
+        var global = Summary()
+        let projectBuckets = Dictionary(grouping: sessionBuckets.values, by: \.project.id)
+        let projects = projectBuckets.values.map { buckets in
+            var summary = Summary()
             var latestActivity: Date?
-            var modelTotals: [String: ModelTotals] = [:]
-            var dailyTotals: [String: DailyTotals] = [:]
             for bucket in buckets {
-                total = total.adding(bucket.total)
-                costNanos = self.addCost(costNanos, bucket.costNanos)
-                unknownCostTokens += bucket.unknownCostTokens
+                summary.merge(bucket.summary)
                 latestActivity = self.later(latestActivity, bucket.latestActivity)
-                for (day, daily) in bucket.dailyTotals {
-                    self.mergeDailyTotals(&dailyTotals, day: day, totals: daily)
-                }
-                for (model, totals) in bucket.modelTotals {
-                    self.mergeModelTotals(&modelTotals, model: model, totals: totals)
-                }
             }
-            let first = buckets[0]
+            global.merge(summary)
+            let project = buckets[0].project
+            let breakdowns = self.modelBreakdowns(from: summary.models)
             return CodexLocalProjectUsage(
-                id: first.projectId,
-                displayName: first.projectDisplayName,
-                path: first.projectPath,
-                totals: total,
-                costEstimate: CodexLocalCostEstimate(
-                    knownUSD: self.usd(fromNanos: costNanos) ?? 0,
-                    unknownTokens: unknownCostTokens),
+                id: project.id,
+                displayName: project.displayName,
+                path: project.path,
+                totals: summary.total.tokens,
+                costEstimate: summary.total.costEstimate,
                 sessionCount: buckets.count,
                 latestActivity: latestActivity,
-                topModel: self.topModel(from: modelTotals),
-                topSessions: Array(sortedSessions.prefix(5)),
-                modelBreakdowns: self.modelBreakdowns(from: modelTotals),
-                daily: self.dailyPoints(from: dailyTotals))
-        }.sorted { lhs, rhs in
-            self.sortProjects(lhs, rhs)
-        }
-        let projects = rawProjects
-
-        var globalDailyTotals: [String: DailyTotals] = [:]
-        for bucket in sessionBuckets.values {
-            for (day, totals) in bucket.dailyTotals {
-                self.mergeDailyTotals(&globalDailyTotals, day: day, totals: totals)
-            }
-        }
+                topModel: breakdowns.first?.model,
+                topSessions: topSessions[project.id] ?? [],
+                modelBreakdowns: breakdowns,
+                daily: self.dailyPoints(from: summary.days))
+        }.sorted(by: self.sortProjects)
 
         return try CodexLocalProjectUsageSnapshot(
             updatedAt: now,
             historyDays: clampedHistoryDays,
             scopeSignature: scopeSignature,
             rootsFingerprint: rootsFingerprint,
-            indexedFileCount: indexedFiles,
-            skippedFileCount: skippedFiles,
-            total: self.total(from: projects),
+            indexedFileCount: indexed.indexedFiles,
+            skippedFileCount: indexed.skippedFiles,
+            total: global.total.tokens,
             projects: projects,
             sessions: sessions,
-            modelBreakdowns: self.globalModelBreakdowns(from: sessionBuckets.values),
-            daily: self.dailyPoints(from: globalDailyTotals),
+            modelBreakdowns: self.modelBreakdowns(from: global.models),
+            daily: self.dailyPoints(from: global.days),
             sourceStatus: sourceStatus,
             modelsAnalytics: self.modelsAnalyticsPayload(
                 context: ModelsAnalyticsContext(
@@ -311,7 +236,6 @@ enum CodexLocalProjectUsageIndexer {
                 window: ModelsAnalyticsWindow(
                     since: since,
                     until: until,
-                    historyDays: clampedHistoryDays,
                     generatedAt: now,
                     calendar: options.calendar),
                 identity: ModelsAnalyticsIdentity(
@@ -344,7 +268,6 @@ extension CodexLocalProjectUsageIndexer {
     fileprivate struct ModelsAnalyticsWindow {
         let since: Date
         let until: Date
-        let historyDays: Int
         let generatedAt: Date
         let calendar: Calendar
     }
@@ -354,35 +277,54 @@ extension CodexLocalProjectUsageIndexer {
         let rootsFingerprint: [String: Int64]
     }
 
-    fileprivate struct FileTotals {
-        var totals: CodexLocalUsageTotals
+    fileprivate struct Usage {
+        var inputTokens = 0
+        var cachedInputTokens = 0
+        var outputTokens = 0
         var costNanos: Int64?
-        var unknownCostTokens: Int
-        var modelTotals: [String: ModelTotals]
-        var dailyTotals: [String: DailyTotals]
-        var modelDailyTotals: [String: [String: ModelDailyTotals]]
-        var topModel: String?
+        var unknownCostTokens = 0
+
+        var totalTokens: Int {
+            self.inputTokens + self.outputTokens
+        }
+
+        var tokens: CodexLocalUsageTotals {
+            CodexLocalUsageTotals(
+                inputTokens: self.inputTokens,
+                cachedInputTokens: self.cachedInputTokens,
+                outputTokens: self.outputTokens,
+                totalTokens: self.totalTokens)
+        }
+
+        var costEstimate: CodexLocalCostEstimate {
+            CodexLocalCostEstimate(
+                knownUSD: CodexLocalProjectUsageIndexer.usd(fromNanos: self.costNanos) ?? 0,
+                unknownTokens: self.unknownCostTokens)
+        }
+
+        mutating func merge(_ other: Usage) {
+            self.inputTokens += other.inputTokens
+            self.cachedInputTokens += other.cachedInputTokens
+            self.outputTokens += other.outputTokens
+            self.costNanos = CodexLocalProjectUsageIndexer.addCost(self.costNanos, other.costNanos)
+            self.unknownCostTokens += other.unknownCostTokens
+        }
     }
 
-    fileprivate struct DailyTotals {
-        var totalTokens: Int
-        var cachedInputTokens: Int
-        var costNanos: Int64?
-        var unknownCostTokens: Int
-    }
+    fileprivate struct Summary {
+        var total = Usage()
+        var models: [String: Usage] = [:]
+        var days: [String: Usage] = [:]
 
-    fileprivate struct ModelTotals {
-        var totalTokens: Int
-        var costNanos: Int64?
-        var unknownCostTokens: Int
-    }
-
-    fileprivate struct ModelDailyTotals {
-        var inputTokens: Int
-        var cachedInputTokens: Int
-        var outputTokens: Int
-        var costNanos: Int64?
-        var unknownCostTokens: Int
+        mutating func merge(_ other: Summary) {
+            self.total.merge(other.total)
+            for (model, usage) in other.models {
+                self.models[model, default: Usage()].merge(usage)
+            }
+            for (day, usage) in other.days {
+                self.days[day, default: Usage()].merge(usage)
+            }
+        }
     }
 
     fileprivate struct ReadTimePricingTotals {
@@ -393,52 +335,62 @@ extension CodexLocalProjectUsageIndexer {
     }
 
     fileprivate struct SessionBucket {
-        var id: String
-        var projectId: String
-        var projectDisplayName: String
-        var projectPath: String?
+        let id: String
+        var project: CodexLocalProjectRootResolver.ProjectIdentity
         var cwd: String?
         var title: String?
         var startedAt: Date?
         var latestActivity: Date?
         var catalogModel: String?
-        var modelTotals: [String: ModelTotals]
-        var dailyTotals: [String: DailyTotals]
-        var modelDailyTotals: [String: [String: ModelDailyTotals]]
-        var usageRows: [CostUsageScanner.CodexUsageRow]
-        var hasCompleteEventRows: Bool
-        var total: CodexLocalUsageTotals
-        var costNanos: Int64?
-        var unknownCostTokens: Int
+        var summary = Summary()
+        var modelDailyTotals: [String: [String: Usage]] = [:]
+        var usageRows: [CostUsageScanner.CodexUsageRow] = []
+        var hasCompleteEventRows = true
 
-        var topModel: String? {
-            CodexLocalProjectUsageIndexer.topModel(from: self.modelTotals)
+        mutating func merge(
+            _ usage: CostUsageFileUsage,
+            rows: [DailyRow],
+            catalog: CodexThreadCatalogEntry?,
+            project: CodexLocalProjectRootResolver.ProjectIdentity,
+            range: CostUsageScanner.CostUsageDayRange)
+        {
+            let session = usage.codexSession
+            let latest = CodexLocalProjectUsageIndexer
+                .date(fromUnixMilliseconds: catalog?.updatedAtUnixMs ?? session?.latestActivityUnixMs)
+                ?? usage.days.keys.compactMap(CostUsageDateParser.parse).max()
+            let started = CodexLocalProjectUsageIndexer
+                .date(fromUnixMilliseconds: catalog?.createdAtUnixMs ?? session?.startedAtUnixMs)
+                ?? usage.days.keys.compactMap(CostUsageDateParser.parse).min()
+            if CodexLocalProjectUsageIndexer.shouldUseProjectIdentity(project, over: self, latestActivity: latest) {
+                self.project = project
+            }
+            self.cwd = self.cwd ?? catalog?.cwd ?? session?.cwd
+            self.title = catalog?.title ?? catalog?.preview ?? session?.title ?? self.title
+            self.catalogModel = catalog?.model ?? self.catalogModel
+            self.startedAt = CodexLocalProjectUsageIndexer.earlier(self.startedAt, started)
+            self.latestActivity = CodexLocalProjectUsageIndexer.later(self.latestActivity, latest)
+            for row in rows {
+                self.summary.total.merge(row.usage)
+                self.summary.models[row.model, default: Usage()].merge(row.usage)
+                self.summary.days[row.day, default: Usage()].merge(row.usage)
+                self.modelDailyTotals[row.day, default: [:]][row.model, default: Usage()].merge(row.usage)
+            }
+            if let model = catalog?.model ?? usage.lastModel, !model.isEmpty, self.summary.models[model] == nil {
+                self.summary.models[model] = Usage()
+            }
+
+            // One aggregate-only file forces the entire session onto the daily fallback.
+            if self.hasCompleteEventRows, CodexWorkspaceUsageSidecar.hasCompleteEventDetail(usage) {
+                for row in usage.codexRows ?? [] where CostUsageScanner.CostUsageDayRange.isInRange(
+                    dayKey: row.day, since: range.sinceKey, until: range.untilKey)
+                {
+                    self.usageRows.append(row)
+                }
+            } else {
+                self.hasCompleteEventRows = false
+                self.usageRows.removeAll()
+            }
         }
-
-        var displayModel: String? {
-            self.catalogModel ?? self.topModel
-        }
-    }
-
-    fileprivate struct Metadata {
-        var sessionId: String?
-        var cwd: String?
-        var title: String?
-        var startedAt: Date?
-        var latestActivity: Date?
-    }
-
-    fileprivate struct BucketMergeInput {
-        var sessionId: String
-        var projectIdentity: CodexLocalProjectRootResolver.ProjectIdentity
-        var metadata: Metadata
-        var started: Date?
-        var latest: Date?
-        var catalogModel: String?
-        var model: String?
-        var fileTotals: FileTotals
-        var usageRows: [CostUsageScanner.CodexUsageRow]
-        var hasCompleteEventRows: Bool
     }
 
     fileprivate static func sessionBuckets(
@@ -452,12 +404,12 @@ extension CodexLocalProjectUsageIndexer {
         var indexedFiles = 0
         var skippedFiles = 0
         var sessionBuckets: [String: SessionBucket] = [:]
-        let files = cache.files.sorted(by: { $0.key < $1.key }).filter {
+        let files = cache.files.lazy.filter {
             $0.value.touchesCodexScanWindow(
                 sinceKey: range.sinceKey,
                 untilKey: range.untilKey,
                 calendar: range.calendar)
-        }
+        }.sorted { $0.key < $1.key }
         progress?(CodexLocalProjectUsageIndexProgress(
             phase: .indexingProjects,
             processedFileCount: 0,
@@ -465,132 +417,36 @@ extension CodexLocalProjectUsageIndexer {
 
         for (offset, entry) in files.enumerated() {
             try checkCancellation?()
-            let path = entry.key
             let usage = entry.value
-            guard let fileTotals = self.fileTotals(from: usage, range: range, pricing: context.pricing) else {
+            let rows = self.dailyRows(from: usage, range: range, pricing: context.pricing)
+            if rows.isEmpty {
                 skippedFiles += 1
-                self.reportProgressIfNeeded(
-                    progress,
-                    processedFiles: offset + 1,
-                    totalFiles: files.count,
-                    indexedFiles: indexedFiles,
-                    skippedFiles: skippedFiles)
-                continue
+            } else {
+                indexedFiles += 1
+                let sessionID = usage.codexSession?.sessionId ?? usage.sessionId
+                let catalog = context.catalog.entry(sessionId: sessionID, rolloutPath: entry.key)
+                let id = catalog?.id ?? sessionID ?? URL(fileURLWithPath: entry.key).deletingPathExtension()
+                    .lastPathComponent
+                let cwd = catalog?.cwd ?? usage.codexSession?.cwd
+                let project = CodexLocalProjectRootResolver.projectIdentity(for: cwd)
+                sessionBuckets[id, default: SessionBucket(id: id, project: project)].merge(
+                    usage,
+                    rows: rows,
+                    catalog: catalog,
+                    project: project,
+                    range: range)
             }
-            indexedFiles += 1
-            let fileURL = URL(fileURLWithPath: path)
-            let cachedMetadata = self.metadata(from: usage, catalogEntry: nil)
-            let catalogEntry = context.catalog.entry(
-                sessionId: cachedMetadata.sessionId ?? usage.sessionId,
-                rolloutPath: path)
-            let metadata = self.metadata(from: usage, catalogEntry: catalogEntry)
-            let sessionId = metadata.sessionId ?? usage.sessionId ?? fileURL.deletingPathExtension().lastPathComponent
-            let projectIdentity = CodexLocalProjectRootResolver.projectIdentity(for: metadata.cwd)
-            let latest = metadata.latestActivity ?? self.latestDate(from: usage.days.keys)
-            let started = metadata.startedAt ?? self.earliestDate(from: usage.days.keys)
-            let model = catalogEntry?.model ?? usage.lastModel ?? fileTotals.topModel
-            sessionBuckets[sessionId] = self.mergedBucket(
-                sessionBuckets[sessionId],
-                input: BucketMergeInput(
-                    sessionId: sessionId,
-                    projectIdentity: projectIdentity,
-                    metadata: metadata,
-                    started: started,
-                    latest: latest,
-                    catalogModel: catalogEntry?.model,
-                    model: model,
-                    fileTotals: fileTotals,
-                    usageRows: (usage.codexRows ?? []).filter {
-                        CostUsageScanner.CostUsageDayRange.isInRange(
-                            dayKey: $0.day,
-                            since: range.sinceKey,
-                            until: range.untilKey)
-                    },
-                    hasCompleteEventRows: usage.days.isEmpty || !(usage.codexRows?.isEmpty ?? true)
-                        &&
-                        (usage.codexRows?
-                            .allSatisfy { $0.eventIndex != nil && $0.timestampUnixMs != nil } ?? false)))
-            self.reportProgressIfNeeded(
-                progress,
-                processedFiles: offset + 1,
-                totalFiles: files.count,
-                indexedFiles: indexedFiles,
-                skippedFiles: skippedFiles)
+            let processed = offset + 1
+            if processed == 1 || processed == files.count || processed.isMultiple(of: 25) {
+                progress?(CodexLocalProjectUsageIndexProgress(
+                    phase: .indexingProjects,
+                    processedFileCount: processed,
+                    totalFileCount: files.count,
+                    indexedFileCount: indexedFiles,
+                    skippedFileCount: skippedFiles))
+            }
         }
-
         return (sessionBuckets, indexedFiles, skippedFiles)
-    }
-
-    fileprivate static func reportProgressIfNeeded(
-        _ progress: (@Sendable (CodexLocalProjectUsageIndexProgress) -> Void)?,
-        processedFiles: Int,
-        totalFiles: Int,
-        indexedFiles: Int,
-        skippedFiles: Int)
-    {
-        guard processedFiles == 1 || processedFiles == totalFiles || processedFiles.isMultiple(of: 25) else {
-            return
-        }
-        progress?(CodexLocalProjectUsageIndexProgress(
-            phase: .indexingProjects,
-            processedFileCount: processedFiles,
-            totalFileCount: totalFiles,
-            indexedFileCount: indexedFiles,
-            skippedFileCount: skippedFiles))
-    }
-
-    fileprivate static func mergedBucket(
-        _ current: SessionBucket?,
-        input: BucketMergeInput) -> SessionBucket
-    {
-        var bucket = current ?? SessionBucket(
-            id: input.sessionId,
-            projectId: input.projectIdentity.id,
-            projectDisplayName: input.projectIdentity.displayName,
-            projectPath: input.projectIdentity.path,
-            cwd: input.metadata.cwd,
-            title: input.metadata.title,
-            startedAt: input.started,
-            latestActivity: input.latest,
-            catalogModel: input.catalogModel,
-            modelTotals: [:],
-            dailyTotals: [:],
-            modelDailyTotals: [:],
-            usageRows: [],
-            hasCompleteEventRows: true,
-            total: .empty,
-            costNanos: nil,
-            unknownCostTokens: 0)
-        if self.shouldUseProjectIdentity(input.projectIdentity, over: bucket, latestActivity: input.latest) {
-            bucket.projectId = input.projectIdentity.id
-            bucket.projectDisplayName = input.projectIdentity.displayName
-            bucket.projectPath = input.projectIdentity.path
-        }
-        bucket.cwd = bucket.cwd ?? input.metadata.cwd
-        bucket.title = input.metadata.title ?? bucket.title
-        bucket.catalogModel = input.catalogModel ?? bucket.catalogModel
-        bucket.startedAt = self.earlier(bucket.startedAt, input.started)
-        bucket.latestActivity = self.later(bucket.latestActivity, input.latest)
-        bucket.total = bucket.total.adding(input.fileTotals.totals)
-        bucket.usageRows.append(contentsOf: input.usageRows)
-        bucket.hasCompleteEventRows = bucket.hasCompleteEventRows && input.hasCompleteEventRows
-        bucket.costNanos = self.addCost(bucket.costNanos, input.fileTotals.costNanos)
-        bucket.unknownCostTokens += input.fileTotals.unknownCostTokens
-        for (modelName, totals) in input.fileTotals.modelTotals {
-            self.mergeModelTotals(&bucket.modelTotals, model: modelName, totals: totals)
-        }
-        for (day, totals) in input.fileTotals.dailyTotals {
-            self.mergeDailyTotals(&bucket.dailyTotals, day: day, totals: totals)
-        }
-        for (day, models) in input.fileTotals.modelDailyTotals {
-            for (model, totals) in models {
-                self.mergeModelDailyTotals(&bucket.modelDailyTotals, day: day, model: model, totals: totals)
-            }
-        }
-        if let model = input.model, !model.isEmpty, bucket.modelTotals[model] == nil {
-            bucket.modelTotals[model] = ModelTotals(totalTokens: 0, costNanos: nil, unknownCostTokens: 0)
-        }
-        return bucket
     }
 
     fileprivate static func shouldUseProjectIdentity(
@@ -599,9 +455,9 @@ extension CodexLocalProjectUsageIndexer {
         latestActivity: Date?) -> Bool
     {
         guard identity.id != CodexLocalProjectRootResolver.chatsProjectId else {
-            return bucket.projectId == CodexLocalProjectRootResolver.chatsProjectId
+            return bucket.project.id == CodexLocalProjectRootResolver.chatsProjectId
         }
-        guard bucket.projectId != CodexLocalProjectRootResolver.chatsProjectId else {
+        guard bucket.project.id != CodexLocalProjectRootResolver.chatsProjectId else {
             return true
         }
         let currentLatest = bucket.latestActivity ?? .distantPast
@@ -609,19 +465,14 @@ extension CodexLocalProjectUsageIndexer {
         return incomingLatest >= currentLatest
     }
 
-    fileprivate static func fileTotals(
+    fileprivate typealias DailyRow = (day: String, model: String, usage: Usage)
+
+    fileprivate static func dailyRows(
         from usage: CostUsageFileUsage,
         range: CostUsageScanner.CostUsageDayRange,
-        pricing: PricingContext) -> FileTotals?
+        pricing: PricingContext) -> [DailyRow]
     {
-        var input = 0
-        var cached = 0
-        var output = 0
-        var costNanos: Int64?
-        var unknownCostTokens = 0
-        var modelTotals: [String: ModelTotals] = [:]
-        var dailyTotals: [String: DailyTotals] = [:]
-        var modelDailyTotals: [String: [String: ModelDailyTotals]] = [:]
+        var rows: [DailyRow] = []
         let pricingTotals = self.readTimePricingTotals(from: usage, range: range, pricing: pricing)
 
         for (day, models) in usage.days where CostUsageScanner.CostUsageDayRange
@@ -633,57 +484,20 @@ extension CodexLocalProjectUsageIndexer {
                 let modelOutput = max(0, values[safe: 2] ?? 0)
                 let modelTotal = modelInput + modelOutput
                 guard modelTotal > 0 else { continue }
-                input += modelInput
-                cached += min(modelCached, modelInput)
-                output += modelOutput
                 let resolved = pricingTotals[day]?[model]
                 let modelCostNanos = resolved?.costNanos
                 let uncoveredTokens = max(0, modelTotal - min(modelTotal, resolved?.coveredTokens ?? 0))
                 let modelUnknownCostTokens = (resolved?.unknownCostTokens ?? 0)
                     + (resolved?.hasAuthoritativeCost == true ? 0 : uncoveredTokens)
-                self.addModelTotals(
-                    &modelTotals,
-                    model: model,
-                    tokens: modelTotal,
+                rows.append((day, model, Usage(
+                    inputTokens: modelInput,
+                    cachedInputTokens: min(modelCached, modelInput),
+                    outputTokens: modelOutput,
                     costNanos: modelCostNanos,
-                    unknownCostTokens: modelUnknownCostTokens)
-                costNanos = self.addCost(costNanos, modelCostNanos)
-                unknownCostTokens += modelUnknownCostTokens
-                self.addDailyTotals(
-                    &dailyTotals,
-                    day: day,
-                    totals: DailyTotals(
-                        totalTokens: modelTotal,
-                        cachedInputTokens: min(modelCached, modelInput),
-                        costNanos: modelCostNanos,
-                        unknownCostTokens: modelUnknownCostTokens))
-                self.mergeModelDailyTotals(
-                    &modelDailyTotals,
-                    day: day,
-                    model: model,
-                    totals: ModelDailyTotals(
-                        inputTokens: modelInput,
-                        cachedInputTokens: min(modelCached, modelInput),
-                        outputTokens: modelOutput,
-                        costNanos: modelCostNanos,
-                        unknownCostTokens: modelUnknownCostTokens))
+                    unknownCostTokens: modelUnknownCostTokens)))
             }
         }
-
-        guard input + output > 0 else { return nil }
-        return FileTotals(
-            totals: CodexLocalUsageTotals(
-                inputTokens: input,
-                cachedInputTokens: cached,
-                outputTokens: output,
-                reasoningOutputTokens: nil,
-                totalTokens: input + output),
-            costNanos: costNanos,
-            unknownCostTokens: unknownCostTokens,
-            modelTotals: modelTotals,
-            dailyTotals: dailyTotals,
-            modelDailyTotals: modelDailyTotals,
-            topModel: self.topModel(from: modelTotals))
+        return rows
     }
 
     fileprivate static func readTimePricingTotals(
@@ -768,8 +582,8 @@ extension CodexLocalProjectUsageIndexer {
             from: previousBuckets.values,
             calendar: window.calendar,
             pricing: context.pricing)
-        let currentBucketsByProject = Dictionary(grouping: context.currentBuckets.values, by: \.projectId)
-        let previousBucketsByProject = Dictionary(grouping: previousBuckets.values, by: \.projectId)
+        let currentBucketsByProject = Dictionary(grouping: context.currentBuckets.values, by: \.project.id)
+        let previousBucketsByProject = Dictionary(grouping: previousBuckets.values, by: \.project.id)
         let currentFragmentsByProject = Dictionary(grouping: currentFragments, by: \.workspaceID)
         let previousFragmentsByProject = Dictionary(grouping: previousFragments, by: \.workspaceID)
         let revisionParts = identity.rootsFingerprint.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
@@ -818,8 +632,8 @@ extension CodexLocalProjectUsageIndexer {
                     periods: periods,
                     revision: revision,
                     legacy: self.legacyBaseline(
-                        current: Array(projectBuckets),
-                        previous: Array(previousProjectBuckets)),
+                        current: projectBuckets,
+                        previous: previousProjectBuckets),
                     currentIsComplete: currentProjectIsComplete,
                     previousIsComplete: previousProjectIsComplete)))
         })
@@ -838,6 +652,13 @@ extension CodexLocalProjectUsageIndexer {
             var costNanos: Int64?
             var unpricedTokens: Int64 = 0
             var sessionIDs: Set<String> = []
+
+            mutating func add(_ usage: Usage, sessionID: String) {
+                self.tokens += Int64(usage.totalTokens)
+                self.costNanos = CodexLocalProjectUsageIndexer.addCost(self.costNanos, usage.costNanos)
+                self.unpricedTokens += Int64(usage.unknownCostTokens)
+                self.sessionIDs.insert(sessionID)
+            }
         }
 
         struct LegacyAggregates {
@@ -851,25 +672,19 @@ extension CodexLocalProjectUsageIndexer {
             let models: [CodexModelsLegacyModelBaseline]
         }
 
+        let builder = CodexModelsAnalyticsBuilder()
         func aggregates(_ buckets: [SessionBucket]) -> LegacyAggregates {
-            let tokens = Int64(buckets.reduce(0) { $0 + ($1.total.totalTokens ?? 0) })
-            let costNanos = buckets.reduce(Int64.zero) { $0 + ($1.costNanos ?? 0) }
-            let unpricedTokens = Int64(buckets.reduce(0) { $0 + $1.unknownCostTokens })
+            let tokens = Int64(buckets.reduce(0) { $0 + $1.summary.total.totalTokens })
+            let costNanos = buckets.reduce(Int64.zero) { $0 + ($1.summary.total.costNanos ?? 0) }
+            let unpricedTokens = Int64(buckets.reduce(0) { $0 + $1.summary.total.unknownCostTokens })
             var models: [String: LegacyModelAggregates] = [:]
             for bucket in buckets {
-                for (model, totals) in bucket.modelTotals {
+                for (model, totals) in bucket.summary.models {
                     guard totals.totalTokens > 0 else { continue }
-                    let canonical = CostUsagePricing.normalizeCodexModel(
-                        model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
-                    var values = models[canonical, default: LegacyModelAggregates()]
-                    values.tokens += Int64(totals.totalTokens)
-                    values.costNanos = self.addCost(values.costNanos, totals.costNanos)
-                    values.unpricedTokens += Int64(totals.unknownCostTokens)
-                    values.sessionIDs.insert(bucket.id)
-                    models[canonical] = values
+                    let canonical = builder.canonicalID(model)
+                    models[canonical, default: LegacyModelAggregates()].add(totals, sessionID: bucket.id)
                 }
             }
-            let modelIDs = models.keys.sorted()
             let topModelID = models.max {
                 if $0.value.tokens != $1.value.tokens {
                     return $0.value.tokens < $1.value.tokens
@@ -890,7 +705,7 @@ extension CodexLocalProjectUsageIndexer {
                 cost: Decimal(costNanos) / 1_000_000_000,
                 pricedTokens: max(0, tokens - unpricedTokens),
                 unpricedTokens: unpricedTokens,
-                modelIDs: modelIDs,
+                modelIDs: modelBaselines.map(\.modelID),
                 topModelID: topModelID,
                 sessionReferences: models.values.reduce(0) { $0 + $1.sessionIDs.count },
                 models: modelBaselines)
@@ -935,7 +750,7 @@ extension CodexLocalProjectUsageIndexer {
                         modelsDevCatalog: pricing.modelsDevCatalog,
                         modelsDevCacheRoot: pricing.cacheRoot)
                     return CodexModelsUsageFragment(
-                        workspaceID: bucket.projectId,
+                        workspaceID: bucket.project.id,
                         sessionID: bucket.id,
                         day: day,
                         timestamp: timestamp,
@@ -953,7 +768,7 @@ extension CodexLocalProjectUsageIndexer {
                 let date = calendar.startOfDay(for: parsedDate)
                 return models.map { model, totals in
                     CodexModelsUsageFragment(
-                        workspaceID: bucket.projectId,
+                        workspaceID: bucket.project.id,
                         sessionID: bucket.id,
                         day: date,
                         rawModelID: model,
@@ -968,20 +783,6 @@ extension CodexLocalProjectUsageIndexer {
         }
     }
 
-    fileprivate static func metadata(
-        from usage: CostUsageFileUsage,
-        catalogEntry: CodexThreadCatalogEntry?) -> Metadata
-    {
-        let session = usage.codexSession
-        return Metadata(
-            sessionId: catalogEntry?.id ?? session?.sessionId ?? usage.sessionId,
-            cwd: catalogEntry?.cwd ?? session?.cwd,
-            title: catalogEntry?.title ?? catalogEntry?.preview ?? session?.title,
-            startedAt: self.date(fromUnixMilliseconds: catalogEntry?.createdAtUnixMs ?? session?.startedAtUnixMs),
-            latestActivity: self
-                .date(fromUnixMilliseconds: catalogEntry?.updatedAtUnixMs ?? session?.latestActivityUnixMs))
-    }
-
     fileprivate static func date(fromUnixMilliseconds unixMs: Int64?) -> Date? {
         guard let unixMs else { return nil }
         return Date(timeIntervalSince1970: Double(unixMs) / 1000)
@@ -991,17 +792,7 @@ extension CodexLocalProjectUsageIndexer {
         "\(CodexLocalDataScope.resolve(options: options).identifier)|timeZone=\(options.calendar.timeZone.identifier)"
     }
 
-    fileprivate static func rootsFingerprint(_ roots: [String: Int64]) -> [String: Int64] {
-        Dictionary(uniqueKeysWithValues: roots.sorted { $0.key < $1.key })
-    }
-
-    fileprivate static func total(from projects: [CodexLocalProjectUsage]) -> CodexLocalUsageTotals {
-        projects.reduce(.empty) { partial, project in
-            partial.adding(project.totals)
-        }
-    }
-
-    fileprivate static func dailyPoints(from totals: [String: DailyTotals]) -> [CodexLocalUsageDailyPoint] {
+    fileprivate static func dailyPoints(from totals: [String: Usage]) -> [CodexLocalUsageDailyPoint] {
         totals.sorted { $0.key < $1.key }.map {
             CodexLocalUsageDailyPoint(
                 day: $0.key,
@@ -1011,7 +802,7 @@ extension CodexLocalProjectUsageIndexer {
         }
     }
 
-    fileprivate static func modelBreakdowns(from modelTotals: [String: ModelTotals])
+    fileprivate static func modelBreakdowns(from modelTotals: [String: Usage])
     -> [CodexLocalUsageModelBreakdown] {
         modelTotals.sorted {
             if $0.value.totalTokens != $1.value.totalTokens {
@@ -1027,107 +818,17 @@ extension CodexLocalProjectUsageIndexer {
                     outputTokens: nil,
                     reasoningOutputTokens: nil,
                     totalTokens: $0.value.totalTokens),
-                costEstimate: CodexLocalCostEstimate(
-                    knownUSD: self.usd(fromNanos: $0.value.costNanos) ?? 0,
-                    unknownTokens: $0.value.unknownCostTokens))
+                costEstimate: $0.value.costEstimate)
         }
     }
 
-    fileprivate static func globalModelBreakdowns(
-        from sessions: Dictionary<String, SessionBucket>.Values) -> [CodexLocalUsageModelBreakdown]
-    {
-        var modelTotals: [String: ModelTotals] = [:]
-        for session in sessions {
-            for (model, totals) in session.modelTotals {
-                self.mergeModelTotals(&modelTotals, model: model, totals: totals)
-            }
-        }
-        return self.modelBreakdowns(from: modelTotals)
-    }
-
-    fileprivate static func topModel(from modelTotals: [String: ModelTotals]) -> String? {
+    fileprivate static func topModel(from modelTotals: [String: Usage]) -> String? {
         modelTotals.max {
             if $0.value.totalTokens != $1.value.totalTokens {
                 return $0.value.totalTokens < $1.value.totalTokens
             }
             return $0.key > $1.key
         }?.key
-    }
-
-    fileprivate static func addModelTotals(
-        _ modelTotals: inout [String: ModelTotals],
-        model: String,
-        tokens: Int,
-        costNanos: Int64?,
-        unknownCostTokens: Int)
-    {
-        self.mergeModelTotals(
-            &modelTotals,
-            model: model,
-            totals: ModelTotals(
-                totalTokens: tokens,
-                costNanos: costNanos,
-                unknownCostTokens: unknownCostTokens))
-    }
-
-    fileprivate static func addDailyTotals(
-        _ dailyTotals: inout [String: DailyTotals],
-        day: String,
-        totals: DailyTotals)
-    {
-        self.mergeDailyTotals(
-            &dailyTotals,
-            day: day,
-            totals: totals)
-    }
-
-    fileprivate static func mergeDailyTotals(
-        _ dailyTotals: inout [String: DailyTotals],
-        day: String,
-        totals: DailyTotals)
-    {
-        var current = dailyTotals[day] ?? DailyTotals(
-            totalTokens: 0,
-            cachedInputTokens: 0,
-            costNanos: nil,
-            unknownCostTokens: 0)
-        current.totalTokens += totals.totalTokens
-        current.cachedInputTokens += totals.cachedInputTokens
-        current.costNanos = self.addCost(current.costNanos, totals.costNanos)
-        current.unknownCostTokens += totals.unknownCostTokens
-        dailyTotals[day] = current
-    }
-
-    fileprivate static func mergeModelDailyTotals(
-        _ modelDailyTotals: inout [String: [String: ModelDailyTotals]],
-        day: String,
-        model: String,
-        totals: ModelDailyTotals)
-    {
-        var current = modelDailyTotals[day]?[model] ?? ModelDailyTotals(
-            inputTokens: 0,
-            cachedInputTokens: 0,
-            outputTokens: 0,
-            costNanos: nil,
-            unknownCostTokens: 0)
-        current.inputTokens += totals.inputTokens
-        current.cachedInputTokens += totals.cachedInputTokens
-        current.outputTokens += totals.outputTokens
-        current.costNanos = self.addCost(current.costNanos, totals.costNanos)
-        current.unknownCostTokens += totals.unknownCostTokens
-        modelDailyTotals[day, default: [:]][model] = current
-    }
-
-    fileprivate static func mergeModelTotals(
-        _ modelTotals: inout [String: ModelTotals],
-        model: String,
-        totals: ModelTotals)
-    {
-        var existing = modelTotals[model] ?? ModelTotals(totalTokens: 0, costNanos: nil, unknownCostTokens: 0)
-        existing.totalTokens += totals.totalTokens
-        existing.costNanos = self.addCost(existing.costNanos, totals.costNanos)
-        existing.unknownCostTokens += totals.unknownCostTokens
-        modelTotals[model] = existing
     }
 
     fileprivate static func sortProjects(_ lhs: CodexLocalProjectUsage, _ rhs: CodexLocalProjectUsage) -> Bool {
@@ -1196,14 +897,6 @@ extension CodexLocalProjectUsageIndexer {
         return parts.isEmpty ? CodexLocalSessionUsage.localChatFallbackTitle : parts.joined(separator: " · ")
     }
 
-    fileprivate static func latestDate(from dayKeys: Dictionary<String, [String: [Int]]>.Keys) -> Date? {
-        dayKeys.compactMap(CostUsageDateParser.parse).max()
-    }
-
-    fileprivate static func earliestDate(from dayKeys: Dictionary<String, [String: [Int]]>.Keys) -> Date? {
-        dayKeys.compactMap(CostUsageDateParser.parse).min()
-    }
-
     fileprivate static func addCost(_ lhs: Int64?, _ rhs: Int64?) -> Int64? {
         guard let rhs else { return lhs }
         guard let lhs else { return rhs }
@@ -1211,29 +904,15 @@ extension CodexLocalProjectUsageIndexer {
     }
 
     fileprivate static func earlier(_ lhs: Date?, _ rhs: Date?) -> Date? {
-        switch (lhs, rhs) {
-        case let (lhs?, rhs?):
-            min(lhs, rhs)
-        case let (lhs?, nil):
-            lhs
-        case let (nil, rhs?):
-            rhs
-        case (nil, nil):
-            nil
-        }
+        guard let lhs else { return rhs }
+        guard let rhs else { return lhs }
+        return min(lhs, rhs)
     }
 
     fileprivate static func later(_ lhs: Date?, _ rhs: Date?) -> Date? {
-        switch (lhs, rhs) {
-        case let (lhs?, rhs?):
-            max(lhs, rhs)
-        case let (lhs?, nil):
-            lhs
-        case let (nil, rhs?):
-            rhs
-        case (nil, nil):
-            nil
-        }
+        guard let lhs else { return rhs }
+        guard let rhs else { return lhs }
+        return max(lhs, rhs)
     }
 
     fileprivate static func usd(fromNanos nanos: Int64?) -> Double? {

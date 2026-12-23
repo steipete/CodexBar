@@ -10,24 +10,7 @@ public enum MistralCookieImporter {
     private static let cookieClient = BrowserCookieClient()
     static let cookieDomains = ["mistral.ai", "admin.mistral.ai", "auth.mistral.ai", "console.mistral.ai"]
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-
-        /// Extracts the CSRF token from the `csrftoken` cookie for the `X-CSRFTOKEN` header.
-        public var csrfToken: String? {
-            self.cookies.first { $0.name == "csrftoken" }?.value
-        }
-    }
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<MistralCookieImporter>
 
     /// Returns `true` if any cookie name starts with `ory_session_` (the Ory Kratos session cookie).
     private static func hasSessionCookie(_ cookies: [HTTPCookie]) -> Bool {
@@ -93,6 +76,13 @@ public enum MistralCookieImporter {
             domainMatch: .exact,
             includeExpired: false,
             referenceDate: referenceDate)
+    }
+}
+
+extension BrowserCookieImportSupport.SessionInfo where Provider == MistralCookieImporter {
+    /// Extracts the CSRF token from the `csrftoken` cookie for the `X-CSRFTOKEN` header.
+    var csrfToken: String? {
+        self.cookies.first { $0.name == "csrftoken" }?.value
     }
 }
 

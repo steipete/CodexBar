@@ -18,27 +18,12 @@ public struct CreditEvent: Identifiable, Equatable, Codable, Sendable {
         self.creditsUsed = creditsUsed
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case id
-        case date
-        case service
-        case creditsUsed
-    }
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         self.date = try container.decode(Date.self, forKey: .date)
         self.service = try container.decode(String.self, forKey: .service)
         self.creditsUsed = try container.decode(Double.self, forKey: .creditsUsed)
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.id, forKey: .id)
-        try container.encode(self.date, forKey: .date)
-        try container.encode(self.service, forKey: .service)
-        try container.encode(self.creditsUsed, forKey: .creditsUsed)
     }
 }
 
@@ -86,17 +71,6 @@ public struct CreditsSnapshot: Equatable, Codable, Sendable {
         self.balanceReadSucceeded = balanceReadSucceeded
         self.creditsAvailable = creditsAvailable
         self.balanceIsWorkspace = balanceIsWorkspace
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case remaining
-        case events
-        case updatedAt
-        case codexCreditLimit
-        case codexMonthlyCreditsUsed
-        case balanceReadSucceeded
-        case creditsAvailable
-        case balanceIsWorkspace
     }
 
     public init(from decoder: Decoder) throws {
@@ -156,10 +130,6 @@ public struct CodexRateLimitResetCreditsSnapshot: Equatable, Codable, Sendable {
         self.credits = credits
         self.availableCount = availableCount
         self.updatedAt = updatedAt
-    }
-
-    public var nextExpiringAvailableCredit: CodexRateLimitResetCredit? {
-        self.availableInventory(at: self.updatedAt).nextExpiringCredit
     }
 
     public func availableInventory(at date: Date) -> CodexRateLimitResetCreditInventory {
@@ -253,38 +223,16 @@ public struct CodexRateLimitResetCredit: Equatable, Codable, Sendable, Identifia
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let decodedID = try container.decode(String.self, forKey: .id)
-        let resetType = try container.decode(String.self, forKey: .resetType)
-        let status = try container.decode(CodexRateLimitResetCreditStatus.self, forKey: .status)
-        let grantedAt = try container.decode(Date.self, forKey: .grantedAt)
-        let expiresAt = try container.decodeIfPresent(Date.self, forKey: .expiresAt)
-        let redeemStartedAt = try container.decodeIfPresent(Date.self, forKey: .redeemStartedAt)
-        let redeemedAt = try container.decodeIfPresent(Date.self, forKey: .redeemedAt)
-        let title = try container.decodeIfPresent(String.self, forKey: .title)
-        let description = try container.decodeIfPresent(String.self, forKey: .description)
-
-        if Self.isCanonicalStableID(decodedID) {
-            self.init(
-                persistedStableID: decodedID,
-                resetType: resetType,
-                status: status,
-                grantedAt: grantedAt,
-                expiresAt: expiresAt,
-                redeemStartedAt: redeemStartedAt,
-                redeemedAt: redeemedAt,
-                title: title,
-                description: description)
-        } else {
-            self.init(
-                id: decodedID,
-                resetType: resetType,
-                status: status,
-                grantedAt: grantedAt,
-                expiresAt: expiresAt,
-                redeemStartedAt: redeemStartedAt,
-                redeemedAt: redeemedAt,
-                title: title,
-                description: description)
-        }
+        // Persisted snapshots already carry the stable ID; hashing it again would change the identity.
+        self.id = Self.isCanonicalStableID(decodedID) ? decodedID : Self.stableID(forProviderID: decodedID)
+        self.resetType = try container.decode(String.self, forKey: .resetType)
+        self.status = try container.decode(CodexRateLimitResetCreditStatus.self, forKey: .status)
+        self.grantedAt = try container.decode(Date.self, forKey: .grantedAt)
+        self.expiresAt = try container.decodeIfPresent(Date.self, forKey: .expiresAt)
+        self.redeemStartedAt = try container.decodeIfPresent(Date.self, forKey: .redeemStartedAt)
+        self.redeemedAt = try container.decodeIfPresent(Date.self, forKey: .redeemedAt)
+        self.title = try container.decodeIfPresent(String.self, forKey: .title)
+        self.description = try container.decodeIfPresent(String.self, forKey: .description)
     }
 
     static func stableID(forProviderID providerID: String) -> String {
@@ -293,29 +241,6 @@ public struct CodexRateLimitResetCredit: Equatable, Codable, Sendable, Identifia
             .map { String(format: "%02x", $0) }
             .joined()
         return Self.stableIDPrefix + digest
-    }
-
-    private init(
-        persistedStableID: String,
-        resetType: String,
-        status: CodexRateLimitResetCreditStatus,
-        grantedAt: Date,
-        expiresAt: Date?,
-        redeemStartedAt: Date?,
-        redeemedAt: Date?,
-        title: String?,
-        description: String?)
-    {
-        precondition(Self.isCanonicalStableID(persistedStableID))
-        self.id = persistedStableID
-        self.resetType = resetType
-        self.status = status
-        self.grantedAt = grantedAt
-        self.expiresAt = expiresAt
-        self.redeemStartedAt = redeemStartedAt
-        self.redeemedAt = redeemedAt
-        self.title = title
-        self.description = description
     }
 
     private static func isCanonicalStableID(_ id: String) -> Bool {
@@ -327,17 +252,15 @@ public struct CodexRateLimitResetCredit: Equatable, Codable, Sendable, Identifia
     }
 }
 
-public enum CodexRateLimitResetCreditStatus: Equatable, Codable, Sendable {
+public enum CodexRateLimitResetCreditStatus: RawRepresentable, Equatable, Codable, Sendable {
     case available
     case redeeming
     case redeemed
     case expired
     case unknown(String)
 
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        let value = try container.decode(String.self)
-        switch value {
+    public init(rawValue: String) {
+        switch rawValue {
         case "available":
             self = .available
         case "redeeming":
@@ -347,13 +270,8 @@ public enum CodexRateLimitResetCreditStatus: Equatable, Codable, Sendable {
         case "expired":
             self = .expired
         default:
-            self = .unknown(value)
+            self = .unknown(rawValue)
         }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(self.rawValue)
     }
 
     public var rawValue: String {

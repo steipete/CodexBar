@@ -12,7 +12,7 @@ struct CookieHeaderCacheConditionalMutationTests {
                 cookieHeader: "sessionKey=sk-ant-legacy",
                 storedAt: Date(timeIntervalSince1970: 1),
                 sourceLabel: "Legacy")
-            CookieHeaderCache.store(legacy, to: CookieHeaderCache.legacyURLForTesting(provider: .claude))
+            CookieHeaderCache.store(legacy, to: CookieHeaderCache.legacyURL(for: .claude))
 
             let observation = KeychainCacheStore.withLoadFailureStatusOverrideForTesting(errSecInteractionNotAllowed) {
                 CookieHeaderCache.observeForConditionalMutation(provider: .claude)
@@ -91,9 +91,9 @@ struct CookieHeaderCacheConditionalMutationTests {
                     cookieHeader: "sessionKey=sk-ant-legacy",
                     storedAt: Date(timeIntervalSince1970: 1),
                     sourceLabel: "Legacy"),
-                to: CookieHeaderCache.legacyURLForTesting(provider: .claude))
+                to: CookieHeaderCache.legacyURL(for: .claude))
 
-            let cleared = CookieHeaderCache.withLegacyRemovalFailureForTesting {
+            let cleared = CookieHeaderCache.$legacyRemovalFailureOverride.withValue(true) {
                 CookieHeaderCache.clearIfCurrent(provider: .claude, expected: stale)
             }
             let replaced = CookieHeaderCache.storeIfCurrent(

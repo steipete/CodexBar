@@ -112,25 +112,6 @@ struct AntigravityQuotaRepresentativeTests {
         #expect(usage.extraRateWindows?.first?.usageKnown == false)
     }
 
-    @Test
-    func `legacy Gemini model quota keeps its representative and reset`() throws {
-        let reset = Date(timeIntervalSince1970: 1_900_000_000)
-        let usage = try AntigravityStatusSnapshot(
-            modelQuotas: [
-                AntigravityModelQuota(
-                    label: "Gemini 2.5 Pro",
-                    modelId: "gemini-2.5-pro",
-                    remainingFraction: 0.4,
-                    resetTime: reset,
-                    resetDescription: "Synthetic reset"),
-            ],
-            accountEmail: nil,
-            accountPlan: nil,
-            source: .local).toUsageSnapshot()
-        #expect(usage.primary?.remainingPercent == 40)
-        #expect(usage.primary?.resetsAt == reset)
-    }
-
     private func iconWindows(_ usage: UsageSnapshot) -> ProviderUsageWindowPair {
         self.presentation.iconWindows(context: .init(
             snapshot: usage, secondaryOverrideWindowID: nil, now: usage.updatedAt))

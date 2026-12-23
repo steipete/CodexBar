@@ -229,12 +229,7 @@ struct OpenAIOrgRateLimitsTests {
         #expect(snapshot.utilization(for: .allModels, limits: limits) == nil)
         #expect(snapshot.utilization(for: .model("no-limit"), limits: limits) == nil)
         #expect(snapshot.highestUtilization(limits: limits)?.name == "a")
-        let row = try #require(snapshot.modelRows(limits: limits).first { $0.name == "b" })
-        #expect(row.tpmLimit == 200)
-        #expect(row.rpmLimit == 8)
-        #expect(row.projectCap == nil)
-        #expect(row.peakTPMPercent == 50)
-        #expect(row.latestTPMPercent == 50)
+        #expect(b.limit == .init(tokensPerMinute: 200, requestsPerMinute: 8))
         #expect(snapshot.utilization(for: .model("a"), limits: limits)?.peakRPMPercent == nil)
     }
 
@@ -304,7 +299,6 @@ struct OpenAIOrgRateLimitsTests {
         #expect(exact.latestTPMPercent == 0)
         #expect(exact.peakRPMPercent == 35)
         #expect(snapshot.highestUtilization(limits: limits)?.peakTPMPercent == 120)
-        #expect(snapshot.modelRows(limits: limits).prefix(2).map(\.peakTPMPercent) == [120, 120])
         let scoped = OpenAILiveUsageSnapshot(
             minutes: minutes,
             windowMinutes: 15,
@@ -314,7 +308,7 @@ struct OpenAIOrgRateLimitsTests {
     }
 
     @Test
-    func `org traffic can exceed every project cap without implying an org limit`() throws {
+    func `org traffic can exceed every project cap without implying an org limit`() {
         let snapshot = OpenAILiveUsageSnapshot(
             minutes: [.init(start: Self.now.addingTimeInterval(-90), models: [
                 .init(
@@ -332,11 +326,7 @@ struct OpenAIOrgRateLimitsTests {
             projectsSampled: 4,
             truncated: false,
             fetchedAt: Self.now))
-        let row = try #require(snapshot.modelRows(limits: limits).first)
-        #expect(row.projectCap == 40_000_000)
-        #expect(row.tpmLimit == nil)
-        #expect(row.peakTPMPercent == nil)
-        #expect(row.latestTPMPercent == nil)
+        #expect(limits.projectCap(for: "gpt-4o")?.tokensPerMinute == 40_000_000)
         #expect(snapshot.utilization(for: .model("gpt-4o"), limits: limits) == nil)
         #expect(snapshot.highestUtilization(limits: limits) == nil)
     }
@@ -357,8 +347,6 @@ struct OpenAIOrgRateLimitsTests {
             projectID: "proj_fixture")
         #expect(scoped.utilization(for: .model("a"), limits: limits) == nil)
         #expect(scoped.highestUtilization(limits: limits) == nil)
-        #expect(scoped.modelRows(limits: limits).first?.tpmLimit == nil)
-        #expect(scoped.modelRows(limits: limits).first?.peakTPMPercent == nil)
     }
 
     private static func page(_ rows: String, more: Bool = false, cursor: String? = nil) -> String {

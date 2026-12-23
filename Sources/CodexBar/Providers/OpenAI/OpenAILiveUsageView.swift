@@ -138,13 +138,11 @@ struct OpenAILiveUsageView: View {
             // Org limits don't apply to a project's slice of traffic; the footer names the project.
             if snapshot.projectID == nil, case let .model(name) = self.model.filter {
                 self.limitTile(utilization, projectCap: limits.projectCap(for: name))
-            } else if let highest = snapshot.highestUtilization(limits: limits),
-                      let percent = highest.peakTPMPercent
-            {
+            } else if let highest = snapshot.highestUtilization(limits: limits) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L("Highest utilization")).font(.caption).foregroundStyle(.secondary)
-                    Text("\(highest.name) · \(Self.percent(percent))")
-                        .font(.callout).foregroundStyle(Self.utilizationColor(percent))
+                    Text("\(highest.name) · \(Self.percent(highest.peakTPMPercent))")
+                        .font(.callout).foregroundStyle(Self.utilizationColor(highest.peakTPMPercent))
                 }
             }
         }

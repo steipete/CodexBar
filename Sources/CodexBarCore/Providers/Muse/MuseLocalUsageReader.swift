@@ -168,7 +168,8 @@ enum MuseLocalUsageReader {
             cacheRoot: cacheRoot,
             calendar: calendar)
         // A different line limit can change which records the parser sees, even at the same stamp.
-        if forceRescan || cache.lineByteLimit != limits.lineBytes { cache.files = [:] }
+        var cacheChanged = forceRescan || cache.lineByteLimit != limits.lineBytes
+        if cacheChanged { cache.files = [:] }
         cache.lineByteLimit = limits.lineBytes
         var isComplete = true
         var scannedPaths = Set<String>()
@@ -176,7 +177,7 @@ enum MuseLocalUsageReader {
         var days: [String: MuseLocalUsageCache.DayTotals] = [:]
 
         do {
-            let discovery = try self.discoverSessionLogs(root: context.sessionsRoot, budget: budget) { url in
+            let discoveryIsComplete = try self.discoverSessionLogs(root: context.sessionsRoot, budget: budget) { url in
                 scannedPaths.insert(url.path)
                 let entry = try self.fileEntry(
                     url: url,
@@ -184,7 +185,10 @@ enum MuseLocalUsageReader {
                     calendar: calendar,
                     budget: budget,
                     range: range)
-                cache.files[url.path] = entry
+                if cache.files[url.path] != entry {
+                    cache.files[url.path] = entry
+                    cacheChanged = true
+                }
                 if !entry.isComplete { isComplete = false }
                 if !self.accumulate(
                     entry: entry,
@@ -196,14 +200,15 @@ enum MuseLocalUsageReader {
                     isComplete = false
                 }
             }
-            guard discovery.fileCount > 0 || !discovery.isComplete else {
+            guard !scannedPaths.isEmpty || !discoveryIsComplete else {
                 return DailyReportResult(report: .init(data: [], summary: nil), coverage: .unavailable)
             }
             // Unknown records affect coverage, but a finished directory walk still tells us which
             // files disappeared. A budget stop or discovery error must preserve unvisited paths.
-            if discovery.isComplete {
+            if discoveryIsComplete {
                 for path in cache.files.keys where !scannedPaths.contains(path) {
                     cache.files.removeValue(forKey: path)
+                    cacheChanged = true
                 }
             } else {
                 isComplete = false
@@ -215,11 +220,14 @@ enum MuseLocalUsageReader {
             isComplete = false
         }
 
-        MuseLocalUsageCacheIO.save(
-            cache: cache,
-            sessionsRoot: context.sessionsRoot,
-            cacheRoot: cacheRoot,
-            calendar: calendar)
+        // The artifact holds every retained event, so an unchanged tree must not encode and rewrite it.
+        if cacheChanged {
+            MuseLocalUsageCacheIO.save(
+                cache: cache,
+                sessionsRoot: context.sessionsRoot,
+                cacheRoot: cacheRoot,
+                calendar: calendar)
+        }
         return self.result(days: days, isComplete: isComplete)
     }
 
@@ -233,9 +241,7 @@ enum MuseLocalUsageReader {
         budget: Budget,
         range: DayRange) throws -> MuseLocalUsageCache.FileEntry
     {
-        guard let stamp = LocalUsageFileStamp.read(at: url) else {
-            return .init(stamp: nil, events: [], isComplete: false)
-        }
+        guard let stamp = LocalUsageFileStamp.read(at: url) else { return .incomplete }
         if let cached = cache.files[url.path], cached.stamp == stamp,
            cached.covers(sinceDayKey: range.since, untilDayKey: range.until),
            cached.events.allSatisfy(\.isValid)
@@ -249,10 +255,7 @@ enum MuseLocalUsageReader {
             budget: budget,
             calendar: calendar,
             range: range)
-        guard LocalUsageFileStamp.read(at: url) == stamp else {
-            return .init(stamp: nil, events: [], isComplete: false)
-        }
-        return parsed
+        return LocalUsageFileStamp.read(at: url) == stamp ? parsed : .incomplete
     }
 
     /// Adds a file's turns, skipping only the individual ids another log already contributed.
@@ -327,9 +330,9 @@ enum MuseLocalUsageReader {
                 unpricedRequestCount: totals.requestCount - estimated,
                 estimatedRequestCount: estimated)
         }.sorted { $0.date < $1.date }
-        let input = self.checkedSum(daily.compactMap(\.inputTokens))
-        let output = self.checkedSum(daily.compactMap(\.outputTokens))
-        let total = self.checkedSum(daily.compactMap(\.totalTokens))
+        let input = CheckedSum.integers(daily.compactMap(\.inputTokens))
+        let output = CheckedSum.integers(daily.compactMap(\.outputTokens))
+        let total = CheckedSum.integers(daily.compactMap(\.totalTokens))
         let complete = isComplete && input != nil && output != nil && total != nil
         return DailyReportResult(
             report: .init(
@@ -351,44 +354,38 @@ enum MuseLocalUsageReader {
 
     // MARK: - Discovery
 
-    private struct Discovery {
-        var fileCount = 0
-        var isComplete = true
-    }
-
-    /// Enumerates `<root>/<YYYY>/<MM>/<DD>/<session>/session.jsonl`.
+    /// Enumerates `<root>/<YYYY>/<MM>/<DD>/<session>/session.jsonl` and returns whether the walk was complete.
     ///
     /// Only the date-partitioned tree is walked. Sibling stores such as `.msp-view-v1` hold snapshots
     /// and indexes, never a session log, so skipping dot directories cannot lose a turn.
     private static func discoverSessionLogs(
         root: URL,
         budget: Budget,
-        visit: (URL) throws -> Void) throws -> Discovery
+        visit: (URL) throws -> Void) throws -> Bool
     {
-        var discovery = Discovery()
+        var isComplete = true
         let fileManager = FileManager.default
         var isDirectory: ObjCBool = false
         guard fileManager.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            return discovery
+            return true
         }
 
         guard let enumerator = fileManager.enumerator(
             at: root,
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles, .skipsPackageDescendants],
-            errorHandler: { _, _ in discovery.isComplete = false; return true })
-        else { return Discovery(isComplete: false) }
+            errorHandler: { _, _ in isComplete = false; return true })
+        else { return false }
         while let url = enumerator.nextObject() as? URL {
             try budget.check()
             let depth = enumerator.level
             if depth >= 5 { enumerator.skipDescendants() }
             guard depth == 5, url.lastPathComponent == "session.jsonl" else { continue }
-            discovery.fileCount += 1
             // Process immediately so a discovery timeout preserves completed work. Only parsing
             // uncached files consumes the file budget; a warm scan can reach later sessions.
             try visit(url)
         }
-        return discovery
+        return isComplete
     }
 
     // MARK: - Parsing
@@ -400,13 +397,11 @@ enum MuseLocalUsageReader {
         calendar: Calendar,
         range: DayRange) throws -> MuseLocalUsageCache.FileEntry
     {
-        // Only a stable read through EOF gets a reusable stamp, even when token coverage is partial.
-        let incomplete = MuseLocalUsageCache.FileEntry(stamp: nil, events: [], isComplete: false)
         guard stamp.size <= budget.limits.fileBytes, let size = Int(exactly: stamp.size) else {
-            return incomplete
+            return .incomplete
         }
         try budget.chargeFile(size)
-        guard let handle = stamp.openForReading(url) else { return incomplete }
+        guard let handle = stamp.openForReading(url) else { return .incomplete }
         defer { try? handle.close() }
         var parsed = MuseLocalUsageCache.FileEntry(stamp: stamp, events: [], isComplete: true)
         var line = Data()
@@ -432,11 +427,11 @@ enum MuseLocalUsageReader {
             do {
                 chunk = try handle.read(upToCount: min(65536, size - consumed + 1)) ?? Data()
             } catch {
-                return incomplete
+                return .incomplete
             }
             if chunk.isEmpty { break }
             consumed += chunk.count
-            guard consumed <= size else { return incomplete }
+            guard consumed <= size else { return .incomplete }
             for byte in chunk {
                 if byte == 10 {
                     try consumeLine()
@@ -448,7 +443,7 @@ enum MuseLocalUsageReader {
             }
         }
         if !line.isEmpty || oversized { try consumeLine() }
-        guard consumed == size else { return incomplete }
+        guard consumed == size else { return .incomplete }
         return parsed
     }
 
@@ -538,14 +533,5 @@ enum MuseLocalUsageReader {
     static func checkedAdd(_ lhs: Int, _ rhs: Int) -> Int? {
         let (result, overflow) = lhs.addingReportingOverflow(rhs)
         return overflow ? nil : result
-    }
-
-    static func checkedSum(_ values: [Int]) -> Int? {
-        var total = 0
-        for value in values {
-            guard let next = self.checkedAdd(total, value) else { return nil }
-            total = next
-        }
-        return total
     }
 }

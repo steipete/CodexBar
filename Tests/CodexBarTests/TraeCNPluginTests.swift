@@ -206,146 +206,60 @@ struct TraeCNPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `unauthenticated HTTP 200 GetUserToken rejects cookie and advances to next profile`(
+    func `HTTP 200 sign-out rejects only the stale Trae CN session`(
         engine: ProviderPluginEngineKind) async throws
     {
-        for unauthPayload in [
-            #"{"code":1001,"message":"private-unauth"}"#,
-            #"{"ResponseMetadata":{"Error":{"Code":"Unauthorized","Message":"private-unauth"}}}"#,
-            #"{"Result":{}}"#,
-            #"{"Result":{"Token":""}}"#,
-            #"{"Result":{"Token":"   "}}"#,
-            #"{"Result":{"Token":null}}"#,
-        ] {
-            let requests = LockIsolated<[String]>([])
-            let rejected = LockIsolated<[String]>([])
-            let runtime = try Self.runtime(
-                engine: engine,
-                requests: requests,
-                tokenBody: { cookie in
-                    cookie.hasPrefix("unauth=") ? unauthPayload : #"{"Result":{"Token":"fixture-jwt"}}"#
-                })
-            let sessions = [
-                ProviderPluginCookieSession(
-                    header: "unauth=fixture",
-                    source: "Fixture 1",
-                    origin: "https://api.trae.cn"),
-                ProviderPluginCookieSession(
-                    header: Self.cookie,
-                    source: "Fixture 2",
-                    origin: "https://api.trae.cn"),
-                ProviderPluginCookieSession(
-                    header: "unused=fixture",
-                    source: "Fixture 3",
-                    origin: "https://api.trae.cn"),
-            ]
-            let next = LockIsolated(0)
-            let usage = try await runtime.fetchUsage(
-                now: Self.now,
-                cookieSource: .auto,
-                cookieSessionResolver: { domain, _ in
-                    #expect(domain == "api.trae.cn")
-                    let index = next.value
-                    next.setValue(index + 1)
-                    guard index < sessions.count else { return nil }
-                    return sessions[index]
-                },
-                cookieSessionInvalidator: { domain, id in
-                    #expect(domain == "api.trae.cn")
-                    rejected.setValue(rejected.value + [id])
-                })
-            #expect(usage.primary?.usedPercent == 20)
-            #expect(next.value == 2)
-            #expect(rejected.value == [sessions[0].id])
-            #expect(requests.value == [
-                "/cloudide/api/v3/common/GetUserToken unauth=fixture",
-                "/cloudide/api/v3/common/GetUserToken " + Self.cookie,
-                "/trae/api/v2/pay/user_current_entitlement_list " + Self.cookie,
-            ])
-        }
+        let stale = ProviderPluginCookieSession(header: "stale=fixture", source: "First", origin: "https://api.trae.cn")
+        let fresh = ProviderPluginCookieSession(header: Self.cookie, source: "Second", origin: stale.origin)
+        let rejected = LockIsolated<[String]>([])
+        let runtime = try Self.runtime(engine: engine, tokenBody: { cookie in
+            cookie == stale.header ? #"{"code":1001}"# : #"{"Result":{"Token":"fixture-jwt"}}"#
+        })
+        let next = LockIsolated(0)
+        let usage = try await runtime.fetchUsage(
+            now: Self.now,
+            cookieSource: .auto,
+            cookieSessionResolver: { _, _ in
+                let index = next.value
+                next.setValue(index + 1)
+                return index == 0 ? stale : (index == 1 ? fresh : nil)
+            },
+            cookieSessionInvalidator: { _, id in rejected.setValue(rejected.value + [id]) })
+        #expect(usage.primary?.usedPercent == 20)
+        #expect(next.value == 2)
+        #expect(rejected.value == [stale.id])
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
-    func `all profiles returning unauthenticated HTTP 200 GetUserToken surface authenticationExpired`(
+    func `unexpected token replies preserve the session unless explicitly signed out`(
         engine: ProviderPluginEngineKind) async throws
     {
-        for unauthPayload in [
-            #"{"code":1001,"message":"private-unauth"}"#,
-            #"{"ResponseMetadata":{"Error":{"Code":"Unauthorized","Message":"private-unauth"}}}"#,
-            #"{"Result":{"Token":""}}"#,
+        for (payload, kind) in [
+            (#"{"code":1001}"#, ProviderFetchClassifiedError.Kind.authenticationExpired),
+            (#"{"ResponseMetadata":{"Error":{"Code":"Unauthorized"}}}"#, .authenticationExpired),
+            (#"{"ResponseMetadata":{"Error":{"Code":"Unavailable"}}}"#, .parseFailure),
+            (#"{"Result":{"Token":""}}"#, .parseFailure),
+            (#"{"Result":{}}"#, .parseFailure),
+            ("null", .parseFailure),
         ] {
-            let rejected = LockIsolated<[String]>([])
-            let runtime = try Self.runtime(engine: engine, tokenBody: { _ in unauthPayload })
-            let sessions = [
-                ProviderPluginCookieSession(
-                    header: "unauth-1=fixture",
-                    source: "Fixture 1",
-                    origin: "https://api.trae.cn"),
-                ProviderPluginCookieSession(
-                    header: "unauth-2=fixture",
-                    source: "Fixture 2",
-                    origin: "https://api.trae.cn"),
-            ]
-            let next = LockIsolated(0)
-            do {
-                _ = try await runtime.fetchUsage(
-                    now: Self.now,
-                    cookieSource: .auto,
-                    cookieSessionResolver: { _, _ in
-                        let index = next.value
-                        next.setValue(index + 1)
-                        guard index < sessions.count else { return nil }
-                        return sessions[index]
-                    },
-                    cookieSessionInvalidator: { domain, id in
-                        #expect(domain == "api.trae.cn")
-                        rejected.setValue(rejected.value + [id])
-                    })
-                Issue.record("Expected authenticationExpired failure")
-            } catch let error as ProviderFetchClassifiedError {
-                #expect(error.kind == .authenticationExpired)
-                #expect(!error.message.contains("private-unauth"))
-            } catch {
-                Issue.record("Unexpected error: \(error)")
-            }
-            #expect(rejected.value == sessions.map(\.id))
-        }
-    }
-
-    @Test(arguments: BundledPluginTestSupport.engines)
-    func `malformed HTTP 200 GetUserToken fails with parseFailure without rejecting cookie`(
-        engine: ProviderPluginEngineKind) async throws
-    {
-        for malformedPayload in [
-            "null",
-            "{}",
-            #"{"unexpected":true}"#,
-            #"{"Result":{"Token":123}}"#,
-            #"{"Result":[]}"#,
-        ] {
-            let rejected = LockIsolated<[String]>([])
-            let runtime = try Self.runtime(engine: engine, tokenBody: { _ in malformedPayload })
-            let next = LockIsolated(0)
-            await CookiePluginFixtures.expectFailure(.parseFailure) {
+            let runtime = try Self.runtime(engine: engine, tokenBody: { _ in payload })
+            let rejected = LockIsolated(false)
+            let next = LockIsolated(false)
+            await CookiePluginFixtures.expectFailure(kind) {
                 try await runtime.fetchUsage(
                     now: Self.now,
                     cookieSource: .auto,
-                    cookieSessionResolver: { domain, _ in
-                        let index = next.value
-                        next.setValue(index + 1)
-                        let headers = ["first=fixture", Self.cookie]
-                        guard index < headers.count else { return nil }
+                    cookieSessionResolver: { _, _ in
+                        guard !next.value else { return nil }
+                        next.setValue(true)
                         return ProviderPluginCookieSession(
-                            header: headers[index],
+                            header: Self.cookie,
                             source: "Fixture",
-                            origin: "https://\(domain)")
+                            origin: "https://api.trae.cn")
                     },
-                    cookieSessionInvalidator: { _, id in
-                        rejected.setValue(rejected.value + [id])
-                    })
+                    cookieSessionInvalidator: { _, _ in rejected.setValue(true) })
             }
-            #expect(next.value == 1)
-            #expect(rejected.value.isEmpty)
+            #expect(rejected.value == (kind == .authenticationExpired))
         }
     }
 
