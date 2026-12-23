@@ -15,17 +15,21 @@ Alibaba Coding Plan supports both browser-session and API-key paths, but the sup
 2) Manual cookie header from Settings.
 3) Environment variable `ALIBABA_CODING_PLAN_COOKIE`.
 
+To use an API key without importing browser cookies, choose **Settings → Providers → Alibaba Coding Plan → Cookie source → Off**. Auto then uses the configured API key directly. Some consoles still require a web session.
+
 On Linux, Auto and Web can use an explicit cookie without browser import. Manual uses the configured
 header, Automatic reads `ALIBABA_CODING_PLAN_COOKIE`, and Off disables both.
 
-Automatic browser sessions are cached separately for China mainland and International. The old shared
+Automatic browser sessions are cached separately for China mainland and International, only after a successful quota request.
+Checking availability does not read the browser. A rejected cached session is discarded and imported once.
+If International fails and China mainland succeeds, cookie refresh saves only the mainland session. The old shared
 cache lost cookie domains, so CodexBar rebuilds it from the browser on the next permitted import. If the
 session is missing after an upgrade, sign in to the selected console and refresh manually or paste its
 Cookie header. An International retry uses China mainland browser cookies only when available.
 
 Browser quota requests use form encoding that preserves reserved characters in the security token and JSON parameters, including cookie-derived anonymous IDs.
 
-When the RPC endpoint returns `ConsoleNeedLogin`, CodexBar treats that as a console-session requirement. In API mode it is surfaced as an explicit API-path limitation; in `auto` mode fallback remains observable through the fetch-attempt chain.
+When the RPC endpoint returns a sign-in page, an expired OneConsole session or `ConsoleNeedLogin`, CodexBar treats that as a console-session requirement. In API mode it is surfaced as an explicit API-path limitation; in `auto` mode fallback remains observable through the fetch-attempt chain.
 
 ## Token sources (fallback order)
 1) Config token (`~/.codexbar/config.json` -> `providers[].apiKey` for provider `alibaba`).

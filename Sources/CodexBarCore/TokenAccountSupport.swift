@@ -57,8 +57,9 @@ public struct TokenAccountSupport: Sendable {
             return [key: token]
         }
         self.environmentScrubber = environmentScrubber ?? { environment, _ in
-            guard case let .environment(key) = injection else { return }
-            environment.removeValue(forKey: key)
+            if case let .environment(key) = injection {
+                environment.removeValue(forKey: key)
+            }
             for key in environmentKeysToScrub {
                 environment.removeValue(forKey: key)
             }

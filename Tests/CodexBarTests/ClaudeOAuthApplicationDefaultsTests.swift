@@ -11,11 +11,9 @@ struct ClaudeOAuthApplicationDefaultsTests {
     func `application defaults choose standard main suite or child fallback without extra factory calls`(
         bundleIdentifier: String?,
         returnsSuite: Bool,
-        expectsFactoryCall: Bool) throws
+        expectsFactoryCall: Bool)
     {
-        let suite: UserDefaults? = returnsSuite
-            ? try #require(UserDefaults(suiteName: "ClaudeOAuthApplicationDefaultsTests.\(UUID().uuidString)"))
-            : nil
+        let suite: UserDefaults? = returnsSuite ? InMemoryUserDefaults() : nil
         var requestedDomains: [String] = []
         let defaults = ClaudeOAuthApplicationDefaults.resolve(
             domain: "com.steipete.codexbar",

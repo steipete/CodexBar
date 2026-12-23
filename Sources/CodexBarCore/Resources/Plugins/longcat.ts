@@ -96,7 +96,10 @@ defineProvider({
         }
         if (response.status === 401 || response.status === 403 || (response.status >= 300 && response.status < 400))
           throw expired();
-        if (response.status !== 200) throw ctx.fail.apiFailure(`LongCat HTTP ${response.status} for ${path}`);
+        ctx.http.checkStatus(response.status, {
+          only200: true,
+          message: `LongCat HTTP ${response.status} for ${path}`,
+        });
         return unwrap(response.bodyText);
       };
       const optional = async (path: string, post = false): Promise<ObjectValue | undefined> => {

@@ -232,6 +232,28 @@ struct UsageFormatterTests {
         #expect(!text.contains("ago"))
     }
 
+    @Test(arguments: ["en_US_POSIX", "de", "zh-Hans"])
+    func `updates older than a day include the date`(identifier: String) {
+        let locale = Locale(identifier: identifier)
+        UsageFormatter.setLocalizationProvider { $0 == "Updated absolute %@" ? "Updated %@" : $0 }
+        UsageFormatter.setLocaleProvider { locale }
+        defer {
+            UsageFormatter.clearLocalizationProvider()
+            UsageFormatter.clearLocaleProvider()
+        }
+
+        let now = Date(timeIntervalSince1970: 1_710_048_000)
+        let twoDaysAgo = now.addingTimeInterval(-2 * 86400)
+        let threeDaysAgo = now.addingTimeInterval(-3 * 86400)
+        let expected = twoDaysAgo.formatted(
+            .dateTime.month(.abbreviated).day().hour().minute().locale(locale))
+
+        #expect(UsageFormatter.updatedString(from: twoDaysAgo, now: now) == "Updated \(expected)")
+        #expect(
+            UsageFormatter.updatedString(from: twoDaysAgo, now: now)
+                != UsageFormatter.updatedString(from: threeDaysAgo, now: now))
+    }
+
     @Test(arguments: [
         ("reset countdown minutes", 10 * 60 + 1, "in 11m"),
         ("reset countdown hours and minutes", 3 * 3600 + 31 * 60, "in 3h 31m"),

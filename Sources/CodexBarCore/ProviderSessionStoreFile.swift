@@ -8,6 +8,7 @@ enum ProviderSessionStoreFile {
 
     static func url(
         for filename: String,
+        isDirectory: Bool = false,
         processName: String = ProcessInfo.processInfo.processName,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         testDirectory: URL? = nil,
@@ -25,6 +26,6 @@ enum ProviderSessionStoreFile {
         } else {
             applicationSupportDirectory().appendingPathComponent("CodexBar", isDirectory: true)
         }
-        return directory.appendingPathComponent(filename)
+        return directory.appendingPathComponent(filename, isDirectory: isDirectory)
     }
 }

@@ -48,7 +48,7 @@ struct SiliconFlowProviderTests {
     }
 
     @Test
-    func `origin defaults to China and rejects every other host`() throws {
+    func `origin defaults to China and rejects every other host`() {
         #expect(SiliconFlowSettingsReader.baseURL(environment: [:]) == SiliconFlowSettingsReader.chinaOrigin)
         #expect(SiliconFlowSettingsReader.normalizedOrigin("api.siliconflow.cn/v1") ==
             SiliconFlowSettingsReader.chinaOrigin)
@@ -175,6 +175,20 @@ extension SiliconFlowProviderTests {
         #expect(fixture.store.sourceMode(for: .siliconflow) == .api)
         source.binding.wrappedValue = "auto"
         #expect(fixture.store.sourceMode(for: .siliconflow) == .auto)
+    }
+
+    @Test
+    func `Web mode reports invalid origins before opening a browser session`() async {
+        let invalid = ["SILICONFLOW_BASE_URL": "https://untrusted.example"]
+        let pipeline = SiliconFlowProviderDescriptor.descriptor.fetchPlan.pipeline
+        let context = Self.context(.web, invalid)
+        let outcome = await pipeline.fetch(context: context, provider: .siliconflow)
+        #expect(throws: ProviderFetchClassifiedError(
+            kind: .apiFailure,
+            message: SiliconFlowSettingsReader.invalidOriginMessage))
+        {
+            _ = try outcome.result.get()
+        }
     }
 
     @Test

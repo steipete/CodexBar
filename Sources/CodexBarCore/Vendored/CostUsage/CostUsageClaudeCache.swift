@@ -38,7 +38,11 @@ struct CostUsageClaudeFileStamp: Equatable, Sendable, Codable {
 
     /// Returns nil for a missing path, but throws when an existing source cannot be stat'ed.
     static func readIfPresent(at url: URL) throws -> Self? {
-        try self.status(of: url.path).flatMap(Self.init)
+        try self.readIfPresent(atPath: url.path)
+    }
+
+    static func readIfPresent(atPath path: String) throws -> Self? {
+        try self.status(of: path).flatMap(Self.init)
     }
 
     /// Like `readIfPresent`. Files hidden in Finder count as missing.

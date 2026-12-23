@@ -24,6 +24,7 @@ public enum QwenCloudProviderDescriptor {
                 cliName: "qwen-cloud",
                 defaultEnabled: false,
                 debugLogUnavailableMessage: "Qwen Cloud debug log not yet implemented",
+                usesDetailBackedWindow: true,
                 browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
                 dashboardURL: QwenCloudUsageFetcher.dashboardURL.absoluteString,
                 statusPageURL: nil,
@@ -42,15 +43,17 @@ public enum QwenCloudProviderDescriptor {
                 noDataMessage: { "Qwen Cloud cost summary is not supported." }),
             presentation: ProviderUsagePresentation(
                 rateWindowLabeler: { metadata, snapshot, _ in
-                    let primary = snapshot.primary?.resetDescription == "Team" ? "Team"
-                        : snapshot.primary?.windowMinutes == 30 * 24 * 60 ? "Monthly" : metadata.sessionLabel
+                    let primary = snapshot.primary?.title ??
+                        (snapshot.primary?.windowMinutes == 30 * 24 * 60 ? "Monthly" : metadata.sessionLabel)
                     return ProviderRateWindowLabels(
                         primary: primary,
                         secondary: metadata.weeklyLabel,
                         tertiary: metadata.opusLabel ?? "Sonnet",
                         showsTertiary: metadata.supportsOpus)
                 },
-                primaryBindingQuotaLanes: [.secondary]),
+                extraRateWindowSelector: { $0.extraRateWindows ?? [] },
+                primaryBindingQuotaLanes: [.secondary],
+                menuCard: .oneConsoleQuota),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .web],
                 pipeline: ProviderFetchPipeline(
@@ -68,11 +71,33 @@ public enum QwenCloudProviderDescriptor {
 
     private static func resolveStrategies(context: ProviderFetchContext) async -> [any ProviderFetchStrategy] {
         guard context.sourceMode.usesWeb, context.settings?.qwenCloud?.cookieSource != .off else { return [] }
-        return [QwenCloudTeamFetchStrategy(), QwenCloudWebFetchStrategy()]
+        let session = QwenCloudSession()
+        let resolve: QwenCloudTeamFetchStrategy.CookieResolver = { try await session.resolve($0, allowCached: $1) }
+        return [
+            QwenCloudTeamFetchStrategy(cookieResolver: resolve),
+            QwenCloudWebFetchStrategy(cookieResolver: resolve),
+        ]
+    }
+}
+
+/// Team and Individual run sequentially in one pipeline. Keep the candidate in memory
+/// across fallback, even when Team could not validate it for the persistent cache.
+private actor QwenCloudSession {
+    private var candidate: OneConsoleSession<QwenCloudCookieHeaders>?
+
+    func resolve(
+        _ context: ProviderFetchContext,
+        allowCached: Bool) throws -> OneConsoleSession<QwenCloudCookieHeaders>
+    {
+        if allowCached, let candidate { return candidate }
+        let session = try QwenCloudWebFetchStrategy.resolveCookieHeaders(context: context, allowCached: allowCached)
+        self.candidate = session
+        return session
     }
 }
 
 struct QwenCloudWebFetchStrategy: ProviderFetchStrategy {
+    var cookieResolver: QwenCloudTeamFetchStrategy.CookieResolver = Self.resolveCookieHeaders
     private static let log = CodexBarLog.logger("qwen-cloud")
 
     let id: String = "qwen-cloud.web"
@@ -97,28 +122,16 @@ struct QwenCloudWebFetchStrategy: ProviderFetchStrategy {
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        func fetchUsage(_ headers: QwenCloudCookieHeaders) async throws -> ProviderFetchResult {
-            let usage = try await QwenCloudUsageFetcher.fetchUsage(
-                apiCookieHeader: headers.apiCookieHeader,
-                dashboardCookieHeader: headers.dashboardCookieHeader,
-                environment: context.env)
-            return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
-        }
-
-        let headers = try Self.resolveCookieHeaders(context: context, allowCached: true)
-        do {
-            return try await fetchUsage(headers)
-        } catch let error as QwenCloudUsageError
-            where (error == .loginRequired || error == .invalidCredentials)
-            && context.settings?.qwenCloud?.cookieSource != .manual
-            && QwenCloudSettingsReader.cookieHeader(environment: context.env) == nil
-        {
-            #if os(macOS)
-            return try await fetchUsage(Self.resolveCookieHeaders(context: context, allowCached: false))
-            #else
-            throw error
-            #endif
-        }
+        try await OneConsoleSession.validated(
+            provider: .qwencloud,
+            resolve: { try await self.cookieResolver(context, $0) },
+            fetch: { headers in
+                let usage = try await QwenCloudUsageFetcher.fetchUsage(
+                    apiCookieHeader: headers.apiCookieHeader,
+                    dashboardCookieHeader: headers.dashboardCookieHeader,
+                    environment: context.env)
+                return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
+            })
     }
 
     func diagnostic(forPriorFailure error: Error) -> String? {
@@ -141,7 +154,7 @@ struct QwenCloudWebFetchStrategy: ProviderFetchStrategy {
 
     static func resolveCookieHeaders(
         context: ProviderFetchContext,
-        allowCached: Bool) throws -> QwenCloudCookieHeaders
+        allowCached: Bool) throws -> OneConsoleSession<QwenCloudCookieHeaders>
     {
         if let settings = context.settings?.qwenCloud,
            settings.cookieSource == .manual
@@ -151,14 +164,14 @@ struct QwenCloudWebFetchStrategy: ProviderFetchStrategy {
                 throw QwenCloudSettingsError.invalidCookie
             }
             Self.logHeaders("Qwen Cloud using manual cookie header", headers)
-            return headers
+            return .init(headers: headers, source: .uncached)
         }
 
         if let envCookie = QwenCloudSettingsReader.cookieHeader(environment: context.env),
            let headers = QwenCloudCookieHeaders(singleHeader: envCookie)
         {
             Self.logHeaders("Qwen Cloud using environment cookie header", headers)
-            return headers
+            return .init(headers: headers, source: .uncached)
         }
 
         #if os(macOS)
@@ -166,9 +179,6 @@ struct QwenCloudWebFetchStrategy: ProviderFetchStrategy {
         guard QwenCloudSettingsReader.hostOverride(environment: context.env) == nil,
               QwenCloudSettingsReader.quotaURL(environment: context.env) == nil
         else { throw QwenCloudSettingsError.missingCookie() }
-        if !allowCached {
-            CookieHeaderCache.clear(provider: .qwencloud)
-        }
         if allowCached,
            let cached = CookieHeaderCache.load(provider: .qwencloud),
            let headers = QwenCloudCookieHeaders(qwenCloudCachedHeader: cached.cookieHeader)
@@ -177,7 +187,7 @@ struct QwenCloudWebFetchStrategy: ProviderFetchStrategy {
                 "Qwen Cloud using cached browser cookie header",
                 headers,
                 metadata: ["source": cached.sourceLabel])
-            return headers
+            return .init(headers: headers, source: .cached)
         }
 
         do {
@@ -199,16 +209,14 @@ struct QwenCloudWebFetchStrategy: ProviderFetchStrategy {
                 throw QwenCloudSettingsError.missingCookie(
                     details: "No Qwen Cloud browser cookies were available after import.")
             }
-            CookieHeaderCache.store(
-                provider: .qwencloud,
-                cookieHeader: headers.cacheQwenCloudCookieHeader(),
-                sourceLabel: session.sourceLabel)
             Self.logHeaders("Qwen Cloud imported browser cookies", headers, metadata: [
                 "source": session.sourceLabel,
                 "rawCookieNames": rawCookieNames.joined(separator: ","),
                 "importLogLines": "\(importLogLines)",
             ])
-            return headers
+            return .init(
+                headers: headers,
+                source: .imported(header: headers.cacheQwenCloudCookieHeader(), label: session.sourceLabel))
         } catch {
             Self.log.warning(
                 "Qwen Cloud cookie resolution failed",
