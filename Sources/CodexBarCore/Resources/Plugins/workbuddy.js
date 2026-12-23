@@ -111,9 +111,7 @@ defineProvider({
       const match = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/.exec(raw);
       if (!match) return undefined;
       try {
-        const end = ctx.date.iso(`${match[1]}T${match[2]}+08:00`);
-        // The dashboard refreshes one second after the inclusive end time.
-        return new Date(end.getTime() + 1000);
+        return ctx.date.iso(`${match[1]}T${match[2]}+08:00`);
       } catch (error) {
         void error;
         return undefined;
@@ -187,9 +185,13 @@ defineProvider({
               const account = raw;
               if (account.CapacityUnit !== "credits") continue;
               const end = cycleEnd(account.CycleEndTime);
-              if (!end || end.getTime() <= now) continue;
+              if (!end) continue;
+              // The dashboard refreshes one second after the inclusive end time.
+              const reset = new Date(end.getTime() + 1000);
+              if (reset.getTime() <= now) continue;
               if (isFree) {
                 // Reward grants expire piecewise; the earliest grant that still holds credits bounds the window.
+                // Keep the unshifted inclusive CST end time so 23:59:59 expiries stay on that calendar day.
                 const left = creditsLeft(account.CycleCapacityRemain);
                 if (
                   account.PackageCode === benefitPackageCode &&
@@ -200,11 +202,14 @@ defineProvider({
                   rewardExpiry = end;
                 }
                 // Reward grants expire; they never supply the allowance's fallback reset.
-                if (account.PackageCode !== benefitPackageCode && (!freeReset || end.getTime() < freeReset.getTime())) {
-                  freeReset = end;
+                if (
+                  account.PackageCode !== benefitPackageCode &&
+                  (!freeReset || reset.getTime() < freeReset.getTime())
+                ) {
+                  freeReset = reset;
                 }
-              } else if (!paidReset || end.getTime() < paidReset.getTime()) {
-                paidReset = end;
+              } else if (!paidReset || reset.getTime() < paidReset.getTime()) {
+                paidReset = reset;
               }
             }
           }
