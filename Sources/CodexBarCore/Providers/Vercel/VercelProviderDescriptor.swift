@@ -35,7 +35,7 @@ public enum VercelProviderDescriptor {
             rateWindowLabeler: { metadata, snapshot, _ in
                 ProviderRateWindowLabels(
                     primary: snapshot.primary?.title ?? metadata.sessionLabel,
-                    secondary: snapshot.secondary?.title ?? metadata.weeklyLabel,
+                    secondary: metadata.weeklyLabel,
                     tertiary: metadata.opusLabel ?? "Sonnet",
                     showsTertiary: metadata.supportsOpus)
             },
