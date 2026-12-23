@@ -1116,7 +1116,7 @@ struct KimiUsageSnapshotConversionTests {
 
     @Test
     func `converts subscription balance to monthly extra window`() throws {
-        let now = Date()
+        let now = try #require(Self.date("2026-07-01T00:00:00Z"))
         let weeklyDetail = Self.weeklyDetail
         let subscriptionBalance = KimiCreditBalance(
             feature: "FEATURE_OMNI",
