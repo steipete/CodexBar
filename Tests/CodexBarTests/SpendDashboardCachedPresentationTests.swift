@@ -324,23 +324,21 @@ struct SpendDashboardCachedPresentationTests {
     }
 
     private static func waitForPendingCount(_ count: Int, gate: SpendDashboardCachedLoaderGate) async {
-        for _ in 0..<1000 {
-            if await gate.pendingCount == count {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("Timed out waiting for \(count) pending dashboard loads")
+        await self.poll("\(count) pending dashboard loads") { await gate.pendingCount == count }
     }
 
     private static func waitUntil(_ condition: @MainActor () -> Bool) async {
-        for _ in 0..<1000 {
-            if condition() {
-                return
-            }
-            await Task.yield()
+        await self.poll("controller state", until: condition)
+    }
+
+    /// Bounded by time: a busy machine can spend any number of yields before the awaited work gets its turn.
+    private static func poll(_ what: String, until condition: @MainActor () async -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < deadline {
+            if await condition() { return }
+            try? await Task.sleep(for: .milliseconds(1))
         }
-        Issue.record("Timed out waiting for controller state")
+        Issue.record("Timed out waiting for \(what)")
     }
 }
 

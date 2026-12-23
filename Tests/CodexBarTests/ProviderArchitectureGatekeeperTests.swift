@@ -157,9 +157,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Higgsfield and Google AI Ultra extend the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 10_699_652_111_102_531_234)
-        #expect(burnDownFingerprint == 17_470_765_375_180_903_474)
+        // Proton Lumo extends the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 15_388_638_396_435_547_294)
+        #expect(burnDownFingerprint == 8_810_502_854_486_254_897)
     }
 
     @Test
@@ -199,7 +199,7 @@ struct ProviderArchitectureGatekeeperTests {
         let descriptors = ProviderDescriptorRegistry.all
         #expect(Set(descriptors.filter(\.metadata.balanceOnly).map(\.id)) == [
             .deepseek, .deepinfra, .moonshot, .poe, .hyper, .atlascloud, .vercel, .lithosai, .xapi, .linkup, .tinyapi,
-            .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo, .meshy, .higgsfield,
+            .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo, .meshy, .higgsfield, .lumo,
         ])
         #expect(Set(descriptors.filter(\.metadata.usesDetailBackedWindow).map(\.id)) == [
             .perplexity,
@@ -1096,11 +1096,6 @@ struct ProviderArchitectureGatekeeperTests {
             expectedProviderIDs: ["codex"],
             reason: "This provider-specific app branch passes its already-selected identity to a shared helper."),
         SuppressedProviderReference(
-            path: "Sources/CodexBar/UsageStore/UsageStore+PlanUtilization.swift",
-            anchor: "self.sessionEquivalentBurnCache.removeValue(forKey: .codex)",
-            expectedProviderIDs: ["codex"],
-            reason: "This provider-specific app branch passes its already-selected identity to a shared helper."),
-        SuppressedProviderReference(
             path: "Sources/CodexBar/UsageStore/UsageStore+Refresh.swift",
             anchor: "let resetBackfillSource = provider == .codex && Self.codexPlanChanged(from: resetBackfillSource, to: snapshot)",
             expectedProviderIDs: ["codex"],
@@ -1173,11 +1168,6 @@ struct ProviderArchitectureGatekeeperTests {
             occurrence: 5,
             anchor: "provider: .codex,",
             expectedProviderIDs: ["codex"],
-            reason: "This provider-specific app branch passes its already-selected identity to a shared helper."),
-        SuppressedProviderReference(
-            path: "Sources/CodexBar/UsageStore/UsageStore+TokenAccounts.swift",
-            anchor: "from: self.presentationSnapshot(for: .deepseek))",
-            expectedProviderIDs: ["deepseek"],
             reason: "This provider-specific app branch passes its already-selected identity to a shared helper."),
         SuppressedProviderReference(
             path: "Sources/CodexBar/UsageStore/UsageStore+TokenCost.swift",
@@ -1579,7 +1569,7 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "The monthly cap metric reuses Claude's currency caption instead of duplicating cost formatting."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/HistoricalUsagePace.swift",
-            anchor: "$0.provider == .codex &&",
+            anchor: "$0.provider == .codex && $0.accountKey == accountKey && $0.windowMinutes == windowMinutes",
             expectedProviderIDs: ["codex"],
             expectedReferenceCount: 1,
             expectedReferenceFingerprint: ["codex@0"],
@@ -2362,18 +2352,17 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+PlanUtilization.swift",
-            occurrence: 2,
-            anchor: "if provider == .claude {",
-            expectedProviderIDs: ["claude"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["claude@0"],
-            reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
+            anchor: "guard provider != .claude, let organization = self.normalizedHistoryField(identity.accountOrganization)",
+            expectedProviderIDs: ["claude", "codex"],
+            expectedReferenceCount: 3,
+            expectedReferenceFingerprint: ["claude@0", "codex@5", "claude@9"],
+            reason: "Claude requires email ownership and Codex canonicalizes the email hash."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+PlanUtilization.swift",
-            anchor: "guard let identity = snapshot.identity(for: .claude) else { return nil }",
+            anchor: "guard let email = self.normalizedHistoryField(snapshot.identity(for: .claude)?.accountEmail) else { return nil }",
             expectedProviderIDs: ["claude"],
             expectedReferenceCount: 3,
-            expectedReferenceFingerprint: ["claude@0", "claude@9", "claude@9"],
+            expectedReferenceFingerprint: ["claude@0", "claude@5", "claude@5"],
             reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+PlanUtilization.swift",
@@ -2471,20 +2460,11 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+Refresh.swift",
-            occurrence: 2,
-            anchor: "if provider == .codex,",
+            anchor: "let resetBackfillSource = if provider == .codex {",
             expectedProviderIDs: ["codex"],
-            expectedReferenceCount: 2,
-            expectedReferenceFingerprint: ["codex@0", "codex@10"],
-            reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBar/UsageStore/UsageStore+Refresh.swift",
-            occurrence: 1,
-            anchor: "if provider == .deepseek {",
-            expectedProviderIDs: ["deepseek"],
             expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["deepseek@0"],
-            reason: "DeepSeek clears its profile transition after publishing the refreshed profile's usage."),
+            expectedReferenceFingerprint: ["codex@0"],
+            reason: "Only Codex needs a validated reset owner before backfill."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+Refresh.swift",
             anchor: "if provider == .gemini {",
@@ -2504,31 +2484,30 @@ struct ProviderArchitectureGatekeeperTests {
             occurrence: 1,
             anchor: "if provider == .codex {",
             expectedProviderIDs: ["codex", "deepseek"],
-            expectedReferenceCount: 4,
-            expectedReferenceFingerprint: ["codex@0", "codex@11", "deepseek@22", "deepseek@30"],
-            reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
+            expectedReferenceCount: 2,
+            expectedReferenceFingerprint: ["codex@0", "deepseek@9"],
+            reason: "Codex records weekly history and DeepSeek completes its profile transition on success."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+Refresh.swift",
             occurrence: 2,
             anchor: "if provider == .codex {",
-            expectedProviderIDs: ["codex"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["codex@0"],
+            expectedProviderIDs: ["codex", "deepseek"],
+            expectedReferenceCount: 3,
+            expectedReferenceFingerprint: ["codex@0", "deepseek@10", "codex@21"],
             reason: "Codex auth failures reconcile widget accounts with the validated publication owner."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+Refresh.swift",
             anchor: "guard provider == .deepseek else { return snapshot }",
             expectedProviderIDs: ["codex", "deepseek"],
-            expectedReferenceCount: 8,
+            expectedReferenceCount: 7,
             expectedReferenceFingerprint: [
                 "deepseek@0",
                 "deepseek@1",
                 "codex@8",
-                "codex@16",
+                "codex@19",
+                "codex@20",
+                "codex@25",
                 "codex@27",
-                "codex@28",
-                "codex@33",
-                "codex@35",
             ],
             reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
         AllowedProviderConstruct(
@@ -2671,21 +2650,13 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+TokenAccounts.swift",
-            anchor: "provider == .deepseek",
-            expectedProviderIDs: ["deepseek"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["deepseek@0"],
-            reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBar/UsageStore/UsageStore+TokenAccounts.swift",
             anchor: "accountDiscriminatorOverride: provider == .claude ? warningAccountDiscriminator : nil)",
-            expectedProviderIDs: ["claude", "deepseek"],
-            expectedReferenceCount: 2,
-            expectedReferenceFingerprint: ["claude@0", "deepseek@4"],
-            reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
+            expectedProviderIDs: ["claude"],
+            expectedReferenceCount: 1,
+            expectedReferenceFingerprint: ["claude@0"],
+            reason: "Claude scopes predictive warnings to the selected account."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+TokenAccounts.swift",
-            occurrence: 2,
             anchor: "if provider == .deepseek {",
             expectedProviderIDs: ["deepseek"],
             expectedReferenceCount: 1,
@@ -2897,25 +2868,36 @@ struct ProviderArchitectureGatekeeperTests {
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore.swift",
             anchor: "let deepSeekHasTokenAccount = self.settings.selectedTokenAccount(for: .deepseek) != nil",
-            expectedProviderIDs: ["deepseek"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["deepseek@0"],
-            reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
+            expectedProviderIDs: ["claude", "codex", "cursor", "deepseek", "minimax", "synthetic", "zai"],
+            expectedReferenceCount: 9,
+            expectedReferenceFingerprint: [
+                "deepseek@0",
+                "codex@11",
+                "claude@13",
+                "zai@20",
+                "synthetic@24",
+                "cursor@28",
+                "minimax@33",
+                "minimax@34",
+                "minimax@35",
+            ],
+            reason: "Diagnostic probes use their provider's app settings and credential sources."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore.swift",
-            anchor: "case .amp:",
-            expectedProviderIDs: ["amp", "deepseek", "notion", "ollama", "warp"],
-            expectedReferenceCount: 7,
+            anchor: "case .alibaba:",
+            expectedProviderIDs: ["alibaba", "amp", "augment", "deepseek", "notion", "ollama", "warp"],
+            expectedReferenceCount: 8,
             expectedReferenceFingerprint: [
-                "amp@0",
-                "ollama@5",
-                "notion@10",
-                "warp@16",
-                "warp@17",
-                "deepseek@21",
-                "deepseek@24",
+                "alibaba@0",
+                "augment@4",
+                "amp@6",
+                "ollama@11",
+                "notion@16",
+                "warp@22",
+                "deepseek@26",
+                "deepseek@29",
             ],
-            reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
+            reason: "Diagnostic probes use their provider's app settings and credential sources."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore.swift",
             anchor: "let claudeSettings = snapshot.claude ?? ProviderSettingsSnapshot.ClaudeProviderSettings(",
@@ -3342,13 +3324,6 @@ struct ProviderArchitectureGatekeeperTests {
             expectedReferenceCount: 1,
             expectedReferenceFingerprint: ["gemini@0"],
             reason: "CLI home path is a fixed external contract."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBarCore/Providers/Antigravity/AntigravityStatusProbe.swift",
-            anchor: "if text.contains(\"claude\") {",
-            expectedProviderIDs: ["claude", "gemini", "openai"],
-            expectedReferenceCount: 4,
-            expectedReferenceFingerprint: ["claude@0", "openai@3", "gemini@6", "gemini@9"],
-            reason: "Model family classification via string matching."),
     ]
     // swiftlint:enable line_length
 

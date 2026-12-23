@@ -385,52 +385,61 @@ extension CostUsageScanner {
             guard let rows = cache.files[path]?.claudeRows else { return nil }
             return (path, rows, accounts?.owner(of: path))
         }
+        // Nearly every response exists once, so only keys whose hash repeats need a winner. 0 marks unkeyed rows.
+        var hashes: [Int] = []
+        hashes.reserveCapacity(files.reduce(0) { $0 + $1.rows.count })
+        for file in files {
+            for row in file.rows {
+                let hash = Self.claudeCanonicalRowKey(row)?.hashValue
+                hashes.append(hash == 0 ? 1 : hash ?? 0)
+            }
+        }
+        let sorted = hashes.sorted()
+        let repeated = Set(zip(sorted, sorted.dropFirst()).lazy.filter { $0 == $1 && $0 != 0 }.map(\.0))
+        func forEachRow(_ body: (Int, ClaudeRowReference, ClaudeUsageRow) -> Void) {
+            var index = 0
+            for (fileIndex, file) in files.enumerated() {
+                for (rowIndex, row) in file.rows.enumerated() {
+                    body(index, (fileIndex, rowIndex), row)
+                    index += 1
+                }
+            }
+        }
+
+        var winners: [ClaudeRowKey: (index: Int, reference: ClaudeRowReference, owner: String?)] = [:]
+        forEachRow { index, reference, row in
+            guard repeated.contains(hashes[index]), let key = Self.claudeCanonicalRowKey(row) else { return }
+            let file = files[reference.file]
+            guard var winner = winners[key] else {
+                winners[key] = (index, reference, file.owner)
+                return
+            }
+            // Losing copies still contribute to ownership, even across providers.
+            if winner.owner != file.owner { winner.owner = ClaudeCostDeclaration.shared }
+            let current = files[winner.reference.file]
+            if Self.claudeRowWins(lhs: (file.path, row), rhs: (current.path, current.rows[winner.reference.row])) {
+                winner.index = index
+                winner.reference = reference
+            }
+            winners[key] = winner
+        }
+        let winnerOwners = Dictionary(uniqueKeysWithValues: winners.values.map { ($0.index, $0.owner) })
+
         var result = ReconciledClaudeRows(files: files, indexesByAccount: accounts?.emptyGroups ?? [:])
-        func append(_ reference: ClaudeRowReference, owner: String?) {
-            let row = files[reference.file].rows[reference.row]
+        result.references.reserveCapacity(hashes.count)
+        forEachRow { index, reference, row in
+            var owner = files[reference.file].owner
+            if repeated.contains(hashes[index]) {
+                guard let winnerOwner = winnerOwners[index] else { return }
+                owner = winnerOwner
+            }
             guard Self.matchesClaudeProviderFilter(row, providerFilter: providerFilter) else { return }
             if accounts != nil {
-                let bucket = Self.claudeTrimmedNonEmpty(row.messageId) == nil ? nil : owner
+                let isOwned = hashes[index] != 0 && Self.claudeTrimmedNonEmpty(row.messageId) != nil
+                let bucket = isOwned ? owner : nil
                 result.indexesByAccount[bucket ?? ClaudeCostDeclaration.unassigned, default: []].append(result.count)
             }
             result.references.append(reference)
-        }
-
-        var keyed: [(key: ClaudeRowKey, reference: ClaudeRowReference)] = []
-        keyed.reserveCapacity(files.reduce(0) { $0 + $1.rows.count })
-        for (fileIndex, file) in files.enumerated() {
-            for (rowIndex, row) in file.rows.enumerated() {
-                let reference = (fileIndex, rowIndex)
-                if let key = Self.claudeCanonicalRowKey(row) {
-                    keyed.append((key, reference))
-                } else {
-                    append(reference, owner: nil)
-                }
-            }
-        }
-
-        // Stable sort preserves path and row order for exact ties. Unkeyed rows stay first.
-        keyed.sort { $0.key < $1.key }
-        result.references.reserveCapacity(result.count + keyed.count)
-        var index = 0
-        while index < keyed.count {
-            let (key, first) = keyed[index]
-            var winner = first
-            var owner = files[first.file].owner
-            index += 1
-            while index < keyed.count, keyed[index].key == key {
-                let candidate = keyed[index].reference
-                // Losing copies still contribute to ownership, even across providers.
-                if owner != files[candidate.file].owner { owner = ClaudeCostDeclaration.shared }
-                if Self.claudeRowWins(
-                    lhs: (files[candidate.file].path, files[candidate.file].rows[candidate.row]),
-                    rhs: (files[winner.file].path, files[winner.file].rows[winner.row]))
-                {
-                    winner = candidate
-                }
-                index += 1
-            }
-            append(winner, owner: owner)
         }
         return result
     }
@@ -774,6 +783,7 @@ extension CostUsageScanner {
             throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
         }
         defer { closedir(stream) }
+        let directoryPath = directory.path
         while true {
             errno = 0
             guard let entry = readdir(stream) else {
@@ -798,6 +808,17 @@ extension CostUsageScanner {
             #if DEBUG
             Self.recordClaudeScanWork(.inventoryURL)
             #endif
+            if type == Int(DT_REG) {
+                // Transcripts are most of the tree; one stat answers both questions Foundation would ask.
+                do {
+                    if let stamp = try CostUsageClaudeFileStamp.readVisible(name, in: descriptor), stamp.size > 0 {
+                        inventory[directoryPath + "/" + name] = stamp
+                    }
+                } catch {
+                    if !CostUsageClaudeFileStamp.isMissingFileError(error) { throw error }
+                }
+                continue
+            }
             let url = directory.appendingPathComponent(name, isDirectory: directoryEntry)
             do {
                 // Ask Foundation about packages only for possible directories. Files still honor Finder visibility.
@@ -839,6 +860,8 @@ extension CostUsageScanner {
         try checkCancellation?()
 
         let cacheContext = reportContext ?? .regular
+        // Only the menu's quota weeks read exact events. The all-time dashboard history would hold every response.
+        let includesQuotaSlices = cacheContext != .spendDashboard
         let cacheURL = CostUsageClaudeCacheIO.cacheFileURL(
             provider: provider,
             cacheRoot: options.cacheRoot,
@@ -870,7 +893,9 @@ extension CostUsageScanner {
            reportContext == nil || priorMemo.hasWindowScopedRows,
            priorMemo.sourceInventory == sourceInventory,
            priorMemo.reportKey == reportKey,
-           !buildsBreakdowns || priorMemo.breakdowns != nil
+           !buildsBreakdowns || priorMemo.breakdowns != nil,
+           // Reports saved up to 0.88.1 still carry them.
+           includesQuotaSlices || priorMemo.report.quotaSlices.isEmpty
         {
             try checkCancellation?()
             return ClaudeReportProjections(
@@ -985,7 +1010,8 @@ extension CostUsageScanner {
             cache: cache,
             rows: rows,
             range: range,
-            pricingResolver: pricingResolver)
+            pricingResolver: pricingResolver,
+            includesQuotaSlices: includesQuotaSlices)
         try checkCancellation?()
         artifact.usage = cache
         report = Self.claudeAccountReport(
@@ -1070,6 +1096,7 @@ extension CostUsageScanner {
         pricingResolver: CostUsagePricing.ClaudeResolver,
         hasCompleteRows knownHasCompleteRows: Bool? = nil,
         includesTemporal: Bool = true,
+        includesQuotaSlices: Bool = true,
         countsRequests: Bool = false,
         unresolvedDayModels: Set<ClaudeDayModelKey> = []) -> CostUsageDailyReport
     {
@@ -1079,7 +1106,7 @@ extension CostUsageScanner {
             Self.recordClaudeScanWork(.groupedRowCopies(materialized.count))
         }
         #endif
-        var temporalBuckets = TemporalBuckets()
+        var temporalBuckets = TemporalBuckets(collectsQuotaSlices: includesQuotaSlices)
         var totals = ClaudeReportAggregate()
         var totalTokens = CostUsageDailyReport.OptionalCountAccumulator(0)
         var totalCost: Double = 0
