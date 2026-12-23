@@ -97,6 +97,14 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
     private let policy: ProviderPluginCookiePolicy?
     private let selectedProfile: ProviderPluginSelectedProfile?
     private let legacyUnscopedCacheDomain: String?
+    private let browserSelection = BrowserCookieSelection.current
+
+    /// JavaScript engines invoke the broker on their own queues, outside the fetch task.
+    private func withCookieAccess<T>(_ operation: () throws -> T) rethrows -> T {
+        try BrowserCookieSelection.$current.withValue(self.browserSelection) {
+            try self.lock.withLock(operation)
+        }
+    }
 
     convenience init(
         provider: UsageProvider,
@@ -198,7 +206,7 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
     }
 
     func cookieHeader(domain: String) throws -> String {
-        try self.lock.withLock {
+        try self.withCookieAccess {
             try self.validate(domain)
             guard self.jarImporter == nil, self.selectedProfile == nil else {
                 throw ProviderPluginError.secretAccess("cookie jars do not expose headers")
@@ -213,14 +221,14 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
     }
 
     func nextSession(domain: String, cachedOnly: Bool = false) throws -> ProviderPluginCookieSession? {
-        try self.lock.withLock {
+        try self.withCookieAccess {
             try self.validate(domain)
             return try self.advance(domain: domain, cachedOnly: cachedOnly)
         }
     }
 
     func acceptCookie(domain: String, id: String) throws {
-        try self.lock.withLock {
+        try self.withCookieAccess {
             try self.validate(domain)
             guard let persistent else { throw ProviderPluginError.secretAccess("cookie persistence is not declared") }
             try persistent.accept(domain: domain, id: id)
@@ -228,7 +236,7 @@ final class ProviderPluginCookieBroker: @unchecked Sendable {
     }
 
     func rejectCookie(domain: String, id: String? = nil) {
-        self.lock.withLock {
+        self.withCookieAccess {
             if let persistent, let id {
                 persistent.reject(domain: domain, id: id)
                 return
