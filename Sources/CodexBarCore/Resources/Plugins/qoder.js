@@ -181,7 +181,7 @@ defineProvider({
           timeoutSeconds,
           headers,
         });
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401 || response.status === 403 || (response.status >= 300 && response.status < 400)) {
           rejected = true;
           ctx.browser.rejectCookie(domain, session);
           if (manual)

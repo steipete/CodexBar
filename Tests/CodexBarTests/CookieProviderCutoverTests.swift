@@ -231,6 +231,99 @@ struct CookieProviderCutoverTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `Qoder HTTP 302 evicts stale cookie and continues to next session in auto mode`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let service = "cookie-cutover-302-auto-\(UUID().uuidString)"
+        Self.isolated(service) {
+            CookieHeaderCache.store(
+                provider: .qoder,
+                scope: .providerVariant("qoder.com"),
+                cookieHeader: "session=stale-cached",
+                sourceLabel: "Cached Profile",
+                now: Date())
+        }
+        let broker = ProviderPluginCookieBroker(
+            provider: .qoder,
+            domains: ["qoder.com", "qoder.com.cn"],
+            settings: .init(cookieSource: .auto, manualCookieHeader: nil),
+            importer: { domain in [("session=\(domain)-fresh", "Profile 2")] })
+        let requests = LockIsolated<[String]>([])
+        let runtime = try BundledPluginTestSupport.runtime(
+            "qoder", engine: engine, transport: ProviderHTTPTransportHandler { request in
+                let cookie = request.value(forHTTPHeaderField: "Cookie") ?? ""
+                requests.setValue(requests.value + [cookie])
+                return try CookiePluginFixtures.response(
+                    request, body: Self.qoderBody, status: cookie == "session=qoder.com.cn-fresh" ? 200 : 302)
+            })
+        let usage = try await runtime.fetchUsage(
+            cookieSessionResolver: { domain, cachedOnly in
+                try Self.isolated(service) { try broker.nextSession(domain: domain, cachedOnly: cachedOnly) }
+            },
+            cookieSessionInvalidator: { domain, id in
+                Self.isolated(service) { broker.rejectCookie(domain: domain, id: id) }
+            })
+        #expect(requests.value == [
+            "session=stale-cached",
+            "session=qoder.com-fresh",
+            "session=qoder.com.cn-fresh",
+        ])
+        #expect(usage.identity?.loginMethod == "Profile 2 / qoder.com.cn")
+        Self.isolated(service) {
+            #expect(CookieHeaderCache.load(provider: .qoder, scope: .providerVariant("qoder.com")) == nil)
+            #expect(CookieHeaderCache.load(provider: .qoder, scope: .providerVariant("qoder.com.cn"))?
+                .cookieHeader == "session=qoder.com.cn-fresh")
+        }
+
+        let allRejectedService = "cookie-cutover-302-all-\(UUID().uuidString)"
+        let allBroker = ProviderPluginCookieBroker(
+            provider: .qoder,
+            domains: ["qoder.com", "qoder.com.cn"],
+            settings: .init(cookieSource: .auto, manualCookieHeader: nil),
+            importer: { domain in [("session=\(domain)-stale", "Profile 1")] })
+        let allRuntime = try BundledPluginTestSupport.runtime(
+            "qoder", engine: engine, transport: ProviderHTTPTransportHandler { request in
+                try CookiePluginFixtures.response(request, body: "", status: 302)
+            })
+        await CookiePluginFixtures.expectFailure(.authenticationExpired) {
+            try await allRuntime.fetchUsage(
+                cookieSessionResolver: { domain, cachedOnly in
+                    try Self.isolated(allRejectedService) {
+                        try allBroker.nextSession(domain: domain, cachedOnly: cachedOnly)
+                    }
+                },
+                cookieSessionInvalidator: { domain, id in
+                    Self.isolated(allRejectedService) { allBroker.rejectCookie(domain: domain, id: id) }
+                })
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `Qoder HTTP 302 rejects cookie and throws authenticationExpired in manual mode`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let hosts = LockIsolated<[String]>([])
+        let rejected = LockIsolated<[String]>([])
+        let runtime = try BundledPluginTestSupport.runtime(
+            "qoder", engine: engine, transport: ProviderHTTPTransportHandler { request in
+                hosts.setValue(hosts.value + [request.url?.host ?? ""])
+                return try CookiePluginFixtures.response(request, body: "", status: 302)
+            })
+        let manual = self.manualBroker(.qoder, raw: "sid=fixture")
+        await CookiePluginFixtures.expectFailure(.authenticationExpired) {
+            try await runtime.fetchUsage(
+                cookieSource: .manual,
+                cookieSessionResolver: { try manual.nextSession(domain: $0, cachedOnly: $1) },
+                cookieSessionInvalidator: { domain, id in
+                    rejected.setValue(rejected.value + ["\(domain):\(id)"])
+                    manual.rejectCookie(domain: domain, id: id)
+                })
+        }
+        #expect(hosts.value == ["qoder.com"])
+        #expect(rejected.value.count == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `session API enforces declared domain and off policy before resolving`(
         engine: ProviderPluginEngineKind) async throws
     {
