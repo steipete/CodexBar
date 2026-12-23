@@ -126,7 +126,6 @@
 "Refill" = "Bijvullen";
 "Remaining budget compared with an ideal steady burn rate." = "Resterend budget vergeleken met een ideale stabiele brandsnelheid.";
 "Requests" = "Verzoeken";
-"Reset: %@" = "Resetten: %@";
 "Resets %@" = "Reset %@";
 "Resets in" = "Reset binnen";
 "Resets in %@" = "Resetten over %@";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "Wekelijks (7 dagen)";
 "Weekly Window" = "Wekelijks venster";
 "Weekly quota" = "Wekelijks Quotum";
-"Weekly tokens" = "Wekelijks tokens";
 "Window" = "Gebruiksvenster";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "na resetten";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "Quotum-budget is op";
 "conserving" = "behoud van Quotum";

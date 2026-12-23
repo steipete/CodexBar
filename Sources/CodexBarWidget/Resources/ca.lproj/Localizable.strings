@@ -126,7 +126,6 @@
 "Refill" = "Omplir";
 "Remaining budget compared with an ideal steady burn rate." = "Pressupost restant en comparació amb una taxa de combustió constant ideal.";
 "Requests" = "Sol·licituds";
-"Reset: %@" = "Restableix: %@";
 "Resets %@" = "Es reinicia %@";
 "Resets in" = "Es reinicia";
 "Resets in %@" = "Es reinicia en %@";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "Setmanal (7 dies)";
 "Weekly Window" = "Finestra setmanal";
 "Weekly quota" = "Quota setmanal";
-"Weekly tokens" = "tokens setmanal";
 "Window" = "Finestra d'ús";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "després del reinici";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "pressupost de quota esgotat";
 "conserving" = "conservant la quota";
