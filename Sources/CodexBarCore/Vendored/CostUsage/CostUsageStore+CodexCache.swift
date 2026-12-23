@@ -1499,14 +1499,18 @@ package enum CostUsageStoreAccess {
     }
 
     static func releaseIdleScanState(cacheRoot: URL?) {
+        for store in self.scanStores(cacheRoot: cacheRoot) {
+            store.syncReleaseIdleCodexScan()
+        }
+    }
+
+    private static func scanStores(cacheRoot: URL?) -> [CostUsageStore] {
         var stores = self.sharedScanStores.stores
         #if DEBUG
         if let store = CostUsageStoreTestHooks.current.scanStoreOverride { stores = [store] }
         #endif
         let url = CostUsageStore.databaseURL(cacheRoot: cacheRoot).standardizedFileURL
-        for store in stores where store.databaseURL.standardizedFileURL == url {
-            store.syncReleaseIdleCodexScan()
-        }
+        return stores.filter { $0.databaseURL.standardizedFileURL == url }
     }
 
     /// The app's variant waits for a busy store without blocking a cooperative thread.
@@ -1540,11 +1544,8 @@ package enum CostUsageStoreAccess {
     {
         // While a scan is warm, its committed rows are the database's rows. Decoding them again would double both
         // the work and the memory. The view itself answers whether the history is complete enough to publish.
-        let url = CostUsageStore.databaseURL(cacheRoot: cacheRoot).standardizedFileURL
-        if let writer = self.sharedScanStores.stores.first(where: {
-            $0.home == home && $0.databaseURL.standardizedFileURL == url
-        }), let view = writer.syncRetainedCodexReportView(
-            calendar: request.calendar, sourceScope: request.sourceScope)
+        if let view = self.scanStores(cacheRoot: cacheRoot).first(where: { $0.home == home })?
+            .syncRetainedCodexReportView(calendar: request.calendar, sourceScope: request.sourceScope)
         {
             return view.scoped(to: request.roots)
         }

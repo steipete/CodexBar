@@ -217,15 +217,13 @@ extension CostUsageStoreReadWorkTests {
     func `a strict report reuses the warm scan until another process writes`() async throws {
         let fixture = try CodexCurrentWindowFixture(kind: .historical)
         defer { fixture.base.remove() }
-        CostUsageStoreAccess.releaseIdleScanState(cacheRoot: fixture.base.options.cacheRoot)
         let expected = try #require(await fixture.strictSnapshot())
-        CostUsageStoreAccess.load(
-            cacheRoot: fixture.base.options.cacheRoot,
-            home: fixture.base.store.home,
-            calendar: fixture.base.calendar).release()
         let recorder = CostUsageStoreReadWorkRecorder(databaseURL: fixture.base.store.databaseURL)
         var hooks = CostUsageStoreTestHooks.current
         hooks.readWorkRecorder = recorder
+        // The shared registry keeps a few stores only, so parallel suites could evict this one.
+        hooks.scanStoreOverride = fixture.base.store
+        fixture.base.store.syncLoadCodexScan(calendar: fixture.base.calendar).release()
         try await CostUsageStoreTestHooks.$current.withValue(hooks) {
             let warm = try #require(await fixture.strictSnapshot())
             #expect(warm.snapshot.daily == expected.snapshot.daily)
