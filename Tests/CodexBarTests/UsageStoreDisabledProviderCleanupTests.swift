@@ -1,10 +1,41 @@
 import CodexBarCore
 import Foundation
+import Observation
+import os
 import Testing
 @testable import CodexBar
 
 @MainActor
 struct UsageStoreDisabledProviderCleanupTests {
+    @Test
+    func `unchanged refresh metadata and empty cleanup leave observers idle`() async {
+        let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-unchanged")
+        enableTestProviders([.amp], settings: settings)
+        let store = Self.makeUsageStore(settings: settings)
+        let snapshot = Self.usageSnapshot(usedPercent: 19)
+        store._test_providerFetchOutcomeOverride = { _ in Self.providerOutcome(snapshot: snapshot) }
+        await store.refreshProvider(.amp)
+        #expect(store.lastSourceLabels[.amp] == "fixture")
+
+        let changes = OSAllocatedUnfairLock(initialState: 0)
+        func observeMetadata() {
+            withObservationTracking {
+                _ = store.errors
+                _ = store.diagnostics
+                _ = store.lastSourceLabels
+                _ = store.knownLimitsAvailabilityByProvider
+                _ = store.tokenAccountLiveStateProviders
+            } onChange: {
+                changes.withLock { $0 += 1 }
+            }
+        }
+        observeMetadata()
+        await store.refreshProvider(.amp)
+        observeMetadata()
+        store.clearProviderRuntimeState(.synthetic)
+        #expect(changes.withLock { $0 } == 0)
+    }
+
     @Test
     func `disabled cleanup rejects stale provider publication after re-enable`() async throws {
         let settings = Self.makeSettingsStore(suite: "UsageStoreDisabledProviderCleanupTests-provider-race")

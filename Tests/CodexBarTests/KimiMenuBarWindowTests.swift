@@ -96,6 +96,8 @@ struct KimiMenuBarWindowTests {
             supportsAverage: false,
             now: Self.now) == monthly.window)
 
+        let expired = Self.monthly(used: 100, resetsAt: Self.now)
+        #expect(try Self.resolve(primary: nil, secondary: nil, extra: expired) == nil)
         let unknown = Self.monthly(used: 35, known: false)
         #expect(try Self.resolve(primary: nil, secondary: nil, extra: unknown) == nil)
     }

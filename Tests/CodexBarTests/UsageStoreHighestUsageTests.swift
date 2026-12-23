@@ -176,9 +176,7 @@ struct UsageStoreHighestUsageTests {
     }
 
     @Test
-    func `automatic metric ignores unclassified antigravity compact fallback until exhausted priority is enabled`()
-        throws
-    {
+    func `automatic metric ignores unclassified antigravity compact fallback until exhausted priority is enabled`() {
         let store = self.makeStore(
             suite: "UsageStoreHighestUsageTests-antigravity-unclassified",
             providers: [.codex, .antigravity])
@@ -188,19 +186,7 @@ struct UsageStoreHighestUsageTests {
             primary: RateWindow(usedPercent: 50, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
             secondary: nil,
             updatedAt: Date())
-        let antigravitySnapshot = try AntigravityStatusSnapshot(
-            modelQuotas: [
-                AntigravityModelQuota(
-                    label: "Experimental Model",
-                    modelId: "MODEL_PLACEHOLDER_NEW",
-                    remainingFraction: 0.36,
-                    resetTime: nil,
-                    resetDescription: nil),
-            ],
-            accountEmail: nil,
-            accountPlan: nil,
-            source: .local)
-            .toUsageSnapshot()
+        let antigravitySnapshot = UsageSnapshot.antigravityCompactFallbackFixture
 
         store._setSnapshotForTesting(codexSnapshot, provider: .codex)
         store._setSnapshotForTesting(antigravitySnapshot, provider: .antigravity)

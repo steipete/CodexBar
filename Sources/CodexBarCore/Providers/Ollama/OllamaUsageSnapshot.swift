@@ -3,41 +3,15 @@ import Foundation
 public struct OllamaUsageSnapshot: Sendable {
     public let planName: String?
     public let accountEmail: String?
-    public let monthlyUsedPercent: Double?
-    public let monthlyResetsAt: Date?
+    public internal(set) var monthlyUsedPercent: Double?
+    public internal(set) var monthlyResetsAt: Date?
     public let sessionUsedPercent: Double?
     public let weeklyUsedPercent: Double?
     public let sessionResetsAt: Date?
     public let weeklyResetsAt: Date?
-    public let sessionWindowMinutes: Int?
-    public let details: [ProviderDetailSection]
+    public internal(set) var sessionWindowMinutes: Int?
+    public internal(set) var details: [ProviderDetailSection] = []
     public let updatedAt: Date
-
-    public init(
-        planName: String?,
-        accountEmail: String?,
-        monthlyUsedPercent: Double? = nil,
-        monthlyResetsAt: Date? = nil,
-        sessionUsedPercent: Double?,
-        weeklyUsedPercent: Double?,
-        sessionResetsAt: Date?,
-        weeklyResetsAt: Date?,
-        sessionWindowMinutes: Int? = nil,
-        details: [ProviderDetailSection] = [],
-        updatedAt: Date)
-    {
-        self.planName = planName
-        self.accountEmail = accountEmail
-        self.monthlyUsedPercent = monthlyUsedPercent
-        self.monthlyResetsAt = monthlyResetsAt
-        self.sessionUsedPercent = sessionUsedPercent
-        self.weeklyUsedPercent = weeklyUsedPercent
-        self.sessionResetsAt = sessionResetsAt
-        self.weeklyResetsAt = weeklyResetsAt
-        self.sessionWindowMinutes = sessionWindowMinutes
-        self.details = details
-        self.updatedAt = updatedAt
-    }
 }
 
 extension OllamaUsageSnapshot {

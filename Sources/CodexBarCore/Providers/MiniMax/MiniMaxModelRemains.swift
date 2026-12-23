@@ -1,23 +1,21 @@
 struct MiniMaxModelRemains: Decodable {
     let modelName: String?
-    let currentIntervalTotalCount: Int?
-    let currentIntervalUsageCount: Int?
-    let startTime: Int?
-    let endTime: Int?
-    let remainsTime: Int?
-    let intervalBoostPermille: Int?
-    let currentIntervalRemainingPercent: Double?
-    let hasIntervalUsedPercent: Bool
-    let currentIntervalStatus: Int?
-    let currentWeeklyTotalCount: Int?
-    let currentWeeklyUsageCount: Int?
-    let weeklyStartTime: Int?
-    let weeklyEndTime: Int?
-    let weeklyRemainsTime: Int?
-    let weeklyBoostPermille: Int?
-    let currentWeeklyRemainingPercent: Double?
-    let hasWeeklyUsedPercent: Bool
-    let currentWeeklyStatus: Int?
+    let interval: Window
+    let weekly: Window
+
+    struct Window {
+        let total: Int?
+        // Both current_*_usage_count fields report remaining quota.
+        let remaining: Int?
+        let remainingPercent: Double?
+        let status: Int?
+        let start: Int?
+        let end: Int?
+        let remainsTime: Int?
+        let boostPermille: Int?
+        let isWebPercentSchema: Bool
+        let windowTypeOverride: String?
+    }
 
     private enum CodingKeys: String, CodingKey {
         case modelName = "model_name"
@@ -48,34 +46,36 @@ struct MiniMaxModelRemains: Decodable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.modelName = try container.decodeIfPresent(String.self, forKey: .modelName)
-        self.currentIntervalTotalCount = MiniMaxDecoding.decodeInt(container, forKey: .currentIntervalTotalCount)
-        self.currentIntervalUsageCount = MiniMaxDecoding.decodeInt(container, forKey: .currentIntervalUsageCount)
-        self.startTime = MiniMaxDecoding.decodeInt(container, forKey: .startTime)
-        self.endTime = MiniMaxDecoding.decodeInt(container, forKey: .endTime)
-        self.remainsTime = MiniMaxDecoding.decodeInt(container, forKey: .remainsTime)
-        self.intervalBoostPermille = MiniMaxDecoding.decodeInt(container, forKey: .intervalBoostPermille)
-            ?? MiniMaxDecoding.decodeInt(container, forKey: .intervalBoostPermilleAlt)
-            ?? Self.percentBoost(container, key: .currentIntervalTotalPercent)
-        self.currentIntervalRemainingPercent = MiniMaxDecoding.decodeDouble(
+        self.interval = Self.window(container, weekly: false)
+        self.weekly = Self.window(container, weekly: true)
+    }
+
+    private static func window(_ container: KeyedDecodingContainer<CodingKeys>, weekly: Bool) -> Window {
+        func integer(_ key: CodingKeys) -> Int? {
+            MiniMaxDecoding.decodeInt(container, forKey: key)
+        }
+        let start = integer(weekly ? .weeklyStartTime : .startTime)
+        let used = self.percentValue(container, key: weekly ? .currentWeeklyUsedPercent : .currentIntervalUsedPercent)
+        let limit = self.percentValue(
             container,
-            forKey: .currentIntervalRemainingPercent)
-            ?? Self.remainingPercent(container, used: .currentIntervalUsedPercent, total: .currentIntervalTotalPercent)
-        self.hasIntervalUsedPercent = Self.percentValue(container, key: .currentIntervalUsedPercent) != nil
-        self.currentIntervalStatus = MiniMaxDecoding.decodeInt(container, forKey: .currentIntervalStatus)
-        self.currentWeeklyTotalCount = MiniMaxDecoding.decodeInt(container, forKey: .currentWeeklyTotalCount)
-        self.currentWeeklyUsageCount = MiniMaxDecoding.decodeInt(container, forKey: .currentWeeklyUsageCount)
-        self.weeklyStartTime = MiniMaxDecoding.decodeInt(container, forKey: .weeklyStartTime)
-        self.weeklyEndTime = MiniMaxDecoding.decodeInt(container, forKey: .weeklyEndTime)
-        self.weeklyRemainsTime = MiniMaxDecoding.decodeInt(container, forKey: .weeklyRemainsTime)
-        self.weeklyBoostPermille = MiniMaxDecoding.decodeInt(container, forKey: .weeklyBoostPermille)
-            ?? MiniMaxDecoding.decodeInt(container, forKey: .weeklyBoostPermilleAlt)
-            ?? Self.percentBoost(container, key: .currentWeeklyTotalPercent)
-        self.currentWeeklyRemainingPercent = MiniMaxDecoding.decodeDouble(
-            container,
-            forKey: .currentWeeklyRemainingPercent)
-            ?? Self.remainingPercent(container, used: .currentWeeklyUsedPercent, total: .currentWeeklyTotalPercent)
-        self.hasWeeklyUsedPercent = Self.percentValue(container, key: .currentWeeklyUsedPercent) != nil
-        self.currentWeeklyStatus = MiniMaxDecoding.decodeInt(container, forKey: .currentWeeklyStatus)
+            key: weekly ? .currentWeeklyTotalPercent : .currentIntervalTotalPercent)
+        let remainingPercent = MiniMaxDecoding.decodeDouble(
+            container, forKey: weekly ? .currentWeeklyRemainingPercent : .currentIntervalRemainingPercent)
+            ?? self.remainingPercent(used: used, total: limit ?? 100)
+        let boost = integer(weekly ? .weeklyBoostPermille : .intervalBoostPermille)
+            ?? integer(weekly ? .weeklyBoostPermilleAlt : .intervalBoostPermilleAlt)
+            ?? limit.flatMap { $0 > 0 ? Int(exactly: ($0 * 10).rounded()) : nil }
+        return Window(
+            total: integer(weekly ? .currentWeeklyTotalCount : .currentIntervalTotalCount),
+            remaining: integer(weekly ? .currentWeeklyUsageCount : .currentIntervalUsageCount),
+            remainingPercent: remainingPercent,
+            status: integer(weekly ? .currentWeeklyStatus : .currentIntervalStatus),
+            start: start,
+            end: integer(weekly ? .weeklyEndTime : .endTime),
+            remainsTime: integer(weekly ? .weeklyRemainsTime : .remainsTime),
+            boostPermille: boost,
+            isWebPercentSchema: used != nil,
+            windowTypeOverride: weekly ? "Weekly" : (used != nil && start == nil ? "5 hours" : nil))
     }
 
     private static func percentValue(_ container: KeyedDecodingContainer<CodingKeys>, key: CodingKeys) -> Double? {
@@ -85,18 +85,9 @@ struct MiniMaxModelRemains: Decodable {
         return value
     }
 
-    private static func percentBoost(_ container: KeyedDecodingContainer<CodingKeys>, key: CodingKeys) -> Int? {
-        guard let total = self.percentValue(container, key: key), total > 0 else { return nil }
-        return Int(exactly: (total * 10).rounded())
-    }
-
-    private static func remainingPercent(
-        _ container: KeyedDecodingContainer<CodingKeys>, used: CodingKeys, total: CodingKeys) -> Double?
-    {
-        guard let value = self.percentValue(container, key: used), value >= 0 else { return nil }
-        let rawLimit = self.percentValue(container, key: total) ?? 100
-        guard rawLimit >= 0 else { return nil }
-        let limit = rawLimit == 0 ? 100 : rawLimit
-        return max(0, min(100, 100 - value / limit * 100))
+    private static func remainingPercent(used: Double?, total: Double) -> Double? {
+        guard let used, used >= 0, total >= 0 else { return nil }
+        let limit = total == 0 ? 100 : total
+        return max(0, min(100, 100 - used / limit * 100))
     }
 }

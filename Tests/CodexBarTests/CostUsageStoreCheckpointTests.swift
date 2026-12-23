@@ -116,9 +116,9 @@ struct CostUsageStoreCheckpointTests {
         let path = try #require(fixture.canonical.files.keys.min())
         let originalRows = await fixture.store.fetchUsageRows(path: path)
         let original = try #require(originalRows.first)
-        var row = try JSONDecoder().decode(CostUsageScanner.CodexUsageRow.self, from: original.payload)
+        var row = try CostUsageScanner.CodexUsageRow(payload: original.payload)
         row.turnID = String(repeating: "synthetic", count: 32 * 1024)
-        let payload = try JSONEncoder().encode(row)
+        let payload = row.packedPayload
         #expect(await fixture.store.appendUsageRows([
             CostUsageStoreUsageRow(path: path, rowIndex: original.rowIndex, payload: payload),
         ]))
@@ -164,9 +164,9 @@ struct CostUsageStoreCheckpointTests {
         let path = try #require(fixture.canonical.files.keys.min())
         let originalRows = await writer.fetchUsageRows(path: path)
         let original = try #require(originalRows.first)
-        var row = try JSONDecoder().decode(CostUsageScanner.CodexUsageRow.self, from: original.payload)
+        var row = try CostUsageScanner.CodexUsageRow(payload: original.payload)
         row.turnID = String(repeating: "synthetic", count: 32 * 1024)
-        let payload = try JSONEncoder().encode(row)
+        let payload = row.packedPayload
         #expect(await writer.appendUsageRows([
             CostUsageStoreUsageRow(path: path, rowIndex: original.rowIndex, payload: payload),
         ]))

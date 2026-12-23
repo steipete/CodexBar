@@ -314,8 +314,8 @@ struct MiniMaxNumericParsingTests {
 
         let remains = try JSONDecoder().decode(MiniMaxModelRemains.self, from: data)
 
-        #expect(remains.currentIntervalTotalCount == nil)
-        #expect(remains.currentIntervalRemainingPercent == 75)
+        #expect(remains.interval.total == nil)
+        #expect(remains.interval.remainingPercent == 75)
     }
 
     @Test(arguments: [
@@ -332,7 +332,7 @@ struct MiniMaxNumericParsingTests {
 
         let remains = try JSONDecoder().decode(MiniMaxModelRemains.self, from: data)
 
-        #expect(remains.currentIntervalTotalCount == expected)
+        #expect(remains.interval.total == expected)
     }
 
     @Test(arguments: ["minutes", "hours", "days"])

@@ -136,14 +136,15 @@ public enum CostUsageSessionDetailLoader {
         guard sqlite3_step(statement) == SQLITE_ROW else { throw CostUsageSessionDetailError.unavailable }
         let file = try CostUsageStore.decodeFile(statement)
         let decoder = JSONDecoder()
+        let strings = CostUsageRowStringPool()
         var rows: [CostUsageScanner.CodexUsageRow] = []
         var readError: Error?
-        try CostUsageStore.forEachUsageRow(database, path: path) { stored in
+        try CostUsageStore.forEachUsageRow(database, path: path) { _, _, payload in
             // The budget preflight runs in the same read transaction as this bounded stream.
             guard readError == nil else { return }
             do {
                 try checkCancellation()
-                try rows.append(decoder.decode(CostUsageScanner.CodexUsageRow.self, from: stored.payload))
+                try rows.append(CostUsageScanner.CodexUsageRow(payload: payload, decoder: decoder, strings: strings))
             } catch {
                 readError = error
             }

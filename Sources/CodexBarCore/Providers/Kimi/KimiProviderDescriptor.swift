@@ -150,10 +150,11 @@ public enum KimiProviderDescriptor {
         context: ProviderMenuBarWindowContext) -> ProviderMenuBarWindowResolution
     {
         guard context.metric == .automatic else { return .unhandled }
-        let monthly = context.snapshot.extraRateWindows?.first { $0.id == "kimi-monthly" && $0.usageKnown }?.window
-        let activeMonthly = monthly.flatMap { ($0.resetsAt.map { $0 > context.now } ?? true) ? $0 : nil }
+        let monthly = context.snapshot.extraRateWindows?.first {
+            $0.id == "kimi-monthly" && $0.usageKnown && ($0.window.resetsAt ?? .distantFuture) > context.now
+        }?.window
         return .resolved(
-            ProviderUsagePresentation.exhausted(activeMonthly, context.snapshot.primary, context.snapshot.secondary)
+            ProviderUsagePresentation.exhausted(monthly, context.snapshot.primary, context.snapshot.secondary)
                 ?? context.snapshot.secondary
                 ?? context.snapshot.primary
                 ?? monthly)

@@ -570,10 +570,12 @@ struct UsageFormatterTests {
         #expect(abs((gbpToUsd ?? 0) - 10.0 / gbpRate) < epsilon)
 
         // Formatting
-        let gbpFormatted = UsageFormatter.convertedCostString(10.0, targetCurrency: "GBP")
+        let gbpFormatted = UsageFormatter.convertedCostString(
+            10.0, preferredCurrency: "GBP", providerCurrency: "USD")
         #expect(gbpFormatted.contains("£"))
 
-        let usdFormatted = UsageFormatter.convertedCostString(10.0, targetCurrency: "USD")
+        let usdFormatted = UsageFormatter.convertedCostString(
+            10.0, preferredCurrency: "USD", providerCurrency: "USD")
         #expect(usdFormatted == "$10.00")
 
         // Smart conversion with preferred currency

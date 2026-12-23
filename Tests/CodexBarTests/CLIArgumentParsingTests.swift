@@ -142,6 +142,16 @@ struct CLIArgumentParsingTests {
             result: self.makeResult(kind: .oauth)))
     }
 
+    @Test
+    func `cards request no post-fetch CLI version probes`() {
+        let result = self.makeResult(kind: .cli)
+        let layouts: [CLICardLayout] = [.grid, .brief]
+        let probes = layouts.filter {
+            CodexBarCLI.shouldDetectVersion(provider: .claude, result: result, cardLayout: $0)
+        }
+        #expect(probes.isEmpty)
+    }
+
     private func makeResult(kind: ProviderFetchKind) -> ProviderFetchResult {
         ProviderFetchResult(
             usage: UsageSnapshot(

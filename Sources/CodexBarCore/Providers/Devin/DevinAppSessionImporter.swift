@@ -201,7 +201,7 @@ struct DevinAppSessionImporter {
         // Read-only SQLite connections can still create sidecars. Only open the disposable copy.
         let openResult = sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE, nil)
         defer { sqlite3_close(db) }
-        guard openResult == SQLITE_OK else { throw Self.sqliteFailure(db: db, resultCode: openResult) }
+        guard openResult == SQLITE_OK else { throw SQLiteReadFailure() }
         sqlite3_busy_timeout(db, 250)
 
         var stmt: OpaquePointer?
@@ -213,15 +213,13 @@ struct DevinAppSessionImporter {
             &stmt,
             nil)
         defer { sqlite3_finalize(stmt) }
-        guard prepareResult == SQLITE_OK else { throw Self.sqliteFailure(db: db, resultCode: prepareResult) }
+        guard prepareResult == SQLITE_OK else { throw SQLiteReadFailure() }
 
         var rows: [ItemRow] = []
         while true {
             let stepResult = sqlite3_step(stmt)
             if stepResult == SQLITE_DONE { break }
-            guard stepResult == SQLITE_ROW else {
-                throw Self.sqliteFailure(db: db, resultCode: stepResult)
-            }
+            guard stepResult == SQLITE_ROW else { throw SQLiteReadFailure() }
             guard let key = Self.decodeSQLiteValue(stmt: stmt, index: 0) else { continue }
             if Self.isSessionKey(key), let value = Self.decodeSQLiteValue(stmt: stmt, index: 1) {
                 rows.append(ItemRow(key: key, value: value))
@@ -256,12 +254,6 @@ struct DevinAppSessionImporter {
         }
     }
 
-    private static func sqliteFailure(db: OpaquePointer?, resultCode: Int32) -> SQLiteReadFailure {
-        SQLiteReadFailure(code: db.map(sqlite3_errcode) ?? resultCode)
-    }
-
-    private struct SQLiteReadFailure: Error {
-        let code: Int32
-    }
+    private struct SQLiteReadFailure: Error {}
 }
 #endif
