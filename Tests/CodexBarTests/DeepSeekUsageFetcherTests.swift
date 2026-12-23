@@ -422,7 +422,7 @@ struct DeepSeekUsageFetcherTests {
     @Test
     func `usage amount and cost fetch concurrently`() async throws {
         let gate = TestGate()
-        let payloads = try await Self.withTimeout(TestGate.timeout) {
+        let payloads = try await Self.withTimeout(testWaitTimeout) {
             async let fetch = DeepSeekUsageFetcher.fetchUsagePayloads(
                 fetchAmount: {
                     await gate.wait()

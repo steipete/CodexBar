@@ -253,7 +253,7 @@ struct DashboardMultiAccountTests {
                 return UsageCommandOutput()
             }
         }
-        await expectEventually(timeout: TestGate.timeout) { await operations.snapshot().waiterCount == 2 }
+        await expectEventually { await operations.snapshot().waiterCount == 2 }
         timer.open()
         let outputs = await [leader.value, follower.value]
         #expect(await operations.snapshot().operationCount == 1)
@@ -271,7 +271,7 @@ struct DashboardMultiAccountTests {
         #expect(changedConfig.payload.first?.usage == nil)
         // Drain owned source work before assertions that can throw.
         slowRelease.open()
-        await expectEventually(timeout: TestGate.timeout) { await operations.snapshot().operationCount == 0 }
+        await expectEventually { await operations.snapshot().operationCount == 0 }
         for output in outputs {
             if expanded {
                 #expect(output.payload.count == 2)

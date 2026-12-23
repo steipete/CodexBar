@@ -521,7 +521,7 @@ private actor ClaudePrepaidRequestProbe {
     }
 
     func waitUntilStarted(sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) { self.started }
+        await expectEventually(sourceLocation: sourceLocation) { self.started }
     }
 }
 
@@ -563,7 +563,7 @@ private actor ConcurrentClaudeFetchProbe {
     }
 
     func waitForOrganizationCount(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) {
+        await expectEventually(sourceLocation: sourceLocation) {
             self.requestCookies.count >= count
         }
     }

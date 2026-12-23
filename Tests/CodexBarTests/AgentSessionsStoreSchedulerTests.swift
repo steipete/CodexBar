@@ -24,7 +24,7 @@ private actor AgentSessionScanHarness {
     }
 
     func waitForCallCount(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) { self.calls.count >= count }
+        await expectEventually(sourceLocation: sourceLocation) { self.calls.count >= count }
     }
 
     func releaseCall(_ index: Int, returning sessions: [AgentSession]) {
@@ -55,7 +55,7 @@ private actor AgentSessionRemoteFetchHarness {
     }
 
     func waitForCallCount(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) { self.calls.count >= count }
+        await expectEventually(sourceLocation: sourceLocation) { self.calls.count >= count }
     }
 
     func releaseCall(_ index: Int, returning results: [RemoteSessionHostResult]) {
@@ -86,13 +86,13 @@ private actor AgentSessionRefreshSpy {
     }
 
     func waitForLocalCallCount(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) {
+        await expectEventually(sourceLocation: sourceLocation) {
             self.localCalls.count >= count
         }
     }
 
     func waitForRemoteCallCount(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) {
+        await expectEventually(sourceLocation: sourceLocation) {
             self.remoteCalls.count >= count
         }
     }

@@ -944,7 +944,7 @@ private actor ServeFetchGate<Value: Sendable> {
     }
 
     func waitForActive(_ expected: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) { self.active == expected }
+        await expectEventually(sourceLocation: sourceLocation) { self.active == expected }
     }
 
     func releaseAll() { self.gate.open() }
@@ -1023,13 +1023,13 @@ private actor ServeManualSleeper {
     }
 
     func waitForPendingSleep(sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) {
+        await expectEventually(sourceLocation: sourceLocation) {
             !self.pending.isEmpty
         }
     }
 
     func waitForCancellationCount(_ expected: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) {
+        await expectEventually(sourceLocation: sourceLocation) {
             self.cancellationCount >= expected
         }
     }

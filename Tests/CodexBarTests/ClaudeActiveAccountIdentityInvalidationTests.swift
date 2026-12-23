@@ -689,7 +689,7 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
     }
 
     private func waitForReplacementStart(_ outcomes: ClaudeReplacementFetchSequence) async -> Bool {
-        await pollUntil(timeout: TestGate.timeout) { outcomes.gate.isWaiting }
+        await pollUntil { outcomes.gate.isWaiting }
     }
 
     private func waitForSnapshot(_ updatedAt: Date, in store: UsageStore) async -> Bool {

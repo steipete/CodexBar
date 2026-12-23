@@ -96,7 +96,7 @@ final class ClaudeSwapReconciliationFixture {
     }
 
     func waitForBothReads() async throws {
-        try await requireEventually(timeout: TestGate.timeout) { self.ambientGate.entered && self.listEntered(1) }
+        try await requireEventually { self.ambientGate.entered && self.listEntered(1) }
     }
 
     func currentAdapterTask() throws -> Task<Void, Never> {

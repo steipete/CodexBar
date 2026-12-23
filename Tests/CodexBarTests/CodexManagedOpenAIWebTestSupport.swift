@@ -164,7 +164,7 @@ actor CoalescingManagedOpenAIDashboardLoader {
     }
 
     func waitUntilStarted(count: Int = 1, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) { self.started >= count }
+        await expectEventually(sourceLocation: sourceLocation) { self.started >= count }
     }
 
     func startedCount() -> Int {

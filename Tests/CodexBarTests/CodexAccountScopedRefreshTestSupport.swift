@@ -432,7 +432,7 @@ actor BlockingSnapshotLoader<Snapshot: Sendable> {
     }
 
     func waitUntilStarted(sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) {
+        await expectEventually(sourceLocation: sourceLocation) {
             !self.waiters.isEmpty
         }
     }
@@ -634,7 +634,7 @@ actor BlockingWidgetSnapshotSaver {
     }
 
     func waitUntilStarted(count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) {
+        await expectEventually(sourceLocation: sourceLocation) {
             self.snapshots.count >= count
         }
     }

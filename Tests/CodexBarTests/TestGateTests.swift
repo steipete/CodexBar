@@ -11,7 +11,7 @@ struct TestGateTests {
             await gate.wait()
             finished = true
         }
-        await expectEventually(timeout: TestGate.timeout) { finished }
+        await expectEventually { finished }
         gate.open()
         await work.value
     }

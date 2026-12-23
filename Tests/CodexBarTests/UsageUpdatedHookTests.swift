@@ -422,7 +422,7 @@ private actor OrderedUsageUpdatedOutcomes {
     }
 
     func waitUntilStarted(count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) { self.startCount >= count }
+        await expectEventually(sourceLocation: sourceLocation) { self.startCount >= count }
     }
 
     func resume(call: Int, outcome: ProviderFetchOutcome) {

@@ -103,7 +103,7 @@ struct StatusMenuScopedCodexRefreshTests {
                     refreshOpenMenusWhenComplete: false,
                     interaction: .userInitiated)
             }
-            let enrichmentDidStart = await pollUntil(timeout: TestGate.timeout) { creditsStarted.isOpen }
+            let enrichmentDidStart = await pollUntil { creditsStarted.isOpen }
             #expect(enrichmentDidStart)
             guard enrichmentDidStart else {
                 releaseCredits.open()

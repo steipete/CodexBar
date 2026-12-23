@@ -1433,7 +1433,7 @@ extension StatusMenuPersistentRefreshTests {
 
         controller.refreshNow()
         let manualTask = controller.manualRefreshTasks[.global]
-        let didStartStage = await pollUntil(timeout: TestGate.timeout) { stageStarted.isOpen }
+        let didStartStage = await pollUntil { stageStarted.isOpen }
         #expect(didStartStage)
         guard didStartStage else { return }
         let manualCompletion = RefreshCompletionProbe()

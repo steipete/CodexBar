@@ -1064,7 +1064,7 @@ private actor BlockingTokenAccountFetchStrategy {
     }
 
     func waitUntilStarted(count: Int, file: StaticString = #filePath, line: UInt = #line) async {
-        let arrived = await pollUntil(timeout: TestGate.timeout) { self.gate.arrivals >= count }
+        let arrived = await pollUntil { self.gate.arrivals >= count }
         XCTAssertTrue(arrived, "Expected \(count) token fetches", file: file, line: line)
     }
 

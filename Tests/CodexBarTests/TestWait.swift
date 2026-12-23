@@ -52,8 +52,6 @@ func yieldForPendingTasks(_ turns: Int, isolation: isolated (any Actor)? = #isol
 
 /// Holds work until the test opens it. Opening before anyone waits is remembered.
 final class TestGate: Sendable {
-    static let timeout = Duration.seconds(10)
-
     private struct State {
         var arrivals = 0
         var isOpen = false
@@ -103,7 +101,7 @@ final class TestGate: Sendable {
     /// Record the failure and let the test run its release and cleanup paths.
     func waitForArrival(
         _ count: Int = 1,
-        timeout: Duration = TestGate.timeout,
+        timeout: Duration = testWaitTimeout,
         sourceLocation: SourceLocation = #_sourceLocation) async
     {
         if await !pollUntil(timeout: timeout, { self.arrivals >= count }) {
@@ -116,7 +114,7 @@ final class TestGate: Sendable {
     /// A transport ignoring cancellation still needs a deadline if the operation under test never returns.
     func waitWithTimeout(sourceLocation: SourceLocation = #_sourceLocation) async {
         let watchdog = Task {
-            if await !pollUntil(timeout: Self.timeout, { self.isOpen }), !Task.isCancelled {
+            if await !pollUntil(timeout: testWaitTimeout, { self.isOpen }), !Task.isCancelled {
                 Issue.record("Timed out waiting for the test to open the gate", sourceLocation: sourceLocation)
                 self.open()
             }
@@ -126,6 +124,6 @@ final class TestGate: Sendable {
     }
 
     func waitForOpen(sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: Self.timeout, sourceLocation: sourceLocation) { self.isOpen }
+        await expectEventually(timeout: testWaitTimeout, sourceLocation: sourceLocation) { self.isOpen }
     }
 }

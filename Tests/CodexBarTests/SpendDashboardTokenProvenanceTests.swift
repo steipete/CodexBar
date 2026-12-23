@@ -409,7 +409,7 @@ private actor SpendDashboardProvenanceGate {
     }
 
     func waitForCalls(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) { self.callCount >= count }
+        await expectEventually(sourceLocation: sourceLocation) { self.callCount >= count }
     }
 
     func releaseFirst() { self.first.open() }

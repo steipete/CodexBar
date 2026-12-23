@@ -1180,7 +1180,7 @@ private final class WebViewPreparationGate {
     }
 
     func next(sourceLocation: SourceLocation = #_sourceLocation) async throws -> Preparation {
-        try await requireEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) { !self.pending.isEmpty }
+        try await requireEventually(sourceLocation: sourceLocation) { !self.pending.isEmpty }
         return self.pending.removeFirst()
     }
 }

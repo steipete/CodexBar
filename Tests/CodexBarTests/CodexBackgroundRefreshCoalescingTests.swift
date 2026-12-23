@@ -1310,7 +1310,7 @@ actor BlockingForcedTokenRefresh {
     }
 
     @discardableResult
-    func waitUntilStarted(count: Int, timeout: Duration = TestGate.timeout) async -> Bool {
+    func waitUntilStarted(count: Int, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.calls.count >= count }
     }
 
@@ -1385,7 +1385,7 @@ private actor ForcedRefreshRetrySleepGate {
     }
 
     @discardableResult
-    func waitUntilSleeping(timeout: Duration = TestGate.timeout) async -> Bool {
+    func waitUntilSleeping(timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.continuation != nil }
     }
 
@@ -1428,7 +1428,7 @@ private actor BlockingSecondProviderRefresh {
         }
     }
 
-    func waitUntilStarted(count: Int, timeout: Duration = TestGate.timeout) async -> Bool {
+    func waitUntilStarted(count: Int, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.interactions.count >= count }
     }
 
@@ -1524,7 +1524,7 @@ private actor BlockingOpenAIDashboardCookieImport {
         return try result.get()
     }
 
-    func waitUntilStarted(count: Int = 1, timeout: Duration = TestGate.timeout) async -> Bool {
+    func waitUntilStarted(count: Int = 1, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.started >= count }
     }
 

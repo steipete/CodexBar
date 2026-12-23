@@ -826,10 +826,10 @@ actor BlockingManagedOpenAIDashboardLoader {
     }
 
     func waitUntilStarted(count: Int = 1, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) { self.started >= count }
+        await expectEventually(sourceLocation: sourceLocation) { self.started >= count }
     }
 
-    func waitUntilStartedWithin(count: Int = 1, timeout: Duration = TestGate.timeout) async -> Bool {
+    func waitUntilStartedWithin(count: Int = 1, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.started >= count }
     }
 
@@ -892,10 +892,10 @@ actor BlockingCreditsLoader {
     }
 
     func waitUntilStarted(count: Int = 1, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) { self.started >= count }
+        await expectEventually(sourceLocation: sourceLocation) { self.started >= count }
     }
 
-    func waitUntilStartedWithin(count: Int = 1, timeout: Duration = TestGate.timeout) async -> Bool {
+    func waitUntilStartedWithin(count: Int = 1, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.started >= count }
     }
 
@@ -954,7 +954,7 @@ private actor OpenAIDashboardImportCallTracker {
     }
 
     func waitUntilCalls(count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) { self.calls >= count }
+        await expectEventually(sourceLocation: sourceLocation) { self.calls >= count }
     }
 
     func callCount() -> Int { self.calls }

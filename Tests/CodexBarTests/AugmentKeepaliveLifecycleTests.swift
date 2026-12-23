@@ -263,7 +263,7 @@ struct AugmentKeepaliveLifecycleTests {
             requests: [Task<Void, Never>] = [],
             sourceLocation: SourceLocation = #_sourceLocation) async -> Bool
         {
-            guard await pollUntil(timeout: TestGate.timeout, { gate.isWaiting }) else {
+            guard await pollUntil({ gate.isWaiting }) else {
                 Issue.record("Keepalive did not reach its controlled suspension", sourceLocation: sourceLocation)
                 await self.stopAndDrain(keepalive, requests: requests)
                 return false

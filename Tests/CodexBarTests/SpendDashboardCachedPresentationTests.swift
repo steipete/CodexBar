@@ -343,7 +343,7 @@ struct SpendDashboardLazyModelTests {
 
         controller.update(configuration: fixture.configuration)
         let initialGeneration = controller.generation
-        try await requireEventually(timeout: TestGate.timeout) {
+        try await requireEventually {
             publication?.generation == initialGeneration && publication?.isRefreshing == false
         }
         #expect(controller._test_modelBuildCount == 0)
@@ -369,7 +369,7 @@ struct SpendDashboardLazyModelTests {
         fixture.cost = 3
         controller.update(configuration: fixture.configuration)
         let nextGeneration = controller.generation
-        try await requireEventually(timeout: TestGate.timeout) {
+        try await requireEventually {
             publication?.generation == nextGeneration && publication?.isRefreshing == false
         }
         #expect(changed.value)

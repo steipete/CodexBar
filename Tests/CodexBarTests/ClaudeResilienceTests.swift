@@ -1124,7 +1124,7 @@ private actor CredentialSwapCancellationSequence {
     }
 
     func waitUntilStarted(count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await expectEventually(timeout: TestGate.timeout, sourceLocation: sourceLocation) { self.starts >= count }
+        await expectEventually(sourceLocation: sourceLocation) { self.starts >= count }
     }
 }
 
