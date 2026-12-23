@@ -6008,18 +6008,19 @@ enum CostUsageScanner {
                 ? Set(cache.files.keys.map { Self.codexPathKey(URL(fileURLWithPath: $0)) })
                 .union(fileURLsByPathKey.keys)
                 : Set(fileURLsByPathKey.keys)
+            func needsScan(_ fileURL: URL) -> Bool {
+                guard let usage = cache.files[fileURL.path], usage.codexScanComplete == true,
+                      !usage.hasPendingCodexForkRetry else { return true }
+                let metadata = listingMetadata(fileURL)
+                return Self.codexLogicalTargetHasUnconsumedTail(metadata: metadata, cached: usage)
+                    || usage.size != metadata.size || usage.mtimeUnixMs != metadata.mtimeUnixMs
+                    || usage.codexScanFileId != metadata.fileId
+            }
             if fullByteDiscovery {
                 // Full byte-only discovery also sees appends to known completed files and
                 // files that were discovered but never admitted on an earlier pass.
-                let dirtyFiles = files.filter { fileURL in
-                    guard let usage = cache.files[fileURL.path], usage.codexScanComplete == true,
-                          !usage.hasPendingCodexForkRetry else { return true }
-                    let metadata = listingMetadata(fileURL)
-                    return Self.codexLogicalTargetHasUnconsumedTail(metadata: metadata, cached: usage)
-                        || usage.size != metadata.size || usage.mtimeUnixMs != metadata.mtimeUnixMs
-                        || usage.codexScanFileId != metadata.fileId
-                }
-                Self.appendCodexActiveLookbackPaths(ordered(dirtyFiles), state: &activeLookbackState)
+                Self.appendCodexActiveLookbackPaths(
+                    ordered(files.filter(needsScan)), state: &activeLookbackState)
             }
             let cacheWideMigrationNeedsQueueReseed = Self.cacheWideMigrationNeedsQueueReseed(
                 plan: plan,
@@ -6053,7 +6054,11 @@ enum CostUsageScanner {
                     let previousPaths = Set(previousDiscovery.fileStamps.keys.map {
                         Self.codexSessionPath(URL(fileURLWithPath: $0, isDirectory: false))
                     })
-                    let newFiles = discoveredFiles.filter { !previousPaths.contains(Self.codexSessionPath($0)) }
+                    // A session without an ID, such as an empty file, is never part of the discovery. Queueing it
+                    // again after its scan would keep the history unfinished forever.
+                    let newFiles = discoveredFiles.filter {
+                        !previousPaths.contains(Self.codexSessionPath($0)) && needsScan($0)
+                    }
                     Self.appendCodexActiveLookbackPaths(ordered(newFiles), state: &activeLookbackState)
                 }
             }

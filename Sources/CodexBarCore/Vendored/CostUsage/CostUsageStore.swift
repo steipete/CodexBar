@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "8a193b3aa39bac52", // Leaving empty sessions out of the queue changes when a scan ends, not its rows.
         "8f0b529415c14241", // Sessions linked from other disks are named after the folder that lists them.
         "c691a29608ce5462", // Sharing the price lookup memo leaves the ledger unchanged.
         "43b2792388791835", // Rows and identities written as JSON are read as before and packed by the next save.
@@ -228,6 +229,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "8a193b3aa39bac52",
             "8f0b529415c14241",
             "c691a29608ce5462",
             "43b2792388791835",
@@ -271,6 +273,7 @@ actor CostUsageStore {
     var retainedCodexBaseline: RetainedCodexBaseline?
     var retainedCodexRead: RetainedCodexRead?
     var retainedCodexScan: CodexDecodedBaseline?
+    var keptCodexHistories: [KeptCodexHistory] = []
     #if DEBUG
     var codexBaselineReleaseObserverForTesting: (@Sendable () -> Void)?
     #endif
@@ -452,6 +455,22 @@ extension CostUsageStore {
         }
     }
 
+    nonisolated func syncDatabaseStamp() -> DatabaseStamp? {
+        self.syncWithStoreIsolation { $0.currentDatabaseStamp() }
+    }
+
+    nonisolated func syncKeptCodexHistories() -> [KeptCodexHistory] {
+        self.syncWithStoreIsolation { $0.currentKeptCodexHistories() }
+    }
+
+    nonisolated func syncKeep(_ history: KeptCodexHistory) {
+        self.syncWithStoreIsolation { $0.keep(history) }
+    }
+
+    nonisolated func syncForgetKeptCodexHistories() {
+        self.syncWithStoreIsolation { $0.forgetKeptCodexHistories() }
+    }
+
     nonisolated func syncLoadCodexReportView(_ request: CodexReportViewRequest) -> CostUsageStoreReadView {
         self.syncWithStoreIsolation { store in
             store.loadCodexReportView(request)
@@ -592,6 +611,7 @@ extension CostUsageStore {
         self.retainedCodexBaseline = nil
         self.retainedCodexRead = nil
         self.retainedCodexScan = nil
+        self.keptCodexHistories = []
     }
 
     /// After a preserved (non-rebuild) failure the connection may still hold an open

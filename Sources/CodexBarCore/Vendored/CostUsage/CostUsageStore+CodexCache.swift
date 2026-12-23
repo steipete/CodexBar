@@ -1503,6 +1503,12 @@ package enum CostUsageStoreAccess {
             .syncLoadCodexReportView(request)
     }
 
+    /// The store that scans this history, once a scan has opened it.
+    static func scanStore(options: CostUsageScanner.Options) -> CostUsageStore? {
+        let home = CodexHomeCostStoreScope.key(options: options)
+        return self.scanStores(cacheRoot: options.cacheRoot).first { $0.home == home }
+    }
+
     /// The scanner's shared store actor, for sibling writers that must commit through the
     /// same persistence owner (e.g. the OpenCode local history adapter, #4752). Do not
     /// construct a separate store against the same database: this registry is the writer.
