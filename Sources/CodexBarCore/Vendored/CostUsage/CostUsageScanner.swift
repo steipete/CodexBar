@@ -5536,17 +5536,49 @@ enum CostUsageScanner {
 
         func isHydrated(for files: [URL], cache: CostUsageCache) -> Bool {
             self.tokenHistoryPaths(for: files, cache: cache).isDisjoint(with: self.unloadedTokenPaths)
+                && self.storedLedgerPaths(for: files, cache: cache).isEmpty
+        }
+
+        /// The request ledgers of `files`, or nil if the store has changed since it was loaded.
+        func requestLedgers(of files: [String: CostUsageFileUsage]) -> [String: CodexRequestLedgerState]? {
+            let stored = Set(files.lazy.filter { $0.value.codexRequestLedger == .stored }.map(\.key))
+            guard !stored.isEmpty else { return files.compactMapValues(\.codexRequestLedgerState) }
+            return self.store.syncLoadCodexRequestLedgers(paths: stored, receipt: self.receipt)?
+                .merging(files.compactMapValues(\.codexRequestLedgerState)) { _, loaded in loaded }
+        }
+
+        private func hydrateLedgers(for files: [URL], cache: inout CostUsageCache) -> Set<String> {
+            let paths = self.storedLedgerPaths(for: files, cache: cache)
+            guard !paths.isEmpty,
+                  let ledgers = self.store.syncLoadCodexRequestLedgers(paths: paths, receipt: self.receipt)
+            else { return [] }
+            for path in paths {
+                if let ledger = ledgers[path] {
+                    cache.files[path]?.codexRequestLedger = .loaded(ledger)
+                } else {
+                    // Without its ledger a grown file could count a request twice, so read it from the start.
+                    cache.files[path]?.codexRequestLedger = nil
+                    cache.files[path]?.codexNextUsageRowIndex = nil
+                }
+            }
+            return paths
+        }
+
+        private func storedLedgerPaths(for files: [URL], cache: CostUsageCache) -> Set<String> {
+            Set(files.flatMap { self.pathsByKey[CostUsageScanner.codexPathKey($0)] ?? [] }
+                .filter { cache.files[$0]?.codexRequestLedger == .stored })
         }
 
         @discardableResult
         func hydrate(for files: [URL], cache: inout CostUsageCache) -> Set<String> {
-            guard !self.unloadedTokenPaths.isEmpty else { return [] }
+            let ledgerPaths = self.hydrateLedgers(for: files, cache: &cache)
+            guard !self.unloadedTokenPaths.isEmpty else { return ledgerPaths }
             let paths = self.tokenHistoryPaths(for: files, cache: cache).intersection(self.unloadedTokenPaths)
             guard !paths.isEmpty,
                   let snapshotsByPath = self.store.syncLoadCodexTokenSnapshotsIfAvailable(
                       paths: paths,
                       receipt: self.receipt)
-            else { return [] }
+            else { return ledgerPaths }
             for path in paths {
                 guard var usage = cache.files[path], let snapshots = snapshotsByPath[path] else { continue }
                 usage.codexTokenSnapshots = snapshots
@@ -5554,7 +5586,7 @@ enum CostUsageScanner {
                 cache.files[path] = usage
                 self.unloadedTokenPaths.remove(path)
             }
-            return paths
+            return paths.union(ledgerPaths)
         }
 
         private func tokenHistoryPaths(for files: [URL], cache: CostUsageCache) -> Set<String> {

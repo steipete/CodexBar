@@ -321,7 +321,7 @@ extension CostUsageScanner {
             && usage.parsedBytes == usage.size
             && usage.codexScanTargetSize == usage.size
             && usage.codexJSONLResumeState == nil
-            && usage.codexRequestLedgerState == nil
+            && usage.codexRequestLedger == nil
             && !usage.hasBufferedCodexSubagentLines
             && !usage.hasBufferedCodexUnresolvedForkLines
     }
@@ -975,7 +975,7 @@ extension CostUsageScanner {
             context.resources.projectPathResolver.canonicalProjectPath(for: $0)
         } ?? input.cached?.canonicalProjectPath ?? context.resources.projectPathResolver
             .canonicalProjectPath(for: projectPath)
-        return CostUsageFileUsage(
+        var usage = CostUsageFileUsage(
             mtimeUnixMs: input.metadata.mtimeUnixMs,
             size: input.metadata.size,
             days: [:],
@@ -1001,9 +1001,10 @@ extension CostUsageScanner {
             codexScanComplete: parsed.parsedBytes >= parsed.scanTargetSize && parsed.jsonlResumeState == nil,
             codexJSONLResumeState: parsed.jsonlResumeState,
             codexForkAccountingState: parsed.forkAccountingState,
-            codexRequestLedgerState: parsed.requestLedgerState,
             codexBufferedSubagentLines: parsed.bufferedSubagentLines,
             codexBufferedUnresolvedForkLines: parsed.bufferedUnresolvedForkLines)
+        usage.codexRequestLedgerState = parsed.requestLedgerState
+        return usage
     }
 
     static func codexForkBaselineDependencyKey(

@@ -57,23 +57,33 @@ extension CostUsageScanner {
     /// Reconcile both scan orders against responses that actually contributed a row.
     static func reconcileCodexRequestMirrors(cache: inout CostUsageCache, context: CodexFileScanContext) {
         // Copies belong to the same session as their response, so other sessions need no lookup at all.
-        var pathsByMirroredScope: [String: [String]] = [:]
+        var respondingScopes: Set<String> = []
         for (path, file) in cache.files where file.hasCurrentCodexParser
-            && file.codexRequestLedgerState?.mirroredResponses?.isEmpty == false
+            && file.codexRows?.contains(where: { $0.responseID != nil }) == true
         {
-            pathsByMirroredScope[file.sessionId ?? path, default: []].append(path)
+            respondingScopes.insert(file.sessionId ?? path)
         }
-        guard !pathsByMirroredScope.isEmpty else { return }
         var copiesByScope: [String: [(path: String, indices: [Int])]] = [:]
         for (path, file) in cache.files where file.hasCurrentCodexParser {
             let scope = file.sessionId ?? path
-            guard pathsByMirroredScope[scope] != nil, let rows = file.codexRows else { continue }
+            guard respondingScopes.contains(scope), let rows = file.codexRows else { continue }
             let indices = rows.indices.filter { index in
                 rows[index].responseID == nil && rows[index].requestMirrorKeys?.isEmpty == false
                     && CostUsageDayRange.isInRange(
                         dayKey: rows[index].day, since: context.range.scanSinceKey, until: context.range.scanUntilKey)
             }
             if !indices.isEmpty { copiesByScope[scope, default: []].append((path, indices)) }
+        }
+        guard !copiesByScope.isEmpty else { return }
+        // Another process changed the store: this scan cannot be saved, and the next one gets here again.
+        guard let ledgers = context.resources.scanHistoryHydrator.requestLedgers(
+            of: cache.files.filter { path, file in
+                file.hasCurrentCodexParser && copiesByScope[file.sessionId ?? path] != nil
+            })
+        else { return }
+        var pathsByMirroredScope: [String: [String]] = [:]
+        for (path, ledger) in ledgers where ledger.mirroredResponses?.isEmpty == false {
+            pathsByMirroredScope[cache.files[path]?.sessionId ?? path, default: []].append(path)
         }
 
         var replacements: [String: [CodexUsageRow]] = [:]
@@ -83,7 +93,7 @@ extension CostUsageScanner {
             var owned: [String: (path: String, index: Int)] = [:]
             for path in pathsByMirroredScope[scope] ?? [] {
                 guard let file = cache.files[path] else { continue }
-                responses.merge(file.codexRequestLedgerState?.mirroredResponses ?? [:]) { _, latest in latest }
+                responses.merge(ledgers[path]?.mirroredResponses ?? [:]) { _, latest in latest }
                 let rows = file.codexRows ?? []
                 for index in rows.indices {
                     if let responseID = rows[index].responseID { owned[responseID] = (path, index) }

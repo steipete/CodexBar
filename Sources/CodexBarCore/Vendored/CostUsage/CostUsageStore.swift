@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "1b9ccaf22ce7f6e0", // Request ledgers move out of the file details with the next save.
         "687a4700cf3ac68f", // Resolving prices and folders once leaves the ledger unchanged.
         "8a193b3aa39bac52", // Leaving empty sessions out of the queue changes when a scan ends, not its rows.
         "8f0b529415c14241", // Sessions linked from other disks are named after the folder that lists them.
@@ -230,8 +231,10 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "1b9ccaf22ce7f6e0",
             "687a4700cf3ac68f",
             "8a193b3aa39bac52",
+            "26e8ae5433c93adc",
             "8f0b529415c14241",
             "c691a29608ce5462",
             "43b2792388791835",
@@ -408,6 +411,37 @@ extension CostUsageStore {
                     store.retainedCodexBaseline?.baseline.hydratedTokenSnapshots[path] = rows
                 }
                 return snapshots
+            } catch {
+                store.recoverConnectionAfterFailure()
+                return nil
+            }
+        }
+    }
+
+    /// The stored request ledgers of `paths`, or nil if the store has changed since `receipt`.
+    nonisolated func syncLoadCodexRequestLedgers(
+        paths: Set<String>,
+        receipt: CodexBaselineReceipt) -> [String: CostUsageScanner.CodexRequestLedgerState]?
+    {
+        self.syncWithStoreIsolation { store in
+            guard let stamp = store.codexBaselineStamp(for: receipt),
+                  store.currentDatabaseStamp() == stamp,
+                  let database = store.connection?.handle
+            else { return nil }
+            do {
+                let payloads = try Self.inReadTransaction(database) {
+                    try paths.sorted().reduce(into: [String: Data]()) { payloads, path in
+                        try payloads.merge(Self.readRequestLedgers(
+                            database, path: path, home: store.home, recorder: store.scopedReadWorkRecorderForTesting))
+                        { $1 }
+                    }
+                }
+                // A read transaction pins data_version; validate again only after COMMIT.
+                guard store.currentDatabaseStamp() == stamp else { return nil }
+                let decoder = JSONDecoder()
+                return payloads.compactMapValues {
+                    try? decoder.decode(CostUsageScanner.CodexRequestLedgerState.self, from: $0)
+                }
             } catch {
                 store.recoverConnectionAfterFailure()
                 return nil
@@ -908,6 +942,7 @@ extension CostUsageStore {
         {
             try self.migrateHomeScope(database)
         }
+        try Self.execute(database, Self.requestLedgersTableSQL)
         if storedHash != self.expectedParserHash, !Self.compatiblePredecessorParserHashes.contains(storedHash) {
             try self.preserveArchivedRowsAfterParserChange(database)
         }
@@ -1047,6 +1082,14 @@ extension CostUsageStore {
     CREATE INDEX day_aggregates_home_model_idx ON day_aggregates(home, model, day);
     """
 
+    /// Kept apart from the files: it is most of what the store knows, and only a file that grew needs its own.
+    private static let requestLedgersTableSQL = """
+    CREATE TABLE IF NOT EXISTS request_ledgers (
+        file_id INTEGER PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+        payload BLOB NOT NULL
+    )
+    """
+
     private static let schemaSQL = """
     CREATE TABLE meta (
         key TEXT PRIMARY KEY NOT NULL,
@@ -1155,6 +1198,7 @@ extension CostUsageStore {
         PRIMARY KEY(file_id, kind, line_index)
     );
     CREATE INDEX buffered_lines_file_idx ON buffered_lines(file_id, kind, line_index);
+    \(requestLedgersTableSQL);
     CREATE TABLE discovery_state (
         home TEXT NOT NULL,
         id INTEGER NOT NULL CHECK (id = 1),
