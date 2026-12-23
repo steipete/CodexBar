@@ -80,7 +80,6 @@
 "About" = "关于";
 "Account" = "账户";
 "Accounts" = "账户";
-"Accounts subtitle" = "账户副标题";
 "Active" = "活跃";
 "Add" = "添加";
 "Add Workspace" = "添加工作区";
@@ -165,7 +164,6 @@
 "Disable Keychain access" = "禁用钥匙串访问";
 "Disabled" = "已禁用";
 "Disabled — no recent data" = "已禁用 — 无近期数据";
-"Disconnected" = "已断开连接";
 "Display" = "显示";
 "Display mode" = "显示模式";
 "Done" = "完成";
@@ -176,7 +174,6 @@
 "False" = "假";
 "Fetching" = "获取中";
 "Field" = "字段";
-"Field subtitle" = "字段副标题";
 "Finish the current managed account change before switching the system account." = "请先完成当前托管账户变更，再切换系统账户。";
 "Gateway region" = "网关区域";
 "Gemini CLI not found" = "未找到 Gemini CLI";
@@ -206,7 +203,6 @@
 "Local" = "本地";
 "Logging" = "日志";
 "Login failed" = "登录失败";
-"Login timed out" = "登录超时";
 "Low Power Mode" = "低功耗模式";
 "Managed Codex accounts unavailable" = "托管 Codex 账户不可用";
 "Manual" = "手动";
@@ -222,7 +218,6 @@
 "No credits history data." = "暂无额度记录。";
 "No data available" = "无可用数据";
 "Workspaces" = "工作区";
-"No providers selected" = "未选择提供商";
 "No token accounts yet." = "尚无令牌账户。";
 "No usage breakdown data." = "暂无用量明细数据。";
 "None" = "无";
@@ -249,8 +244,6 @@
 "OpenAI cookies" = "OpenAI Cookie";
 "OpenAI web battery saver" = "OpenAI 网页省电";
 "OpenAI web extras" = "OpenAI Web 附加功能";
-"Option A" = "选项 A";
-"Option B" = "选项 B";
 "Optional override if workspace lookup fails." = "工作区查找失败时可选的覆盖项。";
 "Options" = "选项";
 "Override auto-detection with a custom IDE base path" = "使用自定义 IDE 基础路径覆盖自动检测";
@@ -262,7 +255,6 @@
 "Paste token…" = "粘贴令牌…";
 "Personal" = "个人";
 "Picker" = "选择器";
-"Picker subtitle" = "选择器副标题";
 "Placeholder" = "占位符";
 "Plan" = "套餐";
 "Plan Usage" = "套餐用量";
@@ -303,7 +295,6 @@
 "terminal_app_title" = "默认终端";
 "The default Codex account on this Mac." = "此 Mac 上的默认 Codex 账户。";
 "Toggle" = "切换";
-"Toggle subtitle" = "切换副标题";
 "Token" = "token";
 "True" = "真";
 "Unsupported" = "不支持";
@@ -385,9 +376,6 @@
 "cost_summary_style_inline" = "仅内联";
 "cost_summary_style_submenu" = "仅子菜单";
 "cost_summary_style_both" = "两者";
-"cost_summary_style_inline_help" = "直接在主菜单中显示费用摘要。";
-"cost_summary_style_submenu_help" = "改为显示详细的费用子菜单。";
-"cost_summary_style_both_help" = "同时显示主菜单摘要和详细的费用子菜单。";
 "Month to date" = "本月至今";
 "cost_history_window_title" = "历史窗口";
 "cost_history_days_title" = "历史窗口：%d 天";
@@ -622,14 +610,7 @@
 "metric_pref_average" = "平均";
 "metric_mistral_payg" = "按量付费计费";
 "metric_mistral_monthly_plan" = "每月订阅计划";
-"display_mode_percent" = "百分比";
 "display_mode_pace" = "进度";
-"display_mode_both" = "两者";
-"display_mode_reset_time" = "重置时间";
-"display_mode_percent_desc" = "显示剩余/已使用百分比（例如 45%）";
-"display_mode_pace_desc" = "显示进度指示器（例如 +5%）";
-"display_mode_both_desc" = "同时显示百分比和进度（例如 45% · +5%）";
-"display_mode_reset_time_desc" = "显示所选指标的重置时间（例如 ↻ 3:56 PM）";
 "status_operational" = "正常运行";
 "status_degraded" = "性能下降";
 "status_partial_outage" = "部分中断";
@@ -661,7 +642,6 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "未检测到启用 AI Assistant 的 JetBrains IDE。请安装 JetBrains IDE 并启用 AI Assistant。";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "未找到 z.ai API 令牌。请在 ~/.codexbar/config.json 中设置 apiKey，或设置 Z_AI_API_KEY。";
 "Missing DeepSeek API key." = "缺少 DeepSeek API 密钥。";
-"All Systems Operational" = "系统全部正常";
 "Last 30 days" = "近 30 天";
 "Spend" = "花费";
 "Daily cost" = "每日费用";
@@ -670,10 +650,6 @@
 "Store multiple OpenAI API keys." = "存储多个 OpenAI API 密钥。";
 "Admin API key" = "管理员 API 密钥";
 "Open billing" = "打开账单";
-"Google accounts" = "Google 账户";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "存储多个 Antigravity Google OAuth 账户以便快速切换。";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "保存每个已登录的 Google 账户，便于快速切换 Antigravity。优先使用 Antigravity.app OAuth；也可使用 ANTIGRAVITY_OAUTH_CLIENT_ID 和 ANTIGRAVITY_OAUTH_CLIENT_SECRET 作为覆盖。";
-"Add Google Account" = "添加 Google 账户";
 "Open Token Plan" = "打开 Token 套餐页";
 "Text Generation" = "文本生成";
 "Text to Speech" = "文本转语音";
@@ -754,21 +730,18 @@
 "No data" = "暂无数据";
 "No usage breakdown data available." = "暂无可用用量明细数据。";
 "Today: %@ · %@ tokens" = "今日：%@ · %@ token";
-"Today: %@" = "今日：%@";
 "Est. total (%@): %@" = "估算总计（%@）：%@";
 "Hover a bar for details" = "悬停在柱形图上查看详情";
 "%@: %@ · %@ tokens" = "%@：%@ · %@ token";
 "No providers selected for Overview." = "概览中尚未选择提供商。";
 "No overview data available." = "概览暂无可用数据。";
 "Login with Google" = "使用 Google 登录";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "通过所选主机的 GitHub OAuth 设备流程添加账户。";
 "Manual cleanup: past sessions" = "手动清理：历史会话";
 "Clearing removes past resume, continue, and rewind history." = "清理后将移除历史恢复、继续和回退记录。";
 "Manual cleanup: file checkpoints" = "手动清理：文件检查点";
 
 /* Popup panels */
-"No usage configured." = "尚未配置用量。";
 "Quota" = "配额";
 "Daily quota" = "每日配额";
 "Total" = "总计";
@@ -919,8 +892,6 @@
 "Weekly limit reached" = "已达到每周限额";
 "antigravity_cli_install" = "请安装 Antigravity CLI 或将其更新至 agy v1.5.22 或更高版本。";
 "antigravity_cli_run_command" = "在终端中运行 %@，然后刷新 CodexBar。";
-"Antigravity login failed" = "Antigravity 登录失败";
-"Antigravity login timed out" = "Antigravity 登录超时";
 "Auth source" = "认证来源";
 "Automatic imports browser cookies from Xiaomi MiMo." = "自动导入 Xiaomi MiMo 的浏览器 Cookie。";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "自动从 Chromium 浏览器 localStorage 导入 Windsurf 会话数据。";
@@ -958,7 +929,6 @@
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar 将向 macOS 钥匙串请求你的 Synthetic API 密钥，以获取用量。点击“确定”继续。";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar 将向 macOS 钥匙串请求你的 z.ai API token，以获取用量。点击“确定”继续。";
 "Could not open Grok Build login in your browser." = "无法在浏览器中打开 Grok Build 登录。";
-"Could not open browser for Antigravity" = "无法为 Antigravity 打开浏览器";
 "Credits used" = "已用额度";
 "Day" = "日期";
 "Deployment" = "部署";
@@ -990,7 +960,6 @@
 "Open T3 Chat Settings" = "打开 T3 Chat 设置";
 "Open Volcengine Ark Console" = "打开 Volcengine Ark 控制台";
 "Open projects" = "打开项目";
-"Open this URL manually to continue login:\n\n%@" = "手动打开此 URL 以继续登录：\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "适用于关联多个 Anthropic 组织的账号，可选填组织 ID。";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "选填。应用到已设置的 Admin API 密钥；选中的 token 账号不会继承 OPENAI_PROJECT_ID。";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "选填。输入你的 GitHub Enterprise 主机，例如 octocorp.ghe.com。留空则使用 github.com。";
@@ -1013,7 +982,6 @@
 "Paste a full cookie header or the %@ value." = "粘贴完整 Cookie 标头或 %@ 值。";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "粘贴 T3 Chat 设置中的 Cookie 标头或完整 cURL 捕获内容。";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "粘贴发往 admin.mistral.ai 请求中的 Cookie 标头。必须包含 ory_session_* Cookie。";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "粘贴 platform.stepfun.com 已登录浏览器会话中的 Oasis-Token。";
 "Paste the %@ JSON bundle from %@." = "粘贴来自 %2$@ 的 %1$@ JSON 包。";
 "Paste the %@ value or a full Cookie header." = "粘贴 %@ 值或完整 Cookie 标头。";
 "Personal account" = "个人账号";
@@ -1047,7 +1015,6 @@
 "T3 Chat cookie" = "T3 Chat Cookie";
 "Team mode" = "团队模式";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "该账号已无法在 CodexBar 中使用。请刷新账号列表后再试。";
-"The browser login did not complete in time. Try Antigravity login again." = "浏览器登录未在时限内完成。请再次尝试 Antigravity 登录。";
 "Timed out waiting for Grok Build login. %@" = "等待 Grok Build 登录超时。%@";
 "Timed out waiting for Grok Build login. %@ Last error: %@" = "等待 Grok Build 登录超时。%@ 最后错误：%@";
 "Today requests" = "今日请求";
@@ -1521,7 +1488,6 @@
 "Allow reading Claude Code's credentials" = "允许读取 Claude Code 的凭证";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "认证";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "选定或注入 Google 账户时，自动模式会跳过缺少账户身份的 agy 报告。可尝试“本地 API / agy CLI”读取本地应用或 agy 已登录的账户；该账户可能与所选账户不同。";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "自动首先尝试 Factory API 密钥，然后在身份验证或可恢复的 API 失败时回退到 cookies/WorkOS。";
 "Auto tries the Amp CLI, access token, then browser cookies." = "自动模式依次尝试 Amp CLI、访问令牌和浏览器 Cookie。";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "自动模式依次尝试 Grok CLI、SuperGrok OAuth、浏览器 Cookie 和 Bearer gRPC。";
@@ -1624,7 +1590,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "本地 Wayfinder 网关。仅查询运行状态、路由分配和节省费用，不读取或发送提示词。";
 "Local session cost estimates" = "本地会话成本估算";
 "Login Failed" = "登录失败";
-"Login Successful" = "登录成功";
 "Managed Codex account data is unavailable." = "托管 Codex 帐户数据不可用。";
 "Managed Codex login in progress…" = "正在登录托管 Codex 账户…";
 "Managed account storage unavailable" = "托管帐户存储不可用";
@@ -1740,7 +1705,6 @@
 "Request quota" = "请求 配额";
 "Requesting login…" = "请求登录...";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "必填。在此处输入常规 API 密钥或管理 API 密钥。管理密钥还可以启用官方 OpenRouter API 上的帐户活动。";
-"Reset: %@" = "重置：%@";
 "Resets in" = "距离重置";
 "Runs out" = "预计耗尽";
 "Runs out in" = "距离耗尽";
@@ -1812,8 +1776,6 @@
 "Waiting in browser…" = "在浏览器中等待...";
 "Weekly (7-day)" = "每周（7 天）";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "如果没有配置 API 凭据，请安装并验证“arkcli”以供编码/代理计划使用。现有的 API 凭证仍然具有权威性。";
-"You can close this window and return to CodexBar." = "您可以关闭此窗口并返回到 CodexBar。";
-"You can close this window and try again." = "您可以关闭此窗口并重试。";
 "ZoomMate capture" = "ZoomMate 请求记录";
 "a1.small-equivalent hours" = "a1.small 等效小时";
 "after reset" = "重置之后";
@@ -2037,7 +1999,6 @@
 "Atlas Cloud API key" = "Atlas Cloud API 密钥";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "保存在CodexBar的本地配置文件中。或设置ATLASCLOUD_API_KEY。";
 "Five-hour quota" = "5 小时额度";
-"Weekly tokens" = "每周 token";
 "Synthetic cost summary is not supported." = "暂不支持 Synthetic 费用汇总。";
 "Unlimited" = "无限制";
 "Add-on credits" = "额外购买的额度";
@@ -2065,10 +2026,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "存储多个 Ollama Cookie 标头或会话值。";
 "Cookie header or bare session value" = "Cookie 请求头或会话值";
-"Antigravity OAuth credentials JSON" = "Antigravity OAuth 凭证 JSON";
 "Gemini Models" = "Gemini 模型";
 "Claude and GPT" = "Claude 和 GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "个人预算";
 "Team budget" = "团队预算";

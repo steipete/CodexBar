@@ -78,7 +78,6 @@
 "About" = "Giới thiệu về";
 "Account" = "Tài khoản";
 "Accounts" = "Tài khoản";
-"Accounts subtitle" = "Phụ đề tài khoản";
 "Active" = "Đang hoạt động";
 "Add" = "Thêm";
 "Add Workspace" = "Thêm không gian làm việc";
@@ -162,7 +161,6 @@
 "Disable Keychain access" = "Tắt quyền truy cập Keychain";
 "Disabled" = "Đã tắt";
 "Dismiss" = "Loại bỏ";
-"Disconnected" = "Đã ngắt kết nối";
 "Display" = "Hiển thị";
 "Display mode" = "Chế độ hiển thị";
 "Done" = "Xong";
@@ -173,7 +171,6 @@
 "False" = "Sai";
 "Fetching" = "Đang tìm nạp";
 "Field" = "Trường";
-"Field subtitle" = "Tiêu đề phụ của trường";
 "Finish the current managed account change before switching the system account." = "Hoàn tất thay đổi tài khoản được quản lý hiện tại trước khi chuyển đổi tài khoản hệ thống.";
 "Gateway region" = "Vùng cổng";
 "Gemini CLI not found" = "Gemini CLI";
@@ -202,7 +199,6 @@
 "Local" = "Cục bộ";
 "Logging" = "Ghi nhật ký";
 "Login failed" = "Đăng nhập không thành công";
-"Login timed out" = "Đã hết thời gian đăng nhập";
 "Managed Codex accounts unavailable" = "Tài khoản Codex được quản lý không khả dụng";
 "Manual" = "Thủ công";
 "Menu bar" = "thanh menu";
@@ -214,7 +210,6 @@
 "No cost history data." = "Không có dữ liệu lịch sử chi phí.";
 "No data available" = "Không có dữ liệu";
 "Workspaces" = "Không gian làm việc";
-"No providers selected" = "Chưa có nhà cung cấp nào được chọn";
 "No token accounts yet." = "Chưa có tài khoản token.";
 "No usage breakdown data." = "Không có dữ liệu phân tích Mức sử dụng.";
 "None" = "Không có";
@@ -241,8 +236,6 @@
 "Open token file" = "Mở token tệp";
 "OpenAI cookies" = "OpenAI cookie";
 "OpenAI web extras" = "OpenAI phần bổ sung web";
-"Option A" = "Tùy chọn A";
-"Option B" = "Tùy chọn B";
 "Optional override if workspace lookup fails." = "Ghi đè tùy chọn nếu tra cứu không gian làm việc không thành công.";
 "Options" = "Tùy chọn";
 "Override auto-detection with a custom IDE base path" = "Ghi đè tính năng tự động phát hiện bằng đường dẫn cơ sở IDE tùy chỉnh";
@@ -254,7 +247,6 @@
 "Paste token…" = "Dán token …";
 "Personal" = "Cá nhân";
 "Picker" = "Bộ chọn";
-"Picker subtitle" = "Tiêu đề phụ của bộ chọn";
 "Placeholder" = "Trình giữ chỗ";
 "Plan" = "Gói dịch vụ";
 "Plan Usage" = "Mức sử dụng gói";
@@ -290,7 +282,6 @@
 "terminal_app_title" = "Terminal mặc định";
 "The default Codex account on this Mac." = "Tài khoản Codex mặc định trên máy Mac này.";
 "Toggle" = "Chuyển đổi";
-"Toggle subtitle" = "Chuyển đổi phụ đề";
 "Token" = "token";
 "True" = "Đúng";
 "Unsupported" = "Không được hỗ trợ";
@@ -373,9 +364,6 @@
 "cost_summary_style_inline" = "Chỉ nội tuyến";
 "cost_summary_style_submenu" = "Chỉ menu con";
 "cost_summary_style_both" = "Cả hai";
-"cost_summary_style_inline_help" = "Hiển thị tóm tắt chi phí trực tiếp trong menu chính.";
-"cost_summary_style_submenu_help" = "Thay vào đó hiển thị menu con Chi phí chi tiết.";
-"cost_summary_style_both_help" = "Hiển thị cả tóm tắt menu chính và menu con Chi phí chi tiết.";
 "Month to date" = "Từ đầu tháng đến nay";
 "cost_history_window_title" = "Cửa sổ lịch sử";
 "cost_history_days_title" = "Cửa sổ lịch sử: %d ngày";
@@ -658,14 +646,7 @@
 "metric_mistral_monthly_plan" = "Gói thuê bao hàng tháng";
 
 /* Display modes */
-"display_mode_percent" = "Phần trăm";
 "display_mode_pace" = "Tốc độ";
-"display_mode_both" = "Cả hai";
-"display_mode_reset_time" = "Thời gian đặt lại";
-"display_mode_percent_desc" = "Hiển thị phần trăm còn lại/đã sử dụng (ví dụ: 45%)";
-"display_mode_pace_desc" = "Hiển thị chỉ báo tốc độ (ví dụ: +5%)";
-"display_mode_both_desc" = "Hiển thị cả phần trăm và tốc độ (ví dụ: 45% · +5%)";
-"display_mode_reset_time_desc" = "Hiển thị thời gian đặt lại của chỉ số đã chọn (ví dụ: ↻ 15:56)";
 
 /* Provider status */
 "status_operational" = "Hoạt động";
@@ -700,15 +681,11 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "Không phát hiện thấy IDE JetBrains nào có Trợ lý AI. Cài đặt JetBrains IDE và bật Trợ lý AI.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "không tìm thấy z.ai API token. Đặt apiKey trong ~/.codexbar/config.json hoặc Z_AI_API_KEY.";
 "Missing DeepSeek API key." = "Thiếu khóa DeepSeek API.";
-"All Systems Operational" = "Tất cả hệ thống đều hoạt động";
 "Last 30 days" = "30 ngày qua";
 "This month" = "Tháng này";
 "Store multiple OpenAI API keys." = "Lưu trữ nhiều khóa OpenAI API.";
 "Admin API key" = "Khóa quản trị API";
 "Open billing" = "Mở thanh toán";
-"Google accounts" = "Google tài khoản";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "Lưu trữ nhiều tài khoản AntiGravity Google OAuth để chuyển đổi nhanh chóng.";
-"Add Google Account" = "Thêm Google Tài khoản";
 "Open Token Plan" = "Mở token Kế hoạch";
 "Text Generation" = "Tạo văn bản";
 "Text to Speech" = "Chuyển văn bản thành giọng nói";
@@ -790,7 +767,6 @@
 "No usage breakdown data available." = "Không có dữ liệu phân tích Mức sử dụng.";
 
 "Today: %@ · %@ tokens" = "Hôm nay: %@ · %@ mã thông báo";
-"Today: %@" = "Hôm nay: %@";
 "Est. total (%@): %@" = "Ước tính tổng ( %@ ): %@";
 "Hover a bar for details" = "Di chuột qua thanh để biết thông tin chi tiết";
 "%@: %@ · %@ tokens" = "%@ : %@ · %@ mã thông báo";
@@ -799,7 +775,6 @@
 "Login with Google" = "Đăng nhập bằng Google";
 
 /* Popup panels */
-"No usage configured." = "Chưa định cấu hình Mức sử dụng.";
 "Quota" = "Hạn mức";
 "Daily quota" = "Hạn mức hằng ngày";
 "Total" = "Tổng";
@@ -869,9 +844,7 @@
 "output" = "đầu ra";
 "Requests" = "Yêu cầu";
 "Reported by Mistral billing usage." = "Được báo cáo bởi thanh toán Mistral Mức sử dụng .";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Thêm tài khoản qua GitHub OAuth Luồng thiết bị trên máy chủ đã chọn.";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "Lưu trữ từng tài khoản Google đã đăng nhập để chuyển đổi Chống hấp dẫn nhanh chóng. Sử dụng AntiGravity.app OAuth khi có sẵn hoặc ANTIGRAVITY_OAUTH_CLIENT_ID và ANTIGRAVITY_OAUTH_CLIENT_SECRET làm ghi đè.";
 "Manual cleanup: past sessions" = "Dọn dẹp thủ công: các phiên trước đây";
 "Clearing removes past resume, continue, and rewind history." = "Việc xóa sẽ xóa lịch sử tiếp tục, tiếp tục và tua lại trong quá khứ.";
 "Manual cleanup: file checkpoints" = "Dọn dẹp thủ công: điểm kiểm tra tệp";
@@ -937,8 +910,6 @@
 "Weekly limit reached" = "Đã đạt giới hạn hằng tuần";
 "antigravity_cli_install" = "Cài đặt hoặc cập nhật Antigravity CLI lên agy v1.5.22 trở lên.";
 "antigravity_cli_run_command" = "Chạy %@ trong cửa sổ dòng lệnh, sau đó làm mới CodexBar.";
-"Antigravity login failed" = "Đăng nhập chống trọng lực không thành công";
-"Antigravity login timed out" = "Đã hết thời gian đăng nhập chống trọng lực";
 "Auth source" = "Nguồn xác thực";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Tự động nhập cookie trình duyệt từ Xiaomi MiMo.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Tự động nhập dữ liệu phiên Windsurf từ localStorage của trình duyệt Chrome.";
@@ -976,7 +947,6 @@
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar sẽ yêu cầu macOS Keychain cung cấp khóa Tổng hợp API của bạn để nó có thể tìm nạp Mức sử dụng . Nhấn OK để tiếp tục.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar sẽ yêu cầu macOS Keychain cung cấp z.ai API token của bạn để nó có thể tìm nạp Mức sử dụng . Nhấn OK để tiếp tục.";
 "Could not open Grok Build login in your browser." = "Không thể mở đăng nhập Grok Build trong trình duyệt của bạn.";
-"Could not open browser for Antigravity" = "Không thể mở trình duyệt cho AntiGravity";
 "Credits used" = "Tín dụng đã sử dụng";
 "Day" = "Ngày";
 "Deployment" = "Triển khai";
@@ -1008,7 +978,6 @@
 "Open T3 Chat Settings" = "Mở Trò chuyện T3 Cài đặt";
 "Open Volcengine Ark Console" = "Mở Bảng điều khiển Volcengine Ark";
 "Open projects" = "Mở dự án";
-"Open this URL manually to continue login:\n\n%@" = "Mở URL này theo cách thủ công để tiếp tục đăng nhập:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "ID tổ chức tùy chọn cho các tài khoản được liên kết với nhiều tổ chức Anthropic.";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "Tùy chọn. Áp dụng cho khóa Quản trị viên API đã định cấu hình; tài khoản token đã chọn không kế thừa OPENAI_PROJECT_ID.";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "Tùy chọn. Nhập máy chủ GitHub Enterprise của bạn, ví dụ: octocorp.ghe.com. Để trống cho github.com.";
@@ -1031,7 +1000,6 @@
 "Paste a full cookie header or the %@ value." = "Dán tiêu đề cookie đầy đủ hoặc giá trị %@.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "Dán tiêu đề Cookie hoặc chụp cURL đầy đủ từ Trò chuyện T3 Cài đặt .";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "Dán tiêu đề Cookie từ yêu cầu tới admin.mistral.ai. Phải chứa cookie ory_session_*.";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "Dán Oasis- token từ phiên trình duyệt đã đăng nhập trên platform.stepfun.com.";
 "Paste the %@ JSON bundle from %@." = "Dán gói %@ JSON từ %@ .";
 "Paste the %@ value or a full Cookie header." = "Dán giá trị %@ hoặc tiêu đề Cookie đầy đủ.";
 "Personal account" = "Tài khoản cá nhân";
@@ -1065,7 +1033,6 @@
 "T3 Chat cookie" = "Cookie trò chuyện T3";
 "Team mode" = "Chế độ nhóm";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Tài khoản đó không còn khả dụng trong CodexBar . Hãy làm mới danh sách tài khoản và thử lại.";
-"The browser login did not complete in time. Try Antigravity login again." = "Quá trình đăng nhập trình duyệt không hoàn tất kịp thời. Hãy thử đăng nhập lại bằng AntiGravity.";
 "Timed out waiting for Grok Build login. %@" = "Đã hết thời gian chờ đăng nhập Grok Build. %@";
 "Timed out waiting for Grok Build login. %@ Last error: %@" = "Đã hết thời gian chờ đăng nhập Grok Build. %@ Lỗi cuối cùng: %@";
 "Today requests" = "Hôm nay yêu cầu";
@@ -1516,7 +1483,6 @@
 "Allow reading Claude Code's credentials" = "Cho phép đọc thông tin đăng nhập của Claude Code";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "Xác thực";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "Tự động bỏ qua các báo cáo agy mà không có danh tính tài khoản đối với các tài khoản Google đã chọn hoặc được chèn. Hãy thử Local API / agy CLI cục bộ để sử dụng ứng dụng cục bộ hoặc tài khoản đã đăng nhập của agy, tài khoản này có thể khác.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Tự động thử khóa Factory API trước, sau đó quay trở lại cookies/WorkOS khi xác thực hoặc lỗi API có thể phục hồi.";
 "Auto tries the Amp CLI, access token, then browser cookies." = "Tự động thử Amp CLI, truy cập mã thông báo, sau đó duyệt cookies.";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "Tự động thử Grok CLI, SuperGrok OAuth, trình duyệt cookies, sau đó là gRPC.";
@@ -1619,7 +1585,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "Cổng Wayfinder cục bộ. Thăm dò tình trạng chỉ đọc, phân chia định tuyến và tiết kiệm — các lời nhắc không bao giờ được đọc hoặc gửi.";
 "Local session cost estimates" = "Ước tính chi phí phiên cục bộ";
 "Login Failed" = "Đăng nhập không thành công";
-"Login Successful" = "Đăng nhập thành công";
 "Low Power Mode" = "Chế độ năng lượng thấp";
 "Managed Codex account data is unavailable." = "Dữ liệu tài khoản Codex được quản lý không có sẵn.";
 "Managed Codex login in progress…" = "Đang tiến hành đăng nhập Codex được quản lý…";
@@ -1737,7 +1702,6 @@
 "Request quota" = "Yêu cầu Hạn mức";
 "Requesting login…" = "Đang yêu cầu đăng nhập…";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "Bắt buộc. Nhập khóa API thông thường hoặc khóa API quản lý tại đây. Khóa quản lý cũng cho phép Hoạt động tài khoản trên OpenRouter API chính thức.";
-"Reset: %@" = "Đặt lại: %@";
 "Resets every 5 hours" = "Đặt lại sau mỗi 5 giờ";
 "Resets in" = "Đặt lại trong";
 "Runs out" = "Dự kiến hết";
@@ -1811,8 +1775,6 @@
 "Weekly (7-day)" = "Hàng tuần (7 ngày)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "Khi bật, nhà cung cấp tự động chạy, mức sử dụng cục bộ và bộ nhớ sẽ được làm mới không quá 30 phút một lần. Làm mới thủ công vẫn có sẵn. Tự động tuân theo cài đặt Chế độ nguồn điện thấp của hệ thống.";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "Nếu không có thông tin đăng nhập API được định cấu hình, hãy cài đặt và xác thực 'arkcli' để sử dụng Mã hóa/Gói đại lý. Thông tin xác thực API hiện tại vẫn có thẩm quyền.";
-"You can close this window and return to CodexBar." = "Bạn có thể đóng cửa sổ này và quay lại CodexBar.";
-"You can close this window and try again." = "Bạn có thể đóng cửa sổ này và thử lại.";
 "ZoomMate capture" = "Chụp ZoomMate";
 "a1.small-equivalent hours" = "Số giờ tương đương a1.small";
 "after reset" = "sau khi thiết lập lại";
@@ -2045,7 +2007,6 @@
 "Atlas Cloud API key" = "Phím Atlas Cloud API";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "Được lưu trong tệp cấu hình cục bộ của CodexBar. Hoặc đặt ATLASCLOUD_API_KEY.";
 "Five-hour quota" = "Hạn mức năm giờ";
-"Weekly tokens" = "mã thông báo hàng tuần";
 "Synthetic cost summary is not supported." = "Tóm tắt chi phí Synthetic không được hỗ trợ.";
 "Unlimited" = "Không giới hạn";
 "Add-on credits" = "Tiện ích bổ sung Tín dụng";
@@ -2073,10 +2034,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "Lưu trữ nhiều tiêu đề hoặc giá trị phiên Ollama Cookie.";
 "Cookie header or bare session value" = "Tiêu đề Cookie hoặc giá trị phiên trần";
-"Antigravity OAuth credentials JSON" = "Thông tin xác thực Antigravity OAuth JSON";
 "Gemini Models" = "Model Gemini";
 "Claude and GPT" = "Claude và GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "Ngân sách cá nhân";
 "Team budget" = "Ngân sách nhóm";

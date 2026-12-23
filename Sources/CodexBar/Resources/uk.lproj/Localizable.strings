@@ -78,7 +78,6 @@
 "About" = "Про програму";
 "Account" = "Обліковий запис";
 "Accounts" = "Облікові записи";
-"Accounts subtitle" = "Підзаголовок облікових записів";
 "Active" = "Активний";
 "Add" = "Додати";
 "Add Workspace" = "Додати робочу область";
@@ -162,7 +161,6 @@
 "Disable Keychain access" = "Вимкнути доступ Keychain";
 "Disabled" = "Вимкнено";
 "Dismiss" = "Закрити";
-"Disconnected" = "Від’єднано";
 "Display" = "Відображення";
 "Display mode" = "Режим відображення";
 "Done" = "Готово";
@@ -173,7 +171,6 @@
 "False" = "Хибно";
 "Fetching" = "Отримання";
 "Field" = "Поле";
-"Field subtitle" = "Підзаголовок поля";
 "Finish the current managed account change before switching the system account." = "Перш ніж перемкнути системний обліковий запис, завершіть поточну зміну керованого облікового запису.";
 "Gateway region" = "Регіон шлюзу";
 "Gemini CLI not found" = "Gemini CLI не знайдено";
@@ -202,7 +199,6 @@
 "Local" = "Локальний";
 "Logging" = "Журналювання";
 "Login failed" = "Помилка входу";
-"Login timed out" = "Перевищено час очікування входу";
 "Managed Codex accounts unavailable" = "Керовані облікові записи Codex недоступні";
 "Manual" = "Вручну";
 "Menu bar" = "Рядок меню";
@@ -214,7 +210,6 @@
 "No cost history data." = "Немає даних історії витрат.";
 "No data available" = "Немає даних";
 "Workspaces" = "Робочі простори";
-"No providers selected" = "Не вибрано жодного постачальника";
 "No token accounts yet." = "Ще не додано жодного облікового запису з токеном.";
 "No usage breakdown data." = "Немає деталізованих даних про використання.";
 "None" = "Жодного";
@@ -241,8 +236,6 @@
 "Open token file" = "Відкрити файл токена";
 "OpenAI cookies" = "Файли cookie OpenAI";
 "OpenAI web extras" = "Веб-додатки OpenAI";
-"Option A" = "Варіант А";
-"Option B" = "Варіант Б";
 "Optional override if workspace lookup fails." = "Додаткове перевизначення, якщо пошук робочої області не вдається.";
 "Options" = "Параметри";
 "Override auto-detection with a custom IDE base path" = "Використовувати власний базовий шлях до IDE замість автовизначеного";
@@ -254,7 +247,6 @@
 "Paste token…" = "Вставити токен…";
 "Personal" = "Особистий";
 "Picker" = "Вибір";
-"Picker subtitle" = "Підзаголовок засобу вибору";
 "Placeholder" = "Заповнювач";
 "Plan" = "План";
 "Plan Usage" = "Використання плану";
@@ -290,7 +282,6 @@
 "terminal_app_title" = "Термінал за замовчуванням";
 "The default Codex account on this Mac." = "Обліковий запис Codex за умовчанням на цьому Mac.";
 "Toggle" = "Перемикач";
-"Toggle subtitle" = "Перемикати підзаголовок";
 "Token" = "Токен";
 "True" = "Істинно";
 "Unsupported" = "Не підтримується";
@@ -377,9 +368,6 @@
 "cost_summary_style_inline" = "Лише вбудовано";
 "cost_summary_style_submenu" = "Лише підменю";
 "cost_summary_style_both" = "У рядку меню + у підменю";
-"cost_summary_style_inline_help" = "Показує підсумок витрат безпосередньо в головному меню.";
-"cost_summary_style_submenu_help" = "Натомість показує детальне підменю Вартість.";
-"cost_summary_style_both_help" = "Показує підсумок у головному меню та детальне підменю Вартість.";
 "Month to date" = "Від початку місяця";
 "cost_history_window_title" = "Вікно історії";
 "cost_history_days_title" = "Історія за %d дн.";
@@ -662,14 +650,7 @@
 "metric_mistral_monthly_plan" = "Місячний тарифний план";
 
 /* Display modes */
-"display_mode_percent" = "Відсоток";
 "display_mode_pace" = "Темп";
-"display_mode_both" = "Обидва";
-"display_mode_reset_time" = "Час скидання";
-"display_mode_percent_desc" = "Показати залишок/використаний відсоток (наприклад, 45%)";
-"display_mode_pace_desc" = "Показати індикатор темпу (наприклад, +5%)";
-"display_mode_both_desc" = "Показати відсоток і темп (наприклад, 45% · +5%)";
-"display_mode_reset_time_desc" = "Показувати час скидання для вибраного показника (наприклад, ↻ 15:56)";
 
 /* Provider status */
 "status_operational" = "Працює";
@@ -704,15 +685,11 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "Не виявлено JetBrains IDE з AI Assistant. Встановіть JetBrains IDE і ввімкніть AI Assistant.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "Маркер API z.ai не знайдено. Установіть apiKey у ~/.codexbar/config.json або Z_AI_API_KEY.";
 "Missing DeepSeek API key." = "Відсутній ключ API DeepSeek.";
-"All Systems Operational" = "Усі системи працюють";
 "Last 30 days" = "Останні 30 днів";
 "This month" = "Цей місяць";
 "Store multiple OpenAI API keys." = "Зберігайте кілька ключів OpenAI API.";
 "Admin API key" = "Ключ API адміністратора";
 "Open billing" = "Відкрити сторінку оплати";
-"Google accounts" = "Облікові записи Google";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "Зберігайте кілька облікових записів Antigravity Google OAuth для швидкого перемикання.";
-"Add Google Account" = "Додати обліковий запис Google";
 "Open Token Plan" = "Відкрити тариф із токенами";
 "Text Generation" = "Генерація тексту";
 "Text to Speech" = "Перетворення тексту в мовлення";
@@ -794,7 +771,6 @@
 "No usage breakdown data available." = "Немає даних про розподіл використання.";
 
 "Today: %@ · %@ tokens" = "Сьогодні: %@ · %@ токенів";
-"Today: %@" = "Сьогодні: %@";
 "Est. total (%@): %@" = "Приблизно всього (%@): %@";
 "Hover a bar for details" = "Наведіть курсор на стовпець, щоб переглянути подробиці";
 "%@: %@ · %@ tokens" = "%@: %@ · %@ токенів";
@@ -803,7 +779,6 @@
 "Login with Google" = "Увійти через Google";
 
 /* Popup panels */
-"No usage configured." = "Використання не налаштовано.";
 "Quota" = "Квота";
 "Daily quota" = "Денна квота";
 "Total" = "Усього";
@@ -873,9 +848,7 @@
 "output" = "вихідні дані";
 "Requests" = "Запити";
 "Reported by Mistral billing usage." = "За даними про використання з платіжного API Mistral.";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Додайте облікові записи через GitHub OAuth Device Flow на вибраному хості.";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "Зберігає облікові записи Google, у які виконано вхід, для швидкого перемикання в Antigravity. Використовує OAuth із Antigravity.app, якщо він доступний. Значення ANTIGRAVITY_OAUTH_CLIENT_ID і ANTIGRAVITY_OAUTH_CLIENT_SECRET можна задати для перевизначення.";
 "Manual cleanup: past sessions" = "Ручне очищення: попередні сеанси";
 "Clearing removes past resume, continue, and rewind history." = "Очищення видаляє історію відновлення, продовження та перемотування назад.";
 "Manual cleanup: file checkpoints" = "Ручне очищення: контрольні точки файлів";
@@ -941,8 +914,6 @@
 "Weekly limit reached" = "Досягнуто тижневого ліміту";
 "antigravity_cli_install" = "Установіть або оновіть Antigravity CLI до agy v1.5.22 чи новішої версії.";
 "antigravity_cli_run_command" = "Виконайте %@ у терміналі, а потім оновіть дані в CodexBar.";
-"Antigravity login failed" = "Помилка входу в Antigravity";
-"Antigravity login timed out" = "Час очікування входу в Antigravity минув";
 "Auth source" = "Джерело авторизації";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Автоматично імпортує файли cookie браузера з Xiaomi MiMo.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Автоматично імпортує дані сесії Windsurf із локального сховища браузера Chromium.";
@@ -980,7 +951,6 @@
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar попросить macOS надати доступ до ключа API Synthetic у Keychain, щоб отримати дані про використання. Натисніть «OK», щоб продовжити.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar запитає у macOS Keychain ваш токен API z.ai, щоб отримати інформацію про використання. Натисніть OK, щоб продовжити.";
 "Could not open Grok Build login in your browser." = "Не вдалося відкрити сторінку входу до Grok Build у браузері.";
-"Could not open browser for Antigravity" = "Не вдалося відкрити браузер для Antigravity";
 "Credits used" = "Використані кредити";
 "Day" = "День";
 "Deployment" = "Розгортання";
@@ -1012,7 +982,6 @@
 "Open T3 Chat Settings" = "Відкрити налаштування T3 Chat";
 "Open Volcengine Ark Console" = "Відкрити консоль Volcengine Ark";
 "Open projects" = "Відкрити проєкти";
-"Open this URL manually to continue login:\n\n%@" = "Щоб продовжити вхід, відкрийте цю URL-адресу вручну:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "Додатковий ідентифікатор організації для облікових записів, пов’язаних із кількома організаціями Anthropic.";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "Додатково. Застосовується до налаштованого ключа API адміністратора; вибрані облікові записи маркерів не успадковують OPENAI_PROJECT_ID.";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "Додатково. Введіть свій хост GitHub Enterprise, наприклад octocorp.ghe.com. Залиште поле порожнім для github.com.";
@@ -1035,7 +1004,6 @@
 "Paste a full cookie header or the %@ value." = "Вставте повний заголовок cookie або значення %@.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "Вставте заголовок файлу cookie або повний запис cURL із налаштувань T3 Chat.";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "Вставте заголовок Cookie із запиту до admin.mistral.ai. Має містити файл cookie ory_session_*.";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "Вставте Oasis-Token із сеансу браузера, у якому ви ввійшли в систему, на platform.stepfun.com.";
 "Paste the %@ JSON bundle from %@." = "Вставте пакет JSON %@ з %@.";
 "Paste the %@ value or a full Cookie header." = "Вставте значення %@ або повний заголовок файлу cookie.";
 "Personal account" = "Особистий обліковий запис";
@@ -1069,7 +1037,6 @@
 "T3 Chat cookie" = "Файл cookie T3 Chat";
 "Team mode" = "Командний режим";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Цей обліковий запис більше не доступний у CodexBar. Оновіть список облікових записів і повторіть спробу.";
-"The browser login did not complete in time. Try Antigravity login again." = "Не вдалося вчасно завершити вхід через браузер. Спробуйте знову ввійти в Antigravity.";
 "Timed out waiting for Grok Build login. %@" = "Перевищено час очікування входу до Grok Build. %@";
 "Timed out waiting for Grok Build login. %@ Last error: %@" = "Перевищено час очікування входу до Grok Build. %@ Остання помилка: %@";
 "Today requests" = "Сьогоднішні запити";
@@ -1515,7 +1482,6 @@
 "Allow reading Claude Code's credentials" = "Дозволити читання облікових даних Claude Code";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "Автентифікація";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "Автоматично пропускає звіти agy без ідентифікатора облікового запису для вибраних або введених облікових записів Google. Спробуйте Local API / agy CLI, щоб використовувати локальну програму або обліковий запис, у який agy увійшов, але це може відрізнятися.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Режим «Автоматично» спочатку пробує ключ API Factory, а в разі помилки автентифікації або тимчасового збою API переходить на cookie/WorkOS.";
 "Auto tries the Amp CLI, access token, then browser cookies." = "Режим «Автоматично» послідовно пробує Amp CLI, токен доступу та файли cookie браузера.";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "Режим «Автоматично» послідовно пробує Grok CLI, SuperGrok OAuth, файли cookie браузера та bearer gRPC.";
@@ -1618,7 +1584,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "Локальний шлюз Wayfinder. Лише зчитує дані про стан, розподіл маршрутизації та економію коштів — вміст промптів не зчитується й не надсилається.";
 "Local session cost estimates" = "Орієнтовна вартість локальних сеансів";
 "Login Failed" = "Помилка входу";
-"Login Successful" = "Успішний вхід";
 "Low Power Mode" = "Режим низького енергоспоживання";
 "Managed Codex account data is unavailable." = "Дані керованого облікового запису Codex недоступні.";
 "Managed Codex login in progress…" = "Триває керований вхід у систему Codex…";
@@ -1736,7 +1701,6 @@
 "Request quota" = "Квота запитів";
 "Requesting login…" = "Запит на вхід…";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "Обов’язково. Введіть звичайний ключ API або ключ API для керування. Ключі керування також дають доступ до даних про активність облікового запису через офіційний API OpenRouter.";
-"Reset: %@" = "Скидання: %@";
 "Resets every 5 hours" = "Скидання кожні 5 годин";
 "Resets in" = "Скидання через";
 "Runs out" = "Очікуване вичерпання";
@@ -1810,8 +1774,6 @@
 "Weekly (7-day)" = "Тижневий (7 днів)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "Коли ввімкнено, дані постачальників, локального використання та сховища оновлюються автоматично не частіше ніж раз на 30 хвилин. Оновлення вручну залишається доступним. Режим «Автоматично» враховує системний режим енергозбереження.";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "Якщо облікові дані API не налаштовано, установіть arkcli та ввійдіть через нього для даних про використання Coding/Agent Plan. За наявності облікових даних API саме вони мають пріоритет.";
-"You can close this window and return to CodexBar." = "Ви можете закрити це вікно та повернутися до CodexBar.";
-"You can close this window and try again." = "Ви можете закрити це вікно та спробувати ще раз.";
 "ZoomMate capture" = "Збережений cURL-запит ZoomMate";
 "a1.small-equivalent hours" = "Години в еквіваленті a1.small";
 "after reset" = "після скидання";
@@ -2044,7 +2006,6 @@
 "Atlas Cloud API key" = "Ключ Atlas Cloud API";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "Зберігається в локальному конфігураційному файлі CodexBar. Або задайте ATLASCLOUD_API_KEY.";
 "Five-hour quota" = "П’ятигодинна квота";
-"Weekly tokens" = "Токени за тиждень";
 "Synthetic cost summary is not supported." = "Підсумок вартості Synthetic не підтримується.";
 "Unlimited" = "Без обмежень";
 "Add-on credits" = "Додаткові кредити";
@@ -2072,10 +2033,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "Зберігайте кілька заголовків Ollama Cookie або значень сеансу.";
 "Cookie header or bare session value" = "Заголовок Cookie або чисте значення сеансу";
-"Antigravity OAuth credentials JSON" = "Облікові дані OAuth Antigravity (JSON)";
 "Gemini Models" = "Моделі Gemini";
 "Claude and GPT" = "Claude і GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "Особистий бюджет";
 "Team budget" = "Бюджет команди";

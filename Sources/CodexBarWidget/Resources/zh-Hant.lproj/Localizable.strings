@@ -126,7 +126,6 @@
 "Refill" = "補充額度";
 "Remaining budget compared with an ideal steady burn rate." = "比較剩餘額度與理想的均勻使用速度。";
 "Requests" = "請求";
-"Reset: %@" = "重置：%@";
 "Resets %@" = "%@ 重置";
 "Resets in" = "距離重置";
 "Resets in %@" = "%@ 後重置";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "每週（7 天）";
 "Weekly Window" = "每週視窗";
 "Weekly quota" = "每周額度";
-"Weekly tokens" = "每周 token";
 "Window" = "使用週期";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "重置之後";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "額度已耗盡";
 "conserving" = "節省額度";
