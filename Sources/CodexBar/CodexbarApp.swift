@@ -96,6 +96,7 @@ struct CodexBarApp: App {
                 "built": buildTimestamp,
             ])
 
+        HTTPDiskStorage.disable()
         KeychainAccessGate.isDisabled = SettingsStore.loadDebugDisableKeychainAccess(userDefaults: .standard)
         KeychainPromptCoordinator.install()
         if MainThreadHangWatchdog.isEnabledForCurrentProcess {
