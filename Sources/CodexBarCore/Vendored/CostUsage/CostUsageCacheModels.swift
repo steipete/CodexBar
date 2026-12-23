@@ -540,7 +540,8 @@ struct CostUsageFileUsage: Codable, Equatable {
     }
 
     var hasPendingCodexScanWork: Bool {
-        self.codexScanComplete == false || self.hasPendingCodexForkRetry
+        // The active lookback owns archive catch-up. A paused frame outside it must not block coverage.
+        (self.codexScanComplete == false && self.codexArchived != true) || self.hasPendingCodexForkRetry
     }
 }
 

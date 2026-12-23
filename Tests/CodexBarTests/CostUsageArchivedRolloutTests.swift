@@ -290,7 +290,7 @@ struct CostUsageArchivedRolloutTests {
     }
 
     @Test
-    func `unseen archive only rollouts are ignored without decoding errors`() async throws {
+    func `unrelated zstd files are ignored`() async throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
@@ -444,6 +444,7 @@ struct CostUsageArchivedRolloutTests {
             cacheRoot: env.cacheRoot,
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing.sqlite"))
         options.refreshMinIntervalSeconds = 0
+        options.readCodexArchives = true
         return options
     }
 
@@ -477,5 +478,611 @@ struct CostUsageArchivedRolloutTests {
             + #""payload":{"type":"token_count","info":{"model":"gpt-5.4","#
             + #""last_token_usage":{"input_tokens":\#(tokens),"output_tokens":0}}}}"#
         return "\(context)\n\(usage)\n"
+    }
+}
+
+extension CostUsageArchivedRolloutTests {
+    /// A standards-compliant frame with raw blocks, so fixtures don't need a compressor.
+    static func frame(_ text: String, window: UInt8 = 0x58) -> Data {
+        let contents = text.hasPrefix(#"{"type":"turn_context""#)
+            ? #"{"type":"session_meta","payload":{"id":"fixture-\#(UUID().uuidString)"}}"# + "\n" + text
+            : text
+        let bytes = Data(contents.utf8)
+        var data = Data([0x28, 0xB5, 0x2F, 0xFD, 0, window])
+        for start in stride(from: 0, to: bytes.count, by: 65536) {
+            let end = min(start + 65536, bytes.count)
+            let header = (end - start) << 3 | (end == bytes.count ? 1 : 0)
+            for shift in [0, 8, 16] {
+                data.append(UInt8(truncatingIfNeeded: header >> shift))
+            }
+            data.append(bytes[start..<end])
+        }
+        return data
+    }
+
+    @Test
+    func `archive backfill repairs zero byte rows and plain siblings win`() async throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let empty = try env.writeCodexSessionFile(day: day, filename: "rollout-empty.jsonl", contents: "")
+        let plain = try env.writeCodexSessionFile(
+            day: day, filename: "rollout-live.jsonl", contents: Self.rollout(env, day, tokens: 12))
+        try Self.frame(Self.rollout(env, day)).write(to: plain.appendingPathExtension("zst"))
+        #expect(try await Self.establish(env, day).sessionTokens == 12)
+        let initial = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(initial.files[empty.path]?.size == 0)
+        try FileManager.default.removeItem(at: empty)
+        try Self.frame(Self.rollout(env, day, tokens: 102)).write(to: empty.appendingPathExtension("zst"))
+        try FileManager.default.removeItem(at: plain)
+        let fetcher = CostUsageFetcher(scannerOptions: Self.options(env))
+        _ = try await fetcher.advanceCodexScanCatchUp(
+            now: day, codexHomePath: env.codexHomeRoot.path, historyDays: 1, environment: [:])
+        let result = try await Self.establish(env, day)
+        #expect(result.sessionTokens == 114)
+        #expect(result.historyCoverageIsEstablished)
+    }
+
+    @Test(arguments: ["2026-08-30", "2026-07-01"])
+    func `unseen compressed parent resolves a fork only within the scan window`(partition: String) throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let parent = "0199f0a0-0000-7000-8000-000000000091"
+        let parentDay = try #require(CostUsageScanner.parseDayKey(partition))
+        let file = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-\(partition)-\(parent).jsonl.zst")
+        try Self.frame(Self.forkParentRollout(env: env, id: parent, at: parentDay)).write(to: file)
+        _ = try env.writeCodexSessionFile(
+            day: day,
+            filename: "rollout-child.jsonl",
+            contents: Self.forkChildRollout(env: env, id: "child", parent: parent, at: day))
+        let report = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day, options: Self.options(env))
+        #expect(report.summary?.totalTokens ?? 0 == (partition == "2026-08-30" ? 1020 : 0))
+    }
+
+    @Test
+    func `invalid frames discard every row and only a new stamp permits retry`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let contents = Self.rollout(env, day) + String(repeating: "{}\n", count: 100_000)
+        let valid = Self.frame(contents)
+        var badChecksum = valid
+        badChecksum[4] = 4
+        badChecksum.append(contentsOf: [0, 0, 0, 0])
+        let damaged = [
+            valid.dropLast(),
+            valid + Data([0xFF]),
+            Self.frame(contents, window: 0x90),
+            badChecksum,
+            Self.frame(#"{"usage":{"input_tokens":700}}"#),
+        ]
+        for (index, bytes) in damaged.enumerated() {
+            try bytes.write(to: env.codexArchivedSessionsRoot.appendingPathComponent("rollout-\(index).jsonl.zst"))
+        }
+        func scan() -> Int {
+            CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: Self.options(env)).summary?
+                .totalTokens ?? 0
+        }
+        #expect(scan() == 0)
+        let cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(cache.files.count == damaged.count)
+        #expect(cache.files.values.allSatisfy { $0.codexScanFileId == "zstd:unreadable" && $0.days.isEmpty })
+        #expect(scan() == 0)
+        try valid.write(to: env.codexArchivedSessionsRoot.appendingPathComponent("rollout-0.jsonl.zst"))
+        #expect(scan() == 330)
+    }
+
+    @Test
+    func `access denied does not keep the archive queue pending and only a stamp change retries`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let file = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-denied.jsonl.zst")
+        try Self.frame(Self.rollout(env, day)).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        guard !FileManager.default.isReadableFile(atPath: file.path) else { return }
+        func scan() -> Int {
+            CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: Self.options(env)).summary?
+                .totalTokens ?? 0
+        }
+        #expect(scan() == 0)
+        let cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(cache.codexScanCatchUpPending != true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(scan() == 0)
+        try Self.frame(Self.rollout(env, day) + "\n").write(to: file)
+        #expect(scan() == 330)
+    }
+
+    @Test
+    func `archive catch up saves recent progress and skips out of window archives`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        for (date, count) in [("2026-08-30", 102), ("2026-08-28", 12), ("2026-07-01", 400)] {
+            try Self.frame(Self.rollout(env, day, tokens: count)).write(
+                to: env.codexArchivedSessionsRoot.appendingPathComponent("rollout-\(date).jsonl.zst"))
+        }
+        let live = Self.rollout(env, day, tokens: 17)
+        let plain = try env.writeCodexSessionFile(day: day, filename: "rollout-live.jsonl", contents: live)
+        var options = Self.options(env)
+        options.maxCodexScanBytesPerRefresh = Int64(live.utf8.count + 470)
+        func scan() -> CostUsageCache {
+            _ = CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day.addingTimeInterval(-172_800), until: day, now: day, options: options)
+            return CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        }
+        let partial = scan()
+        #expect(partial.codexScanCatchUpPending == true)
+        #expect(partial.files[plain.path]?.codexScanComplete == true)
+        let root = env.codexArchivedSessionsRoot
+        let newest = root.appendingPathComponent("rollout-2026-08-30.jsonl").path
+        let older = root.appendingPathComponent("rollout-2026-08-28.jsonl").path
+        #expect(partial.files[newest]?.codexScanComplete == true)
+        #expect(partial.files[older]?.codexScanComplete == false)
+        CostUsageScanner.resetCodexDirectoryCursorsForTesting(under: env.root)
+        options = Self.options(env)
+        _ = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day, options: options)
+        let narrowed = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(narrowed.codexScanCatchUpPending != true)
+        #expect(narrowed.files[older]?.codexRows?.isEmpty != false)
+        let finished = scan()
+        #expect(finished.codexScanCatchUpPending != true)
+        #expect(finished.files.count == 3)
+        #expect(finished.files.values.flatMap { $0.codexRows ?? [] }.reduce(0) { $0 + $1.input } == 131)
+    }
+
+    @Test
+    func `cancelling during archive decoding never publishes a prefix`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let file = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-big.jsonl.zst")
+        let text = Self.rollout(env, day) + String(repeating: String(repeating: " ", count: 4096) + "\n", count: 1024)
+        try Self.frame(text).write(to: file)
+        let recorder = CostUsageScanner.CodexScanWorkRecorder()
+        var options = Self.options(env)
+        options.codexScanWorkRecorderForTesting = recorder
+        var checks = 0
+        #expect(throws: CancellationError.self) {
+            _ = try CostUsageScanner.loadDailyReportCancellable(
+                provider: .codex, since: day, until: day, now: day, options: options)
+            {
+                guard !recorder.attemptedCodexFilePaths().isEmpty else { return }
+                checks += 1
+                if checks == 8 { throw CancellationError() }
+            }
+        }
+        #expect(CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome).files.isEmpty)
+    }
+}
+
+extension CostUsageArchivedRolloutTests {
+    @Test
+    func `the gap between unlink and compression retains the last completed rollout`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let file = try env.writeCodexSessionFile(
+            day: day, filename: "rollout-2026-08-30.jsonl", contents: Self.rollout(env, day))
+        func scan() -> Int? {
+            CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: Self.options(env)).summary?.totalTokens
+        }
+        #expect(scan() == 330)
+        try FileManager.default.removeItem(at: file)
+        #expect(scan() == 330)
+        try Data("already indexed".utf8).write(to: file.appendingPathExtension("zst"))
+        #expect(scan() == 330)
+    }
+
+    @Test
+    func `an unreadable frame preserves the indexed plain prefix until repair`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let prefix = Self.forkParentRollout(env: env, id: "partial", at: day)
+        let text = prefix + Self.forkTokens(env: env, 1020, last: 20, at: day.addingTimeInterval(1)) + "\n"
+        let file = try env.writeCodexSessionFile(day: day, filename: "rollout-prefix.jsonl", contents: text)
+        var options = Self.options(env)
+        options.maxCodexSessionFileBytes = Int64(prefix.utf8.count)
+        func scan() -> Int? {
+            CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: options).summary?.totalTokens
+        }
+        #expect(scan() == 1000)
+        options = Self.options(env)
+        let archive = file.appendingPathExtension("zst")
+        try FileManager.default.removeItem(at: file)
+        #expect(scan() == 1000)
+        try Self.frame(text).dropLast().write(to: archive)
+        #expect(scan() == 1000)
+        #expect(scan() == 1000)
+        try Self.frame(text).write(to: archive)
+        #expect(scan() == 1020)
+    }
+
+    @Test
+    func `two roots resolving to one directory publish its archive once`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let fm = FileManager.default
+        try fm.removeItem(at: env.codexArchivedSessionsRoot)
+        try fm.createSymbolicLink(at: env.codexArchivedSessionsRoot, withDestinationURL: env.codexSessionsRoot)
+        let url = env.codexSessionsRoot.appendingPathComponent("rollout-shared.jsonl.zst")
+        try Self.frame(Self.forkParentRollout(env: env, id: "shared", at: day)).write(to: url)
+        let recorder = CostUsageScanner.CodexScanWorkRecorder()
+        var options = Self.options(env)
+        options.codexScanWorkRecorderForTesting = recorder
+        let report = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day, options: options)
+        #expect(report.summary?.totalTokens == 1000)
+        #expect(recorder.snapshot().codexFileScanAttempts == 1)
+    }
+
+    @Test
+    func `a restarted reader discards the prefix and an explicit full refresh finishes it`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let file = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-big.jsonl.zst")
+        let text = Self.rollout(env, day) + String(repeating: " ", count: 8192) + "\n"
+        try Self.frame(text).write(to: file)
+        var options = Self.options(env)
+        options.maxCodexSessionFileBytes = 2048
+        options.maxCodexScanBytesPerRefresh = 4096
+        func restartedScan() -> Int {
+            CostUsageScanner.resetCodexDirectoryCursorsForTesting(under: env.root)
+            return CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: options).summary?.totalTokens ?? 0
+        }
+        #expect(restartedScan() == 0)
+        options.maxCodexScanDurationPerRefresh = 60
+        #expect(restartedScan() == 0)
+        options.maxCodexScanDurationPerRefresh = nil
+        options.maxCodexSessionFileBytes = 0
+        options.maxCodexScanBytesPerRefresh = 0
+        #expect(restartedScan() == 330)
+    }
+
+    @Test
+    func `sliced archives keep partial usage private and do not reopen after settling`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let url = try env.writeCodexSessionFile(day: day, filename: "rollout-2026-08-30.jsonl", contents: "")
+        try FileManager.default.removeItem(at: url)
+        let text = Self.rollout(env, day) + String(repeating: " ", count: 8192) + "\n"
+        try Self.frame(text).write(to: url.appendingPathExtension("zst"))
+        var options = Self.options(env)
+        options.maxCodexSessionFileBytes = 2048
+        func scan() -> Int {
+            CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: options).summary?.totalTokens ?? 0
+        }
+        for _ in 0..<4 {
+            #expect(scan() == 0)
+            let partial = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            #expect(partial.codexScanCatchUpPending == true)
+            #expect(partial.files[url.path]?.codexRows?.isEmpty != false)
+        }
+        #expect(scan() == 330)
+        let recorder = CostUsageScanner.CodexScanWorkRecorder()
+        options.codexScanWorkRecorderForTesting = recorder
+        #expect(scan() == 330)
+        #expect(recorder.attemptedCodexFilePaths().isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func `a compressed fork replays when its missing parent arrives`(indexedAsPlain: Bool) throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let child = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-child.jsonl.zst")
+        let parent = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-parent.jsonl.zst")
+        let text = Self.forkChildRollout(env: env, id: "child", parent: "parent", at: day)
+        if indexedAsPlain {
+            try text.write(to: child.deletingPathExtension(), atomically: true, encoding: .utf8)
+        } else {
+            try Self.frame(text).write(to: child)
+        }
+        var options = Self.options(env)
+        func scan() -> Int {
+            CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: options).summary?
+                .totalTokens ?? 0
+        }
+        #expect(scan() == 0)
+        if indexedAsPlain {
+            try Self.archive(child.deletingPathExtension())
+        } else {
+            try Data("must not reopen".utf8).write(to: child)
+        }
+        let baseline = Self.forkParentRollout(env: env, id: "parent", at: day)
+        if indexedAsPlain {
+            try baseline.write(to: parent.deletingPathExtension(), atomically: true, encoding: .utf8)
+            options.readCodexArchives = false
+            #expect(scan() == 1000)
+            options.readCodexArchives = true
+        } else {
+            try Self.frame(baseline).write(to: parent)
+        }
+        #expect(scan() == 1020)
+        #expect(scan() == 1020)
+    }
+}
+
+extension CostUsageArchivedRolloutTests {
+    @Test
+    func `archive discovery follows the configured root but skips nested links`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fm = FileManager.default
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let root = env.root.appendingPathComponent("linked")
+        let outside = env.root.appendingPathComponent("outside")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        try fm.createDirectory(at: outside, withIntermediateDirectories: true)
+        try fm.removeItem(at: env.codexArchivedSessionsRoot)
+        try fm.createSymbolicLink(at: env.codexArchivedSessionsRoot, withDestinationURL: root)
+        let partition = env.codexSessionsRoot.appendingPathComponent("2026/08/30")
+        try fm.createDirectory(at: partition.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: partition, withDestinationURL: outside)
+        try Self.frame(Self.rollout(env, day, tokens: 12)).write(to: root.appendingPathComponent("rollout-a.jsonl.zst"))
+        try Self.frame(Self.rollout(env, day)).write(to: outside.appendingPathComponent("rollout-b.jsonl.zst"))
+        let report = CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day, options: Self.options(env))
+        #expect(report.summary?.totalTokens == 12)
+    }
+
+    @Test
+    func `an archive linked from another disk counts once`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fm = FileManager.default
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let target = env.root.appendingPathComponent("external/rollout-a.jsonl.zst")
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Self.frame(Self.rollout(env, day, tokens: 12)).write(to: target)
+        try fm.createSymbolicLink(
+            at: env.codexArchivedSessionsRoot.appendingPathComponent(target.lastPathComponent),
+            withDestinationURL: target)
+        let plain = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-a.jsonl")
+        try fm.createSymbolicLink(at: plain, withDestinationURL: target.deletingPathExtension())
+        var options = Self.options(env)
+        let recorder = CostUsageScanner.CodexScanWorkRecorder()
+        options.codexScanWorkRecorderForTesting = recorder
+        for _ in 0..<3 {
+            let report = CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: options)
+            #expect(report.summary?.totalTokens == 12)
+        }
+        // The listing also attempts the dangling plain path. Only a decoded frame processes a row.
+        #expect(recorder.snapshot().usageRowsProcessed == 1)
+    }
+}
+
+extension CostUsageArchivedRolloutTests {
+    @Test
+    func `first pass schedules archives without decoding and catch up reads adjacent partitions`() async throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        for delta in [-1, 1] {
+            let date = day.addingTimeInterval(Double(delta) * 86400)
+            let name = "rollout-\(CostUsageScanner.CostUsageDayRange.dayKey(from: date)).jsonl.zst"
+            let url = try env.writeCodexSessionFile(day: date, filename: name, contents: "")
+            try Self.frame(Self.rollout(env, day)).write(to: url)
+        }
+        var options = Self.options(env)
+        options.readCodexArchives = false
+        let fetcher = CostUsageFetcher(scannerOptions: options)
+        let snapshot = try await fetcher.loadTokenSnapshot(
+            provider: .codex,
+            environment: [:],
+            now: day,
+            codexHomePath: env.codexHomeRoot.path,
+            historyDays: 1,
+            allowPricingRefresh: false,
+            includePiSessions: false,
+            bypassScannerDebounce: true)
+        let first = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(first.files.isEmpty)
+        #expect(!snapshot.historyCoverageIsEstablished)
+        #expect(first.codexScanCatchUpPending == true)
+        for _ in 0..<4 {
+            let next = try await fetcher.advanceCodexScanCatchUp(
+                now: day, codexHomePath: env.codexHomeRoot.path, historyDays: 1, environment: [:])
+            if !next.value.pending { break }
+        }
+        #expect(try await Self.establish(env, day).sessionTokens == 660)
+    }
+
+    @Test
+    func `plain appends cannot starve a pending archive`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let live = Self.rollout(env, day, tokens: 17)
+        let plain = try env.writeCodexSessionFile(day: day, filename: "live.jsonl", contents: live)
+        let url = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-old.jsonl")
+        try Self.frame(Self.rollout(env, day)).write(to: url.appendingPathExtension("zst"))
+        var options = Self.options(env)
+        options.maxCodexScanBytesPerRefresh = 400
+        for n in 1...7 {
+            try String(repeating: live, count: 2 * n).write(to: plain, atomically: true, encoding: .utf8)
+            _ = CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: options)
+        }
+        let cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(cache.files[url.path]?.codexRows?.first?.input == 330)
+    }
+
+    @Test
+    func `older window limited zstd rows are upgraded once and preserve all recorded days`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let older = day.addingTimeInterval(-7 * 86400)
+        let url = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-spanning.jsonl")
+        let text = Self.forkMetadata(env: env, id: "spanning", parent: nil, at: older) + "\n"
+            + Self.forkTokens(env: env, 100, last: 100, at: older) + "\n"
+            + Self.forkTokens(env: env, 120, last: 20, at: day) + "\n"
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        let options = Self.options(env)
+        func scan(_ start: Date) -> Int? {
+            CostUsageScanner.loadDailyReport(
+                provider: .codex, since: start, until: day, now: day, options: options).summary?.totalTokens
+        }
+        #expect(scan(day) == 20)
+        var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        cache.files[url.path]?.codexScanFileId = "zstd"
+        _ = CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
+        try Self.frame(text).write(to: url.appendingPathExtension("zst"))
+        try FileManager.default.removeItem(at: url)
+        #expect(scan(day) == 20)
+        try Data("must not reopen".utf8).write(to: url.appendingPathExtension("zst"))
+        #expect(scan(older) == 120)
+    }
+}
+
+extension CostUsageArchivedRolloutTests {
+    @Test
+    func `a change of home and a memory warning release parked readers`() throws {
+        let env = try CostUsageTestEnvironment()
+        let other = try CostUsageTestEnvironment()
+        defer {
+            env.cleanup()
+            other.cleanup()
+        }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let file = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-big.jsonl.zst")
+        try Self.frame(Self.rollout(env, day)).write(to: file)
+        func scan(_ home: CostUsageTestEnvironment) {
+            var options = Self.options(home)
+            options.maxCodexSessionFileBytes = 64
+            _ = CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: options)
+        }
+        scan(env)
+        #expect(CostUsageScanner.CodexArchives.hasPausedReader)
+        scan(other)
+        #expect(!CostUsageScanner.CodexArchives.hasPausedReader)
+        scan(env)
+        #expect(CostUsageScanner.CodexArchives.hasPausedReader)
+        CostUsageFetcher.discardPausedCodexArchive()
+        #expect(!CostUsageScanner.CodexArchives.hasPausedReader)
+    }
+
+    @Test
+    func `an archived fork uses a parent completed from a plain prefix in the same pass`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let parent = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-a.jsonl")
+        let text = Self.forkParentRollout(env: env, id: "parent", at: day)
+        try text.write(to: parent, atomically: true, encoding: .utf8)
+        var options = Self.options(env)
+        let metadata = Self.forkMetadata(env: env, id: "parent", parent: nil, at: day)
+        options.maxCodexSessionFileBytes = Int64(metadata.utf8.count + 1)
+        func scan() -> Int {
+            CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: options).summary?.totalTokens ?? 0
+        }
+        #expect(scan() == 0)
+        let prefix = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(prefix.files[parent.path]?.sessionId == "parent")
+        #expect(prefix.files[parent.path]?.codexScanComplete == false)
+        try Self.frame(text).write(to: parent.appendingPathExtension("zst"))
+        try FileManager.default.removeItem(at: parent)
+        let child = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-z.jsonl.zst")
+        try Self.frame(Self.forkChildRollout(env: env, id: "child", parent: "parent", at: day)).write(to: child)
+        options.maxCodexSessionFileBytes = 0
+        #expect(scan() == 1020)
+    }
+
+    @Test
+    func `a timed archive walk resumes at the next partition before decoding`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let file = try env.writeCodexSessionFile(day: day, filename: "rollout-dated.jsonl.zst", contents: "")
+        try Self.frame(Self.rollout(env, day)).write(to: file)
+        var options = Self.options(env)
+        func slice() -> Int {
+            options.codexScanBudgetForTesting = CostUsageScanner.CodexScanBudget(
+                maxFileBytes: 0, maxBytesPerRefresh: 0, maxDuration: 0.000_000_001)
+            return CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: options).summary?.totalTokens ?? 0
+        }
+        #expect(slice() == 0)
+        #expect(slice() == 0)
+        var total = 0
+        for _ in 0..<10 where total == 0 {
+            total = slice()
+        }
+        #expect(total == 330)
+    }
+
+    @Test
+    func `a known plain fork parent wins over an archived copy at another path`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let plain = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-live.jsonl")
+        let archived = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-older.jsonl")
+        try Data().write(to: plain)
+        let index = CostUsageScanner.CodexSessionFileIndex(files: [plain], roots: [env.codexArchivedSessionsRoot])
+        index.remember(fileURL: plain, sessionId: "parent")
+        index.rememberArchive(path: archived.path, sessionId: "parent")
+        guard case let .found(parent) = try index.lookup(sessionId: "parent") else {
+            Issue.record("Fork parent was lost")
+            return
+        }
+        #expect(parent.path == plain.path)
+    }
+
+    @Test
+    func `settled archives read no more rows than sessions indexed before compression`() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let url = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-fixture.jsonl")
+        let text = Self.forkParentRollout(env: env, id: "fixture", at: day)
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        var options = Self.options(env)
+        func scan() {
+            let report = CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day, options: options)
+            #expect(report.summary?.totalTokens == 1000)
+        }
+        func unchanged() -> CostUsageStoreReadWorkMetrics {
+            let recorder = CostUsageStoreReadWorkRecorder(
+                databaseURL: CostUsageStore(cacheRoot: options.cacheRoot).databaseURL)
+            var hooks = CostUsageStoreTestHooks.current
+            hooks.readWorkRecorder = recorder
+            let files = CostUsageScanner.CodexScanWorkRecorder()
+            options.codexScanWorkRecorderForTesting = files
+            CostUsageStoreTestHooks.$current.withValue(hooks) { scan() }
+            #expect(files.snapshot().codexFileScanAttempts == 0)
+            #expect(files.snapshot().codexListingMetadataReads == 0)
+            return recorder.snapshot()
+        }
+        scan()
+        try Self.frame(text).write(to: url.appendingPathExtension("zst"))
+        try FileManager.default.removeItem(at: url)
+        let retained = unchanged()
+        options.cacheRoot = env.root.appendingPathComponent("fresh-cache")
+        scan()
+        let fresh = unchanged()
+        #expect(fresh.fileRows <= retained.fileRows)
+        #expect(fresh.usageRows <= retained.usageRows)
+        #expect(fresh.requestLedgerRows == 0)
+        #expect(fresh.tokenSnapshotRows == 0)
     }
 }

@@ -614,7 +614,7 @@
 "clear_cookie_cache" = "Hapus cache cookie";
 "clear_cost_cache" = "Hapus riwayat biaya";
 "clear_cost_cache_confirmation" = "Hapus riwayat biaya untuk semua akun?";
-"clear_cost_cache_warning" = "Data biaya sesi Codex yang dikompresi tidak dapat dipulihkan.";
+"clear_cost_cache_warning" = "Biaya dari sesi dan arsip Codex yang hilang atau tidak dapat dibaca tidak bisa dipulihkan.";
 "section_notifications" = "Notifikasi";
 "notifications_caption" = "Picu notifikasi uji untuk jendela sesi 5 jam (habis/pulih).";
 "post_depleted" = "Kirim habis";

@@ -41,7 +41,8 @@ extension CodexBarCLI {
                 historyDays: days,
                 local: {
                     // Provider-specific by design: each host scans native Codex history exactly once.
-                    let snapshot = try await CostUsageFetcher(calendar: calendar).loadTokenSnapshot(
+                    let fetcher = CostUsageFetcher(calendar: calendar, refreshCodexArchives: force)
+                    let snapshot = try await fetcher.loadTokenSnapshot(
                         provider: .codex,
                         forceRefresh: force,
                         historyDays: days,

@@ -97,6 +97,20 @@ public struct CostUsageFetcher: Sendable {
             ? nil : CostUsageScanner.Options(cacheRoot: cacheRoot, calendar: calendar ?? .current)
     }
 
+    package init(calendar: Calendar, refreshCodexArchives: Bool) {
+        var options = CostUsageScanner.Options(calendar: calendar)
+        if refreshCodexArchives {
+            options.readCodexArchives = true
+            options.maxCodexSessionFileBytes = 0
+            options.maxCodexScanBytesPerRefresh = 0
+        }
+        self.init(scannerOptions: options)
+    }
+
+    package static func discardPausedCodexArchive() {
+        CostUsageScanner.CodexArchives.discardReader()
+    }
+
     init(scannerOptions: CostUsageScanner.Options) {
         self.scannerOptions = scannerOptions
     }
@@ -369,6 +383,7 @@ public struct CostUsageFetcher: Sendable {
             provider: .codex, // Provider-specific by design: this catch-up operation is owned by Codex's ledger.
             codexHomePath: codexHomePath)
         options.forceRescan = false
+        options.readCodexArchives = true
         options.refreshMinIntervalSeconds = 0
         let clampedHistoryDays = max(1, historyDays)
         options.maxCodexScanDurationPerRefresh =

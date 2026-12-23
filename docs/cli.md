@@ -181,6 +181,9 @@ Provider subprocesses retain the caller's environment on both platforms.
     It refreshes cached models.dev prices before estimating recorded provider/model usage. OpenRouter model namespaces
     remain scoped to OpenRouter, and missing usage or price fields remain unknown rather than zero. See [model pricing](model-pricing.md).
   - `--refresh` checks the logs again even right after another scan. Files that have not changed are not read again.
+    For Codex it also reads previously unseen compressed rollouts within the selected period. `--period all` alone
+    keeps the usual work limits and uses indexed archives. Host reports (`--remote`, `--summary-only`) keep the limits
+    too, so index the archives of a remote host by running `codexbar cost --refresh` there.
   - `--breakdown` adds Claude-only daily and top-model details to text output. Both sections use the same last seven calendar days (or the shorter requested interval); when that interval has no rows, both explicitly label the latest recorded days. Incomplete attribution is marked partial. Ordinary text, other providers, and JSON output are unchanged.
   - `--group-by project` labels incomplete local history with the same notice as the default text report, including when no project rows are available.
   - `--group-by project|session` applies to Codex, Claude, and [Pi](pi.md) local history. Other providers are skipped in text output with a notice; JSON keeps every requested provider. Codex and Claude session grouping shows native conversations only and warns when Pi/OMP usage is omitted; selecting Pi includes those sessions separately.
@@ -297,7 +300,8 @@ Provider subprocesses retain the caller's environment on both platforms.
   - `--cookies` removes cached browser-cookie headers from the CodexBar Keychain cache.
   - `--cookies --provider <id>` removes browser-cookie cache entries for that provider, including managed Codex account scopes.
   - `--cost` removes local cost caches and the Codex usage database, including any remaining legacy copy.
-    Clearing it permanently loses usage retained only for compressed Codex sessions.
+    CodexBar can rebuild history from readable plain and compressed Codex rollouts. Clearing the ledger loses
+    usage whose source is missing or unreadable and can require a long [archive backfill](codex.md).
     For a symlinked database, the command removes the link. A target outside CodexBar’s storage directories
     remains on disk and may still contain history.
   - `--all` clears cookies, cost caches and stored usage history. `--provider` is cookie-only and cannot be combined with `--cost` or `--all`.

@@ -612,7 +612,7 @@
 "clear_cookie_cache" = "مسح ذاكرة الكوكيز";
 "clear_cost_cache" = "مسح سجل التكاليف";
 "clear_cost_cache_confirmation" = "هل تريد مسح سجل التكاليف لجميع الحسابات؟";
-"clear_cost_cache_warning" = "لا يمكن استعادة بيانات التكلفة لجلسات Codex المضغوطة.";
+"clear_cost_cache_warning" = "لا يمكن استعادة التكاليف من الجلسات أو الأرشيفات المفقودة أو غير القابلة للقراءة في Codex.";
 "section_notifications" = "الإشعارات";
 "notifications_caption" = "تفعيل إشعارات الاختبار لنافذة الجلسة التي مدتها 5 ساعات (/restored مستنفد).";
 "post_depleted" = "استنزاف العمود";

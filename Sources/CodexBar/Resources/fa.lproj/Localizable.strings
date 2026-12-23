@@ -612,7 +612,7 @@
 "clear_cookie_cache" = "پاک کردن کش کوکی";
 "clear_cost_cache" = "پاک کردن تاریخچهٔ هزینه‌ها";
 "clear_cost_cache_confirmation" = "تاریخچهٔ هزینه‌های همهٔ حساب‌ها پاک شود؟";
-"clear_cost_cache_warning" = "اطلاعات هزینهٔ نشست‌های فشرده‌شدهٔ Codex قابل بازیابی نیست.";
+"clear_cost_cache_warning" = "هزینه‌های جلسه‌ها و بایگانی‌های مفقود یا ناخوانای Codex قابل بازیابی نیستند.";
 "section_notifications" = "اعلان ها";
 "notifications_caption" = "اعلان های تست را برای پنجره نشست ۵ ساعته فعال کنید (تخلیه /restored).";
 "post_depleted" = "پست تخلیه شده";

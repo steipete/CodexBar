@@ -600,7 +600,7 @@
 "clear_cookie_cache" = "清除 Cookie 快取";
 "clear_cost_cache" = "清除費用歷史";
 "clear_cost_cache_confirmation" = "要清除所有帳號的費用歷史嗎？";
-"clear_cost_cache_warning" = "清除後，無法復原已壓縮 Codex 工作階段的費用紀錄。";
+"clear_cost_cache_warning" = "無法復原遺失或無法讀取的 Codex 工作階段和封存檔中的費用記錄。";
 "section_notifications" = "通知";
 "notifications_caption" = "觸發 5 小時工作階段時段的測試通知（用完/恢復）。";
 "post_depleted" = "傳送用完通知";
