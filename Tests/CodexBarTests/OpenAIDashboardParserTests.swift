@@ -1,7 +1,7 @@
-import CodexBarCore
 import Foundation
 import Testing
 @testable import CodexBar
+@testable import CodexBarCore
 
 struct OpenAIDashboardParserTests {
     @Test
@@ -24,7 +24,7 @@ struct OpenAIDashboardParserTests {
         42% remaining
         Resets tomorrow at 2:15 PM
         """
-        let limit = OpenAIDashboardParser.parseCodeReviewLimit(bodyText: body)
+        let limit = OpenAIDashboardParser.parseCodeReviewLimit(lines: OpenAIDashboardParser.limitLines(body))
         #expect(abs((limit?.usedPercent ?? 0) - 58) < 0.001)
         #expect(limit?.resetDescription?.lowercased().contains("resets") == true)
     }
@@ -37,7 +37,7 @@ struct OpenAIDashboardParserTests {
         42% remaining
         Resets tomorrow at 2:15 PM
         """
-        let limit = OpenAIDashboardParser.parseCodeReviewLimit(bodyText: body)
+        let limit = OpenAIDashboardParser.parseCodeReviewLimit(lines: OpenAIDashboardParser.limitLines(body))
         #expect(abs((limit?.usedPercent ?? 0) - 58) < 0.001)
         #expect(limit?.resetDescription?.lowercased().contains("resets") == true)
     }
@@ -60,7 +60,7 @@ struct OpenAIDashboardParserTests {
         41% remaining
         Resets Fri at 9:00 AM
         """
-        let limits = OpenAIDashboardParser.parseRateLimits(bodyText: body)
+        let limits = OpenAIDashboardParser.parseRateLimits(lines: OpenAIDashboardParser.limitLines(body))
         #expect(abs((limits.primary?.usedPercent ?? 0) - 28) < 0.001)
         #expect(limits.primary?.windowMinutes == 300)
         #expect(limits.primary?.resetDescription?.lowercased().contains("resets") == true)
@@ -74,7 +74,7 @@ struct OpenAIDashboardParserTests {
         Limite 5 h
         72 % restant
         """
-        let limits = OpenAIDashboardParser.parseRateLimits(bodyText: body)
+        let limits = OpenAIDashboardParser.parseRateLimits(lines: OpenAIDashboardParser.limitLines(body))
         #expect(abs((limits.primary?.usedPercent ?? 0) - 28) < 0.001)
         #expect(limits.primary?.windowMinutes == 300)
     }

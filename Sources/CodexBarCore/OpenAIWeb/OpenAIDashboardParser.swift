@@ -27,13 +27,6 @@ public enum OpenAIDashboardParser {
         return nil
     }
 
-    public static func parseRateLimits(
-        bodyText: String,
-        now: Date = .init()) -> (primary: RateWindow?, secondary: RateWindow?)
-    {
-        self.parseRateLimits(lines: self.limitLines(bodyText), now: now)
-    }
-
     static func limitLines(_ bodyText: String) -> [String] {
         bodyText.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -56,10 +49,6 @@ public enum OpenAIDashboardParser {
         return (primary, secondary)
     }
 
-    public static func parseCodeReviewLimit(bodyText: String, now: Date = .init()) -> RateWindow? {
-        self.parseCodeReviewLimit(lines: self.limitLines(bodyText), now: now)
-    }
-
     static func parseCodeReviewLimit(lines: [String], now: Date = .init()) -> RateWindow? {
         self.parseRateWindow(
             lines: lines,
@@ -70,7 +59,9 @@ public enum OpenAIDashboardParser {
 
     public static func parseCreditEvents(rows: [[String]]) -> [CreditEvent] {
         guard !rows.isEmpty else { return [] }
-        let formatter = self.creditDateFormatter()
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMM d, yyyy"
 
         return rows.compactMap { row in
             guard row.count >= 3 else { return nil }
@@ -96,7 +87,8 @@ public enum OpenAIDashboardParser {
             return TextParsing.firstNumber(pattern: #"([0-9][0-9.,\s\p{Zs}]*)"#, text: token) ?? 0
         }
         if hasComma {
-            if !self.usesLocalizedDecimalCommaCreditLabel(text),
+            // French credit labels use a decimal comma, so "1,234" is not a thousands group there.
+            if !text.lowercased().contains("crédit"),
                token.range(of: #"^\d{1,3}(,\d{3})+$"#, options: .regularExpression) != nil
             {
                 return Double(token.replacingOccurrences(of: ",", with: "")) ?? 0
@@ -104,12 +96,6 @@ public enum OpenAIDashboardParser {
             return Double(token.replacingOccurrences(of: ",", with: ".")) ?? 0
         }
         return Double(token) ?? 0
-    }
-
-    private static func usesLocalizedDecimalCommaCreditLabel(_ text: String) -> Bool {
-        text
-            .lowercased()
-            .contains("crédit")
     }
 
     private static let creditNumber = try? NSRegularExpression(pattern: #"([0-9][0-9.,\s\p{Zs}]*)"#)
@@ -132,20 +118,6 @@ public enum OpenAIDashboardParser {
             try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
         }
     }()
-
-    private static let creditDateFormatterKey = "OpenAIDashboardParser.creditDateFormatter"
-
-    private static func creditDateFormatter() -> DateFormatter {
-        let threadDict = Thread.current.threadDictionary
-        if let cached = threadDict[self.creditDateFormatterKey] as? DateFormatter {
-            return cached
-        }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "MMM d, yyyy"
-        threadDict[self.creditDateFormatterKey] = formatter
-        return formatter
-    }
 
     private static func parseRateWindow(
         lines: [String],
