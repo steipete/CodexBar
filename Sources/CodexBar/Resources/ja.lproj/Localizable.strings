@@ -1921,6 +1921,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "プロンプト";
 "Session cookies" = "セッション cookies";
+"All saved sessions use the same User-Agent." = "保存したすべてのセッションで同じ User-Agent を使用します。";
 "Store multiple TypeSafe Cookie headers." = "複数の TypeSafe Cookie ヘッダーを保存します。";
 "Base" = "ベース";
 "T3 Chat cost summary is not supported." = "T3 Chat コスト概要はサポートされていません。";

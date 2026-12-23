@@ -226,7 +226,7 @@ struct ProviderCredentialCharacterizationTests {
         let cookieProviders: [UsageProvider] = [
             .claude, .cursor, .opencode, .opencodego, .factory, .minimax, .manus,
             .augment, .ollama, .abacus, .mistral, .qoder, .stepfun, .replicate, .typesafe, .kimi,
-            .commandcode,
+            .commandcode, .workbuddy,
         ]
 
         for (provider, key) in environmentProviders {
@@ -267,6 +267,7 @@ struct ProviderCredentialCharacterizationTests {
             .typesafe: "account-token",
             .kimi: "kimi-auth=account-token",
             .commandcode: "account-token",
+            .workbuddy: "account-token",
         ]
         for provider in cookieProviders {
             #expect(TokenAccountSupportCatalog.normalizedCookieHeader(

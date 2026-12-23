@@ -79,7 +79,7 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
                 in: context.settings.providerConfig(for: self.id),
                 browsers: browsers)
             return [
-                self.browserPicker(browsers: browsers, context: context),
+                context.browserPicker(browsers: browsers),
                 self.browserProfilePicker(browser: profile?.browserID ?? "", context: context),
             ]
         }
@@ -88,6 +88,7 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
             id: picker.id,
             title: "Cookie source",
             subtitle: picker.auto.localized + " " + self.cookieBrowserHint,
+            isCookieSource: true,
             dynamicSubtitle: {
                 ProviderCookieSourceUI.subtitle(
                     source: self.source(context.settings),
