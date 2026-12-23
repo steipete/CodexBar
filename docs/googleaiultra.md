@@ -18,11 +18,11 @@ through January 9, 2027. [Gemini](gemini.md), [Antigravity](antigravity.md) and
 
 ## Setup
 
-CodexBar reads the allowance from either **Hermes Agent** or **OMP (oh-my-pi)**. When both are installed,
-CodexBar tries Hermes first and falls back to OMP automatically unless `OMP_CLI_PATH`, `OMP_PROFILE`, or
-`PI_PROFILE` selects OMP directly.
+Check your CLI in Terminal, then enable **Google AI Ultra** under **Settings → Providers**.
+CodexBar tries Hermes first and falls back to OMP if Hermes is missing or fails. To use only one CLI,
+set `HERMES_CLI_PATH` or `OMP_CLI_PATH` to its absolute path. Hermes takes precedence if both are set.
 
-### Option 1: Hermes Agent
+### Hermes Agent
 
 1. Install [Hermes Agent](https://hermesagent.com/docs/guides/google-gemini) with the
    [official Google plugin](https://github.com/NousResearch/hermes-official-plugins/blob/b39209a8450d8c67adcc25a6f988574574681da1/google/usage.py)
@@ -30,7 +30,6 @@ CodexBar tries Hermes first and falls back to OMP automatically unless `OMP_CLI_
 2. On macOS, check the command below in Terminal before enabling the provider. The
    [Hermes Google plugin](https://github.com/NousResearch/hermes-official-plugins/blob/b39209a8450d8c67adcc25a6f988574574681da1/google/account_store.py#L426-L440)
    can request Keychain access, including during a background refresh. Resolve any access prompts in Hermes.
-3. Enable **Google AI Ultra** in CodexBar under **Settings → Providers**.
 
 On refresh CodexBar runs the [Hermes usage command](https://hermesagent.com/docs/reference/cli-commands#hermes-usage)
 with the active Hermes profile:
@@ -39,35 +38,31 @@ with the active Hermes profile:
 hermes usage --provider google-ai-ultra --json
 ```
 
-### Option 2: OMP
+### OMP (Oh My Pi)
 
-1. Install OMP and sign in to Google AI Ultra with `/login google-ai-ultra`.
-2. On macOS, check the command below in Terminal before enabling the provider so any Keychain access prompts
-   for OMP's credential store are resolved first:
+Use `/login` in [OMP 19.6.0 or later](https://github.com/can1357/oh-my-pi/blob/main/docs/providers.md)
+to sign in to Google AI Ultra. Check the report in Terminal.
 
 ```sh
 omp usage --provider google-ai-ultra --json --no-extensions
 ```
 
-3. Enable **Google AI Ultra** in CodexBar under **Settings → Providers**.
+Without a CLI path override, `OMP_PROFILE` (or `PI_PROFILE` if unset) selects OMP when installed.
+CodexBar runs OMP once for that profile or the default. It never searches other profiles.
+Use a dedicated profile with one Ultra account. OMP 19.8.11 can refresh other providers in the same
+profile before filtering the output.
 
-When `OMP_PROFILE` (or `PI_PROFILE`) is set, CodexBar passes `--profile <name>` and queries only that profile.
-When unset (for example from the macOS menu-bar app), CodexBar tries the default OMP profile first and, if
-unsigned, checks initialized named profiles under `~/.omp/profiles/`. Set `OMP_CLI_PATH` or `HERMES_CLI_PATH`
-to override binary discovery.
-
-The signed-in CLI handles authorization, token renewal and the quota request. CodexBar never reads Hermes or
-OMP credentials, runs authentication commands or connects to Google for usage. It runs the CLI with closed
-stdin, a private working directory, a 90-second timeout and a 1 MiB output limit. Google AI Ultra follows
-CodexBar’s normal refresh schedule and coalescing rules.
+The CLI handles authorization, renewal and quota requests. CodexBar never reads CLI credentials,
+runs authentication commands or connects to Google for usage. It runs the CLI with closed stdin, a private
+working directory, a 90-second timeout and a 1 MiB output limit. Google AI Ultra follows CodexBar’s normal
+refresh schedule and coalescing rules.
 
 ## What the card shows
 
-CodexBar displays the **Monthly allowance** window and optional reset. It uses Hermes's `used_percent` and
-`fetched_at` timestamp, or OMP's monthly limit `amount.used` (`usedFraction` fallback), `fetchedAt`, and
-optional `metadata.email`. Missing, expired or malformed reports never count as zero usage.
+CodexBar displays the **Monthly allowance** window and optional reset. It uses Hermes's `used_percent`
+and `fetched_at`, or OMP's monthly `amount.used` (`usedFraction` fallback), `fetchedAt` and optional email.
+Missing, expired or malformed reports never count as zero usage.
 
-If usage is unavailable, run the matching command above in a terminal to check your active profile. If Hermes
-reports no usage endpoint, update Hermes and its Google plugin; if OMP fails, update OMP and check
-`/login google-ai-ultra`. To check what CodexBar sees, run `codexbar usage --provider googleaiultra --json`.
-The aliases `google-ai-ultra` and `ai-ultra` also work.
+If Hermes reports no usage endpoint, update its Google plugin. If OMP fails, update OMP and check `/login`.
+To check what CodexBar sees, run `codexbar usage --provider googleaiultra --json`. The aliases
+`google-ai-ultra` and `ai-ultra` also work.

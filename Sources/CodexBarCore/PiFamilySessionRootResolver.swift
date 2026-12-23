@@ -204,7 +204,7 @@ struct OMPSessionRootResolver: Sendable {
         }
     }
 
-    enum ProfileValue: Equatable {
+    enum ProfileValue {
         case `default`
         case named(String)
         case invalid
