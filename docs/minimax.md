@@ -82,6 +82,9 @@ the console supplies its start and end times.
   - Top model and top method breakdowns.
   - Summary rows for recent billing-history totals.
 
+Billing history uses a positive creation timestamp, then the record date or consumption time. A short page alone
+does not end pagination. If 200 pages (20,000 records) cannot establish the 30-day total, only quota is shown.
+
 If the billing-history endpoint is unavailable but normal Coding Plan quota data is present, CodexBar still shows the
 quota card and omits the chart instead of treating the whole provider as failed.
 
