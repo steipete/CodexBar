@@ -45,44 +45,31 @@ extension StatusItemController {
             // NSMenuItem.subtitle is only available on macOS 14.4+.
             item.subtitle = subtitle
         } else {
-            item.view = self.makeMenuSubtitleView(title: title, subtitle: subtitle, isEnabled: item.isEnabled)
+            item.view = self.makeMenuSubtitleView(title: title, subtitle: subtitle)
             item.toolTip = "\(title) — \(subtitle)"
         }
     }
 
-    func makeMenuSubtitleView(title: String, subtitle: String, isEnabled: Bool) -> NSView {
-        let container = NSView()
-        container.translatesAutoresizingMaskIntoConstraints = false
-        container.alphaValue = isEnabled ? 1.0 : 0.7
+    private func makeMenuSubtitleView(title: String, subtitle: String) -> NSView {
+        func label(_ value: String, size: CGFloat, color: NSColor) -> NSTextField {
+            let field = NSTextField(labelWithString: value)
+            field.font = NSFont.menuFont(ofSize: size)
+            field.textColor = color
+            field.lineBreakMode = .byTruncatingTail
+            field.maximumNumberOfLines = 1
+            field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            return field
+        }
 
-        let titleField = NSTextField(labelWithString: title)
-        titleField.font = NSFont.menuFont(ofSize: NSFont.systemFontSize)
-        titleField.textColor = NSColor.labelColor
-        titleField.lineBreakMode = .byTruncatingTail
-        titleField.maximumNumberOfLines = 1
-        titleField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        let subtitleField = NSTextField(labelWithString: subtitle)
-        subtitleField.font = NSFont.menuFont(ofSize: NSFont.smallSystemFontSize)
-        subtitleField.textColor = NSColor.secondaryLabelColor
-        subtitleField.lineBreakMode = .byTruncatingTail
-        subtitleField.maximumNumberOfLines = 1
-        subtitleField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        let stack = NSStackView(views: [titleField, subtitleField])
+        let stack = NSStackView(views: [
+            label(title, size: NSFont.systemFontSize, color: .labelColor),
+            label(subtitle, size: NSFont.smallSystemFontSize, color: .secondaryLabelColor),
+        ])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 1
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(stack)
-
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 18),
-            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10),
-            stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 2),
-            stack.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -2),
-        ])
-
+        let container = Self.menuTextContainer(stack)
+        container.alphaValue = 0.7
         return container
     }
 }
@@ -180,7 +167,7 @@ final class MenuRowContainerView: NSView, MenuCardHighlighting, MenuCardMeasurin
     let highlightState: MenuCardHighlightState
     let interactiveRegionStore: MenuCardInteractiveRegionStore
     // Forced vibrancy makes white GPU-tinted content disappear on macOS 15.
-    private let hosting: NSHostingView<MenuCardSectionContainerView<AnyView>>
+    private let hosting: NSHostingView<MenuCardSectionContainerView>
     private var measuredSize: NSSize?
     private var selectionView: NSVisualEffectView?
     private var tintFilter: CIFilter?
@@ -241,7 +228,7 @@ final class MenuRowContainerView: NSView, MenuCardHighlighting, MenuCardMeasurin
         self.highlightState = highlightState
         self.interactiveRegionStore = interactiveRegionStore
         self.rowPayload = payload
-        self.hosting = NSHostingView(rootView: Self.makeRootView(
+        self.hosting = NSHostingView(rootView: MenuCardSectionContainerView(
             payload: payload,
             highlightState: highlightState,
             refreshMonitor: refreshMonitor,
@@ -267,7 +254,7 @@ final class MenuRowContainerView: NSView, MenuCardHighlighting, MenuCardMeasurin
         self.isPressed = false
         self.isForwardingHostedControlPress = false
         self.highlightState.isHighlighted = !payload.usesGPUSelection && self.isRowHighlighted
-        self.hosting.rootView = Self.makeRootView(
+        self.hosting.rootView = MenuCardSectionContainerView(
             payload: payload,
             highlightState: self.highlightState,
             refreshMonitor: refreshMonitor,
@@ -517,24 +504,6 @@ final class MenuRowContainerView: NSView, MenuCardHighlighting, MenuCardMeasurin
             CIVector(x: tint.redComponent, y: tint.greenComponent, z: tint.blueComponent, w: 0),
             forKey: "inputBiasVector")
         return filter
-    }
-
-    private static func makeRootView(
-        payload: MenuCardRowPayload,
-        highlightState: MenuCardHighlightState,
-        refreshMonitor: MenuCardRefreshMonitor?,
-        interactiveRegionStore: MenuCardInteractiveRegionStore) -> MenuCardSectionContainerView<AnyView>
-    {
-        MenuCardSectionContainerView(
-            highlightState: highlightState,
-            showsSubmenuIndicator: payload.showsSubmenuIndicator,
-            submenuIndicatorAlignment: payload.submenuIndicatorAlignment,
-            submenuIndicatorTopPadding: payload.submenuIndicatorTopPadding,
-            refreshMonitor: refreshMonitor,
-            interactiveRegionStore: interactiveRegionStore)
-        {
-            payload.content
-        }
     }
 
     private func primaryPressDecision(for event: NSEvent) -> Bool? {
@@ -796,40 +765,19 @@ extension MenuRowContainerView {
 }
 #endif
 
-struct MenuCardSectionContainerView<Content: View>: View {
-    @Bindable var highlightState: MenuCardHighlightState
-    let showsSubmenuIndicator: Bool
-    let submenuIndicatorAlignment: Alignment
-    let submenuIndicatorTopPadding: CGFloat
-    var refreshMonitor: MenuCardRefreshMonitor?
-    var interactiveRegionStore: MenuCardInteractiveRegionStore?
-    @ViewBuilder let content: () -> Content
-
-    init(
-        highlightState: MenuCardHighlightState,
-        showsSubmenuIndicator: Bool,
-        submenuIndicatorAlignment: Alignment,
-        submenuIndicatorTopPadding: CGFloat,
-        refreshMonitor: MenuCardRefreshMonitor?,
-        interactiveRegionStore: MenuCardInteractiveRegionStore? = nil,
-        @ViewBuilder content: @escaping () -> Content)
-    {
-        self.highlightState = highlightState
-        self.showsSubmenuIndicator = showsSubmenuIndicator
-        self.submenuIndicatorAlignment = submenuIndicatorAlignment
-        self.submenuIndicatorTopPadding = submenuIndicatorTopPadding
-        self.refreshMonitor = refreshMonitor
-        self.interactiveRegionStore = interactiveRegionStore
-        self.content = content
-    }
+private struct MenuCardSectionContainerView: View {
+    let payload: MenuCardRowPayload
+    let highlightState: MenuCardHighlightState
+    let refreshMonitor: MenuCardRefreshMonitor?
+    let interactiveRegionStore: MenuCardInteractiveRegionStore
 
     var body: some View {
-        self.content()
+        self.payload.content
             .environment(\.menuItemHighlighted, self.highlightState.isHighlighted)
             .environment(\.menuCardRefreshMonitor, self.refreshMonitor)
             .coordinateSpace(name: MenuCardInteractiveRegionPreferenceKey.coordinateSpaceName)
             .onPreferenceChange(MenuCardInteractiveRegionPreferenceKey.self) { regions in
-                self.interactiveRegionStore?.regions = regions
+                self.interactiveRegionStore.regions = regions
             }
             .foregroundStyle(MenuHighlightStyle.primary(self.highlightState.isHighlighted))
             .background(alignment: .topLeading) {
@@ -840,12 +788,12 @@ struct MenuCardSectionContainerView<Content: View>: View {
                         .padding(.vertical, 2)
                 }
             }
-            .overlay(alignment: self.submenuIndicatorAlignment) {
-                if self.showsSubmenuIndicator {
+            .overlay(alignment: self.payload.submenuIndicatorAlignment) {
+                if self.payload.showsSubmenuIndicator {
                     Image(systemName: "chevron.forward")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(MenuHighlightStyle.secondary(self.highlightState.isHighlighted))
-                        .padding(.top, self.submenuIndicatorTopPadding)
+                        .padding(.top, self.payload.submenuIndicatorTopPadding)
                         .padding(.trailing, 10)
                 }
             }
@@ -858,7 +806,9 @@ struct MenuCardSectionContainerView<Content: View>: View {
 final class MenuCardInteractiveRegionStore {
     var regions: [CGRect] = []
 
-    func contains(_ point: CGPoint, hostingBounds: CGRect, fittedSize: CGSize) -> Bool {
+    func contains(_ point: CGPoint, hostingBounds: CGRect, fittedSize: @autoclosure () -> CGSize) -> Bool {
+        guard !self.regions.isEmpty else { return false }
+        let fittedSize = fittedSize()
         // NSHostingView centers intrinsic-height SwiftUI content in the menu item's padded frame.
         // Preference rectangles use the SwiftUI root's coordinates, so remove that AppKit offset.
         let contentOrigin = CGPoint(

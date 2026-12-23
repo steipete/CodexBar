@@ -234,7 +234,6 @@ struct CLIUsageClaudeSwapTests {
             await CodexBarCLI.fetchSingleProviderUsageOutput(
                 provider: .claude,
                 includeStatus: false,
-                appAutoVerifier: false,
                 tokenContext: context,
                 command: setup.command)
         }

@@ -94,12 +94,20 @@ extension OpenAIDashboardFetcher {
                 apiData: enrichedResult,
                 verifiedSignedInEmail: authorization?.verifiedEmail)
         } catch {
-            if error is CancellationError || Task.isCancelled || (error as? URLError)?.code == .cancelled {
-                throw CancellationError()
-            }
+            if self.isCancellation(error) { throw CancellationError() }
             logger("usage api unavailable")
             return nil
         }
+    }
+
+    /// The status is -1 for a response without HTTP metadata, which every caller treats as a failure.
+    static func authenticatedData(for request: URLRequest) async throws -> (Data, Int) {
+        let (data, response) = try await CodexAuthenticatedHTTPTransport.current.data(for: request)
+        return (data, (response as? HTTPURLResponse)?.statusCode ?? -1)
+    }
+
+    static func isCancellation(_ error: any Error) -> Bool {
+        error is CancellationError || Task.isCancelled || (error as? URLError)?.code == .cancelled
     }
 
     private static func fetchDashboardUsageResponse(
@@ -109,15 +117,11 @@ extension OpenAIDashboardFetcher {
         logger: @escaping (String) -> Void) async throws -> (Data, Int)
     {
         try Task.checkCancellation()
-        let remaining = deadline.map { self.remainingTimeout(until: $0) } ?? 4
-        guard remaining > 0 else { throw URLError(.timedOut) }
-        let (data, response) = try await CodexAuthenticatedHTTPTransport.current.data(
-            for: self.dashboardUsageAPIRequest(
-                cookieHeader: cookieHeader,
-                bearerToken: bearerToken,
-                timeout: min(4, remaining)))
+        let (data, status) = try await self.authenticatedData(for: self.dashboardUsageAPIRequest(
+            cookieHeader: cookieHeader,
+            bearerToken: bearerToken,
+            timeout: self.requestTimeout(until: deadline, cappedAt: 4)))
         try Task.checkCancellation()
-        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         logger("usage api status=\(status)")
         return (data, status)
     }
@@ -128,15 +132,11 @@ extension OpenAIDashboardFetcher {
         logger: @escaping (String) -> Void) async throws -> SessionAuthorization?
     {
         try Task.checkCancellation()
-        let remaining = deadline.map { self.remainingTimeout(until: $0) } ?? 2
-        guard remaining > 0 else { throw URLError(.timedOut) }
-        let (data, response) = try await CodexAuthenticatedHTTPTransport.current.data(
-            for: self.dashboardIdentityAPIRequest(
-                url: URL(string: "https://chatgpt.com/api/auth/session")!,
-                cookieHeader: cookieHeader,
-                timeout: min(2, remaining)))
+        let (data, status) = try await self.authenticatedData(for: self.dashboardIdentityAPIRequest(
+            url: URL(string: "https://chatgpt.com/api/auth/session")!,
+            cookieHeader: cookieHeader,
+            timeout: self.requestTimeout(until: deadline, cappedAt: 2)))
         try Task.checkCancellation()
-        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         logger("usage session api status=\(status)")
         guard status >= 200, status < 300 else { return nil }
         let session = try JSONDecoder().decode(SessionAuthorization.self, from: data)

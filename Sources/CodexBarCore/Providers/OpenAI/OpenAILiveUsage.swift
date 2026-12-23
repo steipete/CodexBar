@@ -54,7 +54,6 @@ public struct OpenAILiveUsageSnapshot: Sendable, Equatable {
         public let cachedInputTokens: Int
         public let outputTokens: Int
         public let requests: Int
-        public let isInProgress: Bool
         public let isPending: Bool
         public let batchTokens: Int
         public let batchRequests: Int
@@ -72,7 +71,6 @@ public struct OpenAILiveUsageSnapshot: Sendable, Equatable {
         public let minute: Date
         public let modelOrOther: String
         public let tokens: Int
-        public let isInProgress: Bool
         public let isPending: Bool
     }
 
@@ -89,19 +87,6 @@ public struct OpenAILiveUsageSnapshot: Sendable, Equatable {
         public let requests: Int
         /// Batch API share of `totalTokens`; it has a separate rate-limit pool.
         public let batchTokens: Int
-    }
-
-    public struct ModelRow: Sendable, Equatable {
-        public let name: String
-        public let latestTPM: Int
-        public let peakTPM: Int
-        public let totalTokens: Int
-        public let requests: Int
-        public var tpmLimit: Int?
-        public var rpmLimit: Int?
-        public var projectCap: Int?
-        public var peakTPMPercent: Double?
-        public var latestTPMPercent: Double?
     }
 
     public let minutes: [Minute]
@@ -179,7 +164,6 @@ public struct OpenAILiveUsageSnapshot: Sendable, Equatable {
                 cachedInputTokens: cached,
                 outputTokens: output,
                 requests: requests,
-                isInProgress: minute.start.addingTimeInterval(60) > self.fetchedAt,
                 isPending: frontier.map { minute.start > $0 } ?? true,
                 batchTokens: batchTokens,
                 batchRequests: batchRequests)
@@ -203,7 +187,6 @@ public struct OpenAILiveUsageSnapshot: Sendable, Equatable {
                     minute: minute.start,
                     modelOrOther: name,
                     tokens: totals[name, default: 0],
-                    isInProgress: minute.start.addingTimeInterval(60) > self.fetchedAt,
                     isPending: frontier.map { minute.start > $0 } ?? true)
             }
         }
@@ -236,24 +219,5 @@ public struct OpenAILiveUsageSnapshot: Sendable, Equatable {
             outputTokens: points.reduce(0) { $0 + $1.outputTokens },
             requests: points.reduce(0) { $0 + $1.requests },
             batchTokens: points.reduce(0) { $0 + $1.batchTokens })
-    }
-
-    public var modelRows: [ModelRow] {
-        self.modelNames.map { self.modelRow($0) }
-    }
-
-    func modelRow(_ name: String, utilization: OpenAIOrgLimitUtilization? = nil, projectCap: Int? = nil) -> ModelRow {
-        let summary = self.summary(for: .model(name))
-        return ModelRow(
-            name: name,
-            latestTPM: summary.latestTPM,
-            peakTPM: summary.peakTPM,
-            totalTokens: summary.totalTokens,
-            requests: summary.requests,
-            tpmLimit: utilization?.limit.tokensPerMinute,
-            rpmLimit: utilization?.limit.requestsPerMinute,
-            projectCap: projectCap,
-            peakTPMPercent: utilization?.peakTPMPercent,
-            latestTPMPercent: utilization?.latestTPMPercent)
     }
 }

@@ -63,17 +63,13 @@ public enum AntigravityOfflineStore {
         env: [String: String] = [:],
         fileManager: FileManager = .default) -> Int
     {
-        let primary = self.conversationsDirectory(home: home, env: env)
-        let appData = self.appDataDirectory(home: home, env: env)
-        let appDataConversations = appData.appendingPathComponent("conversations", isDirectory: true)
-        let primaryCount = self.countFiles(in: primary, extension: "db", fileManager: fileManager)
-        let appDataCount = self.countFiles(in: appData, extension: "db", fileManager: fileManager)
-        let appDataConvCount = self.countFiles(in: appDataConversations, extension: "db", fileManager: fileManager)
-        let totalDB = primaryCount + appDataCount + appDataConvCount
-        if totalDB > 0 { return totalDB }
-        // Fallback to tokscale JSONL cache (also counts as offline availability)
-        let cache = self.tokscaleCacheDirectory(home: home)
-        return self.countFiles(in: cache, extension: "jsonl", fileManager: fileManager)
+        let total = self.databaseDirectories(home: home, env: env).reduce(0) { count, directory in
+            count + self.files(in: directory, fileManager: fileManager).count { $0.pathExtension.lowercased() == "db" }
+        }
+        if total > 0 { return total }
+        // Fall back to the tokscale JSONL cache only when no databases exist.
+        return self.files(in: self.tokscaleCacheDirectory(home: home), fileManager: fileManager)
+            .count { $0.pathExtension.lowercased() == "jsonl" }
     }
 
     public static func hasOfflineData(
@@ -81,14 +77,25 @@ public enum AntigravityOfflineStore {
         env: [String: String] = [:],
         fileManager: FileManager = .default) -> Bool
     {
-        self.countConversations(home: home, env: env, fileManager: fileManager) > 0
+        self.databaseDirectories(home: home, env: env).contains { directory in
+            self.files(in: directory, fileManager: fileManager).contains { $0.pathExtension.lowercased() == "db" }
+        } || self.files(in: self.tokscaleCacheDirectory(home: home), fileManager: fileManager)
+            .contains { $0.pathExtension.lowercased() == "jsonl" }
     }
 
-    private static func countFiles(in directory: URL, extension suffix: String, fileManager: FileManager) -> Int {
-        guard let contents = try? fileManager.contentsOfDirectory(
+    private static func databaseDirectories(home: URL, env: [String: String]) -> [URL] {
+        let appData = self.appDataDirectory(home: home, env: env)
+        return [
+            self.conversationsDirectory(home: home, env: env),
+            appData,
+            appData.appendingPathComponent("conversations", isDirectory: true),
+        ]
+    }
+
+    private static func files(in directory: URL, fileManager: FileManager) -> [URL] {
+        (try? fileManager.contentsOfDirectory(
             at: directory,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]) else { return 0 }
-        return contents.count(where: { $0.pathExtension.lowercased() == suffix })
+            includingPropertiesForKeys: [],
+            options: [.skipsHiddenFiles])) ?? []
     }
 }

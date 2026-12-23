@@ -19,26 +19,8 @@ public struct GeminiModelQuota: Sendable {
 
 public struct GeminiStatusSnapshot: Sendable {
     public let modelQuotas: [GeminiModelQuota]
-    public let rawText: String
     public let accountEmail: String?
     public let accountPlan: String?
-
-    private var lowestQuota: GeminiModelQuota? {
-        self.modelQuotas.min { $0.percentLeft < $1.percentLeft }
-    }
-
-    public var lowestPercentLeft: Double? {
-        self.lowestQuota?.percentLeft
-    }
-
-    /// Legacy compatibility
-    public var dailyPercentLeft: Double? {
-        self.lowestPercentLeft
-    }
-
-    public var resetDescription: String? {
-        self.lowestQuota?.resetDescription
-    }
 
     /// Converts Gemini quotas to a unified UsageSnapshot.
     /// Groups quotas by tier: Pro (24h window) as primary, Flash (24h window) as secondary,
@@ -212,7 +194,7 @@ public struct GeminiStatusProbe: Sendable {
 
         let snap = try await self.fetchViaAPI()
         Self.log.info("Gemini API fetch ok", metadata: [
-            "dailyPercentLeft": "\(snap.dailyPercentLeft ?? -1)",
+            "dailyPercentLeft": "\(snap.modelQuotas.map(\.percentLeft).min() ?? -1)",
         ])
         return snap
     }
@@ -306,7 +288,6 @@ public struct GeminiStatusProbe: Sendable {
 
         return try GeminiStatusSnapshot(
             modelQuotas: Self.parseAPIResponse(data),
-            rawText: String(data: data, encoding: .utf8) ?? "",
             accountEmail: claims.email,
             accountPlan: Self.resolveAccountPlan(
                 tier: caStatus.tier,
@@ -734,7 +715,6 @@ public struct GeminiStatusProbe: Sendable {
         let remainingFraction: Double?
         let resetTime: String?
         let modelId: String?
-        let tokenType: String?
     }
 
     private struct QuotaResponse: Decodable {
@@ -774,46 +754,6 @@ public struct GeminiStatusProbe: Sendable {
         let hours = Int(interval / 3600)
         let minutes = Int(interval.truncatingRemainder(dividingBy: 3600) / 60)
         return hours > 0 ? "Resets in \(hours)h \(minutes)m" : "Resets in \(minutes)m"
-    }
-
-    // MARK: - Legacy CLI parsing
-
-    public static func parse(text: String) throws -> GeminiStatusSnapshot {
-        let clean = TextParsing.stripANSICodes(text)
-        guard !clean.isEmpty else { throw GeminiStatusProbeError.timedOut }
-
-        let quotas = Self.parseModelUsageTable(clean)
-
-        if !quotas.isEmpty {
-            return GeminiStatusSnapshot(modelQuotas: quotas, rawText: text, accountEmail: nil, accountPlan: nil)
-        }
-        if clean.contains("Login with Google") || clean.contains("Use Gemini API key")
-            || (clean.contains("Waiting for auth") && !clean.contains("Usage"))
-        {
-            throw GeminiStatusProbeError.notLoggedIn
-        }
-        throw GeminiStatusProbeError.parseFailed("No usage data found in /stats output")
-    }
-
-    private static let modelRow = try? NSRegularExpression(
-        pattern: #"(gemini[-\w.]+)\s+[\d-]+\s+([0-9]+(?:\.[0-9]+)?)\s*%\s*\(([^)]+)\)"#,
-        options: [.caseInsensitive])
-
-    private static func parseModelUsageTable(_ text: String) -> [GeminiModelQuota] {
-        guard let regex = self.modelRow else { return [] }
-        return text.components(separatedBy: .newlines).compactMap { line in
-            let row = line.replacingOccurrences(of: "│", with: " ")
-            guard let match = regex.firstMatch(in: row, range: NSRange(row.startIndex..., in: row)),
-                  let model = Range(match.range(at: 1), in: row),
-                  let percent = Range(match.range(at: 2), in: row),
-                  let value = Double(row[percent]) else { return nil }
-            let reset = Range(match.range(at: 3), in: row).map { row[$0].trimmingCharacters(in: .whitespaces) }
-            return GeminiModelQuota(
-                modelId: String(row[model]),
-                percentLeft: value,
-                resetTime: nil,
-                resetDescription: reset)
-        }
     }
 }
 

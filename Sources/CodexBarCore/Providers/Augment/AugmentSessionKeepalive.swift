@@ -440,21 +440,8 @@ public final class AugmentSessionKeepalive {
 
 // MARK: - Errors
 
-public enum AugmentSessionKeepaliveError: LocalizedError, Sendable {
-    case invalidResponse
+private enum AugmentSessionKeepaliveError: Error {
     case sessionExpired
-    case networkError(String)
-
-    public var errorDescription: String? {
-        switch self {
-        case .invalidResponse:
-            "Invalid response from session endpoint"
-        case .sessionExpired:
-            "Session has expired"
-        case let .networkError(message):
-            "Network error: \(message)"
-        }
-    }
 }
 
 #endif

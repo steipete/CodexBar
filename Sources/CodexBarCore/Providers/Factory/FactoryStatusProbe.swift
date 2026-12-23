@@ -65,93 +65,63 @@ public enum FactoryCookieImporter {
 
 // MARK: - Factory API Models
 
-public struct FactoryAuthResponse: Codable, Sendable {
-    public let featureFlags: FactoryFeatureFlags?
-    public let organization: FactoryOrganization?
-    public let userProfile: FactoryUserProfile?
+struct FactoryAuthResponse: Decodable {
+    let organization: FactoryOrganization?
+    let userProfile: FactoryUserProfile?
 }
 
-public struct FactoryUserProfile: Codable, Sendable {
-    public let id: String?
-    public let email: String?
+struct FactoryUserProfile: Decodable {
+    let id: String?
 }
 
-public struct FactoryFeatureFlags: Codable, Sendable {
-    public let flags: [String: Bool]?
-    public let configs: [String: AnyCodable]?
+struct FactoryOrganization: Decodable {
+    let name: String?
+    let subscription: FactorySubscription?
 }
 
-public struct FactoryOrganization: Codable, Sendable {
-    public let id: String?
-    public let name: String?
-    public let subscription: FactorySubscription?
+struct FactorySubscription: Decodable {
+    let factoryTier: String?
+    let orbSubscription: FactoryOrbSubscription?
 }
 
-public struct FactorySubscription: Codable, Sendable {
-    public let factoryTier: String?
-    public let orbSubscription: FactoryOrbSubscription?
+struct FactoryOrbSubscription: Decodable {
+    let plan: FactoryPlan?
 }
 
-public struct FactoryOrbSubscription: Codable, Sendable {
-    public let plan: FactoryPlan?
-    public let status: String?
+struct FactoryPlan: Decodable {
+    let name: String?
 }
 
-public struct FactoryPlan: Codable, Sendable {
-    public let name: String?
-    public let id: String?
+struct FactoryUsageResponse: Decodable {
+    let usage: FactoryUsageData?
+    let userId: String?
 }
 
-public struct FactoryUsageResponse: Codable, Sendable {
-    public let usage: FactoryUsageData?
-    public let source: String?
-    public let userId: String?
+struct FactoryUsageData: Decodable {
+    let endDate: Int64?
+    let standard: FactoryTokenUsage?
+    let premium: FactoryTokenUsage?
 }
 
-public struct FactoryUsageData: Codable, Sendable {
-    public let startDate: Int64?
-    public let endDate: Int64?
-    public let standard: FactoryTokenUsage?
-    public let premium: FactoryTokenUsage?
+struct FactoryTokenUsage: Decodable {
+    let userTokens: Int64?
+    let totalAllowance: Int64?
+    let usedRatio: Double?
 }
 
-public struct FactoryTokenUsage: Codable, Sendable {
-    public let userTokens: Int64?
-    public let orgTotalTokensUsed: Int64?
-    public let totalAllowance: Int64?
-    public let usedRatio: Double?
-    public let orgOverageUsed: Int64?
-    public let basicAllowance: Int64?
-    public let orgOverageLimit: Int64?
+struct FactoryBillingLimitsResponse: Decodable {
+    let usesTokenRateLimitsBilling: Bool?
+    let limits: FactoryTokenRateLimits?
+    let extraUsageBalanceCents: Int?
+    let overagePreference: String?
 }
 
-public struct FactoryBillingLimitsResponse: Codable, Sendable {
-    public let usesTokenRateLimitsBilling: Bool
-    public let limits: FactoryTokenRateLimits?
-    public let extraUsageBalanceCents: Int
-    public let overagePreference: String?
-    public let extraUsageAllowed: Bool
-    public let tokenRateLimitsRolloutEligible: Bool
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.usesTokenRateLimitsBilling = try container
-            .decodeIfPresent(Bool.self, forKey: .usesTokenRateLimitsBilling) ?? false
-        self.limits = try container.decodeIfPresent(FactoryTokenRateLimits.self, forKey: .limits)
-        self.extraUsageBalanceCents = try container.decodeIfPresent(Int.self, forKey: .extraUsageBalanceCents) ?? 0
-        self.overagePreference = try container.decodeIfPresent(String.self, forKey: .overagePreference)
-        self.extraUsageAllowed = try container.decodeIfPresent(Bool.self, forKey: .extraUsageAllowed) ?? false
-        self.tokenRateLimitsRolloutEligible = try container
-            .decodeIfPresent(Bool.self, forKey: .tokenRateLimitsRolloutEligible) ?? false
-    }
-}
-
-public struct FactoryTokenRateLimits: Codable, Sendable {
+public struct FactoryTokenRateLimits: Decodable, Sendable {
     public let standard: FactoryLimitPool
     public let core: FactoryLimitPool?
 }
 
-public struct FactoryLimitPool: Codable, Sendable {
+public struct FactoryLimitPool: Decodable, Sendable {
     public let fiveHour: FactoryBillingWindow
     public let weekly: FactoryBillingWindow
     public let monthly: FactoryBillingWindow
@@ -163,7 +133,7 @@ public struct FactoryLimitPool: Codable, Sendable {
     }
 }
 
-public struct FactoryBillingWindow: Codable, Sendable {
+public struct FactoryBillingWindow: Decodable, Sendable {
     public let usedPercent: Double
     public let windowEnd: FlexibleFactoryDate?
     public let secondsRemaining: Double?
@@ -197,7 +167,7 @@ public struct FactoryBillingWindow: Codable, Sendable {
     }
 }
 
-public struct FlexibleFactoryDate: Codable, Sendable {
+public struct FlexibleFactoryDate: Decodable, Sendable {
     public let date: Date
 
     public init(from decoder: Decoder) throws {
@@ -218,23 +188,6 @@ public struct FlexibleFactoryDate: Codable, Sendable {
         }
         throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid Factory date")
     }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(self.date)
-    }
-}
-
-/// Factory config keys are preserved, but their unused values always encode as null.
-public struct AnyCodable: Codable, Sendable {
-    public init(from decoder: Decoder) throws {
-        _ = try decoder.singleValueContainer()
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encodeNil()
-    }
 }
 
 // MARK: - Factory Status Snapshot
@@ -242,24 +195,18 @@ public struct AnyCodable: Codable, Sendable {
 public struct FactoryStatusSnapshot: Sendable {
     /// Standard token usage (user)
     public let standardUserTokens: Int64
-    /// Standard token usage (org total)
-    public let standardOrgTokens: Int64
     /// Standard token allowance
     public let standardAllowance: Int64
     /// Standard usage ratio from API (0.0-1.0), preferred over manual calculation
     /// Falls back to percent-scale (0.0-100.0) when allowance is unavailable.
-    public let standardUsedRatio: Double?
+    public internal(set) var standardUsedRatio: Double?
     /// Premium token usage (user)
     public let premiumUserTokens: Int64
-    /// Premium token usage (org total)
-    public let premiumOrgTokens: Int64
     /// Premium token allowance
     public let premiumAllowance: Int64
     /// Premium usage ratio from API (0.0-1.0), preferred over manual calculation
     /// Falls back to percent-scale (0.0-100.0) when allowance is unavailable.
-    public let premiumUsedRatio: Double?
-    /// Billing period start
-    public let periodStart: Date?
+    public internal(set) var premiumUsedRatio: Double?
     /// Billing period end
     public let periodEnd: Date?
     /// Plan name
@@ -268,58 +215,12 @@ public struct FactoryStatusSnapshot: Sendable {
     public let tier: String?
     /// Organization name
     public let organizationName: String?
-    /// User email
-    public let accountEmail: String?
     /// User ID
     public let userId: String?
-    /// Raw JSON for debugging
-    public let rawJSON: String?
     /// New Factory token-rate-limits billing payload, when enabled for the account.
-    public let tokenRateLimits: FactoryTokenRateLimits?
-    public let extraUsageBalanceCents: Int?
-    public let overagePreference: String?
-
-    public init(
-        standardUserTokens: Int64,
-        standardOrgTokens: Int64,
-        standardAllowance: Int64,
-        standardUsedRatio: Double? = nil,
-        premiumUserTokens: Int64,
-        premiumOrgTokens: Int64,
-        premiumAllowance: Int64,
-        premiumUsedRatio: Double? = nil,
-        periodStart: Date?,
-        periodEnd: Date?,
-        planName: String?,
-        tier: String?,
-        organizationName: String?,
-        accountEmail: String?,
-        userId: String?,
-        rawJSON: String?,
-        tokenRateLimits: FactoryTokenRateLimits? = nil,
-        extraUsageBalanceCents: Int? = nil,
-        overagePreference: String? = nil)
-    {
-        self.standardUserTokens = standardUserTokens
-        self.standardOrgTokens = standardOrgTokens
-        self.standardAllowance = standardAllowance
-        self.standardUsedRatio = standardUsedRatio
-        self.premiumUserTokens = premiumUserTokens
-        self.premiumOrgTokens = premiumOrgTokens
-        self.premiumAllowance = premiumAllowance
-        self.premiumUsedRatio = premiumUsedRatio
-        self.periodStart = periodStart
-        self.periodEnd = periodEnd
-        self.planName = planName
-        self.tier = tier
-        self.organizationName = organizationName
-        self.accountEmail = accountEmail
-        self.userId = userId
-        self.rawJSON = rawJSON
-        self.tokenRateLimits = tokenRateLimits
-        self.extraUsageBalanceCents = extraUsageBalanceCents
-        self.overagePreference = overagePreference
-    }
+    public internal(set) var tokenRateLimits: FactoryTokenRateLimits?
+    public internal(set) var extraUsageBalanceCents: Int?
+    public internal(set) var overagePreference: String?
 
     /// Convert to UsageSnapshot for the common provider interface
     public func toUsageSnapshot() -> UsageSnapshot {
@@ -357,7 +258,7 @@ public struct FactoryStatusSnapshot: Sendable {
         }
         return ProviderIdentitySnapshot(
             providerID: .factory,
-            accountEmail: self.accountEmail,
+            accountEmail: nil,
             accountOrganization: self.organizationName,
             loginMethod: parts.isEmpty ? nil : parts.joined(separator: " - "))
     }
@@ -468,7 +369,6 @@ public struct FactoryStatusProbe: Sendable {
     private struct WorkOSAuthResponse: Decodable {
         let access_token: String
         let refresh_token: String?
-        let organization_id: String?
     }
 
     private let browserDetection: BrowserDetection
@@ -849,7 +749,7 @@ public struct FactoryStatusProbe: Sendable {
         let legacy: FactoryUsageResponse?
         if let data = try? await self.get(billingURL, cookieHeader: cookieHeader, bearerToken: bearerToken),
            let limits = try? JSONDecoder().decode(FactoryBillingLimitsResponse.self, from: data),
-           limits.usesTokenRateLimitsBilling, limits.limits != nil
+           limits.usesTokenRateLimitsBilling == true, limits.limits != nil
         {
             billing = limits
             legacy = nil
@@ -872,23 +772,18 @@ public struct FactoryStatusProbe: Sendable {
         let usage = legacy?.usage
         return FactoryStatusSnapshot(
             standardUserTokens: usage?.standard?.userTokens ?? 0,
-            standardOrgTokens: usage?.standard?.orgTotalTokensUsed ?? 0,
             standardAllowance: usage?.standard?.totalAllowance ?? 0,
             standardUsedRatio: usage?.standard?.usedRatio,
             premiumUserTokens: usage?.premium?.userTokens ?? 0,
-            premiumOrgTokens: usage?.premium?.orgTotalTokensUsed ?? 0,
             premiumAllowance: usage?.premium?.totalAllowance ?? 0,
             premiumUsedRatio: usage?.premium?.usedRatio,
-            periodStart: usage?.startDate.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) },
             periodEnd: usage?.endDate.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) },
             planName: auth.organization?.subscription?.orbSubscription?.plan?.name,
             tier: auth.organization?.subscription?.factoryTier,
             organizationName: auth.organization?.name,
-            accountEmail: nil,
             userId: userId ?? legacy?.userId,
-            rawJSON: nil,
             tokenRateLimits: billing?.limits,
-            extraUsageBalanceCents: billing?.extraUsageBalanceCents,
+            extraUsageBalanceCents: billing.map { $0.extraUsageBalanceCents ?? 0 },
             overagePreference: billing?.overagePreference)
     }
 

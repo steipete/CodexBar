@@ -69,7 +69,7 @@ struct AntigravityQuotaHistoryTests {
         async throws
     {
         let status = AntigravityStatusSnapshot(
-            quotaSummary: AntigravityQuotaSummary(description: nil, groups: [
+            groups: [
                 AntigravityQuotaSummaryGroup(displayName: "Gemini", description: nil, buckets: [
                     AntigravityQuotaSummaryBucket(
                         bucketId: "gemini-custom",
@@ -90,9 +90,7 @@ struct AntigravityQuotaHistoryTests {
                         disabled: false,
                         window: nil),
                 ]),
-            ]),
-            accountEmail: nil,
-            accountPlan: nil)
+            ])
         let snapshot = try status.toUsageSnapshot()
         #expect(snapshot.primary?.windowMinutes == nil)
         let store = UsageStorePlanUtilizationTests.makeStore()

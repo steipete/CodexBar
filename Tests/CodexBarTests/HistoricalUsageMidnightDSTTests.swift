@@ -27,9 +27,9 @@ struct HistoricalUsageMidnightDSTTests {
             .map { day, credits in
                 OpenAIDashboardDailyBreakdown(day: day, services: [], totalCreditsUsed: credits)
             }
+        let days = HistoricalUsageHistoryStore.parseDayUsages(from: breakdown, asOf: asOf, calendar: calendar)
         func credits(from start: Date, to end: Date) -> Double {
-            HistoricalUsageHistoryStore._creditsUsedForTesting(
-                breakdown: breakdown, asOf: asOf, start: start, end: end, calendar: calendar)
+            HistoricalUsageHistoryStore.creditsUsed(from: days, between: start, and: end)
         }
         #expect(abs(credits(from: firstStart, to: asOf) - 35) < 0.001)
         #expect(abs(credits(from: firstStart, to: secondStart) - 23) < 0.001)

@@ -13,8 +13,7 @@ extension UsageStore {
 
     private struct ClaudeRefreshReconciliation {
         let disposition: ClaudeRefreshDisposition
-        let oauthHistoryPersistentRefHash: String?
-        let oauthActiveAccountObservation: ClaudeOAuthActiveAccountObservation
+        var oauthActiveAccountObservation: ClaudeOAuthActiveAccountObservation = .changed
         var credentialFingerprint: String?
     }
 
@@ -84,14 +83,6 @@ extension UsageStore {
     /// Force refresh Augment session (called from UI button)
     func forceRefreshAugmentSession() async {
         await self.performRuntimeAction(.forceSessionRefresh, for: .augment)
-    }
-
-    private func providerRefreshSpec(_ provider: UsageProvider) async -> ProviderSpec? {
-        if let override = self._test_providerRefreshOverride {
-            await override(provider)
-            return nil
-        }
-        return self.providerSpecs[provider]
     }
 
     private func captureRefreshPublicationContext(
@@ -300,7 +291,11 @@ extension UsageStore {
         retryMode: ProviderRefreshRetryMode?,
         codexAccountIDs: Set<String>?) async -> ProviderRefreshRetryMode?
     {
-        guard let spec = await self.providerRefreshSpec(provider) else { return nil }
+        if let override = self._test_providerRefreshOverride {
+            await override(provider)
+            return nil
+        }
+        guard let spec = self.providerSpecs[provider] else { return nil }
         guard self.isCurrentProviderRefreshGeneration(provider, generation: generation) else { return nil }
         let codexExplicitPAT = provider == .codex && self.settings.codexUsageDataSource == .pat
         let codexPreparation = provider == .codex ? self.prepareCodexRefreshPublication() : nil
@@ -328,7 +323,7 @@ extension UsageStore {
             // so the existing single-card render keeps working when only personal is shown.
             // The presence of multi-element kiloScopeSnapshots triggers stacked rendering.
         } else if provider == .kilo {
-            await MainActor.run { self.kiloScopeSnapshots = [] }
+            self.kiloScopeSnapshots = []
         }
 
         if provider == .claude {
@@ -342,13 +337,10 @@ extension UsageStore {
                 accounts: tokenAccountPreparation.accounts,
                 generation: generation)
             return nil
-        } else {
-            _ = await MainActor.run {
-                self.reconcileSelectedTokenAccountSnapshotBeforeRefresh(
-                    provider: provider,
-                    accounts: tokenAccountPreparation.accounts)
-            }
         }
+        self.reconcileSelectedTokenAccountSnapshotBeforeRefresh(
+            provider: provider,
+            accounts: tokenAccountPreparation.accounts)
 
         let tokenAccount = self.settings.effectiveSelectedTokenAccount(for: provider)
         let fetchContext = self.makeFetchContext(
@@ -362,7 +354,9 @@ extension UsageStore {
             hasSelectedTokenAccount: tokenAccount != nil,
             hasAdminAPIKey: claudeHasAdminAPIKey)
         let priorClaudeSourceLabel = provider == .claude ? self.lastSourceLabels[.claude] : nil
-        self.diagnostics[provider.instanceID] = nil
+        if self.diagnostics[provider.instanceID] != nil {
+            self.diagnostics[provider.instanceID] = nil
+        }
         let claudeAuthStateBeforeFetch = claudeActiveAccountIdentitySourceEligible
             ? await Self.captureClaudeRefreshAuthState(
                 environment: fetchContext.env, invalidatingCredentialsCache: true)
@@ -372,7 +366,8 @@ extension UsageStore {
         let codexResetCreditsFetcher = self.codexResetCreditsFetcher(workspaceAccountID: fetchContext.codexWorkspaceID)
         let previousCodexSnapshot = codexPreparation?.previousSnapshot
         let codexMissingWindowBackfillSnapshot = codexPreparation?.missingWindowBackfillSnapshot
-        let fetchOutcome: @Sendable () async -> ProviderFetchOutcome = {
+        // Keep keychain and process reads off MainActor, including retries.
+        @concurrent @Sendable func fetchOutcome() async -> ProviderFetchOutcome {
             let outcome = await descriptor.fetchOutcome(context: fetchContext)
             guard provider == .codex else { return outcome }
             return await Self.attachingCodexResetCreditsIfNeeded(
@@ -380,17 +375,10 @@ extension UsageStore {
                 env: fetchContext.env,
                 fetcher: codexResetCreditsFetcher)
         }
-        // Keep provider fetch work off MainActor so slow keychain/process reads don't stall menu/UI responsiveness.
         let initialOutcome: ProviderFetchOutcome = if let override = self._test_providerFetchOutcomeOverride {
             await override(provider)
         } else {
-            await withTaskGroup(
-                of: ProviderFetchOutcome.self,
-                returning: ProviderFetchOutcome.self)
-            { group in
-                group.addTask(operation: fetchOutcome)
-                return await group.next()!
-            }
+            await fetchOutcome()
         }
         guard let outcome = await self.resolvedCodexRefreshOutcome(.init(
             provider: provider,
@@ -434,7 +422,6 @@ extension UsageStore {
             tokenAccount: tokenAccount,
             priorTokenAccountSnapshot: priorTokenAccountSnapshot,
             codexLimitResetOwnerKey: publishedCodexLimitResetOwnerKey,
-            claudeOAuthHistoryPersistentRefHash: claudeReconciliation.oauthHistoryPersistentRefHash,
             claudeOAuthActiveAccountObservation: claudeReconciliation.oauthActiveAccountObservation,
             claudeCredentialFingerprint: claudeReconciliation.credentialFingerprint)
         return await self.completeProviderRefreshPass(
@@ -503,17 +490,11 @@ extension UsageStore {
         input: ClaudeRefreshReconciliationInput) async -> ClaudeRefreshReconciliation
     {
         guard input.provider == .claude else {
-            return ClaudeRefreshReconciliation(
-                disposition: .apply,
-                oauthHistoryPersistentRefHash: nil,
-                oauthActiveAccountObservation: .changed)
+            return ClaudeRefreshReconciliation(disposition: .apply)
         }
         let historyAccountState = await Self.captureClaudeRefreshAuthState(environment: input.environment)
         guard self.isCurrentProviderRefreshGeneration(input.provider, generation: input.generation) else {
-            return ClaudeRefreshReconciliation(
-                disposition: .discard,
-                oauthHistoryPersistentRefHash: nil,
-                oauthActiveAccountObservation: .changed)
+            return ClaudeRefreshReconciliation(disposition: .discard)
         }
         let fingerprintAfterFetch = historyAccountState.fingerprintToken
         let authChangedDuringFetch = fingerprintAfterFetch != input.beforeFetch?.fingerprintToken
@@ -522,20 +503,19 @@ extension UsageStore {
             dataSource: input.dataSource,
             outcome: input.outcome,
             priorSourceLabel: input.priorSourceLabel)
-        await Self.invalidateClaudeCredentialsFileCacheIfNeeded(
-            changedDuringFetch: shouldTrackActiveAccount && authChangedDuringFetch,
-            environment: input.environment)
-        guard self.isCurrentProviderRefreshGeneration(input.provider, generation: input.generation) else {
-            return ClaudeRefreshReconciliation(
-                disposition: .discard,
-                oauthHistoryPersistentRefHash: nil,
-                oauthActiveAccountObservation: .changed)
+        if shouldTrackActiveAccount, authChangedDuringFetch {
+            await Self.invalidateClaudeCredentialsFileCacheIfNeeded(environment: input.environment)
         }
+        guard self.isCurrentProviderRefreshGeneration(input.provider, generation: input.generation) else {
+            return ClaudeRefreshReconciliation(disposition: .discard)
+        }
+        let result = try? input.outcome.result.get()
+        let successfulCLI = result?.strategyKind == .cli
         let activeAccountChangedDuringFetch = Self.claudeActiveAccountChangedDuringFetch(
             beforeFetch: input.beforeFetch?.activeAccountIdentity,
             afterFetch: historyAccountState.activeAccountIdentity,
             shouldTrack: shouldTrackActiveAccount,
-            successfulCLIOutcome: Self.isSuccessfulClaudeCLIOutcome(input.outcome))
+            successfulCLIOutcome: successfulCLI)
         let activeAccountReconciliation = self.reconcileClaudeActiveAccountIdentity(
             beforeFetch: input.beforeFetch?.activeAccountIdentity,
             afterFetch: historyAccountState.activeAccountIdentity,
@@ -543,16 +523,15 @@ extension UsageStore {
                 .compactMap(\.self),
             shouldTrack: shouldTrackActiveAccount,
             environment: input.environment)
-        let successfulOAuth = Self.isSuccessfulClaudeOAuthOutcome(input.outcome)
-        let successfulOAuthCredentialOwner = Self.successfulClaudeOAuthCredentialOwner(input.outcome)
-        let successfulOAuthHasIndependentAuthority = successfulOAuth && (
-            successfulOAuthCredentialOwner == .environment || successfulOAuthCredentialOwner == .codexbar)
+        let successfulOAuthCredentialOwner = result?.strategyKind == .oauth ? result?.claudeOAuthCredentialOwner : nil
+        let successfulOAuthHasIndependentAuthority =
+            successfulOAuthCredentialOwner == .environment || successfulOAuthCredentialOwner == .codexbar
         let activeAccountChangedDuringFetchForOutcome =
             activeAccountChangedDuringFetch && !successfulOAuthHasIndependentAuthority
         let credentialsChanged = shouldTrackActiveAccount && !successfulOAuthHasIndependentAuthority && (
             input.beforeFetch?.credentialsFileChanged == true || authChangedDuringFetch
                 || activeAccountReconciliation.changed)
-        let activeAccountMismatch = successfulOAuth && successfulOAuthCredentialOwner == .claudeCLI && (
+        let activeAccountMismatch = successfulOAuthCredentialOwner == .claudeCLI && (
             activeAccountChangedDuringFetch || activeAccountReconciliation.changedFromPersistedIdentity)
         let quarantinedCredentialsFile = if successfulOAuthCredentialOwner == .claudeCLI {
             await Self.isClaudeCredentialsFileQuarantinedForOAuth(environment: input.environment)
@@ -561,18 +540,15 @@ extension UsageStore {
         }
         let oauthAccountMismatch = activeAccountMismatch || quarantinedCredentialsFile
         if oauthAccountMismatch {
-            if activeAccountMismatch, successfulOAuthCredentialOwner == .claudeCLI {
+            if activeAccountMismatch {
                 await Self.quarantineClaudeCredentialsFileForOAuth(environment: input.environment)
             }
             await Self.invalidateClaudeOAuthCache(environment: input.environment)
             guard self.isCurrentProviderRefreshGeneration(input.provider, generation: input.generation) else {
-                return ClaudeRefreshReconciliation(
-                    disposition: .discard,
-                    oauthHistoryPersistentRefHash: nil,
-                    oauthActiveAccountObservation: .changed)
+                return ClaudeRefreshReconciliation(disposition: .discard)
             }
         }
-        let ownerCLIRecoverySucceeded = !input.ownerCLIRecoveryPass || Self.isSuccessfulClaudeCLIOutcome(input.outcome)
+        let ownerCLIRecoverySucceeded = !input.ownerCLIRecoveryPass || successfulCLI
         if !oauthAccountMismatch, !activeAccountChangedDuringFetchForOutcome, ownerCLIRecoverySucceeded {
             self.persistClaudeActiveAccountIdentity(
                 activeAccountReconciliation.newestIdentity,
@@ -582,14 +558,11 @@ extension UsageStore {
             priorSourceLabel: input.priorSourceLabel,
             dataSource: input.dataSource,
             outcome: input.outcome)
-        let persistentRefHash = Self.stableClaudeKeychainPersistentRefHash(
-            beforeFetch: input.beforeFetch,
-            afterFetchFingerprintToken: fingerprintAfterFetch,
-            afterFetchPersistentRefHash: historyAccountState.keychainPersistentRefHash,
-            accountStateWasStable: historyAccountState.accountStateWasStable)
         let activeAccountObservation = Self.claudeOAuthActiveAccountObservation(
-            beforeFetch: input.beforeFetch,
-            afterFetch: historyAccountState)
+            identityBeforeFetch: input.beforeFetch?.activeAccountIdentity,
+            identityAfterFetch: historyAccountState.activeAccountIdentity,
+            beforeFetchWasStable: input.beforeFetch?.accountStateWasStable == true,
+            afterFetchWasStable: historyAccountState.accountStateWasStable)
 
         // Only the ambient CLI authority observes Claude's account/config files. Source-authority changes apply to
         // every Claude route, but retire only the live projection; configured token-account caches remain isolated.
@@ -605,7 +578,6 @@ extension UsageStore {
         }
         return ClaudeRefreshReconciliation(
             disposition: disposition,
-            oauthHistoryPersistentRefHash: persistentRefHash,
             oauthActiveAccountObservation: activeAccountObservation,
             credentialFingerprint: historyAccountState.accountStateWasStable &&
                 input.beforeFetch?.fingerprintToken == fingerprintAfterFetch && fingerprintAfterFetch != "none"
@@ -618,6 +590,7 @@ extension UsageStore {
         attempts: [ProviderFetchAttempt],
         context: ProviderRefreshOutcomeContext) async
     {
+        guard self.isCurrentProviderRefreshGeneration(provider, generation: context.generation) else { return }
         let rawScoped = result.usage.scoped(to: provider)
         // Provider-specific by design: Codex results are discarded when managed-account ownership changes mid-fetch.
         if provider == .codex,
@@ -644,83 +617,51 @@ extension UsageStore {
         } else {
             scoped
         }
-        let publication = await MainActor.run { () -> (snapshot: UsageSnapshot, sessionRestored: Bool)? in
-            guard self.isCurrentProviderRefreshGeneration(provider, generation: context.generation) else {
-                return nil
-            }
-            if provider == .codex,
-               let codexExpectedGuard = context.codexExpectedGuard,
-               !self.shouldApplyCodexUsageResult(expectedGuard: codexExpectedGuard, usage: rawScoped)
-            {
-                self.retireCodexStateIfRefreshOwnerChanged(
-                    expectedGuard: codexExpectedGuard,
-                    generation: context.generation)
-                return nil
-            }
-            self.lastFetchAttempts[provider.instanceID] = attempts
-            let resetBackfillSource = if provider == .codex {
-                context.codexLimitResetOwnerKey == nil
-                    ? nil
-                    : self.codexLastKnownResetSnapshot(matching: context.codexExpectedGuard)
-            } else {
-                self.lastKnownResetSnapshots[provider.instanceID]
-            }
-            // Resolve display-only allowances after any suspended request has completed.
-            let allowanceCurrent = self.resolvingCurrentCopilotAllowance(in: accountScoped, provider: provider)
-            let backfilled = self.preparePublishedSnapshot(
-                allowanceCurrent, provider: provider, resetBackfillSource: resetBackfillSource, context: context)
-            let notifications = self.handleProviderRefreshNotifications(
-                provider: provider, result: result, snapshot: backfilled, context: context)
-            self.lastKnownResetSnapshots[provider.instanceID] = backfilled
-            self.snapshots[provider.instanceID] = backfilled
-            self.widgetUsagePreservationBlockedProviders.remove(provider.instanceID)
-            if provider == .deepseek {
-                self.clearDeepSeekProfileTransition()
-            }
-            self.publishProviderDerivedTokenSnapshot(from: backfilled, for: provider)
-            self.lastSourceLabels[provider.instanceID] = result.sourceLabel
-            self.recordProviderFetchSuccessErrorState(provider: provider)
-            self.diagnostics[provider.instanceID] = result.diagnostic
-            if let tokenAccount = currentTokenAccount {
-                self.cacheTokenAccountSnapshot(
-                    provider: provider,
-                    account: tokenAccount,
-                    snapshot: backfilled,
-                    sourceLabel: result.sourceLabel)
-            }
-            if provider == .gemini {
-                self.clearGeminiConsumerTierDeprecationObservation()
-            }
-            self.knownLimitsAvailabilityByProvider.removeValue(forKey: provider.instanceID)
-            self.failureGates[provider.instanceID]?.recordSuccess()
-            self.recordCodexRefreshSuccessPublication(
-                provider: provider,
-                scoped: scoped,
-                backfilled: backfilled,
-                result: result,
-                context: context)
-            self.emitUsageUpdatedHook(
-                provider: provider.instanceID,
-                snapshot: backfilled,
-                rateKey: notifications.account)
-            return (backfilled, notifications.sessionRestored)
+        self.lastFetchAttempts[provider.instanceID] = attempts
+        let resetBackfillSource = if provider == .codex {
+            context.codexLimitResetOwnerKey == nil
+                ? nil
+                : self.codexLastKnownResetSnapshot(matching: context.codexExpectedGuard)
+        } else {
+            self.lastKnownResetSnapshots[provider.instanceID]
         }
-        guard let publication else { return }
-        let backfilled = publication.snapshot
+        // Resolve display-only allowances after any suspended request has completed.
+        let allowanceCurrent = self.resolvingCurrentCopilotAllowance(in: accountScoped, provider: provider)
+        let backfilled = self.preparePublishedSnapshot(
+            allowanceCurrent, provider: provider, resetBackfillSource: resetBackfillSource, context: context)
+        let notifications = self.handleProviderRefreshNotifications(
+            provider: provider, result: result, snapshot: backfilled, context: context)
+        self.publishSuccessfulUsage(backfilled, provider: provider, sourceLabel: result.sourceLabel)
+        let id = provider.instanceID
+        self.clearClaudeHistoryFallbackEligibility(provider: provider)
+        if self.diagnostics[id] != result.diagnostic { self.diagnostics[id] = result.diagnostic }
+        if let tokenAccount = currentTokenAccount {
+            self.cacheTokenAccountSnapshot(
+                provider: provider,
+                account: tokenAccount,
+                snapshot: backfilled,
+                sourceLabel: result.sourceLabel)
+        }
+        if provider == .gemini {
+            self.clearGeminiConsumerTierDeprecationObservation()
+        }
+        if self.knownLimitsAvailabilityByProvider[id] != nil { self.knownLimitsAvailabilityByProvider[id] = nil }
+        self.failureGates[provider.instanceID]?.recordSuccess()
+        self.recordCodexRefreshSuccessPublication(
+            provider: provider,
+            scoped: scoped,
+            backfilled: backfilled,
+            result: result,
+            context: context)
+        self.emitUsageUpdatedHook(
+            provider: provider.instanceID,
+            snapshot: backfilled,
+            rateKey: notifications.account)
         self.refreshClaudeVersionAfterUserInitiatedCLIFetch(provider: provider, strategyKind: result.strategyKind)
         let isClaudeOAuthSample = provider == .claude && result.strategyKind == .oauth
-        let claudeOAuthPersistentRefHash: String? = if isClaudeOAuthSample,
-                                                       result.claudeOAuthKeychainPersistentRefHash == context
-                                                           .claudeOAuthHistoryPersistentRefHash
-        {
-            result.claudeOAuthKeychainPersistentRefHash
-        } else {
-            nil
-        }
         await self.recordPlanUtilizationHistorySample(
             provider: provider,
             snapshot: backfilled,
-            claudeOAuthPersistentRefHash: claudeOAuthPersistentRefHash,
             claudeOAuthHistoryOwnerIdentifier: isClaudeOAuthSample
                 ? result.claudeOAuthHistoryOwnerIdentifier
                 : nil,
@@ -728,14 +669,15 @@ extension UsageStore {
                 && result.claudeOAuthKeychainCredentialMismatch,
             claudeOAuthKeychainCredentialAbsent: isClaudeOAuthSample
                 && result.claudeOAuthKeychainCredentialAbsent,
+            // Refresh observes files only. A strategy's Keychain reference alone cannot prove continuity.
             claudeOAuthKeychainCredentialUnavailable: isClaudeOAuthSample
-                && (result.claudeOAuthKeychainCredentialUnavailable
-                    || (result.claudeOAuthKeychainPersistentRefHash != nil
-                        && claudeOAuthPersistentRefHash == nil)),
+                &&
+                (result.claudeOAuthKeychainCredentialUnavailable || result
+                    .claudeOAuthKeychainPersistentRefHash != nil),
             claudeOAuthActiveAccountObservation: context.claudeOAuthActiveAccountObservation,
             isClaudeOAuthSample: isClaudeOAuthSample,
             codexLimitResetOwnerKey: context.codexLimitResetOwnerKey,
-            sessionRestoredNotificationPending: publication.sessionRestored,
+            sessionRestoredNotificationPending: notifications.sessionRestored,
             // Cached sources retain their capture time; the history merger skips identical observations.
             now: result.observedAt ?? Date())
         guard self.isCurrentProviderRefreshGeneration(provider, generation: context.generation) else { return }
@@ -747,6 +689,19 @@ extension UsageStore {
         if provider == .codex {
             self.recordCodexHistoricalSampleIfNeeded(snapshot: backfilled)
         }
+    }
+
+    func publishSuccessfulUsage(_ snapshot: UsageSnapshot, provider: UsageProvider, sourceLabel: String) {
+        self.lastKnownResetSnapshots[provider.instanceID] = snapshot
+        self.snapshots[provider.instanceID] = snapshot
+        self.widgetUsagePreservationBlockedProviders.remove(provider.instanceID)
+        if provider == .deepseek {
+            self.clearDeepSeekProfileTransition()
+        }
+        self.publishProviderDerivedTokenSnapshot(from: snapshot, for: provider)
+        let id = provider.instanceID
+        if self.lastSourceLabels[id] != sourceLabel { self.lastSourceLabels[id] = sourceLabel }
+        if self.errors[id] != nil { self.errors[id] = nil }
     }
 
     private func applyProviderRefreshFailure(
@@ -764,27 +719,22 @@ extension UsageStore {
                 generation: context.generation)
             return
         }
-        // Credential-change cleanup already ran above; cancellation is now safe to suppress.
-        if Self.shouldSuppressProviderCancellation(error, priorSnapshot: self.snapshots[provider.instanceID]) {
-            if provider == .deepseek,
-               self.isCurrentProviderRefreshGeneration(provider, generation: context.generation)
-            {
-                self.markDeepSeekProfileTransitionUnavailable()
-            }
-            return
-        }
         guard self.isCurrentProviderRefreshGeneration(provider, generation: context.generation) else { return }
         if provider == .deepseek {
             self.markDeepSeekProfileTransitionUnavailable()
+        }
+        // Credential-change cleanup already ran above; cancellation is now safe to suppress.
+        if Self.shouldSuppressProviderCancellation(error, priorSnapshot: self.snapshots[provider.instanceID]) {
+            return
         }
         self.handleCredentialOutcome(
             provider: provider,
             account: self.credentialAccount(provider: provider, context: context),
             result: .failure(error))
-        self.bindCodexFailurePublicationOwner(
-            provider: provider,
-            expectedGuard: context.codexExpectedGuard)
         if provider == .codex {
+            if let expectedGuard = context.codexExpectedGuard {
+                self.lastCodexUsagePublicationGuard = expectedGuard
+            }
             self.reconcileCodexWidgetAccountSnapshots(after: error)
         }
         self.lastFetchAttempts[provider.instanceID] = attempts
@@ -823,20 +773,12 @@ extension UsageStore {
             .backfillingResetTimesForProvider(provider, from: resetBackfillSource)
     }
 
-    private func preservingDeepSeekProfileCatalog(
+    func preservingDeepSeekProfileCatalog(
         in snapshot: UsageSnapshot,
         provider: UsageProvider) -> UsageSnapshot
     {
         guard provider == .deepseek else { return snapshot }
         return snapshot.preservingDeepSeekPlatformProfiles(from: self.presentationSnapshot(for: .deepseek))
-    }
-
-    private func bindCodexFailurePublicationOwner(
-        provider: UsageProvider,
-        expectedGuard: CodexAccountScopedRefreshGuard?)
-    {
-        guard provider == .codex, let expectedGuard else { return }
-        self.lastCodexUsagePublicationGuard = expectedGuard
     }
 
     func retireCodexStateIfRefreshOwnerChanged(
@@ -919,7 +861,6 @@ extension UsageStore {
     private struct ClaudeRefreshAuthState {
         let fingerprintToken: String
         let credentialsFileChanged: Bool
-        let keychainPersistentRefHash: String?
         let activeAccountUuid: String?
         let activeAccountIdentity: String?
         let accountStateWasStable: Bool
@@ -960,12 +901,7 @@ extension UsageStore {
             // its reset snapshots can be published or backfilled.
             return result.strategyKind == .cli || result.strategyKind == .oauth
         case .failure:
-            if dataSource == .cli {
-                return true
-            }
-            let normalizedPriorSource = priorSourceLabel?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            // Provider-specific by design: Claude's legacy CLI source label is part of refresh continuity.
-            return normalizedPriorSource == "claude" || normalizedPriorSource == "cli"
+            return dataSource == .cli || ClaudeSourceAuthority(sourceLabel: priorSourceLabel) == .cli
         }
     }
 
@@ -977,31 +913,6 @@ extension UsageStore {
     {
         guard shouldTrack, let beforeFetch, beforeFetch != afterFetch else { return false }
         return afterFetch != nil || successfulCLIOutcome
-    }
-
-    private nonisolated static func isSuccessfulClaudeCLIOutcome(_ outcome: ProviderFetchOutcome) -> Bool {
-        guard case let .success(result) = outcome.result else { return false }
-        if case .cli = result.strategyKind {
-            return true
-        }
-        return false
-    }
-
-    private nonisolated static func isSuccessfulClaudeOAuthOutcome(_ outcome: ProviderFetchOutcome) -> Bool {
-        guard case let .success(result) = outcome.result else { return false }
-        if case .oauth = result.strategyKind {
-            return true
-        }
-        return false
-    }
-
-    private nonisolated static func successfulClaudeOAuthCredentialOwner(
-        _ outcome: ProviderFetchOutcome) -> ClaudeOAuthCredentialOwner?
-    {
-        guard case let .success(result) = outcome.result,
-              result.strategyKind == .oauth
-        else { return nil }
-        return result.claudeOAuthCredentialOwner
     }
 
     private enum ClaudeSourceAuthority: Equatable {
@@ -1073,138 +984,50 @@ extension UsageStore {
         return priorAuthority != currentAuthority
     }
 
+    @concurrent
     private nonisolated static func captureClaudeRefreshAuthState(
         environment: [String: String],
         invalidatingCredentialsCache: Bool = false) async -> ClaudeRefreshAuthState
     {
-        await withTaskGroup(of: ClaudeRefreshAuthState.self, returning: ClaudeRefreshAuthState.self) { group in
-            group.addTask {
-                let credentialsFileChanged = invalidatingCredentialsCache && ClaudeOAuthCredentialsStore
-                    .invalidateCacheIfCredentialsFileChanged(environment: environment)
-                let fingerprintBefore = ClaudeOAuthCredentialsStore
-                    .currentCredentialsFileFingerprintWithoutPromptForAuthGate(environment: environment) ?? "none"
-                let activeAccountUuid = Self.activeClaudeAccountUuid(environment: environment)
-                let activeAccountIdentity = activeAccountUuid.map {
-                    Self.claudeAccountIdentity($0, environment: environment)
-                }
-                let fingerprintAfter = ClaudeOAuthCredentialsStore
-                    .currentCredentialsFileFingerprintWithoutPromptForAuthGate(environment: environment) ?? "none"
-                let wasStable = fingerprintBefore == fingerprintAfter
-                return ClaudeRefreshAuthState(
-                    fingerprintToken: fingerprintAfter,
-                    credentialsFileChanged: credentialsFileChanged,
-                    keychainPersistentRefHash: nil,
-                    activeAccountUuid: activeAccountUuid,
-                    activeAccountIdentity: activeAccountIdentity,
-                    accountStateWasStable: wasStable)
-            }
-            return await group.next()!
+        let credentialsFileChanged = invalidatingCredentialsCache && ClaudeOAuthCredentialsStore
+            .invalidateCacheIfCredentialsFileChanged(environment: environment)
+        let fingerprintBefore = ClaudeOAuthCredentialsStore
+            .currentCredentialsFileFingerprintWithoutPromptForAuthGate(environment: environment) ?? "none"
+        let activeAccountUuid = Self.activeClaudeAccountUuid(environment: environment)
+        let activeAccountIdentity = activeAccountUuid.map {
+            Self.claudeAccountIdentity($0, environment: environment)
         }
+        let fingerprintAfter = ClaudeOAuthCredentialsStore
+            .currentCredentialsFileFingerprintWithoutPromptForAuthGate(environment: environment) ?? "none"
+        let wasStable = fingerprintBefore == fingerprintAfter
+        return ClaudeRefreshAuthState(
+            fingerprintToken: fingerprintAfter,
+            credentialsFileChanged: credentialsFileChanged,
+            activeAccountUuid: activeAccountUuid,
+            activeAccountIdentity: activeAccountIdentity,
+            accountStateWasStable: wasStable)
     }
 
-    private nonisolated static func claudeOAuthActiveAccountObservation(
-        beforeFetch: ClaudeRefreshAuthState?,
-        afterFetch: ClaudeRefreshAuthState?) -> ClaudeOAuthActiveAccountObservation
-    {
-        guard let beforeFetch,
-              beforeFetch.accountStateWasStable,
-              let afterFetch,
-              afterFetch.accountStateWasStable,
-              beforeFetch.activeAccountIdentity == afterFetch.activeAccountIdentity
-        else {
-            return .changed
-        }
-        return .stable(identity: afterFetch.activeAccountIdentity)
-    }
-
-    private nonisolated static func stableClaudeKeychainPersistentRefHash(
-        beforeFetch: ClaudeRefreshAuthState?,
-        afterFetchFingerprintToken: String?,
-        afterFetchPersistentRefHash: String?,
-        accountStateWasStable: Bool) -> String?
-    {
-        guard accountStateWasStable,
-              let beforeFetch,
-              beforeFetch.accountStateWasStable,
-              beforeFetch.fingerprintToken == afterFetchFingerprintToken,
-              let beforeFetchPersistentRefHash = beforeFetch.keychainPersistentRefHash,
-              beforeFetchPersistentRefHash == afterFetchPersistentRefHash
-        else {
-            return nil
-        }
-        return beforeFetchPersistentRefHash
-    }
-
-    #if DEBUG
-    nonisolated static func _stableClaudeKeychainPersistentRefHashForTesting(
-        beforeFetchFingerprintToken: String,
-        afterFetchFingerprintToken: String,
-        beforeFetchPersistentRefHash: String?,
-        afterFetchPersistentRefHash: String?) -> String?
-    {
-        self.stableClaudeKeychainPersistentRefHash(
-            beforeFetch: ClaudeRefreshAuthState(
-                fingerprintToken: beforeFetchFingerprintToken,
-                credentialsFileChanged: false,
-                keychainPersistentRefHash: beforeFetchPersistentRefHash,
-                activeAccountUuid: nil,
-                activeAccountIdentity: nil,
-                accountStateWasStable: true),
-            afterFetchFingerprintToken: afterFetchFingerprintToken,
-            afterFetchPersistentRefHash: afterFetchPersistentRefHash,
-            accountStateWasStable: true)
-    }
-
-    nonisolated static func _claudeOAuthActiveAccountObservationForTesting(
+    nonisolated static func claudeOAuthActiveAccountObservation(
         identityBeforeFetch: String?,
         identityAfterFetch: String?,
-        beforeFetchWasStable: Bool = true,
-        afterFetchWasStable: Bool = true) -> ClaudeOAuthActiveAccountObservation
+        beforeFetchWasStable: Bool,
+        afterFetchWasStable: Bool) -> ClaudeOAuthActiveAccountObservation
     {
-        self.claudeOAuthActiveAccountObservation(
-            beforeFetch: ClaudeRefreshAuthState(
-                fingerprintToken: "before",
-                credentialsFileChanged: false,
-                keychainPersistentRefHash: "before-ref",
-                activeAccountUuid: nil,
-                activeAccountIdentity: identityBeforeFetch,
-                accountStateWasStable: beforeFetchWasStable),
-            afterFetch: ClaudeRefreshAuthState(
-                fingerprintToken: "after",
-                credentialsFileChanged: false,
-                keychainPersistentRefHash: "after-ref",
-                activeAccountUuid: nil,
-                activeAccountIdentity: identityAfterFetch,
-                accountStateWasStable: afterFetchWasStable))
-    }
-    #endif
-
-    private nonisolated static func invalidateClaudeCredentialsFileCacheIfChanged(
-        environment: [String: String]) async -> Bool
-    {
-        await withTaskGroup(of: Bool.self, returning: Bool.self) { group in
-            group.addTask {
-                ClaudeOAuthCredentialsStore.invalidateCacheIfCredentialsFileChanged(environment: environment)
-            }
-            return await group.next()!
+        guard beforeFetchWasStable, afterFetchWasStable, identityBeforeFetch == identityAfterFetch else {
+            return .changed
         }
+        return .stable(identity: identityAfterFetch)
     }
 
-    private nonisolated static func invalidateClaudeCredentialsFileCacheIfNeeded(
-        changedDuringFetch: Bool,
-        environment: [String: String]) async
-    {
-        guard changedDuringFetch else { return }
-        _ = await self.invalidateClaudeCredentialsFileCacheIfChanged(environment: environment)
+    @concurrent
+    private nonisolated static func invalidateClaudeCredentialsFileCacheIfNeeded(environment: [String: String]) async {
+        _ = ClaudeOAuthCredentialsStore.invalidateCacheIfCredentialsFileChanged(environment: environment)
     }
 
+    @concurrent
     private nonisolated static func invalidateClaudeOAuthCache(environment: [String: String]) async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                ClaudeOAuthCredentialsStore.invalidateCache(environment: environment)
-            }
-            await group.waitForAll()
-        }
+        ClaudeOAuthCredentialsStore.invalidateCache(environment: environment)
     }
 
     private func clearClaudeCredentialDerivedStateForCredentialSwap() {
@@ -1406,7 +1229,7 @@ extension UsageStore {
         return (currentAccount, cached)
     }
 
-    private func tokenAccountSnapshot(
+    func tokenAccountSnapshot(
         provider: UsageProvider,
         account: ProviderTokenAccount?) -> TokenAccountUsageSnapshot?
     {

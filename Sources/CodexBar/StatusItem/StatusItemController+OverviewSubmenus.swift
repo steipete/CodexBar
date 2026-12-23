@@ -7,31 +7,9 @@ extension StatusItemController {
         model: UsageMenuCardView.Model,
         width: CGFloat) -> NSMenu?
     {
-        if provider == .openai,
-           self.settings.costSummaryShowsSubmenu(for: provider),
-           let submenu = self.makeOpenAIAPIUsageSubmenu(provider: provider, width: width)
-        {
-            return submenu
-        }
-        // Mistral's top usage pane has no rate-limit bars of its own, so its Overview row prioritizes
-        // cost history when the display style permits it. Other `tokenCostRequiresProviderSnapshot`
-        // providers (e.g. opencodego) show real rate-limit bars and fall through to the generic check.
-        if provider == .mistral,
-           self.settings.costSummaryShowsSubmenu(for: provider),
-           let submenu = self.makeCostHistorySubmenu(provider: provider, width: width)
-        {
-            return submenu
-        }
-        if self.settings.costSummaryShowsSubmenu(for: provider),
-           model.tokenUsage != nil,
-           let submenu = self.makeCostHistorySubmenu(provider: provider, width: width)
-        {
-            return submenu
-        }
-        if let submenu = self.makeUsageHistorySubmenu(provider: provider, width: width) {
-            return submenu
-        }
-        return self.makeStorageBreakdownSubmenu(provider: provider, width: width)
+        self.usageCostSubmenu(provider: provider, showsCost: model.tokenUsage != nil, width: width)
+            ?? self.makeUsageHistorySubmenu(provider: provider, width: width)
+            ?? self.makeStorageBreakdownSubmenu(provider: provider, width: width)
     }
 
     @objc func selectOverviewProvider(_ sender: NSMenuItem) {
@@ -60,6 +38,6 @@ extension StatusItemController {
         }
         // Custom-view clicks stay open and rebuild next turn. Standard menu-item activation can close;
         // menuWillOpen then renders the saved provider without doing structural work inside the action.
-        self.requestProviderSwitcherMenuRebuild(menu, provider: provider.firstPartyProvider)
+        self.deferSwitcherMenuRebuildIfStillVisible(menu, provider: provider.firstPartyProvider)
     }
 }

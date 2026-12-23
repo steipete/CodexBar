@@ -88,15 +88,6 @@ public enum MiMoCookieImporter {
 
     static func withImportSessionsOverrideForTesting<T>(
         _ override: ((BrowserDetection, ((String) -> Void)?) throws -> [SessionInfo])?,
-        operation: () throws -> T) rethrows -> T
-    {
-        try self.$taskImportSessionsOverrideStore.withValue(override.map(ImportSessionsOverrideStore.init)) {
-            try operation()
-        }
-    }
-
-    static func withImportSessionsOverrideForTesting<T>(
-        _ override: ((BrowserDetection, ((String) -> Void)?) throws -> [SessionInfo])?,
         operation: () async throws -> T) async rethrows -> T
     {
         try await self.$taskImportSessionsOverrideStore.withValue(override.map(ImportSessionsOverrideStore.init)) {
@@ -104,13 +95,6 @@ public enum MiMoCookieImporter {
         }
     }
     #endif
-
-    public static func importSessions(
-        browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) throws -> [SessionInfo]
-    {
-        try Array(self.sessionCandidates(browserDetection: browserDetection, logger: logger))
-    }
 
     static func sessionCandidates(
         browserDetection: BrowserDetection,
@@ -286,17 +270,6 @@ enum MiMoFirefoxSessionCookieImporter {
         "previous.jsonlz4",
     ]
     private static let mozillaLZ4Magic = Data([0x6D, 0x6F, 0x7A, 0x4C, 0x7A, 0x34, 0x30, 0x00])
-
-    static func records(
-        profileDirectory: URL,
-        now: Date = Date(),
-        logger: ((String) -> Void)? = nil) -> [BrowserCookieRecord]
-    {
-        switch self.load(profileDirectory: profileDirectory, now: now, logger: logger) {
-        case let .loaded(records): records
-        case .unavailable, .resourceLimited: []
-        }
-    }
 
     static func load(
         profileDirectory: URL,

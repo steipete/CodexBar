@@ -54,8 +54,6 @@ public enum GrokCredentialsError: LocalizedError, Sendable {
 public enum GrokCredentialsStore {
     /// Top-level OIDC scope used by `grok login` for SuperGrok subscribers.
     public static let oidcScopePrefix = "https://auth.x.ai::"
-    /// Legacy/session scope used by older `grok login` flows.
-    public static let legacySessionScope = "https://accounts.x.ai/sign-in"
 
     public static func grokHomeURL(
         env: [String: String] = ProcessInfo.processInfo.environment,

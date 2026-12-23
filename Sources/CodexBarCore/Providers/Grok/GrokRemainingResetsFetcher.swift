@@ -137,21 +137,6 @@ enum GrokRemainingResetsFetcher {
         self.cache.reset()
     }
 
-    static func fetch(
-        credentials: GrokCredentials?,
-        cookieHeader: String?,
-        now: Date = .init(),
-        session transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
-        endpoint: URL = Self.defaultEndpoint) async -> [GrokRemainingReset]
-    {
-        await self.fetchResult(
-            credentials: credentials,
-            cookieHeader: cookieHeader,
-            now: now,
-            session: transport,
-            endpoint: endpoint) ?? []
-    }
-
     static func fetchResult(
         credentials: GrokCredentials?,
         cookieHeader: String?,
@@ -192,10 +177,6 @@ enum GrokRemainingResetsFetcher {
             components.append("cookie:\(CookieHeaderCache.credentialFingerprint(cookieHeader))")
         }
         return components.isEmpty ? nil : components.joined(separator: "|")
-    }
-
-    static func detailSections(tokens: [GrokRemainingReset], now: Date) -> [ProviderDetailSection] {
-        self.detailSections(snapshot: self.snapshot(tokens: tokens, now: now), now: now)
     }
 
     static func detailSections(
