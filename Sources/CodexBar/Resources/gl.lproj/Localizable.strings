@@ -2675,6 +2675,8 @@
 "Show Google AI Ultra usage" = "Mostrar o uso de Google AI Ultra";
 "Monthly allowance" = "Cota mensual";
 "Google AI Ultra cost summary is not available." = "O resumo de custos de Google AI Ultra non está dispoñible.";
+"Proton Lumo" = "Proton Lumo";
+"Show Proton Lumo usage" = "Mostrar o uso de Proton Lumo";
 "cache_savings_title" = "Aforro da caché a prezos de catálogo da API";
 "cache_savings_help" = "Estimación dos mesmos prompts facturados como entrada normal a prezos de catálogo da API, á parte da subscrición. Se a duración de escritura é descoñecida, úsase a tarifa dunha hora. Exclúense as solicitudes sen prezo ou sen prezo de API.";
 "cache_savings_ratio" = "Aforro / custo API das mesmas solicitudes: %@×.";
