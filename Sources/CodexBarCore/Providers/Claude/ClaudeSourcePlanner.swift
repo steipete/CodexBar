@@ -113,10 +113,6 @@ public enum ClaudeCLIResolver {
     #if DEBUG
     @TaskLocal static var resolvedBinaryPathOverrideForTesting: String?
 
-    public static var currentResolvedBinaryPathOverrideForTesting: String? {
-        self.resolvedBinaryPathOverrideForTesting
-    }
-
     public static func withResolvedBinaryPathOverrideForTesting<T>(
         _ path: String?,
         operation: () async throws -> T) async rethrows -> T

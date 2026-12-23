@@ -15,18 +15,6 @@ public struct MiniMaxUsageSnapshot: Sendable {
     public private(set) var subscriptionExpiresAt: Date?
     public private(set) var subscriptionRenewsAt: Date?
 
-    public var primaryService: MiniMaxServiceUsage? {
-        self.orderedQuotaServices.first
-    }
-
-    public var secondaryService: MiniMaxServiceUsage? {
-        self.orderedQuotaServices.dropFirst().first
-    }
-
-    public var tertiaryService: MiniMaxServiceUsage? {
-        self.orderedQuotaServices.dropFirst(2).first
-    }
-
     public var orderedQuotaServices: [MiniMaxServiceUsage] {
         /// Swift's stable sort keeps equal-ranked services in response order.
         func rank(_ service: MiniMaxServiceUsage) -> (Int, Int) {
