@@ -547,25 +547,22 @@ public struct FactoryStatusProbe: Sendable {
         let otherBrowsers = factoryCookieImportOrder.filter { $0 != .safari }
             .cookieImportCandidates(using: self.browserDetection)
 
-        let attempts: [() async -> FetchAttemptResult] = [
-            { await self.attemptStoredCookies(logger: log) },
-            { await self.attemptStoredBearer(logger: log) },
-            { await self.attemptStoredRefreshToken(logger: log) },
-            { await self.attemptLocalStorageTokens(logger: log) },
-            { await self.attemptBrowserCookies(logger: log, sources: [.safari]) },
-            { await self.attemptWorkOSCookies(logger: log, sources: [.safari]) },
-            { await self.attemptBrowserCookies(logger: log, sources: otherBrowsers) },
-            { await self.attemptWorkOSCookies(logger: log, sources: otherBrowsers) },
+        let attempts: [() async throws -> FactoryStatusSnapshot?] = [
+            { try await self.attemptStoredCookies(logger: log) },
+            { try await self.attemptStoredBearer(logger: log) },
+            { try await self.attemptStoredRefreshToken(logger: log) },
+            { try await self.attemptLocalStorageTokens(logger: log) },
+            { try await self.attemptBrowserCookies(logger: log, sources: [.safari]) },
+            { try await self.attemptWorkOSCookies(logger: log, sources: [.safari]) },
+            { try await self.attemptBrowserCookies(logger: log, sources: otherBrowsers) },
+            { try await self.attemptWorkOSCookies(logger: log, sources: otherBrowsers) },
         ]
 
         for attempt in attempts {
-            switch await attempt() {
-            case let .success(snapshot):
-                return snapshot
-            case let .failure(error):
+            do {
+                if let snapshot = try await attempt() { return snapshot }
+            } catch {
                 lastError = error
-            case .skipped:
-                continue
             }
         }
 
@@ -579,15 +576,11 @@ public struct FactoryStatusProbe: Sendable {
     }
 
     #if os(macOS)
-    private enum FetchAttemptResult {
-        case success(FactoryStatusSnapshot)
-        case failure(Error)
-        case skipped
-    }
+    // Each attempt returns nil when it has no credential to try.
 
     private func attemptBrowserCookies(
         logger: @escaping (String) -> Void,
-        sources: [Browser]) async -> FetchAttemptResult
+        sources: [Browser]) async throws -> FactoryStatusSnapshot?
     {
         var lastError: Error?
         for browserSource in sources {
@@ -602,7 +595,7 @@ public struct FactoryStatusProbe: Sendable {
                             provider: .factory,
                             cookieHeader: session.cookieHeader,
                             sourceLabel: session.sourceLabel)
-                        return .success(snapshot)
+                        return snapshot
                     } catch {
                         lastError = error
                         logger("Browser session fetch failed for \(session.sourceLabel): \(error.localizedDescription)")
@@ -614,16 +607,16 @@ public struct FactoryStatusProbe: Sendable {
                 lastError = error
             }
         }
-        if let lastError { return .failure(lastError) }
-        return .skipped
+        if let lastError { throw lastError }
+        return nil
     }
 
-    private func attemptStoredCookies(logger: (String) -> Void) async -> FetchAttemptResult {
+    private func attemptStoredCookies(logger: (String) -> Void) async throws -> FactoryStatusSnapshot? {
         let storedCookies = await FactorySessionStore.shared.getCookies()
-        guard !storedCookies.isEmpty else { return .skipped }
+        guard !storedCookies.isEmpty else { return nil }
         logger("Using stored session cookies")
         do {
-            return try await .success(self.fetchWithCookies(storedCookies, logger: logger))
+            return try await self.fetchWithCookies(storedCookies, logger: logger)
         } catch {
             if case FactoryStatusProbeError.notLoggedIn = error {
                 await FactorySessionStore.shared.clearCookies()
@@ -631,42 +624,38 @@ public struct FactoryStatusProbe: Sendable {
             } else {
                 logger("Stored session failed: \(error.localizedDescription)")
             }
-            return .failure(error)
+            throw error
         }
     }
 
-    private func attemptStoredBearer(logger: (String) -> Void) async -> FetchAttemptResult {
-        guard let bearerToken = await FactorySessionStore.shared.getBearerToken() else { return .skipped }
+    private func attemptStoredBearer(logger: (String) -> Void) async throws -> FactoryStatusSnapshot? {
+        guard let bearerToken = await FactorySessionStore.shared.getBearerToken() else { return nil }
         logger("Using stored Factory bearer token")
-        do {
-            return try await .success(self.fetchWithBearerToken(bearerToken, logger: logger))
-        } catch {
-            return .failure(error)
-        }
+        return try await self.fetchWithBearerToken(bearerToken, logger: logger)
     }
 
-    private func attemptStoredRefreshToken(logger: (String) -> Void) async -> FetchAttemptResult {
+    private func attemptStoredRefreshToken(logger: (String) -> Void) async throws -> FactoryStatusSnapshot? {
         guard let refreshToken = await FactorySessionStore.shared.getRefreshToken(),
               !refreshToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else {
-            return .skipped
+            return nil
         }
         logger("Using stored WorkOS refresh token")
         do {
-            return try await .success(self.fetchWithWorkOS(
-                .refreshToken(refreshToken, organizationID: nil),
-                logger: logger))
+            return try await self.fetchWithWorkOS(.refreshToken(refreshToken, organizationID: nil), logger: logger)
         } catch {
             if self.isInvalidGrant(error) {
                 await FactorySessionStore.shared.setRefreshToken(nil)
             } else if case FactoryStatusProbeError.noSessionCookie = error {
                 await FactorySessionStore.shared.setRefreshToken(nil)
             }
-            return .failure(error)
+            throw error
         }
     }
 
-    private func attemptLocalStorageTokens(logger: @escaping (String) -> Void) async -> FetchAttemptResult {
+    private func attemptLocalStorageTokens(
+        logger: @escaping (String) -> Void) async throws -> FactoryStatusSnapshot?
+    {
         let workosTokens = FactoryLocalStorageImporter.importWorkOSTokens(
             browserDetection: self.browserDetection,
             logger: logger)
@@ -679,15 +668,15 @@ public struct FactoryStatusProbe: Sendable {
             if let accessToken = token.accessToken {
                 do {
                     await FactorySessionStore.shared.setBearerToken(accessToken)
-                    return try await .success(self.fetchWithBearerToken(accessToken, logger: logger))
+                    return try await self.fetchWithBearerToken(accessToken, logger: logger)
                 } catch {
                     lastError = error
                 }
             }
             do {
-                return try await .success(self.fetchWithWorkOS(
+                return try await self.fetchWithWorkOS(
                     .refreshToken(token.refreshToken, organizationID: token.organizationID),
-                    logger: logger))
+                    logger: logger)
             } catch {
                 if self.isInvalidGrant(error) {
                     await FactorySessionStore.shared.setRefreshToken(nil)
@@ -695,13 +684,13 @@ public struct FactoryStatusProbe: Sendable {
                 lastError = error
             }
         }
-        if let lastError { return .failure(lastError) }
-        return .skipped
+        if let lastError { throw lastError }
+        return nil
     }
 
     private func attemptWorkOSCookies(
         logger: @escaping (String) -> Void,
-        sources: [Browser]) async -> FetchAttemptResult
+        sources: [Browser]) async throws -> FactoryStatusSnapshot?
     {
         let log: (String) -> Void = { msg in logger("[factory-workos] \(msg)") }
         var lastError: Error?
@@ -718,8 +707,8 @@ public struct FactoryStatusProbe: Sendable {
                     guard !cookies.isEmpty else { continue }
                     log("Using WorkOS cookies from \(source.label)")
                     do {
-                        return try await .success(self.fetchWithWorkOS(
-                            .cookies(Self.cookieHeader(from: cookies)), logger: logger))
+                        return try await self.fetchWithWorkOS(
+                            .cookies(Self.cookieHeader(from: cookies)), logger: logger)
                     } catch {
                         lastError = error
                         log("WorkOS cookie auth failed for \(source.label): \(error.localizedDescription)")
@@ -732,8 +721,8 @@ public struct FactoryStatusProbe: Sendable {
             }
         }
 
-        if let lastError { return .failure(lastError) }
-        return .skipped
+        if let lastError { throw lastError }
+        return nil
     }
 
     private func fetchWithCookies(
