@@ -89,6 +89,7 @@ struct ProviderCredentialCharacterizationTests {
         let moonshotEnvironment = ProviderConfigEnvironment.applyAPIKeyOverride(
             base: [:], provider: .moonshot, config: moonshot)
         #expect(moonshotEnvironment == [
+            "CODEXBAR_MOONSHOT_REGION": "international",
             "CODEXBAR_MOONSHOT_API_KEY": "config-token",
             "CODEXBAR_MOONSHOT_API_KEY_REGION": "international",
         ])

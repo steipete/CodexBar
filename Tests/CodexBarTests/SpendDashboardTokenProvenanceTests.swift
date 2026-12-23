@@ -24,7 +24,7 @@ struct SpendDashboardTokenProvenanceTests {
         await gate.releaseFirst()
         await refresh.value
         await gate.waitForCalls(2)
-        await Self.waitUntil {
+        await expectEventually {
             store.tokenSnapshotForCurrentProviderConfig(for: .bedrock)?.snapshot.last30DaysCostUSD == 2
         }
 
@@ -50,7 +50,7 @@ struct SpendDashboardTokenProvenanceTests {
         await gate.releaseFirst()
         await refresh.value
         await gate.waitForCalls(2)
-        await Self.waitUntil {
+        await expectEventually {
             store.tokenSnapshotForCurrentProviderConfig(for: .bedrock)?.snapshot.last30DaysCostUSD == 2
         }
 
@@ -126,11 +126,11 @@ struct SpendDashboardTokenProvenanceTests {
         store._test_providerRefreshOverride = { _ in }
         let controller = Self.dashboardController(settings: settings, store: store, now: now)
         controller.update(configuration: SpendDashboardSource.configuration(settings: settings, store: store))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 3)
 
         controller.refresh()
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.model.groups.first?.totalCost == 3)
         #expect(controller.failedSourceCount == 1)
@@ -149,11 +149,11 @@ struct SpendDashboardTokenProvenanceTests {
         await store.refreshSpendDashboardTokenUsageNow(for: .bedrock, force: true)
         let controller = Self.dashboardController(settings: settings, store: store, now: now)
         controller.update(configuration: SpendDashboardSource.configuration(settings: settings, store: store))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 4)
 
         controller.refresh()
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(loadCount == 3)
         #expect(controller.model.groups.isEmpty)
@@ -178,7 +178,7 @@ struct SpendDashboardTokenProvenanceTests {
         let controller = Self.dashboardController(settings: settings, store: store, now: Self.fixtureNow)
 
         controller.update(configuration: SpendDashboardSource.configuration(settings: settings, store: store))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(loadCount == 2)
         #expect(controller.model.groups.isEmpty)
@@ -394,16 +394,6 @@ struct SpendDashboardTokenProvenanceTests {
                 strategyID: "fixture",
                 strategyKind: .apiToken)),
             attempts: [])
-    }
-
-    private static func waitUntil(_ condition: @MainActor () -> Bool) async {
-        for _ in 0..<1000 {
-            if condition() {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("Timed out waiting for provenance state")
     }
 }
 

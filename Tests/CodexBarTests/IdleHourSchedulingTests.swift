@@ -85,7 +85,7 @@ struct IdleHourSchedulingTests {
             // Force an observer pass so coalesced or undelivered notifications cannot make zero renders vacuous.
             controller.lastObservedStoreIconWorkSignature = "awaiting-idle-hour-observer"
             await store.refreshProvider(.synthetic)
-            await Self.waitForObserver(controller, signature: baseline)
+            await expectEventually { controller.lastObservedStoreIconWorkSignature == baseline }
         }
         try await UsageStore.runFixedRefreshTimer(
             interval: .seconds(#require(settings.refreshFrequency.seconds)),
@@ -109,7 +109,7 @@ struct IdleHourSchedulingTests {
         store._setSnapshotForTesting(
             UsageSnapshot(primary: window, secondary: nil, updatedAt: now.addingTimeInterval(3900)),
             provider: .synthetic)
-        await Self.waitForObserver(controller, signature: baseline)
+        await expectEventually { controller.lastObservedStoreIconWorkSignature == baseline }
         #expect(controller.iconPerfRefreshCycleMetrics?.renderedCalls == 1)
 
         var adaptiveNow = now
@@ -122,13 +122,5 @@ struct IdleHourSchedulingTests {
         }
         #expect(adaptiveWakeups == 2)
         print("IDLE-HOUR long-idle-adaptive-wakeups=\(adaptiveWakeups) subprocesses=0 (stubbed providers)")
-    }
-
-    private static func waitForObserver(_ controller: StatusItemController, signature: String) async {
-        let deadline = ContinuousClock.now + .seconds(10)
-        while controller.lastObservedStoreIconWorkSignature != signature, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(controller.lastObservedStoreIconWorkSignature == signature)
     }
 }

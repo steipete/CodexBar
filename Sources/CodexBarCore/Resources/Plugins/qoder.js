@@ -181,7 +181,19 @@ defineProvider({
           timeoutSeconds,
           headers,
         });
-        if (response.status === 401 || response.status === 403) {
+        // Same-origin redirects may already have been followed by the HTTP client.
+        const loginURL = [301, 302, 303, 307, 308].includes(response.status)
+          ? response.headers.location
+          : response.status === 200
+            ? response.url
+            : undefined;
+        const login =
+          /^(?:(?:https:)?\/\/(?:www\.)?(qoder\.com(?:\.cn)?)(?::443)?)?\/(?:login|signin)(?:[/?#]|$)/i.exec(loginURL);
+        if (
+          response.status === 401 ||
+          response.status === 403 ||
+          (login && (!login[1] || login[1].toLowerCase() === domain))
+        ) {
           rejected = true;
           ctx.browser.rejectCookie(domain, session);
           if (manual)

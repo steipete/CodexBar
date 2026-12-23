@@ -3,7 +3,6 @@ import Foundation
 
 @MainActor
 final class AugmentProviderRuntime: ProviderRuntime {
-    let id: UsageProvider = .augment
     private var keepaliveGeneration = UUID()
     private(set) var keepalive: AugmentSessionKeepalive?
     #if DEBUG

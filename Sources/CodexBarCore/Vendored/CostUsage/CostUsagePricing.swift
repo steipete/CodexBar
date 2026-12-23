@@ -892,18 +892,11 @@ enum CostUsagePricing {
 extension CostUsagePricing {
     /// One synchronous Claude scan owns the catalog snapshot and exact-input model memos.
     final class ClaudeResolver {
-        static let memoEntryLimit = 1024
-
-        private struct LookupResult {
-            let value: ModelsDevPricingLookup?
-        }
-
         private let now: Date
         private let cacheRoot: URL?
         private var catalog: ModelsDevCatalog?
-        // String equality folds canonically equivalent Unicode; serialized model spelling must survive.
-        private var normalizedModels: [[UInt8]: String] = [:]
-        private var lookups: [[UInt8]: LookupResult] = [:]
+        private var normalizedModels = CostUsageModelMemo<String>()
+        private var lookups = CostUsageModelMemo<ModelsDevPricingLookup?>()
 
         init(now: Date, cacheRoot: URL?) {
             self.now = now
@@ -928,34 +921,23 @@ extension CostUsagePricing {
         }
 
         func normalize(_ model: String) -> String {
-            let key = Array(model.utf8)
-            if let normalized = self.normalizedModels[key] {
-                return normalized
+            self.normalizedModels.value(for: model) { model in
+                #if DEBUG
+                CostUsageScanner.recordClaudeScanWork(.normalizationCacheMiss)
+                #endif
+                return CostUsagePricing.normalizeClaudeModel(model)
             }
-            #if DEBUG
-            CostUsageScanner.recordClaudeScanWork(.normalizationCacheMiss)
-            #endif
-            let normalized = CostUsagePricing.normalizeClaudeModel(model)
-            if self.normalizedModels.count < Self.memoEntryLimit {
-                self.normalizedModels[key] = normalized
-            }
-            return normalized
         }
 
         private func lookup(_ model: String) -> ModelsDevPricingLookup? {
-            let key = Array(model.utf8)
-            if let result = self.lookups[key] {
-                return result.value
+            let catalog = self.prepareCatalog()
+            return self.lookups.value(for: model) { model in
+                let value = CostUsagePricing.claudeModelsDevLookup(model: model, catalog: catalog, cacheRoot: nil)
+                #if DEBUG
+                CostUsageScanner.recordClaudeScanWork(.catalogModelLookup(found: value != nil))
+                #endif
+                return value
             }
-            let value = CostUsagePricing.claudeModelsDevLookup(
-                model: model, catalog: self.prepareCatalog(), cacheRoot: nil)
-            #if DEBUG
-            CostUsageScanner.recordClaudeScanWork(.catalogModelLookup(found: value != nil))
-            #endif
-            if self.lookups.count < Self.memoEntryLimit {
-                self.lookups[key] = LookupResult(value: value)
-            }
-            return value
         }
 
         func hasCacheTariffs(

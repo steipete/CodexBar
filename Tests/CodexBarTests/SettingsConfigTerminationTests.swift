@@ -418,9 +418,9 @@ struct SettingsConfigTerminationTests {
     }
 
     private func waitUntil(_ condition: () -> Bool) async throws {
-        while !condition() {
+        try await requireEventually {
             self.deliverTerminationReplies()
-            try await Task.sleep(for: .milliseconds(10))
+            return condition()
         }
     }
 }

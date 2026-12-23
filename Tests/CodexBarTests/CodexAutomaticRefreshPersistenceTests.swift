@@ -66,15 +66,10 @@ extension CodexAccountScopedRefreshTests {
             settings.refreshFrequency = .manual
             store.restartTimerWithSleepOverrideForTesting(nil)
         }
-        let deadline = ContinuousClock.now + .seconds(10)
-        while true {
+        try await requireEventually {
             let persistedSnapshot = snapshotStore.load(
                 for: settings.codexVisibleAccountProjection.visibleAccounts).first?.snapshot
-            if store.completedRefreshCountForTesting >= 2, persistedSnapshot?.secondary?.usedPercent == 56 {
-                break
-            }
-            try #require(ContinuousClock.now < deadline)
-            try await Task.sleep(for: .milliseconds(20))
+            return store.completedRefreshCountForTesting >= 2 && persistedSnapshot?.secondary?.usedPercent == 56
         }
 
         let persisted = try #require(snapshotStore.load(

@@ -29,10 +29,7 @@ public enum ClaudePlatformProviderDescriptor {
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
                 showsSecondaryBalanceDescription: true,
-                clearsPrimaryReset: true),
-            menu: ProviderMenuDescriptorPresentation(
-                primaryDescriptionIsDetail: { _ in true },
-                secondaryDescriptionMode: .detailWhenResetDatePresent)),
+                clearsPrimaryReset: true)),
         aliases: ["claude-platform"],
         webSource: .init(
             settingsSection: .init(

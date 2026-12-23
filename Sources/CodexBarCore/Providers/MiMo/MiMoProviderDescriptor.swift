@@ -94,7 +94,6 @@ public enum MiMoProviderDescriptor {
                     creditsVisibility: .hiddenWhenUsageSnapshotPresent,
                     showsPrimaryBalanceDescription: true,
                     hidesPrimaryResetWithoutDate: true),
-                menu: ProviderMenuDescriptorPresentation(primaryDescriptionIsDetail: { _ in true }),
                 planRow: ProviderPlanRowPresentation(stripsBalancePrefix: true)),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .api, .web],

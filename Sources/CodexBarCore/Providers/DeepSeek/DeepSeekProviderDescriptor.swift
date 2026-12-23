@@ -129,7 +129,6 @@ public enum DeepSeekProviderDescriptor {
                     showsPrimaryBalanceDescription: true,
                     hidesPrimaryResetWithoutDate: true,
                     movePrimaryDetailToStatus: { _ in true }),
-                menu: ProviderMenuDescriptorPresentation(primaryDescriptionIsDetail: { _ in true }),
                 optionalDetails: ProviderOptionalDetailsPresentation(
                     hidesAllWithoutOptionalUsage: true,
                     costSummaryTitles: ["Usage", "Spend"])),

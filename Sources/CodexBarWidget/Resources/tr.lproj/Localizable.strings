@@ -126,7 +126,6 @@
 "Refill" = "Yeniden doldurma";
 "Remaining budget compared with an ideal steady burn rate." = "İdeal sabit yazma hızıyla karşılaştırıldığında kalan bütçe.";
 "Requests" = "İstekler";
-"Reset: %@" = "Sıfırla: %@";
 "Resets %@" = "Sıfırlanma: %@";
 "Resets in" = "Sıfırlama süresi";
 "Resets in %@" = "%@ içinde sıfırlanır";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "Haftalık (7 günlük)";
 "Weekly Window" = "Haftalık Pencere";
 "Weekly quota" = "Haftalık Kota";
-"Weekly tokens" = "Haftalık token";
 "Window" = "Kullanım penceresi";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "sıfırlamadan sonra";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "Kota bütçesi tükendi";
 "conserving" = "Kota tasarrufu";

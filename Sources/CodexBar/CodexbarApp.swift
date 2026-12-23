@@ -62,7 +62,7 @@ enum CodexBarEntryPoint {
 
     static func removeAllocatorEnvironmentOverride() {
         // malloc consumes its startup policy before main. Keep it out of provider CLIs and helpers.
-        unsetenv("MallocLargeCache")
+        unsetenv("MallocSpaceEfficient")
     }
 }
 

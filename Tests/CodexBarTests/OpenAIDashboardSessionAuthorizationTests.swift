@@ -4,6 +4,7 @@ import Testing
 @testable import CodexBarCore
 
 @MainActor
+@Suite(.serialized)
 struct OpenAIDashboardSessionAuthorizationTests {
     @Test(arguments: [0.0, 1234.0])
     func `cookie retry pairs workspace balance with the same session identity`(balance: Double) async throws {
@@ -219,7 +220,7 @@ struct OpenAIDashboardSessionAuthorizationTests {
 
         #expect(result?.apiData.creditsRemaining == 1234)
         let requests = await transport.requests()
-        #expect(requests.count == 5)
+        #expect(requests.map(Self.stage) == ["initial", "session", "retry", "monthly", "balance"])
         let usageAndEnrichment = requests.filter { Self.stage($0) != "session" }
         #expect(zip(usageAndEnrichment, usageAndEnrichment.dropFirst()).allSatisfy {
             $0.0.timeoutInterval >= $0.1.timeoutInterval
