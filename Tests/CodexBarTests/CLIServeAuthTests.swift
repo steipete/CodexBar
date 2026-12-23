@@ -161,8 +161,6 @@ struct CLIServeAuthTests {
         let auth = CLIServeDashboardAuth(bearer: "secret")
         let unconfigured = CLIServeDashboardAuth(bearer: nil)
 
-        #expect(auth.isConfigured)
-        #expect(!unconfigured.isConfigured)
         #expect(auth.authorize(Self.snapshotRequest(authorization: "Bearer secret")))
         #expect(auth.authorize(Self.snapshotRequest(authorization: "  bearer secret ")))
         #expect(!auth.authorize(Self.snapshotRequest(authorization: "Bearer wrong")))

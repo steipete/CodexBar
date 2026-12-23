@@ -126,7 +126,6 @@
 "Refill" = "Recarga";
 "Remaining budget compared with an ideal steady burn rate." = "Orzamento restante en comparación cunha taxa de queima constante ideal.";
 "Requests" = "Solicitudes";
-"Reset: %@" = "Restablecer: %@";
 "Resets %@" = "Restablécese %@";
 "Resets in" = "Restablece en";
 "Resets in %@" = "Restablécese en %@";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "Semanal (7 días)";
 "Weekly Window" = "Ventá semanal";
 "Weekly quota" = "Cota semanal";
-"Weekly tokens" = "tokens semanal";
 "Window" = "Fiestra de uso";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "despois do reinicio";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "Orzamento Cota esgotado";
 "conserving" = "conservando Cota";

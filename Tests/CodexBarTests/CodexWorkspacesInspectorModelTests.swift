@@ -119,12 +119,10 @@ struct CodexWorkspacesInspectorModelTests {
         model.load()
         await model.waitForCurrentLoad()
         model.refresh()
-        await self.wait(forNormalLoads: 1, from: gate)
+        await expectEventually { await gate.normalLoadCount() >= 1 }
         model.cancelLoading()
         await gate.resumeNext(with: Self.snapshot(marker: 2, projects: [Self.project(id: "new")]))
-        for _ in 0..<8 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(8)
 
         #expect(model.snapshot?.indexedFileCount == 1)
         #expect(!model.hasLoadFailure)
@@ -142,7 +140,7 @@ struct CodexWorkspacesInspectorModelTests {
 
         model.load()
         model.load()
-        await self.wait(forNormalLoads: 1, from: gate)
+        await expectEventually { await gate.normalLoadCount() >= 1 }
         model.refresh()
         #expect(await gate.forceRefreshes() == [false])
 
@@ -172,7 +170,7 @@ struct CodexWorkspacesInspectorModelTests {
 
         model.refresh()
         model.refresh()
-        await self.wait(forNormalLoads: 1, from: gate)
+        await expectEventually { await gate.normalLoadCount() >= 1 }
         #expect(await gate.forceRefreshes() == [true])
         await gate.resumeNext(with: Self.snapshot(marker: 2, projects: [Self.project(id: "project-a")]))
         await model.waitForCurrentLoad()
@@ -202,7 +200,7 @@ struct CodexWorkspacesInspectorModelTests {
         #expect(model.snapshot?.indexedFileCount == 1)
 
         model.refresh()
-        await self.wait(forNormalLoads: 1, from: gate)
+        await expectEventually { await gate.normalLoadCount() >= 1 }
         model.updateConfiguration(newConfiguration)
         #expect(model.snapshot == nil)
         #expect(model.selectedProjectID == nil)
@@ -213,9 +211,7 @@ struct CodexWorkspacesInspectorModelTests {
         await model.waitForCurrentLoad()
         #expect(model.snapshot?.indexedFileCount == 2)
         await gate.resumeNext(with: oldSnapshot)
-        for _ in 0..<8 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(8)
 
         #expect(model.snapshot?.indexedFileCount == 2)
         #expect(model.snapshot?.scopeSignature == "private")
@@ -283,14 +279,6 @@ struct CodexWorkspacesInspectorModelTests {
             cachedSnapshotLoader: cachedLoader,
             snapshotLoader: snapshotLoader,
             projectIDRanker: ranker)
-    }
-
-    private func wait(forNormalLoads expected: Int, from loader: BlockingLoader) async {
-        for _ in 0..<100 {
-            if await loader.normalLoadCount() >= expected { return }
-            await Task.yield()
-        }
-        #expect(await loader.normalLoadCount() >= expected)
     }
 
     private static func configuration(scope: String, hidePersonalInfo: Bool) -> CodexWorkspacesInspectorModel

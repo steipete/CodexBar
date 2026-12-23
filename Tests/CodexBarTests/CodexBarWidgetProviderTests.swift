@@ -508,7 +508,7 @@ struct CodexBarWidgetProviderTests {
         let state = try #require(BurnDownState(snapshot: snapshot, provider: .codex, selection: .session))
 
         #expect(state.secondaryGloballyCapsPrimary)
-        #expect(state.primaryWindow?.remainingPercent == 0)
+        #expect(state.window(for: .session)?.remainingPercent == 0)
         #expect(state.blankPrimaryChart)
         #expect(state.selectedResetOverride == weeklyReset)
     }
@@ -525,7 +525,7 @@ struct CodexBarWidgetProviderTests {
         let state = try #require(BurnDownState(snapshot: snapshot, provider: .gemini, selection: .session))
 
         #expect(!state.secondaryGloballyCapsPrimary)
-        #expect(state.primaryWindow?.remainingPercent == 80)
+        #expect(state.window(for: .session)?.remainingPercent == 80)
         #expect(!state.blankPrimaryChart)
         #expect(state.selectedResetOverride == nil)
     }
@@ -593,7 +593,7 @@ struct CodexBarWidgetProviderTests {
 
         #expect(weeklyOnlySession.selectedWindow == nil)
         #expect(weeklyOnlyWeekly.selectedWindow == weeklyOnlyWeekly.secondaryWindow)
-        #expect(sessionOnlySession.selectedWindow == sessionOnlySession.primaryWindow)
+        #expect(sessionOnlySession.selectedWindow == sessionOnlySession.window(for: .session))
         #expect(sessionOnlyWeekly.selectedWindow == nil)
         #expect(weeklyPrimarySession.selectedWindow == nil)
         #expect(weeklyPrimaryWeekly.selectedWindow?.usedPercent == 30)
@@ -615,7 +615,7 @@ struct CodexBarWidgetProviderTests {
             now: now))
 
         #expect(!state.secondaryExhausted)
-        #expect(state.primaryWindow?.remainingPercent == 80)
+        #expect(state.window(for: .session)?.remainingPercent == 80)
         #expect(!state.blankPrimaryChart)
         #expect(state.selectedResetOverride == nil)
     }

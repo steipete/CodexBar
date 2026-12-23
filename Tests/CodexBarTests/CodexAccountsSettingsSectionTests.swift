@@ -167,7 +167,7 @@ struct CodexAccountsSettingsSectionTests {
 
         #expect(state.hasUnreadableManagedAccountStore)
         #expect(state.canAddAccount == false)
-        #expect(state.notice?.tone == .warning)
+        #expect(state.notice == L("managed_account_storage_unreadable"))
         #expect(state.canReauthenticate(liveAccount))
     }
 

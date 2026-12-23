@@ -136,12 +136,12 @@ struct SpendDashboardControllerTests {
         let secondConfiguration = Self.configuration(account: "second")
 
         controller.update(configuration: firstConfiguration)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         controller.update(configuration: secondConfiguration)
-        await Self.waitForPendingCount(2, gate: gate)
+        await expectEventually { await gate.pendingCount == 2 }
 
         await gate.resume(at: 1, result: .init(inputs: [Self.input(cost: 2)], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 2)
         #expect(controller.generation == 2)
 
@@ -162,15 +162,15 @@ struct SpendDashboardControllerTests {
         if omittedSource { inputs.append(Self.input(id: "openai", provider: .openai, cost: 2)) }
 
         controller.update(configuration: configuration)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         await gate.resume(at: 0, result: .init(inputs: inputs, failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == (omittedSource ? 12 : 10))
 
         controller.refresh()
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         await gate.resume(at: 0, result: .init(inputs: [Self.input(cost: 8)], failedSourceIDs: ["claude"]))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 11)
         #expect(controller.model.groups.first?.providers.count == 2)
         #expect(Set(controller.model.groups.flatMap(\.providers).map(\.id)) == ["codex", "claude"])
@@ -183,25 +183,25 @@ struct SpendDashboardControllerTests {
         let controller = Self.controller(gate: gate)
 
         controller.update(configuration: Self.configuration(account: "same", revision: "first"))
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         await gate.resume(at: 0, result: .init(
             inputs: [
                 Self.input(cost: 7),
                 Self.input(id: "claude", provider: .claude, cost: 3),
             ],
             failedSourceIDs: ["openai"]))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.failedSourceCount == 1)
 
         controller.update(configuration: Self.configuration(account: "same", revision: "second"))
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         #expect(controller.isRefreshing)
         #expect(controller.model.groups.first?.totalCost == 10)
         #expect(controller.failedSourceCount == 1)
         await gate.resume(at: 0, result: .init(
             inputs: [Self.input(cost: 8)],
             failedSourceIDs: ["claude"]))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.model.groups.first?.totalCost == 11)
         #expect(Set(controller.model.groups.flatMap(\.providers).map(\.id)) == ["codex", "claude"])
@@ -230,15 +230,15 @@ struct SpendDashboardControllerTests {
         #expect(firstConfiguration.sourceRevisions != replacementConfiguration.sourceRevisions)
 
         controller.update(configuration: firstConfiguration)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         await gate.resume(at: 0, result: .init(inputs: [firstInput], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 3)
 
         controller.update(configuration: replacementConfiguration)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         await gate.resume(at: 0, result: .init(inputs: [replacementInput], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.generation == 2)
         #expect(controller.model.groups.first?.totalCost == 8)
@@ -257,11 +257,11 @@ struct SpendDashboardControllerTests {
 
         let baselineConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
         controller.update(configuration: baselineConfiguration)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 3)
 
         controller.refresh()
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 3)
         #expect(controller.failedSourceCount == 1)
 
@@ -269,7 +269,7 @@ struct SpendDashboardControllerTests {
         let replacementConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
         #expect(replacementConfiguration.sourceRevisions != baselineConfiguration.sourceRevisions)
         controller.update(configuration: replacementConfiguration)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.generation == 4)
         #expect(controller.model.groups.first?.totalCost == 3)
@@ -317,7 +317,7 @@ struct SpendDashboardControllerTests {
             sourceRevisions: ["second"])
 
         controller.update(configuration: firstConfiguration)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         await gate.resume(at: 0, result: .init(
             inputs: [
                 Self.input(cost: 7),
@@ -325,10 +325,10 @@ struct SpendDashboardControllerTests {
                 Self.input(id: "openai", provider: .openai, cost: 2),
             ],
             failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         controller.update(configuration: replacementConfiguration)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         #expect(controller.isRefreshing)
         #expect(controller.model.groups.first?.totalCost == 9)
         #expect(Set(controller.model.groups.flatMap(\.providers).map(\.id)) == ["codex", "openai"])
@@ -336,7 +336,7 @@ struct SpendDashboardControllerTests {
         await gate.resume(at: 0, result: .init(
             inputs: [Self.input(cost: 8)],
             failedSourceIDs: ["claude", "openai"]))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.model.groups.first?.totalCost == 10)
         #expect(Set(controller.model.groups.flatMap(\.providers).map(\.id)) == ["codex", "openai"])
@@ -358,7 +358,7 @@ struct SpendDashboardControllerTests {
 
         let firstConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
         controller.update(configuration: firstConfiguration)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 3)
 
         settings.updateProviderConfig(provider: .claude) { config in
@@ -369,7 +369,7 @@ struct SpendDashboardControllerTests {
 
         controller.update(configuration: replacementConfiguration)
         #expect(controller.model.groups.isEmpty)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.model.groups.isEmpty)
         #expect(controller.failedSourceCount == 1)
@@ -377,7 +377,7 @@ struct SpendDashboardControllerTests {
 
         let reopenedController = Self.dashboardController(settings: settings, store: store)
         reopenedController.update(configuration: replacementConfiguration)
-        await Self.waitUntil { !reopenedController.isRefreshing }
+        await expectEventually { !reopenedController.isRefreshing }
         #expect(reopenedController.model.groups.isEmpty)
         #expect(reopenedController.failedSourceCount == 1)
 
@@ -391,7 +391,7 @@ struct SpendDashboardControllerTests {
         }
         let thirdConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
         reopenedController.update(configuration: thirdConfiguration)
-        await Self.waitUntil { !reopenedController.isRefreshing }
+        await expectEventually { !reopenedController.isRefreshing }
         #expect(reopenedController.model.groups.first?.totalCost == 3)
         #expect(reopenedController.failedSourceCount == 0)
     }
@@ -423,7 +423,7 @@ struct SpendDashboardControllerTests {
         store._test_providerRefreshOverride = { _ in }
         let controller = Self.dashboardController(settings: settings, store: store)
         controller.update(configuration: selectedBackupConfiguration)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 3)
 
         let selectedBackup = try #require(settings.effectiveSelectedTokenAccount(for: .mistral))
@@ -437,7 +437,7 @@ struct SpendDashboardControllerTests {
 
         controller.update(configuration: replacementConfiguration)
         #expect(controller.model.groups.isEmpty)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.model.groups.isEmpty)
         #expect(controller.failedSourceCount == 1)
@@ -453,11 +453,11 @@ struct SpendDashboardControllerTests {
         store._test_tokenUsageRefreshOverride = { _, _ in }
         let controller = Self.dashboardController(settings: settings, store: store)
         controller.update(configuration: SpendDashboardSource.configuration(settings: settings, store: store))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 4)
 
         controller.refresh()
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.model.groups.first?.totalCost == 4)
         #expect(controller.failedSourceCount == 1)
@@ -474,7 +474,7 @@ struct SpendDashboardControllerTests {
         let controller = Self.dashboardController(settings: settings, store: store)
         let firstConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
         controller.update(configuration: firstConfiguration)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 5)
 
         settings.costUsageHistoryDays = 7
@@ -484,7 +484,7 @@ struct SpendDashboardControllerTests {
 
         controller.update(configuration: replacementConfiguration)
         #expect(controller.model.groups.first?.totalCost == 5)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 5)
         #expect(controller.failedSourceCount == 0)
     }
@@ -524,7 +524,7 @@ struct SpendDashboardControllerTests {
         store._test_tokenUsageRefreshOverride = { _, _ in }
         let controller = Self.dashboardController(settings: settings, store: store)
         controller.update(configuration: SpendDashboardSource.configuration(settings: settings, store: store))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 5)
 
         settings.costUsageEnabled = false
@@ -534,13 +534,13 @@ struct SpendDashboardControllerTests {
         let reenabledConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
         #expect(store.tokenSnapshotForCurrentProviderConfig(for: .claude) == nil)
         controller.update(configuration: reenabledConfiguration)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.isEmpty)
         #expect(controller.failedSourceCount == 1)
 
         let reopenedController = Self.dashboardController(settings: settings, store: store)
         reopenedController.update(configuration: reenabledConfiguration)
-        await Self.waitUntil { !reopenedController.isRefreshing }
+        await expectEventually { !reopenedController.isRefreshing }
         #expect(reopenedController.model.groups.isEmpty)
         #expect(reopenedController.failedSourceCount == 1)
     }
@@ -575,7 +575,7 @@ struct SpendDashboardControllerTests {
         controllerBox.controller = controller
 
         controller.update(configuration: initialConfiguration, force: true)
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(await refreshRecorder.providers == [.claude, .openai])
         #expect(controller.configuration == firstProviderConfiguration)
@@ -607,10 +607,10 @@ struct SpendDashboardControllerTests {
             loader: { request in await gate.load(request) })
 
         controller.update(configuration: initialConfiguration, force: true)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         controller.update(configuration: latestConfiguration)
         await gate.resume(at: 0, result: .init(inputs: [Self.input(cost: 1)], failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.configuration == latestConfiguration)
         #expect(controller.generation == 2)
@@ -624,7 +624,7 @@ struct SpendDashboardControllerTests {
         let gate = SpendDashboardLoaderGate()
         let controller = Self.controller(gate: gate)
         controller.update(configuration: Self.configuration(account: "enabled"))
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
 
         controller.update(configuration: SpendDashboardConfiguration(
             costUsageEnabled: false,
@@ -758,26 +758,6 @@ struct SpendDashboardControllerTests {
             provider: provider,
             displayName: provider.rawValue,
             snapshot: snapshot)
-    }
-
-    static func waitForPendingCount(_ count: Int, gate: SpendDashboardLoaderGate) async {
-        for _ in 0..<1000 {
-            if await gate.pendingCount == count {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("Timed out waiting for \(count) pending loads")
-    }
-
-    static func waitUntil(_ condition: @MainActor () -> Bool) async {
-        for _ in 0..<1000 {
-            if condition() {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("Timed out waiting for controller state")
     }
 }
 
@@ -1015,20 +995,20 @@ struct SpendDashboardControllerRevisionTests {
                 "\(mutation.name) must invalidate the dashboard request")
 
             controller.update(configuration: baselineConfiguration)
-            await Self.waitForPendingCount(1, gate: gate)
+            await expectEventually { await gate.pendingCount == 1 }
             await gate.resume(at: 0, result: .init(
                 inputs: [Self.input(provider: .claude, snapshot: baseline)],
                 failedSourceIDs: []))
-            await Self.waitUntil { !controller.isRefreshing }
+            await expectEventually { !controller.isRefreshing }
             #expect(controller.model.groups.first?.providers.first?.totalTokens == 0)
             #expect(controller.model.groups.first?.modelHistoryCompleteness == .complete)
 
             controller.update(configuration: replacementConfiguration)
-            await Self.waitForPendingCount(1, gate: gate)
+            await expectEventually { await gate.pendingCount == 1 }
             await gate.resume(at: 0, result: .init(
                 inputs: [Self.input(provider: .claude, snapshot: mutation.snapshot)],
                 failedSourceIDs: []))
-            await Self.waitUntil { !controller.isRefreshing }
+            await expectEventually { !controller.isRefreshing }
 
             #expect(controller.generation == 2, "\(mutation.name) must trigger a replacement load")
             #expect(controller.model.groups.first?.providers.first?.totalTokens == mutation.expectedTokens)
@@ -1058,20 +1038,20 @@ struct SpendDashboardControllerRevisionTests {
         #expect(baselineConfiguration.sourceRevisions != replacementConfiguration.sourceRevisions)
 
         controller.update(configuration: baselineConfiguration)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         await gate.resume(at: 0, result: .init(
             inputs: [Self.input(provider: .claude, snapshot: baseline)],
             failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
         let baselineGroup = try #require(controller.model.groups.first)
         #expect(baselineGroup.dailySummaries.contains { $0.requestCount == 3 })
 
         controller.update(configuration: replacementConfiguration)
-        await Self.waitForPendingCount(1, gate: gate)
+        await expectEventually { await gate.pendingCount == 1 }
         await gate.resume(at: 0, result: .init(
             inputs: [Self.input(provider: .claude, snapshot: replacement)],
             failedSourceIDs: []))
-        await Self.waitUntil { !controller.isRefreshing }
+        await expectEventually { !controller.isRefreshing }
 
         #expect(controller.generation == 2)
         let replacementGroup = try #require(controller.model.groups.first)
@@ -1179,26 +1159,6 @@ struct SpendDashboardControllerRevisionTests {
             provider: provider,
             displayName: provider.rawValue,
             snapshot: snapshot)
-    }
-
-    private static func waitForPendingCount(_ count: Int, gate: SpendDashboardLoaderGate) async {
-        for _ in 0..<1000 {
-            if await gate.pendingCount == count {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("Timed out waiting for \(count) pending loads")
-    }
-
-    private static func waitUntil(_ condition: @MainActor () -> Bool) async {
-        for _ in 0..<1000 {
-            if condition() {
-                return
-            }
-            await Task.yield()
-        }
-        Issue.record("Timed out waiting for controller state")
     }
 }
 
