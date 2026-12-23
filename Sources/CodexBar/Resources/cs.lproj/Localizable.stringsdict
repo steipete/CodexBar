@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>≈%d full 5h windows of weekly left · %d windows until reset</key>
+  <dict>
+    <key>NSStringLocalizedFormatKey</key>
+    <string>%#@left@ · %#@until@</string>
+    <key>left</key>
+    <dict>
+      <key>NSStringFormatSpecTypeKey</key>
+      <string>NSStringPluralRuleType</string>
+      <key>NSStringFormatValueTypeKey</key>
+      <string>d</string>
+      <key>one</key>
+      <string>Zbývá ≈%d celé 5h okno z týdenního limitu</string>
+      <key>few</key>
+      <string>Zbývají ≈%d celá 5h okna z týdenního limitu</string>
+      <key>many</key>
+      <string>Zbývá ≈%d celého 5h okna z týdenního limitu</string>
+      <key>other</key>
+      <string>Zbývá ≈%d celých 5h oken z týdenního limitu</string>
+    </dict>
+    <key>until</key>
+    <dict>
+      <key>NSStringFormatSpecTypeKey</key>
+      <string>NSStringPluralRuleType</string>
+      <key>NSStringFormatValueTypeKey</key>
+      <string>d</string>
+      <key>one</key>
+      <string>%d okno do obnovení</string>
+      <key>few</key>
+      <string>%d okna do obnovení</string>
+      <key>many</key>
+      <string>%d okna do obnovení</string>
+      <key>other</key>
+      <string>%d oken do obnovení</string>
+    </dict>
+  </dict>
+</dict>
+</plist>

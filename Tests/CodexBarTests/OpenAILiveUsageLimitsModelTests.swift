@@ -282,31 +282,8 @@ struct OpenAILiveUsageLimitsModelTests {
 
     @Test
     func `batch caption renders a literal percent in every locale`() {
-        for language in [
-            "ar",
-            "ca",
-            "de",
-            "en",
-            "es",
-            "fa",
-            "fr",
-            "gl",
-            "id",
-            "it",
-            "ja",
-            "ko",
-            "nl",
-            "pl",
-            "pt-BR",
-            "ru",
-            "sv",
-            "th",
-            "tr",
-            "uk",
-            "vi",
-            "zh-Hans",
-            "zh-Hant",
-        ] {
+        for option in AppLanguage.allCases where option != .system {
+            let language = option.rawValue
             CodexBarLocalizationOverride.$appLanguage.withValue(language) {
                 let text = L("Batch API %@ · not counted in %% of limit", "123")
                 #expect(text.contains("Batch API"))

@@ -11,22 +11,16 @@ struct ClaudeOAuthCredentialsStorePromptPolicyTests {
     }
 
     @Test
-    func `safety does not inherit the application prompt preference`() throws {
+    func `safety does not inherit the application prompt preference`() {
         guard ProcessInfo.processInfo.environment[KeychainTestSafety.allowAccessEnvironmentKey] != "1" else {
             return
         }
 
         #expect(ClaudeOAuthKeychainPromptPreference.currentTaskOverrideForTesting == nil)
 
-        let domain = "ClaudeOAuthPromptPolicyIsolationTests.\(UUID().uuidString)"
-        let key = "claudeOAuthKeychainPromptMode"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer {
-            defaults.removePersistentDomain(forName: domain)
-            defaults.synchronize()
-        }
-        defaults.set(ClaudeOAuthKeychainPromptMode.never.rawValue, forKey: key)
-        defaults.synchronize()
+        let defaults = InMemoryUserDefaults(values: [
+            "claudeOAuthKeychainPromptMode": ClaudeOAuthKeychainPromptMode.never.rawValue,
+        ])
 
         ClaudeOAuthKeychainPromptPreference.withImplicitApplicationUserDefaultsOverrideForTesting(defaults) {
             // Isolation must ignore a conflicting value in the implicit application defaults domain.
