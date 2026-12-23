@@ -414,15 +414,24 @@ extension CostUsageStore {
         }
     }
 
-    nonisolated func syncRetainedCodexReportView(calendar: Calendar) -> CostUsageStoreReadView? {
+    nonisolated func syncRetainedCodexReportView(
+        calendar: Calendar,
+        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil) -> CostUsageStoreReadView?
+    {
         self.syncWithStoreIsolation { store in
             // Publish only a committed snapshot. A writer, replacement, or idle release falls back to SQLite.
             guard let scan = store.retainedCodexScan,
                   scan.decoded.timeZoneIdentifier == calendar.timeZone.identifier,
                   scan.decoded.files.count == scan.persistence.files.count,
                   let database = store.connection?.handle,
-                  let retries = try? Self.readRetryBufferPresence(
-                      database, home: store.home, recorder: store.scopedReadWorkRecorderForTesting),
+                  let (retries, source) = try? Self.inReadTransaction(database, {
+                      try (
+                          Self.readRetryBufferPresence(
+                              database, home: store.home, recorder: store.scopedReadWorkRecorderForTesting),
+                          sourceScope.map {
+                              try OpenCodeLocalHistoryAdapter.StoredSummary.read(database, scope: $0, purpose: .report)
+                          })
+                  }),
                   store.codexBaselineIsCurrent(scan)
             else { return nil }
             // A malformed retry payload still blocks coverage, even if the scanner dropped its body.
@@ -431,7 +440,9 @@ extension CostUsageStore {
                 cache.files[path]?.codexReadRetryBufferPresence = presence
             }
             return CostUsageStoreReadView(
-                cache: Self.reconciledCodexCache(cache, persistence: scan.persistence), purpose: .report)
+                cache: Self.reconciledCodexCache(cache, persistence: scan.persistence),
+                purpose: .report,
+                source: source)
         }
     }
 

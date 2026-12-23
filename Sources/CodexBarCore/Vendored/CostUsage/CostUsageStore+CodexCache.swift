@@ -1515,14 +1515,15 @@ package enum CostUsageStoreAccess {
         home: String = CodexHomeCostStoreScope.key(),
         request: CodexReportViewRequest) -> CostUsageStoreReadView
     {
-        // Strict publication must recheck readiness. Supplemental rows need the native read transaction.
-        if !request.requireCompleteHistory, request.sourceScope == nil {
-            let url = CostUsageStore.databaseURL(cacheRoot: cacheRoot).standardizedFileURL
-            if let writer = self.sharedScanStores.stores.first(where: {
-                $0.home == home && $0.databaseURL.standardizedFileURL == url
-            }), let view = writer.syncRetainedCodexReportView(calendar: request.calendar) {
-                return view.scoped(to: request.roots)
-            }
+        // While a scan is warm, its committed rows are the database's rows. Decoding them again would double both
+        // the work and the memory. The view itself answers whether the history is complete enough to publish.
+        let url = CostUsageStore.databaseURL(cacheRoot: cacheRoot).standardizedFileURL
+        if let writer = self.sharedScanStores.stores.first(where: {
+            $0.home == home && $0.databaseURL.standardizedFileURL == url
+        }), let view = writer.syncRetainedCodexReportView(
+            calendar: request.calendar, sourceScope: request.sourceScope)
+        {
+            return view.scoped(to: request.roots)
         }
         return self.sharedReadStores.store(cacheRoot: cacheRoot, home: home)
             .syncLoadCodexReportView(request)

@@ -166,6 +166,8 @@ extension CostUsageStoreReadWorkTests {
         let fixture = try CodexCurrentWindowFixture(kind: .historical)
         defer { fixture.base.remove() }
         #expect(await fixture.strictSnapshot() != nil)
+        // A warm scan answers in one read. Without it, the activity check and the report are separate reads.
+        CostUsageStoreAccess.releaseIdleScanState(cacheRoot: fixture.base.options.cacheRoot)
         let writer = try BaselineSQLiteConnection(url: fixture.base.store.databaseURL)
         let recorder = CostUsageStoreReadWorkRecorder(databaseURL: fixture.base.store.databaseURL)
         let writes = LockIsolated(0)
@@ -208,6 +210,31 @@ extension CostUsageStoreReadWorkTests {
                 #expect(retained.snapshot.last30DaysTokens == 13)
                 #expect(retained.staleSnapshotUpdatedAt == fixture.previousTime)
             }
+        }
+    }
+
+    @Test
+    func `a strict report reuses the warm scan until another process writes`() async throws {
+        let fixture = try CodexCurrentWindowFixture(kind: .historical)
+        defer { fixture.base.remove() }
+        CostUsageStoreAccess.releaseIdleScanState(cacheRoot: fixture.base.options.cacheRoot)
+        let expected = try #require(await fixture.strictSnapshot())
+        CostUsageStoreAccess.load(
+            cacheRoot: fixture.base.options.cacheRoot,
+            home: fixture.base.store.home,
+            calendar: fixture.base.calendar).release()
+        let recorder = CostUsageStoreReadWorkRecorder(databaseURL: fixture.base.store.databaseURL)
+        var hooks = CostUsageStoreTestHooks.current
+        hooks.readWorkRecorder = recorder
+        try await CostUsageStoreTestHooks.$current.withValue(hooks) {
+            let warm = try #require(await fixture.strictSnapshot())
+            #expect(warm.snapshot.daily == expected.snapshot.daily)
+            #expect(warm.snapshot.sessions == expected.snapshot.sessions)
+            #expect(recorder.snapshot().usageRowDecodeAttempts == 0)
+
+            let writer = try BaselineSQLiteConnection(url: fixture.base.store.databaseURL)
+            try writer.execute("UPDATE files SET scan_complete = 0 WHERE session_id = 'fixture-session-0'")
+            #expect(await fixture.strictSnapshot() == nil)
         }
     }
 
