@@ -7,9 +7,31 @@ struct CLIUnificationGoldenTests {
     private static let now = Date(timeIntervalSince1970: 1_700_000_000)
 
     @Test
+    func `brief cards format only the first visible metric`() {
+        let input = CLICardBuildInput(
+            provider: .codex,
+            snapshot: Self.snapshot(
+                primary: Self.window(used: 25, minutes: 300),
+                secondary: Self.window(used: 75, minutes: 10080)),
+            credits: nil,
+            source: "fixture",
+            status: nil,
+            notes: ["hidden note"],
+            useColor: false,
+            resetStyle: .countdown,
+            weeklyWorkDays: nil,
+            now: Self.now)
+        let full = CLICardsRenderer.makeCard(input)
+        let brief = CLICardsRenderer.makeCard(input, layout: .brief)
+        #expect(full.metrics.count > 1)
+        #expect(brief.metrics.count == 1)
+        #expect(brief.infoLines.isEmpty)
+        #expect(CLICardsBriefRenderer.makeRows(cards: [brief]) == CLICardsBriefRenderer.makeRows(cards: [full]))
+    }
+
+    @Test
     func `brief table preserves narrow borders and active account clipping byte for byte`() {
         let row = CLICardsBriefRow(
-            provider: .kiro,
             providerName: "Kiro",
             sourceLabel: "cli",
             planBadge: nil,
