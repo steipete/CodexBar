@@ -98,19 +98,19 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
                     self.trees[path] = tree
                 }
             }
-            try Self.visit(tree, path: path, parent: nil, walk: &walk)
+            try Self.visit(tree, path: path, isRoot: true, walk: &walk)
         }
         return walk.stamps
     }
 
-    private static func visit(_ folder: Folder, path: String, parent: Version?, walk: inout Walk) throws {
+    private static func visit(_ folder: Folder, path: String, isRoot: Bool = false, walk: inout Walk) throws {
         try walk.checkCancellation?()
         let version = try Version(folderAtPath: path)
         if version == nil || folder.version != version {
             folder.version = nil
             folder.transcripts = []
             // A folder that disappears meanwhile must not hide its siblings.
-            guard let version, try parent.map({ try self.isVisible(version, path: path, parent: $0) }) != false else {
+            guard let version, try isRoot || (!version.isHidden && !self.isPackage(path)) else {
                 folder.folders = []
                 return
             }
@@ -125,9 +125,8 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
                 walk.stamps[file] = stamp
             }
         }
-        guard let version else { return }
         for child in folder.folders {
-            try self.visit(child, path: path + "/" + child.name, parent: version, walk: &walk)
+            try self.visit(child, path: path + "/" + child.name, walk: &walk)
         }
     }
 
@@ -206,14 +205,12 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
         #endif
     }
 
-    /// Leaves out hidden folders, mounted volumes and packages. A package has an extension, so Foundation is asked only
-    /// about names with one; asking it about every folder took longer than reading them.
-    private static func isVisible(_ folder: Version, path: String, parent: Version) throws -> Bool {
-        guard !folder.isHidden, folder.device == parent.device else { return false }
-        guard path.utf8.reversed().prefix(while: { $0 != UInt8(ascii: "/") }).contains(UInt8(ascii: ".")) else {
-            return true
-        }
-        return try self.isVisible(URL(fileURLWithPath: path, isDirectory: true), keys: [.isPackageKey])
+    /// Packages have an extension, so Foundation is asked only about names with one. Asking it about every folder took
+    /// longer than reading them.
+    private static func isPackage(_ path: String) throws -> Bool {
+        let name = path.utf8.reversed().prefix { $0 != UInt8(ascii: "/") }
+        guard name.contains(UInt8(ascii: ".")) else { return false }
+        return try !self.isVisible(URL(fileURLWithPath: path, isDirectory: true), keys: [.isPackageKey])
     }
 
     private static func isVisible(_ url: URL, keys: Set<URLResourceKey>) throws -> Bool {
