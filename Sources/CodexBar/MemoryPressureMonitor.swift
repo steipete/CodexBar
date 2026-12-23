@@ -50,7 +50,7 @@ final class MemoryPressureMonitor {
     init(
         trimAppCaches: @escaping CacheTrimHandler = { MemoryPressureCacheTrimSummary() },
         releaseMemory: @escaping @Sendable () async -> Void = {
-            await MemoryPressureRelief.release()
+            await CostUsageStoreAccess.releaseIdleScans()
         })
     {
         self.trimAppCaches = trimAppCaches
