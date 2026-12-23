@@ -17,12 +17,17 @@ struct CostUsageClaudeFragmentTests {
             .standardizedFileURL.resolvingSymlinksInPath()
         let (header, files) = try cache.split()
         #expect(try memo.save(header: header, values: files, at: target) != nil)
-        let loaded = try memo.load(at: target) { data in
-            try JSONDecoder().decode(CostUsageClaudeCache.self, from: data).split()
+        // The saving instance answers from memory; a fresh one has to read the stored shards.
+        let results = try [memo, CostUsageClaudeFragments()].map { fragments in
+            let loaded = try fragments.load(at: target) { data in
+                try JSONDecoder().decode(CostUsageClaudeCache.self, from: data).split()
+            }
+            var result: CostUsageClaudeCache = loaded.0
+            result.join(loaded.1)
+            return try self.encoder.encode(result)
         }
-        var result: CostUsageClaudeCache = loaded.0
-        result.join(loaded.1)
-        return try self.encoder.encode(result)
+        #expect(results[0] == results[1])
+        return results[1]
     }
 
     private let encoder: JSONEncoder = {
@@ -167,6 +172,47 @@ struct CostUsageClaudeFragmentTests {
     }
 
     @Test
+    func `packed rows are smaller and every damaged shard is rejected`() throws {
+        var cache = CostUsageClaudeCache()
+        for (index, key) in Self.strings.enumerated() {
+            cache.usage.files[key] = self.file(index)
+        }
+        let (_, files) = try cache.split()
+        let shard = try CostUsageClaudeCache.File.encodeShard(files, encoder: self.encoder)
+        #expect(try CostUsageClaudeCache.File.decodeShard(shard, decoder: JSONDecoder()) == files)
+        for count in 0..<shard.count {
+            #expect(throws: (any Error).self) {
+                try CostUsageClaudeCache.File.decodeShard(shard.prefix(count), decoder: JSONDecoder())
+            }
+        }
+        #expect(throws: (any Error).self) {
+            try CostUsageClaudeCache.File.decodeShard(shard + [0], decoder: JSONDecoder())
+        }
+        let response = CostUsageScanner.ClaudeUsageRow(
+            dayKey: "2026-01-01",
+            model: "claude-sonnet-4-5",
+            sessionId: UUID().uuidString,
+            messageId: "msg_01AbCdEfGhIjKlMnOpQrStUv",
+            requestId: "req_011AbCdEfGhIjKlMnOpQrStUv",
+            timestampUnixMs: 1_780_000_000_000,
+            isSidechain: false,
+            pathRole: .parent,
+            input: 12,
+            cacheRead: 84211,
+            cacheCreate: 1204,
+            cacheCreate1h: 0,
+            output: 512,
+            costNanos: 34_120_000,
+            costPriced: true)
+        let usage = CostUsageFileUsage(
+            mtimeUnixMs: 1, size: 1, days: [:], claudeRows: Array(repeating: response, count: 1000))
+        let file = try CostUsageClaudeCache.File(
+            usage: usage, sourceID: "1", sourceKey: "a", encoder: self.encoder)
+        let packed = try CostUsageClaudeCache.File.encodeShard(["a": file], encoder: self.encoder)
+        #expect(try packed.count * 5 < self.encoder.encode(["a": file]).count * 2)
+    }
+
+    @Test
     func `encoder supplies adversarial key order and escaping`() throws {
         let memo = CostUsageClaudeFragments()
         var cache = CostUsageClaudeCache()
@@ -190,7 +236,8 @@ extension CostUsageClaudeFragmentTests {
         let storage = HeaderStorage()
         let trackHeader: @Sendable (Data) -> Data = { storage.track($0) }
         let header = String(repeating: "fixture-🦞", count: 4096)
-        let values = ["/synthetic/project/session": 1]
+        let values = ["/synthetic/project/session": CostUsageClaudeFileStamp(
+            fileID: "1", size: 1, modifiedSeconds: 1, modifiedNanoseconds: 0)]
         let headerBytes = try self.encoder.encode(header)
         let stamp = try autoreleasepool {
             try CostUsageClaudeFragments.$encodedHeaderStorageForTesting.withValue(trackHeader) {
@@ -203,9 +250,10 @@ extension CostUsageClaudeFragmentTests {
         let before = try Data(contentsOf: url)
 
         let work = CostUsageScanner.ClaudeScanWorkRecorder()
-        let cached: (String, [String: Int]) = try CostUsageScanner.withClaudeScanWorkRecorderForTesting(work) {
-            try fragments.load(at: url) { _ in throw CocoaError(.fileReadCorruptFile) }
-        }
+        let cached: (String, [String: CostUsageClaudeFileStamp]) = try CostUsageScanner
+            .withClaudeScanWorkRecorderForTesting(work) {
+                try fragments.load(at: url) { _ in throw CocoaError(.fileReadCorruptFile) }
+            }
         #expect(cached.0.utf8.elementsEqual(header.utf8))
         #expect(cached.1 == values)
         #expect(work.persistenceSnapshot().reads == 0)
