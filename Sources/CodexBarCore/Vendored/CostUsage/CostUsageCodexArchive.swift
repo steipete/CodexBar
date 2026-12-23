@@ -60,7 +60,7 @@ final class CodexArchiveReader {
 
 extension CostUsageScanner {
     final class CodexArchives {
-        private struct Scope: Equatable {
+        fileprivate struct Scope: Equatable {
             let roots: [String]
             let cache: String?
             let timeZone: String
@@ -68,7 +68,7 @@ extension CostUsageScanner {
             let until: String
         }
 
-        private struct Backfill {
+        fileprivate struct Backfill {
             var root = 0
             var date: Date?
             var paths: [(name: String, path: String)] = []
@@ -77,19 +77,23 @@ extension CostUsageScanner {
         }
 
         /// The scan executor is serial. A different home or a memory warning releases the only parked frame.
-        private static let paused = CostUsageScanExecutor.LockedState<(Scope, Backfill)?>(nil)
+        final class Pause: Sendable {
+            static let shared = Pause()
+            fileprivate let state = CostUsageScanExecutor.LockedState<(Scope, Backfill)?>(nil)
 
-        static func discardReader() {
-            self.paused.withLock { $0 = nil }
-        }
+            func discard() {
+                self.state.withLock { $0 = nil }
+            }
 
-        static var hasPausedReader: Bool {
-            self.paused.withLock { $0?.1.reader != nil }
+            var hasReader: Bool {
+                self.state.withLock { $0?.1.reader != nil }
+            }
         }
 
         private(set) var resolved: Set<String> = []
         private let scope: Scope
         private let enabled: Bool
+        private let paused: Pause
         private let range: CostUsageDayRange
         private var backfill = Backfill()
         private(set) var pending = false
@@ -104,16 +108,17 @@ extension CostUsageScanner {
             self.scope = scope
             self.range = range
             self.enabled = options.readCodexArchives && !Thread.isMainThread
-            Self.paused.withLock { if $0?.0 != scope { $0 = nil } }
+            self.paused = options.codexArchivePause
+            self.paused.state.withLock { if $0?.0 != scope { $0 = nil } }
         }
 
         func discover(roots: [URL], cache: CostUsageCache, budget: CodexScanBudget?, check: CancellationCheck?) throws {
-            if !self.enabled, Self.paused.withLock({ $0?.0 == self.scope }) {
+            if !self.enabled, self.paused.state.withLock({ $0?.0 == self.scope }) {
                 self.pending = true
                 return
             }
             if self.enabled {
-                self.backfill = Self.paused.withLock { slot in
+                self.backfill = self.paused.state.withLock { slot in
                     defer { slot = nil }
                     guard let (scope, backfill) = slot, scope == self.scope else { return Backfill() }
                     return backfill
@@ -180,7 +185,7 @@ extension CostUsageScanner {
         func scan(context: CodexFileScanContext, cache: inout CostUsageCache, state: inout CodexScanState) throws {
             defer {
                 if self.pending {
-                    Self.paused.withLock { $0 = $0 ?? (self.scope, self.backfill) }
+                    self.paused.state.withLock { $0 = $0 ?? (self.scope, self.backfill) }
                 }
             }
             guard !self.pending else { return }

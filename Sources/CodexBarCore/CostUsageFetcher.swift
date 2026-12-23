@@ -108,7 +108,7 @@ public struct CostUsageFetcher: Sendable {
     }
 
     package static func discardPausedCodexArchive() {
-        CostUsageScanner.CodexArchives.discardReader()
+        CostUsageScanner.CodexArchives.Pause.shared.discard()
     }
 
     init(scannerOptions: CostUsageScanner.Options) {

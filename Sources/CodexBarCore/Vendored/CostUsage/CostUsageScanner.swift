@@ -29,7 +29,6 @@ enum CostUsageScanner {
     static func resetCodexDirectoryCursorsForTesting(under root: URL) {
         self.codexDirectoryCursorRegistry.reset(under: root)
         self.codexLiveDirectoryCursors.reset(under: root)
-        CodexArchives.discardReader()
     }
 
     final class CodexSessionHeadParseObserverStore: @unchecked Sendable {
@@ -128,6 +127,7 @@ enum CostUsageScanner {
         var cacheRoot: URL?
         var codexTraceDatabaseURL: URL?
         var readCodexArchives = false
+        var codexArchivePause = CodexArchives.Pause.shared
         var codexScanBudgetForTesting: CodexScanBudget?
         var calendar: Calendar
         var refreshMinIntervalSeconds: TimeInterval = 60

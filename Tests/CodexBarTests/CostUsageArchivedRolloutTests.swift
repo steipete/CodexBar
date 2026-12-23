@@ -438,6 +438,9 @@ struct CostUsageArchivedRolloutTests {
         ].joined(separator: "\n") + "\n"
     }
 
+    /// Scans of other suites must not release a reader that these tests parked.
+    private static let pause = CostUsageScanner.CodexArchives.Pause()
+
     private static func options(_ env: CostUsageTestEnvironment) -> CostUsageScanner.Options {
         var options = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot,
@@ -445,6 +448,7 @@ struct CostUsageArchivedRolloutTests {
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing.sqlite"))
         options.refreshMinIntervalSeconds = 0
         options.readCodexArchives = true
+        options.codexArchivePause = self.pause
         return options
     }
 
@@ -625,6 +629,7 @@ extension CostUsageArchivedRolloutTests {
         #expect(partial.files[newest]?.codexScanComplete == true)
         #expect(partial.files[older]?.codexScanComplete == false)
         CostUsageScanner.resetCodexDirectoryCursorsForTesting(under: env.root)
+        Self.pause.discard()
         options = Self.options(env)
         _ = CostUsageScanner.loadDailyReport(
             provider: .codex, since: day, until: day, now: day, options: options)
@@ -739,6 +744,7 @@ extension CostUsageArchivedRolloutTests {
         options.maxCodexScanBytesPerRefresh = 4096
         func restartedScan() -> Int {
             CostUsageScanner.resetCodexDirectoryCursorsForTesting(under: env.root)
+            Self.pause.discard()
             return CostUsageScanner.loadDailyReport(
                 provider: .codex, since: day, until: day, now: day, options: options).summary?.totalTokens ?? 0
         }
@@ -971,13 +977,13 @@ extension CostUsageArchivedRolloutTests {
                 provider: .codex, since: day, until: day, now: day, options: options)
         }
         scan(env)
-        #expect(CostUsageScanner.CodexArchives.hasPausedReader)
+        #expect(Self.pause.hasReader)
         scan(other)
-        #expect(!CostUsageScanner.CodexArchives.hasPausedReader)
+        #expect(!Self.pause.hasReader)
         scan(env)
-        #expect(CostUsageScanner.CodexArchives.hasPausedReader)
-        CostUsageFetcher.discardPausedCodexArchive()
-        #expect(!CostUsageScanner.CodexArchives.hasPausedReader)
+        #expect(Self.pause.hasReader)
+        Self.pause.discard()
+        #expect(!Self.pause.hasReader)
     }
 
     @Test
