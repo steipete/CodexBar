@@ -198,11 +198,11 @@ struct MuseAIPluginTests {
 
     @Test(arguments: BundledPluginTestSupport.engines)
     func `discovery caps page chunk requests`(engine: ProviderPluginEngineKind) async {
-        let page = (0..<120).map { "<script src=\"/_next/static/chunks/chunk\($0).js\"></script>" }.joined()
+        let page = (0..<240).map { "<script src=\"/_next/static/chunks/chunk\($0).js\"></script>" }.joined()
         do {
             _ = try await Self.fetch(engine: engine, storedID: nil, action: Self.free, chunks: ["/": page]) {
                 requests, _ in
-                #expect(requests.filter { $0.hasPrefix("GET /_next/") }.count <= 96)
+                #expect(requests.filter { $0.hasPrefix("GET /_next/") }.count == 192)
             }
             Issue.record("Expected discovery failure")
         } catch let error as ProviderFetchClassifiedError {
