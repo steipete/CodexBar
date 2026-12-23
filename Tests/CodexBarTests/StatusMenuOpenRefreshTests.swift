@@ -53,11 +53,7 @@ extension StatusMenuTests {
                     loginMethod: "Plus Plan")),
             provider: .codex)
 
-        for _ in 0..<20 where controller.menuContentVersion == openedVersion {
-            await Task.yield()
-        }
-
-        #expect(controller.menuContentVersion != openedVersion)
+        await expectEventually { controller.menuContentVersion != openedVersion }
         #expect(controller.menuVersions[key] == openedVersion)
         #expect(rebuildCount == 0)
     }
@@ -87,16 +83,12 @@ extension StatusMenuTests {
         let menu = controller.makeMenu()
         controller.mergedMenu = menu
         controller.statusItem.menu = menu
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
 
         controller.populateMenu(menu, provider: nil)
         controller.markMenuFresh(menu)
         let key = ObjectIdentifier(menu)
-        for _ in 0..<40 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(40)
         controller.populateMenu(menu, provider: nil)
         controller.markMenuFresh(menu)
         controller.cancelAllClosedMenuRebuilds()
@@ -106,9 +98,7 @@ extension StatusMenuTests {
         // Background data-refresh tick (stale allowed): closed prep is skipped entirely, so
         // the closed merged menu must not be pre-warmed or marked deferred.
         controller.invalidateMenus(allowStaleContentDuringDataRefresh: true)
-        for _ in 0..<40 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(40)
         #expect(controller.openMenus.isEmpty)
         #expect(controller.menuContentVersion != openedVersion)
         #expect(controller.menuVersions[key] == openedVersion)
@@ -116,9 +106,7 @@ extension StatusMenuTests {
 
         // A required (non-stale) invalidation must also leave the closed merged menu deferred.
         controller.invalidateMenus()
-        for _ in 0..<40 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(40)
         #expect(controller.menuVersions[key] == openedVersion)
         #expect(controller.closedMenusDeferredUntilNextOpen.contains(key))
 
@@ -160,18 +148,14 @@ extension StatusMenuTests {
         controller.populateMenu(menu, provider: nil)
         controller.markMenuFresh(menu)
         let key = ObjectIdentifier(menu)
-        for _ in 0..<40 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(40)
         controller.populateMenu(menu, provider: nil)
         controller.markMenuFresh(menu)
         controller.cancelAllClosedMenuRebuilds()
         let openedVersion = controller.menuVersions[key]
 
         controller.invalidateMenus(allowStaleContentDuringDataRefresh: true)
-        for _ in 0..<40 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(40)
 
         #expect(controller.openMenus.isEmpty)
         #expect(controller.menuContentVersion != openedVersion)
@@ -180,10 +164,7 @@ extension StatusMenuTests {
         controller.menuWillOpen(menu)
         defer { controller.menuDidClose(menu) }
 
-        for _ in 0..<40 where controller.menuVersions[key] != controller.menuContentVersion {
-            await Task.yield()
-        }
-        #expect(controller.menuVersions[key] == controller.menuContentVersion)
+        await expectEventually { controller.menuVersions[key] == controller.menuContentVersion }
     }
 
     @Test
@@ -222,9 +203,7 @@ extension StatusMenuTests {
         controller.invalidateMenus()
         let requiredVersion = controller.latestRequiredMenuRebuildVersion
         controller.invalidateMenus(allowStaleContentDuringDataRefresh: true)
-        for _ in 0..<40 where controller.menuVersions[key] == openedVersion {
-            await Task.yield()
-        }
+        await expectEventually { controller.menuVersions[key] != openedVersion }
 
         #expect(controller.openMenus.isEmpty)
         #expect(requiredVersion > (openedVersion ?? -1))
@@ -266,17 +245,13 @@ extension StatusMenuTests {
 
         store.isRefreshing = true
         controller.invalidateMenus()
-        for _ in 0..<40 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(40)
 
         #expect(controller.menuVersions[key] == openedVersion)
 
         store.isRefreshing = false
         controller.invalidateMenus()
-        for _ in 0..<40 where controller.menuVersions[key] == openedVersion {
-            await Task.yield()
-        }
+        await expectEventually { controller.menuVersions[key] != openedVersion }
 
         #expect(controller.openMenus.isEmpty)
         #expect(controller.menuVersions[key] == controller.menuContentVersion)
@@ -318,17 +293,13 @@ extension StatusMenuTests {
 
         store.tokenRefreshInFlight.insert(.codex)
         controller.invalidateMenus()
-        for _ in 0..<40 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(40)
 
         #expect(controller.menuVersions[key] == openedVersion)
 
         store.tokenRefreshInFlight.remove(.codex)
         controller.invalidateMenus()
-        for _ in 0..<40 where controller.menuVersions[key] == openedVersion {
-            await Task.yield()
-        }
+        await expectEventually { controller.menuVersions[key] != openedVersion }
 
         #expect(controller.openMenus.isEmpty)
         #expect(controller.menuVersions[key] == controller.menuContentVersion)
@@ -364,11 +335,7 @@ extension StatusMenuTests {
             #expect(controller.closedMenuRebuildTokens[key] != nil)
         }
 
-        for _ in 0..<40 where controller.closedMenuRebuildTasks[key] != nil {
-            await Task.yield()
-        }
-
-        #expect(controller.closedMenuRebuildTasks[key] == nil)
+        await expectEventually { controller.closedMenuRebuildTasks[key] == nil }
         #expect(controller.closedMenuRebuildTokens[key] == nil)
     }
 
@@ -407,7 +374,9 @@ extension StatusMenuTests {
         #expect(controller.menuNeedsRefresh(menu))
 
         controller.menuDidClose(menu)
-        await self.waitUntilClosedMenuRebuildRemainsDeferred(controller, key: key, openedVersion: openedVersion)
+        await expectEventually {
+            controller.closedMenuRebuildTasks[key] == nil && controller.menuVersions[key] == openedVersion
+        }
 
         #expect(controller.closedMenuRebuildTasks[key] == nil)
         #expect(controller.menuVersions[key] == openedVersion)
@@ -573,9 +542,7 @@ extension StatusMenuTests {
         defer { controller._test_openMenuRebuildObserver = nil }
 
         controller.refreshOpenMenusAfterExplicitStoreAction()
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
 
         #expect(controller.menuContentVersion != openedVersion)
         #expect(rebuildCount == 0)
@@ -617,9 +584,7 @@ extension StatusMenuTests {
         controller.refreshOpenMenusAfterExplicitStoreAction()
         controller.refreshOpenMenusAfterExplicitStoreAction()
 
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
 
         #expect(rebuildCount == 0)
         #expect(controller.menuVersions[key] != controller.menuContentVersion)
@@ -664,15 +629,11 @@ extension StatusMenuTests {
         defer { controller._test_openMenuRebuildObserver = nil }
 
         controller.refreshOpenMenusAfterExplicitStoreAction()
-        for _ in 0..<20 where controller.menuContentVersion == openedVersion {
-            await Task.yield()
-        }
+        await expectEventually { controller.menuContentVersion != openedVersion }
         #expect(controller.menuVersions[menuKey] == openedVersion)
 
         controller.menuDidClose(submenu)
-        for _ in 0..<20 where rebuildCount == 0 {
-            await Task.yield()
-        }
+        await expectEventually { rebuildCount != 0 }
 
         #expect(controller.openMenus[submenuKey] == nil)
         #expect(rebuildCount == 1)
@@ -720,9 +681,7 @@ extension StatusMenuTests {
         store.isRefreshing = true
         controller.refreshOpenMenusAfterExplicitStoreAction()
         controller.menuDidClose(submenu)
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
 
         #expect(controller.openMenus[submenuKey] == nil)
         #expect(rebuildCount == 0)
@@ -731,10 +690,7 @@ extension StatusMenuTests {
 
         store.isRefreshing = false
         controller.handleObservedStoreMenuChange()
-        let rebuildDeadline = ContinuousClock.now + .seconds(2)
-        while rebuildCount == 0, ContinuousClock.now < rebuildDeadline {
-            try? await Task.sleep(for: .milliseconds(1))
-        }
+        await expectEventually { rebuildCount > 0 }
 
         #expect(rebuildCount == 1)
         #expect(controller.menuVersions[menuKey] == controller.menuContentVersion)
@@ -782,9 +738,7 @@ extension StatusMenuTests {
         controller.deferSwitcherMenuRebuildIfStillVisible(menu, provider: .codex)
         controller.refreshOpenMenuIfStillVisible(menu, provider: .codex)
 
-        for _ in 0..<20 where rootRebuildCount == 0 {
-            await Task.yield()
-        }
+        await expectEventually { rootRebuildCount != 0 }
 
         #expect(controller.openMenus[submenuKey] == nil)
         #expect(rootRebuildCount == 1)
@@ -843,29 +797,21 @@ extension StatusMenuTests {
         }
 
         controller.deferSwitcherMenuRebuildIfStillVisible(menu, provider: .codex)
-        for _ in 0..<20 where refreshGateEntries == 0 {
-            await Task.yield()
-        }
+        await expectEventually { refreshGateEntries != 0 }
         #expect(refreshGateEntries == 1)
         #expect(rebuildCount == 0)
 
         controller.deferSwitcherMenuRebuildIfStillVisible(menu, provider: .codex)
         resumePendingRefreshGates()
-        for _ in 0..<20 where refreshGateEntries < 2 {
-            await Task.yield()
-        }
+        await expectEventually { refreshGateEntries >= 2 }
         #expect(refreshGateEntries == 2)
         #expect(rebuildCount == 0)
         resumePendingRefreshGates()
 
-        for _ in 0..<20 where rebuildCount == 0 {
-            await Task.yield()
-        }
+        await expectEventually { rebuildCount != 0 }
 
         #expect(rebuildCount == 1)
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
         #expect(rebuildCount == 1)
     }
 
@@ -914,9 +860,7 @@ extension StatusMenuTests {
         let menu = controller.makeMenu()
         controller.menuWillOpen(menu)
 
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
         #expect(await blocker.startedCount() == 0)
         #expect(controller.deferredOpenAIDashboardRefreshReason != nil)
 
@@ -1199,9 +1143,7 @@ extension StatusMenuTests {
         let menu = controller.makeMenu()
         controller.menuWillOpen(menu)
 
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
         #expect(await blocker.startedCount() == 0)
 
         controller.menuDidClose(menu)
@@ -1299,7 +1241,9 @@ extension StatusMenuTests {
             ],
             updatedAt: now.addingTimeInterval(10))
 
-        await self.waitUntilOpenMenuStaysStale(controller, key: key, after: openedVersion)
+        await expectEventually {
+            controller.menuContentVersion != openedVersion && controller.menuVersions[key] == openedVersion
+        }
 
         #expect(controller.menuContentVersion != openedVersion)
         #expect(controller.menuVersions[key] == openedVersion)
@@ -1355,7 +1299,9 @@ extension StatusMenuTests {
             ],
             updatedAt: now.addingTimeInterval(10))
 
-        await self.waitUntilOpenMenuStaysStale(controller, key: key, after: openedVersion)
+        await expectEventually {
+            controller.menuContentVersion != openedVersion && controller.menuVersions[key] == openedVersion
+        }
 
         #expect(controller.menuContentVersion != openedVersion)
         #expect(controller.menuVersions[key] == openedVersion)
@@ -1399,7 +1345,9 @@ extension StatusMenuTests {
 
         store._setTokenSnapshotForTesting(self.makeCodexTokenCostSnapshot(), provider: .codex)
 
-        await self.waitUntilOpenMenuStaysStale(controller, key: key, after: openedVersion)
+        await expectEventually {
+            controller.menuContentVersion != openedVersion && controller.menuVersions[key] == openedVersion
+        }
 
         #expect(controller.menuContentVersion != openedVersion)
         #expect(controller.menuVersions[key] == openedVersion)
@@ -1458,7 +1406,9 @@ extension StatusMenuTests {
                 updatedAt: Date(timeIntervalSince1970: 200)),
             provider: .codex)
 
-        await self.waitUntilOpenMenuStaysStale(controller, key: key, after: openedVersion)
+        await expectEventually {
+            controller.menuContentVersion != openedVersion && controller.menuVersions[key] == openedVersion
+        }
 
         #expect(controller.menuContentVersion != openedVersion)
         #expect(controller.menuVersions[key] == openedVersion)
@@ -1505,7 +1455,9 @@ extension StatusMenuTests {
             snapshot: self.makeCodexPlanUtilizationSnapshot(),
             now: Date())
 
-        await self.waitUntilOpenMenuStaysStale(controller, key: key, after: openedVersion)
+        await expectEventually {
+            controller.menuContentVersion != openedVersion && controller.menuVersions[key] == openedVersion
+        }
 
         #expect(store.planUtilizationHistoryRevision > openedRevision)
         #expect(controller.menuContentVersion != openedVersion)
@@ -1552,7 +1504,9 @@ extension StatusMenuTests {
 
         store.openAIDashboardAttachmentAuthorized = true
 
-        await self.waitUntilOpenMenuStaysStale(controller, key: key, after: openedVersion)
+        await expectEventually {
+            controller.menuContentVersion != openedVersion && controller.menuVersions[key] == openedVersion
+        }
 
         #expect(store.openAIDashboardAttachmentRevision == 1)
         #expect(controller.menuContentVersion != openedVersion)
@@ -1565,62 +1519,17 @@ extension StatusMenuTests {
         menu.items.first { ($0.representedObject as? String) == id }
     }
 
-    private func waitUntilMenuVersionChanges(
-        _ controller: StatusItemController,
-        from version: Int?) async
-    {
-        for _ in 0..<20 where controller.menuContentVersion == version {
-            await Task.yield()
-        }
-    }
-
-    private func waitUntilOpenMenuStaysStale(
-        _ controller: StatusItemController,
-        key: ObjectIdentifier,
-        after version: Int?) async
-    {
-        for _ in 0..<40 {
-            guard controller.menuContentVersion != version else {
-                await Task.yield()
-                continue
-            }
-            guard controller.menuVersions[key] == version else {
-                await Task.yield()
-                continue
-            }
-            return
-        }
-    }
-
     private func closeMenuAndWaitUntilFresh(
         _ controller: StatusItemController,
         menu: NSMenu,
         key: ObjectIdentifier) async
     {
         controller.menuDidClose(menu)
-        for _ in 0..<40 where controller.menuVersions[key] != controller.menuContentVersion {
-            await Task.yield()
-        }
+        await controller.closedMenuRebuildTasks[key]?.value
         if controller.menuVersions[key] != controller.menuContentVersion {
             controller.menuWillOpen(menu)
         }
-        for _ in 0..<40 where controller.menuVersions[key] != controller.menuContentVersion {
-            await Task.yield()
-        }
-        #expect(controller.menuVersions[key] == controller.menuContentVersion)
-    }
-
-    private func waitUntilClosedMenuRebuildRemainsDeferred(
-        _ controller: StatusItemController,
-        key: ObjectIdentifier,
-        openedVersion: Int?) async
-    {
-        for _ in 0..<40
-            where controller.closedMenuRebuildTasks[key] != nil ||
-            controller.menuVersions[key] != openedVersion
-        {
-            await Task.yield()
-        }
+        await expectEventually { controller.menuVersions[key] == controller.menuContentVersion }
     }
 
     private func makeOpenAIDashboard(

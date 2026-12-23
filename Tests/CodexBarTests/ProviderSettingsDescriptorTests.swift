@@ -511,7 +511,6 @@ struct ProviderSettingsDescriptorTests {
             provider: .antigravity,
             store: fixture.store,
             settings: fixture.settings,
-            account: AccountInfo(email: nil, plan: nil),
             hasAccount: false)
         #expect(provider.loginMenuAction(context: menu)?.action == .switchAccount(.antigravity))
         #expect(logins == 0)
@@ -1669,15 +1668,6 @@ extension ProviderSettingsDescriptorTests {
                         state.statusByID.removeValue(forKey: id)
                     }
                 },
-                lastAppActiveRunAt: { id in state.lastRunAtByID[id] },
-                setLastAppActiveRunAt: { id, date in
-                    if let date {
-                        state.lastRunAtByID[id] = date
-                    } else {
-                        state.lastRunAtByID.removeValue(forKey: id)
-                    }
-                },
-                requestConfirmation: { _ in },
                 runLoginFlow: runLoginFlow)
         }
 
@@ -1693,6 +1683,5 @@ extension ProviderSettingsDescriptorTests {
 
     private final class ProviderSettingsContextState {
         var statusByID: [String: String] = [:]
-        var lastRunAtByID: [String: Date] = [:]
     }
 }

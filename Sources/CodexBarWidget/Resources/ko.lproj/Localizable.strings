@@ -126,7 +126,6 @@
 "Refill" = "리필";
 "Remaining budget compared with an ideal steady burn rate." = "이상적인 꾸준한 연소율과 비교한 남은 예산입니다.";
 "Requests" = "요청";
-"Reset: %@" = "재설정: %@";
 "Resets %@" = "%@에 재설정";
 "Resets in" = "다음 시간에 재설정됩니다.";
 "Resets in %@" = "%@ 후 재설정";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "주간(7일)";
 "Weekly Window" = "주간 창";
 "Weekly quota" = "주간 할당량";
-"Weekly tokens" = "주간 토큰";
 "Window" = "사용량 창";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "재설정 후";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "할당량 예산이 고갈되었습니다";
 "conserving" = "할당량 보존";

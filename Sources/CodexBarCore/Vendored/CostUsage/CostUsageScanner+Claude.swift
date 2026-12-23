@@ -777,7 +777,10 @@ extension CostUsageScanner {
         let refreshMs = Int64(max(0, options.refreshMinIntervalSeconds) * 1000)
         let windowExpanded = Self.requestedWindowExpandsCache(range: range, cache: cache)
         // Matching bounds alone cannot prove that legacy partial scans retained each file's narrow-window winner.
-        let hasWindowScopedBaseline = priorMemo?.certifiesWindow(reportKey: reportKey, cache: cache) == true
+        let certifiesStoredWindow = artifact.windowScope.map { $0 == reportKey.scanConfiguration }
+            ?? (priorMemo?.certifiesStoredWindow(reportKey: reportKey, cache: cache) == true)
+        let hasWindowScopedBaseline = certifiesStoredWindow
+            && cache.scanSinceKey == range.scanSinceKey && cache.scanUntilKey == range.scanUntilKey
         let needsWindowScopedRebuild = reportContext != nil && !hasWindowScopedBaseline
         let sourceInventoryChanged = priorMemo.map { $0.sourceInventory != sourceInventory } ?? false
         let cacheArtifactChanged = priorMemo.map {
@@ -814,12 +817,11 @@ extension CostUsageScanner {
                 []
             }
             let previousWindow: (since: String, until: String)? = if reportContext != nil, !options.forceRescan,
-                                                                     let priorMemo,
-                                                                     priorMemo.certifiesStoredWindow(
-                                                                         reportKey: reportKey,
-                                                                         cache: cache)
+                                                                     certifiesStoredWindow,
+                                                                     let since = cache.scanSinceKey,
+                                                                     let until = cache.scanUntilKey
             {
-                (since: priorMemo.reportKey.scanSinceKey, until: priorMemo.reportKey.scanUntilKey)
+                (since: since, until: until)
             } else {
                 nil
             }
@@ -845,6 +847,7 @@ extension CostUsageScanner {
             artifact.sourceFileIDs = scanState.sourceFileIDs.filter { sourceInventory[$0.key] != nil }
             artifact.sourceDayBounds = scanState.sourceDayBounds.filter { sourceInventory[$0.key] != nil }
             artifact.sourceProjectPaths = scanState.sourceProjectPaths.filter { sourceInventory[$0.key] != nil }
+            artifact.windowScope = hasWindowScopedBaseline || forceFullScan ? reportKey.scanConfiguration : nil
             cache.roots = nil
 
             for key in cache.files.keys where sourceInventory[key] == nil {
@@ -1107,7 +1110,10 @@ extension CostUsageScanner {
         includesTemporal: Bool,
         temporalBuckets: inout TemporalBuckets) -> [ClaudeDayModelKey: ClaudeReportAggregate]
     {
-        var repricedCosts: [ClaudeDayModelKey: ClaudeReportAggregate] = [:]
+        // Rows are grouped by transcript, so neighbors usually share their day and model.
+        var aggregates: [ClaudeReportAggregate] = []
+        var indices: [ClaudeDayModelKey: Int] = [:]
+        var current: (key: ClaudeDayModelKey, index: Int)?
         if !rows.isEmpty {
             pricingResolver.prepareCatalog()
         }
@@ -1117,18 +1123,27 @@ extension CostUsageScanner {
             Self.recordClaudeScanWork(.reprice)
             #endif
             let key = ClaudeDayModelKey(day: row.dayKey, model: row.model)
-            var aggregate = repricedCosts[key] ?? ClaudeReportAggregate()
+            let index: Int
+            if let current, current.key == key {
+                index = current.index
+            } else {
+                index = indices[key] ?? aggregates.count
+                if index == aggregates.count {
+                    aggregates.append(ClaudeReportAggregate())
+                    indices[key] = index
+                }
+                current = (key, index)
+            }
             if row.isIncomplete == true {
-                aggregate.cacheSavings.isPartial = true
-                aggregate.incompleteRequestCount += 1
-                repricedCosts[key] = aggregate
+                aggregates[index].cacheSavings.isPartial = true
+                aggregates[index].incompleteRequestCount += 1
                 continue
             }
-            aggregate.sampleCount += 1
-            aggregate.input.add(row.input)
-            aggregate.output.add(row.output)
-            aggregate.cacheRead.add(row.cacheRead)
-            aggregate.cacheCreate.add(row.cacheCreate)
+            aggregates[index].sampleCount += 1
+            aggregates[index].input.add(row.input)
+            aggregates[index].output.add(row.output)
+            aggregates[index].cacheRead.add(row.cacheRead)
+            aggregates[index].cacheCreate.add(row.cacheCreate)
             let isPriced = row.costPriced ?? (row.costNanos > 0)
             let currentPricingCost = pricingResolver.costUSD(
                 model: row.model,
@@ -1141,7 +1156,7 @@ extension CostUsageScanner {
                     Date(timeIntervalSince1970: Double($0) / 1000)
                 })
             if includesTemporal {
-                aggregate.cacheSavings.merge(Self.claudeCacheSavings(
+                aggregates[index].cacheSavings.merge(Self.claudeCacheSavings(
                     row: row,
                     pricedCost: currentPricingCost,
                     pricingResolver: pricingResolver))
@@ -1156,17 +1171,16 @@ extension CostUsageScanner {
                 nil
             }
             if let cost {
-                aggregate.total += cost
+                aggregates[index].total += cost
             } else {
-                aggregate.unresolved = true
+                aggregates[index].unresolved = true
             }
-            repricedCosts[key] = aggregate
 
             if includesTemporal {
                 self.addClaudeTemporal(row: row, costUSD: cost, range: range, into: &temporalBuckets)
             }
         }
 
-        return repricedCosts
+        return indices.mapValues { aggregates[$0] }
     }
 }

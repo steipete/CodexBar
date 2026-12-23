@@ -9,19 +9,6 @@ struct OpenAIDashboardNavigationDelegateTests {
         var delegate: NavigationDelegate?
     }
 
-    @MainActor
-    private func waitForResult(
-        _ result: @escaping () -> Result<Void, Error>?,
-        timeout: TimeInterval = NavigationDelegate.postCommitSuccessDelay + 10.0) async -> Result<Void, Error>?
-    {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if let result = result() { return result }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return result()
-    }
-
     @Test
     func `ignores NSURLErrorCancelled`() {
         let error = NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)
@@ -86,10 +73,10 @@ struct OpenAIDashboardNavigationDelegateTests {
         box.delegate?.webView(webView, didCommit: nil)
         #expect(result == nil)
 
-        let completed = await self.waitForResult { result }
+        await expectEventually(timeout: .seconds(NavigationDelegate.postCommitSuccessDelay + 10)) { result != nil }
         box.delegate = nil
 
-        switch completed {
+        switch result {
         case .success?:
             #expect(Bool(true))
         default:
@@ -109,10 +96,10 @@ struct OpenAIDashboardNavigationDelegateTests {
         let timeout = NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut)
         box.delegate?.webView(webView, didFail: nil, withError: timeout)
 
-        let completed = await self.waitForResult { result }
+        await expectEventually(timeout: .seconds(NavigationDelegate.postCommitSuccessDelay + 10)) { result != nil }
         box.delegate = nil
 
-        switch completed {
+        switch result {
         case let .failure(error as NSError)?:
             #expect(error.domain == NSURLErrorDomain)
             #expect(error.code == NSURLErrorTimedOut)

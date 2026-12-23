@@ -120,6 +120,7 @@ private struct ServeHealthPayload: Encodable {
 struct CLIServeConfigSnapshot {
     let config: CodexBarConfig
     let cacheToken: String
+    fileprivate let source: Data?
 
     var defaultSelection: ProviderSelection {
         CodexBarCLI.defaultProviderSelection(enabled: self.config.enabledProviders().compactMap(\.firstPartyProvider))
@@ -295,6 +296,19 @@ actor CLIServeResponseCache {
     private var lastGood: [String: LastGoodEntry] = [:]
     private var lastGoodItems: [String: [ItemKey: LastGoodItem]] = [:]
     private var lastGoodCostOrder: [String: [ItemKey]] = [:]
+
+    private var lastConfig: CLIServeConfigSnapshot?
+
+    func configSnapshot(from store: CodexBarConfigStore) throws -> CLIServeConfigSnapshot {
+        // Check the bytes even on fresh hits. A same-size edit can preserve the modification date.
+        if let lastConfig, let source = lastConfig.source, (try? Data(contentsOf: store.fileURL)) == source {
+            return lastConfig
+        }
+        self.lastConfig = nil
+        let snapshot = try CodexBarCLI.loadServeConfigSnapshot(configStore: store)
+        self.lastConfig = snapshot
+        return snapshot
+    }
 
     private func pruneExpiredEntries(now: Date) {
         self.entries = self.entries.filter { $0.value.expiresAt > now }
@@ -729,7 +743,7 @@ extension CodexBarCLI {
                 guard !runtime.dataRoutesRequireAuth || runtime.dashboardAuth.authorize(request) else {
                     return Self.serveUnauthorizedResponse()
                 }
-                let snapshot = try Self.loadServeConfigSnapshot(configStore: runtime.configStore)
+                let snapshot = try await runtime.cache.configSnapshot(from: runtime.configStore)
                 let selection = try provider.map(Self.parseServeProvider)
                 let key = Self.serveOperationKey(kind: "usage", provider: selection)
                     + (allAccounts ? ":all-accounts" : "")
@@ -752,7 +766,7 @@ extension CodexBarCLI {
                 let calendar = CostUsageBucketTimeZone.calendar(
                     identifier: Self.stringFromAppDefaults("tokenCostUsageBucketTimeZone"))
                 let periodID = period.identity(now: now, calendar: calendar)
-                let snapshot = try Self.loadServeConfigSnapshot(configStore: runtime.configStore)
+                let snapshot = try await runtime.cache.configSnapshot(from: runtime.configStore)
                 let selection = try provider.map(Self.parseServeProvider)
                 let key = Self.serveOperationKey(kind: "cost", provider: selection)
                 return await cached(key, fingerprint: snapshot.cacheToken + periodID, refresh: false) {
@@ -774,7 +788,7 @@ extension CodexBarCLI {
                     hidesPersonalInfo: Self.hidePersonalInfoFromDefaults(),
                     allAccounts: allAccounts)
                 let showUsed = Self.usageBarsShowUsedFromDefaults()
-                let snapshot = try Self.loadServeConfigSnapshot(configStore: runtime.configStore)
+                let snapshot = try await runtime.cache.configSnapshot(from: runtime.configStore)
                 let enabledPlugins = DashboardLocalPlugin.enabled(
                     in: snapshot.config, identityMode: runtime.dashboardPluginIdentity)
                 let selectedPlugin = enabledPlugins.first { $0.id == provider }
@@ -836,10 +850,12 @@ extension CodexBarCLI {
     static func loadServeConfigSnapshot(
         configStore: CodexBarConfigStore = CodexBarConfigStore()) throws -> CLIServeConfigSnapshot
     {
-        let config = try configStore.load() ?? CodexBarConfig.makeDefault()
+        let loaded = try configStore.loadSnapshot()
+        let config = loaded.config ?? CodexBarConfig.makeDefault()
         return try CLIServeConfigSnapshot(
             config: config,
-            cacheToken: Self.serveConfigCacheToken(for: config))
+            cacheToken: Self.serveConfigCacheToken(for: config),
+            source: loaded.data)
     }
 
     static func serveDashboardOperationKey(

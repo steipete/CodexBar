@@ -37,8 +37,7 @@ public enum GoogleDeveloperProviderDescriptor {
             // The monthly grant expires rather than resets, so its expiry stays a detail line.
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
-                clearsPrimaryReset: true),
-            menu: ProviderMenuDescriptorPresentation(primaryDescriptionIsDetail: { _ in true })),
+                clearsPrimaryReset: true)),
         aliases: ["google-developer"],
         webSource: .init(
             settingsSection: .init(

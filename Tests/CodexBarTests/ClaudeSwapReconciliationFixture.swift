@@ -96,7 +96,7 @@ final class ClaudeSwapReconciliationFixture {
     }
 
     func waitForBothReads() async throws {
-        try await self.waitUntil { self.ambientGate.entered && self.listEntered(1) }
+        try await requireEventually { self.ambientGate.entered && self.listEntered(1) }
     }
 
     func currentAdapterTask() throws -> Task<Void, Never> {
@@ -109,19 +109,7 @@ final class ClaudeSwapReconciliationFixture {
         let refresh = try #require(self.store.providerRefreshCoordinator.coalescingState(for: .claude))
         self.ambientGate.release()
         await refresh.waitForTaskCompletion()
-        // Give the switch task waiting on the ambient coordinator its continuation turn.
-        for _ in 0..<4 {
-            await Task.yield()
-        }
-        #expect(!self.store.refreshingProviders.contains(.claude))
-    }
-
-    func waitUntil(_ predicate: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(8)
-        while !predicate(), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        try #require(predicate())
+        try await requireEventually { !self.store.refreshingProviders.contains(.claude) }
     }
 
     func listEntered(_ number: Int, executable: URL? = nil) -> Bool {

@@ -395,37 +395,6 @@ public struct ProviderMenuCardPresentation: Sendable {
     }
 }
 
-public enum ProviderSecondaryDescriptionMode: Sendable, Equatable {
-    case standard
-    case resetOverride
-    case detailWhenResetDatePresent
-}
-
-public struct ProviderMenuDescriptorPresentation: Sendable {
-    public typealias SnapshotPredicate = @Sendable (_ snapshot: UsageSnapshot) -> Bool
-
-    private let primaryDescriptionIsDetail: SnapshotPredicate
-    public let showsPrimaryWeeklyPace: Bool
-    public let secondaryDescriptionMode: ProviderSecondaryDescriptionMode
-    public let tertiaryDescriptionOverridesReset: Bool
-
-    public init(
-        primaryDescriptionIsDetail: @escaping SnapshotPredicate = { _ in false },
-        showsPrimaryWeeklyPace: Bool = false,
-        secondaryDescriptionMode: ProviderSecondaryDescriptionMode = .standard,
-        tertiaryDescriptionOverridesReset: Bool = false)
-    {
-        self.primaryDescriptionIsDetail = primaryDescriptionIsDetail
-        self.showsPrimaryWeeklyPace = showsPrimaryWeeklyPace
-        self.secondaryDescriptionMode = secondaryDescriptionMode
-        self.tertiaryDescriptionOverridesReset = tertiaryDescriptionOverridesReset
-    }
-
-    public func usesPrimaryDescriptionAsDetail(snapshot: UsageSnapshot) -> Bool {
-        self.primaryDescriptionIsDetail(snapshot)
-    }
-}
-
 public struct ProviderUsagePresentation: Sendable {
     public typealias RateWindowLabeler = @Sendable (
         _ metadata: ProviderMetadata,
@@ -488,7 +457,6 @@ public struct ProviderUsagePresentation: Sendable {
     /// Kept separate from widget policy until those surfaces adopt the same multi-lane projection.
     public let primaryBindingQuotaLanes: Set<ProviderUsageLane>
     public let menuCard: ProviderMenuCardPresentation
-    public let menu: ProviderMenuDescriptorPresentation
     public let planRow: ProviderPlanRowPresentation
     public let optionalDetails: ProviderOptionalDetailsPresentation
 
@@ -524,7 +492,6 @@ public struct ProviderUsagePresentation: Sendable {
         secondaryGloballyCapsPrimary: Bool = false,
         primaryBindingQuotaLanes: Set<ProviderUsageLane> = [],
         menuCard: ProviderMenuCardPresentation = ProviderMenuCardPresentation(),
-        menu: ProviderMenuDescriptorPresentation = ProviderMenuDescriptorPresentation(),
         planRow: ProviderPlanRowPresentation = ProviderPlanRowPresentation(),
         optionalDetails: ProviderOptionalDetailsPresentation = ProviderOptionalDetailsPresentation())
     {
@@ -557,7 +524,6 @@ public struct ProviderUsagePresentation: Sendable {
         self.secondaryGloballyCapsPrimary = secondaryGloballyCapsPrimary
         self.primaryBindingQuotaLanes = primaryBindingQuotaLanes
         self.menuCard = menuCard
-        self.menu = menu
         self.planRow = planRow
         self.optionalDetails = optionalDetails
     }
