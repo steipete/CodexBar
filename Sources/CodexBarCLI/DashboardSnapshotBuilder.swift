@@ -58,16 +58,12 @@ enum DashboardSnapshotBuilder {
                 accountPayloads: allAccounts ? grouped[payload.provider] : nil)
         }
 
-        let refreshSeconds = self.dashboardRefreshSeconds(refreshInterval)
-        return DashboardSnapshotPayload(
-            schemaVersion: 1,
+        return self.snapshot(
+            providers: providers,
             generatedAt: generatedAt,
-            staleAfterSeconds: max(180, refreshSeconds * 3),
-            host: DashboardHostPayload(
-                codexBarVersion: codexBarVersion,
-                refreshIntervalSeconds: refreshSeconds,
-                usageBarsShowUsed: usageBarsShowUsed),
-            providers: providers)
+            refreshInterval: refreshInterval,
+            codexBarVersion: codexBarVersion,
+            usageBarsShowUsed: usageBarsShowUsed)
     }
 
     static func makeShellSnapshot(
@@ -102,6 +98,21 @@ enum DashboardSnapshotBuilder {
                 accountsError: nil,
                 detail: .shell)
         }
+        return self.snapshot(
+            providers: rows,
+            generatedAt: generatedAt,
+            refreshInterval: refreshInterval,
+            codexBarVersion: codexBarVersion,
+            usageBarsShowUsed: usageBarsShowUsed)
+    }
+
+    private static func snapshot(
+        providers: [DashboardProviderPayload],
+        generatedAt: Date,
+        refreshInterval: TimeInterval,
+        codexBarVersion: String?,
+        usageBarsShowUsed: Bool) -> DashboardSnapshotPayload
+    {
         let refreshSeconds = self.dashboardRefreshSeconds(refreshInterval)
         return DashboardSnapshotPayload(
             schemaVersion: 1,
@@ -111,7 +122,7 @@ enum DashboardSnapshotBuilder {
                 codexBarVersion: codexBarVersion,
                 refreshIntervalSeconds: refreshSeconds,
                 usageBarsShowUsed: usageBarsShowUsed),
-            providers: rows)
+            providers: providers)
     }
 
     // swiftlint:disable:next function_parameter_count
@@ -474,7 +485,12 @@ enum DashboardSnapshotBuilder {
         if provider == .antigravity, let windows = self.antigravityQuotaSummaryWindows(usage) {
             return windows
         }
-        let labels = self.rateWindowLabels(provider: provider, usage: usage)
+        let labels = provider.map { ProviderDescriptorRegistry.descriptor(for: $0).cliWindowLabels(for: usage) }
+            ?? ProviderRateWindowLabels(
+                primary: "Session",
+                secondary: "Weekly",
+                tertiary: "Tertiary",
+                showsTertiary: true)
         var windows: [DashboardWindowPayload] = []
         // Provider-specific by design: Amp subscription payloads model balance and orb as non-time-window kinds.
         let isAmpSubscription = provider == .amp && usage.secondary != nil
@@ -516,15 +532,6 @@ enum DashboardSnapshotBuilder {
                 usageKnown: $0.usageKnown,
                 idle: idleWindowIDs.contains($0.id))
         }
-    }
-
-    private static func rateWindowLabels(provider: UsageProvider?, usage: UsageSnapshot) -> ProviderRateWindowLabels {
-        guard let provider else {
-            return ProviderRateWindowLabels(
-                primary: "Session", secondary: "Weekly", tertiary: "Tertiary", showsTertiary: true)
-        }
-        let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
-        return descriptor.presentation.rateWindowLabels(metadata: descriptor.metadata, snapshot: usage)
     }
 
     static func makeWindow(

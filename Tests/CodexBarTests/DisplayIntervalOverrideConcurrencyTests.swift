@@ -37,16 +37,15 @@ struct DisplayIntervalOverrideConcurrencyTests {
         { group in
             for intervals in expected {
                 group.addTask {
-                    await CookieHeaderCache.withDisplayStalenessIntervalOverrideForTesting(intervals.staleness) {
-                        await CookieHeaderCache.withDisplayUnavailableRetryIntervalOverrideForTesting(
+                    await CookieHeaderCache.$taskDisplayStalenessIntervalOverride.withValue(intervals.staleness) {
+                        await CookieHeaderCache.$taskDisplayUnavailableRetryIntervalOverride.withValue(
                             intervals.unavailableRetry)
                         {
                             await barrier.wait()
                             return await Task {
-                                let current = CookieHeaderCache.displayIntervalsForTesting()
-                                return ObservedDisplayIntervals(
-                                    staleness: current.staleness,
-                                    unavailableRetry: current.unavailableRetry)
+                                ObservedDisplayIntervals(
+                                    staleness: CookieHeaderCache.currentDisplayStalenessInterval,
+                                    unavailableRetry: CookieHeaderCache.currentDisplayUnavailableRetryInterval)
                             }.value
                         }
                     }

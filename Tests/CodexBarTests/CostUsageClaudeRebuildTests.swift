@@ -12,11 +12,11 @@ struct CostUsageClaudeRebuildTests {
         var cache = Self.cache(fileCount: 64, rowsPerFile: 50, includeOverflow: true)
         let rows = CostUsageScanner.reconciledClaudeRows(cache: cache)
         CostUsageScanner.rebuildClaudeDays(cache: &cache, rows: rows)
-        let report = CostUsageScanner.buildClaudeReportFromCache(
-            cache: cache, range: Self.range, now: Self.now, modelsDevCacheRoot: env.cacheRoot)
+        let ordered = Self.inKeyOrder(rows)
+        let report = Self.report(cache: cache, rows: ordered, cacheRoot: env.cacheRoot)
         #expect(report.data.contains { $0.cacheSavings != nil })
         let digests = try [
-            Self.digest(Array(rows)), Self.digest(cache.days), Self.digest(Self.withoutCacheSavings(report)),
+            Self.digest(ordered), Self.digest(cache.days), Self.digest(Self.withoutCacheSavings(report)),
             Self.digest(report.hourly.map(CostUsageCodexPreviousReport.HourlyEntry.init)),
             Self.digest(report.quotaSlices.map(CostUsageCodexPreviousReport.QuotaSlice.init)),
         ]
@@ -30,6 +30,29 @@ struct CostUsageClaudeRebuildTests {
         #expect(cache.days["2026-09-01"]?["fixture/overflow"] == nil)
         #expect(rows.contains { $0.isIncomplete == true })
         #expect(rows.contains { $0.messageId == nil })
+
+        let native = Self.report(cache: cache, rows: Array(rows), cacheRoot: env.cacheRoot)
+        #expect(native.data.map(\.totalTokens) == report.data.map(\.totalTokens))
+        for (lhs, rhs) in zip(native.data, report.data) {
+            #expect(abs((lhs.costUSD ?? -1) - (rhs.costUSD ?? -1)) < 1e-9)
+        }
+    }
+
+    /// Goldens predate reconciliation in file order; they still pin every winner and total.
+    static func inKeyOrder(_ rows: CostUsageScanner.ReconciledClaudeRows) -> [CostUsageScanner.ClaudeUsageRow] {
+        let keyed = rows.map { (key: CostUsageScanner.claudeCanonicalRowKey($0), row: $0) }
+        return keyed.filter { $0.key == nil }.map(\.row)
+            + keyed.filter { $0.key != nil }.sorted { $0.key! < $1.key! }.map(\.row)
+    }
+
+    static func report(
+        cache: CostUsageCache, rows: [CostUsageScanner.ClaudeUsageRow], cacheRoot: URL) -> CostUsageDailyReport
+    {
+        CostUsageScanner.buildClaudeReportFromCache(
+            cache: cache,
+            rows: rows,
+            range: self.range,
+            pricingResolver: CostUsagePricing.ClaudeResolver(now: self.now, cacheRoot: cacheRoot))
     }
 
     static let now = Date(timeIntervalSince1970: 1_790_769_600) // 2026-09-30 12:00 UTC

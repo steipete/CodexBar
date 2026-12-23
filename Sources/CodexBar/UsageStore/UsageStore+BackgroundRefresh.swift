@@ -25,13 +25,15 @@ extension UsageStore {
     /// request already invalidated predecessors, so canceling the current coordinator state here
     /// would make it cancel itself before its waiters can drain.
     func clearProviderRuntimeState(_ provider: UsageProvider) {
+        let id = provider.instanceID
         self.invalidateGenericWidgetUsage(for: provider)
-        self.providerCleanupRevisions[provider.instanceID, default: 0] &+= 1
-        self.refreshingProviders.remove(provider.instanceID)
-        self.snapshots.removeValue(forKey: provider.instanceID)
-        self.lastKnownResetSnapshots.removeValue(forKey: provider.instanceID)
-        self.errors[provider.instanceID] = nil
-        self.diagnostics[provider.instanceID] = nil
+        self.providerCleanupRevisions[id, default: 0] &+= 1
+        // Even removing a missing key from an observable collection wakes menu and icon observers.
+        if self.refreshingProviders.contains(id) { self.refreshingProviders.remove(id) }
+        if self.snapshots[id] != nil { self.snapshots[id] = nil }
+        self.lastKnownResetSnapshots[id] = nil
+        if self.errors[id] != nil { self.errors[id] = nil }
+        if self.diagnostics[id] != nil { self.diagnostics[id] = nil }
         // Provider-specific by design: disabling clears each provider's app-owned transient account/session state.
         if provider == .deepseek {
             self.clearDeepSeekProfileTransition()
@@ -39,42 +41,43 @@ extension UsageStore {
         if provider == .gemini {
             self.clearGeminiConsumerTierDeprecationObservation()
         }
-        self.knownLimitsAvailabilityByProvider.removeValue(forKey: provider.instanceID)
-        self.lastSourceLabels.removeValue(forKey: provider.instanceID)
-        self.lastFetchAttempts.removeValue(forKey: provider.instanceID)
-        self.accountSnapshots.removeValue(forKey: provider.instanceID)
+        if self.knownLimitsAvailabilityByProvider[id] != nil { self.knownLimitsAvailabilityByProvider[id] = nil }
+        if self.lastSourceLabels[id] != nil { self.lastSourceLabels[id] = nil }
+        if self.lastFetchAttempts[id] != nil { self.lastFetchAttempts[id] = nil }
+        if self.accountSnapshots[id] != nil { self.accountSnapshots[id] = nil }
         if self.widgetVerifiedTokenSnapshots.removeValue(forKey: provider) != nil {
             self.widgetAccountSnapshotStore?.save(self.widgetVerifiedTokenSnapshots)
         }
-        self.tokenAccountLiveStateProviders.remove(provider.instanceID)
+        if self.tokenAccountLiveStateProviders.contains(id) { self.tokenAccountLiveStateProviders.remove(id) }
         if provider == .codex {
             self.codexWeeklyResetFollowUps.values.forEach { $0.task.cancel() }
             self.codexWeeklyResetFollowUps.removeAll()
-            self.codexAccountSnapshots = []
+            if !self.codexAccountSnapshots.isEmpty { self.codexAccountSnapshots = [] }
             self.lastCodexUsagePublicationGuard = nil
         }
-        if provider == .kilo {
+        if provider == .kilo, !self.kiloScopeSnapshots.isEmpty {
             self.kiloScopeSnapshots = []
         }
         if provider == .claude {
-            self.widgetUsagePreservationBlockedProviders.insert(provider.instanceID)
+            self.widgetUsagePreservationBlockedProviders.insert(id)
             self.clearClaudeSwapAccountState()
         }
-        self.clearTokenSnapshot(for: provider)
-        self.clearSpendDashboardTokenSnapshot(for: provider)
-        self.tokenErrors[provider.instanceID] = nil
-        self.providerStorageFootprints.removeValue(forKey: provider.instanceID)
-        self.failureGates[provider.instanceID]?.reset()
-        self.tokenFailureGates[provider.instanceID]?.reset()
-        self.statuses.removeValue(forKey: provider.instanceID)
-        self.statusComponents.removeValue(forKey: provider.instanceID)
+        if self.tokenSnapshotPublications[id] != nil { self.clearTokenSnapshot(for: provider) }
+        if self.spendDashboardTokenPublications[id] != nil {
+            self.clearSpendDashboardTokenSnapshot(for: provider)
+        }
+        if self.tokenErrors[id] != nil { self.tokenErrors[id] = nil }
+        if self.providerStorageFootprints[id] != nil { self.providerStorageFootprints[id] = nil }
+        self.failureGates[id]?.reset()
+        self.tokenFailureGates[id]?.reset()
+        self.clearProviderStatus(id)
         self.clearSessionQuotaTransitionState(provider: provider)
-        self.predictivePaceWarningNotifiedKeys = Set(
-            self.predictivePaceWarningNotifiedKeys.filter { $0.provider != provider })
-        self.quotaWarningState = self.quotaWarningState.filter { $0.key.provider != provider.instanceID }
-        self.lastTokenFetchAt.removeValue(forKey: provider.instanceID)
-        self.lastTokenFetchScope.removeValue(forKey: provider.instanceID)
-        self.tokenFetchFailureCooldowns.removeValue(forKey: provider.instanceID)
+        self.predictivePaceWarningNotifiedKeys = self.predictivePaceWarningNotifiedKeys
+            .filter { $0.provider != provider }
+        self.quotaWarningState = self.quotaWarningState.filter { $0.key.provider != id }
+        self.lastTokenFetchAt.removeValue(forKey: id)
+        self.lastTokenFetchScope.removeValue(forKey: id)
+        self.tokenFetchFailureCooldowns.removeValue(forKey: id)
     }
 
     func providerPublicationRevision(for provider: UsageProvider) -> ProviderPublicationRevision {

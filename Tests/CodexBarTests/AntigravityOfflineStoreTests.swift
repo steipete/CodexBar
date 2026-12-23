@@ -3,6 +3,29 @@ import Testing
 @testable import CodexBarCore
 
 struct AntigravityOfflineStoreTests {
+    private final class DirectoryCounter: FileManager, @unchecked Sendable {
+        private(set) var reads: [URL] = []
+
+        override func contentsOfDirectory(
+            at url: URL,
+            includingPropertiesForKeys keys: [URLResourceKey]?,
+            options mask: FileManager.DirectoryEnumerationOptions = []) throws -> [URL]
+        {
+            self.reads.append(url)
+            return [url.appendingPathComponent("session.DB")]
+        }
+    }
+
+    @Test
+    func `availability stops at the first database but the count visits every database directory`() {
+        let home = URL(fileURLWithPath: "/synthetic", isDirectory: true)
+        let counter = DirectoryCounter()
+        #expect(AntigravityOfflineStore.hasOfflineData(home: home, fileManager: counter))
+        #expect(counter.reads == [AntigravityOfflineStore.conversationsDirectory(home: home)])
+        #expect(AntigravityOfflineStore.countConversations(home: home, fileManager: counter) == 3)
+        #expect(counter.reads.count == 4)
+    }
+
     @Test
     func `resolves gemini home from env override`() {
         let home = URL(fileURLWithPath: "/Users/test", isDirectory: true)
