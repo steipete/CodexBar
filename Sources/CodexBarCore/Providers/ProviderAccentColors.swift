@@ -38,14 +38,6 @@ public enum ProviderAccentColors {
         }
     }
 
-    /// Reads the overrides the app last mirrored into the App Group. Used by the widget extension.
-    public static func sharedOverrides(
-        bundleID: String? = Bundle.main.bundleIdentifier) -> [ProviderInstanceID: ProviderColor]
-    {
-        guard let defaults = self.defaults(bundleID: bundleID) else { return [:] }
-        return self.decode(defaults.dictionary(forKey: self.defaultsKey) as? [String: String] ?? [:])
-    }
-
     /// Reads a single mirrored override. Returns nil when the provider keeps its shipped color.
     public static func sharedOverride(
         for instanceID: ProviderInstanceID,
@@ -79,15 +71,6 @@ public enum ProviderAccentColors {
     static func encode(_ overrides: [ProviderInstanceID: ProviderColor]) -> [String: String] {
         overrides.reduce(into: [:]) { result, entry in
             result[entry.key.rawValue] = entry.value.hexString
-        }
-    }
-
-    static func decode(_ raw: [String: String]) -> [ProviderInstanceID: ProviderColor] {
-        raw.reduce(into: [:]) { result, entry in
-            guard let instanceID = ProviderInstanceID(rawValue: entry.key),
-                  let color = ProviderColor(hexString: entry.value)
-            else { return }
-            result[instanceID] = color
         }
     }
 }

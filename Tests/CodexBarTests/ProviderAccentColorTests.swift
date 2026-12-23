@@ -85,7 +85,7 @@ struct ProviderAccentColorTests {
     }
 
     @Test
-    func `the mirrored payload round trips through its string encoding`() {
+    func `the mirrored payload uses canonical color strings`() {
         let overrides: [ProviderInstanceID: ProviderColor] = [
             .codex: ProviderColor(hex: 0x60BA7E),
             .claude: ProviderColor(hex: 0xD97757),
@@ -95,18 +95,7 @@ struct ProviderAccentColorTests {
 
         #expect(encoded["codex"] == "#60BA7E")
         #expect(encoded["claude"] == "#D97757")
-        #expect(ProviderAccentColors.decode(encoded) == overrides)
-    }
-
-    @Test
-    func `the mirrored payload drops unknown providers and bad colors`() {
-        let decoded = ProviderAccentColors.decode([
-            "codex": "#60BA7E",
-            "claude": "not-a-color",
-            "": "#FFFFFF",
-        ])
-
-        #expect(decoded == [.codex: ProviderColor(hex: 0x60BA7E)])
+        #expect(encoded.count == 2)
     }
 
     @Test

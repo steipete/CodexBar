@@ -277,12 +277,9 @@ extension SessionEquivalentForecastTests {
             }
 
             var persisted: PlanUtilizationHistoryBuckets?
-            for _ in 0..<100 {
+            try await requireEventually {
                 persisted = historyStore.load()[.zai]
-                if persisted == inMemory {
-                    break
-                }
-                try await Task.sleep(for: .milliseconds(10))
+                return persisted == inMemory
             }
             #expect(persisted == inMemory)
         }

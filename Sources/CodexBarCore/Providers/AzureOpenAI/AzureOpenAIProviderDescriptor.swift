@@ -54,8 +54,6 @@ public enum AzureOpenAIProviderDescriptor {
         confetti: [0x0078D4, 0x50E6FF, 0xFFFFFF],
         noDataMessage: "\(Self.displayName) usage history is not exposed by the deployment validation probe.",
         config: ProviderConfigCapabilities(workspaceIDValidationOrder: 0, supportsEnterpriseHost: true),
-        presentation: ProviderUsagePresentation(menu: ProviderMenuDescriptorPresentation(
-            primaryDescriptionIsDetail: { _ in true })),
         aliases: ["azureopenai", "aoai"],
         setup: ProviderSetup(routes: [.init(
             id: "deployment-api-key",

@@ -290,7 +290,7 @@ struct TokenAccountEnvironmentPrecedenceTests {
         #expect(settings.tokenAccounts(for: .cursor).isEmpty)
     }
 
-    @Test
+    @Test(StepFunCacheFixtures())
     func `StepFun app and CLI keep the password out of manual credentials`() throws {
         let settings = Self.makeSettingsStore(suite: "TokenAccountEnvironmentPrecedenceTests-stepfun")
         settings.stepfunUsername = "user@example.invalid"

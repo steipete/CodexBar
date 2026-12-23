@@ -225,8 +225,8 @@ public enum WidgetSnapshotStore {
     static let defaultSaveTimeout: TimeInterval = 10.0
 
     private static let boundedIOExecutionLock = NSLock()
-    private static let boundedIOStateLock = NSLock()
-    private nonisolated(unsafe) static var boundedIOCircuitBreakerTripped = false
+    // The default reference is shared process-wide. Timeout tests bind a private breaker.
+    @TaskLocal static var boundedIOCircuitBreaker = CostUsageScanExecutor.LockedState(false)
     private static let log = CodexBarLog.logger("widget-snapshot")
 
     public static func load(
@@ -279,10 +279,6 @@ public enum WidgetSnapshotStore {
         } ?? false
     }
 
-    static func _test_resetBoundedIOState() {
-        self.boundedIOStateLock.withLock { self.boundedIOCircuitBreakerTripped = false }
-    }
-
     static func performBounded<T: Sendable>(
         label: String,
         timeout: TimeInterval,
@@ -304,7 +300,7 @@ public enum WidgetSnapshotStore {
         thread.start()
 
         guard completion.wait(timeout: .now() + timeout) == .success else {
-            self.boundedIOStateLock.withLock { self.boundedIOCircuitBreakerTripped = true }
+            self.boundedIOCircuitBreaker.withLock { $0 = true }
             self.log.warning(
                 "Widget snapshot I/O timed out; disabling container access for this process",
                 metadata: ["operation": label, "timeoutSeconds": String(timeout)])
@@ -314,7 +310,7 @@ public enum WidgetSnapshotStore {
     }
 
     private static func isBoundedIOCircuitBreakerTripped() -> Bool {
-        self.boundedIOStateLock.withLock { self.boundedIOCircuitBreakerTripped }
+        self.boundedIOCircuitBreaker.withLock { $0 }
     }
 
     private static var encoder: JSONEncoder {

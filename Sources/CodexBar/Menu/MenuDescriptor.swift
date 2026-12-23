@@ -92,7 +92,6 @@ struct MenuDescriptor {
         provider: UsageProvider?,
         store: UsageStore,
         account _: AccountInfo,
-        managedCodexAccountCoordinator: ManagedCodexAccountCoordinator? = nil,
         codexAccountPromotionCoordinator: CodexAccountPromotionCoordinator? = nil,
         updateReady: Bool,
         availableUpdateVersion: String? = nil,
@@ -114,7 +113,6 @@ struct MenuDescriptor {
 
         if includeContextualActions {
             let codexActionContext = CodexActionContext(
-                managedAccountCoordinator: managedCodexAccountCoordinator,
                 accountPromotionCoordinator: codexAccountPromotionCoordinator,
                 workspacesMenuEnabled: codexWorkspacesMenuEnabled)
             let actions = Self.actionsSection(
@@ -212,7 +210,6 @@ struct MenuDescriptor {
     }
 
     private struct CodexActionContext {
-        let managedAccountCoordinator: ManagedCodexAccountCoordinator?
         let accountPromotionCoordinator: CodexAccountPromotionCoordinator?
         let workspacesMenuEnabled: Bool
     }
@@ -233,7 +230,6 @@ struct MenuDescriptor {
                 provider: target,
                 store: store,
                 settings: store.settings,
-                account: account,
                 hasAccount: hasAccount)
             if let override = implementation.loginMenuAction(context: loginContext) {
                 entries.append(.action(override.label, override.action))
@@ -245,11 +241,8 @@ struct MenuDescriptor {
         }
 
         let actionContext = ProviderMenuActionContext(
-            provider: target,
             store: store,
             settings: store.settings,
-            account: account,
-            managedCodexAccountCoordinator: codexActionContext.managedAccountCoordinator,
             codexAccountPromotionCoordinator: codexActionContext.accountPromotionCoordinator,
             codexWorkspacesMenuEnabled: codexActionContext.workspacesMenuEnabled)
         implementation?.appendActionMenuEntries(context: actionContext, entries: &entries)

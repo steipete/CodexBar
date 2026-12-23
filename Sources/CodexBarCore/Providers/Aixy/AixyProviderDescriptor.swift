@@ -33,10 +33,7 @@ public enum AixyProviderDescriptor {
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
                 showsSecondaryBalanceDescription: true,
-                hidesPrimaryResetWithoutDate: true),
-            menu: ProviderMenuDescriptorPresentation(
-                primaryDescriptionIsDetail: { _ in true },
-                secondaryDescriptionMode: .detailWhenResetDatePresent)),
+                hidesPrimaryResetWithoutDate: true)),
         validateContext: { context in
             guard AixySettingsReader.baseURL(environment: context.env) != nil else {
                 throw ProviderFetchClassifiedError(
