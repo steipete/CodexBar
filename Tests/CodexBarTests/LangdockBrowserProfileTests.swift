@@ -145,7 +145,7 @@ struct LangdockBrowserProfileTests {
         fixture.store.snapshots[.langdock] = usage
         let revision = fixture.store.providerPublicationRevision(for: .langdock)
         #expect(fixture.store.snapshot(for: .langdock) != nil)
-        let browserPicker = implementation.browserPicker(browsers: browsers, context: context)
+        let browserPicker = context.browserPicker(browsers: browsers)
         #expect(browserPicker.options.map(\.id) == ["edge", "chrome", "safari"])
         browserPicker.binding.wrappedValue = profile.browserID
         #expect(fixture.settings.providerConfig(for: .langdock)?.browserProfileID == nil)

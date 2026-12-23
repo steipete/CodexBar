@@ -12,9 +12,22 @@ struct WorkBuddyProviderImplementation: ProviderImplementation {
 
     @MainActor
     func settingsSnapshot(context: ProviderSettingsSnapshotContext) -> ProviderSettingsSnapshotContribution? {
-        .workbuddy(.init(
-            cookies: context.settings.resolvedCookieSettings(provider: self.id, tokenOverride: context.tokenOverride),
-            manualUserAgent: context.settings.providerConfig(for: self.id)?.workBuddyUserAgent))
+        var config = context.settings.providerConfig(for: self.id) ?? ProviderConfig(id: self.id.instanceID)
+        config.cookieSource = context.settings.resolvedCookieSource(provider: self.id, fallback: .auto)
+        let account = ProviderTokenAccountSelection.selectedAccount(
+            provider: self.id, settings: context.settings, override: context.tokenOverride)
+        return WorkBuddyProviderDescriptor.descriptor.settingsSection.credentialContribution(
+            context: .init(config: config, account: account))
+    }
+
+    @MainActor
+    func tokenAccountsVisibility(context: ProviderSettingsContext, support: TokenAccountSupport) -> Bool {
+        self.plugin.tokenAccountsVisibility(context: context, support: support)
+    }
+
+    @MainActor
+    func applyTokenAccountCookieSource(settings: SettingsStore) {
+        self.plugin.applyTokenAccountCookieSource(settings: settings)
     }
 
     @MainActor

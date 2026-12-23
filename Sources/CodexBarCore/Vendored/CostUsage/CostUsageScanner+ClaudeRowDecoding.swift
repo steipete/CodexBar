@@ -13,7 +13,7 @@ final class CostUsageRowStringPool: @unchecked Sendable {
         guard value.utf8.count > 15 else { return value }
         return self.lock.withLock {
             // String equality folds NFC/NFD spellings; artifact bytes must remain exact.
-            if self.last.utf8.count == value.utf8.count, self.last.utf8.elementsEqual(value.utf8) { return self.last }
+            if self.last.hasSameBytes(as: value) { return self.last }
             let key = Data(value.utf8)
             if let existing = self.strings[key] {
                 self.last = existing

@@ -25,6 +25,7 @@ enum ProviderCookieSourceUI {
             id: id,
             title: title,
             subtitle: subtitle ?? subtitles().auto,
+            isCookieSource: true,
             dynamicSubtitle: {
                 let text = subtitles()
                 return self.subtitle(
