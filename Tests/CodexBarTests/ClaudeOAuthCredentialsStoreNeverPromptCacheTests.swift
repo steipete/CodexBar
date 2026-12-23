@@ -476,17 +476,13 @@ struct ClaudeOAuthCredentialsStoreNeverPromptCacheTests {
 
     @Test
     func `shared tombstone propagates across process boundaries`() throws {
-        let domain = "ClaudeOAuthPendingCacheTests.\(UUID().uuidString)"
         let key = "pending"
         let tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let lockURL = tempDirectory.appendingPathComponent("cache.lock")
-        let userDefaults = try #require(UserDefaults(suiteName: domain))
-        defer {
-            userDefaults.removePersistentDomain(forName: domain)
-            userDefaults.synchronize()
-            try? FileManager.default.removeItem(at: tempDirectory)
-        }
+        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+        let domain = tempDirectory.appendingPathComponent("preferences").path
+        defer { try? FileManager.default.removeItem(at: tempDirectory) }
 
         let store = ClaudeOAuthPendingCacheClearUserDefaultsStore(
             domain: domain,
@@ -515,17 +511,14 @@ struct ClaudeOAuthCredentialsStoreNeverPromptCacheTests {
 
     @Test(arguments: [false, true])
     func `newer tombstone survives an older cache transaction`(initiallyPending: Bool) throws {
-        let domain = "ClaudeOAuthPendingCacheRaceTests.\(UUID().uuidString)"
         let key = "pending"
         let tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let lockURL = tempDirectory.appendingPathComponent("cache.lock")
+        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+        let domain = tempDirectory.appendingPathComponent("preferences").path
         let userDefaults = try #require(UserDefaults(suiteName: domain))
-        defer {
-            userDefaults.removePersistentDomain(forName: domain)
-            userDefaults.synchronize()
-            try? FileManager.default.removeItem(at: tempDirectory)
-        }
+        defer { try? FileManager.default.removeItem(at: tempDirectory) }
 
         let store = ClaudeOAuthPendingCacheClearUserDefaultsStore(
             domain: domain,
@@ -549,16 +542,13 @@ struct ClaudeOAuthCredentialsStoreNeverPromptCacheTests {
 
     @Test
     func `legacy boolean tombstone remains pending until cache resolution`() throws {
-        let domain = "ClaudeOAuthPendingCacheLegacyTests.\(UUID().uuidString)"
         let key = "pending"
         let tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+        let domain = tempDirectory.appendingPathComponent("preferences").path
         let userDefaults = try #require(UserDefaults(suiteName: domain))
-        defer {
-            userDefaults.removePersistentDomain(forName: domain)
-            userDefaults.synchronize()
-            try? FileManager.default.removeItem(at: tempDirectory)
-        }
+        defer { try? FileManager.default.removeItem(at: tempDirectory) }
         userDefaults.set(true, forKey: key)
         userDefaults.synchronize()
 
@@ -575,19 +565,14 @@ struct ClaudeOAuthCredentialsStoreNeverPromptCacheTests {
 
     @Test
     func `cache transaction fails closed when its lock is unavailable`() throws {
-        let domain = "ClaudeOAuthPendingCacheLockFailureTests.\(UUID().uuidString)"
         let key = "pending"
         let tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
         let nonDirectoryURL = tempDirectory.appendingPathComponent("not-a-directory")
         try Data().write(to: nonDirectoryURL)
-        let userDefaults = try #require(UserDefaults(suiteName: domain))
-        defer {
-            userDefaults.removePersistentDomain(forName: domain)
-            userDefaults.synchronize()
-            try? FileManager.default.removeItem(at: tempDirectory)
-        }
+        let domain = tempDirectory.appendingPathComponent("preferences").path
+        defer { try? FileManager.default.removeItem(at: tempDirectory) }
 
         let store = ClaudeOAuthPendingCacheClearUserDefaultsStore(
             domain: domain,
@@ -597,7 +582,6 @@ struct ClaudeOAuthCredentialsStoreNeverPromptCacheTests {
         store.withCacheTransaction(profileIdentifier: "fixture-profile") { _ in
             operationCalled = true
         }
-        userDefaults.synchronize()
 
         #expect(!operationCalled)
         #expect(store.isPending(profileIdentifier: "fixture-profile"))

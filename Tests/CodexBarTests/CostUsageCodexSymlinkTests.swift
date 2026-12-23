@@ -267,4 +267,51 @@ struct CostUsageCodexSymlinkTests {
         #expect(deduplicated.data.first?.inputTokens == 303)
         #expect(deduplicated.data.first?.outputTokens == 30)
     }
+
+    @Test(arguments: [false, true], [false, true])
+    func `individually linked sessions count like ordinary files in every round`(archived: Bool, linked: Bool) throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let fm = FileManager.default
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 22)
+        let external = env.root.appendingPathComponent("external-disk")
+        let folder = archived
+            ? env.codexArchivedSessionsRoot : env.codexSessionsRoot.appendingPathComponent("2026/08/22")
+        for directory in [external, folder] {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        for id in ["a", "b", "c"] {
+            let target = (linked ? external : folder).appendingPathComponent("rollout-2026-08-22T12-00-00-\(id).jsonl")
+            try env.jsonl([
+                ["type": "session_meta", "timestamp": env.isoString(for: day), "payload": ["id": id]],
+                [
+                    "timestamp": env.isoString(for: day), "model": "gpt-5.2-codex",
+                    "usage": ["input_tokens": 10, "output_tokens": 4],
+                ],
+            ]).write(to: target, atomically: true, encoding: .utf8)
+            guard linked else { continue }
+            try fm.createSymbolicLink(
+                at: folder.appendingPathComponent(target.lastPathComponent), withDestinationURL: target)
+        }
+        // A second name for a session that is already listed must not count twice.
+        try fm.createSymbolicLink(
+            at: env.codexArchivedSessionsRoot.appendingPathComponent("rollout-2026-08-22T12-00-00-alias.jsonl"),
+            withDestinationURL: folder.appendingPathComponent("rollout-2026-08-22T12-00-00-c.jsonl"))
+        var options = CostUsageScanner.Options(
+            codexSessionsRoot: env.codexSessionsRoot,
+            cacheRoot: env.cacheRoot,
+            codexTraceDatabaseURL: env.root.appendingPathComponent("missing.sqlite"))
+        options.refreshMinIntervalSeconds = 0
+        options.maxCodexScanDurationPerRefresh = 60
+        // Paged rounds and the exact inventory that follows them must agree on the name of a linked file.
+        for round in 0..<8 {
+            let report = CostUsageScanner.loadDailyReport(
+                provider: .codex, since: day, until: day, now: day.addingTimeInterval(Double(round)), options: options)
+            #expect(report.summary?.totalTokens == 42)
+        }
+        let home = CodexHomeCostStoreScope.key(options: options)
+        let files = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: home).files
+        #expect(files.keys.allSatisfy { !$0.contains("external-disk") })
+        #expect(files.count == 3)
+    }
 }

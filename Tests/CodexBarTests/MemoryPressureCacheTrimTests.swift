@@ -40,9 +40,12 @@ struct MemoryPressureCacheTrimTests {
             await CostUsageStoreAccess.releaseIdleScans()
             #expect(await fixture.store.keepsDecodedScan, "An active scan keeps its rows")
             scan.release()
+            _ = await fixture.store.loadCodexReadView(calendar: fixture.calendar, purpose: .activity)
             #expect(await fixture.store.keepsDecodedScan)
+            #expect(await fixture.store.retainedCodexRead != nil)
             await CostUsageStoreAccess.releaseIdleScans()
             #expect(await !fixture.store.keepsDecodedScan)
+            #expect(await fixture.store.retainedCodexRead == nil)
         }
     }
 

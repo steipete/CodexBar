@@ -217,10 +217,7 @@ func testSettingsStore(
     prepareDefaults: ((UserDefaults) -> Void)? = nil) -> SettingsStore
 {
     let isolatedSuiteName = "\(suiteName)-\(UUID().uuidString)"
-    guard let defaults = userDefaults ?? UserDefaults(suiteName: isolatedSuiteName) else {
-        preconditionFailure("Could not create test defaults suite")
-    }
-    defaults.removePersistentDomain(forName: isolatedSuiteName)
+    let defaults = userDefaults ?? InMemoryUserDefaults()
     prepareDefaults?(defaults)
     let configStore = testConfigStore(suiteName: isolatedSuiteName)
     if let config {
