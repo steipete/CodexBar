@@ -1,3 +1,5 @@
+import Foundation
+
 /// Remembers one answer per model name. Reports ask for every request, and neighboring requests nearly always use the
 /// same model, so the last answer comes first.
 struct CostUsageModelMemo<Value> {
@@ -21,15 +23,26 @@ struct CostUsageModelMemo<Value> {
     #endif
 
     mutating func value(for model: String, resolve: (String) -> Value) -> Value {
-        let count = model.utf8.count
-        if let last = self.last, last.model.utf8.count == count, last.model.utf8.elementsEqual(model.utf8) {
-            return last.value
-        }
-        guard count <= Self.keyByteLimit else { return resolve(model) }
+        if let last = self.last, last.model.hasSameBytes(as: model) { return last.value }
+        guard model.utf8.count <= Self.keyByteLimit else { return resolve(model) }
         let key = Array(model.utf8)
         let value = self.values[key] ?? resolve(model)
         if self.values.count < Self.entryLimit { self.values[key] = value }
         self.last = (model, value)
         return value
+    }
+}
+
+extension String {
+    /// `==` also accepts canonically equivalent spellings, and comparing `utf8` element by element is slow.
+    func hasSameBytes(as other: String) -> Bool {
+        let same = self.utf8.withContiguousStorageIfAvailable { bytes in
+            other.utf8.withContiguousStorageIfAvailable { otherBytes in
+                guard bytes.count == otherBytes.count else { return false }
+                guard let start = bytes.baseAddress, let otherStart = otherBytes.baseAddress else { return true }
+                return memcmp(start, otherStart, bytes.count) == 0
+            }
+        }
+        return same.flatMap(\.self) ?? self.utf8.elementsEqual(other.utf8)
     }
 }
