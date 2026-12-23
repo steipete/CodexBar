@@ -192,6 +192,7 @@ struct CostUsageStoreLookbackState: Codable, Equatable, Sendable {
     var completedCurrentWindowRootPaths: [String]?
     var currentWindowFlatDirectoryOffsetByRoot: [String: Int64]?
     var completedCurrentWindowFlatRootPaths: [String]?
+    var archiveBackfillPending: Bool?
     var cacheWideMigrationQueueActive: Bool?
     var nextLiveFileIndex: Int?
     var liveDiscovery: CostUsageCodexLiveDiscovery?

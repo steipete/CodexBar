@@ -124,6 +124,7 @@ struct CostUsageStoreReadView: Sendable {
                       && usage.hasCurrentCodexParser && !usage.hasPendingCodexForkRetry
               }),
               let lookback = self.cache.codexActiveLookbackState,
+              lookback.archiveBackfillPending != true,
               lookback.scanSinceKey <= range.scanSinceKey
         else { return .unavailable }
         let rootPaths = Set(roots.map(Self.resolvedCodexPath))

@@ -592,9 +592,10 @@ extension CostUsageStore {
         var completedIdentityValidationPaths: [String] = []
         var invalidatedIdentityValidationPaths: [String] = []
 
+        var archives = CodexArchiveDirectories()
         for file in persistence.files where !file.belongsToOpenCodeLocalHistory {
             guard var usage = cache.files[file.path] else { continue }
-            let archived: Bool? = CostUsageScanner.isArchivedCodexRollout(file.path) ? true : nil
+            let archived: Bool? = archives.contains(file.path) ? true : nil
             if usage.codexArchived != archived {
                 usage.codexArchived = archived
                 cache.files[file.path] = usage
@@ -1317,6 +1318,7 @@ extension CostUsageStore {
                 completedCurrentWindowRootPaths: $0.completedCurrentWindowRootPaths,
                 currentWindowFlatDirectoryOffsetByRoot: $0.currentWindowFlatDirectoryOffsetByRoot,
                 completedCurrentWindowFlatRootPaths: $0.completedCurrentWindowFlatRootPaths,
+                archiveBackfillPending: $0.archiveBackfillPending,
                 cacheWideMigrationQueueActive: $0.cacheWideMigrationQueueActive,
                 nextLiveFileIndex: $0.nextLiveFileIndex,
                 liveDiscovery: $0.liveDiscovery)
@@ -1337,6 +1339,7 @@ extension CostUsageStore {
             completedCurrentWindowRootPaths: value.completedCurrentWindowRootPaths,
             currentWindowFlatDirectoryOffsetByRoot: value.currentWindowFlatDirectoryOffsetByRoot,
             completedCurrentWindowFlatRootPaths: value.completedCurrentWindowFlatRootPaths,
+            archiveBackfillPending: value.archiveBackfillPending,
             cacheWideMigrationQueueActive: value.cacheWideMigrationQueueActive,
             nextLiveFileIndex: value.nextLiveFileIndex,
             liveDiscovery: value.liveDiscovery)

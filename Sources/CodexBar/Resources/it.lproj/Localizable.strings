@@ -632,7 +632,7 @@
 "clear_cookie_cache" = "Svuota cache cookie";
 "clear_cost_cache" = "Cancella cronologia costi";
 "clear_cost_cache_confirmation" = "Cancellare la cronologia dei costi di tutti gli account?";
-"clear_cost_cache_warning" = "I costi delle sessioni Codex compresse non potranno essere recuperati.";
+"clear_cost_cache_warning" = "Si possono recuperare solo i costi dei file di sessione Codex leggibili.";
 "section_notifications" = "Notifiche";
 "notifications_caption" = "Attiva notifiche di test per la finestra di sessione di 5 ore (esaurita/ripristinata).";
 "post_depleted" = "Invia notifica esaurita";

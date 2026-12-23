@@ -625,7 +625,7 @@
 "clear_cookie_cache" = "Очистить кэш cookie";
 "clear_cost_cache" = "Очистить историю расходов";
 "clear_cost_cache_confirmation" = "Очистить историю расходов для всех аккаунтов?";
-"clear_cost_cache_warning" = "Данные о расходах по сжатым сеансам Codex восстановить не удастся.";
+"clear_cost_cache_warning" = "Восстановить расходы можно только из доступных для чтения файлов сеансов Codex.";
 "section_notifications" = "Уведомления";
 "notifications_caption" = "Запускает тестовые уведомления для 5-часового окна сеанса (исчерпано/восстановлено).";
 "post_depleted" = "Показать «исчерпано»";

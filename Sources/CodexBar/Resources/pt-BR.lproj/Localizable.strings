@@ -621,7 +621,7 @@
 "clear_cookie_cache" = "Limpar cache de cookies";
 "clear_cost_cache" = "Limpar histórico de custos";
 "clear_cost_cache_confirmation" = "Limpar o histórico de custos de todas as contas?";
-"clear_cost_cache_warning" = "Não será possível recuperar os custos das sessões compactadas do Codex.";
+"clear_cost_cache_warning" = "Só é possível recuperar os custos de arquivos de sessão legíveis do Codex.";
 "section_notifications" = "Notificações";
 "notifications_caption" = "Aciona notificações de teste para a janela de sessão de 5 horas (esgotada/restaurada).";
 "post_depleted" = "Notificar esgotamento";

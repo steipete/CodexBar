@@ -297,7 +297,8 @@ Provider subprocesses retain the caller's environment on both platforms.
   - `--cookies` removes cached browser-cookie headers from the CodexBar Keychain cache.
   - `--cookies --provider <id>` removes browser-cookie cache entries for that provider, including managed Codex account scopes.
   - `--cost` removes local cost caches and the Codex usage database, including any remaining legacy copy.
-    Clearing it permanently loses usage retained only for compressed Codex sessions.
+    CodexBar can rebuild history from readable plain and compressed Codex rollouts. Clearing the ledger loses
+    usage whose source is missing or unreadable and can require a long [archive backfill](codex.md).
     For a symlinked database, the command removes the link. A target outside CodexBar’s storage directories
     remains on disk and may still contain history.
   - `--all` clears cookies, cost caches and stored usage history. `--provider` is cookie-only and cannot be combined with `--cost` or `--all`.

@@ -97,6 +97,16 @@ public struct CostUsageFetcher: Sendable {
             ? nil : CostUsageScanner.Options(cacheRoot: cacheRoot, calendar: calendar ?? .current)
     }
 
+    package init(calendar: Calendar, scanAllCodexHistory: Bool) {
+        var options = CostUsageScanner.Options(calendar: calendar)
+        if scanAllCodexHistory {
+            options.refreshMinIntervalSeconds = 0
+            options.maxCodexSessionFileBytes = 0
+            options.maxCodexScanBytesPerRefresh = 0
+        }
+        self.init(scannerOptions: options)
+    }
+
     init(scannerOptions: CostUsageScanner.Options) {
         self.scannerOptions = scannerOptions
     }
