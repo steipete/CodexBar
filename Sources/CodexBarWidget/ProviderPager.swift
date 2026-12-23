@@ -3,7 +3,6 @@ import Foundation
 
 /// The switcher pages through providers so each title can use the full width.
 struct ProviderPager: Equatable {
-    let selected: UsageProvider
     let previous: UsageProvider
     let next: UsageProvider
     /// 1-based, for the "2/5" position readout.
@@ -24,7 +23,6 @@ struct ProviderPager: Equatable {
         let index = providers.firstIndex(of: selected) ?? 0
         let count = providers.count
         return ProviderPager(
-            selected: providers[index],
             previous: providers[(index - 1 + count) % count],
             next: providers[(index + 1) % count],
             position: index + 1,

@@ -252,9 +252,6 @@ final class CopilotAllowanceFixture {
             store: self.store,
             statusText: { _ in nil },
             setStatusText: { _, _ in },
-            lastAppActiveRunAt: { _ in nil },
-            setLastAppActiveRunAt: { _, _ in },
-            requestConfirmation: { _ in },
             runLoginFlow: {})
         return CopilotProviderImplementation().settingsFields(context: context)
             .first { $0.id == "copilot-seat-credit-entitlement" }

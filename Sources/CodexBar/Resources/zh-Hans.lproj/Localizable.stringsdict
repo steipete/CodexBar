@@ -29,21 +29,5 @@
       <string>距重置还有 %d 个窗口</string>
     </dict>
   </dict>
-  <key>Weekly can run out ≈%d windows early</key>
-  <dict>
-    <key>NSStringLocalizedFormatKey</key>
-    <string>%#@early@</string>
-    <key>early</key>
-    <dict>
-      <key>NSStringFormatSpecTypeKey</key>
-      <string>NSStringPluralRuleType</string>
-      <key>NSStringFormatValueTypeKey</key>
-      <string>d</string>
-      <key>one</key>
-      <string>每周额度可能提前约 %d 个窗口用完</string>
-      <key>other</key>
-      <string>每周额度可能提前约 %d 个窗口用完</string>
-    </dict>
-  </dict>
 </dict>
 </plist>
