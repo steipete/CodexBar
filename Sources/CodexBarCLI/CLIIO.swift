@@ -104,12 +104,7 @@ extension CodexBarCLI {
         }
 
         #if canImport(Darwin)
-        var size: UInt32 = 0
-        guard _NSGetExecutablePath(nil, &size) != 0 else { return nil }
-        var buffer = [Int8](repeating: 0, count: Int(size))
-        guard _NSGetExecutablePath(&buffer, &size) == 0 else { return nil }
-        let bytes = buffer.map { UInt8(bitPattern: $0) }
-        return String(decodingCString: bytes, as: UTF8.self)
+        return self.processExecutablePath()
         #elseif os(Linux)
         let path = "/proc/self/exe"
         guard FileManager.default.fileExists(atPath: path) else { return nil }
@@ -118,6 +113,18 @@ extension CodexBarCLI {
         return nil
         #endif
     }
+
+    #if canImport(Darwin)
+    /// The file this process was started from, never the main executable of a surrounding app bundle.
+    static func processExecutablePath() -> String? {
+        var size: UInt32 = 0
+        guard _NSGetExecutablePath(nil, &size) != 0 else { return nil }
+        var buffer = [Int8](repeating: 0, count: Int(size))
+        guard _NSGetExecutablePath(&buffer, &size) == 0 else { return nil }
+        let bytes = buffer.map { UInt8(bitPattern: $0) }
+        return String(decodingCString: bytes, as: UTF8.self)
+    }
+    #endif
 
     static func currentVersion(bundleVersion: String?, executablePath: String?) -> String? {
         if let executablePath, !executablePath.isEmpty {
