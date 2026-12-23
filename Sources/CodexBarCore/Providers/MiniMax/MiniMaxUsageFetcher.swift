@@ -102,6 +102,9 @@ public struct MiniMaxUsageFetcher: Sendable {
                     now: now,
                     transport: transport)
             } catch {
+                if self.isCancellationError(error) {
+                    throw error
+                }
                 // Preserve the original invalid-credentials error so the fetch pipeline can fall back to web.
                 Self.log.debug("MiniMax China mainland retry failed, preserving global invalidCredentials")
                 throw MiniMaxUsageError.invalidCredentials
@@ -200,6 +203,17 @@ public struct MiniMaxUsageFetcher: Sendable {
             Self.log.debug("MiniMax multi-service response detected: \(services.count) services")
         }
         return snapshot
+    }
+
+    private static func isCancellationError(_ error: Error) -> Bool {
+        if error is CancellationError {
+            return true
+        }
+        if let urlError = error as? URLError, urlError.code == .cancelled {
+            return true
+        }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
     }
 
     private static func isUnavailableEndpoint(_ message: String) -> Bool {
