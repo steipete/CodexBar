@@ -36,9 +36,7 @@ struct CopilotAllowanceCacheTests {
                 attempts: [])
         }
         let refresh = Task { await fixture.store.refreshProvider(.copilot, allowDisabled: true) }
-        while !gate.started {
-            await Task.yield()
-        }
+        await expectEventually { gate.started }
         if accountOverride {
             fixture.store.setCopilotSeatCreditEntitlement(clear ? "" : "7000")
         } else if clear {
@@ -252,9 +250,6 @@ final class CopilotAllowanceFixture {
             store: self.store,
             statusText: { _ in nil },
             setStatusText: { _, _ in },
-            lastAppActiveRunAt: { _ in nil },
-            setLastAppActiveRunAt: { _, _ in },
-            requestConfirmation: { _ in },
             runLoginFlow: {})
         return CopilotProviderImplementation().settingsFields(context: context)
             .first { $0.id == "copilot-seat-credit-entitlement" }

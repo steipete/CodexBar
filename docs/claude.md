@@ -151,6 +151,18 @@ This recovers browser-session access; it does not repair missing OAuth credentia
 instead reports a Cloudflare challenge, follow the network guidance under Web API below rather than repeating
 the cookie import.
 
+## CLI shutdown and sign-in status
+
+After sending `/exit`, CodexBar keeps the terminal open for up to three seconds so Claude Code can save a renewed login.
+Usage reads return without waiting for cleanup. The one-shot `usage` and `cards` commands flush their output
+before waiting for pending terminal cleanup to finish. Quitting the app can shorten this grace period.
+The CLI waits five seconds for `claude auth status --json`. A slow check can finish in the background for up to
+60 seconds total. Checks run one at a time within each CodexBar process. A confirmed sign-out after a missing
+browser session directs you to `claude auth login`.
+
+`codexbar serve` reuses a response within its configured refresh interval (60 seconds by default). Once it expires,
+a new CLI measurement can launch Claude Code again. Increase `--refresh-interval` to poll less often.
+
 ## Passive CLI sessions and macOS sleep
 
 After each passive request in the reusable CLI session, and when that session closes, CodexBar sends SIGTERM

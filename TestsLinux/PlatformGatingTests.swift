@@ -192,20 +192,16 @@ struct PlatformGatingTests {
 
         switch outcome.result {
         case .success:
-            Issue.record("Expected logged-out Claude CLI to report no available strategy")
+            Issue.record("Expected logged-out Claude CLI to report the sign-out")
         case let .failure(error):
-            guard let fetchError = error as? ProviderFetchError else {
-                Issue.record("Expected ProviderFetchError, got \(error)")
+            guard case ClaudeUsageError.signedOut = error else {
+                Issue.record("Expected signedOut, got \(error)")
                 return
-            }
-            switch fetchError {
-            case let .noAvailableStrategy(provider):
-                #expect(provider == .claude)
             }
         }
         let expectedStrategyIDs = sourceMode == .auto ? ["claude.web", "claude.oauth", "claude.cli"] : ["claude.cli"]
         #expect(outcome.attempts.map(\.strategyID) == expectedStrategyIDs)
-        #expect(outcome.attempts.allSatisfy { !$0.wasAvailable })
+        #expect(outcome.attempts.map(\.wasAvailable) == expectedStrategyIDs.map { $0 == "claude.cli" })
         let invocations = try String(contentsOf: invocationLog, encoding: .utf8)
         #expect(invocations == "auth status --json\n")
         #else

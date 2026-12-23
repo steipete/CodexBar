@@ -395,37 +395,6 @@ public struct ProviderMenuCardPresentation: Sendable {
     }
 }
 
-public enum ProviderSecondaryDescriptionMode: Sendable, Equatable {
-    case standard
-    case resetOverride
-    case detailWhenResetDatePresent
-}
-
-public struct ProviderMenuDescriptorPresentation: Sendable {
-    public typealias SnapshotPredicate = @Sendable (_ snapshot: UsageSnapshot) -> Bool
-
-    private let primaryDescriptionIsDetail: SnapshotPredicate
-    public let showsPrimaryWeeklyPace: Bool
-    public let secondaryDescriptionMode: ProviderSecondaryDescriptionMode
-    public let tertiaryDescriptionOverridesReset: Bool
-
-    public init(
-        primaryDescriptionIsDetail: @escaping SnapshotPredicate = { _ in false },
-        showsPrimaryWeeklyPace: Bool = false,
-        secondaryDescriptionMode: ProviderSecondaryDescriptionMode = .standard,
-        tertiaryDescriptionOverridesReset: Bool = false)
-    {
-        self.primaryDescriptionIsDetail = primaryDescriptionIsDetail
-        self.showsPrimaryWeeklyPace = showsPrimaryWeeklyPace
-        self.secondaryDescriptionMode = secondaryDescriptionMode
-        self.tertiaryDescriptionOverridesReset = tertiaryDescriptionOverridesReset
-    }
-
-    public func usesPrimaryDescriptionAsDetail(snapshot: UsageSnapshot) -> Bool {
-        self.primaryDescriptionIsDetail(snapshot)
-    }
-}
-
 public struct ProviderUsagePresentation: Sendable {
     public typealias RateWindowLabeler = @Sendable (
         _ metadata: ProviderMetadata,
@@ -462,6 +431,7 @@ public struct ProviderUsagePresentation: Sendable {
     private let creditResolver: CreditResolver?
     private let iconWindowResolver: IconWindowResolver
     private let semanticWindowResolver: SemanticWindowResolver
+    private let fallbackQuotaIDs: (primary: String, secondary: String, tertiary: String)?
     private let menuBarWindowResolver: MenuBarWindowResolver
     private let switcherUsedPercentFallback: SwitcherUsedPercentFallback?
     private let planUtilizationSeriesResolver: PlanUtilizationSeriesResolver
@@ -488,7 +458,6 @@ public struct ProviderUsagePresentation: Sendable {
     /// Kept separate from widget policy until those surfaces adopt the same multi-lane projection.
     public let primaryBindingQuotaLanes: Set<ProviderUsageLane>
     public let menuCard: ProviderMenuCardPresentation
-    public let menu: ProviderMenuDescriptorPresentation
     public let planRow: ProviderPlanRowPresentation
     public let optionalDetails: ProviderOptionalDetailsPresentation
 
@@ -515,6 +484,7 @@ public struct ProviderUsagePresentation: Sendable {
         requestedMenuBarLaneOrders: [ProviderMenuBarMetric: [ProviderUsageLane]] = [:],
         automaticSelectionPrioritizesExhaustedWindow: Bool = true,
         switcherUsesAutomaticMenuBarWindow: Bool = false,
+        fallbackQuotaIDs: (primary: String, secondary: String, tertiary: String)? = nil,
         menuBarWindowResolver: @escaping MenuBarWindowResolver = { _ in .unhandled },
         switcherUsedPercentFallback: SwitcherUsedPercentFallback? = nil,
         planUtilizationSeriesResolver: @escaping PlanUtilizationSeriesResolver = Self.standardPlanUtilizationSeries,
@@ -524,7 +494,6 @@ public struct ProviderUsagePresentation: Sendable {
         secondaryGloballyCapsPrimary: Bool = false,
         primaryBindingQuotaLanes: Set<ProviderUsageLane> = [],
         menuCard: ProviderMenuCardPresentation = ProviderMenuCardPresentation(),
-        menu: ProviderMenuDescriptorPresentation = ProviderMenuDescriptorPresentation(),
         planRow: ProviderPlanRowPresentation = ProviderPlanRowPresentation(),
         optionalDetails: ProviderOptionalDetailsPresentation = ProviderOptionalDetailsPresentation())
     {
@@ -548,6 +517,7 @@ public struct ProviderUsagePresentation: Sendable {
         self.requestedMenuBarLaneOrders = requestedMenuBarLaneOrders
         self.automaticSelectionPrioritizesExhaustedWindow = automaticSelectionPrioritizesExhaustedWindow
         self.switcherUsesAutomaticMenuBarWindow = switcherUsesAutomaticMenuBarWindow
+        self.fallbackQuotaIDs = fallbackQuotaIDs
         self.menuBarWindowResolver = menuBarWindowResolver
         self.switcherUsedPercentFallback = switcherUsedPercentFallback
         self.planUtilizationSeriesResolver = planUtilizationSeriesResolver
@@ -557,7 +527,6 @@ public struct ProviderUsagePresentation: Sendable {
         self.secondaryGloballyCapsPrimary = secondaryGloballyCapsPrimary
         self.primaryBindingQuotaLanes = primaryBindingQuotaLanes
         self.menuCard = menuCard
-        self.menu = menu
         self.planRow = planRow
         self.optionalDetails = optionalDetails
     }
@@ -616,6 +585,20 @@ public struct ProviderUsagePresentation: Sendable {
         }
     }
 
+    /// Display-only projection. Preserve the original plan identity in history, cards and CLI output.
+    public func quotaSnapshot(_ snapshot: UsageSnapshot) -> UsageSnapshot {
+        guard let ids = self.fallbackQuotaIDs,
+              snapshot.primary == nil, snapshot.secondary == nil, snapshot.tertiary == nil,
+              let extra = snapshot.extraRateWindows else { return snapshot }
+        func window(_ id: String) -> RateWindow? {
+            extra.first { $0.id == id && $0.usageKnown }?.window
+        }
+        return snapshot.replacing(
+            primary: .value(window(ids.primary)),
+            secondary: .value(window(ids.secondary)),
+            tertiary: .value(window(ids.tertiary)))
+    }
+
     public func menuBarWindow(context: ProviderMenuBarWindowContext) -> ProviderMenuBarWindowResolution {
         self.menuBarWindowResolver(context)
     }
@@ -645,7 +628,19 @@ public struct ProviderUsagePresentation: Sendable {
         snapshot: UsageSnapshot,
         metric: ProviderMenuBarMetric) -> [WidgetSnapshot.WidgetUsageRowSnapshot]
     {
-        self.widgetRowResolver?(rows, snapshot, metric) ?? rows
+        if let ids = self.fallbackQuotaIDs, rows.allSatisfy({ $0.percentLeft == nil }),
+           let extra = snapshot.extraRateWindows
+        {
+            return [ids.primary, ids.secondary, ids.tertiary].compactMap { id in
+                guard let named = extra.first(where: { $0.id == id && $0.usageKnown }) else { return nil }
+                return .init(
+                    id: id,
+                    title: named.title,
+                    percentLeft: named.window.remainingPercent,
+                    window: named.window)
+            }
+        }
+        return self.widgetRowResolver?(rows, snapshot, metric) ?? rows
     }
 
     public func widgetRowLimit(

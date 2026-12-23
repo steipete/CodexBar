@@ -241,3 +241,56 @@ struct MoonshotProviderTokenResolverTests {
         #expect(!available([:]))
     }
 }
+
+@MainActor
+@Suite(.serialized)
+struct MoonshotRegionBindingAndDashboardTests {
+    @Test
+    func `saving an International key overrides ambient China until cleared`() {
+        let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
+        #expect(settings.configuredMoonshotRegion == nil)
+
+        // Clearing a keyless entry keeps region nil.
+        settings.moonshotAPIToken = ""
+        #expect(settings.configuredMoonshotRegion == nil)
+        #expect(settings.configSnapshot.providerConfig(for: .moonshot)?.region == nil)
+
+        // The key owns the default region without creating an explicit picker selection.
+        settings.moonshotAPIToken = "intl-saved-token"
+        #expect(settings.configuredMoonshotRegion == .international)
+        #expect(settings.configSnapshot.providerConfig(for: .moonshot)?.region == nil)
+        #expect(settings.configSnapshot.providerConfig(for: .moonshot)?.apiKeyRegion
+            == MoonshotRegion.international.rawValue)
+
+        let ambientChina = [
+            "MOONSHOT_REGION": "china",
+            "MOONSHOT_API_KEY": "china-env-token",
+        ]
+        let environment = ProviderRegistry.makeEnvironment(
+            base: ambientChina,
+            provider: .moonshot,
+            settings: settings,
+            tokenOverride: nil)
+        #expect(MoonshotSettingsReader.region(environment: environment) == .international)
+        #expect(MoonshotSettingsReader.apiKey(environment: environment) == "intl-saved-token")
+        settings.moonshotAPIToken = ""
+        #expect(settings.configuredMoonshotRegion == nil)
+        #expect(settings.moonshotDashboardURL(environment: ambientChina) == MoonshotRegion.china.consoleURL)
+    }
+
+    @Test
+    func `dashboard and saved key follow normalized explicit region even after clearing`() {
+        let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
+        settings.updateProviderConfig(provider: .moonshot) { $0.region = " china " }
+        settings.moonshotAPIToken = "china-saved"
+        #expect(settings.moonshotAPIToken == "china-saved")
+        #expect(settings.moonshotRegion == .china)
+        #expect(settings.providerConfig(for: .moonshot)?.apiKeyRegion == "china")
+        #expect(settings.moonshotDashboardURL(environment: [:]) == MoonshotRegion.china.consoleURL)
+        settings.moonshotAPIToken = ""
+        #expect(settings.moonshotDashboardURL(environment: [:]) == MoonshotRegion.china.consoleURL)
+        settings.moonshotRegion = .international
+        #expect(settings.moonshotDashboardURL(environment: ["MOONSHOT_REGION": "china"])
+            == MoonshotRegion.international.consoleURL)
+    }
+}

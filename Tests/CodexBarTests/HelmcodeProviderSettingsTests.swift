@@ -11,7 +11,7 @@ struct HelmcodeProviderSettingsTests {
             userDefaults: InMemoryUserDefaults(),
             keychainAccessPolicy: .init(setDisabled: { _ in }, isExplicitlyDisabled: { false }))
         settings.helmcodeCookieSource = .manual
-        settings.helmcodeCookieHeader = "session=fixture"
+        settings[providerConfig: .helmcode, field: .cookieHeader] = "session=fixture"
         settings.helmcodeManualTenant = "nanBuilders"
         let config = try #require(settings.providerConfig(for: .helmcode))
         let contribution = try #require(HelmcodeProviderDescriptor.descriptor.settingsSection.credentialContribution(

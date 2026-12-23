@@ -318,9 +318,7 @@ struct AgentSessionsStoreSchedulerTests {
         #expect(!store.schedulerState.hasRemoteImmediateTask)
 
         await scan.releaseCall(0, returning: [Self.session(id: "late", activity: Date())])
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
         #expect(store.localSessions.isEmpty)
         #expect(store.latestLocalActivityAt == nil)
         #expect(updateCount == 0)
@@ -433,14 +431,10 @@ struct AgentSessionsStoreSchedulerTests {
     }
 
     private static func waitForImmediateTasksToFinish(_ store: AgentSessionsStore) async {
-        for _ in 0..<1000 {
+        await expectEventually {
             let state = store.schedulerState
-            if !state.hasLocalImmediateTask, !state.hasRemoteImmediateTask {
-                return
-            }
-            await Task.yield()
+            return !state.hasLocalImmediateTask && !state.hasRemoteImmediateTask
         }
-        Issue.record("Agent session immediate refresh tasks did not finish")
     }
 
     private static func session(id: String, activity: Date?) -> AgentSession {

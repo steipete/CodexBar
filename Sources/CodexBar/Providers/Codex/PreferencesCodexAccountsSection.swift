@@ -11,16 +11,6 @@ struct DefaultCodexAmbientLoginRunner: CodexAmbientLoginRunning {
     }
 }
 
-struct CodexAccountsSectionNotice: Equatable {
-    enum Tone: Equatable {
-        case secondary
-        case warning
-    }
-
-    let text: String
-    let tone: Tone
-}
-
 struct CodexAccountsSectionState: Equatable {
     let visibleAccounts: [CodexVisibleAccount]
     let activeVisibleAccountID: String?
@@ -31,7 +21,7 @@ struct CodexAccountsSectionState: Equatable {
     let isRemovingManagedAccount: Bool
     let isAuthenticatingLiveAccount: Bool
     let isPromotingSystemAccount: Bool
-    let notice: CodexAccountsSectionNotice?
+    let notice: String?
     var hidePersonalInfo = false
 
     var showsActivePicker: Bool {
@@ -193,9 +183,9 @@ struct CodexAccountsSectionView: View {
             }
 
             if let notice = self.state.notice {
-                Text(notice.text)
+                Text(notice)
                     .font(.footnote)
-                    .foregroundStyle(notice.tone == .warning ? .red : .secondary)
+                    .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
 

@@ -792,14 +792,7 @@ actor RefreshCompletionProbe {
     }
 
     func waitUntilCompleted(timeout: Duration = .seconds(5)) async -> Bool {
-        let startedAt = ContinuousClock.now
-        while !self.isCompleted {
-            if startedAt.duration(to: .now) >= timeout {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.isCompleted }
     }
 }
 
@@ -840,14 +833,7 @@ actor BlockingManagedOpenAIDashboardLoader {
     }
 
     func waitUntilStartedWithin(count: Int = 1, timeout: Duration = .seconds(5)) async -> Bool {
-        let startedAt = ContinuousClock.now
-        while self.started < count {
-            if startedAt.duration(to: .now) >= timeout {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.started >= count }
     }
 
     func startedCount() -> Int {
@@ -925,14 +911,7 @@ actor BlockingCreditsLoader {
     }
 
     func waitUntilStartedWithin(count: Int = 1, timeout: Duration = .seconds(5)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while self.started < count {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.started >= count }
     }
 
     func startedCount() -> Int {
@@ -944,14 +923,7 @@ actor BlockingCreditsLoader {
     }
 
     func waitUntilCancellationCount(_ count: Int, timeout: Duration = .seconds(5)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while self.cancellations < count {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.cancellations >= count }
     }
 
     func resumeNext(with result: Result<CreditsSnapshot, Error>) {

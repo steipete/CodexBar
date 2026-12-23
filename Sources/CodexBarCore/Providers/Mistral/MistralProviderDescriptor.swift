@@ -92,7 +92,6 @@ public enum MistralProviderDescriptor {
                     showsPrimaryBalanceDescription: true,
                     hidesPrimaryResetWithoutDate: true,
                     extraRateWindowUsesResetDescriptionAsDetail: { $0.id == "mistral-monthly-plan" }),
-                menu: ProviderMenuDescriptorPresentation(primaryDescriptionIsDetail: { _ in true }),
                 optionalDetails: .init(hiddenTitlesWithoutOptionalUsage: [MistralWebFetchStrategy.creditDetailTitle])),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .web, .api],

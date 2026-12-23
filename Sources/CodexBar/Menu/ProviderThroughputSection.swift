@@ -20,23 +20,29 @@ struct ProviderThroughputSection {
     }
 
     var points: [MenuUsageBarPoint] {
-        self.snapshot.minutes.map { minute in
-            let time = minute.start.formatted(date: .omitted, time: .shortened)
-            let summary = minute.isPending ? "\(time) · \(L("reporting…"))" : "\(time) · " + L(
-                "%@ tokens · %@ requests",
-                ProviderThroughputSection.count(minute.totalTokens),
-                ProviderThroughputSection.count(minute.requests))
-            return .init(
-                id: String(minute.start.timeIntervalSince1970),
-                value: Double(minute.totalTokens),
-                isPending: minute.isPending,
-                hoverSummary: summary,
-                accessibilityValue: summary)
-        }
+        self.snapshot.minutes.map(Self.point)
     }
 
     func summary(selectedPointID: String?) -> String {
-        self.points.first { $0.id == selectedPointID }?.hoverSummary ?? self.summaryLine
+        guard let selectedPointID,
+              let minute = self.snapshot.minutes
+                  .first(where: { String($0.start.timeIntervalSince1970) == selectedPointID })
+        else { return self.summaryLine }
+        return Self.point(minute).hoverSummary ?? self.summaryLine
+    }
+
+    private static func point(_ minute: ProviderThroughputSnapshot.Minute) -> MenuUsageBarPoint {
+        let time = minute.start.formatted(date: .omitted, time: .shortened)
+        let summary = minute.isPending ? "\(time) · \(L("reporting…"))" : "\(time) · " + L(
+            "%@ tokens · %@ requests",
+            Self.count(minute.totalTokens),
+            Self.count(minute.requests))
+        return .init(
+            id: String(minute.start.timeIntervalSince1970),
+            value: Double(minute.totalTokens),
+            isPending: minute.isPending,
+            hoverSummary: summary,
+            accessibilityValue: summary)
     }
 
     static func count(_ value: Int) -> String {
