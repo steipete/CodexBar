@@ -143,8 +143,9 @@ struct ManusPluginTests {
                 await sessions.record(token ?? "missing")
                 switch token {
                 case "Bearer html-content-type":
+                    let url = try #require(request.url)
                     let response = try #require(HTTPURLResponse(
-                        url: #require(request.url),
+                        url: url,
                         statusCode: 200,
                         httpVersion: nil,
                         headerFields: ["Content-Type": "text/html; charset=utf-8"]))
@@ -181,8 +182,9 @@ struct ManusPluginTests {
             engine: engine,
             transport:
             ProviderHTTPTransportHandler { request in
+                let url = try #require(request.url)
                 let response = try #require(HTTPURLResponse(
-                    url: #require(request.url),
+                    url: url,
                     statusCode: 200,
                     httpVersion: nil,
                     headerFields: ["Content-Type": "text/html"]))
