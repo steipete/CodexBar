@@ -297,6 +297,8 @@ struct CookieProviderCutoverTests {
     {
         for (status, location, expired) in [
             (302, "https://www.qoder.com/login", true),
+            (302, "//www.qoder.com/login", true),
+            (302, "//qoder.com.cn/login", false),
             (302, "/login?next=usage", true),
             (200, "https://qoder.com/signin", true),
             (302, "https://qoder.com/maintenance", false),

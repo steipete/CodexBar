@@ -187,9 +187,8 @@ defineProvider({
           : response.status === 200
             ? response.url
             : undefined;
-        const login = /^(?:https:\/\/(?:www\.)?(qoder\.com(?:\.cn)?)(?::443)?)?\/(?:login|signin)(?:[/?#]|$)/i.exec(
-          loginURL,
-        );
+        const login =
+          /^(?:(?:https:)?\/\/(?:www\.)?(qoder\.com(?:\.cn)?)(?::443)?)?\/(?:login|signin)(?:[/?#]|$)/i.exec(loginURL);
         if (
           response.status === 401 ||
           response.status === 403 ||
