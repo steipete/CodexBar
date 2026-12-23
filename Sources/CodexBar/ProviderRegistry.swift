@@ -134,6 +134,7 @@ struct ProviderRegistry {
         return ProviderSettingsSnapshot(
             debugMenuEnabled: settings.debugMenuEnabled,
             debugKeepCLISessionsAlive: settings.debugKeepCLISessionsAlive,
+            browserID: settings.providerConfig(for: provider)?.browserID,
             contributions: [contribution])
     }
 

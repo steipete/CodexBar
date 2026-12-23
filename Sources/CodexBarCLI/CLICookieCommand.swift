@@ -157,9 +157,12 @@ extension CodexBarCLI {
         config: CodexBarConfig?) -> BrowserCookieImportOrder
     {
         let browsers = descriptor.metadata.browserCookieOrder ?? []
-        guard let selectedBrowsers = descriptor.settingsSection.selectedProfileBrowsers else { return browsers }
-        guard let profile = ProviderBrowserProfile.selected(
-            in: config?.providerConfig(for: descriptor.id.instanceID), browsers: selectedBrowsers)
+        let entry = config?.providerConfig(for: descriptor.id.instanceID)
+        guard let selectedBrowsers = descriptor.settingsSection.selectedProfileBrowsers else {
+            return browsers.restrictedToBrowser(descriptor.automaticCookieBrowser(
+                id: entry?.browserID, source: entry?.cookieSource ?? .auto))
+        }
+        guard let profile = ProviderBrowserProfile.selected(in: entry, browsers: selectedBrowsers)
         else { return [] }
         return browsers.filter { $0.rawValue == profile.browserID }
     }
@@ -196,7 +199,10 @@ extension CodexBarCLI {
                 promptCapableBrowsers.isEmpty ? Self.browserSessionFailureHint : Self.browserCookieAccessFailureHint
             }
         }
-        return CookieRefreshResult(provider: descriptor.cli.name, status: .failed, message: message)
+        let entry = config?.providerConfig(for: provider.instanceID)
+        let browser = descriptor.automaticCookieBrowser(id: entry?.browserID, source: entry?.cookieSource ?? .auto)
+        let prefix = browser.map { "Browser: \($0.displayName). " } ?? ""
+        return CookieRefreshResult(provider: descriptor.cli.name, status: .failed, message: prefix + message)
     }
 
     static func cookieRefreshText(_ results: [CookieRefreshResult]) -> String {
