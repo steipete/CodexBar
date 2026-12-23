@@ -84,9 +84,12 @@ struct CostUsageClaudeRowStorageTests {
         try self.assertShared(rows)
         #expect(rows.filter { $0.isVertexAI == true }.count == 5000)
         #expect(rows.map(\.cacheCreateUnknown) == (0..<10000).map(Optional.some))
-        #expect(try self.identities(rows.compactMap(\.messageId)).count == 10000)
-        #expect(try self.identities(rows.compactMap(\.requestId)).count == 10000)
-        #expect(try encoder.encode(decoded) == bytes)
+        // Response identities from earlier versions fit into Swift's inline strings once they are read.
+        let identifiers = rows.flatMap { [$0.messageId, $0.requestId].compactMap(\.self) }
+        #expect(Set(identifiers).count == 20000)
+        #expect(identifiers.allSatisfy { $0.utf8.count <= CostUsageIdentity.inlineLength })
+        let expected = try JSONDecoder().decode(CostUsageClaudeCache.self, from: bytes)
+        #expect(try encoder.encode(decoded) == encoder.encode(expected))
         #expect(rows.map { Data(($0.sessionId ?? "").utf8) } == (0..<10000).map { Data(self.sessions[$0 % 3].utf8) })
         let unpooled = try JSONDecoder().decode(CostUsageClaudeCache.self, from: bytes)
         let unpooledRows = unpooled.usage.files.values.flatMap { $0.claudeRows ?? [] }
@@ -115,9 +118,12 @@ struct CostUsageClaudeRowStorageTests {
             modelsDevCatalog: ModelsDevCatalog(providers: [:]))
         try self.assertShared(parsed.rows)
         #expect(parsed.parsedBytes == Int64(lines.utf8.count))
+        let indexes = Dictionary(uniqueKeysWithValues: (0..<10000).map {
+            (CostUsageIdentity.compact("synthetic-message-\($0)"), $0)
+        })
         for row in parsed.rows {
             let message = try #require(row.messageId)
-            let index = try #require(Int(message.dropFirst("synthetic-message-".count)))
+            let index = try #require(indexes[message])
             #expect(Data((row.sessionId ?? "").utf8) == Data(self.sessions[index % 3].utf8))
         }
     }

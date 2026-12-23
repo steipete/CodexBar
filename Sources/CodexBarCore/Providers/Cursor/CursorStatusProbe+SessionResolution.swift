@@ -6,16 +6,10 @@ import FoundationNetworking
 #if os(macOS) || os(Linux)
 extension CursorStatusProbe {
     private struct CachedSessionFetchContext<Value: Sendable> {
-        let cookieHeaderOverride: String?
         let allowAppAuthFallback: Bool
         let logger: ((String) -> Void)?
         let log: (String) -> Void
         let perform: @Sendable (String, CursorSessionIdentity?) async throws -> Value
-    }
-
-    private enum CachedSessionFetchResult<Value> {
-        case succeeded(Value)
-        case resumeFallback
     }
 
     #if os(macOS)
@@ -59,13 +53,10 @@ extension CursorStatusProbe {
             coordinator: self.conditionalMutationCoordinator)
         let cachedEntry = allowCachedSessions ? CookieHeaderCache.load(provider: .cursor) : nil
         var storedCookies = allowCachedSessions ? await self.sessionStore.getCookies() : []
-        #if os(macOS) || os(Linux)
         if !allowAppAuthFallback {
             storedCookies.removeAll(where: CursorAppAuthSession.isPersistedCookie)
         }
-        #endif
         #if os(macOS)
-
         let noSessionError: CursorStatusProbeError
         let hasExplicitBrowserSelection = cachedEntry?.sourceLabel != Self.appAuthSourceLabel &&
             cachedEntry?.authenticationFailurePolicy == .stopFallback
@@ -90,83 +81,52 @@ extension CursorStatusProbe {
         let noSessionError = CursorStatusProbeError.noSessionCookie
         #endif
 
-        if allowCachedSessions,
-           let cached = cachedEntry,
+        if let cached = cachedEntry,
            !cached.cookieHeader.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         {
-            let context = CachedSessionFetchContext(
-                cookieHeaderOverride: cookieHeaderOverride,
-                allowAppAuthFallback: allowAppAuthFallback,
-                logger: logger,
-                log: log,
-                perform: perform)
             #if os(macOS)
-            if cached.sourceLabel == Self.appAuthSourceLabel {
+            let isAppSession = cached.sourceLabel == Self.appAuthSourceLabel
+            #else
+            let isAppSession = false
+            #endif
+            if isAppSession {
                 if CookieHeaderCache.clearIfCurrent(provider: .cursor, expected: cached) {
                     cacheObservation = cacheObservation.afterOwnedClear()
                 }
             } else {
-                switch try await self.fetchCachedSession(cached, context: context) {
-                case let .succeeded(value):
-                    return value
-                case .resumeFallback:
-                    cacheObservation = cacheObservation.afterOwnedClear()
-                }
+                let context = CachedSessionFetchContext(
+                    allowAppAuthFallback: allowAppAuthFallback,
+                    logger: logger,
+                    log: log,
+                    perform: perform)
+                if let value = try await self.fetchCachedSession(cached, context: context) { return value }
+                #if os(macOS)
+                cacheObservation = cacheObservation.afterOwnedClear()
+                #endif
             }
-            #else
-            switch try await self.fetchCachedSession(cached, context: context) {
-            case let .succeeded(value):
-                return value
-            case .resumeFallback:
-                break
-            }
-            #endif
         }
 
         #if os(macOS)
         let browserCandidates = self.browserCookieImportOrder.cookieImportCandidates(using: self.browserDetection)
-        switch try await self.scanResolvedBrowsers(
-            browserCandidates,
-            importSessions: { browser in
-                CursorCookieImporter.importSessionsIfPresent(
-                    browser: browser,
-                    browserDetection: self.browserDetection,
-                    logger: log)
-            },
-            attemptFetch: { session in
-                try await self.resolveImportedSession(
-                    session,
-                    perform: perform,
-                    log: log,
-                    cacheObservation: cacheObservation)
-            })
-        {
-        case let .succeeded(value):
-            return value
-        case .exhausted:
-            break
-        }
-
-        switch try await self.scanResolvedBrowsers(
-            browserCandidates,
-            importSessions: { browser in
-                CursorCookieImporter.importDomainCookieSessionsIfPresent(
-                    browser: browser,
-                    browserDetection: self.browserDetection,
-                    logger: log)
-            },
-            attemptFetch: { session in
-                try await self.resolveImportedSession(
-                    session,
-                    perform: perform,
-                    log: log,
-                    cacheObservation: cacheObservation)
-            })
-        {
-        case let .succeeded(value):
-            return value
-        case .exhausted:
-            break
+        // Check every browser for named sessions before trying any domain-only cookies.
+        for requireKnownSessionName in [true, false] {
+            let value = try await self.scanResolvedBrowsers(
+                browserCandidates,
+                importSessions: { browser in
+                    CursorCookieImporter.importCookiesFromBrowser(
+                        browser: browser,
+                        browserDetection: self.browserDetection,
+                        requireKnownSessionName: requireKnownSessionName,
+                        logger: log)
+                },
+                attemptFetch: { session in
+                    try await self.resolveImportedSession(
+                        session,
+                        perform: perform,
+                        log: log,
+                        cacheObservation: cacheObservation)
+                })
+            if let value { return value }
         }
         #endif
 
@@ -346,11 +306,18 @@ extension CursorStatusProbe {
 
     private func fetchCachedSession<Value: Sendable>(
         _ cached: CookieHeaderCache.Entry,
-        context: CachedSessionFetchContext<Value>) async throws -> CachedSessionFetchResult<Value>
+        context: CachedSessionFetchContext<Value>) async throws -> Value?
     {
+        func retryReplacement() async throws -> Value {
+            try await self.resolveSession(
+                allowAppAuthFallback: context.allowAppAuthFallback,
+                logger: context.logger,
+                perform: context.perform)
+        }
+
         context.log("Using cached cookie header from \(cached.sourceLabel)")
         do {
-            return try await .succeeded(context.perform(cached.cookieHeader, nil))
+            return try await context.perform(cached.cookieHeader, nil)
         } catch let error as CursorStatusProbeError {
             guard case .notLoggedIn = error else { throw error }
             if let replacement = CookieHeaderCache.load(provider: .cursor), replacement != cached {
@@ -361,12 +328,7 @@ extension CursorStatusProbe {
                     throw error
                 }
                 context.log("Cached session changed while its request was in flight; retrying replacement")
-                return try await .succeeded(self.resolveSession(
-                    cookieHeaderOverride: context.cookieHeaderOverride,
-                    allowCachedSessions: true,
-                    allowAppAuthFallback: context.allowAppAuthFallback,
-                    logger: context.logger,
-                    perform: context.perform))
+                return try await retryReplacement()
             }
             if cached.authenticationFailurePolicy == .stopFallback {
                 context.log("Selected cached session was rejected; refusing automatic account fallback")
@@ -375,16 +337,11 @@ extension CursorStatusProbe {
             guard CookieHeaderCache.clearIfCurrent(provider: .cursor, expected: cached) else {
                 if let replacement = CookieHeaderCache.load(provider: .cursor), replacement != cached {
                     context.log("Cached session changed before stale-session cleanup; retrying replacement")
-                    return try await .succeeded(self.resolveSession(
-                        cookieHeaderOverride: context.cookieHeaderOverride,
-                        allowCachedSessions: true,
-                        allowAppAuthFallback: context.allowAppAuthFallback,
-                        logger: context.logger,
-                        perform: context.perform))
+                    return try await retryReplacement()
                 }
                 throw error
             }
-            return .resumeFallback
+            return nil
         }
     }
 }

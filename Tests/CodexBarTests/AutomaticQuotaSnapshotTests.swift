@@ -41,7 +41,7 @@ struct AutomaticQuotaSnapshotTests {
                 now: { now },
                 fileExists: { _ in false },
                 directoryContents: { _ in [] },
-                applicationURLs: { _ in [] },
+                applicationURLs: { [] },
                 profileAccessIssue: { _ in nil }),
             settings: settings,
             startupBehavior: .testing,

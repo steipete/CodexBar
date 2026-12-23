@@ -111,7 +111,7 @@ struct CursorAccountSwitchBrowserScanTests {
                 directoryContents: { path in
                     path == profileRoot && readable ? ["profile.default-release"] : nil
                 },
-                applicationURLs: { _ in [applicationURL] },
+                applicationURLs: { [applicationURL] },
                 profileAccessIssue: { _ in readable ? nil : .unreadable })
         }
 
@@ -145,11 +145,10 @@ struct CursorAccountSwitchBrowserScanTests {
                 path == applicationURL.path || path == profileRoot || path == cookieStore
             },
             directoryContents: { path in path == profileRoot ? [profileName] : nil },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { path in path == profileRoot ? nil : .unreadable })
 
         #expect(CursorStatusProbe.interactiveBrowser(forApplicationURL: applicationURL) == .firefox)
-        #expect(!detection.isAppInstalled(.firefox))
         #expect(!CursorCookieImporter.isCookieSourceAvailable(
             browser: .firefox,
             browserDetection: detection))
@@ -169,11 +168,11 @@ struct CursorAccountSwitchBrowserScanTests {
             now: Date.init,
             fileExists: { path in path == canonicalApplicationPath || path == profileRoot },
             directoryContents: { _ in [] },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { path in path == profileRoot ? nil : .unreadable })
         let missingApplicationURL = temp.appendingPathComponent("Removed Browser.app", isDirectory: true)
 
-        #expect(canonicalDetection.isAppInstalled(.firefox))
+        #expect(canonicalDetection.isInteractiveCookieSourceAvailable(.firefox))
         #expect(!canonicalDetection.isInteractiveCookieSourceAvailable(
             .firefox,
             applicationURL: missingApplicationURL))
@@ -196,7 +195,7 @@ struct CursorAccountSwitchBrowserScanTests {
             now: Date.init,
             fileExists: { path in path == legacyRoot || path == containerRoot },
             directoryContents: { _ in nil },
-            applicationURLs: { _ in [applicationURL] },
+            applicationURLs: { [applicationURL] },
             profileAccessIssue: { path in path == legacyRoot ? .accessDenied : nil })
 
         #expect(detection.isCookieSourceAvailable(.safari))
@@ -221,7 +220,7 @@ struct CursorAccountSwitchBrowserScanTests {
             now: Date.init,
             fileExists: { _ in false },
             directoryContents: { _ in nil },
-            applicationURLs: { _ in [applicationURL] },
+            applicationURLs: { [applicationURL] },
             profileAccessIssue: { path in
                 noRootProbeCalls.append(path)
                 return nil
@@ -239,7 +238,7 @@ struct CursorAccountSwitchBrowserScanTests {
             now: Date.init,
             fileExists: { $0 == legacyRoot },
             directoryContents: { _ in nil },
-            applicationURLs: { _ in [applicationURL] },
+            applicationURLs: { [applicationURL] },
             profileAccessIssue: { _ in .accessDenied })
         #expect(deniedDetection.isCookieSourceAvailable(.safari))
         #expect(!CursorStatusProbe.supportsInteractiveLoginBrowser(
@@ -269,7 +268,7 @@ struct CursorAccountSwitchBrowserScanTests {
             directoryContents: { path in
                 try? FileManager.default.contentsOfDirectory(atPath: path)
             },
-            applicationURLs: { _ in [applicationURL] },
+            applicationURLs: { [applicationURL] },
             profileAccessIssue: { _ in nil })
 
         #expect(!detection.isCookieSourceAvailable(.firefox))

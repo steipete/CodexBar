@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(CryptoKit)
-import CryptoKit
-#endif
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
@@ -58,8 +55,6 @@ private enum CookieRefreshReadResolution {
 }
 
 public enum CookieHeaderCache {
-    public typealias AuthenticationFailurePolicy = CookieAuthenticationFailurePolicy
-
     public enum Scope: Sendable, Equatable {
         case managedAccount(UUID)
         case managedStoreUnreadable
@@ -74,23 +69,10 @@ public enum CookieHeaderCache {
                 return "managed-store-unreadable"
             case let .profileHome(path):
                 let standardized = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL.path
-                return "profile-home.\(Self.digest(standardized))"
+                return "profile-home.\(CookieHeaderCache.hexDigest(standardized))"
             case let .providerVariant(variant):
-                return "provider-variant.\(Self.digest(variant))"
+                return "provider-variant.\(CookieHeaderCache.hexDigest(variant))"
             }
-        }
-
-        private static func digest(_ value: String) -> String {
-            #if canImport(CryptoKit)
-            return SHA256.hash(data: Data(value.utf8))
-                .map { String(format: "%02x", $0) }
-                .joined()
-            #else
-            let digest = value.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { partial, byte in
-                (partial ^ UInt64(byte)) &* 1_099_511_628_211
-            }
-            return String(digest, radix: 16)
-            #endif
         }
     }
 
@@ -124,12 +106,12 @@ public enum CookieHeaderCache {
     }
 
     private static let log = CodexBarLog.logger(LogCategories.cookieCache)
-    private struct DisplaySnapshot {
+    struct DisplaySnapshot {
         let entry: Entry?
         let refreshAfter: Date
     }
 
-    private enum LoadOutcome {
+    enum LoadOutcome {
         case authoritative(Entry?, loadedFromLegacy: Bool)
         case interactionRequired
         case temporarilyUnavailable
@@ -150,7 +132,7 @@ public enum CookieHeaderCache {
     }
 
     private static let displayCacheLock = NSLock()
-    private nonisolated(unsafe) static var displayCache: [KeychainCacheStore.Key: DisplaySnapshot] = [:]
+    private(set) nonisolated(unsafe) static var displayCache: [KeychainCacheStore.Key: DisplaySnapshot] = [:]
     private nonisolated(unsafe) static var displayGenerations: [KeychainCacheStore.Key: UInt64] = [:]
     private nonisolated(unsafe) static var displayRevalidationsInFlight: Set<KeychainCacheStore.Key> = []
     private nonisolated(unsafe) static var legacyMigrationsInFlight: Set<UsageProvider> = []
@@ -160,7 +142,7 @@ public enum CookieHeaderCache {
     @TaskLocal private static var taskLegacyBaseURLOverride: URL?
     @TaskLocal static var taskDisplayStalenessIntervalOverride: TimeInterval?
     @TaskLocal static var taskDisplayUnavailableRetryIntervalOverride: TimeInterval?
-    @TaskLocal private static var legacyRemovalFailureOverride = false
+    @TaskLocal static var legacyRemovalFailureOverride = false
     #endif
 
     /// Settings rows render the "Cached: …" cookie label inside SwiftUI body evaluations, which
@@ -189,7 +171,7 @@ public enum CookieHeaderCache {
 
     /// Registers the key before the Keychain read starts so `clearAll` can invalidate an
     /// in-flight first population even when no display snapshot exists yet.
-    private static func beginDisplayRead(key: KeychainCacheStore.Key) -> (DisplaySnapshot?, UInt64) {
+    static func beginDisplayRead(key: KeychainCacheStore.Key) -> (DisplaySnapshot?, UInt64) {
         self.displayCacheLock.lock()
         defer { self.displayCacheLock.unlock() }
         let generation = self.displayGenerations[key] ?? 0
@@ -228,7 +210,8 @@ public enum CookieHeaderCache {
     /// `clear` can publish newer state before the read commits. Each mutation bumps the per-key
     /// generation; a read only commits if the generation it started from is still current, and
     /// otherwise returns whatever newer snapshot won the race.
-    private static func commitDisplaySnapshotIfCurrent(
+    @discardableResult
+    static func commitDisplaySnapshotIfCurrent(
         key: KeychainCacheStore.Key,
         outcome: LoadOutcome,
         generation: UInt64,
@@ -272,7 +255,7 @@ public enum CookieHeaderCache {
         DisplaySnapshot(entry: entry, refreshAfter: Date().addingTimeInterval(self.currentDisplayStalenessInterval))
     }
 
-    private static var currentDisplayStalenessInterval: TimeInterval {
+    static var currentDisplayStalenessInterval: TimeInterval {
         #if DEBUG
         if let taskOverride = self.taskDisplayStalenessIntervalOverride {
             return taskOverride
@@ -281,7 +264,7 @@ public enum CookieHeaderCache {
         return self.displayStalenessInterval
     }
 
-    private static var currentDisplayUnavailableRetryInterval: TimeInterval {
+    static var currentDisplayUnavailableRetryInterval: TimeInterval {
         #if DEBUG
         if let taskOverride = self.taskDisplayUnavailableRetryIntervalOverride {
             return taskOverride
@@ -291,10 +274,6 @@ public enum CookieHeaderCache {
     }
 
     #if DEBUG
-    static func displayIntervalsForTesting() -> (staleness: TimeInterval, unavailableRetry: TimeInterval) {
-        (self.currentDisplayStalenessInterval, self.currentDisplayUnavailableRetryInterval)
-    }
-
     static func resetDisplayCacheForTesting() {
         self.displayCacheLock.lock()
         self.displayCache.removeAll()
@@ -302,33 +281,6 @@ public enum CookieHeaderCache {
         self.displayRevalidationsInFlight.removeAll()
         self.legacyMigrationsInFlight.removeAll()
         self.displayCacheLock.unlock()
-    }
-
-    static func beginDisplayReadGenerationForTesting(provider: UsageProvider, scope: Scope? = nil) -> UInt64 {
-        self.beginDisplayRead(key: self.key(for: provider, scope: scope)).1
-    }
-
-    static func currentDisplayEntryForTesting(provider: UsageProvider, scope: Scope? = nil) -> Entry? {
-        self.displayCacheLock.withLock { self.displayCache[self.key(for: provider, scope: scope)]?.entry }
-    }
-
-    static func withLegacyRemovalFailureForTesting<T>(_ operation: () throws -> T) rethrows -> T {
-        try self.$legacyRemovalFailureOverride.withValue(true) {
-            try operation()
-        }
-    }
-
-    @discardableResult
-    static func commitDisplaySnapshotIfCurrentForTesting(
-        provider: UsageProvider,
-        scope: Scope? = nil,
-        entry: Entry?,
-        generation: UInt64) -> Entry?
-    {
-        self.commitDisplaySnapshotIfCurrent(
-            key: self.key(for: provider, scope: scope),
-            outcome: .authoritative(entry, loadedFromLegacy: false),
-            generation: generation)
     }
     #endif
 
@@ -391,7 +343,7 @@ public enum CookieHeaderCache {
     /// Re-reads both stores while serialized with global cookie mutations. A display-triggered
     /// migration may be queued before a clear, so using the captured legacy entry here would
     /// otherwise allow the delayed task to restore credentials the user just removed.
-    private static func migrateLegacyEntryIfNeeded(provider: UsageProvider) -> Entry? {
+    static func migrateLegacyEntryIfNeeded(provider: UsageProvider) -> Entry? {
         self.withLegacyMutationLock("Cookie cache migration lock failed", failure: nil) {
             self.migrateLegacyEntryIfNeededLocked(provider: provider)
         }
@@ -502,12 +454,6 @@ public enum CookieHeaderCache {
     }
 
     /// Clears all cookie cache scopes for one provider, including managed Codex account scopes.
-    /// Returns keychain/legacy removal and failure counts.
-    @discardableResult
-    public static func clearAllScopes(provider: UsageProvider) -> Int {
-        self.clearAllScopesDetailed(provider: provider).clearedCount
-    }
-
     public static func clearAllScopesDetailed(provider: UsageProvider) -> ClearSummary {
         self.withLegacyMutationLock(
             "Cookie cache clearAllScopes lock failed",
@@ -528,12 +474,6 @@ public enum CookieHeaderCache {
     }
 
     /// Clears cookie caches for all providers, including corrupt/invalid entries.
-    /// Returns keychain/legacy removal and failure counts.
-    @discardableResult
-    public static func clearAll() -> Int {
-        self.clearAllDetailed().clearedCount
-    }
-
     public static func clearAllDetailed() -> ClearSummary {
         self.withLegacyMutationLock(
             "Cookie cache clearAll lock failed",
@@ -597,25 +537,7 @@ public enum CookieHeaderCache {
         }
     }
 
-    static func load(from url: URL) -> Entry? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(Entry.self, from: data)
-    }
-
     #if DEBUG
-    static func store(_ entry: Entry, to url: URL) {
-        do {
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            let data = try encoder.encode(entry)
-            try CredentialFileWriter.writePrivate(data, to: url)
-        } catch {
-            self.log.error("Failed to persist cookie cache: \(error)")
-        }
-    }
-
     static func withLegacyBaseURLOverrideForTesting<T>(
         _ url: URL?,
         operation: () throws -> T) rethrows -> T
@@ -633,28 +555,6 @@ public enum CookieHeaderCache {
         try await self.$taskLegacyBaseURLOverride.withValue(url) {
             try await operation()
         }
-    }
-
-    static func hasLegacyEntryForTesting(provider: UsageProvider) -> Bool {
-        self.loadLegacyEntry(for: provider) != nil
-    }
-
-    static func legacyURLForTesting(provider: UsageProvider) -> URL {
-        self.legacyURL(for: provider)
-    }
-
-    static func hasKeychainEntryForTesting(provider: UsageProvider, scope: Scope? = nil) -> Bool {
-        let key = self.key(for: provider, scope: scope)
-        switch KeychainCacheStore.load(key: key, as: Entry.self) {
-        case .found, .invalid:
-            return true
-        case .interactionRequired, .missing, .temporarilyUnavailable:
-            return false
-        }
-    }
-
-    static func migrateLegacyEntryIfNeededForTesting(provider: UsageProvider) -> Entry? {
-        self.migrateLegacyEntryIfNeeded(provider: provider)
     }
     #endif
 
@@ -715,11 +615,14 @@ public enum CookieHeaderCache {
         }
     }
 
-    private static func loadLegacyEntry(for provider: UsageProvider) -> Entry? {
-        self.load(from: self.legacyURL(for: provider))
+    static func loadLegacyEntry(for provider: UsageProvider) -> Entry? {
+        guard let data = try? Data(contentsOf: self.legacyURL(for: provider)) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(Entry.self, from: data)
     }
 
-    private static func legacyURL(for provider: UsageProvider) -> URL {
+    static func legacyURL(for provider: UsageProvider) -> URL {
         let base = self.currentLegacyBaseURLOverride ?? self.defaultLegacyBaseURL
         return base.appendingPathComponent("\(provider.rawValue)-cookie.json")
     }
@@ -740,7 +643,7 @@ public enum CookieHeaderCache {
         return base.appendingPathComponent("CodexBar", isDirectory: true)
     }
 
-    private static func key(for provider: UsageProvider, scope: Scope?) -> KeychainCacheStore.Key {
+    static func key(for provider: UsageProvider, scope: Scope?) -> KeychainCacheStore.Key {
         KeychainCacheStore.Key.cookie(provider: provider.instanceID, scopeIdentifier: scope?.isolationIdentifier)
     }
 }
@@ -1078,9 +981,8 @@ extension CookieHeaderCache {
                 case .interactionRequired, .temporarilyUnavailable:
                     return .storageUnavailable
                 case .found, .invalid, .missing:
-                    break
+                    return .rejected
                 }
-                return .rejected
             }
         }
     }

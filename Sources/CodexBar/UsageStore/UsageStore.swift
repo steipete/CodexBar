@@ -764,7 +764,7 @@ final class UsageStore {
         let displayEnabledProviders = self.enabledProvidersForDisplay()
         let enabledProviderSet = Set(displayEnabledProviders)
         let refreshProviders = self.enabledProvidersForBackgroundWork()
-        let availableRefreshProviders = Set(self.enabledProviders())
+        let checkStatus = self.settings.statusChecksEnabled
         let refreshStartedAt = Date()
 
         let completedRefresh = await ProviderRefreshContext.$current.withValue(refreshPhase) {
@@ -778,7 +778,7 @@ final class UsageStore {
             self.clearDisabledProviderState(enabledProviders: enabledProviderSet)
             self.clearUnavailableProviderState(
                 displayEnabledProviders: enabledProviderSet,
-                availableProviders: availableRefreshProviders)
+                availableProviders: Set(refreshProviders))
             self.scheduleStorageFootprintRefresh(for: displayEnabledProviders.compactMap(\.firstPartyProvider))
 
             await withTaskGroup(of: Void.self) { group in
@@ -795,7 +795,7 @@ final class UsageStore {
                             coalesceIfRefreshing: coalesce,
                             includeOverviewAccounts: includeOverviewAccounts)
                     }
-                    if availableRefreshProviders.contains(provider.instanceID) {
+                    if checkStatus {
                         group.addTask { await self.refreshProviderStatus(provider) }
                     }
                 }
@@ -997,13 +997,11 @@ extension UsageStore {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(filename)
         do {
             try text.write(to: url, atomically: true, encoding: .utf8)
-            _ = await MainActor.run { NSWorkspace.shared.open(url) }
+            NSWorkspace.shared.open(url)
             return url
         } catch {
-            await MainActor.run {
-                self.knownLimitsAvailabilityByProvider.removeValue(forKey: provider.instanceID)
-                self.errors[provider.instanceID] = "Failed to save log: \(error.localizedDescription)"
-            }
+            self.knownLimitsAvailabilityByProvider.removeValue(forKey: provider.instanceID)
+            self.errors[provider.instanceID] = "Failed to save log: \(error.localizedDescription)"
             return nil
         }
     }
@@ -1013,16 +1011,12 @@ extension UsageStore {
             return cached
         }
 
-        let claudeWebExtrasEnabled = self.settings.claudeWebExtrasEnabled
-        let claudeUsageDataSource = self.settings.claudeUsageDataSource
-        let claudeCookieSource = self.settings.claudeCookieSource
-        let claudeCookieHeader = self.settings.claudeCookieHeader
+        if let line = self.configuredAPIKeyDebugLine(for: provider) {
+            self.probeLogs[provider.instanceID] = line
+            return line
+        }
         let claudeDebugConfiguration: ClaudeDebugLogConfiguration? = if provider == .claude {
-            await self.makeClaudeDebugConfiguration(
-                fallbackUsageDataSource: claudeUsageDataSource,
-                fallbackWebExtrasEnabled: claudeWebExtrasEnabled,
-                fallbackCookieSource: claudeCookieSource,
-                fallbackCookieHeader: claudeCookieHeader)
+            self.makeClaudeDebugConfiguration()
         } else {
             nil
         }
@@ -1036,9 +1030,6 @@ extension UsageStore {
         let notionCookieHeader = self.settings.notionCookieHeader
         let notionWorkspaceID = self.settings.notionWorkspaceID
         let processEnvironment = self.environmentBase
-        let apiKeyDebugContext = self.apiKeyDebugContext(
-            provider: provider,
-            processEnvironment: processEnvironment)
         let deepSeekHasEnvToken = DeepSeekSettingsReader.apiKey(environment: processEnvironment) != nil
         let deepSeekHasTokenAccount = self.settings.selectedTokenAccount(for: .deepseek) != nil
         let deepSeekEnvironment = ProviderRegistry.makeEnvironment(
@@ -1048,207 +1039,108 @@ extension UsageStore {
             tokenOverride: nil)
         let codexFetcher = self.codexFetcher
         let browserDetection = self.browserDetection
-        let claudeDebugExecutionContext = self.currentClaudeDebugExecutionContext()
-        let text = await Task.detached(priority: .utility) { () -> String in
-            // Provider-specific by design: implemented logs capture app-only settings and execution contexts.
-            let buildText = {
-                if let apiKeyDebugContext {
-                    return Self.apiKeyDebugLine(apiKeyDebugContext)
+        // An unstructured utility task inherits interaction, refresh and credential task locals.
+        let buildText: @Sendable () async -> String = {
+            switch provider {
+            case .codex:
+                return await codexFetcher.debugRawRateLimits()
+            case .claude:
+                guard let claudeDebugConfiguration else {
+                    return "Claude debug log configuration unavailable"
                 }
-                switch provider {
-                case .codex:
-                    return await codexFetcher.debugRawRateLimits()
-                case .claude:
-                    guard let claudeDebugConfiguration else {
-                        return "Claude debug log configuration unavailable"
-                    }
-                    return await claudeDebugExecutionContext.apply {
-                        await Self.debugClaudeLog(
-                            browserDetection: browserDetection,
-                            configuration: claudeDebugConfiguration)
-                    }
-                case .zai:
-                    let resolution = ProviderTokenResolver.resolution(for: .zai)
-                    let hasAny = resolution != nil
-                    let source = resolution?.source.rawValue ?? "none"
-                    return "Z_AI_API_KEY=\(hasAny ? "present" : "missing") source=\(source)"
-                case .synthetic:
-                    let resolution = ProviderTokenResolver.resolution(for: .synthetic)
-                    let hasAny = resolution != nil
-                    let source = resolution?.source.rawValue ?? "none"
-                    return "SYNTHETIC_API_KEY=\(hasAny ? "present" : "missing") source=\(source)"
-                case .cursor:
-                    return await Self.debugCursorLog(
-                        browserDetection: browserDetection,
-                        cursorCookieSource: cursorCookieSource,
-                        cursorCookieHeader: cursorCookieHeader)
-                case .minimax:
-                    let tokenResolution = ProviderTokenResolver.resolution(for: .minimax)
-                    let cookieResolution = ProviderTokenResolver.resolution(for: .minimax, kind: .secondary)
-                    let tokenSource = tokenResolution?.source.rawValue ?? "none"
-                    let cookieSource = cookieResolution?.source.rawValue ?? "none"
-                    return "MINIMAX_API_KEY=\(tokenResolution == nil ? "missing" : "present") " +
-                        "source=\(tokenSource) MINIMAX_COOKIE=\(cookieResolution == nil ? "missing" : "present") " +
-                        "source=\(cookieSource)"
-                case .alibaba:
-                    let resolution = ProviderTokenResolver.resolution(for: .alibaba)
-                    let hasAny = resolution != nil
-                    let source = resolution?.source.rawValue ?? "none"
-                    return "ALIBABA_CODING_PLAN_API_KEY=\(hasAny ? "present" : "missing") source=\(source)"
-                case .augment:
-                    return await Self.debugAugmentLog()
-                case .amp:
-                    return await Self.debugAmpLog(
-                        browserDetection: browserDetection,
-                        ampCookieSource: ampCookieSource,
-                        ampCookieHeader: ampCookieHeader)
-                case .ollama:
-                    return await Self.debugOllamaLog(
-                        browserDetection: browserDetection,
-                        ollamaCookieSource: ollamaCookieSource,
-                        ollamaCookieHeader: ollamaCookieHeader)
-                case .notion:
-                    return await Self.debugNotionLog(
-                        browserDetection: browserDetection,
-                        notionCookieSource: notionCookieSource,
-                        notionCookieHeader: notionCookieHeader,
-                        notionWorkspaceID: notionWorkspaceID)
-                case .warp:
-                    let resolution = ProviderTokenResolver.resolution(for: .warp)
-                    let hasAny = resolution != nil
-                    let source = resolution?.source.rawValue ?? "none"
-                    return "WARP_API_KEY=\(hasAny ? "present" : "missing") source=\(source)"
-                case .deepseek:
-                    return Self.apiKeyDebugLine(
-                        label: "DEEPSEEK_API_KEY",
-                        resolution: ProviderTokenResolver.resolution(for: .deepseek, environment: deepSeekEnvironment),
-                        configToken: nil,
-                        hasEnvToken: deepSeekHasEnvToken,
-                        hasTokenAccount: deepSeekHasTokenAccount)
-                default:
-                    return ProviderDescriptorRegistry.descriptor(for: provider).metadata.debugLogUnavailableMessage
-                        ?? "Debug log not yet implemented"
-                }
+                return await Self.debugClaudeLog(
+                    browserDetection: browserDetection,
+                    configuration: claudeDebugConfiguration)
+            case .zai:
+                return Self.apiKeyDebugLine(
+                    label: "Z_AI_API_KEY",
+                    resolution: ProviderTokenResolver.resolution(for: provider))
+            case .synthetic:
+                return Self.apiKeyDebugLine(
+                    label: "SYNTHETIC_API_KEY",
+                    resolution: ProviderTokenResolver.resolution(for: provider))
+            case .cursor:
+                return await Self.debugCursorLog(
+                    browserDetection: browserDetection,
+                    cursorCookieSource: cursorCookieSource,
+                    cursorCookieHeader: cursorCookieHeader)
+            case .minimax:
+                let tokenResolution = ProviderTokenResolver.resolution(for: .minimax)
+                let cookieResolution = ProviderTokenResolver.resolution(for: .minimax, kind: .secondary)
+                let tokenSource = tokenResolution?.source.rawValue ?? "none"
+                let cookieSource = cookieResolution?.source.rawValue ?? "none"
+                return "MINIMAX_API_KEY=\(tokenResolution == nil ? "missing" : "present") " +
+                    "source=\(tokenSource) MINIMAX_COOKIE=\(cookieResolution == nil ? "missing" : "present") " +
+                    "source=\(cookieSource)"
+            case .alibaba:
+                return Self.apiKeyDebugLine(
+                    label: "ALIBABA_CODING_PLAN_API_KEY",
+                    resolution: ProviderTokenResolver.resolution(for: provider))
+            case .augment:
+                return await Self.debugAugmentLog()
+            case .amp:
+                return await Self.debugAmpLog(
+                    browserDetection: browserDetection,
+                    ampCookieSource: ampCookieSource,
+                    ampCookieHeader: ampCookieHeader)
+            case .ollama:
+                return await Self.debugOllamaLog(
+                    browserDetection: browserDetection,
+                    ollamaCookieSource: ollamaCookieSource,
+                    ollamaCookieHeader: ollamaCookieHeader)
+            case .notion:
+                return await Self.debugNotionLog(
+                    browserDetection: browserDetection,
+                    notionCookieSource: notionCookieSource,
+                    notionCookieHeader: notionCookieHeader,
+                    notionWorkspaceID: notionWorkspaceID)
+            case .warp:
+                return Self.apiKeyDebugLine(
+                    label: "WARP_API_KEY",
+                    resolution: ProviderTokenResolver.resolution(for: provider))
+            case .deepseek:
+                return Self.apiKeyDebugLine(
+                    label: "DEEPSEEK_API_KEY",
+                    resolution: ProviderTokenResolver.resolution(for: .deepseek, environment: deepSeekEnvironment),
+                    configToken: nil,
+                    hasEnvToken: deepSeekHasEnvToken,
+                    hasTokenAccount: deepSeekHasTokenAccount)
+            default:
+                return ProviderDescriptorRegistry.descriptor(for: provider).metadata.debugLogUnavailableMessage
+                    ?? "Debug log not yet implemented"
             }
-            return await claudeDebugExecutionContext.apply {
-                await buildText()
-            }
-        }.value
+        }
+        let text = await Task(priority: .utility, operation: buildText).value
         self.probeLogs[provider.instanceID] = text
         return text
     }
 
-    private func makeClaudeDebugConfiguration(
-        fallbackUsageDataSource: ClaudeUsageDataSource,
-        fallbackWebExtrasEnabled: Bool,
-        fallbackCookieSource: ProviderCookieSource,
-        fallbackCookieHeader: String) async -> ClaudeDebugLogConfiguration
-    {
-        await MainActor.run {
-            let provider: UsageProvider = .claude
-            let sourceMode = self.sourceMode(for: provider)
-            let snapshot = ProviderRegistry.makeSettingsSnapshot(
-                provider: provider,
-                settings: self.settings,
-                tokenOverride: nil)
-            let environment = ProviderRegistry.makeEnvironment(
-                base: self.environmentBase,
-                provider: provider,
-                settings: self.settings,
-                tokenOverride: nil)
-            let claudeSettings = snapshot.claude ?? ProviderSettingsSnapshot.ClaudeProviderSettings(
-                usageDataSource: fallbackUsageDataSource,
-                webExtrasEnabled: fallbackWebExtrasEnabled,
-                cookieSource: fallbackCookieSource,
-                manualCookieHeader: fallbackCookieHeader)
-            return ClaudeDebugLogConfiguration(
-                runtime: CodexBarCore.ProviderRuntime.app,
-                sourceMode: sourceMode,
-                environment: environment,
-                webExtrasEnabled: claudeSettings.webExtrasEnabled,
-                usageDataSource: claudeSettings.usageDataSource,
-                cookieSource: claudeSettings.cookieSource,
-                cookieHeader: claudeSettings.manualCookieHeader ?? "",
-                keepCLISessionsAlive: snapshot.debugKeepCLISessionsAlive)
-        }
-    }
-
-    private struct ClaudeDebugExecutionContext {
-        let interaction: ProviderInteraction
-        let refreshPhase: ProviderRefreshPhase
-        #if DEBUG
-        let keychainServiceOverride: String?
-        let credentialsURLOverride: URL?
-        let testingOverrides: ClaudeOAuthCredentialsStore.TestingOverridesSnapshot
-        let keychainDeniedUntilStoreOverride: ClaudeOAuthKeychainAccessGate.DeniedUntilStore?
-        let keychainPromptModeOverride: ClaudeOAuthKeychainPromptMode?
-        let keychainReadStrategyOverride: ClaudeOAuthKeychainReadStrategy?
-        let cliPathOverride: String?
-        let statusFetchOverride: ClaudeStatusProbe.FetchOverride?
-        #endif
-
-        func apply<T>(_ operation: () async -> T) async -> T {
-            await ProviderInteractionContext.$current.withValue(self.interaction) {
-                await ProviderRefreshContext.$current.withValue(self.refreshPhase) {
-                    #if DEBUG
-                    return await KeychainCacheStore.withServiceOverrideForTesting(self.keychainServiceOverride) {
-                        await ClaudeOAuthCredentialsStore
-                            .withCredentialsURLOverrideForTesting(self.credentialsURLOverride) {
-                                await ClaudeOAuthCredentialsStore
-                                    .withTestingOverridesSnapshotForTask(self.testingOverrides) {
-                                        await ClaudeOAuthKeychainAccessGate
-                                            .withDeniedUntilStoreOverrideForTesting(self
-                                                .keychainDeniedUntilStoreOverride)
-                                            {
-                                                await ClaudeOAuthKeychainPromptPreference
-                                                    .withTaskOverrideForTesting(self.keychainPromptModeOverride) {
-                                                        await ClaudeOAuthKeychainReadStrategyPreference
-                                                            .withTaskOverrideForTesting(self
-                                                                .keychainReadStrategyOverride)
-                                                            {
-                                                                await ClaudeCLIResolver
-                                                                    .withResolvedBinaryPathOverrideForTesting(self
-                                                                        .cliPathOverride)
-                                                                    {
-                                                                        await ClaudeStatusProbe
-                                                                            .withFetchOverrideForTesting(self
-                                                                                .statusFetchOverride)
-                                                                            {
-                                                                                await operation()
-                                                                            }
-                                                                    }
-                                                            }
-                                                    }
-                                            }
-                                    }
-                            }
-                    }
-                    #else
-                    return await operation()
-                    #endif
-                }
-            }
-        }
-    }
-
-    private func currentClaudeDebugExecutionContext() -> ClaudeDebugExecutionContext {
-        #if DEBUG
-        ClaudeDebugExecutionContext(
-            interaction: ProviderInteractionContext.current,
-            refreshPhase: ProviderRefreshContext.current,
-            keychainServiceOverride: KeychainCacheStore.currentServiceOverrideForTesting,
-            credentialsURLOverride: ClaudeOAuthCredentialsStore.currentCredentialsURLOverrideForTesting,
-            testingOverrides: ClaudeOAuthCredentialsStore.currentTestingOverridesSnapshotForTask,
-            keychainDeniedUntilStoreOverride: ClaudeOAuthKeychainAccessGate.currentDeniedUntilStoreOverrideForTesting,
-            keychainPromptModeOverride: ClaudeOAuthKeychainPromptPreference.currentTaskOverrideForTesting,
-            keychainReadStrategyOverride: ClaudeOAuthKeychainReadStrategyPreference.currentTaskOverrideForTesting,
-            cliPathOverride: ClaudeCLIResolver.currentResolvedBinaryPathOverrideForTesting,
-            statusFetchOverride: ClaudeStatusProbe.currentFetchOverrideForTesting)
-        #else
-        ClaudeDebugExecutionContext(
-            interaction: ProviderInteractionContext.current,
-            refreshPhase: ProviderRefreshContext.current)
-        #endif
+    private func makeClaudeDebugConfiguration() -> ClaudeDebugLogConfiguration {
+        let provider: UsageProvider = .claude
+        let sourceMode = self.sourceMode(for: provider)
+        let snapshot = ProviderRegistry.makeSettingsSnapshot(
+            provider: provider,
+            settings: self.settings,
+            tokenOverride: nil)
+        let environment = ProviderRegistry.makeEnvironment(
+            base: self.environmentBase,
+            provider: provider,
+            settings: self.settings,
+            tokenOverride: nil)
+        let claudeSettings = snapshot.claude ?? ProviderSettingsSnapshot.ClaudeProviderSettings(
+            usageDataSource: self.settings.claudeUsageDataSource,
+            webExtrasEnabled: self.settings.claudeWebExtrasEnabled,
+            cookieSource: self.settings.claudeCookieSource,
+            manualCookieHeader: self.settings.claudeCookieHeader)
+        return ClaudeDebugLogConfiguration(
+            runtime: CodexBarCore.ProviderRuntime.app,
+            sourceMode: sourceMode,
+            environment: environment,
+            webExtrasEnabled: claudeSettings.webExtrasEnabled,
+            usageDataSource: claudeSettings.usageDataSource,
+            cookieSource: claudeSettings.cookieSource,
+            cookieHeader: claudeSettings.manualCookieHeader ?? "",
+            keepCLISessionsAlive: snapshot.debugKeepCLISessionsAlive)
     }
 
     private static func debugCursorLog(

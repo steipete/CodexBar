@@ -84,8 +84,7 @@ public enum DoubaoProviderDescriptor {
                             in: context.snapshot,
                             id: Self.agentWeeklyWindowID)?.window)
                 },
-                menuBarWindowResolver: self.menuBarWindow,
-                widgetRowResolver: self.widgetRows,
+                fallbackQuotaIDs: (self.agentSessionWindowID, self.agentWeeklyWindowID, self.agentMonthlyWindowID),
                 primaryBindingQuotaLanes: [.secondary, .tertiary]),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .cli, .api],
@@ -99,66 +98,8 @@ public enum DoubaoProviderDescriptor {
     private static let agentSessionWindowID = "doubao-agent-session"
     private static let agentWeeklyWindowID = "doubao-agent-weekly"
     private static let agentMonthlyWindowID = "doubao-agent-monthly"
-    private static let personalAgentPlanWindowIDs = [
-        agentSessionWindowID,
-        agentWeeklyWindowID,
-        agentMonthlyWindowID,
-    ]
-
     private static func agentPlanWindow(in snapshot: UsageSnapshot, id: String) -> NamedRateWindow? {
         snapshot.extraRateWindows?.first(where: { $0.id == id && $0.usageKnown })
-    }
-
-    private static func menuBarWindow(
-        context: ProviderMenuBarWindowContext) -> ProviderMenuBarWindowResolution
-    {
-        let snapshot = context.snapshot
-        guard snapshot.primary == nil, snapshot.secondary == nil, snapshot.tertiary == nil else {
-            return .unhandled
-        }
-        let session = Self.agentPlanWindow(in: snapshot, id: Self.agentSessionWindowID)?.window
-        let weekly = Self.agentPlanWindow(in: snapshot, id: Self.agentWeeklyWindowID)?.window
-        let monthly = Self.agentPlanWindow(in: snapshot, id: Self.agentMonthlyWindowID)?.window
-        switch context.metric {
-        case .automatic:
-            return .automaticCandidates([session, weekly, monthly].compactMap(\.self))
-        case .primary:
-            return .resolved(session ?? weekly ?? monthly)
-        case .secondary:
-            return .resolved(weekly ?? session ?? monthly)
-        case .tertiary:
-            return .resolved(monthly ?? session ?? weekly)
-        case .primaryAndSecondary:
-            return .resolved(ProviderUsagePresentation.mostConstrained(session, weekly))
-        case .average:
-            if context.supportsAverage, let session, let weekly {
-                return .resolved(RateWindow(
-                    usedPercent: (session.usedPercent + weekly.usedPercent) / 2,
-                    windowMinutes: nil,
-                    resetsAt: nil,
-                    resetDescription: nil))
-            }
-            return .resolved(session ?? weekly ?? monthly)
-        default:
-            return .unhandled
-        }
-    }
-
-    private static func widgetRows(
-        _ rows: [WidgetSnapshot.WidgetUsageRowSnapshot],
-        snapshot: UsageSnapshot,
-        metric _: ProviderMenuBarMetric) -> [WidgetSnapshot.WidgetUsageRowSnapshot]
-    {
-        guard rows.allSatisfy({ $0.percentLeft == nil }) else { return rows }
-        let agentRows = Self.personalAgentPlanWindowIDs.compactMap { id -> WidgetSnapshot.WidgetUsageRowSnapshot? in
-            guard let namedWindow = Self.agentPlanWindow(in: snapshot, id: id) else { return nil }
-            return WidgetSnapshot.WidgetUsageRowSnapshot(
-                id: namedWindow.id,
-                title: namedWindow.title,
-                percentLeft: namedWindow.window.remainingPercent,
-                window: namedWindow.window)
-        }
-        return agentRows.isEmpty ? rows : agentRows
     }
 
     private static func applyCredentialConfig(

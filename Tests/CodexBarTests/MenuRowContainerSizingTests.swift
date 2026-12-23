@@ -6,6 +6,26 @@ import Testing
 @MainActor
 struct MenuRowContainerSizingTests {
     @Test
+    func `hit testing measures the host only when there are interactive regions`() {
+        let store = MenuCardInteractiveRegionStore()
+        let bounds = CGRect(x: 0, y: 0, width: 320, height: 60)
+        let point = CGPoint(x: 5, y: 15)
+        var measurements = 0
+        func measure() -> CGSize {
+            measurements += 1
+            return CGSize(width: 320, height: 40)
+        }
+
+        let emptyHit = store.contains(point, hostingBounds: bounds, fittedSize: measure())
+        #expect(!emptyHit)
+        #expect(measurements == 0)
+        store.regions = [CGRect(x: 0, y: 0, width: 10, height: 10)]
+        let hit = store.contains(point, hostingBounds: bounds, fittedSize: measure())
+        #expect(hit)
+        #expect(measurements == 1)
+    }
+
+    @Test
     func `fresh cached row publishes its measured height before first layout`() {
         let row = Self.makeRow(height: 40)
 

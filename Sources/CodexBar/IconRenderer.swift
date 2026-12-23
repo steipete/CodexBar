@@ -1,7 +1,6 @@
 import AppKit
 import CodexBarCore
 
-// swiftlint:disable:next type_body_length
 enum IconRenderer {
     struct QuotaLayoutPolicy: Hashable {
         let reservesMissingSecondaryLane: Bool
@@ -27,7 +26,6 @@ enum IconRenderer {
     }
 
     private static let creditsCap: Double = 1000
-    private static let baseSize = NSSize(width: 18, height: 18)
     // Render to an 18×18 pt template (36×36 px at 2×) to match the system menu bar size.
     private static let outputSize = NSSize(width: 18, height: 18)
     private static let outputScale: CGFloat = 2
@@ -61,8 +59,8 @@ enum IconRenderer {
         let weekly: Int
         let credits: Int
         let stale: Bool
-        let style: Int
-        let indicator: Int
+        let style: IconStyle
+        let indicator: ProviderStatusIndicator
         let hideCritters: Bool
         let quotaLayoutPolicy: QuotaLayoutPolicy
     }
@@ -83,13 +81,13 @@ enum IconRenderer {
             return image
         }
 
-        func storeIcon(_ image: NSImage, for key: IconCacheKey, limit: Int) {
+        func storeIcon(_ image: NSImage, for key: IconCacheKey) {
             self.lock.lock()
             defer { self.lock.unlock() }
             self.cache[key] = image
             self.order.removeAll { $0 == key }
             self.order.append(key)
-            while self.order.count > limit {
+            while self.order.count > IconRenderer.iconCacheLimit {
                 let oldest = self.order.removeFirst()
                 self.cache.removeValue(forKey: oldest)
             }
@@ -165,10 +163,10 @@ enum IconRenderer {
                     rectPx: RectPx,
                     remaining: Double?,
                     alpha: CGFloat = 1.0,
-                    decorations: ProviderIconDecorations = [],
-                    blink: CGFloat = 0)
+                    decorations: ProviderIconDecorations = [])
                 {
                     let rect = rectPx.rect()
+                    let color = fillColor.withAlphaComponent(alpha)
                     let addNotches = decorations.contains(.notches)
                     let addFace = decorations.contains(.face)
                     let addGeminiTwist = decorations.contains(.gemini)
@@ -207,7 +205,7 @@ enum IconRenderer {
                         if fillWidthPx > 0 {
                             NSGraphicsContext.current?.cgContext.saveGState()
                             trackPath.addClip()
-                            fillColor.withAlphaComponent(alpha).setFill()
+                            color.setFill()
                             NSBezierPath(
                                 rect: Self.grid.rect(
                                     x: rectPx.x,
@@ -218,46 +216,30 @@ enum IconRenderer {
                         }
                     }
 
-                    // Codex face: eye cutouts plus faint eyelids to give the prompt some personality.
-                    if addFace {
-                        let ctx = NSGraphicsContext.current?.cgContext
-                        let eyeSizePx = 4
-                        let eyeOffsetPx = 7
-                        let eyeCenterYPx = rectPx.y + rectPx.h / 2
-                        let centerXPx = rectPx.midXPx
+                    let ctx = NSGraphicsContext.current?.cgContext
+                    let centerXPx = rectPx.midXPx
+                    let eyeCenterYPx = rectPx.y + rectPx.h / 2
 
+                    // Clear both eyes on the pixel grid, then refill from the top as they blink.
+                    func drawBlockEyes(offset: Int, y: Int, width: Int, height: Int) {
+                        let origins = [centerXPx - offset - width / 2, centerXPx + offset - width / 2]
                         ctx?.saveGState()
                         ctx?.setShouldAntialias(false)
-                        ctx?.clear(Self.grid.rect(
-                            x: centerXPx - eyeOffsetPx - eyeSizePx / 2,
-                            y: eyeCenterYPx - eyeSizePx / 2,
-                            w: eyeSizePx,
-                            h: eyeSizePx))
-                        ctx?.clear(Self.grid.rect(
-                            x: centerXPx + eyeOffsetPx - eyeSizePx / 2,
-                            y: eyeCenterYPx - eyeSizePx / 2,
-                            w: eyeSizePx,
-                            h: eyeSizePx))
+                        for x in origins {
+                            ctx?.clear(Self.grid.rect(x: x, y: y, w: width, h: height))
+                        }
                         ctx?.restoreGState()
 
-                        // Blink: refill eyes from the top down using the bar fill color.
-                        if blink > 0.001 {
-                            let clamped = max(0, min(blink, 1))
-                            let blinkHeightPx = Int((CGFloat(eyeSizePx) * clamped).rounded())
-                            fillColor.withAlphaComponent(alpha).setFill()
-                            let blinkRectLeft = Self.grid.rect(
-                                x: centerXPx - eyeOffsetPx - eyeSizePx / 2,
-                                y: eyeCenterYPx + eyeSizePx / 2 - blinkHeightPx,
-                                w: eyeSizePx,
-                                h: blinkHeightPx)
-                            let blinkRectRight = Self.grid.rect(
-                                x: centerXPx + eyeOffsetPx - eyeSizePx / 2,
-                                y: eyeCenterYPx + eyeSizePx / 2 - blinkHeightPx,
-                                w: eyeSizePx,
-                                h: blinkHeightPx)
-                            NSBezierPath(rect: blinkRectLeft).fill()
-                            NSBezierPath(rect: blinkRectRight).fill()
+                        guard blink > 0.001 else { return }
+                        let closed = Int((CGFloat(height) * min(blink, 1)).rounded())
+                        color.setFill()
+                        for x in origins {
+                            NSBezierPath(rect: Self.grid.rect(x: x, y: y + height - closed, w: width, h: closed)).fill()
                         }
+                    }
+
+                    if addFace {
+                        drawBlockEyes(offset: 7, y: eyeCenterYPx - 2, width: 4, height: 4)
 
                         // Hat: a tiny cap hovering above the eyes to give the face more character.
                         let hatWidthPx = 18
@@ -275,36 +257,26 @@ enum IconRenderer {
                             ctx?.rotate(by: tilt)
                             ctx?.translateBy(x: -faceCenter.x, y: -faceCenter.y - abs(tilt) * 1.2)
                         }
-                        fillColor.withAlphaComponent(alpha).setFill()
+                        color.setFill()
                         NSBezierPath(rect: hatRect).fill()
                         ctx?.restoreGState()
                     }
 
                     // Claude twist: blocky crab-style critter (arms + legs + vertical eyes).
                     if addNotches {
-                        let ctx = NSGraphicsContext.current?.cgContext
                         let wiggleOffset = Self.grid.snapDelta(wiggle * 0.6)
                         let wigglePx = Int((wiggleOffset * Self.outputScale).rounded())
 
-                        fillColor.withAlphaComponent(alpha).setFill()
+                        color.setFill()
 
                         // Arms/claws: mid-height side protrusions.
                         // Keep within the 18×18pt canvas: barX is 3px, so 3px arms reach the edge without clipping.
                         let armWidthPx = 3
                         let armHeightPx = max(0, rectPx.h - 6)
                         let armYPx = rectPx.y + 3 + wigglePx / 6
-                        let leftArm = Self.grid.rect(
-                            x: rectPx.x - armWidthPx,
-                            y: armYPx,
-                            w: armWidthPx,
-                            h: armHeightPx)
-                        let rightArm = Self.grid.rect(
-                            x: rectPx.x + rectPx.w,
-                            y: armYPx,
-                            w: armWidthPx,
-                            h: armHeightPx)
-                        NSBezierPath(rect: leftArm).fill()
-                        NSBezierPath(rect: rightArm).fill()
+                        for x in [rectPx.x - armWidthPx, rectPx.x + rectPx.w] {
+                            NSBezierPath(rect: Self.grid.rect(x: x, y: armYPx, w: armWidthPx, h: armHeightPx)).fill()
+                        }
 
                         // Legs: 4 little pixels underneath, like a tiny crab.
                         let legCount = 4
@@ -322,169 +294,67 @@ enum IconRenderer {
                             NSBezierPath(rect: leg).fill()
                         }
 
-                        // Eyes: tall vertical cutouts near the top.
-                        let eyeWidthPx = 2
-                        let eyeHeightPx = 5
-                        let eyeOffsetPx = 6
-                        let eyeYPx = rectPx.y + rectPx.h - eyeHeightPx - 2 + wigglePx / 8
-                        ctx?.saveGState()
-                        ctx?.setShouldAntialias(false)
-                        ctx?.clear(Self.grid.rect(
-                            x: rectPx.midXPx - eyeOffsetPx - eyeWidthPx / 2,
-                            y: eyeYPx,
-                            w: eyeWidthPx,
-                            h: eyeHeightPx))
-                        ctx?.clear(Self.grid.rect(
-                            x: rectPx.midXPx + eyeOffsetPx - eyeWidthPx / 2,
-                            y: eyeYPx,
-                            w: eyeWidthPx,
-                            h: eyeHeightPx))
-                        ctx?.restoreGState()
-
-                        // Blink: fill the eyes from the top down (blocky).
-                        if blink > 0.001 {
-                            let clamped = max(0, min(blink, 1))
-                            let blinkHeightPx = Int((CGFloat(eyeHeightPx) * clamped).rounded())
-                            fillColor.withAlphaComponent(alpha).setFill()
-                            let leftBlink = Self.grid.rect(
-                                x: rectPx.midXPx - eyeOffsetPx - eyeWidthPx / 2,
-                                y: eyeYPx + eyeHeightPx - blinkHeightPx,
-                                w: eyeWidthPx,
-                                h: blinkHeightPx)
-                            let rightBlink = Self.grid.rect(
-                                x: rectPx.midXPx + eyeOffsetPx - eyeWidthPx / 2,
-                                y: eyeYPx + eyeHeightPx - blinkHeightPx,
-                                w: eyeWidthPx,
-                                h: blinkHeightPx)
-                            NSBezierPath(rect: leftBlink).fill()
-                            NSBezierPath(rect: rightBlink).fill()
-                        }
+                        // Tall eyes sit two pixels below the top edge.
+                        drawBlockEyes(offset: 6, y: rectPx.y + rectPx.h - 7 + wigglePx / 8, width: 2, height: 5)
                     }
 
-                    // Gemini twist: sparkle-inspired design with prominent 4-pointed stars as eyes
-                    // and decorative points extending from the bar.
-                    if addGeminiTwist {
-                        let ctx = NSGraphicsContext.current?.cgContext
-                        let centerXPx = rectPx.midXPx
-                        let eyeCenterYPx = rectPx.y + rectPx.h / 2
-
-                        ctx?.saveGState()
-                        ctx?.setShouldAntialias(true)
-
-                        // 4-pointed star cutouts (Gemini sparkle eyes) - BIGGER
-                        let starSizePx = 8
-                        let eyeOffsetPx = 8
-                        let sr = Self.grid.pt(starSizePx / 2)
-                        let innerR = sr * 0.25
-
-                        func drawStarCutout(cx: CGFloat, cy: CGFloat) {
-                            let path = NSBezierPath()
-                            for i in 0..<8 {
-                                let angle = CGFloat(i) * .pi / 4 - .pi / 2
-                                let radius = (i % 2 == 0) ? sr : innerR
-                                let px = cx + cos(angle) * radius
-                                let py = cy + sin(angle) * radius
-                                if i == 0 {
-                                    path.move(to: NSPoint(x: px, y: py))
-                                } else {
-                                    path.line(to: NSPoint(x: px, y: py))
-                                }
-                            }
-                            path.close()
-                            path.fill()
-                        }
-
-                        let ldCx = Self.grid.pt(centerXPx - eyeOffsetPx)
-                        let rdCx = Self.grid.pt(centerXPx + eyeOffsetPx)
-                        let yCy = Self.grid.pt(eyeCenterYPx)
-
-                        // Clear star shapes for eyes
-                        ctx?.setBlendMode(.clear)
-                        drawStarCutout(cx: ldCx, cy: yCy)
-                        drawStarCutout(cx: rdCx, cy: yCy)
-                        ctx?.setBlendMode(.normal)
-
-                        // Decorative sparkle points extending from bar (sized to stay within 36px canvas)
-                        fillColor.withAlphaComponent(alpha).setFill()
-                        let pointHeightPx = 4
-                        let pointWidthPx = 4
-
-                        // Top center point (like a crown/sparkle)
-                        let topPointPath = NSBezierPath()
-                        let topCx = Self.grid.pt(centerXPx)
-                        let topBaseY = Self.grid.pt(rectPx.y + rectPx.h)
-                        let topPeakY = Self.grid.pt(rectPx.y + rectPx.h + pointHeightPx)
-                        let halfW = Self.grid.pt(pointWidthPx / 2)
-                        topPointPath.move(to: NSPoint(x: topCx - halfW, y: topBaseY))
-                        topPointPath.line(to: NSPoint(x: topCx, y: topPeakY))
-                        topPointPath.line(to: NSPoint(x: topCx + halfW, y: topBaseY))
-                        topPointPath.close()
-                        topPointPath.fill()
-
-                        // Bottom center point
-                        let bottomPointPath = NSBezierPath()
-                        let bottomBaseY = Self.grid.pt(rectPx.y)
-                        let bottomPeakY = Self.grid.pt(rectPx.y - pointHeightPx)
-                        bottomPointPath.move(to: NSPoint(x: topCx - halfW, y: bottomBaseY))
-                        bottomPointPath.line(to: NSPoint(x: topCx, y: bottomPeakY))
-                        bottomPointPath.line(to: NSPoint(x: topCx + halfW, y: bottomBaseY))
-                        bottomPointPath.close()
-                        bottomPointPath.fill()
-
-                        // Side points (max 3px to stay within canvas edge)
-                        let sidePointH = 3
-                        let sidePointW = 3
-                        let sideHalfW = Self.grid.pt(sidePointW / 2)
-                        let barMidY = Self.grid.pt(eyeCenterYPx)
-
-                        // Left side point
-                        let leftSidePath = NSBezierPath()
-                        let leftBaseX = Self.grid.pt(rectPx.x)
-                        let leftPeakX = Self.grid.pt(rectPx.x - sidePointH)
-                        leftSidePath.move(to: NSPoint(x: leftBaseX, y: barMidY - sideHalfW))
-                        leftSidePath.line(to: NSPoint(x: leftPeakX, y: barMidY))
-                        leftSidePath.line(to: NSPoint(x: leftBaseX, y: barMidY + sideHalfW))
-                        leftSidePath.close()
-                        leftSidePath.fill()
-
-                        // Right side point
-                        let rightSidePath = NSBezierPath()
-                        let rightBaseX = Self.grid.pt(rectPx.x + rectPx.w)
-                        let rightPeakX = Self.grid.pt(rectPx.x + rectPx.w + sidePointH)
-                        rightSidePath.move(to: NSPoint(x: rightBaseX, y: barMidY - sideHalfW))
-                        rightSidePath.line(to: NSPoint(x: rightPeakX, y: barMidY))
-                        rightSidePath.line(to: NSPoint(x: rightBaseX, y: barMidY + sideHalfW))
-                        rightSidePath.close()
-                        rightSidePath.fill()
-
-                        ctx?.restoreGState()
-
-                        // Blink: fill star eyes
-                        if blink > 0.001 {
-                            let clamped = max(0, min(blink, 1))
-                            fillColor.withAlphaComponent(alpha).setFill()
-                            let blinkR = sr * clamped
-                            let blinkInnerR = blinkR * 0.25
-
-                            func drawBlinkStar(cx: CGFloat, cy: CGFloat) {
+                    // Gemini sparkles and Factory gears share the same cutout and blink geometry.
+                    func drawStarEyes(points: Int, radius: CGFloat, innerRatio: CGFloat, accents: () -> Void) {
+                        func drawPair(radius: CGFloat) {
+                            let y = Self.grid.pt(eyeCenterYPx)
+                            for x in [Self.grid.pt(centerXPx - 8), Self.grid.pt(centerXPx + 8)] {
                                 let path = NSBezierPath()
-                                for i in 0..<8 {
-                                    let angle = CGFloat(i) * .pi / 4 - .pi / 2
-                                    let radius = (i % 2 == 0) ? blinkR : blinkInnerR
-                                    let px = cx + cos(angle) * radius
-                                    let py = cy + sin(angle) * radius
+                                for i in 0..<(2 * points) {
+                                    let angle = CGFloat(i) * .pi / CGFloat(points) - .pi / 2
+                                    let r = i.isMultiple(of: 2) ? radius : radius * innerRatio
+                                    let point = NSPoint(x: x + cos(angle) * r, y: y + sin(angle) * r)
                                     if i == 0 {
-                                        path.move(to: NSPoint(x: px, y: py))
+                                        path.move(to: point)
                                     } else {
-                                        path.line(to: NSPoint(x: px, y: py))
+                                        path.line(to: point)
                                     }
                                 }
                                 path.close()
                                 path.fill()
                             }
+                        }
 
-                            drawBlinkStar(cx: ldCx, cy: yCy)
-                            drawBlinkStar(cx: rdCx, cy: yCy)
+                        ctx?.saveGState()
+                        ctx?.setShouldAntialias(true)
+                        ctx?.setBlendMode(.clear)
+                        drawPair(radius: radius)
+                        ctx?.setBlendMode(.normal)
+                        color.setFill()
+                        accents()
+                        ctx?.restoreGState()
+                        if blink > 0.001 {
+                            color.setFill()
+                            drawPair(radius: radius * min(blink, 1))
+                        }
+                    }
+
+                    if addGeminiTwist {
+                        drawStarEyes(points: 4, radius: Self.grid.pt(4), innerRatio: 0.25) {
+                            func triangle(_ base: (Int, Int), _ peak: (Int, Int), _ end: (Int, Int)) {
+                                let path = NSBezierPath()
+                                path.move(to: NSPoint(x: Self.grid.pt(base.0), y: Self.grid.pt(base.1)))
+                                path.line(to: NSPoint(x: Self.grid.pt(peak.0), y: Self.grid.pt(peak.1)))
+                                path.line(to: NSPoint(x: Self.grid.pt(end.0), y: Self.grid.pt(end.1)))
+                                path.close()
+                                path.fill()
+                            }
+
+                            // Side points have just three pixels of clearance on the 36px canvas.
+                            let top = rectPx.y + rectPx.h
+                            let bottom = rectPx.y
+                            let left = rectPx.x
+                            let right = left + rectPx.w
+                            let x = centerXPx
+                            let y = eyeCenterYPx
+                            triangle((x - 2, top), (x, top + 4), (x + 2, top))
+                            triangle((x - 2, bottom), (x, bottom - 4), (x + 2, bottom))
+                            triangle((left, y - 1), (left - 3, y), (left, y + 1))
+                            triangle((right, y - 1), (right + 3, y), (right, y + 1))
                         }
                     }
 
@@ -492,7 +362,7 @@ enum IconRenderer {
                         let dotSizePx = 3
                         let dotOffsetXPx = rectPx.x + rectPx.w + 2
                         let dotOffsetYPx = rectPx.y + rectPx.h - 2
-                        fillColor.withAlphaComponent(alpha).setFill()
+                        color.setFill()
                         let dotRect = Self.grid.rect(
                             x: dotOffsetXPx - dotSizePx / 2,
                             y: dotOffsetYPx - dotSizePx / 2,
@@ -501,119 +371,19 @@ enum IconRenderer {
                         NSBezierPath(ovalIn: dotRect).fill()
                     }
 
-                    // Factory twist: 8-pointed asterisk/gear-like eyes with cog teeth accents
                     if addFactoryTwist {
-                        let ctx = NSGraphicsContext.current?.cgContext
-                        let centerXPx = rectPx.midXPx
-                        let eyeCenterYPx = rectPx.y + rectPx.h / 2
-
-                        ctx?.saveGState()
-                        ctx?.setShouldAntialias(true)
-
-                        // 8-pointed asterisk cutouts (Factory gear-like eyes)
-                        let starSizePx = 7
-                        let eyeOffsetPx = 8
-                        let sr = Self.grid.pt(starSizePx / 2)
-                        let innerR = sr * 0.3
-
-                        func drawAsteriskCutout(cx: CGFloat, cy: CGFloat) {
-                            let path = NSBezierPath()
-                            // 8 points for the asterisk
-                            for i in 0..<16 {
-                                let angle = CGFloat(i) * .pi / 8 - .pi / 2
-                                let radius = (i % 2 == 0) ? sr : innerR
-                                let px = cx + cos(angle) * radius
-                                let py = cy + sin(angle) * radius
-                                if i == 0 {
-                                    path.move(to: NSPoint(x: px, y: py))
-                                } else {
-                                    path.line(to: NSPoint(x: px, y: py))
+                        drawStarEyes(points: 8, radius: Self.grid.pt(3), innerRatio: 0.3) {
+                            // Two gear teeth above and below the bar.
+                            for y in [rectPx.y + rectPx.h, rectPx.y - 2] {
+                                for x in [centerXPx - 5, centerXPx + 5] {
+                                    NSBezierPath(rect: Self.grid.rect(x: x - 1, y: y, w: 3, h: 2)).fill()
                                 }
                             }
-                            path.close()
-                            path.fill()
-                        }
-
-                        let ldCx = Self.grid.pt(centerXPx - eyeOffsetPx)
-                        let rdCx = Self.grid.pt(centerXPx + eyeOffsetPx)
-                        let yCy = Self.grid.pt(eyeCenterYPx)
-
-                        // Clear asterisk shapes for eyes
-                        ctx?.setBlendMode(.clear)
-                        drawAsteriskCutout(cx: ldCx, cy: yCy)
-                        drawAsteriskCutout(cx: rdCx, cy: yCy)
-                        ctx?.setBlendMode(.normal)
-
-                        // Small gear teeth on top and bottom edges
-                        fillColor.withAlphaComponent(alpha).setFill()
-                        let toothWidthPx = 3
-                        let toothHeightPx = 2
-
-                        // Top teeth (2 small rectangles)
-                        let topY = Self.grid.pt(rectPx.y + rectPx.h)
-                        let tooth1X = Self.grid.pt(centerXPx - 5 - toothWidthPx / 2)
-                        let tooth2X = Self.grid.pt(centerXPx + 5 - toothWidthPx / 2)
-                        NSBezierPath(rect: CGRect(
-                            x: tooth1X,
-                            y: topY,
-                            width: Self.grid.pt(toothWidthPx),
-                            height: Self.grid.pt(toothHeightPx))).fill()
-                        NSBezierPath(rect: CGRect(
-                            x: tooth2X,
-                            y: topY,
-                            width: Self.grid.pt(toothWidthPx),
-                            height: Self.grid.pt(toothHeightPx))).fill()
-
-                        // Bottom teeth
-                        let bottomY = Self.grid.pt(rectPx.y - toothHeightPx)
-                        NSBezierPath(rect: CGRect(
-                            x: tooth1X,
-                            y: bottomY,
-                            width: Self.grid.pt(toothWidthPx),
-                            height: Self.grid.pt(toothHeightPx))).fill()
-                        NSBezierPath(rect: CGRect(
-                            x: tooth2X,
-                            y: bottomY,
-                            width: Self.grid.pt(toothWidthPx),
-                            height: Self.grid.pt(toothHeightPx))).fill()
-
-                        ctx?.restoreGState()
-
-                        // Blink: fill asterisk eyes
-                        if blink > 0.001 {
-                            let clamped = max(0, min(blink, 1))
-                            fillColor.withAlphaComponent(alpha).setFill()
-                            let blinkR = sr * clamped
-                            let blinkInnerR = blinkR * 0.3
-
-                            func drawBlinkAsterisk(cx: CGFloat, cy: CGFloat) {
-                                let path = NSBezierPath()
-                                for i in 0..<16 {
-                                    let angle = CGFloat(i) * .pi / 8 - .pi / 2
-                                    let radius = (i % 2 == 0) ? blinkR : blinkInnerR
-                                    let px = cx + cos(angle) * radius
-                                    let py = cy + sin(angle) * radius
-                                    if i == 0 {
-                                        path.move(to: NSPoint(x: px, y: py))
-                                    } else {
-                                        path.line(to: NSPoint(x: px, y: py))
-                                    }
-                                }
-                                path.close()
-                                path.fill()
-                            }
-
-                            drawBlinkAsterisk(cx: ldCx, cy: yCy)
-                            drawBlinkAsterisk(cx: rdCx, cy: yCy)
                         }
                     }
 
                     // Warp twist: "Warp" style face with tilted-eye cutouts.
                     if addWarpTwist {
-                        let ctx = NSGraphicsContext.current?.cgContext
-                        let centerXPx = rectPx.midXPx
-                        let eyeCenterYPx = rectPx.y + rectPx.h / 2
-
                         ctx?.saveGState()
                         ctx?.setShouldAntialias(true) // Smooth edges for tilted ellipse eyes
 
@@ -655,23 +425,10 @@ enum IconRenderer {
 
                     // Grok twist: a compact visor creature with twin antennae.
                     if addGrokTwist {
-                        let ctx = NSGraphicsContext.current?.cgContext
-                        let centerXPx = rectPx.midXPx
-                        let hornWidthPx = 4
-                        let hornHeightPx = 3
-                        let hornOffsetPx = 8
-
-                        fillColor.withAlphaComponent(alpha).setFill()
-                        NSBezierPath(rect: Self.grid.rect(
-                            x: centerXPx - hornOffsetPx - hornWidthPx / 2,
-                            y: rectPx.y + rectPx.h,
-                            w: hornWidthPx,
-                            h: hornHeightPx)).fill()
-                        NSBezierPath(rect: Self.grid.rect(
-                            x: centerXPx + hornOffsetPx - hornWidthPx / 2,
-                            y: rectPx.y + rectPx.h,
-                            w: hornWidthPx,
-                            h: hornHeightPx)).fill()
+                        color.setFill()
+                        for x in [centerXPx - 8, centerXPx + 8] {
+                            NSBezierPath(rect: Self.grid.rect(x: x - 2, y: rectPx.y + rectPx.h, w: 4, h: 3)).fill()
+                        }
 
                         let visorWidthPx = 14
                         let visorHeightPx = 3
@@ -696,81 +453,52 @@ enum IconRenderer {
                 let providerPresentation = UsageProvider(rawValue: style.rawValue)
                     .map { ProviderDescriptorRegistry.descriptor(for: $0).presentation }
                 let usesMissingSecondaryLayout = quotaLayoutPolicy.treatsExhaustedSecondaryAsMissing
-                let effectiveWeeklyRemaining: Double? = {
-                    if usesMissingSecondaryLayout, let weeklyRemaining, weeklyRemaining <= 0 {
-                        return nil
-                    }
-                    return weeklyRemaining
-                }()
-                let topValue = primaryRemaining
-                let bottomValue = effectiveWeeklyRemaining
                 let creditsRatio = creditsRemaining.map { min($0 / Self.creditsCap * 100, 100) }
-
-                let hasWeekly = (bottomValue != nil)
-                let weeklyAvailable = hasWeekly && (bottomValue ?? 0) > 0
+                let weeklyAvailable = (weeklyRemaining ?? 0) > 0
                 let topRectPx = RectPx(x: barXPx, y: 19, w: barWidthPx, h: 12)
                 let bottomRectPx = RectPx(x: barXPx, y: 5, w: barWidthPx, h: 8)
                 let creditsRectPx = RectPx(x: barXPx, y: 14, w: barWidthPx, h: 16)
                 let creditsBottomRectPx = RectPx(x: barXPx, y: 4, w: barWidthPx, h: 6)
 
-                // Warp special case: when no bonus or bonus exhausted, show "top monthly, bottom dimmed"
-                let missingSecondary = usesMissingSecondaryLayout && !weeklyAvailable
-
-                // "Hide critters" renders plain meter bars: suppress all face/decoration twists.
                 let decorations = hideCritters ? ProviderIconDecorations() : providerPresentation?.iconDecorations ?? []
-                var statusOverlayAttachesToProminentMeter = false
-
-                if let bottomValue, bottomValue > 0, topValue == nil,
-                   !quotaLayoutPolicy.reservesMissingSecondaryLane,
-                   !usesMissingSecondaryLayout
-                {
-                    // Some providers surface their only meaningful quota in the secondary slot.
-                    statusOverlayAttachesToProminentMeter = true
-                    drawBar(rectPx: creditsRectPx, remaining: bottomValue, decorations: decorations, blink: blink)
-                } else if weeklyAvailable {
-                    // Normal: top=primary, bottom=secondary (bonus/weekly).
-                    drawBar(rectPx: topRectPx, remaining: topValue, decorations: decorations, blink: blink)
-                    drawBar(rectPx: bottomRectPx, remaining: bottomValue)
-                } else if !hasWeekly || missingSecondary {
-                    if usesMissingSecondaryLayout {
-                        // Provider-specific by design: Warp retains its logo shape when the secondary quota is missing.
-                        drawBar(
-                            rectPx: topRectPx,
-                            remaining: topValue,
-                            decorations: decorations.intersection(.warp),
-                            blink: blink)
-                        drawBar(rectPx: bottomRectPx, remaining: nil, alpha: 0.45)
-                    } else {
-                        if topValue == nil, let ratio = creditsRatio {
-                            // Credits-only: show credits prominently (e.g. credits loaded before usage).
-                            drawBar(rectPx: creditsRectPx, remaining: ratio, decorations: decorations, blink: blink)
-                            drawBar(rectPx: creditsBottomRectPx, remaining: nil, alpha: 0.45)
-                        } else if !quotaLayoutPolicy.reservesMissingSecondaryLane, let topValue {
-                            // One meaningful quota should read as one meter. Reserving an unavailable second
-                            // lane makes (for example) 46% remaining look like roughly 23% of the icon.
-                            statusOverlayAttachesToProminentMeter = true
-                            drawBar(rectPx: creditsRectPx, remaining: topValue, decorations: decorations, blink: blink)
-                        } else {
-                            // Missing secondary (for example Claude Enterprise): preserve the normal two-lane
-                            // layout and dim the unavailable lane.
-                            drawBar(rectPx: topRectPx, remaining: topValue, decorations: decorations, blink: blink)
-                            drawBar(rectPx: bottomRectPx, remaining: nil, alpha: 0.45)
-                        }
-                    }
+                let singleLane = !quotaLayoutPolicy.reservesMissingSecondaryLane && !usesMissingSecondaryLayout
+                let prominent: Double? = if singleLane, primaryRemaining == nil, weeklyAvailable {
+                    weeklyRemaining
+                } else if singleLane, weeklyRemaining == nil {
+                    primaryRemaining
                 } else {
-                    // Zero secondary: use compact lanes only when showing the taller credits meter.
-                    if let ratio = creditsRatio {
-                        drawBar(rectPx: creditsRectPx, remaining: ratio, decorations: decorations, blink: blink)
-                    } else {
-                        // No credits available; fall back to 5h if present.
-                        drawBar(rectPx: topRectPx, remaining: topValue, decorations: decorations, blink: blink)
-                    }
-                    drawBar(rectPx: creditsRatio == nil ? bottomRectPx : creditsBottomRectPx, remaining: bottomValue)
+                    nil
+                }
+
+                if let prominent {
+                    // A single meaningful quota uses one tall meter, whichever slot supplied it.
+                    drawBar(rectPx: creditsRectPx, remaining: prominent, decorations: decorations)
+                } else if weeklyAvailable {
+                    drawBar(rectPx: topRectPx, remaining: primaryRemaining, decorations: decorations)
+                    drawBar(rectPx: bottomRectPx, remaining: weeklyRemaining)
+                } else if usesMissingSecondaryLayout {
+                    // Provider-specific by design: Warp retains its logo shape with missing or exhausted bonus.
+                    drawBar(
+                        rectPx: topRectPx,
+                        remaining: primaryRemaining,
+                        decorations: decorations.intersection(.warp))
+                    drawBar(rectPx: bottomRectPx, remaining: nil, alpha: 0.45)
+                } else {
+                    // Credits replace an exhausted pair or stand alone before usage arrives.
+                    let credits = weeklyRemaining != nil || primaryRemaining == nil ? creditsRatio : nil
+                    drawBar(
+                        rectPx: credits == nil ? topRectPx : creditsRectPx,
+                        remaining: credits ?? primaryRemaining,
+                        decorations: decorations)
+                    drawBar(
+                        rectPx: credits == nil ? bottomRectPx : creditsBottomRectPx,
+                        remaining: weeklyRemaining,
+                        alpha: weeklyRemaining == nil ? 0.45 : 1)
                 }
 
                 Self.drawStatusOverlay(
                     indicator: statusIndicator,
-                    attachesToProminentMeter: statusOverlayAttachesToProminentMeter)
+                    attachesToProminentMeter: prominent != nil)
             }
         }
 
@@ -780,15 +508,15 @@ enum IconRenderer {
                 weekly: self.quantizedPercent(weeklyRemaining),
                 credits: self.quantizedCredits(creditsRemaining),
                 stale: stale,
-                style: self.styleKey(style),
-                indicator: self.indicatorKey(statusIndicator),
+                style: style,
+                indicator: statusIndicator,
                 hideCritters: hideCritters,
                 quotaLayoutPolicy: quotaLayoutPolicy)
-            if let cached = self.cachedIcon(for: key) {
+            if let cached = self.iconCacheStore.cachedIcon(for: key) {
                 return cached
             }
             let image = render()
-            self.storeIcon(image, for: key)
+            self.iconCacheStore.storeIcon(image, for: key)
             return image
         }
 
@@ -834,100 +562,38 @@ enum IconRenderer {
         self.styleKeyLookup[style] ?? 0
     }
 
-    private static func indicatorKey(_ indicator: ProviderStatusIndicator) -> Int {
-        switch indicator {
-        case .none: 0
-        case .minor: 1
-        case .major: 2
-        case .critical: 3
-        case .maintenance: 4
-        case .unknown: 5
-        }
-    }
-
     private static func morphCacheKey(progress: Double, style: IconStyle, hideCritters: Bool) -> NSNumber {
         let bucket = Int((progress * Double(self.morphBucketCount)).rounded())
         let key = (hideCritters ? 1_000_000 : 0) + self.styleKey(style) * 1000 + bucket
         return NSNumber(value: key)
     }
 
-    private static func cachedIcon(for key: IconCacheKey) -> NSImage? {
-        self.iconCacheStore.cachedIcon(for: key)
-    }
-
-    private static func storeIcon(_ image: NSImage, for key: IconCacheKey) {
-        self.iconCacheStore.storeIcon(image, for: key, limit: self.iconCacheLimit)
-    }
-
     private static func drawUnbraidMorph(t: Double, style: IconStyle, hideCritters: Bool) {
-        let t = CGFloat(max(0, min(t, 1)))
-        let size = Self.baseSize
+        let t = CGFloat(t)
+        let size = Self.outputSize
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         let baseColor = NSColor.labelColor
 
-        struct Segment {
-            let startCenter: CGPoint
-            let endCenter: CGPoint
-            let startAngle: CGFloat
-            let endAngle: CGFloat
-            let startLength: CGFloat
-            let endLength: CGFloat
-            let startThickness: CGFloat
-            let endThickness: CGFloat
-            let fadeOut: Bool
-        }
-
-        let segments: [Segment] = [
-            // Upper ribbon -> top bar
-            .init(
-                startCenter: center.offset(dx: 0, dy: 2),
-                endCenter: CGPoint(x: center.x, y: 9.0),
-                startAngle: -30,
-                endAngle: 0,
-                startLength: 16,
-                endLength: 14,
-                startThickness: 3.4,
-                endThickness: 3.0,
-                fadeOut: false),
-            // Lower ribbon -> bottom bar
-            .init(
-                startCenter: center.offset(dx: 0, dy: -2),
-                endCenter: CGPoint(x: center.x, y: 4.0),
-                startAngle: 210,
-                endAngle: 0,
-                startLength: 16,
-                endLength: 12,
-                startThickness: 3.4,
-                endThickness: 2.4,
-                fadeOut: false),
-            // Side ribbon fades away
-            .init(
-                startCenter: center,
-                endCenter: center.offset(dx: 0, dy: 6),
-                startAngle: 90,
-                endAngle: 0,
-                startLength: 16,
-                endLength: 8,
-                startThickness: 3.4,
-                endThickness: 1.8,
-                fadeOut: true),
-        ]
-
-        for seg in segments {
-            let p = seg.fadeOut ? t * 1.1 : t
-            let c = seg.startCenter.lerp(to: seg.endCenter, p: p)
-            let angle = seg.startAngle.lerp(to: seg.endAngle, p: p)
-            let length = seg.startLength.lerp(to: seg.endLength, p: p)
-            let thickness = seg.startThickness.lerp(to: seg.endThickness, p: p)
-            let alpha = seg.fadeOut ? (1 - p) : 1
-
+        func ribbon(
+            from startY: CGFloat,
+            angle: CGFloat,
+            to endY: CGFloat,
+            length: CGFloat,
+            thickness: CGFloat,
+            fadeOut: Bool = false)
+        {
+            let p = fadeOut ? t * 1.1 : t
             self.drawRoundedRibbon(
-                center: c,
-                length: length,
-                thickness: thickness,
-                angle: angle,
-                color: baseColor.withAlphaComponent(alpha))
+                center: CGPoint(x: center.x, y: startY.lerp(to: endY, p: p)),
+                length: CGFloat(16).lerp(to: length, p: p),
+                thickness: CGFloat(3.4).lerp(to: thickness, p: p),
+                angle: angle.lerp(to: 0, p: p),
+                color: baseColor.withAlphaComponent(fadeOut ? 1 - p : 1))
         }
+
+        ribbon(from: center.y + 2, angle: -30, to: 9, length: 14, thickness: 3)
+        ribbon(from: center.y - 2, angle: 210, to: 4, length: 12, thickness: 2.4)
+        ribbon(from: center.y, angle: 90, to: center.y + 6, length: 8, thickness: 1.8, fadeOut: true)
 
         // Cross-fade in bar fill emphasis near the end of the morph.
         if t > 0.55 {
@@ -972,40 +638,22 @@ enum IconRenderer {
         attachesToProminentMeter: Bool)
     {
         guard indicator.hasIssue else { return }
-        let color = NSColor.labelColor
-
+        let x = Self.outputSize.width - 6
+        NSColor.labelColor.setFill()
         switch indicator {
         case .minor, .maintenance:
-            let size: CGFloat = 4
-            let rect = Self.snapRect(
-                x: Self.baseSize.width - size - 2,
-                y: attachesToProminentMeter ? 5 : 2,
-                width: size,
-                height: size)
+            let rect = CGRect(x: x, y: attachesToProminentMeter ? 5 : 2, width: 4, height: 4)
             Self.clearStatusOverlayHalo(
                 NSBezierPath(ovalIn: rect.insetBy(dx: -1, dy: -1)))
-            let path = NSBezierPath(ovalIn: rect)
-            color.setFill()
-            path.fill()
+            NSBezierPath(ovalIn: rect).fill()
         case .major, .critical, .unknown:
-            let lineRect = Self.snapRect(
-                x: Self.baseSize.width - 6,
-                y: 4,
-                width: 2.0,
-                height: 6)
-            let dotRect = Self.snapRect(
-                x: Self.baseSize.width - 6,
-                y: 2,
-                width: 2.0,
-                height: 2.0)
-
+            let lineRect = CGRect(x: x, y: 4, width: 2, height: 6)
+            let dotRect = CGRect(x: x, y: 2, width: 2, height: 2)
             let haloRect = lineRect.union(dotRect).insetBy(dx: -1, dy: -1)
             Self.clearStatusOverlayHalo(
                 NSBezierPath(roundedRect: haloRect, xRadius: 2, yRadius: 2))
 
-            let linePath = NSBezierPath(roundedRect: lineRect, xRadius: 1, yRadius: 1)
-            color.setFill()
-            linePath.fill()
+            NSBezierPath(roundedRect: lineRect, xRadius: 1, yRadius: 1).fill()
             NSBezierPath(ovalIn: dotRect).fill()
         case .none:
             break
@@ -1032,14 +680,6 @@ enum IconRenderer {
         ctx.interpolationQuality = .none
         draw()
         ctx.restoreGState()
-    }
-
-    private static func snap(_ value: CGFloat) -> CGFloat {
-        (value * self.outputScale).rounded() / self.outputScale
-    }
-
-    private static func snapRect(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) -> CGRect {
-        CGRect(x: self.snap(x), y: self.snap(y), width: self.snap(width), height: self.snap(height))
     }
 
     private static func renderImage(_ draw: () -> Void) -> NSImage {
@@ -1075,16 +715,6 @@ enum IconRenderer {
 
         image.isTemplate = true
         return image
-    }
-}
-
-extension CGPoint {
-    fileprivate func lerp(to other: CGPoint, p: CGFloat) -> CGPoint {
-        CGPoint(x: self.x + (other.x - self.x) * p, y: self.y + (other.y - self.y) * p)
-    }
-
-    fileprivate func offset(dx: CGFloat, dy: CGFloat) -> CGPoint {
-        CGPoint(x: self.x + dx, y: self.y + dy)
     }
 }
 

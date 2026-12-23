@@ -7,6 +7,37 @@ import Testing
 
 struct OpenCodeGoLocalUsageReaderTests {
     @Test
+    func `idle refreshes reuse daily entries without reading auth`() throws {
+        let env = try Self.makeEnvironment()
+        defer { try? FileManager.default.removeItem(at: env.root) }
+        try Self.createDatabase(at: env.databaseURL)
+        let now = Date(timeIntervalSince1970: 1_772_798_400)
+        for _ in 0..<32 {
+            try Self.insertMessage(databaseURL: env.databaseURL, createdMs: Self.ms(now) - 1000, cost: 0.25)
+        }
+        // On macOS opening /dev/fd duplicates the descriptor, sharing its read offset.
+        try Self.writeAuth(to: env.authURL)
+        let auth = try FileHandle(forReadingFrom: env.authURL)
+        defer { try? auth.close() }
+        let reader = OpenCodeGoLocalUsageReader(
+            authURL: URL(fileURLWithPath: "/dev/fd/\(auth.fileDescriptor)"), databaseURL: env.databaseURL)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let entries = LockIsolated(0)
+        let observe: @Sendable () -> Void = { entries.setValue(entries.value + 1) }
+        try OpenCodeGoLocalUsageReader.$dailyEntryObserverForTesting.withValue(observe) {
+            for offset in [0, 60, 18001] {
+                let date = now.addingTimeInterval(TimeInterval(offset))
+                let snapshot = try reader.fetch(now: date, calendar: calendar)
+                #expect(snapshot.daily.first?.requestCount == 32)
+                #expect(snapshot.rollingUsagePercent == (offset < 18000 ? 66.7 : 0))
+            }
+        }
+        #expect(entries.value == 32)
+        #expect(try auth.offset() == 0)
+    }
+
+    @Test
     func `message fallback visits ignored parts only once`() throws {
         let env = try Self.makeEnvironment()
         defer { try? FileManager.default.removeItem(at: env.root) }

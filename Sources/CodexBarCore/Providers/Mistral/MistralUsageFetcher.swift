@@ -166,12 +166,7 @@ public enum MistralUsageFetcher {
     }
 
     static func parseVibeUsage(data: Data) throws -> MistralVibeUsageResult {
-        let responses: [VibeUsageResponse]
-        do {
-            responses = try JSONDecoder().decode([VibeUsageResponse].self, from: data)
-        } catch {
-            throw MistralUsageError.parseFailed(error.localizedDescription)
-        }
+        let responses = try self.decode([VibeUsageResponse].self, from: data)
         guard let json = responses.first?.result.data.json else {
             throw MistralUsageError.parseFailed("Empty response array")
         }
@@ -184,13 +179,7 @@ public enum MistralUsageFetcher {
     }
 
     static func parseCredits(data: Data) throws -> MistralCreditsSnapshot {
-        let response: MistralCreditsResponse
-        do {
-            response = try JSONDecoder().decode(MistralCreditsResponse.self, from: data)
-        } catch {
-            throw MistralUsageError.parseFailed(error.localizedDescription)
-        }
-
+        let response = try self.decode(MistralCreditsResponse.self, from: data)
         let snapshot = MistralCreditsSnapshot(
             walletAmount: response.walletAmount,
             creditNotesAmount: response.creditNotesAmount ?? 0,
@@ -227,13 +216,7 @@ public enum MistralUsageFetcher {
     }
 
     static func parseResponse(data: Data, updatedAt: Date) throws -> MistralUsageSnapshot {
-        let billing: MistralBillingResponse
-        do {
-            billing = try JSONDecoder().decode(MistralBillingResponse.self, from: data)
-        } catch {
-            throw MistralUsageError.parseFailed(error.localizedDescription)
-        }
-
+        let billing = try self.decode(MistralBillingResponse.self, from: data)
         let prices = Self.buildPriceIndex(billing.prices ?? [])
         var totalCost: Double = 0
         var totalTokens = TokenCounts()
@@ -302,6 +285,14 @@ public enum MistralUsageFetcher {
     }
 
     // MARK: - Private Helpers
+
+    private static func decode<Response: Decodable>(_ type: Response.Type, from data: Data) throws -> Response {
+        do {
+            return try JSONDecoder().decode(type, from: data)
+        } catch {
+            throw MistralUsageError.parseFailed(error.localizedDescription)
+        }
+    }
 
     /// Event type, zone, and tier distinguish otherwise equal billing units. Legacy tables can omit both
     /// zone and tier; only that explicitly unqualified row is a fallback.

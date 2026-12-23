@@ -109,13 +109,15 @@ struct DoubaoProviderTests {
 
     @Test
     @MainActor
-    func `widget rows fall back to personal agent plan only when coding windows are absent`() {
+    func `widget rows fall back to personal agent plan only when coding windows are absent`() async throws {
         let now = Date(timeIntervalSince1970: 42)
         let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
         let store = UsageStore(
             fetcher: UsageFetcher(environment: [:]),
             browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: [:])
 
         let agentOnly = DoubaoCodingPlanUsage(status: nil, updateTime: nil, quotas: [
             .init(level: "agent_5h", percent: 12, resetTime: now),
@@ -128,6 +130,14 @@ struct DoubaoProviderTests {
         #expect(agentRows.map(\.title) == ["5-hour", "Weekly", "Monthly"])
         #expect(agentRows.compactMap(\.percentLeft) == [88, 69, 28])
         #expect(agentRows.allSatisfy { $0.window != nil })
+        store._setSnapshotForTesting(agentOnly, provider: .doubao)
+        var publication: WidgetSnapshot?
+        store._test_widgetSnapshotSaveOverride = { publication = $0 }
+        defer { store._test_widgetSnapshotSaveOverride = nil }
+        store.persistWidgetSnapshot(reason: "agent-only")
+        await store.widgetSnapshotPersistTask?.value
+        let entry = try #require(publication?.entries.first { $0.provider == .doubao })
+        #expect([entry.primary, entry.secondary, entry.tertiary].compactMap { $0?.usedPercent } == [12, 31, 72])
 
         let teamOnly = DoubaoCodingPlanUsage(status: nil, updateTime: nil, quotas: [
             .init(level: "agent_team_5h", percent: 25, resetTime: nil),

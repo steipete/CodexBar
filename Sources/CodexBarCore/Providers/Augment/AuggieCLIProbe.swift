@@ -60,71 +60,34 @@ public struct AuggieCLIProbe: Sendable {
         var total: Int?
         var billingCycleEnd: Date?
 
-        for line in output.split(separator: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-
-            if trimmed.contains("credits / month") {
-                if let match = trimmed.range(of: #"([\d,]+)\s+credits\s*/\s*month"#, options: .regularExpression) {
-                    let numberStr = String(trimmed[match]).replacingOccurrences(of: ",", with: "")
-                        .replacingOccurrences(of: " credits", with: "")
-                        .replacingOccurrences(of: " / month", with: "")
-                    maxCredits = Int(numberStr)
-                    total = total ?? maxCredits
-                }
-            } else if trimmed.contains("Max Plan"), trimmed.contains("credits"), !trimmed.contains("remaining") {
-                if let match = trimmed.range(of: #"([\d,]+)\s+credits"#, options: .regularExpression) {
-                    let numberStr = String(trimmed[match]).replacingOccurrences(of: ",", with: "")
-                        .replacingOccurrences(of: " credits", with: "")
-                    maxCredits = Int(numberStr)
-                }
+        for line in output.split(separator: "\n").map(String.init) {
+            func credits(_ pattern: String) -> Int? {
+                TextParsing.firstCapture(pattern: pattern, text: line)
+                    .flatMap { Int($0.replacingOccurrences(of: ",", with: "")) }
             }
 
-            if trimmed.contains("credits remaining"), !trimmed.contains("billing cycle") {
-                if let match = trimmed.range(of: #"([\d,]+)\s+credits\s+remaining"#, options: .regularExpression) {
-                    let numberStr = String(trimmed[match]).replacingOccurrences(of: ",", with: "")
-                        .replacingOccurrences(of: " credits", with: "")
-                        .replacingOccurrences(of: " remaining", with: "")
-                    remaining = Int(numberStr)
-                }
+            if line.contains("credits / month") {
+                maxCredits = credits(#"([\d,]+)\s+credits\s*/\s*month"#) ?? maxCredits
+                total = total ?? maxCredits
+            } else if line.contains("Max Plan"), !line.contains("remaining") {
+                maxCredits = credits(#"([\d,]+)\s+credits"#) ?? maxCredits
             }
-
-            // Parse "11,657 remaining · 953,170 / 964,827 credits used"
-            if trimmed.contains("remaining"), trimmed.contains("credits used") {
-                if let remMatch = trimmed.range(of: #"([\d,]+)\s+remaining"#, options: .regularExpression) {
-                    let numStr = String(trimmed[remMatch])
-                        .replacingOccurrences(of: ",", with: "")
-                        .replacingOccurrences(of: " remaining", with: "")
-                    remaining = Int(numStr)
-                }
-
-                if let usedMatch = trimmed.range(
-                    of: #"([\d,]+)\s*/\s*([\d,]+)\s+credits used"#,
-                    options: .regularExpression)
-                {
-                    let parts = String(trimmed[usedMatch])
-                        .replacingOccurrences(of: " credits used", with: "")
-                        .split(separator: "/")
-                    if parts.count == 2 {
-                        used = Int(parts[0].replacingOccurrences(of: ",", with: "")
-                            .trimmingCharacters(in: .whitespaces))
-                        total = Int(parts[1].replacingOccurrences(of: ",", with: "")
-                            .trimmingCharacters(in: .whitespaces))
-                    }
-                }
+            if !line.contains("billing cycle") {
+                remaining = credits(#"([\d,]+)\s+credits\s+remaining"#) ?? remaining
             }
-
-            if trimmed.contains("billing cycle"), trimmed.contains("ends") {
-                if let dateMatch = trimmed.range(of: #"ends\s+([\d/]+)"#, options: .regularExpression) {
-                    let dateStr = String(trimmed[dateMatch])
-                        .replacingOccurrences(of: "ends", with: "")
-                        .trimmingCharacters(in: .whitespaces)
-
-                    let formatter = DateFormatter()
-                    formatter.dateFormat = "M/d/yyyy"
-                    formatter.locale = Locale(identifier: "en_US_POSIX")
-                    formatter.timeZone = TimeZone.current
-                    billingCycleEnd = formatter.date(from: dateStr)
-                }
+            if line.contains("remaining"), line.contains("credits used") {
+                remaining = credits(#"([\d,]+)\s+remaining"#) ?? remaining
+                used = credits(#"([\d,]+)\s*/\s*[\d,]+\s+credits used"#) ?? used
+                total = credits(#"[\d,]+\s*/\s*([\d,]+)\s+credits used"#) ?? total
+            }
+            if line.contains("billing cycle"),
+               let end = TextParsing.firstCapture(pattern: #"ends\s+([\d/]+)"#, text: line)
+            {
+                let formatter = DateFormatter()
+                formatter.dateFormat = "M/d/yyyy"
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.timeZone = TimeZone.current
+                billingCycleEnd = formatter.date(from: end)
             }
         }
 
