@@ -11,7 +11,7 @@
 - Memory: the app rests at about half the memory of 0.88.1 with a long history, because it gives memory back to macOS right after each refresh (#5795).
 - Cost history: opening long Codex and Claude histories takes less than half the CPU and a third of the peak memory of 0.88.1, and the saved Codex history shrinks by almost half. The first launch converts it once (#5754, #5739).
 - Background refreshes: skip unchanged status, error, history and icon updates, blink timers and forecasts that would not be shown (#5740, #5743, #5745).
-- CLI: `codexbar serve` answers repeat polls with about 98% less CPU, its dashboard stops polling while the tab is in the background, and `codexbar hooks watch` sleeps between checks instead of waking five times a second (#5783, #5738).
+- CLI: `codexbar serve` rests at about 20 MB instead of 270 MB with a long history, answers repeat polls with about 98% less CPU, and its dashboard stops polling while the tab is in the background. `codexbar hooks watch` sleeps between checks instead of waking five times a second (#5799, #5783, #5738).
 - OpenCode Go: idle refreshes reuse daily totals for unchanged local histories (#5737).
 - Sessions and workspaces: reduce repeated file reads and lookups while scanning local Codex, Pi and OpenCodex sessions (#5741).
 - Performance: Gemini and Antigravity status checks skip Google incidents that have already ended, and browser cookie checks look up installed browsers once instead of dozens of times (#5749).
