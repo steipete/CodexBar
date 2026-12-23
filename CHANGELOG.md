@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.88.1 — Unreleased
+## 0.88.1 — 2026-12-22
+
+**Highlights:** Today's Codex cost keeps moving while older history is still being indexed, and large Codex and Claude histories open with less CPU and memory. Muse subscriptions load again after a site change, Muse Code stops asking for the Keychain password after each login renewal, Claude shows the login you are using now, and Kiro joins the Usage and Switcher widgets. Many provider login and balance fixes come from @LeoLin990405.
 
 ### Changed
 
@@ -38,6 +40,8 @@
 - Muse Code: stop repeated Keychain prompts after a login renewal by asking Muse for usage when direct access is gone, and add a Usage source setting (#5714). Thanks @zichenzheng!
 - Claude: keep a login CodexBar manages when the app and `codexbar serve` or the CLI refresh it at the same time (#5730).
 - Muse Code: with the usage source on Auto, wait while the login Keychain is locked instead of starting Muse, which could show an unlock dialog (#5731).
+- Codex: keep today's cost and tokens up to date while older history is still being indexed, including sessions started since the last refresh (#5732).
+- Muse: load subscriptions again after muse.ai changed its site (#5736, #5735). Thanks @jclabsofficial-source!
 
 ## 0.88.0 — 2026-12-22
 
