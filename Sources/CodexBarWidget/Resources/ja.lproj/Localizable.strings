@@ -126,7 +126,6 @@
 "Refill" = "リフィル";
 "Remaining budget compared with an ideal steady burn rate." = "理想的な安定した燃焼速度と比較した残りの予算。";
 "Requests" = "リクエスト";
-"Reset: %@" = "リセット: %@";
 "Resets %@" = "%@ にリセット";
 "Resets in" = "でリセットします";
 "Resets in %@" = "%@ 後にリセット";
@@ -177,11 +176,9 @@
 "Weekly (7-day)" = "毎週（7日間）";
 "Weekly Window" = "毎週のウィンドウ";
 "Weekly quota" = "週刊 クォータ";
-"Weekly tokens" = "週刊 トークン";
 "Window" = "利用窓口";
 "ZeroGPU" = "ZeroGPU";
 "after reset" = "リセット後";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "budget spent" = "クォータ 予算を使い果たしました";
 "conserving" = "節約ペース";

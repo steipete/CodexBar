@@ -26,7 +26,12 @@ struct UsageMenuCardView: View {
 
         struct Metric: Identifiable {
             struct LinePresentation: Equatable {
-                let titleText: String
+                let title: String
+                let percentText: String
+                var titleText: String {
+                    "\(self.title) \(self.percentText)"
+                }
+
                 let resetText: String?
                 let metaText: String?
             }
@@ -48,7 +53,6 @@ struct UsageMenuCardView: View {
             var warningMarkerPercents: [Double] = []
             var workdayMarkerPercents: [Double] = []
             var workdayTickAppearance: WorkdayTickAppearance = .subtle
-            let cardStyle = false
             var sessionEquivalentDetail: UsagePaceText.SessionEquivalentDetail?
             var isSyntheticCreditLane = false
             var retainedMeasurementOverride: Bool?
@@ -75,7 +79,8 @@ struct UsageMenuCardView: View {
             func linePresentation(title: String) -> LinePresentation {
                 let parts = self.metaParts
                 return LinePresentation(
-                    titleText: "\(title) \(self.percentLabel)",
+                    title: title,
+                    percentText: self.percentLabel,
                     resetText: self.resetText,
                     metaText: parts.isEmpty ? nil : parts.joined(separator: " · "))
             }
@@ -780,8 +785,7 @@ extension UsageMenuCardView.Model {
                 metadata: input.metadata,
                 snapshot: input.snapshot,
                 credits: input.credits,
-                error: input.creditsError,
-                preferredCurrencyCode: input.preferredCurrencyCode)
+                error: input.creditsError)
         }
         let creditsText = PersonalInfoRedactor.redactEmails(in: rawCreditsText, isEnabled: input.hidePersonalInfo)
         let creditsProgressPercent = Self.creditsProgressPercent(credits: input.credits)

@@ -14,10 +14,6 @@ struct CLIServeDashboardAuth: Sendable {
         self.expectedTokenDigest = bearer.map { Array(SHA256.hash(data: Data($0.utf8))) }
     }
 
-    var isConfigured: Bool {
-        self.expectedTokenDigest != nil
-    }
-
     /// Authorizes a request against the configured token. The credential is read
     /// only from the `Authorization: Bearer <token>` header; query-string tokens
     /// are never accepted.
