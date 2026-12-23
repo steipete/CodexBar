@@ -287,7 +287,6 @@
 "Website" = "وب سایت";
 "Weekly token limit" = "محدودیت هفتگی توکن";
 "Weekly usage" = "استفاده هفتگی";
-"Weekly usage unavailable for this account." = "استفاده هفتگی برای این حساب در دسترس نیست.";
 "Yes" = "بله";
 "built_format" = "ساخته شده %@";
 "copilot_device_code" = "کد دستگاه کپی شده به کلیپ بورد: %1$@\n\nVerify در: %2$@";
@@ -298,14 +297,9 @@
 "cost_status_no_data" = "%@: هنوز داده ای وجود ندارد";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: بدون پشتیبانی";
-"credits_remaining" = "اعتبارات: %@";
-"cursor_on_demand" = "درخواست: %@";
-"cursor_on_demand_with_limit" = "درخواست: %1$@ / %2$@";
-"extra_usage_format" = "استفاده اضافی: %1$@ / %2$@";
 "jetbrains_detected_generate" = "شناسایی شد: %@. یک بار از دستیار هوش مصنوعی برای تولید داده های سهمیه استفاده کنید، سپس CodexBar را تازه کنید.";
 "jetbrains_detected_select" = "شناسایی شد: %@. IDE مورد علاقه تان را در تنظیمات انتخاب کنید، سپس CodexBar را تازه کنید.";
 "last_fetch_failed_with_provider" = "آخرین %@ آوردن ناموفق بود:";
-"last_spend" = "آخرین هزینه ها: %@";
 "multiple_workspaces_found" = "CodexBar چندین فضای کاری برای %@ پیدا کردم. لطفا فضای کاری را برای افزودن انتخاب کنید.";
 "ory_session_…=…; csrftoken=…" = "ory_session_...=...; csrftoken=...";
 "overview_choose_providers" = "تا %@ ارائه دهنده را انتخاب کنید";
@@ -740,8 +734,6 @@
 "Updated just now" = "همین الان به روزرسانی شد";
 "Projected empty in %@" = "خالی در %@";
 "Runs out in %@" = "در %@ تمام می شود";
-"Pace: %@" = "سرعت: %@";
-"Pace: %@ · %@" = "سرعت: %@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% خطر تمام شدن)";
 "%d%% in deficit" = "%d%% در کسری بودجه";
@@ -972,7 +964,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "مرتب‌شده بر اساس حروف الفبا (فعال‌ها ابتدا) — برای استفاده از ترتیب سفارشی کلیک کنید";
 "Endpoint" = "نقطه پایان";
 "Enterprise host" = "میزبان سازمانی";
-"Extra usage balance: %@" = "موجودی استفاده اضافی: %@";
 "Keychain Access Required" = "دسترسی Keychain مورد نیاز است";
 "keychain_prompt_learn_more" = "بیشتر بدانید…";
 "keychain_prompt_privacy_note" = "macOS، نه CodexBar، ورود گذرواژهٔ Mac را مدیریت می‌کند. می‌توانید دسترسی به Keychain را هر زمان از تنظیمات ← پیشرفته غیرفعال کنید.";
@@ -1150,7 +1141,6 @@
 "%d hours of usage data across 1 service" = "%d ساعت داده استفاده در 1 سرویس";
 "1 hour of usage data across %d services" = "1 ساعت داده استفاده در %d سرویس";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "حدود %d بازه کامل ۵ ساعته از سهم هفتگی مانده · %d بازه تا بازنشانی";
-"Weekly can run out ≈%d windows early" = "سهم هفتگی ممکن است حدود %d بازه زودتر تمام شود";
 "Estimated: %@" = "برآوردی: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "سهمیه جلسه";

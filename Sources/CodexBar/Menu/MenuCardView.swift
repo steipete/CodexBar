@@ -780,8 +780,7 @@ extension UsageMenuCardView.Model {
                 metadata: input.metadata,
                 snapshot: input.snapshot,
                 credits: input.credits,
-                error: input.creditsError,
-                preferredCurrencyCode: input.preferredCurrencyCode)
+                error: input.creditsError)
         }
         let creditsText = PersonalInfoRedactor.redactEmails(in: rawCreditsText, isEnabled: input.hidePersonalInfo)
         let creditsProgressPercent = Self.creditsProgressPercent(credits: input.credits)

@@ -301,7 +301,6 @@
 "Website" = "Site";
 "Weekly token limit" = "Limite semanal de tokens";
 "Weekly usage" = "Uso semanal";
-"Weekly usage unavailable for this account." = "Uso semanal indisponível para esta conta.";
 "Yes" = "Sim";
 "built_format" = "Build %@";
 "copilot_device_code" = "Código do dispositivo copiado para a área de transferência: %1$@\n\nVerifique em: %2$@";
@@ -312,14 +311,9 @@
 "cost_status_no_data" = "%@: ainda sem dados";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: não suportado";
-"credits_remaining" = "Créditos: %@";
-"cursor_on_demand" = "Sob demanda: %@";
-"cursor_on_demand_with_limit" = "Sob demanda: %1$@ / %2$@";
-"extra_usage_format" = "Uso extra: %1$@ / %2$@";
 "jetbrains_detected_generate" = "Detectado: %@. Use o assistente de IA uma vez para gerar dados de cota e atualize o CodexBar.";
 "jetbrains_detected_select" = "Detectado: %@. Selecione sua IDE preferida em Ajustes e atualize o CodexBar.";
 "last_fetch_failed_with_provider" = "Última busca de %@ falhou:";
-"last_spend" = "Último gasto: %@";
 "multiple_workspaces_found" = "O CodexBar encontrou vários workspaces para %@. Escolha o workspace para adicionar.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Escolha até %@ provedores";
@@ -731,8 +725,6 @@
 "Updated just now" = "Atualizado agora mesmo";
 "Projected empty in %@" = "Esgotamento previsto em %@";
 "Runs out in %@" = "Esgota em %@";
-"Pace: %@" = "Ritmo: %@";
-"Pace: %@ · %@" = "Ritmo: %@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% de risco de esgotar)";
 "%d%% in deficit" = "%d%% em déficit";
@@ -956,7 +948,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Ordenados alfabeticamente (ativados primeiro) — clique para usar sua ordem personalizada";
 "Endpoint" = "Ponto final";
 "Enterprise host" = "Host Enterprise";
-"Extra usage balance: %@" = "Saldo de uso extra: %@";
 "Keychain Access Required" = "Acesso ao Chaves necessário";
 "keychain_prompt_learn_more" = "Saiba mais…";
 "keychain_prompt_privacy_note" = "A digitação da senha de início de sessão do Mac é processada pelo macOS, não pelo CodexBar. Você pode desativar o acesso às Chaves a qualquer momento em Ajustes → Avançado.";
@@ -1147,7 +1138,6 @@
 "%d hours of usage data across 1 service" = "%d horas de dados de uso em 1 serviço";
 "1 hour of usage data across %d services" = "1 hora de dados de uso em %d serviços";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d janelas completas de 5 h da cota semanal · %d janelas até a renovação";
-"Weekly can run out ≈%d windows early" = "A cota semanal pode acabar ≈%d janelas antes";
 "Estimated: %@" = "Estimativa: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "cota da sessão";

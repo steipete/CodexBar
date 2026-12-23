@@ -313,7 +313,6 @@
 "Weekly" = "每週";
 "Weekly token limit" = "每週 token 限制";
 "Weekly usage" = "每週使用量";
-"Weekly usage unavailable for this account." = "此帳號無法取得每週使用量。";
 "Yes" = "是";
 "not detected" = "未偵測到";
 "built_format" = "建置於 %@";
@@ -323,14 +322,9 @@
 "cost_status_no_data" = "%@：尚無資料";
 "cost_status_snapshot" = "%1$@：%2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@：不支援";
-"credits_remaining" = "額度：%@";
-"cursor_on_demand" = "隨用隨付：%@";
-"cursor_on_demand_with_limit" = "隨用隨付：%1$@ / %2$@";
-"extra_usage_format" = "額外使用量：%1$@ / %2$@";
 "jetbrains_detected_generate" = "偵測到：%@。使用一次 AI 助手以產生配額資料，然後重新整理 CodexBar。";
 "jetbrains_detected_select" = "偵測到：%@。在設定中選擇你偏好的 IDE，然後重新整理 CodexBar。";
 "last_fetch_failed_with_provider" = "上次取得 %@ 失敗：";
-"last_spend" = "上次支出：%@";
 "multiple_workspaces_found" = "CodexBar 發現 %@ 有多個工作區。請選擇要新增的工作區。";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "最多選擇 %@ 個提供者";
@@ -847,7 +841,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "已依字母順序排列（已啟用的優先）— 按一下使用自訂順序";
 "Endpoint" = "端點";
 "Enterprise host" = "Enterprise 主機";
-"Extra usage balance: %@" = "額外使用量餘額：%@";
 "Keychain Access Required" = "需要鑰匙圈存取權";
 "keychain_prompt_learn_more" = "進一步瞭解…";
 "keychain_prompt_privacy_note" = "Mac 登入密碼由 macOS（而非 CodexBar）處理。你可以隨時在「設定」→「進階」中停用所有鑰匙圈存取。";
@@ -989,7 +982,6 @@
 "Manual cleanup: attachment cache" = "手動清理：附件快取";
 "No utilization data yet." = "尚無使用率資料。";
 "Resets in %@" = "%@ 後重置";
-"Pace: %@" = "進度：%@";
 "Clearing removes leftover runtime shell snapshot files." = "會移除殘留的執行階段 shell 快照檔案。";
 "just now" = "剛剛";
 "Store multiple OpenAI API keys." = "儲存多個 OpenAI API 金鑰。";
@@ -1030,7 +1022,6 @@
 "Updated %@" = "%@ 已更新";
 "Updated relative %@" = "%@已更新";
 "Updated absolute %@" = "%@ 已更新";
-"Pace: %@ · %@" = "進度：%@ · %@";
 "%@ · %@" = "%@ · %@";
 "No OpenCode session cookies found in browsers." = "在瀏覽器中找不到 OpenCode 工作階段 Cookie。";
 "Projected empty now" = "預估現在用完";
@@ -1172,7 +1163,6 @@
 "%d hours of usage data across 1 service" = "%d 小時用量，涵蓋 1 個服務";
 "1 hour of usage data across %d services" = "1 小時用量，涵蓋 %d 個服務";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "每週額度約剩 %d 個完整 5 小時視窗 · 距重置還有 %d 個視窗";
-"Weekly can run out ≈%d windows early" = "每週額度可能提前約 %d 個視窗用完";
 "Estimated: %@" = "預估：%@";
 "session_quota_estimate_value_format" = "%1$@%2$@";
 "session quota" = "工作階段額度";

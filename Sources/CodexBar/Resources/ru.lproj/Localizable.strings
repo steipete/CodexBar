@@ -304,7 +304,6 @@
 "Website" = "Сайт";
 "Weekly token limit" = "Еженедельный лимит токенов";
 "Weekly usage" = "Еженедельное использование";
-"Weekly usage unavailable for this account." = "Еженедельное использование недоступно для этого аккаунта.";
 "Yes" = "Да";
 "built_format" = "Сборка %@";
 "copilot_device_code" = "Код устройства скопирован в буфер обмена: %1$@\n\nПодтвердить по адресу: %2$@";
@@ -315,14 +314,9 @@
 "cost_status_no_data" = "%@: данных пока нет";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: не поддерживается";
-"credits_remaining" = "Кредиты: %@";
-"cursor_on_demand" = "По требованию: %@";
-"cursor_on_demand_with_limit" = "По требованию: %1$@ / %2$@";
-"extra_usage_format" = "Дополнительное использование: %1$@ / %2$@";
 "jetbrains_detected_generate" = "Обнаружено: %@. Используйте AI-помощник один раз, чтобы сгенерировать данные о квотах, затем обновите CodexBar.";
 "jetbrains_detected_select" = "Обнаружено: %@. Выберите предпочитаемый IDE в настройках, затем обновите CodexBar.";
 "last_fetch_failed_with_provider" = "Последнее получение %@ не удалось:";
-"last_spend" = "Последняя трата: %@";
 "multiple_workspaces_found" = "CodexBar нашёл несколько рабочих областей для %@. Выберите рабочую область для добавления.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Выберите до %@ провайдеров";
@@ -734,8 +728,6 @@
 "Updated just now" = "Обновлено только что";
 "Projected empty in %@" = "По прогнозу закончится через %@";
 "Runs out in %@" = "Закончится через %@";
-"Pace: %@" = "Темп: %@";
-"Pace: %@ · %@" = "Темп: %@ · %@";
 "1.5× headroom" = "Запас 1,5×";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% риск исчерпания)";
@@ -964,7 +956,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Отсортировано по алфавиту (включённые сначала) — нажмите, чтобы использовать свой порядок.";
 "Endpoint" = "Эндпоинт";
 "Enterprise host" = "Корпоративный хост";
-"Extra usage balance: %@" = "Баланс доп. использования: %@";
 "Keychain Access Required" = "Требуется доступ к Keychain";
 "keychain_prompt_learn_more" = "Узнать больше…";
 "keychain_prompt_privacy_note" = "macOS, а не CodexBar, обрабатывает любой ввод пароля для входа в Mac. Вы можете в любой момент отключить доступ к Keychain в «Настройки» → «Дополнительно».";
@@ -1148,7 +1139,6 @@
 "%d hours of usage data across 1 service" = "%d часов данных использования по 1 службе";
 "1 hour of usage data across %d services" = "1 час данных использования по %d службам";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d полных 5-часовых окон недельного лимита · %d окон до сброса";
-"Weekly can run out ≈%d windows early" = "Недельный лимит может закончиться на ≈%d окон раньше";
 "Estimated: %@" = "Оценка: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "лимит сессии";

@@ -290,7 +290,6 @@
 "Website" = "Lloc web";
 "Weekly token limit" = "Límit setmanal de tokens";
 "Weekly usage" = "Ús setmanal";
-"Weekly usage unavailable for this account." = "Ús setmanal no disponible per a aquest compte.";
 "Yes" = "Sí";
 "built_format" = "Compilació %@";
 "copilot_device_code" = "Codi de dispositiu copiat al porta-retalls: %1$@\n\nVerifiqueu-lo a: %2$@";
@@ -301,14 +300,9 @@
 "cost_status_no_data" = "%@: encara sense dades";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: no compatible";
-"credits_remaining" = "Crèdits: %@";
-"cursor_on_demand" = "Sota demanda: %@";
-"cursor_on_demand_with_limit" = "Sota demanda: %1$@ / %2$@";
-"extra_usage_format" = "Ús addicional: %1$@ / %2$@";
 "jetbrains_detected_generate" = "Detectat: %@. Feu servir l'assistent d'IA una vegada per generar dades de quota i després actualitzeu el CodexBar.";
 "jetbrains_detected_select" = "Detectat: %@. Seleccioneu el vostre IDE preferit a la configuració i després actualitzeu el CodexBar.";
 "last_fetch_failed_with_provider" = "L'última obtenció de %@ ha fallat:";
-"last_spend" = "Última despesa: %@";
 "multiple_workspaces_found" = "El CodexBar ha trobat diversos espais de treball per a %@. Trieu l'espai de treball que voleu afegir.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Trieu fins a %@ proveïdors";
@@ -834,7 +828,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Ordenats alfabèticament (els activats primer) — feu clic per utilitzar l'ordre personalitzat";
 "Endpoint" = "Punt final";
 "Enterprise host" = "Host Enterprise";
-"Extra usage balance: %@" = "Saldo d'ús extra: %@";
 "Keychain Access Required" = "Cal accés al Clauer";
 "keychain_prompt_learn_more" = "Més informació…";
 "keychain_prompt_privacy_note" = "macOS —no CodexBar— gestiona la introducció de la contrasenya d'inici de sessió del Mac. Podeu desactivar l'accés al Clauer en qualsevol moment a Configuració → Avançat.";
@@ -1032,8 +1025,6 @@
 "On pace" = "Al ritme";
 "Open billing" = "Obriu la facturació";
 "Open Token Plan" = "Obriu el pla de tokens";
-"Pace: %@" = "Ritme: %@";
-"Pace: %@ · %@" = "Ritme: %@ · %@";
 "Projected empty in %@" = "Es preveu que s'esgotarà en %@";
 "Projected empty now" = "Es preveu que s'esgotarà ara";
 "Quit" = "Sortiu";
@@ -1153,7 +1144,6 @@
 "%d hours of usage data across 1 service" = "%d hores de dades d'ús en 1 servei";
 "1 hour of usage data across %d services" = "1 hora de dades d'ús en %d serveis";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d finestres completes de 5 h de quota setmanal · %d finestres fins al reinici";
-"Weekly can run out ≈%d windows early" = "La quota setmanal es pot esgotar ≈%d finestres abans";
 "Estimated: %@" = "Est.: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "quota de sessió";

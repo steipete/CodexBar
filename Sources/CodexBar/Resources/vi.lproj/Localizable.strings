@@ -301,7 +301,6 @@
 "Website" = "Trang web";
 "Weekly token limit" = "token giới hạn";
 "Weekly usage" = "Hàng tuần Mức sử dụng";
-"Weekly usage unavailable for this account." = "Hàng tuần Mức sử dụng không khả dụng cho tài khoản này.";
 "Yes" = "Có";
 "built_format" = "Đã xây dựng %@";
 "copilot_device_code" = "Mã thiết bị được sao chép vào bảng nhớ tạm: %1$@\n\nXác minh tại: %2$@";
@@ -312,14 +311,9 @@
 "cost_status_no_data" = "%@ : không có dữ liệu chưa";
 "cost_status_snapshot" = "%1$@ : %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@ : không được hỗ trợ";
-"credits_remaining" = "Tín dụng: %@";
-"cursor_on_demand" = "Theo yêu cầu: %@";
-"cursor_on_demand_with_limit" = "Theo yêu cầu: %1$@ / %2$@";
-"extra_usage_format" = "Mức sử dụng bổ sung : %1$@ / %2$@";
 "jetbrains_detected_generate" = "Đã phát hiện: %@ . Sử dụng trợ lý AI một lần để tạo dữ liệu Hạn mức, sau đó làm mới CodexBar .";
 "jetbrains_detected_select" = "Đã phát hiện: %@ . Chọn IDE ưa thích của bạn trong Cài đặt , sau đó làm mới CodexBar .";
 "last_fetch_failed_with_provider" = "Tìm nạp %@ lần cuối không thành công:";
-"last_spend" = "Chi tiêu lần cuối: %@";
 "multiple_workspaces_found" = "CodexBar đã tìm thấy nhiều không gian làm việc cho %@ . Vui lòng chọn không gian làm việc để thêm.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Chọn tối đa %@ nhà cung cấp";
@@ -730,8 +724,6 @@
 "Updated just now" = "Vừa cập nhật";
 "Projected empty in %@" = "Dự kiến trống trong %@";
 "Runs out in %@" = "Hết trong %@";
-"Pace: %@" = "Tốc độ: %@";
-"Pace: %@ · %@" = "Tốc độ: %1$@ · %2$@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d %% rủi ro cạn kiệt)";
 "%d%% in deficit" = "%d %% thâm hụt";
@@ -955,7 +947,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Đã sắp xếp theo bảng chữ cái (đã bật trước) — nhấp để dùng thứ tự tùy chỉnh";
 "Endpoint" = "Điểm cuối";
 "Enterprise host" = "Máy chủ doanh nghiệp";
-"Extra usage balance: %@" = "Số dư sử dụng thêm: %@";
 "Keychain Access Required" = "Keychain Yêu cầu quyền truy cập";
 "keychain_prompt_learn_more" = "Tìm hiểu thêm…";
 "keychain_prompt_privacy_note" = "macOS, không phải CodexBar, xử lý việc nhập mật khẩu đăng nhập Mac. Bạn có thể tắt mọi quyền truy cập Keychain bất kỳ lúc nào trong Cài đặt → Nâng cao.";
@@ -1147,7 +1138,6 @@
 "%d hours of usage data across 1 service" = "%d giờ dữ liệu sử dụng trên 1 dịch vụ";
 "1 hour of usage data across %d services" = "1 giờ dữ liệu sử dụng trên %d dịch vụ";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "Còn ≈%d cửa sổ 5 giờ đầy đủ của hạn mức tuần · %d cửa sổ đến khi đặt lại";
-"Weekly can run out ≈%d windows early" = "Hạn mức tuần có thể hết sớm ≈%d cửa sổ";
 "Estimated: %@" = "Ước tính: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "hạn mức phiên";

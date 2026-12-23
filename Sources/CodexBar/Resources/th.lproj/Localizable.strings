@@ -287,7 +287,6 @@
 "Website" = "เว็บไซต์";
 "Weekly token limit" = "ขีดจํากัดโทเค็นรายสัปดาห์";
 "Weekly usage" = "การใช้งานรายสัปดาห์";
-"Weekly usage unavailable for this account." = "การใช้งานรายสัปดาห์ไม่พร้อมใช้งานสําหรับบัญชีนี้";
 "Yes" = "ใช่";
 "built_format" = "สร้าง %@";
 "copilot_device_code" = "รหัสอุปกรณ์ที่คัดลอกไปยังคลิปบอร์ด: %1$@\n\n ดูได้ที่: %2$@";
@@ -298,14 +297,9 @@
 "cost_status_no_data" = "%@: ยังไม่มีข้อมูล";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: ไม่รองรับ";
-"credits_remaining" = "เครดิต: %@";
-"cursor_on_demand" = "ตามความต้องการ: %@";
-"cursor_on_demand_with_limit" = "ตามความต้องการ: %1$@ / %2$@";
-"extra_usage_format" = "การใช้งานเพิ่มเติม: %1$@ / %2$@";
 "jetbrains_detected_generate" = "ตรวจพบ: %@ ใช้ผู้ช่วย AI หนึ่งครั้งเพื่อสร้างข้อมูลโควต้า จากนั้นรีเฟรช CodexBar";
 "jetbrains_detected_select" = "ตรวจพบ: %@ เลือก IDE ที่คุณต้องการในการตั้งค่า จากนั้นรีเฟรช CodexBar";
 "last_fetch_failed_with_provider" = "การดึงข้อมูล %@ ครั้งล่าสุดล้มเหลว:";
-"last_spend" = "ใช้จ่ายครั้งล่าสุด: %@";
 "multiple_workspaces_found" = "CodexBar พบพื้นที่ทํางานหลายแห่งสําหรับ %@ โปรดเลือกพื้นที่ทํางานที่จะเพิ่ม";
 "ory_session_…=…; csrftoken=…" = "ory_session_...=...; csrftoken=...";
 "overview_choose_providers" = "เลือกผู้ให้บริการได้สูงสุด %@ ราย";
@@ -740,8 +734,6 @@
 "Updated just now" = "อัปเดตเมื่อเร็ว ๆ นี้";
 "Projected empty in %@" = "คาดการณ์ว่างเปล่าเป็น %@";
 "Runs out in %@" = "หมดใน %@";
-"Pace: %@" = "ก้าว: %@";
-"Pace: %@ · %@" = "เพซ: %@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% ความเสี่ยงในการหมด)";
 "%d%% in deficit" = "%d%% ขาดดุล";
@@ -972,7 +964,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "เรียงตามตัวอักษรแล้ว (ที่เปิดใช้ก่อน) — คลิกเพื่อใช้ลำดับที่กำหนดเอง";
 "Endpoint" = "ปลายทาง";
 "Enterprise host" = "โฮสต์องค์กร";
-"Extra usage balance: %@" = "ยอดการใช้งานเพิ่มเติม: %@";
 "Keychain Access Required" = "Keychain ต้องเข้าถึง";
 "keychain_prompt_learn_more" = "ดูเพิ่มเติม…";
 "keychain_prompt_privacy_note" = "macOS เป็นผู้จัดการการป้อนรหัสผ่านเข้าสู่ระบบ Mac ไม่ใช่ CodexBar คุณปิดการเข้าถึง Keychain ได้ทุกเมื่อใน การตั้งค่า → ขั้นสูง";
@@ -1150,7 +1141,6 @@
 "%d hours of usage data across 1 service" = "ข้อมูลการใช้งาน %d ชั่วโมง จาก 1 บริการ";
 "1 hour of usage data across %d services" = "ข้อมูลการใช้งาน 1 ชั่วโมง จาก %d บริการ";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "เหลือโควตารายสัปดาห์ ≈%d ช่วงเต็ม 5 ชม. · อีก %d ช่วงจนรีเซ็ต";
-"Weekly can run out ≈%d windows early" = "โควตารายสัปดาห์อาจหมดเร็วขึ้น ≈%d ช่วง";
 "Estimated: %@" = "โดยประมาณ: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "โควตาเซสชัน";

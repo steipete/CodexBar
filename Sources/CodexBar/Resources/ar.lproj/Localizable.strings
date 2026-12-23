@@ -287,7 +287,6 @@
 "Website" = "الموقع الإلكتروني";
 "Weekly token limit" = "الحد الأسبوعي للرموز";
 "Weekly usage" = "الاستخدام الأسبوعي";
-"Weekly usage unavailable for this account." = "الاستخدام الأسبوعي غير متاح لهذا الحساب.";
 "Yes" = "نعم";
 "built_format" = "بنيت %@";
 "copilot_device_code" = "رمز الجهاز المنسوخ إلى الحافظة: %1$@\n\nVerify على: %2$@";
@@ -298,14 +297,9 @@
 "cost_status_no_data" = "%@: لا توجد بيانات حتى الآن";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: غير مدعوم";
-"credits_remaining" = "الاعتمادات: %@";
-"cursor_on_demand" = "عند الطلب: %@";
-"cursor_on_demand_with_limit" = "عند الطلب: %1$@ / %2$@";
-"extra_usage_format" = "الاستخدام الإضافي: %1$@ / %2$@";
 "jetbrains_detected_generate" = "تم اكتشاف: %@. استخدم مساعد الذكاء الاصطناعي مرة واحدة لتوليد بيانات الحصص، ثم قم بتحديث CodexBar.";
 "jetbrains_detected_select" = "تم اكتشاف: %@. اختر IDE المفضل لديك في الإعدادات، ثم قم بتحديث CodexBar.";
 "last_fetch_failed_with_provider" = "آخر %@ فشل في الجلب:";
-"last_spend" = "آخر إنفاق: %@";
 "multiple_workspaces_found" = "CodexBar وجدت عدة مساحات عمل ل %@. يرجى اختيار مساحة العمل التي ستضيفها.";
 "ory_session_…=…; csrftoken=…" = "ory_session_...=...; csrftoken=...";
 "overview_choose_providers" = "اختر حتى %@ المزودين";
@@ -740,8 +734,6 @@
 "Updated just now" = "تم التحديث للتو";
 "Projected empty in %@" = "إسقاط فارغ في %@";
 "Runs out in %@" = "ينفد في %@";
-"Pace: %@" = "الوتيرة: %@";
-"Pace: %@ · %@" = "الوتيرة: %@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% خطر الانتهاء)";
 "%d%% in deficit" = "%d%% في العجز";
@@ -972,7 +964,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "مرتّبة أبجديًا (المفعّلون أولاً) — انقر لاستخدام ترتيبك المخصّص";
 "Endpoint" = "نقطة النهاية";
 "Enterprise host" = "مضيف مؤسسي";
-"Extra usage balance: %@" = "توازن الاستخدام الإضافي: %@";
 "Keychain Access Required" = "Keychain الوصول المطلوب";
 "keychain_prompt_learn_more" = "معرفة المزيد…";
 "keychain_prompt_privacy_note" = "يتولى macOS، وليس CodexBar، إدخال كلمة سر تسجيل الدخول إلى Mac. يمكنك تعطيل وصول سلسلة المفاتيح في أي وقت من الإعدادات ← متقدم.";
@@ -1150,7 +1141,6 @@
 "%d hours of usage data across 1 service" = "%d ساعات من بيانات الاستخدام عبر خدمة واحدة";
 "1 hour of usage data across %d services" = "ساعة واحدة من بيانات الاستخدام عبر %d خدمات";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d نافذة كاملة مدتها 5 ساعات متبقية من الأسبوعي · %d نافذة حتى إعادة التعيين";
-"Weekly can run out ≈%d windows early" = "قد ينفد الحد الأسبوعي مبكرًا بنحو %d نافذة";
 "Estimated: %@" = "تقديري: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "حصة الجلسة";

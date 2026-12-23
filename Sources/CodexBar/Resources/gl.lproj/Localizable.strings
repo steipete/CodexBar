@@ -282,7 +282,6 @@
 "Website" = "Sitio web";
 "Weekly token limit" = "Límite semanal de tokens";
 "Weekly usage" = "Uso semanal";
-"Weekly usage unavailable for this account." = "O uso semanal non está dispoñible para esta conta.";
 "Yes" = "Si";
 "built_format" = "Compilación %@";
 "copilot_device_code" = "Código de dispositivo copiado ao portapapeis: %1$@\n\nVerifícao en: %2$@";
@@ -293,14 +292,9 @@
 "cost_status_no_data" = "%@: aínda sen datos";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: non soportado";
-"credits_remaining" = "Créditos restantes: %@";
-"cursor_on_demand" = "Baixo demanda: %@";
-"cursor_on_demand_with_limit" = "Baixo demanda: %1$@ / %2$@";
-"extra_usage_format" = "Uso adicional: %1$@ / %2$@";
 "jetbrains_detected_generate" = "Detectado: %@. Usa o asistente de IA unha vez para xerar os datos de cota e logo actualiza CodexBar.";
 "jetbrains_detected_select" = "Detectado: %@. Selecciona o teu IDE preferido na configuración e logo actualiza CodexBar.";
 "last_fetch_failed_with_provider" = "A última obtención de %@ fallou:";
-"last_spend" = "Último gasto: %@";
 "multiple_workspaces_found" = "CodexBar atopou varios espazos de traballo para %@. Escolle o que queiras engadir.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Escolle ata %@ provedores";
@@ -820,7 +814,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Ordenados alfabeticamente (os activados primeiro): preme para usar a túa orde personalizada";
 "Endpoint" = "Punto de conexión";
 "Enterprise host" = "Servidor empresarial";
-"Extra usage balance: %@" = "Saldo de uso adicional: %@";
 "Keychain Access Required" = "Requírese acceso ao Chaveiro";
 "keychain_prompt_learn_more" = "Máis información…";
 "keychain_prompt_privacy_note" = "macOS, non CodexBar, xestiona a introdución do contrasinal de inicio de sesión do Mac. Podes desactivar o acceso ao Chaveiro en calquera momento en Axustes → Avanzado.";
@@ -1017,8 +1010,6 @@
 "On pace" = "Ao ritmo previsto";
 "Open Token Plan" = "Abrir o plan de tokens";
 "Open billing" = "Abrir a facturación";
-"Pace: %@" = "Ritmo: %@";
-"Pace: %@ · %@" = "Ritmo: %@ · %@";
 "Plan Usage" = "Uso do plan";
 "Projected empty in %@" = "Prevese que se esgote en %@";
 "Projected empty now" = "Prevese que se esgote agora";
@@ -1146,7 +1137,6 @@
 "%d hours of usage data across 1 service" = "%d horas de datos de uso en 1 servizo";
 "1 hour of usage data across %d services" = "1 hora de datos de uso en %d servizos";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d xanelas completas de 5 h de cota semanal · %d xanelas ata o restablecemento";
-"Weekly can run out ≈%d windows early" = "A cota semanal pode esgotarse ≈%d xanelas antes";
 "Estimated: %@" = "Estimación: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "cota de sesión";

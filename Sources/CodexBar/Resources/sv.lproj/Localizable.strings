@@ -302,7 +302,6 @@
 "Website" = "Webbplats";
 "Weekly token limit" = "Veckogräns för token";
 "Weekly usage" = "Veckoanvändning";
-"Weekly usage unavailable for this account." = "Veckoanvändning är inte tillgänglig för det här kontot.";
 "Yes" = "Ja";
 "built_format" = "Byggd %@";
 "copilot_device_code" = "Enhetskoden kopierades till urklipp: %1$@\n\nVerifiera på: %2$@";
@@ -313,14 +312,9 @@
 "cost_status_no_data" = "%@: inga data än";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: stöds inte";
-"credits_remaining" = "Krediter: %@";
-"cursor_on_demand" = "Vid behov: %@";
-"cursor_on_demand_with_limit" = "Vid behov: %1$@ / %2$@";
-"extra_usage_format" = "Extra användning: %1$@ / %2$@";
 "jetbrains_detected_generate" = "Hittade: %@. Använd AI-assistenten en gång för att skapa kvotdata och uppdatera sedan CodexBar.";
 "jetbrains_detected_select" = "Hittade: %@. Välj önskad IDE i Inställningar och uppdatera sedan CodexBar.";
 "last_fetch_failed_with_provider" = "Senaste hämtningen för %@ misslyckades:";
-"last_spend" = "Senaste utgift: %@";
 "multiple_workspaces_found" = "CodexBar hittade flera arbetsytor för %@. Välj arbetsytan som ska läggas till.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Välj upp till %@ leverantörer";
@@ -733,8 +727,6 @@
 "Updated just now" = "Uppdaterad nyss";
 "Projected empty in %@" = "Beräknas ta slut om %@";
 "Runs out in %@" = "Tar slut om %@";
-"Pace: %@" = "Takt: %@";
-"Pace: %@ · %@" = "Takt: %@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d %% risk att ta slut)";
 "%d%% in deficit" = "%d %% underskott";
@@ -963,7 +955,6 @@
 "Activity" = "Aktivitet";
 "Stored in ~/.codexbar/config.json. Get your key from console.deepgram.com." = "Sparas i ~/.codexbar/config.json. Hämta nyckeln från console.deepgram.com.";
 "Azure OpenAI deployment name. AZURE_OPENAI_DEPLOYMENT_NAME is also supported." = "Azure OpenAI-distributionens namn. AZURE_OPENAI_DEPLOYMENT_NAME stöds också.";
-"Extra usage balance: %@" = "Saldo för extra användning: %@";
 "requests" = "förfrågningar";
 "CodexBar could not save the current system account before switching." = "CodexBar kunde inte spara det aktuella systemkontot före bytet.";
 "Cookie: …\n\nor paste a cURL capture from the Abacus AI dashboard" = "Cookie: …\n\neller klistra in en cURL-fångst från Abacus AI-översikten";
@@ -1145,7 +1136,6 @@
 "%d hours of usage data across 1 service" = "%d timmar användningsdata över 1 tjänst";
 "1 hour of usage data across %d services" = "1 timme användningsdata över %d tjänster";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d fulla 5-timmarsfönster av veckokvoten kvar · %d fönster till återställning";
-"Weekly can run out ≈%d windows early" = "Veckokvoten kan ta slut ≈%d fönster tidigare";
 "Estimated: %@" = "Uppskattning: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "sessionskvot";

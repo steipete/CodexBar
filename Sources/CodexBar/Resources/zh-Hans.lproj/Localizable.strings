@@ -316,7 +316,6 @@
 "Weekly" = "每周";
 "Weekly token limit" = "每周 token 限制";
 "Weekly usage" = "每周用量";
-"Weekly usage unavailable for this account." = "此账户的每周用量不可用。";
 "Yes" = "是";
 "not detected" = "未检测到";
 "built_format" = "构建于 %@";
@@ -326,14 +325,9 @@
 "cost_status_no_data" = "%@：暂无数据";
 "cost_status_snapshot" = "%1$@：%2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@：不支持";
-"credits_remaining" = "额度：%@";
-"cursor_on_demand" = "按需计费：%@";
-"cursor_on_demand_with_limit" = "按需计费：%1$@ / %2$@";
-"extra_usage_format" = "额外用量：%1$@ / %2$@";
 "jetbrains_detected_generate" = "检测到：%@。使用一次 AI 助手以生成配额数据，然后刷新 CodexBar。";
 "jetbrains_detected_select" = "检测到：%@。在设置中选择你偏好的 IDE，然后刷新 CodexBar。";
 "last_fetch_failed_with_provider" = "上次获取 %@ 失败：";
-"last_spend" = "上次支出：%@";
 "multiple_workspaces_found" = "CodexBar 发现 %@ 有多个工作区。请选择要添加的工作区。";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "最多选择 %@ 个提供商";
@@ -694,8 +688,6 @@
 "Updated just now" = "刚刚更新";
 "Projected empty in %@" = "预计 %@ 后耗尽";
 "Runs out in %@" = "预计 %@ 后耗尽";
-"Pace: %@" = "节奏：%@";
-"Pace: %@ · %@" = "节奏：%@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% 耗尽风险)";
 "%d%% in deficit" = "超额 %d%%";
@@ -937,7 +929,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "已按字母顺序排列（已启用的优先）— 点击使用自定义顺序";
 "Endpoint" = "端点";
 "Enterprise host" = "Enterprise 主机";
-"Extra usage balance: %@" = "额外使用量余额：%@";
 "Keychain Access Required" = "需要钥匙串访问权限";
 "keychain_prompt_learn_more" = "了解更多…";
 "keychain_prompt_privacy_note" = "Mac 登录密码由 macOS（而非 CodexBar）处理。你可以随时在“设置”→“高级”中停用所有钥匙串访问。";
@@ -1152,7 +1143,6 @@
 "Sources" = "来源";
 "OpenCodex" = "OpenCodex";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "每周额度约剩 %d 个完整 5 小时窗口 · 距重置还有 %d 个窗口";
-"Weekly can run out ≈%d windows early" = "每周额度可能提前约 %d 个窗口用完";
 "Estimated: %@" = "估算：%@";
 "session_quota_estimate_value_format" = "%1$@%2$@";
 "session quota" = "会话额度";

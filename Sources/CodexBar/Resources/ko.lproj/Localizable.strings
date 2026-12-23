@@ -302,7 +302,6 @@
 "Website" = "웹사이트";
 "Weekly token limit" = "주간 토큰 한도";
 "Weekly usage" = "주간 사용량";
-"Weekly usage unavailable for this account." = "이 계정에서는 주간 사용량을 사용할 수 없습니다.";
 "Yes" = "예";
 "built_format" = "빌드 %@";
 "copilot_device_code" = "기기 코드가 클립보드에 복사됨: %1$@\n\n확인 위치: %2$@";
@@ -313,14 +312,9 @@
 "cost_status_no_data" = "%@: 아직 데이터 없음";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: 지원 안 함";
-"credits_remaining" = "크레딧: %@";
-"cursor_on_demand" = "온디맨드: %@";
-"cursor_on_demand_with_limit" = "온디맨드: %1$@ / %2$@";
-"extra_usage_format" = "추가 사용량: %1$@ / %2$@";
 "jetbrains_detected_generate" = "감지됨: %@. AI 어시스턴트를 한 번 사용하여 할당량 데이터를 생성한 다음 CodexBar를 새로 고치세요.";
 "jetbrains_detected_select" = "감지됨: %@. 설정에서 선호하는 IDE를 선택한 다음 CodexBar를 새로 고치세요.";
 "last_fetch_failed_with_provider" = "마지막 %@ 가져오기 실패:";
-"last_spend" = "마지막 지출: %@";
 "multiple_workspaces_found" = "CodexBar가 %@에 대한 여러 작업 공간을 찾았습니다. 추가할 작업 공간을 선택하세요.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "최대 %@개의 공급자 선택";
@@ -706,8 +700,6 @@
 "Updated just now" = "방금 업데이트됨";
 "Projected empty in %@" = "%@ 후 소진 예상";
 "Runs out in %@" = "%@ 후 소진";
-"Pace: %@" = "사용 속도: %@";
-"Pace: %@ · %@" = "사용 속도: %@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% 소진 위험)";
 "%d%% in deficit" = "%d%% 부족";
@@ -925,7 +917,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "알파벳순으로 정렬됨(활성화 항목 우선) — 사용자 지정 순서를 사용하려면 클릭";
 "Endpoint" = "엔드포인트";
 "Enterprise host" = "엔터프라이즈 호스트";
-"Extra usage balance: %@" = "추가 사용량 잔액: %@";
 "Keychain Access Required" = "키체인 접근 필요";
 "keychain_prompt_learn_more" = "더 알아보기…";
 "keychain_prompt_privacy_note" = "Mac 로그인 암호 입력은 CodexBar가 아닌 macOS에서 처리합니다. 설정 → 고급에서 언제든지 키체인 접근을 비활성화할 수 있습니다.";
@@ -1116,7 +1107,6 @@
 "%d hours of usage data across 1 service" = "%d시간 사용 데이터, 1개 서비스";
 "1 hour of usage data across %d services" = "1시간 사용 데이터, %d개 서비스";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "주간 한도 약 %d개의 전체 5시간 창 남음 · 재설정까지 %d개 창";
-"Weekly can run out ≈%d windows early" = "주간 한도가 약 %d개 창 일찍 소진될 수 있습니다";
 "Estimated: %@" = "예상: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "세션 할당량";

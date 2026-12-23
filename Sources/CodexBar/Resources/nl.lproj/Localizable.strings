@@ -301,7 +301,6 @@
 "Website" = "Website";
 "Weekly token limit" = "Wekelijkse tokenlimiet";
 "Weekly usage" = "Wekelijks gebruik";
-"Weekly usage unavailable for this account." = "Wekelijks gebruik is niet beschikbaar voor dit account.";
 "Yes" = "Ja";
 "built_format" = "Gebouwd %@";
 "copilot_device_code" = "Apparaatcode gekopieerd naar klembord: %1$@\n\nVerifiëren op: %2$@";
@@ -312,14 +311,9 @@
 "cost_status_no_data" = "%@: nog geen gegevens";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: niet ondersteund";
-"credits_remaining" = "Tegoeden: %@";
-"cursor_on_demand" = "Op aanvraag: %@";
-"cursor_on_demand_with_limit" = "Op aanvraag: %1$@ / %2$@";
-"extra_usage_format" = "Extra verbruik: %1$@ / %2$@";
 "jetbrains_detected_generate" = "Gedetecteerd: %@. Gebruik de AI-assistent één keer om quotagegevens te genereren en vernieuw vervolgens CodexBar.";
 "jetbrains_detected_select" = "Gedetecteerd: %@. Selecteer uw favoriete IDE in Instellingen en vernieuw vervolgens CodexBar.";
 "last_fetch_failed_with_provider" = "Laatste %@ ophaalactie mislukt:";
-"last_spend" = "Laatste uitgave: %@";
 "multiple_workspaces_found" = "CodexBar heeft meerdere werkruimten gevonden voor %@. Kies de werkruimte die u wilt toevoegen.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Kies maximaal %@ providers";
@@ -734,8 +728,6 @@
 "Updated just now" = "Zojuist bijgewerkt";
 "Projected empty in %@" = "Geprojecteerd leeg in %@";
 "Runs out in %@" = "Loopt af over %@";
-"Pace: %@" = "Tempo: %@";
-"Pace: %@ · %@" = "Tempo: %@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% uitlooprisico)";
 "%d%% in deficit" = "%d%% tekort";
@@ -959,7 +951,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Alfabetisch gesorteerd (ingeschakelde eerst) — klik om je aangepaste volgorde te gebruiken";
 "Endpoint" = "Eindpunt";
 "Enterprise host" = "Enterprise-host";
-"Extra usage balance: %@" = "Extra gebruikssaldo: %@";
 "Keychain Access Required" = "Toegang tot sleutelhanger vereist";
 "keychain_prompt_learn_more" = "Meer informatie…";
 "keychain_prompt_privacy_note" = "De invoer van het Mac-inlogwachtwoord wordt verwerkt door macOS, niet door CodexBar. Je kunt sleutelhanger toegang op elk moment uitschakelen via Instellingen → Geavanceerd.";
@@ -1146,7 +1137,6 @@
 "%d hours of usage data across 1 service" = "%d uur gebruiksdata over 1 dienst";
 "1 hour of usage data across %d services" = "1 uur gebruiksdata over %d diensten";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d volledige vensters van 5 uur aan weeklimiet over · %d vensters tot reset";
-"Weekly can run out ≈%d windows early" = "Het weeklimiet kan ≈%d vensters eerder opraken";
 "Estimated: %@" = "Schatting: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "sessiequotum";
