@@ -18,6 +18,7 @@ defineProvider({
         timeoutSeconds: 15,
       });
     } catch (error) {
+      if (error && error.transportClass === "cancelled") throw error;
       throw ctx.fail.networkFailure(`sub2api network error: ${(error && error.message) || error}`);
     }
     if (response.status === 401 || response.status === 403) {
@@ -64,7 +65,7 @@ defineProvider({
     }
     function parseDate(value, field) {
       const text = optional(value, field, "string");
-      if (text === null) return undefined;
+      if (text === null || !text.trim()) return undefined;
       try {
         return ctx.date.iso(text);
       } catch {
@@ -116,12 +117,7 @@ defineProvider({
     }
 
     const money = (value, valueUnit = "USD") =>
-      valueUnit.toUpperCase() === "USD"
-        ? `$${ctx.format.number(value, {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}`
-        : `${Number(value).toFixed(2)} ${valueUnit}`;
+      valueUnit.toUpperCase() === "USD" ? ctx.format.usd(value) : `${Number(value).toFixed(2)} ${valueUnit}`;
     const amount = (used, limit, valueUnit = "USD") => `${money(used, valueUnit)} / ${money(limit, valueUnit)}`;
     const window = (used, limit, minutes, valueUnit = "USD") =>
       limit !== null && limit > 0
@@ -150,7 +146,9 @@ defineProvider({
     }
     const minuteMap = { "5h": 300, "1d": 1440, "7d": 10080 };
     const titleMap = { "5h": "5 hour limit", "1d": "Daily limit", "7d": "7 day limit" };
-    const extraWindows = rateLimits.map((rate, index) => {
+    const extraWindows = [];
+    for (let index = 0; index < rateLimits.length; index += 1) {
+      const rate = rateLimits[index];
       if (!rate || typeof rate !== "object" || Array.isArray(rate)) {
         throw ctx.fail.parseFailure(`Could not parse sub2api usage: rate_limits[${index}] must be an object`);
       }
@@ -158,17 +156,19 @@ defineProvider({
       const limit = requiredNumber(rate.limit, `rate_limits[${index}].limit`);
       const used = requiredNumber(rate.used, `rate_limits[${index}].used`);
       requiredNumber(rate.remaining, `rate_limits[${index}].remaining`);
-      return {
+      const resetsAt = parseDate(rate.reset_at, `rate_limits[${index}].reset_at`);
+      if (limit <= 0) continue;
+      extraWindows.push({
         id: rateWindow,
         title: titleMap[rateWindow.toLowerCase()] || `${rateWindow} limit`,
         window: {
           usedPercent: ctx.pct(used, limit),
           windowMinutes: minuteMap[rateWindow.toLowerCase()],
-          resetsAt: parseDate(rate.reset_at, `rate_limits[${index}].reset_at`),
+          resetsAt,
           resetDescription: amount(used, limit),
         },
-      };
-    });
+      });
+    }
 
     function totals(value, field) {
       if (value === null || value === undefined) return null;
