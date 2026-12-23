@@ -1,51 +1,102 @@
 import Foundation
 
 extension CostUsageScanner {
-    static func codexResolvedCostUSD(
+    /// The rates that price one request. A report needs several amounts from them, but only one lookup.
+    struct CodexRowRates {
+        enum Prices {
+            case custom(CostUsageCustomPricing, model: String)
+            case list(CostUsagePricing.CodexPricing)
+            case unknown
+        }
+
+        /// A tier without a factor has no published rate for this request.
+        enum Tier {
+            case standard
+            case priority(Double?)
+            case ultrafast(Double?)
+        }
+
+        let prices: Prices
+        let tier: Tier
+
+        func costUSD(for row: CodexUsageRow, cachedInput: Int, requirePublishedTier: Bool = false) -> Double? {
+            let base: Double? = switch self.prices {
+            case let .custom(overlay, model):
+                overlay.estimatedCodexCostUSD(
+                    model: model,
+                    inputTokens: row.input,
+                    cachedInputTokens: cachedInput,
+                    outputTokens: row.output,
+                    cacheWriteInputTokens: 0)
+            case let .list(pricing):
+                CostUsagePricing.codexCostUSD(
+                    pricing: pricing,
+                    inputTokens: row.input,
+                    cachedInputTokens: cachedInput,
+                    outputTokens: row.output)
+            case .unknown: nil
+            }
+            guard let base else { return nil }
+            return switch self.tier {
+            case .standard: base
+            case let .ultrafast(factor): factor.map { base * $0 }
+            case let .priority(factor): factor.map { max(base * $0, base) } ?? (requirePublishedTier ? nil : base)
+            }
+        }
+    }
+
+    /// Nil when the row brings its own cost or the plan already covers it.
+    static func codexRowRates(
         for row: CodexUsageRow,
-        cachedInputOverride: Int? = nil,
-        requirePublishedTier: Bool = false,
         priorityTurns: [String: CodexPriorityTurnMetadata] = [:],
         modelsDevCatalog: ModelsDevCatalog?,
         modelsDevCacheRoot: URL?,
-        customPricing: CostUsageCustomPricing? = nil,
-        pricingResolver: CostUsagePricing.CodexResolver? = nil) -> Double?
+        customPricing: CostUsageCustomPricing,
+        pricingResolver: CostUsagePricing.CodexResolver? = nil) -> CodexRowRates?
     {
-        if let authoritativeCostNanos = row.knownCostNanos {
-            return Double(authoritativeCostNanos) / self.costScale
+        guard row.knownCostNanos == nil, row.isIncludedInPlan != true else { return nil }
+        let model = self.codexPricedModel(for: row, priorityTurns: priorityTurns)
+        let date = row.timestampUnixMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+        let prices: CodexRowRates.Prices = if customPricing.rates(
+            providerID: CostUsagePricing.codexModelsDevProviderID, model: model) != nil
+        {
+            .custom(customPricing, model: model)
+        } else {
+            CostUsagePricing.resolvedCodexPricing(
+                model: model,
+                pricingDate: date,
+                modelsDevCatalog: modelsDevCatalog,
+                modelsDevCacheRoot: modelsDevCacheRoot,
+                pricingResolver: pricingResolver).map { .list($0) } ?? .unknown
         }
-        if row.isIncludedInPlan == true { return 0 }
-        let isPriority = row.turnID.flatMap { priorityTurns[$0] } != nil || row.pricingMode == "priority"
-        let pricedModel = self.codexPricedModel(for: row, priorityTurns: priorityTurns)
-        let overlay = customPricing ?? .empty
-        let pricingDate = row.timestampUnixMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
-        let baseCost = CostUsagePricing.codexCostUSD(
-            model: pricedModel,
-            inputTokens: row.input,
-            cachedInputTokens: cachedInputOverride ?? row.cached,
-            outputTokens: row.output,
-            pricingDate: pricingDate,
+        let tier: CodexRowRates.Tier = if row.pricingMode == "ultrafast" {
+            .ultrafast(CostUsagePricing.codexAPIUltrafastMultiplier(model: model, date: date))
+        } else if row.pricingMode == "priority" || row.turnID.flatMap({ priorityTurns[$0] }) != nil {
+            .priority(CostUsagePricing.codexPriorityMultiplier(model: model, inputTokens: row.input))
+        } else {
+            .standard
+        }
+        return CodexRowRates(prices: prices, tier: tier)
+    }
+
+    static func codexResolvedCostUSD(for row: CodexUsageRow, rates: CodexRowRates?) -> Double? {
+        if let known = row.knownCostNanos { return Double(known) / self.costScale }
+        return row.isIncludedInPlan == true ? 0 : rates?.costUSD(for: row, cachedInput: row.cached)
+    }
+
+    static func codexResolvedCostUSD(
+        for row: CodexUsageRow,
+        priorityTurns: [String: CodexPriorityTurnMetadata] = [:],
+        modelsDevCatalog: ModelsDevCatalog?,
+        modelsDevCacheRoot: URL?,
+        customPricing: CostUsageCustomPricing? = nil) -> Double?
+    {
+        self.codexResolvedCostUSD(for: row, rates: self.codexRowRates(
+            for: row,
+            priorityTurns: priorityTurns,
             modelsDevCatalog: modelsDevCatalog,
             modelsDevCacheRoot: modelsDevCacheRoot,
-            customPricing: overlay,
-            pricingResolver: pricingResolver)
-        if row.pricingMode == "ultrafast" {
-            return CostUsagePricing.codexAPIUltrafastMultiplier(model: pricedModel, date: pricingDate)
-                .flatMap { multiplier in baseCost.map { $0 * multiplier } }
-        }
-        guard isPriority else { return baseCost }
-        guard let priorityCost = CostUsagePricing.codexPriorityCostUSD(
-            model: pricedModel,
-            inputTokens: row.input,
-            cachedInputTokens: cachedInputOverride ?? row.cached,
-            outputTokens: row.output,
-            pricingDate: pricingDate,
-            modelsDevCatalog: modelsDevCatalog,
-            modelsDevCacheRoot: modelsDevCacheRoot,
-            customPricing: overlay,
-            pricingResolver: pricingResolver)
-        else { return requirePublishedTier ? nil : baseCost }
-        return max(priorityCost, baseCost ?? priorityCost)
+            customPricing: customPricing ?? .empty))
     }
 
     static func codexResolvedCostNanos(
