@@ -56,9 +56,7 @@ extension StatusItemController {
         deferOpenParentMenuRebuild: Bool = false,
         allowStaleContentDuringDataRefresh: Bool = false)
     {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+        guard !self.hasPreparedForAppShutdown else { return }
         let preservesMergedSwitcherContentCaches = self.preservesMergedSwitcherContentCachesDuringInvalidation
         self.menuSession.invalidate(
             allowsStaleContent: allowStaleContentDuringDataRefresh,
@@ -554,10 +552,6 @@ extension StatusItemController {
             duringTracking: true)
     }
 
-    func refreshOpenMenusIfNeeded() {
-        self.refreshOpenMenusIfNeeded(allowsParentRebuild: false)
-    }
-
     func refreshOpenMenusAfterHostedSubviewClose() {
         guard self.isMenuRefreshEnabled else { return }
         guard !self.openMenus.isEmpty else { return }
@@ -612,8 +606,8 @@ extension StatusItemController {
         }
     }
 
-    private func refreshOpenMenusIfNeeded(
-        allowsParentRebuild: Bool,
+    func refreshOpenMenusIfNeeded(
+        allowsParentRebuild: Bool = false,
         duringTracking: Bool = false,
         deferParentRebuildDuringTracking: Bool = false)
     {

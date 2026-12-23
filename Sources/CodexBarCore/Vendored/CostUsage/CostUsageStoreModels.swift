@@ -321,6 +321,8 @@ extension CostUsageStore {
         var hasExactUsageRowIndex: Bool?
         var forkAccountingState: CostUsageScanner.CodexForkAccountingState?
         var requestLedgerState: CostUsageScanner.CodexRequestLedgerState?
+        /// Not stored: the request ledger was written before identities were compacted.
+        var storesFullIdentities = false
 
         enum CodingKeys: String, CodingKey {
             case lastTotals
@@ -386,9 +388,11 @@ extension CostUsageStore.StoredFileDetails {
         case .full:
             if container.contains(.requestLedgerState), try !container.decodeNil(forKey: .requestLedgerState) {
                 recorder?.recordFullRequestLedgerDecode()
-                self.requestLedgerState = try container.decode(
+                let state = try container.decode(
                     CostUsageScanner.CodexRequestLedgerState.self,
                     forKey: .requestLedgerState)
+                self.storesFullIdentities = state.storesFullIdentities
+                self.requestLedgerState = self.storesFullIdentities ? state.compactingIdentities() : state
             } else {
                 self.requestLedgerState = nil
             }

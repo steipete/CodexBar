@@ -224,24 +224,11 @@ public enum GrokRPCError: LocalizedError, Sendable {
 
 /// Legacy top-level billing schema; current `_x.ai/billing` results use the nested credits parser.
 ///
-/// All monetary amounts (`monthlyLimit`, `onDemandCap`, `includedUsed`, etc.) are
-/// represented as `{ val: <cents> }` in the wire format.
+/// Monetary amounts are represented as `{ val: <cents> }` in the wire format.
 public struct GrokBillingResponse: Codable, Sendable {
     public let billingCycle: GrokBillingCycle?
     public let monthlyLimit: GrokCent?
-    public let onDemandCap: GrokCent?
-    public let onDemandEnabled: Bool?
-    public let disabledByConfig: Bool?
     public let usage: GrokBillingUsage?
-
-    private enum CodingKeys: String, CodingKey {
-        case billingCycle
-        case monthlyLimit
-        case onDemandCap
-        case onDemandEnabled = "on_demand_enabled"
-        case disabledByConfig
-        case usage
-    }
 }
 
 public struct GrokBillingCycle: Codable, Sendable {
@@ -250,8 +237,6 @@ public struct GrokBillingCycle: Codable, Sendable {
 }
 
 public struct GrokBillingUsage: Codable, Sendable {
-    public let includedUsed: GrokCent?
-    public let onDemandUsed: GrokCent?
     public let totalUsed: GrokCent?
 }
 

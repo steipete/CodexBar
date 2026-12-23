@@ -80,9 +80,11 @@ struct DeepSeekModelCostTests {
         {"code":0,"data":{"biz_data":{"data":[
           {"currency":"CNY","series":[{"model":"example-foreign",
             "buckets":[{"time":\(time),"cost":"100"}]}]},
-          {"currency":"USD","series":[{"model":"example-selected","buckets":[
+          {"currency":"USD","series":[
+            {"model":"unavailable","buckets":[{"time":\(time),"cost":"NaN"}]},
+            {"model":"example-selected","buckets":[
             {"time":\(time - 1),"cost":"100"},
-            {"time":\(time),"cost":"1"},
+            {"time":\(time),"cost":" 1 "},
             {"time":\(time + 60),"cost":"2"},
             {"time":\(time + 120),"cost":"100"}]}]}
         ]}}}

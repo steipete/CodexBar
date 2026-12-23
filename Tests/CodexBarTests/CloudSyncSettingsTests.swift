@@ -546,6 +546,7 @@ struct CloudSyncSettingsTests {
 
         await engine.localUserConfigurationDidChange(updated)
 
+        #expect(!FileManager.default.fileExists(atPath: persistence.fileURL.path))
         #expect(persistence.load().dirtyProviders.isEmpty)
     }
 

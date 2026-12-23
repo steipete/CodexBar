@@ -110,8 +110,8 @@ struct DeepSeekTransportOwnershipTests {
         let cache = DeepSeekPlatformValidationCache(validityTTL: 0)
         _ = await Fixture.successfulResolution(candidate: Fixture.candidateA, cache: cache)
         let sequence = DeepSeekValidationSequence(last: last)
-        let resolution = await DeepSeekPlatformTokenImporter._resolvePlatformBalanceForTesting(
-            candidates: [Fixture.candidateA], cache: cache, validate: { _ in try await sequence.next() })
+        let resolution = await DeepSeekPlatformTokenImporter.resolve(
+            candidates: [Fixture.candidateA], cache: cache, validate: { _ in try await .balance(sequence.next()) })
         #expect(await sequence.count == 2)
         #expect(resolution.selectedTransportError == nil)
         if last == "success" {
@@ -140,12 +140,12 @@ struct DeepSeekTransportOwnershipTests {
     func `a saved cold profile keeps its failure when another candidate fails or succeeds`(
         otherSucceeds: Bool) async throws
     {
-        let resolution = await DeepSeekPlatformTokenImporter._resolvePlatformBalanceForTesting(
+        let resolution = await DeepSeekPlatformTokenImporter.resolve(
             candidates: [Fixture.candidateA, Fixture.candidateB],
             selectedProfileID: Fixture.candidateA.id,
             cache: .init(),
             validate: { token in
-                if otherSucceeds, token == Fixture.candidateB.token { return Fixture.balance(42) }
+                if otherSucceeds, token == Fixture.candidateB.token { return .balance(Fixture.balance(42)) }
                 throw ProviderTransportRegressionSupport.urlError(.timedOut)
             })
         let error = try #require(resolution.selectedTransportError)
@@ -165,7 +165,7 @@ struct DeepSeekTransportOwnershipTests {
         selection: String,
         otherSucceeds: Bool) async
     {
-        let resolution = await DeepSeekPlatformTokenImporter._resolvePlatformBalanceForTesting(
+        let resolution = await DeepSeekPlatformTokenImporter.resolve(
             candidates: [Fixture.candidateA, Fixture.candidateB],
             selectedProfileID: selection == "missing" ? "chrome:missing" :
                 selection == "required" ? Fixture.candidateA.id : nil,
@@ -173,7 +173,7 @@ struct DeepSeekTransportOwnershipTests {
             cache: .init(),
             validate: { token in
                 if otherSucceeds, token == Fixture.candidateB.token || selection == "automatic" {
-                    return Fixture.balance()
+                    return .balance(Fixture.balance())
                 }
                 throw ProviderTransportRegressionSupport.urlError()
             })
@@ -188,12 +188,12 @@ struct DeepSeekTransportOwnershipTests {
     {
         let cache = DeepSeekPlatformValidationCache()
         await cache.record(candidate: Fixture.candidateA, status: false, now: Date())
-        let resolution = await DeepSeekPlatformTokenImporter._resolvePlatformBalanceForTesting(
+        let resolution = await DeepSeekPlatformTokenImporter.resolve(
             candidates: [Fixture.candidateA, Fixture.candidateB],
             selectedProfileID: Fixture.candidateA.id,
             cache: cache,
             validate: { token in
-                if otherSucceeds, token == Fixture.candidateB.token { return Fixture.balance(42) }
+                if otherSucceeds, token == Fixture.candidateB.token { return .balance(Fixture.balance(42)) }
                 throw ProviderTransportRegressionSupport.urlError()
             })
         #expect(resolution.selectedBalance == nil)
@@ -220,7 +220,7 @@ struct DeepSeekTransportOwnershipTests {
         let cache = DeepSeekPlatformValidationCache(validityTTL: 0)
         _ = await Fixture.successfulResolution(candidate: Fixture.candidateA, cache: cache)
         _ = await Fixture.successfulResolution(candidate: Fixture.candidateB, cache: cache)
-        let resolution = await DeepSeekPlatformTokenImporter._resolvePlatformBalanceForTesting(
+        let resolution = await DeepSeekPlatformTokenImporter.resolve(
             candidates: [Fixture.candidateA, Fixture.candidateB],
             selectedProfileID: Fixture.candidateA.id,
             cache: cache,

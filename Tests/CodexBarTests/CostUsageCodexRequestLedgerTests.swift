@@ -563,7 +563,7 @@ struct CostUsageCodexRequestLedgerTests {
             ],
             env: env,
             transform: { $0.replacingOccurrences(of: #""timestamp""#, with: #""time\u0073tamp""#) })
-        #expect(result.rows.compactMap(\.responseID) == ["escaped-timestamp"])
+        #expect(result.rows.compactMap(\.responseID) == [CostUsageIdentity.compact("escaped-timestamp")])
         #expect(result.rows.reduce(0) { $0 + $1.input + $1.output } == 110)
     }
 

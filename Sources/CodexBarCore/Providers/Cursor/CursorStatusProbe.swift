@@ -59,42 +59,13 @@ public enum CursorCookieImporter {
             && BrowserCookieAccessGate.shouldAttempt(browser)
     }
 
-    /// Reads all Cursor session-cookie candidates from one browser source order.
-    static func importSessionsIfPresent(
+    /// The second pass reads only names not covered by the strict session-cookie pass.
+    static func importCookiesFromBrowser(
         browser: Browser,
         applicationURL: URL? = nil,
-        browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) -> [SessionInfo]
-    {
-        self.importCookiesFromBrowser(
-            browser: browser,
-            applicationURL: applicationURL,
-            browserDetection: browserDetection,
-            requireKnownSessionName: true,
-            logger: logger)
-    }
-
-    /// Reads fallback cookie candidates whose names are not already covered by the strict session-cookie pass.
-    static func importDomainCookieSessionsIfPresent(
-        browser: Browser,
-        applicationURL: URL? = nil,
-        browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) -> [SessionInfo]
-    {
-        self.importCookiesFromBrowser(
-            browser: browser,
-            applicationURL: applicationURL,
-            browserDetection: browserDetection,
-            requireKnownSessionName: false,
-            logger: logger)
-    }
-
-    private static func importCookiesFromBrowser(
-        browser: Browser,
-        applicationURL: URL?,
         browserDetection: BrowserDetection,
         requireKnownSessionName: Bool,
-        logger: ((String) -> Void)?) -> [SessionInfo]
+        logger: ((String) -> Void)? = nil) -> [SessionInfo]
     {
         let log: (String) -> Void = { msg in logger?("[cursor-cookie] \(msg)") }
         guard self.isCookieSourceAvailable(
@@ -151,7 +122,6 @@ public enum CursorCookieImporter {
             for browser in installedBrowsers {
                 if let session = Self.importCookiesFromBrowser(
                     browser: browser,
-                    applicationURL: nil,
                     browserDetection: browserDetection,
                     requireKnownSessionName: requireKnownSessionName,
                     logger: logger).first
@@ -861,20 +831,17 @@ public struct CursorStatusProbe: Sendable {
         // Login may have created the selected browser's first cookie store since the previous poll.
         self.browserDetection.clearCache()
         let deadline = Date().addingTimeInterval(timeout)
+        func sessions(requireKnownSessionName: Bool) -> [CursorCookieImporter.SessionInfo] {
+            CursorCookieImporter.importCookiesFromBrowser(
+                browser: browser,
+                applicationURL: browserApplicationURL,
+                browserDetection: self.browserDetection,
+                requireKnownSessionName: requireKnownSessionName)
+        }
         return try await self.fetchBrowserLoginCandidates(
             browser: browser,
-            importSessions: { browser in
-                CursorCookieImporter.importSessionsIfPresent(
-                    browser: browser,
-                    applicationURL: browserApplicationURL,
-                    browserDetection: self.browserDetection)
-            },
-            importDomainSessions: { browser in
-                CursorCookieImporter.importDomainCookieSessionsIfPresent(
-                    browser: browser,
-                    applicationURL: browserApplicationURL,
-                    browserDetection: self.browserDetection)
-            },
+            importSessions: { _ in sessions(requireKnownSessionName: true) },
+            importDomainSessions: { _ in sessions(requireKnownSessionName: false) },
             fetchSnapshot: { cookieHeader in
                 try await self.fetchWithCookieHeader(cookieHeader, deadline: deadline)
             },
@@ -968,11 +935,6 @@ public struct CursorStatusProbe: Sendable {
         case tryNextBrowser
     }
 
-    enum ResolvedSessionScanResult<Value> {
-        case succeeded(Value)
-        case exhausted
-    }
-
     struct ResolvedSessionReconciliationContext<Value: Sendable> {
         let cookieHeader: String
         let sourceLabel: String
@@ -986,19 +948,14 @@ public struct CursorStatusProbe: Sendable {
         importSessions: (Browser) -> [CursorCookieImporter.SessionInfo],
         attemptFetch: (CursorCookieImporter.SessionInfo) async throws
             -> ResolvedSessionFetchOutcome<Value>) async throws
-        -> ResolvedSessionScanResult<Value>
+        -> Value?
     {
         for browser in browsers {
             for session in importSessions(browser) {
-                switch try await attemptFetch(session) {
-                case let .succeeded(value):
-                    return .succeeded(value)
-                case .tryNextBrowser:
-                    continue
-                }
+                if case let .succeeded(value) = try await attemptFetch(session) { return value }
             }
         }
-        return .exhausted
+        return nil
     }
 
     func resolveImportedSession<Value: Sendable>(

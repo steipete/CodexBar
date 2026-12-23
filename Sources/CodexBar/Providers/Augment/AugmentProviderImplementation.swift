@@ -46,8 +46,9 @@ struct AugmentProviderImplementation: ProviderImplementation {
     func appendActionMenuEntries(context: ProviderMenuActionContext, entries: inout [ProviderMenuEntry]) {
         entries.append(.action(L("Refresh Session"), .refreshAugmentSession))
 
+        let signInErrors: [AugmentStatusProbeError] = [.sessionExpired, .noSessionCookie]
         if let error = context.store.error(for: .augment),
-           error.contains("session has expired") || error.contains("No Augment session cookie found")
+           signInErrors.contains(where: { error.contains($0.localizedDescription) })
         {
             entries.append(.action(
                 L("Open Augment (Log Out & Back In)"),

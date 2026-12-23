@@ -207,21 +207,6 @@ extension OpenAIDashboardFetcher {
             from: previousSnapshot)
     }
 
-    nonisolated static func shouldWaitForCreditsHistory(
-        probe: ReadinessProbe,
-        anyDashboardSignalAt: Date?,
-        creditsHeaderVisibleAt: Date?,
-        now: Date = Date()) -> Bool
-    {
-        self.shouldWaitForCreditsHistory(.init(
-            now: now,
-            anyDashboardSignalAt: anyDashboardSignalAt,
-            creditsHeaderVisibleAt: creditsHeaderVisibleAt,
-            creditsHeaderPresent: probe.creditsHeaderPresent,
-            creditsHeaderInViewport: probe.creditsHeaderInViewport,
-            didScrollToCredits: probe.didScrollToCredits))
-    }
-
     nonisolated static func updateAndShouldWaitForUsageBreakdownRecovery(
         usageBreakdown: [OpenAIDashboardDailyBreakdown],
         error: String?,
@@ -233,14 +218,13 @@ extension OpenAIDashboardFetcher {
             firstSeenAt = nil
             return false
         }
-        if firstSeenAt == nil { firstSeenAt = Date() }
+        let errorFirstSeenAt = firstSeenAt ?? Date()
+        firstSeenAt = errorFirstSeenAt
         if error != lastError {
             lastError = error
             logger("usage breakdown error: \(error)")
         }
-        return Self.shouldWaitForUsageBreakdownRecovery(.init(
-            now: Date(),
-            errorFirstSeenAt: firstSeenAt))
+        return Self.shouldWaitForUsageBreakdownRecovery(errorFirstSeenAt: errorFirstSeenAt)
     }
 }
 #endif

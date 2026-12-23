@@ -32,32 +32,16 @@ public struct CodexLocalProjectUsageSnapshot: Sendable, Codable, Equatable {
     public let updatedAt: Date
     public let historyDays: Int
     public let scopeSignature: String
-    public let rootsFingerprint: [String: Int64]
+    public private(set) var rootsFingerprint: [String: Int64]
     public let indexedFileCount: Int
     public let skippedFileCount: Int
     public let total: CodexLocalUsageTotals
-    public let projects: [CodexLocalProjectUsage]
-    public let sessions: [CodexLocalSessionUsage]
+    public private(set) var projects: [CodexLocalProjectUsage]
+    public private(set) var sessions: [CodexLocalSessionUsage]
     public let modelBreakdowns: [CodexLocalUsageModelBreakdown]
     public let daily: [CodexLocalUsageDailyPoint]
-    public let sourceStatus: CodexLocalProjectUsageSourceStatus
+    public internal(set) var sourceStatus: CodexLocalProjectUsageSourceStatus
     public let modelsAnalytics: CodexModelsAnalyticsPayload?
-
-    private enum CodingKeys: String, CodingKey {
-        case updatedAt
-        case historyDays
-        case scopeSignature
-        case rootsFingerprint
-        case indexedFileCount
-        case skippedFileCount
-        case total
-        case projects
-        case sessions
-        case modelBreakdowns
-        case daily
-        case sourceStatus
-        case modelsAnalytics
-    }
 
     public init(
         updatedAt: Date,
@@ -131,20 +115,11 @@ public struct CodexLocalProjectUsageSnapshot: Sendable, Codable, Equatable {
 extension CodexLocalProjectUsageSnapshot {
     func hidingPersonalInformation(_ isEnabled: Bool) -> Self {
         guard isEnabled else { return self }
-        return Self(
-            updatedAt: self.updatedAt,
-            historyDays: self.historyDays,
-            scopeSignature: self.scopeSignature,
-            rootsFingerprint: [:],
-            indexedFileCount: self.indexedFileCount,
-            skippedFileCount: self.skippedFileCount,
-            total: self.total,
-            projects: self.projects.map { $0.hidingPersonalInformation() },
-            sessions: self.sessions.map { $0.hidingPersonalInformation() },
-            modelBreakdowns: self.modelBreakdowns,
-            daily: self.daily,
-            sourceStatus: self.sourceStatus,
-            modelsAnalytics: self.modelsAnalytics)
+        var hidden = self
+        hidden.rootsFingerprint = [:]
+        hidden.projects = self.projects.map { $0.hidingPersonalInformation() }
+        hidden.sessions = self.sessions.map { $0.hidingPersonalInformation() }
+        return hidden
     }
 }
 
@@ -197,6 +172,23 @@ public struct CodexLocalCostEstimate: Sendable, Codable, Equatable {
         self.unknownTokens = max(0, unknownTokens)
     }
 
+    private enum LegacyKeys: String, CodingKey {
+        case estimatedCostUSD
+        case hasUnknownCost
+    }
+
+    fileprivate init(legacy decoder: Decoder, totals: CodexLocalUsageTotals) throws {
+        let values = try decoder.container(keyedBy: LegacyKeys.self)
+        try self.init(
+            estimatedCostUSD: values.decodeIfPresent(Double.self, forKey: .estimatedCostUSD),
+            hasUnknownCost: values.decodeIfPresent(Bool.self, forKey: .hasUnknownCost) ?? false,
+            totals: totals)
+    }
+
+    fileprivate init(estimatedCostUSD: Double?, hasUnknownCost: Bool, totals: CodexLocalUsageTotals) {
+        self.init(knownUSD: estimatedCostUSD ?? 0, unknownTokens: hasUnknownCost ? totals.totalTokens ?? 0 : 0)
+    }
+
     public var coverage: CodexLocalCostCoverage {
         if self.unknownTokens == 0 {
             return .known
@@ -211,15 +203,15 @@ public struct CodexLocalCostEstimate: Sendable, Codable, Equatable {
 
 public struct CodexLocalProjectUsage: Sendable, Codable, Identifiable, Equatable {
     public let id: String
-    public let displayName: String
-    public let path: String?
+    public private(set) var displayName: String
+    public private(set) var path: String?
     public let totals: CodexLocalUsageTotals
     public let costEstimate: CodexLocalCostEstimate
     public let usageSeverity: CodexLocalUsageSeverity?
     public let sessionCount: Int
     public let latestActivity: Date?
     public let topModel: String?
-    public let topSessions: [CodexLocalSessionUsage]
+    public private(set) var topSessions: [CodexLocalSessionUsage]
     public let modelBreakdowns: [CodexLocalUsageModelBreakdown]
     /// Raw daily totals belonging to this project. The presentation layer
     /// applies cache inclusion and cost visibility without re-indexing.
@@ -257,8 +249,7 @@ public struct CodexLocalProjectUsage: Sendable, Codable, Identifiable, Equatable
         self.path = path
         self.totals = totals
         self.costEstimate = CodexLocalCostEstimate(
-            knownUSD: estimatedCostUSD ?? 0,
-            unknownTokens: hasUnknownCost ? totals.totalTokens ?? 0 : 0)
+            estimatedCostUSD: estimatedCostUSD, hasUnknownCost: hasUnknownCost, totals: totals)
         self.usageSeverity = usageSeverity
         self.sessionCount = sessionCount
         self.latestActivity = latestActivity
@@ -302,8 +293,6 @@ public struct CodexLocalProjectUsage: Sendable, Codable, Identifiable, Equatable
         case path
         case totals
         case costEstimate
-        case estimatedCostUSD
-        case hasUnknownCost
         case sessionCount
         case latestActivity
         case topModel
@@ -319,10 +308,7 @@ public struct CodexLocalProjectUsage: Sendable, Codable, Identifiable, Equatable
         self.path = try container.decodeIfPresent(String.self, forKey: .path)
         self.totals = try container.decode(CodexLocalUsageTotals.self, forKey: .totals)
         self.costEstimate = try container.decodeIfPresent(CodexLocalCostEstimate.self, forKey: .costEstimate)
-            ?? CodexLocalCostEstimate(
-                knownUSD: container.decodeIfPresent(Double.self, forKey: .estimatedCostUSD) ?? 0,
-                unknownTokens: (container.decodeIfPresent(Bool.self, forKey: .hasUnknownCost) ?? false)
-                    ? self.totals.totalTokens ?? 0 : 0)
+            ?? CodexLocalCostEstimate(legacy: decoder, totals: self.totals)
         // Severity is a display projection and intentionally is not persisted.
         self.usageSeverity = nil
         self.sessionCount = try container.decode(Int.self, forKey: .sessionCount)
@@ -334,40 +320,17 @@ public struct CodexLocalProjectUsage: Sendable, Codable, Identifiable, Equatable
             forKey: .modelBreakdowns) ?? []
         self.daily = try container.decodeIfPresent([CodexLocalUsageDailyPoint].self, forKey: .daily) ?? []
     }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.id, forKey: .id)
-        try container.encode(self.displayName, forKey: .displayName)
-        try container.encodeIfPresent(self.path, forKey: .path)
-        try container.encode(self.totals, forKey: .totals)
-        try container.encode(self.costEstimate, forKey: .costEstimate)
-        try container.encode(self.sessionCount, forKey: .sessionCount)
-        try container.encodeIfPresent(self.latestActivity, forKey: .latestActivity)
-        try container.encodeIfPresent(self.topModel, forKey: .topModel)
-        try container.encode(self.topSessions, forKey: .topSessions)
-        try container.encode(self.modelBreakdowns, forKey: .modelBreakdowns)
-        try container.encode(self.daily, forKey: .daily)
-    }
 }
 
 extension CodexLocalProjectUsage {
     fileprivate func hidingPersonalInformation() -> Self {
-        Self(
-            id: self.id,
-            displayName: self.id == CodexLocalProjectRootResolver.chatsProjectId
-                ? CodexLocalProjectRootResolver.chatsDisplayName
-                : "Workspace",
-            path: nil,
-            totals: self.totals,
-            costEstimate: self.costEstimate,
-            sessionCount: self.sessionCount,
-            latestActivity: self.latestActivity,
-            topModel: self.topModel,
-            topSessions: self.topSessions.map { $0.hidingPersonalInformation() },
-            modelBreakdowns: self.modelBreakdowns,
-            daily: self.daily,
-            usageSeverity: self.usageSeverity)
+        var hidden = self
+        hidden.displayName = self.id == CodexLocalProjectRootResolver.chatsProjectId
+            ? CodexLocalProjectRootResolver.chatsDisplayName
+            : "Workspace"
+        hidden.path = nil
+        hidden.topSessions = self.topSessions.map { $0.hidingPersonalInformation() }
+        return hidden
     }
 }
 
@@ -378,8 +341,8 @@ public struct CodexLocalSessionUsage: Sendable, Codable, Identifiable, Equatable
 
     public let id: String
     public let projectId: String
-    public let displayTitle: String
-    public let cwd: String?
+    public private(set) var displayTitle: String
+    public private(set) var cwd: String?
     public let startedAt: Date?
     public let latestActivity: Date?
     public let totals: CodexLocalUsageTotals
@@ -408,8 +371,7 @@ public struct CodexLocalSessionUsage: Sendable, Codable, Identifiable, Equatable
         self.latestActivity = latestActivity
         self.totals = totals
         self.costEstimate = CodexLocalCostEstimate(
-            knownUSD: estimatedCostUSD ?? 0,
-            unknownTokens: hasUnknownCost ? totals.totalTokens ?? 0 : 0)
+            estimatedCostUSD: estimatedCostUSD, hasUnknownCost: hasUnknownCost, totals: totals)
         self.topModel = topModel
         self.daily = daily
     }
@@ -446,21 +408,6 @@ public struct CodexLocalSessionUsage: Sendable, Codable, Identifiable, Equatable
         self.daily = daily
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case id
-        case projectId
-        case displayTitle
-        case cwd
-        case startedAt
-        case latestActivity
-        case totals
-        case costEstimate
-        case estimatedCostUSD
-        case hasUnknownCost
-        case topModel
-        case daily
-    }
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decode(String.self, forKey: .id)
@@ -471,42 +418,18 @@ public struct CodexLocalSessionUsage: Sendable, Codable, Identifiable, Equatable
         self.latestActivity = try container.decodeIfPresent(Date.self, forKey: .latestActivity)
         self.totals = try container.decode(CodexLocalUsageTotals.self, forKey: .totals)
         self.costEstimate = try container.decodeIfPresent(CodexLocalCostEstimate.self, forKey: .costEstimate)
-            ?? CodexLocalCostEstimate(
-                knownUSD: container.decodeIfPresent(Double.self, forKey: .estimatedCostUSD) ?? 0,
-                unknownTokens: (container.decodeIfPresent(Bool.self, forKey: .hasUnknownCost) ?? false)
-                    ? self.totals.totalTokens ?? 0 : 0)
+            ?? CodexLocalCostEstimate(legacy: decoder, totals: self.totals)
         self.topModel = try container.decodeIfPresent(String.self, forKey: .topModel)
         self.daily = try container.decodeIfPresent([CodexLocalUsageDailyPoint].self, forKey: .daily) ?? []
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.id, forKey: .id)
-        try container.encode(self.projectId, forKey: .projectId)
-        try container.encode(self.displayTitle, forKey: .displayTitle)
-        try container.encodeIfPresent(self.cwd, forKey: .cwd)
-        try container.encodeIfPresent(self.startedAt, forKey: .startedAt)
-        try container.encodeIfPresent(self.latestActivity, forKey: .latestActivity)
-        try container.encode(self.totals, forKey: .totals)
-        try container.encode(self.costEstimate, forKey: .costEstimate)
-        try container.encodeIfPresent(self.topModel, forKey: .topModel)
-        try container.encode(self.daily, forKey: .daily)
     }
 }
 
 extension CodexLocalSessionUsage {
     fileprivate func hidingPersonalInformation() -> Self {
-        Self(
-            id: self.id,
-            projectId: self.projectId,
-            displayTitle: Self.localChatFallbackTitle,
-            cwd: nil,
-            startedAt: self.startedAt,
-            latestActivity: self.latestActivity,
-            totals: self.totals,
-            costEstimate: self.costEstimate,
-            topModel: self.topModel,
-            daily: self.daily)
+        var hidden = self
+        hidden.displayTitle = Self.localChatFallbackTitle
+        hidden.cwd = nil
+        return hidden
     }
 }
 
@@ -553,16 +476,9 @@ public struct CodexLocalUsageTotals: Sendable, Codable, Equatable {
     }
 
     private static func add(_ lhs: Int?, _ rhs: Int?) -> Int? {
-        switch (lhs, rhs) {
-        case let (lhs?, rhs?):
-            lhs + rhs
-        case let (lhs?, nil):
-            lhs
-        case let (nil, rhs?):
-            rhs
-        case (nil, nil):
-            nil
-        }
+        guard let lhs else { return rhs }
+        guard let rhs else { return lhs }
+        return lhs + rhs
     }
 }
 
@@ -584,8 +500,7 @@ public struct CodexLocalUsageModelBreakdown: Sendable, Codable, Identifiable, Eq
         self.model = model
         self.totals = totals
         self.costEstimate = CodexLocalCostEstimate(
-            knownUSD: estimatedCostUSD ?? 0,
-            unknownTokens: hasUnknownCost ? totals.totalTokens ?? 0 : 0)
+            estimatedCostUSD: estimatedCostUSD, hasUnknownCost: hasUnknownCost, totals: totals)
     }
 
     public var estimatedCostUSD: Double? {
@@ -602,30 +517,12 @@ public struct CodexLocalUsageModelBreakdown: Sendable, Codable, Identifiable, Eq
         self.costEstimate = costEstimate
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case model
-        case totals
-        case costEstimate
-        case estimatedCostUSD
-        case hasUnknownCost
-    }
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.model = try container.decode(String.self, forKey: .model)
         self.totals = try container.decode(CodexLocalUsageTotals.self, forKey: .totals)
         self.costEstimate = try container.decodeIfPresent(CodexLocalCostEstimate.self, forKey: .costEstimate)
-            ?? CodexLocalCostEstimate(
-                knownUSD: container.decodeIfPresent(Double.self, forKey: .estimatedCostUSD) ?? 0,
-                unknownTokens: (container.decodeIfPresent(Bool.self, forKey: .hasUnknownCost) ?? false)
-                    ? self.totals.totalTokens ?? 0 : 0)
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.model, forKey: .model)
-        try container.encode(self.totals, forKey: .totals)
-        try container.encode(self.costEstimate, forKey: .costEstimate)
+            ?? CodexLocalCostEstimate(legacy: decoder, totals: self.totals)
     }
 }
 
@@ -649,28 +546,5 @@ public struct CodexLocalUsageDailyPoint: Sendable, Codable, Identifiable, Equata
         self.totalTokens = totalTokens
         self.cachedInputTokens = cachedInputTokens
         self.estimatedCostUSD = estimatedCostUSD
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case day
-        case totalTokens
-        case cachedInputTokens
-        case estimatedCostUSD
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.day = try container.decode(String.self, forKey: .day)
-        self.totalTokens = try container.decode(Int.self, forKey: .totalTokens)
-        self.cachedInputTokens = try container.decodeIfPresent(Int.self, forKey: .cachedInputTokens)
-        self.estimatedCostUSD = try container.decodeIfPresent(Double.self, forKey: .estimatedCostUSD)
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.day, forKey: .day)
-        try container.encode(self.totalTokens, forKey: .totalTokens)
-        try container.encodeIfPresent(self.cachedInputTokens, forKey: .cachedInputTokens)
-        try container.encodeIfPresent(self.estimatedCostUSD, forKey: .estimatedCostUSD)
     }
 }
