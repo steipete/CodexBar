@@ -12,7 +12,6 @@ public enum CommandCodeProviderDescriptor {
             injection: .cookieHeader,
             requiresManualCookieSource: true,
             cookieName: nil,
-            selectedAccountRequiresManualCookieSource: true,
             passiveSourceModes: [.api]),
         selectedAccountSourceModeResolver: { base, account, _ in
             account == nil ? base : .web

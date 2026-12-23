@@ -16,7 +16,8 @@ struct MenuUsageBarPoint: Identifiable, Equatable, MenuUsageBarHoverPoint {
 
 extension InlineUsageDashboardModel.Point: MenuUsageBarHoverPoint {
     var hoverSummary: String? {
-        self.hoverDetail?.summary
+        // The dashboard already formatted the same summary for VoiceOver. Unknown days have no hover.
+        self.hoverDetail == nil ? nil : self.accessibilityValue
     }
 
     var menuUsageBarPoint: MenuUsageBarPoint {

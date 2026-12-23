@@ -520,13 +520,9 @@ struct CookieHeaderCacheTests {
                 to: CookieHeaderCache.legacyURL(for: provider))
 
             #expect(CookieHeaderCache.loadForDisplay(provider: provider)?.cookieHeader == "auth=legacy-display")
-            for _ in 0..<500 {
-                if !CookieHeaderCache.hasLegacyEntryForTesting(provider: provider),
-                   CookieHeaderCache.hasKeychainEntryForTesting(provider: provider)
-                {
-                    break
-                }
-                try await Task.sleep(for: .milliseconds(10))
+            try await requireEventually {
+                !CookieHeaderCache.hasLegacyEntryForTesting(provider: provider) &&
+                    CookieHeaderCache.hasKeychainEntryForTesting(provider: provider)
             }
             #expect(!CookieHeaderCache.hasLegacyEntryForTesting(provider: provider))
             #expect(CookieHeaderCache.hasKeychainEntryForTesting(provider: provider))
@@ -611,12 +607,9 @@ struct CookieHeaderCacheTests {
 
             try await Task.sleep(for: .milliseconds(60))
             var retried: CookieHeaderCache.Entry?
-            for _ in 0..<500 {
+            try await requireEventually {
                 retried = CookieHeaderCache.loadForDisplay(provider: provider)
-                if retried != nil {
-                    break
-                }
-                try await Task.sleep(for: .milliseconds(10))
+                return retried != nil
             }
             #expect(retried?.cookieHeader == "auth=available-after-retry")
         }
@@ -879,15 +872,9 @@ struct CookieHeaderCacheTests {
 
             // The stale lookup returns the old snapshot and schedules a revalidation.
             _ = CookieHeaderCache.loadForDisplay(provider: provider)
-            var refreshed = false
-            for _ in 0..<200 {
-                if CookieHeaderCache.loadForDisplay(provider: provider)?.cookieHeader == "auth=new" {
-                    refreshed = true
-                    break
-                }
-                try await Task.sleep(nanoseconds: 10_000_000)
+            try await requireEventually {
+                CookieHeaderCache.loadForDisplay(provider: provider)?.cookieHeader == "auth=new"
             }
-            #expect(refreshed)
         }
     }
 
@@ -952,14 +939,11 @@ extension CookieHeaderCacheTests {
                             }
                             #expect(preflightCount.value == 1)
                             try await Task.sleep(for: .milliseconds(75))
-                            for _ in 0..<200 {
+                            try await requireEventually {
                                 _ = KeychainCacheStore.withRealKeychainPathForTesting {
                                     CookieHeaderCache.loadForDisplay(provider: .cursor)
                                 }
-                                if preflightCount.value >= 2 {
-                                    break
-                                }
-                                try await Task.sleep(for: .milliseconds(5))
+                                return preflightCount.value >= 2
                             }
                             #expect(preflightCount.value == 2)
                         }
@@ -990,6 +974,7 @@ extension CookieHeaderCacheTests {
                         #expect(preflightCount.value == 1)
 
                         try await Task.sleep(for: .milliseconds(20))
+                        // Exercise repeated lookups to prove that no extra preflight runs.
                         for _ in 0..<100 {
                             _ = KeychainCacheStore.withRealKeychainPathForTesting {
                                 CookieHeaderCache.loadForDisplay(provider: provider)

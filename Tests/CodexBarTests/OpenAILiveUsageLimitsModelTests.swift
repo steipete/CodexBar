@@ -208,10 +208,7 @@ struct OpenAILiveUsageLimitsModelTests {
             settings: settings,
             store: store,
             statusText: { _ in nil },
-            setStatusText: { _, _ in },
-            lastAppActiveRunAt: { _ in nil },
-            setLastAppActiveRunAt: { _, _ in },
-            requestConfirmation: { _ in })
+            setStatusText: { _, _ in })
     }
 
     @Test
@@ -371,10 +368,7 @@ struct OpenAILiveUsageLimitsModelTests {
             settings: settings,
             store: store,
             statusText: { _ in nil },
-            setStatusText: { _, _ in },
-            lastAppActiveRunAt: { _ in nil },
-            setLastAppActiveRunAt: { _, _ in },
-            requestConfirmation: { _ in })
+            setStatusText: { _, _ in })
         let descriptor = try #require(OpenAIAPIProviderImplementation().settingsModelLimits(context: context).first)
         #expect(descriptor.title == "Organization rate limits")
         #expect(descriptor.actions.count == 1)

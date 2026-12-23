@@ -44,10 +44,7 @@ public enum LiteLLMProviderDescriptor {
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
                 showsSecondaryBalanceDescription: true,
-                hidesPrimaryResetWithoutDate: true),
-            menu: ProviderMenuDescriptorPresentation(
-                primaryDescriptionIsDetail: { _ in true },
-                secondaryDescriptionMode: .detailWhenResetDatePresent)),
+                hidesPrimaryResetWithoutDate: true)),
         aliases: ["litellm-proxy"],
         validateContext: { context in
             guard LiteLLMSettingsReader.baseURL(environment: context.env) != nil else {

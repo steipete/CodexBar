@@ -40,12 +40,15 @@ public enum StepFunProviderDescriptor {
             configuredSource: config?.cookieSource ?? (token == nil ? .auto : .manual),
             configuredHeader: token,
             selectedAccount: config?.cookieSource == .off ? nil : context.account)
-        return StepFunProviderSettings(
-            region: config?.stepfunRegion ?? .chinaMainland,
+        let region = config?.stepfunRegion ?? .chinaMainland
+        var settings = StepFunProviderSettings(
+            region: region,
             cookieSource: cookies.cookieSource,
             manualToken: cookies.manualCookieHeader ?? "",
             username: username ?? "",
             password: username == nil ? "" : config?.stepfunPassword ?? "")
+        if let config { settings.cacheScope = config.stepfunCacheScope(for: region) }
+        return settings
     }
 
     /// Credit plans populate only the primary lane, including balances without a reset timestamp.
@@ -170,7 +173,7 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
             }
             return (StepFunTokenNormalizer.normalize(settings.manualToken), .manual)
         }
-        if let cached = CookieHeaderCache.load(provider: .stepfun, scope: context.stepfunRegion.cookieCacheScope) {
+        if let cached = CookieHeaderCache.load(provider: .stepfun, scope: context.settings?.stepfun?.cacheScope) {
             return (StepFunTokenNormalizer.normalize(cached.cookieHeader), .cached)
         }
         guard let configured = try await self.configuredToken(context) else {
@@ -200,12 +203,12 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
             return nil
         }
 
-        if loginOnly { CookieHeaderCache.clear(provider: .stepfun, scope: context.stepfunRegion.cookieCacheScope) }
+        if loginOnly { CookieHeaderCache.clear(provider: .stepfun, scope: context.settings?.stepfun?.cacheScope) }
         let token = try await StepFunUsageFetcher.login(
             username: username, password: password, region: context.stepfunRegion)
         CookieHeaderCache.store(
             provider: .stepfun,
-            scope: context.stepfunRegion.cookieCacheScope,
+            scope: context.settings?.stepfun?.cacheScope,
             cookieHeader: token,
             sourceLabel: "login")
         return (token, .login)
@@ -216,15 +219,22 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
         resolved: ResolvedToken,
         message: String) async throws -> StepFunUsageSnapshot
     {
-        let refreshed = try? await StepFunUsageFetcher.refreshToken(
-            token: resolved.token,
-            region: context.stepfunRegion)
+        let refreshed: String?
+        do {
+            refreshed = try await StepFunUsageFetcher.refreshToken(token: resolved.token, region: context.stepfunRegion)
+        } catch {
+            if (error as? URLError)?.code == .cancelled { throw error }
+            // URLSession can bridge a Swift cancellation into an NSError.
+            if (error as NSError).domain == (CancellationError() as NSError).domain { throw CancellationError() }
+            refreshed = nil
+        }
+        try Task.checkCancellation()
         let retry: ResolvedToken?
         if let refreshed {
             await self.persistRecoveredToken(refreshed, source: resolved.source, context: context)
             retry = (refreshed, resolved.source)
         } else if resolved.source == .cached {
-            CookieHeaderCache.clear(provider: .stepfun, scope: context.stepfunRegion.cookieCacheScope)
+            CookieHeaderCache.clear(provider: .stepfun, scope: context.settings?.stepfun?.cacheScope)
             retry = try await self.configuredToken(context)
         } else {
             retry = nil
@@ -265,7 +275,7 @@ struct StepFunWebFetchStrategy: ProviderFetchStrategy {
         case .cached, .login:
             CookieHeaderCache.store(
                 provider: .stepfun,
-                scope: context.stepfunRegion.cookieCacheScope,
+                scope: context.settings?.stepfun?.cacheScope,
                 cookieHeader: token,
                 sourceLabel: "refresh")
         case .manual, .environmentToken:

@@ -105,29 +105,14 @@ struct DeferredMenuInteractionRefreshTailTests {
         await enrichmentTask?.value
         controller.scheduleDeferredMenuInteractionRefreshIfNeeded(delay: .zero)
 
-        let completedExactlyOnce = await Self.waitUntil {
+        await expectEventually {
             deferredRefreshCount == 1 &&
                 providerRefreshCount == 2 &&
                 !controller.deferredMenuInteractionRefreshPending
         }
-        #expect(completedExactlyOnce)
         #expect(deferredRefreshCount == 1)
         #expect(providerRefreshCount == 2)
         #expect(controller.deferredMenuInteractionRefreshProviders.isEmpty)
-    }
-
-    private static func waitUntil(
-        timeout: Duration = .seconds(2),
-        condition: @escaping @MainActor () -> Bool) async -> Bool
-    {
-        let deadline = ContinuousClock.now + timeout
-        while !condition() {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return true
     }
 }
 
@@ -153,14 +138,7 @@ private actor DeferredMenuRefreshTokenTailBlocker {
     }
 
     func waitUntilStarted(timeout: Duration = .seconds(2)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while self.started == 0 {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.started > 0 }
     }
 
     func release() {

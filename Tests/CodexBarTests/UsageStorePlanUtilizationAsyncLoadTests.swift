@@ -279,10 +279,7 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
                 now: newCapture)
             recordCompleted = true
         }
-        for _ in 0..<1000 where !recordStarted {
-            await Task.yield()
-        }
-        #expect(recordStarted)
+        await expectEventually { recordStarted }
         #expect(!recordCompleted)
         #expect(store.planUtilizationHistory.isEmpty)
 
@@ -295,13 +292,12 @@ struct UsageStorePlanUtilizationAsyncLoadTests {
             name: .session,
             windowMinutes: 300)
         var persisted: PlanUtilizationSeriesHistory?
-        for _ in 0..<100 {
+        await expectEventually {
             persisted = findSeries(
                 historyStore.load()[.claude]?.unscoped ?? [],
                 name: .session,
                 windowMinutes: 300)
-            if persisted == inMemory { break }
-            try? await Task.sleep(for: .milliseconds(10))
+            return persisted == inMemory
         }
         #expect(inMemory?.entries.map(\.capturedAt) == [oldCapture, newCapture])
         #expect(inMemory?.entries.map(\.usedPercent) == [20, 42])

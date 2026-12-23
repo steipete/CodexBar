@@ -48,6 +48,16 @@ extension StatusItemController {
         if switcher.includesOverview {
             selections.insert(.overview, at: 0)
         }
+        // Only skip speculative work. Attaching a tab still checks its live width and account display.
+        let cached = self.mergedSwitcherContentCaches[ObjectIdentifier(menu)]
+        let localization = self.menuLocalizationSignature()
+        selections.removeAll { selection in
+            if selection == switcher.selection { return true }
+            guard let entry = cached?[selection] else { return false }
+            return entry.requiredMenuContentVersion == self.menuSession.contentVersion &&
+                entry.localizationSignature == localization
+        }
+        guard !selections.isEmpty else { return }
         // Provider tabs measure the same set of contextual actions. Overview substitutes
         // its own actions for the selected provider, so it must still measure separately.
         var descriptors: [UsageProvider: MenuDescriptor] = [:]
@@ -55,11 +65,11 @@ extension StatusItemController {
             descriptors[provider] = self.makeMenuDescriptor(provider: provider, includeContextualActions: true)
         }
         let providerWidth = self.measuredMenuCardWidth(for: descriptors.map { ($0.key, $0.value.sections) })
-        for selection in selections where selection != switcher.selection {
+        for selection in selections {
             let context = self.menuUpdateContext(
                 selection: selection,
                 enabledProviders: enabledProviders,
-                descriptor: selection.provider.flatMap { descriptors[$0] },
+                descriptors: descriptors,
                 width: selection == .overview || descriptors.isEmpty ? nil : providerWidth)
             self.warmMergedSwitcherContentIfMissing(in: menu, context: context)
         }
@@ -70,7 +80,7 @@ extension StatusItemController {
         enabledProviders: [UsageProvider],
         provider: UsageProvider? = nil,
         liveMenu: NSMenu? = nil,
-        descriptor: MenuDescriptor? = nil,
+        descriptors: [UsageProvider: MenuDescriptor] = [:],
         width: CGFloat? = nil) -> MenuUpdateContext
     {
         let selectedProvider: UsageProvider? = switch selection {
@@ -85,14 +95,17 @@ extension StatusItemController {
             codex = self.stableCodexAccountMenuDisplay(codex, menu: liveMenu, provider: currentProvider)
         }
         let token = contextual ? self.tokenAccountMenuDisplay(for: currentProvider) : nil
-        let descriptor = descriptor ?? self.makeMenuDescriptor(
+        let descriptor = selection?.provider.flatMap { descriptors[$0] } ?? self.makeMenuDescriptor(
             provider: selectedProvider, includeContextualActions: contextual, selection: selection)
         return MenuUpdateContext(
             provider: selectedProvider,
             currentProvider: currentProvider,
             switcherSelection: selection ?? .provider(currentProvider.instanceID),
             menuWidth: width ?? self.menuCardWidth(
-                for: enabledProviders, selectedProvider: selectedProvider, descriptor: descriptor),
+                for: enabledProviders,
+                selectedProvider: selectedProvider,
+                descriptor: descriptor,
+                siblings: descriptors),
             codexAccountDisplay: codex,
             tokenAccountDisplay: token,
             openAIContext: self.openAIWebContext(

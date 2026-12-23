@@ -80,11 +80,14 @@ public enum DoubaoProviderDescriptor {
             presentation: ProviderUsagePresentation(
                 iconWindowResolver: { context in
                     ProviderUsageWindowPair(
-                        primary: context.snapshot.primary ?? context.snapshot.extraRateWindows?
-                            .first(where: { $0.id == "doubao-agent-session" })?.window,
-                        secondary: context.snapshot.secondary ?? context.snapshot.extraRateWindows?
-                            .first(where: { $0.id == "doubao-agent-weekly" })?.window)
+                        primary: context.snapshot.primary ?? Self.agentPlanWindow(
+                            in: context.snapshot,
+                            id: Self.agentSessionWindowID)?.window,
+                        secondary: context.snapshot.secondary ?? Self.agentPlanWindow(
+                            in: context.snapshot,
+                            id: Self.agentWeeklyWindowID)?.window)
                 },
+                fallbackQuotaIDs: (self.agentSessionWindowID, self.agentWeeklyWindowID, self.agentMonthlyWindowID),
                 primaryBindingQuotaLanes: [.secondary, .tertiary]),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .cli, .api],
@@ -93,6 +96,13 @@ public enum DoubaoProviderDescriptor {
                 name: "doubao",
                 aliases: ["volcengine", "ark", "bytedance"],
                 versionDetector: nil))
+    }
+
+    private static let agentSessionWindowID = "doubao-agent-session"
+    private static let agentWeeklyWindowID = "doubao-agent-weekly"
+    private static let agentMonthlyWindowID = "doubao-agent-monthly"
+    private static func agentPlanWindow(in snapshot: UsageSnapshot, id: String) -> NamedRateWindow? {
+        snapshot.extraRateWindows?.first(where: { $0.id == id && $0.usageKnown })
     }
 
     private static func applyCredentialConfig(

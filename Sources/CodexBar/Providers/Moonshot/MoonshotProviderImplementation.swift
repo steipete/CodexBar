@@ -58,7 +58,7 @@ struct MoonshotProviderImplementation: ProviderImplementation {
                     ProviderSettingsActionDescriptor.openURL(
                         id: "moonshot-open-dashboard",
                         title: "Open regional console",
-                        url: context.settings.moonshotRegion.consoleURL),
+                        url: context.settings.moonshotDashboardURL(environment: ProcessInfo.processInfo.environment)),
                 ],
                 isVisible: nil),
         ]

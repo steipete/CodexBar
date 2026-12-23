@@ -58,7 +58,6 @@ public enum ClaudeSwapAccountReader {
         let result = try await self.runCredentialTransaction(
             executablePath: executablePath,
             arguments: ["--switch-to", String(accountNumber), "--json"],
-            acceptsNonZeroExit: true,
             label: "claude-swap switch")
         let parsed = try ClaudeSwapSwitchParser.parse(Data(result.utf8))
         guard parsed.toAccountNumber == accountNumber else {
@@ -126,7 +125,6 @@ public enum ClaudeSwapAccountReader {
     private static func runCredentialTransaction(
         executablePath: String,
         arguments: [String],
-        acceptsNonZeroExit: Bool,
         label: String) async throws -> String
     {
         let binary = try self.resolvedExecutablePath(executablePath)
@@ -134,7 +132,7 @@ public enum ClaudeSwapAccountReader {
             binary: binary,
             arguments: arguments,
             environment: ProcessInfo.processInfo.environment,
-            acceptsNonZeroExit: acceptsNonZeroExit,
+            acceptsNonZeroExit: true,
             label: label)
         guard result.stdout.utf8.count <= self.maxOutputBytes else {
             throw ClaudeSwapAccountReaderError.outputTooLarge(byteCount: result.stdout.utf8.count)

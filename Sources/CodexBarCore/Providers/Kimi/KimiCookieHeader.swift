@@ -10,13 +10,28 @@ public struct KimiCookieOverride: Sendable {
 
 public enum KimiCookieHeader {
     public static func resolveCookieOverride(context: ProviderFetchContext) -> KimiCookieOverride? {
-        if let settings = context.settings?.kimi, settings.cookieSource == .manual,
-           let manual = settings.manualCookieHeader, !manual.isEmpty
+        self.resolveCookieOverride(settings: context.settings?.kimi, environment: context.env)
+    }
+
+    static func resolveCookieOverride(
+        settings: KimiProviderSettings?,
+        environment: [String: String]) -> KimiCookieOverride?
+    {
+        guard settings?.cookieSource != .off else { return nil }
+        if settings?.cookieSource == .manual,
+           let manual = SettingsValue.cleaned(settings?.manualCookieHeader)
         {
             return self.override(from: manual)
         }
-        return self.override(from: context.env["KIMI_MANUAL_COOKIE"])
-            ?? self.override(from: KimiSettingsReader.authToken(environment: context.env))
+        return self.override(from: environment["KIMI_MANUAL_COOKIE"])
+            ?? self.override(from: KimiSettingsReader.authToken(environment: environment))
+    }
+
+    static func fallbackToken(settings: KimiProviderSettings?, environment: [String: String]) -> String? {
+        guard settings?.cookieSource != .off,
+              settings?.cookieSource != .manual || SettingsValue.cleaned(settings?.manualCookieHeader) == nil
+        else { return nil }
+        return KimiSettingsReader.authToken(environment: environment)
     }
 
     public static func override(from raw: String?) -> KimiCookieOverride? {

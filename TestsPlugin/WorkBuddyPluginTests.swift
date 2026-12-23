@@ -230,12 +230,20 @@ struct WorkBuddyPluginTests {
           {"PackageCode":"TCACA_code_002_AkiJS3ZHF5","CapacityUnit":"credits","CycleEndTime":"2026-11-24 12:44:13"}
         ]}}
         """#
+        // Express the last second of the local day in WorkBuddy's China Standard Time.
+        let calendar = Calendar(identifier: .gregorian)
+        let midnight = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 12)))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 8 * 3600)
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let expiry = formatter.string(from: midnight.addingTimeInterval(-1))
         // The trial grant lapses before any reward grant, so it must not bound the reward window.
         let free = #"""
         {"code":0,"msg":"OK","data":{"Accounts":[
           {"PackageCode":"TCACA_code_008_cfWoLwvjU4","CapacityUnit":"credits","CycleEndTime":"2026-10-31 23:59:59"},
           {"PackageCode":"TCACA_code_007_nzdH5h4Nl0","CapacityUnit":"credits","CycleEndTime":"2026-11-18 17:11:10","CycleCapacityRemain":"600"},
-          {"PackageCode":"TCACA_code_007_nzdH5h4Nl0","CapacityUnit":"credits","CycleEndTime":"2026-11-11 23:09:21","CycleCapacityRemain":"21"}
+          {"PackageCode":"TCACA_code_007_nzdH5h4Nl0","CapacityUnit":"credits","CycleEndTime":"\#(expiry)","CycleCapacityRemain":"21"}
         ]}}
         """#
         let snapshot = try await Self.fetch(

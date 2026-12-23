@@ -711,13 +711,14 @@ struct ClaudeOAuthTests {
         oauth: Bool,
         expected: ClaudeUsageDataSource)
     {
-        let strategy = ClaudeProviderDescriptor.resolveUsageStrategy(
+        let plan = ClaudeSourcePlanner.resolve(input: ClaudeSourcePlanningInput(
+            runtime: .app,
             selectedDataSource: .auto,
             webExtrasEnabled: false,
             hasWebSession: web,
             hasCLI: cli,
-            hasOAuthCredentials: oauth)
-        #expect(strategy.dataSource == expected)
+            hasOAuthCredentials: oauth))
+        #expect(plan.preferredStep?.dataSource == expected)
     }
 }
 
