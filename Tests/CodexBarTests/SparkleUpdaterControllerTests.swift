@@ -16,7 +16,7 @@ struct SparkleUpdaterControllerTests {
             immediateInstallationBlock: { immediateInstallWasCalled = true })
 
         #expect(!handlesInstallation)
-        try await self.expectUpdateReady(true, in: fixture.subject)
+        try await requireEventually { fixture.subject.updateStatus.isUpdateReady }
         #expect(!immediateInstallWasCalled)
     }
 
@@ -27,7 +27,7 @@ struct SparkleUpdaterControllerTests {
 
         fixture.subject.updater(fixture.updater, userDidMake: .dismiss, forUpdate: .empty(), state: state)
 
-        try await self.expectUpdateReady(true, in: fixture.subject)
+        try await requireEventually { fixture.subject.updateStatus.isUpdateReady }
     }
 
     @Test
@@ -37,7 +37,7 @@ struct SparkleUpdaterControllerTests {
 
         fixture.subject.updater(fixture.updater, userDidMake: .dismiss, forUpdate: .empty(), state: state)
 
-        try await self.expectUpdateReady(false, in: fixture.subject)
+        try await requireEventually { !fixture.subject.updateStatus.isUpdateReady }
     }
 
     @Test(arguments: [SPUUserUpdateChoice.install, .skip], [SPUUserUpdateStage.downloaded, .installing])
@@ -50,7 +50,7 @@ struct SparkleUpdaterControllerTests {
 
         fixture.subject.updater(fixture.updater, userDidMake: choice, forUpdate: .empty(), state: state)
 
-        try await self.expectUpdateReady(false, in: fixture.subject)
+        try await requireEventually { !fixture.subject.updateStatus.isUpdateReady }
     }
 
     @Test
@@ -61,7 +61,7 @@ struct SparkleUpdaterControllerTests {
             fixture.updater,
             didAbortWithError: NSError(domain: "SparkleUpdaterControllerTests", code: 1))
 
-        try await self.expectUpdateReady(false, in: fixture.subject)
+        try await requireEventually { !fixture.subject.updateStatus.isUpdateReady }
     }
 
     @Test
@@ -73,7 +73,7 @@ struct SparkleUpdaterControllerTests {
             failedToDownloadUpdate: .empty(),
             error: NSError(domain: "SparkleUpdaterControllerTests", code: 1))
 
-        try await self.expectUpdateReady(false, in: fixture.subject)
+        try await requireEventually { !fixture.subject.updateStatus.isUpdateReady }
     }
 
     @Test
@@ -82,7 +82,7 @@ struct SparkleUpdaterControllerTests {
 
         fixture.subject.userDidCancelDownload(fixture.updater)
 
-        try await self.expectUpdateReady(false, in: fixture.subject)
+        try await requireEventually { !fixture.subject.updateStatus.isUpdateReady }
     }
 
     private func makeFixture(isUpdateReady: Bool = false)
@@ -110,14 +110,5 @@ struct SparkleUpdaterControllerTests {
         #expect(state.stage == stage)
         #expect(state.userInitiated)
         return state
-    }
-
-    private func expectUpdateReady(_ expected: Bool, in subject: SparkleUpdaterController) async throws {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(2))
-        while subject.updateStatus.isUpdateReady != expected, clock.now < deadline {
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        #expect(subject.updateStatus.isUpdateReady == expected)
     }
 }

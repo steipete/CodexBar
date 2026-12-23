@@ -139,13 +139,13 @@ struct StayAwakeTests {
             remoteFetch: { _ in [] },
             powerAssertion: assertions.api)
         store.start()
-        try await scan.waitForCall(1)
+        try await requireEventually(timeout: .seconds(30)) { await scan.count == 1 }
         settings.stayAwakeEnabled = false
         store.settingsDidChange(remoteConfigurationChanged: false)
         settings.stayAwakeEnabled = true
         store.settingsDidChange(remoteConfigurationChanged: false)
         await scan.release([Self.session(pid: 42)])
-        try await scan.waitForCall(2)
+        try await requireEventually(timeout: .seconds(30)) { await scan.count == 2 }
         #expect(assertions.counts.0 == 0)
         store.stop()
         await scan.release([Self.session(pid: 42)])
@@ -164,15 +164,6 @@ struct StayAwakeTests {
         func release(_ sessions: [AgentSession]) {
             self.continuation?.resume(returning: sessions)
             self.continuation = nil
-        }
-
-        func waitForCall(_ count: Int) async throws {
-            // Other suites can hold MainActor during synchronous source audits.
-            let deadline = ContinuousClock.now + .seconds(30)
-            while self.count < count, ContinuousClock.now < deadline {
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            #expect(self.count == count)
         }
     }
 

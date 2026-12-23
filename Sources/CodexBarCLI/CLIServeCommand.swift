@@ -569,8 +569,11 @@ extension CodexBarCLI {
             fail(startupError.localizedDescription)
         }
 
-        let heapTrimmer = CLIServeHeapTrimmer.start()
-        defer { heapTrimmer?.cancel() }
+        #if canImport(Darwin)
+        CLIServeMemoryRelief.restartWithAppAllocatorPolicy()
+        #endif
+        let memoryRelief = CLIServeMemoryRelief(
+            quietDelay: CLIServeMemoryRelief.quietDelay(refreshInterval: refreshInterval))
 
         // Resolve the running build version once, at startup, before an in-place
         // app/tarball update can replace the on-disk binary. Resolving it lazily
@@ -578,9 +581,11 @@ extension CodexBarCLI {
         // and defeat the client stale-process detection this field exists for.
         let runtime = ServeRuntime(
             configStore: CodexBarConfigStore(),
-            cache: CLIServeResponseCache(),
+            cache: CLIServeResponseCache(
+                operations: CLIServeOperationCoordinator(sourceFinished: memoryRelief.workFinished)),
             providerOperations: CLIServeOperationCoordinator(),
-            costOperations: CLIServeOperationCoordinator(),
+            // A scan can outlive the request that timed out waiting for it.
+            costOperations: CLIServeOperationCoordinator(sourceFinished: memoryRelief.workFinished),
             refreshInterval: refreshInterval,
             requestTimeout: requestTimeout,
             healthVersion: Self.currentVersion(),

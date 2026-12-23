@@ -2,6 +2,43 @@
 
 ## 0.88.2 — Unreleased
 
+### Added
+
+- Proton Lumo: show remaining API credits using a Lumo Code file login or a manual AUTH cookie (#5734). Thanks @kachapman!
+
+### Changed
+
+- Memory: the app rests at about half the memory of 0.88.1 with a long history, because it gives memory back to macOS right after each refresh (#5795).
+- Cost history: opening long Codex and Claude histories takes less than half the CPU and a third of the peak memory of 0.88.1, and the saved Codex history shrinks by almost half. The first launch converts it once (#5754, #5739).
+- Background refreshes: skip unchanged status, error, history and icon updates, blink timers and forecasts that would not be shown (#5740, #5743, #5745).
+- CLI: `codexbar serve` rests at about 20 MB instead of 270 MB with a long history, answers repeat polls with about 98% less CPU, and its dashboard stops polling while the tab is in the background. `codexbar hooks watch` sleeps between checks instead of waking five times a second (#5799, #5783, #5738).
+- OpenCode Go: idle refreshes reuse daily totals for unchanged local histories (#5737).
+- Sessions and workspaces: reduce repeated file reads and lookups while scanning local Codex, Pi and OpenCodex sessions (#5741).
+- Performance: Gemini and Antigravity status checks skip Google incidents that have already ended, and browser cookie checks look up installed browsers once instead of dozens of times (#5749).
+- Menu: do less work when opening, switching providers or refreshing, and keep less chart data after closing (#5790).
+
+### Fixed
+
+- Claude: give Claude Code up to three seconds to save a renewed login after a usage check instead of stopping it right away, never run two sign-in checks at once, and say "Claude Code is signed out" instead of reporting a missing browser cookie (#5784, #5794). Thanks @marcus7989!
+- Augment: the menu offers "Open Augment (Log Out & Back In)" again when the session is missing or expired, and CodexBar no longer reads browser cookies every minute while the session is healthy (#5753).
+- Claude: rebuild a missing or outdated cost report from the cached history instead of reading every transcript again, which could take over a minute of CPU time (#5786).
+- StepFun: retire the cached session when you change the username or password, and keep it when a refresh is cancelled (#5759, #5760). Thanks @LeoLin990405!
+- Trae CN: try the next browser profile when the token service reports a signed-out session with HTTP 200 (#5763, #5765). Thanks @LeoLin990405!
+- Qoder: retry saved browser sessions after a redirect to the sign-in page, and keep cookies on unrelated redirects (#5766, #5768). Thanks @LeoLin990405!
+- Kimi: stop using a shell token when cookies are Off or the Manual entry can't be read (#5767, #5769). Thanks @LeoLin990405!
+- Kimi: show monthly-only usage in the Automatic menu bar gauge and ignore expired monthly limits (#5772, #5773). Thanks @LeoLin990405!
+- Moonshot: keep saved keys and dashboard links on the selected site when the shell specifies another region (#5779, #5782). Thanks @LeoLin990405!
+- Notifications: report expired sign-ins for MiMo, Doubao, Alibaba Coding Plan, Alibaba Token Plan CLI and Qwen Cloud (#5755, #5791). Thanks @LeoLin990405!
+- Accounts: leave saved cookie accounts inactive when you choose Automatic, so StepFun login and MiniMax keys work without deleting them (#5756, #5791). Thanks @LeoLin990405!
+- Antigravity: estimate costs for Gemini Helium turns recorded as `gemini-4-helium` (#5787, #5792). Thanks @Pjhhhhh!
+- Simplified Chinese: Antigravity menu bar labels use the same compact 5h and W as Codex (#5789). Thanks @xhay1122!
+- DeepSeek: pick the per-key currency from the requested period and keep refunds and adjustments that cancel out (#5757, #5758). Thanks @LeoLin990405!
+- MiniMax: cancelling a refresh during the China mainland retry no longer reports an invalid token (#5761, #5762). Thanks @LeoLin990405!
+- MiniMax: billing history no longer pages without end, and records with a zero timestamp or blank date use their next usable date (#5770, #5771). Thanks @LeoLin990405!
+- WorkBuddy: show reward expiry on the correct day instead of the next one (#5774, #5775). Thanks @LeoLin990405!
+- Doubao: accounts with only an Agent Plan show their usage in the menu bar and widgets (#5777, #5780). Thanks @LeoLin990405!
+- Doubao: an incomplete AK/SK pair in Settings no longer mixes with keys from the environment (#5778, #5781). Thanks @LeoLin990405!
+
 ## 0.88.1 — 2026-12-22
 
 **Highlights:** Today's Codex cost keeps moving while older history is still being indexed, and large Codex and Claude histories open with less CPU and memory. Muse subscriptions load again after a site change, Muse Code stops asking for the Keychain password after each login renewal, Claude shows the login you are using now, and Kiro joins the Usage and Switcher widgets. Many provider login and balance fixes come from @LeoLin990405.

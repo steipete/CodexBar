@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 
 plist = plistlib.loads(Path(sys.argv[1]).read_bytes())
-assert plist.get("LSEnvironment") == {"MallocLargeCache": "0"}
+assert plist.get("LSEnvironment") == {"MallocSpaceEfficient": "1"}
 assert plist.get("SUAutomaticallyUpdate") is True
 assert plist.get("NSAppleEventsUsageDescription") == (
     "CodexBar runs commands in your selected terminal when you choose Open Terminal."

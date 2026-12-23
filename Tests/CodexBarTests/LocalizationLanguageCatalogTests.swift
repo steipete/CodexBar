@@ -9,7 +9,7 @@ struct LocalizationLanguageCatalogTests {
             #expect(L("Accounts") == "حساب\u{200C}ها")
         }
         CodexBarLocalizationOverride.$appLanguage.withValue("ar") {
-            #expect(L("Google accounts") == "حسابات Google")
+            #expect(L("Accounts") == "الحسابات")
         }
     }
 
@@ -255,18 +255,6 @@ struct LocalizationLanguageCatalogTests {
     }
 
     @Test
-    func `app language catalog includes Galician`() {
-        #expect(AppLanguage.allCases.contains(.galician))
-        #expect(AppLanguage.galician.rawValue == "gl")
-    }
-
-    @Test
-    func `app language catalog includes Czech`() {
-        #expect(AppLanguage.allCases.contains(.czech))
-        #expect(AppLanguage.czech.rawValue == "cs")
-    }
-
-    @Test
     func `adaptive activity consent is localized in every app language`() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -477,34 +465,20 @@ struct LocalizationLanguageCatalogTests {
         #expect(german["refresh_manual"] == "Manuell")
     }
 
-    @Test
-    func `galician localization matches the English catalog`() throws {
+    @Test(arguments: [(AppLanguage.galician, "gl"), (.czech, "cs")])
+    func `Galician and Czech match the English catalog`(option: AppLanguage, language: String) throws {
+        #expect(AppLanguage.allCases.contains(option))
+        #expect(option.rawValue == language)
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let resourcesURL = root.appendingPathComponent("Sources/CodexBar/Resources")
-        let englishURL = resourcesURL.appendingPathComponent("en.lproj/Localizable.strings")
-        let galicianURL = resourcesURL.appendingPathComponent("gl.lproj/Localizable.strings")
-        let english = try #require(NSDictionary(contentsOf: englishURL) as? [String: String])
-        let galician = try #require(NSDictionary(contentsOf: galicianURL) as? [String: String])
-
-        #expect(Set(galician.keys) == Set(english.keys))
-    }
-
-    @Test
-    func `czech localization matches the English catalog`() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let resourcesURL = root.appendingPathComponent("Sources/CodexBar/Resources")
-        let englishURL = resourcesURL.appendingPathComponent("en.lproj/Localizable.strings")
-        let czechURL = resourcesURL.appendingPathComponent("cs.lproj/Localizable.strings")
-        let english = try #require(NSDictionary(contentsOf: englishURL) as? [String: String])
-        let czech = try #require(NSDictionary(contentsOf: czechURL) as? [String: String])
-
-        #expect(Set(czech.keys) == Set(english.keys))
+        let resources = root.appendingPathComponent("Sources/CodexBar/Resources")
+        func keys(_ locale: String) throws -> Set<String> {
+            let url = resources.appendingPathComponent("\(locale).lproj/Localizable.strings")
+            return try Set(#require(NSDictionary(contentsOf: url) as? [String: String]).keys)
+        }
+        #expect(try keys(language) == keys("en"))
     }
 
     @Test
@@ -519,7 +493,7 @@ struct LocalizationLanguageCatalogTests {
             includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "lproj" }
 
-        #expect(catalogs.count == 24)
+        #expect(catalogs.count == AppLanguage.allCases.count - 1)
         for catalogURL in catalogs {
             let stringsURL = catalogURL.appendingPathComponent("Localizable.strings")
             let catalog = try #require(NSDictionary(contentsOf: stringsURL) as? [String: String])
@@ -544,7 +518,7 @@ struct LocalizationLanguageCatalogTests {
             includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "lproj" }
 
-        #expect(catalogs.count == 24)
+        #expect(catalogs.count == AppLanguage.allCases.count - 1)
         for catalogURL in catalogs {
             let stringsURL = catalogURL.appendingPathComponent("Localizable.strings")
             let catalog = try #require(NSDictionary(contentsOf: stringsURL) as? [String: String])
@@ -706,7 +680,6 @@ struct LocalizationLanguageCatalogTests {
         #expect(turkish["language_turkish"] == "Türkçe")
         #expect(turkish["tab_general"] == "Genel")
         #expect(turkish["quit_app"] == "CodexBar'dan Çık")
-        #expect(turkish["display_mode_percent_desc"]?.contains("%45") == true)
         #expect(turkish["session_depleted_notification_body"]?.hasPrefix("0% kaldı.") == true)
 
         let format = try #require(turkish["quota_warning_notification_body"])
@@ -739,8 +712,7 @@ struct LocalizationLanguageCatalogTests {
         #expect(Set(italian.keys) == Set(english.keys))
         #expect(italian["Individual credits"] == "Crediti individuali")
         #expect(italian["Workspace"] == "Spazio di lavoro")
-        #expect(italian["display_mode_reset_time"] == "Ora di reimpostazione")
-        #expect(italian["display_mode_reset_time_desc"]?.contains("↻ 15:56") == true)
+        #expect(italian["Resets %@"] == "Si resetta %@")
         #expect(italian["ory_session_…=…; csrftoken=…"] == "ory_session_…=…; csrftoken=…")
         #expect(italian["quota_warning_notifications_subtitle"]?.contains("scende sotto") == true)
         #expect(italian["metric_mistral_payg"] == "A consumo")
@@ -786,7 +758,6 @@ struct LocalizationLanguageCatalogTests {
         "GitHub cookies",
         "Google AI Ultra",
         "Google Developer Program",
-        "Google OAuth",
         "Grok Build",
         "Grok CLI",
         "Helmcode Cloud",
@@ -822,7 +793,6 @@ struct LocalizationLanguageCatalogTests {
         "__raycast_session=…; csrf_token=…",
         "abliteration.ai",
         "ak_…",
-        "antigravity-cli-usage",
         "antigravity-cli-version",
         "byte_unit_byte",
         "byte_unit_gigabyte",
@@ -956,8 +926,7 @@ extension LocalizationLanguageCatalogTests {
         #expect(Set(polish.keys) == Set(english.keys))
         #expect(polish["Individual credits"] == "Kredyty indywidualne")
         #expect(polish["Workspace"] == "Obszar roboczy")
-        #expect(polish["display_mode_reset_time"] == "Godzina resetu")
-        #expect(polish["display_mode_reset_time_desc"]?.contains("↻ 15:56") == true)
+        #expect(polish["Resets %@"] == "Reset %@")
     }
 
     @Test

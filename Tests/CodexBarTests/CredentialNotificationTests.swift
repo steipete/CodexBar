@@ -63,6 +63,37 @@ struct CredentialNotificationTests {
     }
 
     @Test
+    func `terminal native sign-in failures start only one episode per account`() {
+        let settings = testSettingsStore(suiteName: #function)
+        settings.credentialExpiryNotificationsEnabled = true
+        let store = Self.store(settings)
+        var posted = 0
+        store._test_credentialNotificationPost = { _, completion in
+            posted += 1
+            completion(true)
+        }
+        let failures: [(UsageProvider, Error)] = [
+            (.mimo, MiMoUsageError.loginRequired), (.mimo, MiMoUsageError.invalidCredentials),
+            (.doubao, DoubaoUsageError.apiError(401, "fixture")),
+            (.alibaba, AlibabaCodingPlanUsageError.loginRequired),
+            (.alibaba, AlibabaCodingPlanUsageError.invalidCredentials),
+            (.alibabatokenplan, AlibabaTokenPlanCLIUsageError.authenticationRequired(
+                .internationalPersonal, oauth: true)),
+            (.qwencloud, QwenCloudUsageError.loginRequired), (.qwencloud, QwenCloudUsageError.invalidCredentials),
+        ]
+        for (index, item) in failures.enumerated() {
+            let (provider, error) = item
+            let key = CredentialNotificationKey(provider: provider, account: String(index))
+            store.handleCredentialOutcome(provider: provider, account: key.account, result: .failure(error))
+            let episode = store.credentialNotificationEpisodes[key]
+            #expect(episode != nil)
+            store.handleCredentialOutcome(provider: provider, account: key.account, result: .failure(error))
+            #expect(store.credentialNotificationEpisodes[key] == episode)
+            #expect(posted == index + 1)
+        }
+    }
+
+    @Test
     func `native credential errors exclude quota network permission and parse failures`() {
         let auth: [Error] = [
             KimiAPIError.expiredCodeCredential, KimiAPIError.invalidCodeCredential,
@@ -83,6 +114,10 @@ struct CredentialNotificationTests {
             ClaudeOAuthCredentialsError.refreshFailed("network offline"),
             ClaudeUsageError
                 .oauthFailed(ClaudeOAuthCredentialsError.refreshFailed("network offline").localizedDescription),
+            CancellationError(), URLError(.cancelled), DoubaoUsageError.apiError(403, "denied"),
+            DoubaoUsageError.noPlanUsage(nil), AlibabaTokenPlanCLIUsageError.commandFailed,
+            AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion, MiMoUsageError.parseFailed("login required"),
+            QwenCloudUsageError.networkError("expired"),
             DoubaoUsageError.arkcliTimedOut, DoubaoUsageError.arkcliNotFound,
             AlibabaTokenPlanUsageError.apiError("insufficient balance"),
             AugmentStatusProbeError.networkError("login required"),

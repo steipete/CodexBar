@@ -111,12 +111,14 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
                 }
                 guard 1...Manifest.currentFormat ~= manifest.format else { throw CocoaError(.fileReadCorruptFile) }
                 let header = try decoder.decode(Header.self, from: manifest.header)
+                let directory = Self.directory(at: url)
                 var values: [String: Value] = [:]
                 for descriptor in manifest.shards.values {
                     let reference = descriptor.digest
                     guard reference.count == 64, reference.allSatisfy(\.isHexDigit),
+                          // Without the hint, Foundation asks the disk whether each of these is a folder.
                           let shard = CostUsageClaudeCacheIO.read(
-                              at: Self.directory(at: url).appendingPathComponent(reference + ".json"),
+                              at: directory.appendingPathComponent(reference + ".json", isDirectory: false),
                               options: .mappedIfSafe), shard.count == descriptor.bytes, Self.digest(shard) == reference
                     else { throw CocoaError(.fileReadCorruptFile) }
                     let decoded = try Value.decodeShard(shard, decoder: decoder)

@@ -26,7 +26,7 @@ struct ClaudeWebCookieRenewalTests {
 
         #expect(usage.sessionPercentUsed == 11)
         #expect(usage.extraUsageCost?.balance == nil)
-        #expect(await probe.waitForCancellation())
+        await expectEventually { await probe.cancelled }
     }
 
     @Test
@@ -53,7 +53,7 @@ struct ClaudeWebCookieRenewalTests {
         await #expect(throws: CancellationError.self) {
             try await fetchTask.value
         }
-        #expect(await probe.waitForCancellation())
+        await expectEventually { await probe.cancelled }
     }
 
     @Test
@@ -301,9 +301,7 @@ struct ClaudeWebCookieRenewalTests {
                 let second = Task {
                     try await ClaudeWebAPIFetcher.fetchUsage(browserDetection: BrowserDetection(cacheTTL: 0))
                 }
-                for _ in 0..<20 {
-                    await Task.yield()
-                }
+                await yieldForPendingTasks(20)
                 if cancelWaiter {
                     second.cancel()
                     await #expect(throws: CancellationError.self) {
@@ -508,7 +506,7 @@ struct ClaudeWebCookieRenewalTests {
 
 private actor ClaudePrepaidRequestProbe {
     private var started = false
-    private var cancelled = false
+    private(set) var cancelled = false
     private var startedWaiters: [CheckedContinuation<Void, Never>] = []
 
     func stallUntilCancelled() async throws {
@@ -532,14 +530,6 @@ private actor ClaudePrepaidRequestProbe {
         await withCheckedContinuation { continuation in
             self.startedWaiters.append(continuation)
         }
-    }
-
-    func waitForCancellation() async -> Bool {
-        for _ in 0..<100 {
-            if self.cancelled { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return self.cancelled
     }
 }
 

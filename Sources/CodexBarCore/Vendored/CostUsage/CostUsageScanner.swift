@@ -2433,15 +2433,18 @@ enum CostUsageScanner {
     }
 
     static func isWithinCodexRoots(fileURL: URL, roots: [URL]) -> Bool {
-        let filePath = self.codexResolvedPath(fileURL)
+        let folder = self.codexResolvedPath(fileURL.deletingLastPathComponent()) + "/"
         return roots.contains { root in
             let rootPath = self.codexResolvedPath(root)
-            if filePath == rootPath {
-                return true
-            }
-            let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
-            return filePath.hasPrefix(prefix)
+            return folder.hasPrefix(rootPath.hasSuffix("/") ? rootPath : rootPath + "/")
         }
+    }
+
+    /// A session belongs to the folder that lists it, even when the file itself is a link to another disk. Every
+    /// listing must use this name: the ledger drops and rereads files whose name changes between rounds.
+    private static func codexSessionPath(_ url: URL) -> String {
+        let folder = self.codexResolvedPath(url.deletingLastPathComponent())
+        return (folder.hasSuffix("/") ? folder : folder + "/") + url.lastPathComponent
     }
 
     private static func codexResolvedPath(_ url: URL) -> String {
@@ -2740,7 +2743,7 @@ enum CostUsageScanner {
 
         func candidates(_ files: [URL]) -> [URL] {
             files.compactMap { file in
-                let url = URL(fileURLWithPath: CostUsageScanner.codexResolvedPath(file))
+                let url = URL(fileURLWithPath: CostUsageScanner.codexSessionPath(file))
                 return self.excludedPendingPathKeys.contains(CostUsageScanner.codexPathKey(url)) ? nil : url
             }
         }
@@ -2803,7 +2806,7 @@ enum CostUsageScanner {
             guard !queued.contains(url.path) else { return }
             // A session may append again just after its turn in the rotating metadata scan.
             if let usage = cache.files[url.path], age >= 2 || !discovery.hasTail(url, usage: usage) { return }
-            let file = Self.codexResolvedPath(url)
+            let file = Self.codexSessionPath(url)
             guard file == url.path || cache.files[file] == nil,
                   state.rootPaths.contains(where: { file.hasPrefix($0 + "/") }),
                   queued.insert(file).inserted else { return }
@@ -3053,7 +3056,7 @@ enum CostUsageScanner {
         if normalizeExisting {
             var normalizedPaths: Set<String> = []
             state.pendingFilePaths = state.pendingFilePaths.compactMap { path in
-                let resolvedPath = Self.codexResolvedPath(URL(fileURLWithPath: path, isDirectory: false))
+                let resolvedPath = Self.codexSessionPath(URL(fileURLWithPath: path, isDirectory: false))
                 return normalizedPaths.insert(resolvedPath).inserted ? resolvedPath : nil
             }
             queuedPaths = normalizedPaths
@@ -3061,7 +3064,7 @@ enum CostUsageScanner {
             queuedPaths = Set(state.pendingFilePaths)
         }
         for fileURL in files {
-            let resolvedPath = Self.codexResolvedPath(fileURL)
+            let resolvedPath = Self.codexSessionPath(fileURL)
             guard queuedPaths.insert(resolvedPath).inserted else { continue }
             state.pendingFilePaths.append(resolvedPath)
         }
@@ -3124,7 +3127,7 @@ enum CostUsageScanner {
         let pendingCount = min(context.maxCount ?? state.pendingFilePaths.count, state.pendingFilePaths.count)
         var normalizedPathSet: Set<String> = []
         let normalizedPrefix = state.pendingFilePaths.prefix(pendingCount).compactMap { path in
-            let resolvedPath = Self.codexResolvedPath(URL(fileURLWithPath: path, isDirectory: false))
+            let resolvedPath = Self.codexSessionPath(URL(fileURLWithPath: path, isDirectory: false))
             return normalizedPathSet.insert(resolvedPath).inserted ? resolvedPath : nil
         }
         state.pendingFilePaths.replaceSubrange(0..<pendingCount, with: normalizedPrefix)
@@ -3181,7 +3184,7 @@ enum CostUsageScanner {
     {
         Set(scheduledFiles.compactMap { fileURL -> String? in
             guard attemptedPaths.contains(fileURL.path) else { return nil }
-            let resolvedPath = Self.codexResolvedPath(fileURL)
+            let resolvedPath = Self.codexSessionPath(fileURL)
             guard pendingPaths.contains(resolvedPath) else { return nil }
             let metadata = Self.codexFileMetadata(fileURL: fileURL)
             if metadata.fileId == nil, !FileManager.default.fileExists(atPath: fileURL.path) {
@@ -5701,7 +5704,7 @@ enum CostUsageScanner {
             for (path, usage) in cache.files where usage.codexArchived != true {
                 let fileURL = URL(fileURLWithPath: path)
                 if Self.isWithinCodexRoots(fileURL: fileURL, roots: unchangedRoots),
-                   Self.codexPathKey(fileURL) == Self.codexResolvedPath(fileURL)
+                   Self.codexPathKey(fileURL) == Self.codexSessionPath(fileURL)
                    || (usage.codexScanFileId != nil
                        && usage.codexScanFileId == Self.codexFileMetadata(fileURL: fileURL).fileId)
                 { continue }
@@ -5964,7 +5967,7 @@ enum CostUsageScanner {
                     let url = URL(fileURLWithPath: path, isDirectory: false)
                     guard discovery.hasTail(url, usage: usage),
                           Self.isWithinCodexRoots(fileURL: url, roots: plan.roots) else { continue }
-                    live.append(Self.codexResolvedPath(url))
+                    live.append(Self.codexSessionPath(url))
                     if live.count == limit / 2 { break }
                 }
                 if activeLookbackState.nextLiveFileIndex == candidates.count {
@@ -6048,9 +6051,9 @@ enum CostUsageScanner {
                         ordered(files), normalizeExisting: true, state: &activeLookbackState)
                 } else if let previousDiscovery = cache.codexSessionDiscovery {
                     let previousPaths = Set(previousDiscovery.fileStamps.keys.map {
-                        Self.codexResolvedPath(URL(fileURLWithPath: $0, isDirectory: false))
+                        Self.codexSessionPath(URL(fileURLWithPath: $0, isDirectory: false))
                     })
-                    let newFiles = discoveredFiles.filter { !previousPaths.contains(Self.codexResolvedPath($0)) }
+                    let newFiles = discoveredFiles.filter { !previousPaths.contains(Self.codexSessionPath($0)) }
                     Self.appendCodexActiveLookbackPaths(ordered(newFiles), state: &activeLookbackState)
                 }
             }
@@ -6150,7 +6153,7 @@ enum CostUsageScanner {
                 processedPaths: scanResult.processedPaths,
                 cache: cache)
             let completedScheduledTailFiles = filesScheduledForRefresh.filter { fileURL in
-                let resolvedPath = Self.codexResolvedPath(fileURL)
+                let resolvedPath = Self.codexSessionPath(fileURL)
                 guard completedScheduledPaths.contains(resolvedPath),
                       let usage = cache.files[fileURL.path]
                 else { return false }

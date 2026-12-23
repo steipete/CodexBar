@@ -1,13 +1,13 @@
-/* English localization for CodexBar (base/fallback) */
+/* České rozhraní CodexBaru */
 "Copilot subscription ended" = "Předplatné Copilot skončilo";
 
-"+ %d more" = "+ %d další";
+"+ %d more" = "+ další (%d)";
 "Conversations (%@)" = "Konverzace (%@)";
 "Fast" = "Rychlé";
 "ollama_safari_cookie_access_hint" = "Cookies Safari vyžadují pro CodexBar plný přístup k disku (Nastavení systému > Soukromí a zabezpečení).";
 "ollama_browser_cookie_decryption_denied" = "Dešifrování cookies %@ bylo v Klíčence zamítnuto. Otevřete kartu poskytovatele a klikněte na Obnovit (⌘R), abyste znovu požádali o přístup ke Klíčence.";
 "ollama_browser_cookie_decryption_disabled" = "Dešifrování cookies %@ je v CodexBaru vypnuto; povolte přístup ke Klíčence a obnovte.";
-"claude_oauth_keychain_access_disabled" = "Přístup ke Klíčence je vypnutý, takže CodexBar nemůže načíst přihlášení ke Claude.";
+"claude_oauth_keychain_access_disabled" = "Přístup ke Klíčence je vypnutý, takže CodexBar nemůže načíst přihlašovací údaje pro Claude.";
 "claude_oauth_keychain_access_revoked" = "Přihlašovací údaje OAuth pro Claude nejsou pro CodexBar momentálně dostupné. Klikněte na Obnovit a zkuste přístup znovu, nebo přepněte zdroj využití Claude na CLI/web.";
 "claude_showing_last_known_usage" = "Zobrazuje se poslední známé využití zaznamenané %@.";
 "claude_limited_usage_detail" = "Omezené podrobnosti o využití";
@@ -17,24 +17,23 @@
 "30d" = "30 d";
 "7d" = "7 d";
 "90d" = "90 d";
-"API key" = "API klíč";
+"API key" = "Klíč API";
 
 /* Future AGI provider */
 "Secret key" = "Tajný klíč";
-"Required with the API key. Saved in the local config file. Or set FI_SECRET_KEY." = "Vyžadováno spolu s API klíčem. Uloží se do místního konfiguračního souboru. Případně nastavte FI_SECRET_KEY.";
+"Required with the API key. Saved in the local config file. Or set FI_SECRET_KEY." = "Vyžadováno spolu s klíčem API. Uloží se do místního konfiguračního souboru. Případně nastavte FI_SECRET_KEY.";
 "Paste secret key…" = "Vložte tajný klíč…";
-"AI credits" = "AI kredity";
+"AI credits" = "Kredity AI";
 "Gateway requests" = "Požadavky brány";
 "Future AGI cost history is not available." = "Historie nákladů Future AGI není k dispozici.";
 "Saved in CodexBar's local config file. Or set FI_API_KEY." = "Uloží se do místního konfiguračního souboru CodexBaru. Případně nastavte FI_API_KEY.";
 
 "API region" = "Oblast API";
-"API token" = "API token";
-"API tokens" = "API tokeny";
+"API token" = "Token API";
+"API tokens" = "Tokeny API";
 "About" = "O aplikaci";
 "Account" = "Účet";
 "Accounts" = "Účty";
-"Accounts subtitle" = "Podtitul účtů";
 "Active" = "Aktivní";
 "Add" = "Přidat";
 "Add Workspace" = "Přidat pracovní prostor";
@@ -80,18 +79,18 @@
 "Claude CLI not found" = "Claude CLI nebylo nalezeno";
 "Claude binary" = "Binární soubor Claude";
 "Claude cookies" = "Cookies Claude";
-"Claude login failed" = "Přihlášení ke Claude selhalo";
-"Claude login timed out" = "Časový limit přihlášení ke Claude vypršel";
+"Claude login failed" = "Přihlášení do služby Claude selhalo";
+"Claude login timed out" = "Vypršel časový limit pro přihlášení do služby Claude";
 "Close" = "Zavřít";
 "Code review" = "Kontrola kódu";
 "Codex CLI not found" = "Codex CLI nebylo nalezeno";
 "Codex account login already running" = "Přihlašování k účtu Codex již probíhá";
-"Codex login failed" = "Přihlášení ke Codex selhalo";
-"Codex login timed out" = "Časový limit přihlášení ke Codex vypršel";
+"Codex login failed" = "Přihlášení do Codexu selhalo";
+"Codex login timed out" = "Vypršel časový limit pro přihlášení do Codexu";
 "CodexBar can't show its menu bar icon" = "CodexBar nemůže zobrazit svou ikonu na horní liště";
 "CodexBar could not read managed account storage. " = "CodexBar nemohl načíst úložiště spravovaných účtů. ";
 "Connected" = "Připojeno";
-"Cookie header" = "Hlavička cookie";
+"Cookie header" = "Hlavička Cookie";
 "Cookie source" = "Zdroj cookies";
 "Cookie: ..." = "Cookie: ...";
 "Cookie: …" = "Cookie: …";
@@ -104,7 +103,7 @@
 "Could not add Codex account" = "Účet Codex nelze přidat";
 "Could not open Terminal for Gemini" = "Terminál pro Gemini nelze otevřít";
 "Claude OAuth credentials read failed: CodexBar's Claude OAuth cache is temporarily unavailable in macOS Keychain. Check that the login keychain is unlocked in Keychain Access, then retry Refresh." = "Načtení přihlašovacích údajů Claude OAuth se nezdařilo: Mezipaměť Claude OAuth aplikace CodexBar je v Klíčence macOS dočasně nedostupná. V aplikaci Klíčenka ověřte, že je přihlašovací klíčenka odemčená, a poté zkuste znovu Obnovit.";
-"Could not start codex login" = "Přihlášení codex nelze spustit";
+"Could not start codex login" = "Přihlášení do Codexu nelze spustit";
 "Could not switch system account" = "Systémový účet nelze přepnout";
 "Credits" = "Kredity";
 "Top-up credits" = "Dobité kredity";
@@ -127,7 +126,6 @@
 "Disable Keychain access" = "Zakázat přístup ke Klíčence";
 "Disabled" = "Vypnuto";
 "Dismiss" = "Zavřít";
-"Disconnected" = "Odpojeno";
 "Display" = "Zobrazení";
 "Display mode" = "Režim zobrazení";
 "Done" = "Hotovo";
@@ -135,10 +133,9 @@
 "Enabled" = "Zapnuto";
 "Error" = "Chyba";
 "Failed" = "Selhalo";
-"False" = "Ne";
+"False" = "Nepravda";
 "Fetching" = "Načítání";
 "Field" = "Pole";
-"Field subtitle" = "Podtitulek pole";
 "Finish the current managed account change before switching the system account." = "Před přepnutím systémového účtu dokončete aktuální změnu spravovaného účtu.";
 "Gateway region" = "Oblast brány";
 "Gemini CLI not found" = "Gemini CLI nebylo nalezeno";
@@ -148,13 +145,13 @@
 
 "Proxy (optional)" = "Proxy (volitelné)";
 
-"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Ponechte prázdné pro použití systémové proxy. Změny se projeví po restartu CodexBar.";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Pro systémovou proxy nechte pole prázdné. Změny se projeví po restartu aplikace.";
 
 "HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS nebo SOCKS5 host:port. Bez ověřování proxy. Vzdálené požadavky selžou, pokud proxy není dostupná. Cíle localhost, loopback, link-local a .local se připojují přímo.";
 
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "Přihlášení do GitHub Copilot";
-"GitHub Login" = "Přihlášení do GitHub";
+"GitHub Login" = "Přihlášení na GitHub";
 "Hide details" = "Skrýt podrobnosti";
 "Hide personal information" = "Skrýt osobní údaje";
 "Historical tracking" = "Sledování historie";
@@ -172,7 +169,6 @@
 "Local" = "Místní";
 "Logging" = "Protokolování";
 "Login failed" = "Přihlášení se nezdařilo";
-"Login timed out" = "Časový limit přihlášení vypršel";
 "Managed Codex accounts unavailable" = "Spravované účty Codex nejsou k dispozici";
 "Manual" = "Ručně";
 "Menu bar" = "Horní lišta";
@@ -184,7 +180,6 @@
 "No cost history data." = "Žádná data o historii nákladů.";
 "No data available" = "Data nejsou k dispozici";
 "Workspaces" = "Pracovní prostory";
-"No providers selected" = "Nejsou vybráni žádní poskytovatelé";
 "No token accounts yet." = "Zatím žádné účty s tokeny.";
 "No usage breakdown data." = "Žádná data o rozpisu využití.";
 "None" = "Žádné";
@@ -202,8 +197,8 @@
 "Open Coding Plan" = "Otevřít Coding Plan";
 "Open Console" = "Otevřít konzoli";
 "Open Dashboard" = "Otevřít přehled";
-"Open Mistral Admin" = "Otevřít správu Mistral";
-"Open Menu Bar Settings" = "Otevřít nastavení horní lišty";
+"Open Mistral Admin" = "Otevřít Mistral Admin";
+"Open Menu Bar Settings" = "Otevřít nastavení řádku nabídek";
 "Open Ollama Settings" = "Otevřít nastavení Ollama";
 "Open Terminal" = "Otevřít terminál";
 "Open Usage Page" = "Otevřít stránku využití";
@@ -211,8 +206,6 @@
 "Open token file" = "Otevřít soubor s tokenem";
 "OpenAI cookies" = "Cookies OpenAI";
 "OpenAI web extras" = "Webové doplňky OpenAI";
-"Option A" = "Možnost A";
-"Option B" = "Možnost B";
 "Optional override if workspace lookup fails." = "Volitelné přepsání, pokud vyhledání pracovního prostoru selže.";
 "Options" = "Volby";
 "Override auto-detection with a custom IDE base path" = "Přepsat automatické zjišťování vlastní základní cestou k IDE";
@@ -224,7 +217,6 @@
 "Paste token…" = "Vložte token…";
 "Personal" = "Osobní";
 "Picker" = "Výběr";
-"Picker subtitle" = "Podtitul výběru";
 "Placeholder" = "Zástupný text";
 "Plan" = "Tarif";
 "Plan Usage" = "Využití tarifu";
@@ -262,7 +254,6 @@
 "terminal_app_title" = "Výchozí terminál";
 "The default Codex account on this Mac." = "Výchozí účet Codex na tomto Macu.";
 "Toggle" = "Přepínač";
-"Toggle subtitle" = "Podtitul přepínače";
 "Token" = "Token";
 "True" = "Pravda";
 "Unsupported" = "Nepodporováno";
@@ -283,7 +274,6 @@
 "Website" = "Web";
 "Weekly token limit" = "Týdenní limit tokenů";
 "Weekly usage" = "Týdenní využití";
-"Weekly usage unavailable for this account." = "Týdenní využití není pro tento účet k dispozici.";
 "Yes" = "Ano";
 "built_format" = "Sestaveno %@";
 "copilot_device_code" = "Kód zařízení byl zkopírován do schránky: %1$@\n\nOvěřte na: %2$@";
@@ -294,17 +284,12 @@
 "cost_status_no_data" = "%@: zatím žádná data";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: nepodporováno";
-"credits_remaining" = "Kredity: %@";
-"cursor_on_demand" = "Na vyžádání: %@";
-"cursor_on_demand_with_limit" = "Na vyžádání: %1$@ / %2$@";
-"extra_usage_format" = "Využití navíc: %1$@ / %2$@";
 "jetbrains_detected_generate" = "Zjištěno: %@. Jednou použijte AI asistenta k vygenerování dat o kvótě a poté obnovte CodexBar.";
 "jetbrains_detected_select" = "Zjištěno: %@. V Nastavení vyberte preferované IDE a poté obnovte CodexBar.";
 "last_fetch_failed_with_provider" = "Poslední načtení %@ selhalo:";
-"last_spend" = "Poslední útrata: %@";
 "multiple_workspaces_found" = "CodexBar našel pro %@ více pracovních prostorů. Vyberte pracovní prostor, který chcete přidat.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
-"overview_choose_providers" = "Vyberte až %@ poskytovatelů";
+"overview_choose_providers" = "Vyberte poskytovatele (max. %@)";
 "remove_account_message" = "Odstranit %@ z CodexBaru? Jeho spravovaná domovská složka Codexu bude smazána.";
 "version_format" = "Verze %@";
 "vertex_ai_login_instructions" = "Chcete-li sledovat využití Vertex AI, ověřte se pomocí Google Cloud.\n\n1. Otevřete Terminál\n2. Spusťte: gcloud auth application-default login\n3. Přihlaste se podle pokynů v prohlížeči\n4. Nastavte projekt: gcloud config set project PROJECT_ID\n\nOtevřít Terminál nyní?";
@@ -321,10 +306,10 @@
 "section_content" = "Obsah";
 "section_agent_sessions" = "Relace agentů";
 "language_title" = "Jazyk";
-"language_subtitle" = "Změní jazyk rozhraní. Plně se projeví až po restartu aplikace.";
+"language_subtitle" = "Změna jazyka se plně projeví po restartu aplikace.";
 "currency_title" = "Preferovaná měna";
-"currency_subtitle" = "Měna pro odhady nákladů a metriky útraty. Používá aktuální směnné kurzy aktualizované denně.";
-"currency_auto" = "Automaticky (podle poskytovatele / USD)";
+"currency_subtitle" = "Měna pro odhady nákladů a údaje o útratě. Kurzy se aktualizují denně.";
+"currency_auto" = "Automaticky (poskytovatel / USD)";
 "language_system" = "Systém";
 "language_english" = "English";
 "language_spanish" = "Español";
@@ -335,11 +320,11 @@
 "language_dutch" = "Nederlands";
 "language_german" = "Deutsch";
 "language_swedish" = "Svenska";
-"language_french" = "French";
+"language_french" = "Français";
 "language_ukrainian" = "Українська";
 "language_russian" = "Русский";
-"language_japanese" = "Japanese";
-"language_korean" = "Korean";
+"language_japanese" = "日本語";
+"language_korean" = "한국어";
 "language_turkish" = "Türkçe";
 "language_italian" = "Italiano";
 "language_polish" = "Polski";
@@ -348,14 +333,11 @@
 "cost_summary_style_inline" = "Pouze v nabídce";
 "cost_summary_style_submenu" = "Pouze podnabídka";
 "cost_summary_style_both" = "V nabídce + podnabídka";
-"cost_summary_style_inline_help" = "Zobrazuje souhrn nákladů přímo v hlavní nabídce.";
-"cost_summary_style_submenu_help" = "Místo toho zobrazuje podrobnou podnabídku Náklady.";
-"cost_summary_style_both_help" = "Zobrazuje souhrn v hlavní nabídce i podrobnou podnabídku Náklady.";
 "Month to date" = "Od začátku měsíce";
 "cost_history_window_title" = "Období historie";
 "cost_history_days_title" = "Období historie: %d dní";
 "cost_comparison_periods_title" = "Zobrazit kratší srovnávací období";
-"cost_comparison_periods_subtitle" = "Přidá součty za 7, 30 a 90 dní, pokud se vejdou do vybraného období historie. Tyto součty využívají stejné místní prohledání.";
+"cost_comparison_periods_subtitle" = "Přidá součty za 7, 30 a 90 dní, pokud spadají do vybraného období. Data se načítají jen jednou.";
 "cost_auto_refresh_info" = "Automatické obnovení: globální interval (minimálně 5 min) · Časový limit: 10 min";
 "claude_cli_refresh_caption" = "Obnovení na pozadí může znovu použít údaje z CLI až po dobu 15 minut, i když je nastaven kratší interval. Pro okamžitou kontrolu klikněte na Obnovit.";
 "refresh_interval_title" = "Interval obnovení";
@@ -370,7 +352,7 @@
 "session_quota_notifications_subtitle" = "Upozorní, když kvóta 5hodinové relace klesne na 0 %, a když bude opět k dispozici.";
 "quota_depleted_title" = "Vyčerpání a obnovení kvóty";
 "quota_warning_notifications_subtitle" = "Upozorní, když zbývající kvóta relace nebo týdenní kvóta klesne pod nastavené prahy.";
-"threshold_warnings_title" = "Upozornění na prahy";
+"threshold_warnings_title" = "Prahy upozornění";
 "provider_accent_color_title" = "Barva zvýraznění";
 "provider_accent_color_footer" = "Nastaví barvu pruhů využití, grafů a karty přepínače tohoto poskytovatele.";
 "provider_accent_color_hex_label" = "Hexadecimální hodnota barvy";
@@ -385,7 +367,7 @@
 "predictive_pace_warnings_title" = "Upozornění na tempo";
 "predictive_pace_warnings_subtitle" = "Upozorní u Codex a Claude, když se kvóta relace nebo týdenní kvóta může při současném tempu vyčerpat před obnovením.";
 "confetti_on_reset_title" = "Konfety při obnovení";
-"confetti_on_reset_subtitle" = "Při obnovení využití přehrát konfety přes celou obrazovku.";
+"confetti_on_reset_subtitle" = "Při obnovení limitu zobrazit konfety přes celou obrazovku.";
 "confetti_option_off" = "Vypnuto";
 "confetti_option_session" = "Obnovení relace";
 "confetti_option_weekly" = "Týdenní obnovení";
@@ -421,7 +403,7 @@
 "tab_general" = "Obecné";
 "tab_providers" = "Poskytovatelé";
 "tab_notifications" = "Oznámení";
-"tab_menu_bar" = "Řádek nabídek";
+"tab_menu_bar" = "Horní lišta";
 "tab_menu" = "Nabídka";
 "tab_advanced" = "Pokročilé";
 "tab_hooks" = "Hooky";
@@ -465,7 +447,7 @@
 "workspace_selection_cancelled" = "CodexBar nalezl více pracovních prostorů, ale žádný nebyl vybrán.";
 "unsafe_managed_home" = "CodexBar odmítl upravit neočekávanou cestu ke spravované domovské složce: %@";
 "menu_bar_metric_title" = "Metrika na horní liště";
-"menu_bar_metric_subtitle" = "Vyberte, které okno určuje procenta na horní liště.";
+"menu_bar_metric_subtitle" = "Vyberte období, podle kterého se počítají procenta na horní liště.";
 "automatic" = "Automaticky";
 
 /* Display Pane */
@@ -479,8 +461,8 @@
 "switcher_rows_icons" = "Ikony poskytovatelů";
 "switcher_rows_progress" = "Týdenní průběh";
 "usage_bars_fill_title" = "Výplň pruhů využití";
-"usage_bars_fill_remaining" = "Jako zbývající";
-"usage_bars_fill_used" = "Jako využité";
+"usage_bars_fill_remaining" = "Zbývající";
+"usage_bars_fill_used" = "Využité";
 "reset_times_title" = "Časy obnovení";
 "reset_times_countdown" = "Odpočet";
 "reset_times_clock" = "Čas";
@@ -489,7 +471,7 @@
 "merge_icons_title" = "Sloučit ikony";
 "merge_icons_subtitle" = "Použít jedinou ikonu na horní liště s přepínačem poskytovatelů.";
 "merged_icon_style_title" = "Styl sloučené ikony";
-"merged_icon_style_subtitle" = "Přepínač zobrazí jednoho poskytovatele, Nad sebou dva a 2×2 vyplní každý sloupec v pořadí poskytovatelů, maximálně čtyři.";
+"merged_icon_style_subtitle" = "Přepínač ukáže jednoho poskytovatele, styl Nad sebou dva a mřížka 2×2 až čtyři v pořadí po sloupcích.";
 "merged_icon_style_switcher" = "Přepínač";
 "merged_icon_style_stacked" = "Nad sebou";
 "merge_icon_stacked_top_provider_title" = "Horní řádek";
@@ -514,7 +496,7 @@
 "overview_tab_providers_title" = "Poskytovatelé v přehledu";
 "configure" = "Nastavit…";
 "overview_enable_merge_icons_hint" = "Chcete-li nastavit poskytovatele v přehledu, zapněte Sloučit ikony.";
-"overview_no_providers_hint" = "Pro přehled nejsou k dispozici žádní zapnutí poskytovatelé.";
+"overview_no_providers_hint" = "V přehledu zatím nelze zobrazit žádného poskytovatele.";
 "overview_rows_follow_order" = "Řádky přehledu vždy odpovídají pořadí poskytovatelů.";
 "overview_no_providers_selected" = "Nejsou vybráni žádní poskytovatelé";
 "agent_sessions_title" = "Relace agentů";
@@ -534,7 +516,7 @@
 /* Advanced Pane */
 "section_keyboard_shortcut" = "Klávesová zkratka";
 "open_menu_shortcut_title" = "Otevřít nabídku";
-"record_shortcut" = "Nahrát zkratku";
+"record_shortcut" = "Zaznamenat zkratku";
 "press_shortcut" = "Stiskněte zkratku";
 "install_cli" = "Instalovat CLI";
 "install_cli_subtitle" = "Vytvoří symbolický odkaz CodexBarCLI v /usr/local/bin a /opt/homebrew/bin pod názvem codexbar.";
@@ -551,7 +533,7 @@
 "Source %d" = "Zdroj %d";
 "show_provider_storage_usage_title" = "Zobrazit využití úložiště poskytovatelů";
 "show_provider_storage_usage_subtitle" = "Zobrazí v nabídkách využití místního disku. Na pozadí prohledává známé cesty patřící poskytovatelům.";
-"keychain_access_caption" = "Blokuje čtení a zápis CodexBaru přes Security.framework a dešifrování Chromium Safe Storage. CLI nástroje poskytovatelů spouštěné kvůli využití mohou k přihlašovacím údajům stále přistupovat podle vlastních pravidel. Kde je to podporováno, použijte ruční cookies, API klíče nebo soubory.";
+"keychain_access_caption" = "Blokuje čtení a zápis CodexBaru přes Security.framework a dešifrování Chromium Safe Storage. CLI nástroje poskytovatelů spouštěné kvůli využití mohou k přihlašovacím údajům stále přistupovat podle vlastních pravidel. Kde je to podporováno, použijte ruční cookies, klíče API nebo soubory.";
 "disable_keychain_access_title" = "Zakázat přístup ke Klíčence";
 "disable_keychain_access_subtitle" = "Blokuje přístup CodexBaru ke Klíčence a dešifrování cookies prohlížeče.";
 "Re-authenticate" = "Znovu ověřit";
@@ -560,9 +542,9 @@
 "Kiro CLI not found" = "Kiro CLI nebylo nalezeno";
 "Install kiro-cli and try again." = "Nainstalujte kiro-cli a zkuste to znovu.";
 "Could not start kiro-cli login" = "Nelze spustit kiro-cli login";
-"Kiro login timed out" = "Časový limit přihlášení ke Kiro vypršel";
+"Kiro login timed out" = "Vypršel časový limit pro přihlášení do Kiro";
 "kiro-cli login exited with status %d." = "kiro-cli login skončil se stavem %d.";
-"Kiro login failed" = "Přihlášení ke Kiro selhalo";
+"Kiro login failed" = "Přihlášení do Kiro selhalo";
 
 /* About Pane */
 "about_tagline" = "Ať vám tokeny nikdy nedojdou – mějte limity agentů na očích.";
@@ -586,7 +568,7 @@
 
 /* Debug Pane */
 "use_javascriptcore_plugin_engine" = "Použít JavaScriptCore pro pluginy poskytovatelů";
-"use_javascriptcore_plugin_engine_subtitle" = "Pouze pro návrat kvůli kompatibilitě. Projeví se po restartu CodexBaru; CODEXBAR_PLUGIN_ENGINE má před tímto nastavením přednost.";
+"use_javascriptcore_plugin_engine_subtitle" = "Pouze pro případ problémů s kompatibilitou. Změna se projeví po restartu CodexBaru. CODEXBAR_PLUGIN_ENGINE má přednost.";
 "section_logging" = "Protokolování";
 "enable_file_logging" = "Zapnout protokolování do souboru";
 "enable_file_logging_subtitle" = "Zapisovat protokoly do %@ pro ladění.";
@@ -609,8 +591,8 @@
 "rerun_provider_autodetect" = "Znovu rozpoznat poskytovatele";
 "loading" = "Načítání…";
 "no_log_yet_fetch" = "Zatím žádný protokol. Načtěte jej.";
-"section_fetch_strategy" = "Pokusy strategií načítání";
-"fetch_strategy_caption" = "Poslední rozhodnutí a chyby procesu načítání pro poskytovatele.";
+"section_fetch_strategy" = "Pokusy o načtení podle zdroje";
+"fetch_strategy_caption" = "Poslední volby zdroje a chyby při načítání dat poskytovatelů.";
 "section_openai_cookies" = "Cookies OpenAI";
 "openai_cookies_caption" = "Protokoly importu cookies a extrakce přes WebKit z posledního pokusu o cookies OpenAI.";
 "no_log_yet" = "Zatím žádný protokol. Import spustíte aktualizací cookies OpenAI v části Poskytovatelé → Codex.";
@@ -657,14 +639,7 @@
 "metric_mistral_monthly_plan" = "Měsíční tarif";
 
 /* Display modes */
-"display_mode_percent" = "Procenta";
 "display_mode_pace" = "Tempo";
-"display_mode_both" = "Obojí";
-"display_mode_reset_time" = "Čas obnovení";
-"display_mode_percent_desc" = "Zobrazit zbývající/využité procento (např. 45 %)";
-"display_mode_pace_desc" = "Zobrazit ukazatel tempa (např. +5 %)";
-"display_mode_both_desc" = "Zobrazit procento i tempo (např. 45 % · +5 %)";
-"display_mode_reset_time_desc" = "Zobrazit čas obnovení pro vybranou metriku (např. ↻ 15:56)";
 
 /* Provider status */
 "status_operational" = "V provozu";
@@ -687,7 +662,7 @@
 "adaptive_activity_consent_title" = "Povolit obnovování podle agentů?";
 "adaptive_activity_consent_message" = "Režim Adaptivně (podle agentů) může procházet seznam lokálně spuštěných procesů včetně příkazových řádků, aby rozpoznal Codex a Claude, a poté během programování každých 30 sekund číst známá metadata relací. Když jsou Relace agentů vypnuté, CodexBar uchovává v paměti pouze čas poslední aktivity a cesty i identity relací zahazuje. Tato data o aktivitě se nikam neodesílají a vzdálené vyhledávání i SSH zůstávají vypnuté. Pokud nesouhlasíte, CodexBar se vrátí k běžnému adaptivnímu režimu bez skenování lokální aktivity.";
 "adaptive_activity_consent_allow" = "Povolit lokální aktivitu";
-"adaptive_activity_consent_decline" = "Použít běžný adaptivní";
+"adaptive_activity_consent_decline" = "Použít běžný adaptivní režim";
 
 /* Additional keys */
 "not_found" = "Nenalezeno";
@@ -699,16 +674,12 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "Nebylo nalezeno žádné JetBrains IDE s AI Assistant. Nainstalujte JetBrains IDE a zapněte AI Assistant.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "Token API pro z.ai nebyl nalezen. Nastavte apiKey v ~/.codexbar/config.json nebo Z_AI_API_KEY.";
 "Missing DeepSeek API key." = "Chybí klíč API pro DeepSeek.";
-"All Systems Operational" = "Všechny systémy v provozu";
 "Last 30 days" = "Posledních 30 dní";
 "This month" = "Tento měsíc";
 "Store multiple OpenAI API keys." = "Uložit více klíčů API pro OpenAI.";
 "Admin API key" = "Administrátorský klíč API";
 "Open billing" = "Otevřít fakturaci";
-"Google accounts" = "Účty Google";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "Uložit více účtů Google OAuth pro Antigravity k rychlému přepínání.";
-"Add Google Account" = "Přidat účet Google";
-"Open Token Plan" = "Otevřít tarif tokenů";
+"Open Token Plan" = "Otevřít Token Plan";
 "Text Generation" = "Generování textu";
 "Text to Speech" = "Převod textu na řeč";
 "Music Generation" = "Generování hudby";
@@ -734,12 +705,12 @@
 "Quit" = "Ukončit";
 "Last %d day" = "Poslední %d den";
 "Last %d days" = "Posledních %d dní";
-"%@ tokens" = "%@ tokenů";
+"%@ tokens" = "Tokeny: %@";
 "Latest billing day" = "Poslední fakturační den";
 "Latest billing day (%@)" = "Poslední fakturační den (%@)";
 "%@ left" = "Zbývá %@";
 "Resets %@" = "Obnoví se %@";
-"Resets in %@" = "Obnoví se za %@";
+"Resets in %@" = "Obnova za %@";
 "Resets now" = "Obnovuje se nyní";
 "reset_tomorrow_format" = "zítra, %@";
 "Lasts until reset" = "Vystačí do obnovení";
@@ -751,9 +722,7 @@
 "Updated %@m ago" = "Aktualizováno před %@ min";
 "Updated just now" = "Aktualizováno právě teď";
 "Projected empty in %@" = "Předpokládané vyčerpání za %@";
-"Runs out in %@" = "Dojde za %@";
-"Pace: %@" = "Tempo: %@";
-"Pace: %@ · %@" = "Tempo: %@ · %@";
+"Runs out in %@" = "Vyčerpá se za %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(riziko %d %%)";
 "%d%% in deficit" = "%d %% v deficitu";
@@ -779,8 +748,8 @@
 "%dd" = "%d d";
 "today" = "dnes";
 "just now" = "právě teď";
-"On pace" = "V tempu";
-"Runs out now" = "Dochází nyní";
+"On pace" = "Podle plánu";
+"Runs out now" = "Právě se vyčerpává";
 "Projected empty now" = "Předpokládané vyčerpání nyní";
 "Switch Account..." = "Přepnout účet…";
 "Update ready, restart now?" = "Aktualizace je připravena. Restartovat nyní?";
@@ -788,18 +757,16 @@
 "No data" = "Žádná data";
 "No usage breakdown data available." = "Podrobný rozpis využití není k dispozici.";
 
-"Today: %@ · %@ tokens" = "Dnes: %@ · %@ tokenů";
-"Today: %@" = "Dnes: %@";
+"Today: %@ · %@ tokens" = "Dnes: %@ · tokeny: %@";
 "Est. total (%@): %@" = "Odhad celkem (%@): %@";
 "Hover a bar for details" = "Podrobnosti zobrazíte najetím na sloupec";
-"%@: %@ · %@ tokens" = "%@: %@ · %@ tokenů";
+"%@: %@ · %@ tokens" = "%@: %@ · tokeny: %@";
 "%@: %@" = "%@: %@";
 "No providers selected for Overview." = "Pro přehled nejsou vybráni žádní poskytovatelé.";
 "No overview data available." = "Data přehledu nejsou k dispozici.";
 "Login with Google" = "Přihlásit se přes Google";
 
 /* Popup panels */
-"No usage configured." = "Využití není nastaveno.";
 "Quota" = "Kvóta";
 "Daily quota" = "Denní kvóta";
 "Total" = "Celkem";
@@ -808,8 +775,8 @@
 "Latest" = "Nejnovější";
 "Monthly" = "Měsíční";
 "Sonnet" = "Sonnet";
-"Overages" = "Překročení";
-"Overage" = "Překročení";
+"Overages" = "Využití nad limit";
+"Overage" = "Nad limit";
 "Activity" = "Aktivita";
 "Copied" = "Zkopírováno";
 "Managed by Homebrew" = "Spravováno přes Homebrew";
@@ -821,7 +788,7 @@
 "Updating with Homebrew…" = "Aktualizace přes Homebrew…";
 "Copy error" = "Kopírovat chybu";
 "Copy path" = "Kopírovat cestu";
-"Extra usage spent" = "Útrata za extra využití";
+"Extra usage spent" = "Útrata za využití navíc";
 "Credits remaining" = "Zbývající kredity";
 "Using CLI fallback" = "Používá se záložní CLI";
 "Balance updates in near-real time (up to 5 min lag)" = "Zůstatek se aktualizuje téměř v reálném čase (zpoždění až 5 min)";
@@ -831,21 +798,21 @@
 "%@ of %@ bonus credits left" = "Zbývá %@ z %@ bonusových kreditů";
 "Gemini Flash" = "Gemini Flash";
 "Regenerates %@" = "Obnoví se %@";
-"used after next regen" = "využito po další obnově";
-"after next regen" = "po další obnově";
+"used after next regen" = "využito po dalším doplnění";
+"after next regen" = "po dalším doplnění";
 "Near full" = "Téměř plné";
-"Full in ~1 regen" = "Plné za ~1 obnovu";
-"Full in ~%.0f regens" = "Plné za ~%.0f obnov";
+"Full in ~1 regen" = "Plné po dalším doplnění";
+"Full in ~%.0f regens" = "Do naplnění zbývá ~%.0f doplnění";
 "Overage usage" = "Využití nad limit";
 "Overage credits left" = "Zbývající kredity nad limit";
 "Overage cost" = "Náklady nad limit";
 "credits" = "kredity";
 "Zen balance" = "Zůstatek Zen";
 "API spend" = "Útrata za API";
-"Extra usage" = "Dodatečné využití";
+"Extra usage" = "Využití navíc";
 "Quota usage" = "Využití kvóty";
 "Your spend" = "Vaše útrata";
-"%.0f%% used" = "Využito %.0f%%";
+"%.0f%% used" = "Využito %.0f %%";
 "Usage history (today)" = "Historie využití (dnes)";
 "Usage history (%d days)" = "Historie využití (dny: %d)";
 "Unknown" = "Neznámé";
@@ -853,15 +820,15 @@
 "No credits history data." = "Žádná data historie kreditů.";
 "No credits history data available." = "Data historie kreditů nejsou k dispozici.";
 "Credits history chart" = "Graf historie kreditů";
-"%d days of credits data" = "Data kreditů za %d dní";
+"%d days of credits data" = "Kredity · počet dní: %d";
 "Usage breakdown chart" = "Graf rozpisu využití";
-"%d days of usage data across %d services" = "Data využití za %d dní u %d služeb";
+"%d days of usage data across %d services" = "Využití · počet dní: %d · počet služeb: %d";
 "Cost history chart" = "Graf historie nákladů";
-"%d days of cost data" = "Data nákladů za %d dní";
+"%d days of cost data" = "Náklady · počet dní: %d";
 "Plan utilization chart" = "Graf využití tarifu";
 "%d utilization samples" = "Vzorky využití: %d";
-"Usage remaining" = "Zbývající využití";
-"Usage used" = "Spotřebované využití";
+"Usage remaining" = "Zbývá";
+"Usage used" = "Využito";
 "7d spend" = "Útrata za 7 dní";
 "30d spend" = "Útrata za 30 dní";
 "Cache read" = "Čtení z mezipaměti";
@@ -872,9 +839,7 @@
 "output" = "výstup";
 "Requests" = "Požadavky";
 "Reported by Mistral billing usage." = "Podle fakturačních údajů o využití Mistral.";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Přidejte účty pomocí GitHub OAuth Device Flow na vybraném hostiteli.";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "Ukládá každý přihlášený účet Google pro rychlé přepínání v Antigravity. Používá OAuth z Antigravity.app, je-li k dispozici, případně ANTIGRAVITY_OAUTH_CLIENT_ID a ANTIGRAVITY_OAUTH_CLIENT_SECRET jako přepsání.";
 "Manual cleanup: past sessions" = "Ruční vyčištění: minulé relace";
 "Clearing removes past resume, continue, and rewind history." = "Vymazáním se odstraní historie obnovení, pokračování a přetočení.";
 "Manual cleanup: file checkpoints" = "Ruční vyčištění: kontrolní body souborů";
@@ -910,7 +875,7 @@
 "Cleanup ideas" = "Tipy na vyčištění";
 "%d unreadable item(s) skipped" = "Přeskočené nečitelné položky: %d";
 
-"API key limit" = "Limit API klíče";
+"API key limit" = "Limit klíče API";
 "Auth" = "Ověření";
 "Auto" = "Automaticky";
 "Disabled — no recent data" = "Vypnuto – žádná nedávná data";
@@ -943,8 +908,6 @@
 "Weekly limit reached" = "Dosažen týdenní limit";
 "antigravity_cli_install" = "Nainstalujte nebo aktualizujte Antigravity CLI na agy v1.5.22 nebo novější.";
 "antigravity_cli_run_command" = "Spusťte v terminálu %@ a poté obnovte CodexBar.";
-"Antigravity login failed" = "Přihlášení k Antigravity selhalo";
-"Antigravity login timed out" = "Časový limit přihlášení k Antigravity vypršel";
 "Auth source" = "Zdroj ověření";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Automatický režim importuje cookies prohlížeče z Xiaomi MiMo.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Automatický režim importuje data relace Windsurf z localStorage prohlížeče Chromium.";
@@ -956,15 +919,15 @@
 "Base URL" = "Základní URL";
 "Base URL for the LLM-API-Key-Proxy instance." = "Základní URL instance LLM-API-Key-Proxy.";
 "Browser cookies" = "Cookies prohlížeče";
-"Cap end" = "Konec limitu";
-"Cap start" = "Začátek limitu";
-"Capacity End" = "Konec kapacity";
-"Capacity Start" = "Začátek kapacity";
+"Cap end" = "Limit na konci";
+"Cap start" = "Limit na začátku";
+"Capacity End" = "Kapacita na konci";
+"Capacity Start" = "Kapacita na začátku";
 "Changelog" = "Seznam změn";
-"CodexBar can't replace a system account that is signed in with an API key only setup." = "CodexBar nemůže nahradit systémový účet přihlášený pouze pomocí API klíče.";
-"CodexBar could not find saved auth for that account. Re-authenticate it and try again." = "CodexBar nenašel uložené ověření pro tento účet. Ověřte ho znovu a zkuste to znovu.";
+"CodexBar can't replace a system account that is signed in with an API key only setup." = "CodexBar nemůže nahradit systémový účet přihlášený pouze pomocí klíče API.";
+"CodexBar could not find saved auth for that account. Re-authenticate it and try again." = "CodexBar nenašel uložené přihlašovací údaje. Ověřte účet znovu a opakujte akci.";
 "CodexBar could not read managed account storage. Recover the store before adding another account." = "CodexBar nemohl načíst úložiště spravovaných účtů. Před přidáním dalšího účtu úložiště obnovte.";
-"CodexBar could not read saved auth for that account. Re-authenticate it and try again." = "CodexBar nemohl načíst uložené ověření pro tento účet. Ověřte ho znovu a zkuste to znovu.";
+"CodexBar could not read saved auth for that account. Re-authenticate it and try again." = "CodexBar nemohl načíst uložené přihlašovací údaje. Ověřte účet znovu a opakujte akci.";
 "CodexBar could not read the current system account on this Mac." = "CodexBar nemohl načíst aktuální systémový účet na tomto Macu.";
 "CodexBar could not replace the live Codex auth on this Mac." = "CodexBar nemohl nahradit aktivní ověření Codex na tomto Macu.";
 "CodexBar could not safely preserve the current system account before switching." = "CodexBar nemohl před přepnutím bezpečně zachovat aktuální systémový účet.";
@@ -973,16 +936,15 @@
 "CodexBar found another managed account that already uses the current system account. Resolve the duplicate account before switching." = "CodexBar našel jiný spravovaný účet, který již používá aktuální systémový účet. Před přepnutím duplicitní účet vyřešte.";
 "CodexBar will ask macOS Keychain for “%@” so it can decrypt browser cookies and authenticate your account. Click OK to continue." = "CodexBar požádá Klíčenku macOS o „%@“, aby mohl dešifrovat cookies prohlížeče a ověřit váš účet. Pokračujte kliknutím na OK.";
 "CodexBar will ask macOS Keychain for the Claude Code OAuth token so it can fetch your Claude usage. Click OK to continue." = "CodexBar požádá Klíčenku macOS o OAuth token Claude Code, aby mohl načíst vaše využití Claude. Pokračujte kliknutím na OK.";
-"CodexBar will ask macOS Keychain for your %@ cookie header so it can fetch usage. Click OK to continue." = "CodexBar požádá Klíčenku macOS o hlavičku cookie %@, aby mohl načíst využití. Pokračujte kliknutím na OK.";
-"CodexBar will ask macOS Keychain for your Claude cookie header so it can fetch Claude web usage. Click OK to continue." = "CodexBar požádá Klíčenku macOS o hlavičku cookie Claude, aby mohl načíst webové využití Claude. Pokračujte kliknutím na OK.";
+"CodexBar will ask macOS Keychain for your %@ cookie header so it can fetch usage. Click OK to continue." = "CodexBar požádá Klíčenku macOS o hlavičku Cookie %@, aby mohl načíst využití. Pokračujte kliknutím na OK.";
+"CodexBar will ask macOS Keychain for your Claude cookie header so it can fetch Claude web usage. Click OK to continue." = "CodexBar požádá Klíčenku macOS o hlavičku Cookie Claude, aby mohl načíst webové využití Claude. Pokračujte kliknutím na OK.";
 "CodexBar will ask macOS Keychain for your GitHub Copilot token so it can fetch usage. Click OK to continue." = "CodexBar požádá Klíčenku macOS o token GitHub Copilot, aby mohl načíst využití. Pokračujte kliknutím na OK.";
 "CodexBar will ask macOS Keychain for your Kimi auth token so it can fetch usage. Click OK to continue." = "CodexBar požádá Klíčenku macOS o ověřovací token Kimi, aby mohl načíst využití. Pokračujte kliknutím na OK.";
-"CodexBar will ask macOS Keychain for your MiniMax API token so it can fetch usage. Click OK to continue." = "CodexBar požádá Klíčenku macOS o API token MiniMax, aby mohl načíst využití. Pokračujte kliknutím na OK.";
-"CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar požádá Klíčenku macOS o hlavičku cookie OpenAI, aby mohl načíst doplňující údaje z panelu Codex. Pokračujte kliknutím na OK.";
-"CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar požádá Klíčenku macOS o API klíč Synthetic, aby mohl načíst využití. Pokračujte kliknutím na OK.";
-"CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar požádá Klíčenku macOS o API token z.ai, aby mohl načíst využití. Pokračujte kliknutím na OK.";
-"Could not open Grok Build login in your browser." = "Přihlášení ke Grok Build se nepodařilo otevřít v prohlížeči.";
-"Could not open browser for Antigravity" = "Nepodařilo se otevřít prohlížeč pro Antigravity";
+"CodexBar will ask macOS Keychain for your MiniMax API token so it can fetch usage. Click OK to continue." = "CodexBar požádá Klíčenku macOS o token API MiniMax, aby mohl načíst využití. Pokračujte kliknutím na OK.";
+"CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar požádá Klíčenku macOS o hlavičku Cookie OpenAI, aby mohl načíst doplňující údaje z panelu Codex. Pokračujte kliknutím na OK.";
+"CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar požádá Klíčenku macOS o klíč API Synthetic, aby mohl načíst využití. Pokračujte kliknutím na OK.";
+"CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar požádá Klíčenku macOS o token API z.ai, aby mohl načíst využití. Pokračujte kliknutím na OK.";
+"Could not open Grok Build login in your browser." = "Přihlášení do Grok Build se nepodařilo otevřít v prohlížeči.";
 "Credits used" = "Využité kredity";
 "Day" = "Den";
 "Deployment" = "Nasazení";
@@ -991,13 +953,12 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Seřazeno abecedně (zapnuté nejdříve) – kliknutím použijete vlastní pořadí";
 "Endpoint" = "Koncový bod";
 "Enterprise host" = "Hostitel Enterprise";
-"Extra usage balance: %@" = "Zůstatek dodatečného využití: %@";
 "Keychain Access Required" = "Je vyžadován přístup ke Klíčence";
 "keychain_prompt_learn_more" = "Další informace…";
 "keychain_prompt_privacy_note" = "Zadání přihlašovacího hesla k Macu zajišťuje macOS, nikoli CodexBar. Veškerý přístup ke Klíčence můžete kdykoli vypnout v Nastavení → Pokročilé.";
 "Kiro menu bar value" = "Hodnota Kiro v horní liště";
 "Label" = "Popisek";
-"No organizations loaded. Click Refresh after setting your API key." = "Nejsou načteny žádné organizace. Po nastavení API klíče klikněte na Obnovit.";
+"No organizations loaded. Click Refresh after setting your API key." = "Nejsou načteny žádné organizace. Po nastavení klíče API klikněte na Obnovit.";
 "No output captured." = "Nebyl zachycen žádný výstup.";
 "No system account" = "Žádný systémový účet";
 "Oasis-Token" = "Oasis-Token";
@@ -1006,19 +967,18 @@
 "Open Command Code Settings" = "Otevřít nastavení Command Code";
 "Open Manus" = "Otevřít Manus";
 "Open MiMo Balance" = "Otevřít zůstatek MiMo";
-"Open Ollama API Keys" = "Otevřít API klíče Ollama";
+"Open Ollama API Keys" = "Otevřít klíče API Ollama";
 "Open llmman" = "Otevřít llmman";
-"Stored in ~/.codexbar/config.json. Only needed when llmman serve requires API keys." = "Uloženo v ~/.codexbar/config.json. Potřebné, jen pokud llmman serve vyžaduje API klíče.";
+"Stored in ~/.codexbar/config.json. Only needed when llmman serve requires API keys." = "Uloženo v ~/.codexbar/config.json. Potřebné, jen pokud llmman serve vyžaduje klíče API.";
 "Address of llmman serve. Defaults to http://127.0.0.1:17434." = "Adresa llmman serve. Výchozí je http://127.0.0.1:17434.";
 "Open StepFun Platform" = "Otevřít platformu StepFun";
 "Open T3 Chat Settings" = "Otevřít nastavení T3 Chat";
 "Open Volcengine Ark Console" = "Otevřít konzoli Volcengine Ark";
 "Open projects" = "Otevřít projekty";
-"Open this URL manually to continue login:\n\n%@" = "Chcete-li pokračovat v přihlášení, otevřete ručně tuto URL:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "Volitelné ID organizace pro účty propojené s více organizacemi Anthropic.";
-"Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "Volitelné. Platí pro nastavený Admin API klíč; vybrané tokenové účty nedědí OPENAI_PROJECT_ID.";
+"Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "Volitelné. Platí pro nastavený klíč Admin API. Vybrané tokenové účty nedědí OPENAI_PROJECT_ID.";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "Volitelné. Zadejte hostitele GitHub Enterprise, například octocorp.ghe.com. Pro github.com ponechte prázdné.";
-"Optional. Leave blank to discover and aggregate projects visible to the API key." = "Volitelné. Ponechte prázdné, chcete-li vyhledat a sloučit projekty viditelné pro API klíč.";
+"Optional. Leave blank to discover and aggregate projects visible to the API key." = "Volitelné. Ponechte prázdné, chcete-li vyhledat a sloučit projekty viditelné pro klíč API.";
 "Org ID (optional)" = "ID organizace (volitelné)";
 "Organizations" = "Organizace";
 "Organization ID" = "ID organizace";
@@ -1034,10 +994,9 @@
 "Paste a Cookie header from %@." = "Vložte hlavičku Cookie z %@.";
 "Paste a Cookie header or cURL capture from %@." = "Vložte hlavičku Cookie nebo záznam cURL z %@.";
 "Paste a Cookie or Authorization header from %@." = "Vložte hlavičku Cookie nebo Authorization z %@.";
-"Paste a full cookie header or the %@ value." = "Vložte celou hlavičku cookie nebo hodnotu %@.";
+"Paste a full cookie header or the %@ value." = "Vložte celou hlavičku Cookie nebo hodnotu %@.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "Vložte hlavičku Cookie nebo úplný záznam cURL z nastavení T3 Chat.";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "Vložte hlavičku Cookie z požadavku na admin.mistral.ai. Musí obsahovat cookie ory_session_*.";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "Vložte Oasis-Token z přihlášené relace prohlížeče na platform.stepfun.com.";
 "Paste the %@ JSON bundle from %@." = "Vložte balíček JSON %@ z %@.";
 "Paste the %@ value or a full Cookie header." = "Vložte hodnotu %@ nebo celou hlavičku Cookie.";
 "Personal account" = "Osobní účet";
@@ -1064,22 +1023,21 @@
 "Stored in ~/.codexbar/config.json. Get your key from console.deepgram.com." = "Uloženo v ~/.codexbar/config.json. Klíč získáte na console.deepgram.com.";
 "Stored in ~/.codexbar/config.json. Get your key from elevenlabs.io/app/settings/api-keys." = "Uloženo v ~/.codexbar/config.json. Klíč získáte na elevenlabs.io/app/settings/api-keys.";
 "Stored in ~/.codexbar/config.json. In Warp, open Settings > Platform > API Keys, then create one." = "Uloženo v ~/.codexbar/config.json. Ve Warpu otevřete Settings > Platform > API Keys a vytvořte nový klíč.";
-"Stored in ~/.codexbar/config.json. Requires an Anthropic Admin API key." = "Uloženo v ~/.codexbar/config.json. Vyžaduje administrátorský API klíč Anthropic.";
+"Stored in ~/.codexbar/config.json. Requires an Anthropic Admin API key." = "Uloženo v ~/.codexbar/config.json. Vyžaduje administrátorský klíč API Anthropic.";
 "Stored in ~/.codexbar/config.json. Used for /v1/quota-stats." = "Uloženo v ~/.codexbar/config.json. Používá se pro /v1/quota-stats.";
 "Stored in ~/.codexbar/config.json. You can also provide CODEBUFF_API_KEY or let CodexBar read ~/.config/manicode/credentials.json (created by `codebuff login`)." = "Uloženo v ~/.codexbar/config.json. Můžete také zadat CODEBUFF_API_KEY nebo nechat CodexBar načíst ~/.config/manicode/credentials.json (vytvořený příkazem `codebuff login`).";
 "Stored in ~/.codexbar/config.json. You can also provide KILO_API_KEY or ~/.local/share/kilo/auth.json (kilo.access)." = "Uloženo v ~/.codexbar/config.json. Můžete také zadat KILO_API_KEY nebo ~/.local/share/kilo/auth.json (kilo.access).";
 "T3 Chat cookie" = "Cookie T3 Chat";
 "Team mode" = "Týmový režim";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Tento účet již v CodexBaru není k dispozici. Obnovte seznam účtů a zkuste to znovu.";
-"The browser login did not complete in time. Try Antigravity login again." = "Přihlášení v prohlížeči nebylo včas dokončeno. Zkuste se k Antigravity přihlásit znovu.";
-"Timed out waiting for Grok Build login. %@" = "Vypršel časový limit čekání na přihlášení ke Grok Build. %@";
-"Timed out waiting for Grok Build login. %@ Last error: %@" = "Vypršel časový limit čekání na přihlášení ke Grok Build. %@ Poslední chyba: %@";
+"Timed out waiting for Grok Build login. %@" = "Vypršel časový limit čekání na přihlášení do Grok Build. %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "Vypršel časový limit čekání na přihlášení do Grok Build. %@ Poslední chyba: %@";
 "Today requests" = "Dnešní požadavky";
 "Total (30d): %@ credits" = "Celkem (30 d): %@ kreditů";
 "Username" = "Uživatelské jméno";
 "Uses username + password to login and obtain an %@ automatically." = "Používá uživatelské jméno a heslo k přihlášení a automatickému získání %@.";
-"Utilization End" = "Konec využití";
-"Utilization Start" = "Začátek využití";
+"Utilization End" = "Využití na konci";
+"Utilization Start" = "Využití na začátku";
 "Verbosity" = "Podrobnost výpisu";
 "Windsurf session JSON bundle" = "Balíček JSON relace Windsurf";
 "Workspace ID" = "ID pracovního prostoru";
@@ -1094,7 +1052,7 @@
 "No matching settings or providers" = "Žádná odpovídající nastavení ani poskytovatelé";
 "Search settings" = "Hledat v nastavení";
 
-"language_vietnamese" = "Vietnamese";
+"language_vietnamese" = "Tiếng Việt";
 "language_indonesian" = "Bahasa Indonesia";
 
 "language_arabic" = "العربية";
@@ -1103,8 +1061,8 @@
 "language_galician" = "Galego";
 "language_czech" = "Čeština";
 "Limit Reset Credits" = "Kredity pro obnovení limitu";
-"1 available" = "1 dostupný";
-"%d available" = "Dostupné: %d";
+"1 available" = "K dispozici 1";
+"%d available" = "K dispozici %d";
 "Expires %@" = "Vyprší %@";
 "No expiry" = "Bez vypršení";
 "byte_unit_byte" = "bajt";
@@ -1150,7 +1108,7 @@
 "Time range" = "Časové období";
 "Track costs" = "Sledovat náklady";
 "Cost tracking is off" = "Sledování nákladů je vypnuté";
-"Turn on Track costs to build local estimates." = "Zapněte Sledovat náklady pro vytváření místních odhadů.";
+"Turn on Track costs to build local estimates." = "Pro místní odhady zapněte sledování nákladů.";
 "No local cost history yet" = "Zatím žádná místní historie nákladů";
 "Turn on cost tracking or refresh after using a supported provider." = "Zapněte sledování nákladů nebo po použití podporovaného poskytovatele obnovte data.";
 "Refresh failures" = "Chyby obnovení";
@@ -1159,7 +1117,7 @@
 "Partial estimate" = "Částečný odhad";
 "Partial model breakdown" = "Částečný rozpis podle modelů";
 "%d of %d subscriptions have spend" = "Útrata u %d z %d předplatných";
-"Local estimated history" = "Místní odhadovaná historie";
+"Local estimated history" = "Historie místních odhadů";
 "Coverage" = "Pokrytí";
 "Estimated spend" = "Odhadovaná útrata";
 "Tracked tokens" = "Sledované tokeny";
@@ -1181,9 +1139,9 @@
 "Independent chats" = "Samostatné chaty";
 "Independent chat" = "Samostatný chat";
 "Chat %d" = "Chat %d";
-"Plan metered" = "Měřeno tarifem";
+"Plan metered" = "Měřeno podle tarifu";
 "List-price equivalent" = "Ekvivalent ceníkové ceny";
-"Metered and list-price" = "Měřeno a ceníková cena";
+"Metered and list-price" = "Podle tarifu a ceníku";
 "List-price equivalent — not a billing receipt." = "Ekvivalent ceníkové ceny – nejde o vyúčtování.";
 "Priced" = "S cenou";
 "Unpriced" = "Bez ceny";
@@ -1196,8 +1154,7 @@
 "Copy JSON" = "Kopírovat JSON";
 "Sources" = "Zdroje";
 "OpenCodex" = "OpenCodex";
-"≈%d full 5h windows of weekly left · %d windows until reset" = "Zbývá ≈%d celých 5h oken týdenního limitu · %d oken do obnovení";
-"Weekly can run out ≈%d windows early" = "Týdenní limit může dojít o ≈%d oken dříve";
+"≈%d full 5h windows of weekly left · %d windows until reset" = "Z týdenního limitu zbývá ≈%d celých 5h oken · do obnovení %d oken";
 "Estimated: %@" = "Odh. %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "kvóta relace";
@@ -1208,7 +1165,7 @@
 
 /* Menu bar layout editor */
 "menu_bar_layout_title" = "Rozvržení";
-"menu_bar_layout_footer" = "Přetažením prvků uspořádáte horní lištu. Kliknutím prvek přidáte na konec; umístěný prvek odstraníte jeho výběrem a stisknutím klávesy Delete.";
+"menu_bar_layout_footer" = "Přetažením prvky uspořádáte, kliknutím přidáte na konec. Vybraný prvek odstraníte klávesou Delete.";
 "menu_bar_layout_footer_requires_icon_and_percent" = "Rozvržení platí pouze pro styl horní lišty „%@“. Chcete-li ho upravit, vyberte tento styl výše.";
 "menu_bar_layout_group_identity" = "Identita";
 "menu_bar_layout_group_usage" = "Využití";
@@ -1227,7 +1184,7 @@
 "menu_bar_layout_preset_custom" = "Vlastní";
 "menu_bar_layout_live_preview" = "Živý náhled";
 "menu_bar_layout_default_preview" = "Náhled výchozího rozvržení";
-"menu_bar_layout_overrides_notice" = "Tito zapnutí poskytovatelé používají vlastní uložená rozvržení:";
+"menu_bar_layout_overrides_notice" = "Vlastní rozvržení používají tito aktivní poskytovatelé:";
 "menu_bar_layout_use_all_accessibility" = "%@: Použít rozvržení pro všechny poskytovatele";
 "menu_bar_layout_strip" = "Pruh horní lišty";
 "menu_bar_layout_remove_line_break" = "Odstranit zalomení řádku";
@@ -1252,18 +1209,18 @@
 "menu_bar_layout_token_provider" = "Název poskytovatele";
 "menu_bar_layout_token_account" = "Účet";
 "menu_bar_layout_token_session" = "Relace %";
-"menu_bar_layout_token_weekly" = "Týdenní %";
-"menu_bar_layout_token_scoped_weekly" = "Omezené týdenní %";
+"menu_bar_layout_token_weekly" = "Týden %";
+"menu_bar_layout_token_scoped_weekly" = "Model za týden %";
 "menu_bar_layout_token_auto" = "Auto %";
 "menu_bar_layout_token_session_pace" = "Tempo relace";
 "menu_bar_layout_token_weekly_pace" = "Týdenní tempo";
-"menu_bar_layout_token_auto_pace" = "Auto tempo";
+"menu_bar_layout_token_auto_pace" = "Tempo (auto)";
 "menu_bar_layout_token_bar" = "Pruh využití";
-"menu_bar_layout_token_resets_in" = "Obnoví se za";
+"menu_bar_layout_token_resets_in" = "Obnova za";
 "menu_bar_layout_token_reset_at" = "Obnoví se v";
 "menu_bar_layout_token_runs_out" = "Vyčerpá se";
 "menu_bar_layout_token_cost_today" = "Náklady dnes";
-"menu_bar_layout_token_cost_window" = "Náklady (období historie)";
+"menu_bar_layout_token_cost_window" = "Náklady za období";
 "menu_bar_layout_token_spend" = "Útrata %";
 "menu_bar_layout_token_spend_pace" = "Tempo útraty";
 "menu_bar_layout_token_spend_budget" = "Útrata / rozpočet";
@@ -1318,7 +1275,7 @@
 /* iCloud Sync */
 "iCloud Sync" = "Synchronizace přes iCloud";
 "Sync settings and providers across your Macs via iCloud" = "Synchronizovat nastavení a poskytovatele mezi vašimi Macy přes iCloud";
-"Include API keys, cookies, and tokens" = "Zahrnout API klíče, cookies a tokeny";
+"Include API keys, cookies, and tokens" = "Zahrnout klíče API, cookies a tokeny";
 "Sync usage snapshots" = "Synchronizovat snímky využití";
 "Show accounts from other Macs" = "Zobrazit účty z jiných Maců";
 "Requires a signed release build of CodexBar." = "Vyžaduje podepsané vydání CodexBar.";
@@ -1363,11 +1320,11 @@
 "Drop a .js or .ts file into the plugins directory, or choose Install…" = "Přetáhněte soubor .js nebo .ts do složky pluginů, nebo zvolte Instalovat…";
 "Delete Plugin?" = "Smazat plugin?";
 "Delete" = "Smazat";
-"This removes the plugin file, transpile cache, approval, saved settings and secrets, and history." = "Tím se odstraní soubor pluginu, mezipaměť transpilace, schválení, uložená nastavení a tajné klíče a historie.";
+"This removes the plugin file, transpile cache, approval, saved settings and secrets, and history." = "Smaže se soubor pluginu, mezipaměť překladu, schválení, uložená nastavení, tajné klíče i historie.";
 "Plugin Error" = "Chyba pluginu";
 "Needs approval" = "Vyžaduje schválení";
 "File" = "Soubor";
-"Origins" = "Původy";
+"Origins" = "Síťové adresy";
 "Configure endpoint settings" = "Nastavit koncové body";
 "Capabilities" = "Schopnosti";
 "Network" = "Síť";
@@ -1385,7 +1342,7 @@
 "none" = "žádné";
 "Cookie domains: %@" = "Domény cookies: %@";
 "Type %@ to confirm" = "Pro potvrzení zadejte %@";
-"Enter every endpoint setting to review the exact network origins." = "Zadejte všechna nastavení koncových bodů, abyste mohli zkontrolovat přesné síťové původy.";
+"Enter every endpoint setting to review the exact network origins." = "Vyplňte všechna nastavení koncových bodů, abyste mohli ověřit přesné síťové adresy.";
 "Approve" = "Schválit";
 "Install" = "Instalovat";
 "5-hour usage" = "Využití za 5 hodin";
@@ -1412,20 +1369,20 @@
 "menu_bar_layout_conditional_used" = "využito";
 "menu_bar_layout_conditional_remaining" = "zbývá";
 "menu_bar_layout_conditional_metric_resets_in" = "%@ se obnoví za";
-"menu_bar_layout_conditional_metric_scoped_weekly" = "Týdenní (omezený rozsah)";
+"menu_bar_layout_conditional_metric_scoped_weekly" = "Týdenní pro model";
 "menu_bar_layout_conditional_summary" = "Pokud %1$@, pak %2$@, jinak %3$@";
 "menu_bar_layout_conditional_copy_name" = "%@ (kopie)";
 "menu_bar_layout_conditional_copy_name_numbered" = "%1$@ (kopie %2$d)";
 "menu_bar_layout_conditional_unavailable" = "Podmínka není k dispozici";
-"menu_bar_layout_conditional_default_session_busy" = "Relace využita přes 50%";
-"menu_bar_layout_conditional_default_weekly_high" = "Týdenní limit využit přes 90%";
+"menu_bar_layout_conditional_default_session_busy" = "Využito přes 50 % relace";
+"menu_bar_layout_conditional_default_weekly_high" = "Využito přes 90 % týdenního limitu";
 "menu_bar_layout_conditional_default_session_spent" = "Relace téměř vyčerpána";
 "menu_bar_layout_conditional_default_either_high" = "Vysoké využití relace nebo týdenního limitu";
-"menu_bar_layout_conditional_default_scoped_weekly" = "Omezený týdenní limit využit z více než 60 %";
-"menu_bar_layout_conditional_default_spend_high" = "Útrata využita z více než 90 %";
+"menu_bar_layout_conditional_default_scoped_weekly" = "Využito přes 60 % týdenního limitu modelu";
+"menu_bar_layout_conditional_default_spend_high" = "Vyčerpáno přes 90 % rozpočtu";
 "Visible usage items" = "Zobrazené položky využití";
 "Restore Defaults" = "Obnovit výchozí";
-"Choose which usage rows appear in this provider's menu, Settings preview, and Overview." = "Vyberte, které řádky využití se zobrazí v nabídce tohoto poskytovatele, v náhledu Nastavení a v Přehledu.";
+"Choose which usage rows appear in this provider's menu, Settings preview, and Overview." = "Vyberte údaje pro nabídku poskytovatele, náhled v nastavení a přehled.";
 "%@ (unavailable)" = "%@ (nedostupné)";
 "Spending cap, not balance" = "Limit útraty, nikoli zůstatek";
 
@@ -1439,7 +1396,7 @@
 "CodexBar couldn't prepare a shareable usage snapshot. Refresh Usage & Spend and try again." = "CodexBar nemohl připravit přehled využití ke sdílení. Obnovte využití a útratu a zkuste to znovu.";
 "Incomplete" = "Neúplné";
 
-"Est. subtotal (%@): %@" = "Odhad. mezisoučet (%@): %@";
+"Est. subtotal (%@): %@" = "Odh. mezisoučet (%@): %@";
 
 "Excluded requests with missing final usage: %d" = "Vyloučené požadavky bez konečného využití: %d";
 
@@ -1459,15 +1416,15 @@
 
 /* Antigravity local cost estimates */
 "antigravity_cost_estimate_hint" = "Místní využití × veřejné ceny API · nejde o poplatky ani kredity Antigravity";
-"antigravity_quota_window_note" = "Náklady okna zahrnují všechny modely · zobrazeno je nejvíce omezené okno";
-"antigravity_no_priced_token_history" = "Není k dispozici žádná oceněná historie tokenů Antigravity.";
-"Supported browsers: %@. Use Manual for other browsers." = "Podporované prohlížeče: %@. Pro ostatní prohlížeče použijte Ručně.";
+"antigravity_quota_window_note" = "Náklady za období zahrnují všechny modely · zobrazuje se období s nejpřísnějším limitem";
+"antigravity_no_priced_token_history" = "Historie tokenů Antigravity s cenami není k dispozici.";
+"Supported browsers: %@. Use Manual for other browsers." = "Podporované prohlížeče: %@. U ostatních zvolte Ručně.";
 
 // Additional localized settings, provider controls, sharing, and widgets.
 " · native currencies kept separate" = " · původní měny zůstávají oddělené";
 "%@ (Paid: %@ / Granted: %@)" = "%@ (Placené: %@ / Přidělené: %@)";
 "%@ (partial)" = "%@ (částečné)";
-"%@ API est. · not billed" = "%@ odhad API · neúčtováno";
+"%@ API est. · not billed" = "%@ odhadem podle cen API · neúčtováno";
 "%@ estimated" = "%@ odhadem";
 "%@ limit" = "Limit %@";
 "%@ limit · %@ remaining" = "Limit %@ · zbývá %@";
@@ -1498,8 +1455,8 @@
 "%d/%d days" = "%d/%d dní";
 "%d/%dd" = "%d/%dd";
 "%d/all" = "%d/vše";
-"+%@ more" = "+%@ další";
-"+%@ more configured" = "+%@ dalších nastaveno";
+"+%@ more" = "+ další (%@)";
+"+%@ more configured" = "+ další nastavení (%@)";
 "+%d more currencies · see subscription rows" = "+%d dalších měn · viz řádky předplatných";
 "1 subscription" = "1 předplatné";
 "5-hour" = "5hodinový";
@@ -1525,12 +1482,11 @@
 "Allow reading Claude Code's credentials" = "Povolit čtení přihlašovacích údajů Claude Code";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "Ověřování";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "Režim Auto přeskakuje přehledy agy bez identity účtu u vybraných nebo vložených účtů Google. Zkuste Local API / agy CLI pro použití místní aplikace nebo účtu přihlášeného v agy, který se může lišit.";
-"Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Režim Auto nejprve zkusí API klíč Factory, při chybě ověření nebo zotavitelné chybě API pak použije cookies/WorkOS.";
-"Auto tries the Amp CLI, access token, then browser cookies." = "Režim Auto zkusí Amp CLI, přístupový token a poté cookies prohlížeče.";
-"Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "Režim Auto zkusí Grok CLI, SuperGrok OAuth, cookies prohlížeče a poté bearer gRPC.";
-"Auto tries the signed-in Bailian CLI, then browser cookies." = "Režim Auto zkusí přihlášené Bailian CLI a poté cookies prohlížeče.";
-"Auto uses the API key. Web reads the signed-in venice.ai browser session." = "Režim Auto používá API klíč. Režim Web čte přihlášenou relaci venice.ai v prohlížeči.";
+"Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Automatický režim nejprve zkusí klíč API Factory, při chybě ověření nebo zotavitelné chybě API pak použije cookies/WorkOS.";
+"Auto tries the Amp CLI, access token, then browser cookies." = "Automatický režim zkusí Amp CLI, přístupový token a poté cookies prohlížeče.";
+"Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "Automatický režim zkusí Grok CLI, SuperGrok OAuth, cookies prohlížeče a nakonec token Bearer pro gRPC.";
+"Auto tries the signed-in Bailian CLI, then browser cookies." = "Automatický režim zkusí přihlášené Bailian CLI a poté cookies prohlížeče.";
+"Auto uses the API key. Web reads the signed-in venice.ai browser session." = "Automatický režim používá klíč API. Režim Web čte přihlášenou relaci venice.ai v prohlížeči.";
 "Automatic imports browser cookies from Qwen Cloud." = "Automaticky importuje cookies prohlížeče z Qwen Cloud.";
 "Automatic imports longcat.chat cookies from your browser." = "Automaticky importuje cookies longcat.chat z prohlížeče.";
 "Automatically imports browser cookies for budget extras." = "Automaticky importuje cookies prohlížeče pro doplňky rozpočtu.";
@@ -1546,7 +1502,7 @@
 "Browser team" = "Tým v prohlížeči";
 "Budget extras" = "Doplňky rozpočtu";
 "Burn Down" = "Čerpání";
-"Burn Down Provider" = "Poskytovatel čerpání";
+"Burn Down Provider" = "Poskytovatel pro graf čerpání";
 "Buy Credits" = "Koupit kredity";
 "Cached values from %@." = "Hodnoty z mezipaměti z %@.";
 "Cached: %1$@ • %2$@" = "Z mezipaměti: %1$@ • %2$@";
@@ -1556,11 +1512,11 @@
 "Choose the second meter shown in the menu bar icon." = "Vyberte druhý ukazatel zobrazený v ikoně na horní liště.";
 "ClawRouter key…" = "Klíč ClawRouter…";
 "ClawRouter spend" = "Útrata ClawRouter";
-"Clear default allowance" = "Vymazat výchozí příspěvek";
+"Clear default allowance" = "Vymazat výchozí limit";
 "Codex CLI is not signed in. Run `codex login --device-auth`, then refresh." = "Codex CLI není přihlášeno. Spusťte `codex login --device-auth` a poté obnovte.";
 "Codex CLI missing. Install via `npm i -g @openai/codex` (or bun install) and restart." = "Codex CLI chybí. Nainstalujte jej pomocí `npm i -g @openai/codex` (nebo bun install) a restartujte.";
 "Codex account changed; importing browser cookies…" = "Účet Codex se změnil, importují se cookies prohlížeče…";
-"Codex credits are still loading; will retry shortly." = "Kredity Codex se stále načítají, brzy se to zkusí znovu.";
+"Codex credits are still loading; will retry shortly." = "Kredity Codexu se stále načítají. CodexBar to brzy zkusí znovu.";
 "Codex session expired. Sign in again." = "Relace Codex vypršela. Přihlaste se znovu.";
 "Codex usage is temporarily unavailable. Try refreshing." = "Využití Codex je dočasně nedostupné. Zkuste obnovit.";
 "CodexBar Account Usage" = "CodexBar – využití účtu";
@@ -1572,12 +1528,12 @@
 "CodexBar Switcher" = "CodexBar – přepínač";
 "CodexBar Usage" = "CodexBar – využití";
 "Compact widget for credits or cost." = "Kompaktní widget pro kredity nebo náklady.";
-"Complete Kiro login in your browser" = "Dokončete přihlášení ke Kiro v prohlížeči";
+"Complete Kiro login in your browser" = "Dokončete v prohlížeči přihlášení do Kiro";
 "Controls when Claude OAuth may ask macOS for Keychain access." = "Určuje, kdy smí Claude OAuth žádat macOS o přístup ke Klíčence.";
 "Cookie: llama_dev_sess=..." = "Cookie: llama_dev_sess=...";
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\nnebo vložte hodnotu token_v2";
 "Could Not Identify GitHub Account" = "Účet GitHub nelze identifikovat";
-"Could not start Claude Code login" = "Přihlášení ke Claude Code nelze spustit";
+"Could not start Claude Code login" = "Přihlášení do Claude Code nelze spustit";
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Vytvořte klíč na app.fireworks.ai/settings. Stejný klíč opravňuje ke čtení fakturace.";
 "Credits + percent" = "Kredity + procenta";
 "Credits left" = "Zbývající kredity";
@@ -1595,7 +1551,7 @@
 "Examples: alt+cmd+2, shift+right. Refresh (cmd+r), Settings (cmd+,) and Quit (cmd+q) are reserved." = "Příklady: alt+cmd+2, shift+right. Obnovit (cmd+r), Nastavení (cmd+,) a Ukončit (cmd+q) jsou vyhrazené.";
 "Export Preferences…" = "Exportovat předvolby…";
 "External Codex OAuth sources" = "Externí zdroje Codex OAuth";
-"Extra usage balance" = "Zůstatek dodatečného využití";
+"Extra usage balance" = "Zůstatek pro využití navíc";
 "Failed to load organizations." = "Organizace se nepodařilo načíst.";
 "Failed to resolve Kilo credentials." = "Přihlašovací údaje Kilo se nepodařilo zjistit.";
 "Fix the managed account store before importing OpenAI cookies." = "Před importem cookies OpenAI opravte úložiště spravovaných účtů.";
@@ -1619,35 +1575,34 @@
 "Hidden" = "Skryto";
 "Import Preferences…" = "Importovat předvolby…";
 "In General → Refreshing, choose a longer interval or Manual and turn off Refresh when the menu opens. These controls apply to all providers. Manual still allows startup and explicit refreshes. Disable AWS Bedrock to stop its app refreshes." = "V Obecné → Obnovování zvolte delší interval nebo Ručně a vypněte Obnovit při otevření nabídky. Tato nastavení platí pro všechny poskytovatele. Režim Ručně stále umožňuje obnovení při spuštění a výslovné obnovení. Chcete-li zastavit obnovování AWS Bedrock v aplikaci, deaktivujte jej.";
-"Included AI credits (per seat)" = "Zahrnuté AI kredity (na licenci)";
-"Kimi Code API key" = "API klíč Kimi Code";
+"Included AI credits (per seat)" = "Kredity AI v ceně (na licenci)";
+"Kimi Code API key" = "klíč API Kimi Code";
 "Kimi Code key for the selected region. For China Open Platform balance, use Moonshot / Kimi Open Platform." = "Klíč Kimi Code pro vybraný region. Pro zůstatek China Open Platform použijte Moonshot / Kimi Open Platform.";
-"Kimi Code subscription usage for the selected region. Auto tries your configured API key, then a signed-in Kimi Code CLI credential, then web cookies. China Open Platform balance is a separate provider." = "Využití předplatného Kimi Code pro vybraný region. Režim Automaticky zkusí nakonfigurovaný API klíč, poté přihlašovací údaje z Kimi Code CLI a nakonec webové cookies. Zůstatek China Open Platform je samostatný poskytovatel.";
+"Kimi Code subscription usage for the selected region. Auto tries your configured API key, then a signed-in Kimi Code CLI credential, then web cookies. China Open Platform balance is a separate provider." = "Využití předplatného Kimi Code pro vybraný region. Režim Automaticky zkusí nakonfigurovaný klíč API, poté přihlašovací údaje z Kimi Code CLI a nakonec webové cookies. Zůstatek China Open Platform je samostatný poskytovatel.";
 "LOCAL SNAPSHOT" = "LOKÁLNÍ SNÍMEK";
 "LOCAL · AGGREGATE ONLY" = "LOKÁLNÍ · POUZE SOUHRNNĚ";
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "Lokální brána Wayfinder. Pouze čtení stavu, rozdělení směrování a úspor – prompty se nikdy nečtou ani neodesílají.";
 "Local session cost estimates" = "Lokální odhady nákladů relací";
 "Login Failed" = "Přihlášení selhalo";
-"Login Successful" = "Přihlášení proběhlo úspěšně";
 "Low Power Mode" = "Režim nízké spotřeby";
 "Managed Codex account data is unavailable." = "Data spravovaného účtu Codex nejsou k dispozici.";
 "Managed Codex login in progress…" = "Probíhá přihlášení ke spravovanému účtu Codex…";
 "Managed account storage unavailable" = "Úložiště spravovaných účtů není k dispozici";
-"Management API key" = "Správcovský API klíč";
+"Management API key" = "Správcovský klíč API";
 "Manual GitHub Cookie header" = "Ruční hlavička Cookie pro GitHub";
-"Manual cookie tenant" = "Tenant pro ruční cookie";
+"Manual cookie tenant" = "Tenant pro ručně zadanou cookie";
 "Menu bar secondary metric" = "Vedlejší metrika v horní liště";
 "Metric" = "Metrika";
 "Monitoring adds AWS charges" = "Monitorování navyšuje poplatky AWS";
 "Monthly credit limit" = "Měsíční limit kreditů";
 "Most usable account" = "Nejvhodnější účet";
-"My AI subscriptions · all time" = "Moje AI předplatná · celkově";
-"My AI subscriptions · last %d days" = "Moje AI předplatná · posledních %d dní";
+"My AI subscriptions · all time" = "Moje předplatná AI · celkem";
+"My AI subscriptions · last %d days" = "Moje předplatná AI · posledních %d dní";
 "NaN Builders" = "NaN Builders";
 "Named AWS profile from ~/.aws/config. Can also be set with AWS_PROFILE." = "Pojmenovaný profil AWS z ~/.aws/config. Lze nastavit také pomocí AWS_PROFILE.";
 "Next provider" = "Další poskytovatel";
 "No active account" = "Žádný aktivní účet";
-"No cookie header pasted." = "Nebyla vložena hlavička cookie.";
+"No cookie header pasted." = "Nebyla vložena hlavička Cookie.";
 "No matching OpenAI web session found for %@." = "Pro %@ nebyla nalezena odpovídající webová relace OpenAI.";
 "No matching OpenAI web session found." = "Nebyla nalezena odpovídající webová relace OpenAI.";
 "No model-level history in this local snapshot" = "Tento lokální snímek neobsahuje historii podle modelů";
@@ -1656,7 +1611,7 @@
 "Oasis-Token=…" = "Oasis-Token=…";
 "Only aggregate usage, plan tier, and estimated spend are included." = "Zahrnuto je pouze souhrnné využití, úroveň tarifu a odhadovaná útrata.";
 "Open API docs" = "Otevřít dokumentaci API";
-"Open API keys" = "Otevřít API klíče";
+"Open API keys" = "Otevřít klíče API";
 "Open Amp Access Tokens" = "Otevřít přístupové tokeny Amp";
 "Open CodexBar" = "Otevřít CodexBar";
 "Open CodexBar to refresh, or edit this widget to choose another account." = "Pro obnovení otevřete CodexBar nebo upravte tento widget a vyberte jiný účet.";
@@ -1664,14 +1619,14 @@
 "Open Fireworks" = "Otevřít Fireworks";
 "Open GitKraken Account" = "Otevřít účet GitKraken";
 "Open Nous Portal" = "Otevřít Nous Portal";
-"Open Platform API key" = "API klíč Open Platform";
+"Open Platform API key" = "klíč API Open Platform";
 "Open Qoder Usage" = "Otevřít využití Qoder";
 "Open Replicate Billing" = "Otevřít fakturaci Replicate";
 "Open TypeSafe Billing" = "Otevřít fakturaci TypeSafe";
 "Open ZoomMate" = "Otevřít ZoomMate";
 "Open dev.meta.ai" = "Otevřít dev.meta.ai";
 "Open grok.com usage" = "Otevřít využití grok.com";
-"Open regional API keys" = "Otevřít regionální API klíče";
+"Open regional API keys" = "Otevřít regionální klíče API";
 "Open regional console" = "Otevřít regionální konzoli";
 "Open-platform balance only. Keys are bound to the selected regional host and cannot be sent to the other region." = "Pouze zůstatek Open Platform. Klíče jsou vázány na vybraného regionálního hostitele a nelze je odeslat do jiného regionu.";
 "OpenAI cookies are for %1$@, not %2$@." = "Cookies OpenAI patří k %1$@, ne k %2$@.";
@@ -1682,11 +1637,11 @@
 "OpenAI web refresh timed out. Refresh OpenAI cookies and try again." = "Časový limit obnovení webu OpenAI vypršel. Obnovte cookies OpenAI a zkuste to znovu.";
 "OpenAI web refresh was interrupted. Refresh OpenAI cookies and try again." = "Obnovení webu OpenAI bylo přerušeno. Obnovte cookies OpenAI a zkuste to znovu.";
 "OpenAI-compatible v1" = "Kompatibilní s OpenAI v1";
-"OpenCode API key" = "API klíč OpenCode";
-"Optional additional key for account Activity. Only needed to use a separate Management API key from the one in the required API key field above." = "Volitelný další klíč pro aktivitu účtu. Potřebný pouze tehdy, chcete-li použít jiný správcovský API klíč než ten v povinném poli API klíče výše.";
+"OpenCode API key" = "klíč API OpenCode";
+"Optional additional key for account Activity. Only needed to use a separate Management API key from the one in the required API key field above." = "Volitelný další klíč pro aktivitu účtu. Potřebný pouze tehdy, chcete-li použít jiný správcovský klíč API než ten v povinném poli klíče API výše.";
 "Optional for automatic auth. Use a slug, URL, or internal org-... / org_... ID. Manual auth may need the x-cog-org-id header from a successful Devin quota request." = "Volitelné při automatickém ověření. Použijte slug, URL nebo interní ID org-... / org_.... Ruční ověření může vyžadovat hlavičku x-cog-org-id z úspěšného požadavku na kvótu Devin.";
 "Optional gk-org-id header value. Or set GITKRAKEN_ORG_ID." = "Volitelná hodnota hlavičky gk-org-id. Případně nastavte GITKRAKEN_ORG_ID.";
-"Optional when the API key can access one account; CodexBar discovers it automatically. For multiple accounts, find the slug in the app.fireworks.ai home account switcher or run firectl whoami." = "Volitelné, pokud má API klíč přístup k jedinému účtu; CodexBar jej zjistí automaticky. U více účtů najděte slug v přepínači účtů na domovské stránce app.fireworks.ai nebo spusťte firectl whoami.";
+"Optional when the API key can access one account; CodexBar discovers it automatically. For multiple accounts, find the slug in the app.fireworks.ai home account switcher or run firectl whoami." = "Volitelné, pokud má klíč API přístup k jedinému účtu; CodexBar jej zjistí automaticky. U více účtů najděte slug v přepínači účtů na domovské stránce app.fireworks.ai nebo spusťte firectl whoami.";
 "Optional. Defaults to the first Business or Enterprise workspace on the account." = "Volitelné. Výchozí je první pracovní prostor Business nebo Enterprise v účtu.";
 "Optional. Defaults to the hosted ClawRouter service." = "Volitelné. Výchozí je hostovaná služba ClawRouter.";
 "Optional. Defaults to the hosted OpenRouter API." = "Volitelné. Ve výchozím stavu se používá hostované OpenRouter API.";
@@ -1694,21 +1649,21 @@
 "Optional. Only needed if arkcli is unavailable and you use Volcengine AK/SK signing." = "Volitelné. Nutné pouze v případě, že arkcli není k dispozici a používáte podepisování Volcengine AK/SK.";
 "Organization" = "Organizace";
 "Organization ID (optional)" = "ID organizace (volitelné)";
-"Overage cost at zero" = "Náklady na překročení na nule";
-"Overage credits + cost at zero" = "Kredity a náklady na překročení na nule";
-"Overage credits at zero" = "Kredity na překročení na nule";
+"Overage cost at zero" = "Náklady po vyčerpání limitu";
+"Overage credits + cost at zero" = "Kredity a náklady po vyčerpání limitu";
+"Overage credits at zero" = "Kredity po vyčerpání limitu";
 "PARTIAL" = "ČÁSTEČNĚ";
-"Paste Kimi Code API key..." = "Vložte API klíč Kimi Code...";
+"Paste Kimi Code API key..." = "Vložte klíč API Kimi Code...";
 "Paste a Cookie header copied from longcat.chat." = "Vložte hlavičku Cookie zkopírovanou z longcat.chat.";
 "Paste a cURL capture from the ZoomMate AI credit usage page." = "Vložte záznam cURL ze stránky využití kreditů ZoomMate AI.";
-"Paste a cookie header or the kimi-auth token value." = "Vložte hlavičku cookie nebo hodnotu tokenu kimi-auth.";
+"Paste a cookie header or the kimi-auth token value." = "Vložte hlavičku Cookie nebo hodnotu tokenu kimi-auth.";
 "Paste a full cURL capture from the ZoomMate AI credit usage page. The token expires approximately hourly, so you may need to re-paste periodically." = "Vložte úplný záznam cURL ze stránky využití kreditů ZoomMate AI. Platnost tokenu vyprší přibližně každou hodinu, proto jej může být nutné pravidelně vkládat znovu.";
 "Paste a github.com Cookie header. Treat this value like a password." = "Vložte hlavičku Cookie z github.com. S touto hodnotou zacházejte jako s heslem.";
 "Paste an Authorization Bearer token from app.devin.ai." = "Vložte token Authorization Bearer z app.devin.ai.";
 "Paste the Authorization header value from app.devin.ai." = "Vložte hodnotu hlavičky Authorization z app.devin.ai.";
 "Paste the Cookie header from a billing-page request." = "Vložte hlavičku Cookie z požadavku stránky fakturace.";
 "Paste the Cookie header from a billing-page request. It must contain sessionid." = "Vložte hlavičku Cookie z požadavku stránky fakturace. Musí obsahovat sessionid.";
-"Paste z.ai / GLM API key…" = "Vložte API klíč z.ai / GLM…";
+"Paste z.ai / GLM API key…" = "Vložte klíč API z.ai / GLM…";
 "Path to the cswap executable (github.com/realiti4/claude-swap)." = "Cesta ke spustitelnému souboru cswap (github.com/realiti4/claude-swap).";
 "Path to the tcr executable (github.com/dhkts1/teamclaude-rs)." = "Cesta ke spustitelnému souboru tcr (github.com/dhkts1/teamclaude-rs).";
 "Peak %@" = "Špička %@";
@@ -1745,17 +1700,16 @@
 "Plan renews: %@" = "Tarif se obnoví: %@";
 "Request quota" = "Kvóta požadavků";
 "Requesting login…" = "Žádost o přihlášení…";
-"Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "Povinné. Zadejte běžný API klíč nebo klíč Management API. Klíče Management navíc zpřístupňují Aktivitu účtu v oficiálním OpenRouter API.";
-"Reset: %@" = "Obnovení: %@";
+"Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "Povinné. Zadejte běžný klíč API nebo klíč Management API. Klíče Management navíc zpřístupňují Aktivitu účtu v oficiálním OpenRouter API.";
 "Resets every 5 hours" = "Obnovuje se každých 5 hodin";
-"Resets in" = "Obnoví se za";
+"Resets in" = "Obnova za";
 "Runs out" = "Vyčerpání";
 "Runs out in" = "Vyčerpá se za";
 "SUBSCRIPTIONS" = "PŘEDPLATNÁ";
 "Save" = "Uložit";
 "Save display and notification preferences for your dotfiles. Accounts, credentials, login, local paths and consent stay on this Mac." = "Uložit předvolby zobrazení a oznámení pro vaše dotfiles. Účty, přihlašovací údaje, přihlášení, místní cesty a souhlasy zůstanou v tomto Macu.";
 "Saved in CodexBar's local config file. Or set GITKRAKEN_API_TOKEN." = "Uloženo v místním konfiguračním souboru CodexBar. Případně nastavte GITKRAKEN_API_TOKEN.";
-"Scoped weekly" = "Týdenní (omezený rozsah)";
+"Scoped weekly" = "Týdenní pro model";
 "Secondary quota" = "Sekundární kvóta";
 "Select position %@" = "Vybrat pozici %@";
 "Select the provider and account to display in the widget." = "Vyberte poskytovatele a účet, které se mají zobrazit ve widgetu.";
@@ -1764,7 +1718,7 @@
 "Select the provider to display in the widget." = "Vyberte poskytovatele, který se má zobrazit ve widgetu.";
 "Select the provider to display." = "Vyberte poskytovatele, který se má zobrazit.";
 "Session (5-hour)" = "Relace (5 hodin)";
-"Session and weekly usage with credits and costs." = "Využití relace a týdenní využití s kredity a náklady.";
+"Session and weekly usage with credits and costs." = "Využití za relaci a týden včetně kreditů a nákladů.";
 "Set the cswap executable path below." = "Níže nastavte cestu ke spustitelnému souboru cswap.";
 "Set the tcr executable path below." = "Níže nastavte cestu ke spustitelnému souboru tcr.";
 "Settings unavailable." = "Nastavení není k dispozici.";
@@ -1791,7 +1745,7 @@
 "Switching account…" = "Přepínání účtu…";
 "TOP MODELS" = "NEJPOUŽÍVANĚJŠÍ MODELY";
 "TRACKED TOKENS · %@" = "SLEDOVANÉ TOKENY · %@";
-"That managed account uses a workspace that differs from its saved Codex auth default. Keep it as a managed account; CodexBar will not rewrite Codex-owned auth to promote it." = "Tento spravovaný účet používá jiný pracovní prostor, než je výchozí v uloženém ověření Codexu. Ponechte jej jako spravovaný účet; CodexBar nebude kvůli jeho povýšení přepisovat ověření patřící Codexu.";
+"That managed account uses a workspace that differs from its saved Codex auth default. Keep it as a managed account; CodexBar will not rewrite Codex-owned auth to promote it." = "Tento účet používá jiný pracovní prostor, než je výchozí v uložených přihlašovacích údajích Codexu. Ponechte jej jako spravovaný. CodexBar při změně systémového účtu tyto údaje nepřepíše.";
 "The pasted header is sent only to this tenant." = "Vložená hlavička se odesílá pouze tomuto tenantovi.";
 "The selected Codex profile has no verified account email." = "Vybraný profil Codex nemá ověřený e‑mail účtu.";
 "The selected managed Codex account is unavailable." = "Vybraný spravovaný účet Codex není dostupný.";
@@ -1811,7 +1765,7 @@
 "Usage window" = "Období využití";
 "Use a key issued for the selected region. Changing regions leaves the other key unavailable until you switch back or replace it." = "Použijte klíč vydaný pro vybranou oblast. Po změně oblasti zůstane druhý klíč nedostupný, dokud se nepřepnete zpět nebo jej nenahradíte.";
 "Use a key issued for the selected region. China also reads BIGMODEL_API_KEY, ZHIPU_API_KEY, GLM_API_KEY, or ~/.coding-relay/glm-api-key." = "Použijte klíč vydaný pro vybranou oblast. Pro Čínu se načítá také BIGMODEL_API_KEY, ZHIPU_API_KEY, GLM_API_KEY nebo ~/.coding-relay/glm-api-key.";
-"Use automatic cookies" = "Používat automatické cookies";
+"Use automatic cookies" = "Načítat cookies automaticky";
 "Use credentials issued for the selected region. CLI credential reuse requires China." = "Použijte přihlašovací údaje vydané pro vybranou oblast. Opětovné použití údajů z CLI vyžaduje oblast Čína.";
 "Use static access keys, or resolve credentials from a named AWS profile (supports SSO and assume-role via the AWS CLI)." = "Použijte statické přístupové klíče nebo načtěte přihlašovací údaje z pojmenovaného profilu AWS (podporuje SSO a assume-role přes AWS CLI).";
 "Used / total" = "Využito / celkem";
@@ -1820,8 +1774,6 @@
 "Weekly (7-day)" = "Týdenní (7 dní)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "Je-li zapnuto, automatické obnovování poskytovatelů, místního využití a úložiště proběhne nejvýše jednou za 30 minut. Ruční obnovení zůstává k dispozici. Možnost Automaticky se řídí systémovým nastavením Úsporného režimu.";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "Bez nakonfigurovaných přihlašovacích údajů API nainstalujte a ověřte 'arkcli' pro využití Coding/Agent Plan. Stávající přihlašovací údaje API mají přednost.";
-"You can close this window and return to CodexBar." = "Toto okno můžete zavřít a vrátit se do CodexBaru.";
-"You can close this window and try again." = "Toto okno můžete zavřít a zkusit to znovu.";
 "ZoomMate capture" = "Zachycení ZoomMate";
 "a1.small-equivalent hours" = "hodiny v ekvivalentu a1.small";
 "after reset" = "po obnovení";
@@ -1855,9 +1807,9 @@
 "left" = "zbývá";
 "now" = "nyní";
 "ollama-..." = "ollama-...";
-"on pace" = "v tempu";
+"on pace" = "podle plánu";
 "org/example-org" = "org/example-org";
-"over pace" = "nad tempem";
+"over pace" = "rychleji než v plánu";
 "proj_..." = "proj_...";
 "resets %@" = "obnoví se %@";
 "sessionid=…; csrftoken=…" = "sessionid=…; csrftoken=…";
@@ -1868,7 +1820,7 @@
 "sk-or-v1-..." = "sk-or-v1-...";
 "spent" = "utraceno";
 "tcr executable" = "spustitelný soubor tcr";
-"under pace" = "pod tempem";
+"under pace" = "pomaleji než v plánu";
 "us-east-1" = "us-east-1";
 "used" = "využito";
 "user@example.com" = "user@example.com";
@@ -1885,11 +1837,11 @@
 // Additional localized settings, provider controls, sharing, and widgets.
 "Kilo Pass" = "Kilo Pass";
 "Plan credits" = "Kredity tarifu";
-"Premium weekly" = "Premium týdenní";
+"Premium weekly" = "Premium na týden";
 "DevPass cost history is not available." = "Historie nákladů DevPass není k dispozici.";
-"DevPass API key" = "API klíč DevPass";
+"DevPass API key" = "klíč API DevPass";
 "Saved in CodexBar's local config file. Or set DEVPASS_API_KEY." = "Uloženo v místním konfiguračním souboru CodexBar. Nebo nastavte DEVPASS_API_KEY.";
-"Regular LLM Gateway API key" = "Běžný API klíč LLM Gateway";
+"Regular LLM Gateway API key" = "Běžný klíč API LLM Gateway";
 "Memory" = "Paměť";
 "llmman cost summary is not supported." = "Souhrn nákladů llmman není podporován.";
 "LLMMAN_API_KEY" = "LLMMAN_API_KEY";
@@ -1902,24 +1854,24 @@
 "Poe usage history is unavailable." = "Historie využití Poe není k dispozici.";
 "Stored in ~/.codexbar/config.json. Get your key from poe.com/api/keys." = "Uloženo v ~/.codexbar/config.json. Klíč získáte na poe.com/api/keys.";
 "Billing" = "Fakturace";
-"Invoice billing" = "Fakturace na fakturu";
+"Invoice billing" = "Platba na fakturu";
 "Prepaid" = "Předplaceno";
-"Rate limit" = "Limit požadavků";
+"Rate limit" = "Limit počtu požadavků";
 "Billing and rate-limit data from the v0 Platform API" = "Údaje o fakturaci a limitech požadavků z v0 Platform API";
 "v0 cost history is not available via the Platform API." = "Historie nákladů v0 není přes Platform API k dispozici.";
 "Stored in ~/.config/codexbar/config.json. Create one in v0 settings or set V0_API_KEY." = "Uloženo v ~/.config/codexbar/config.json. Vytvořte klíč v nastavení v0 nebo nastavte V0_API_KEY.";
 "v0_..." = "v0_...";
-"Open v0 API keys" = "Otevřít API klíče v0";
+"Open v0 API keys" = "Otevřít klíče API v0";
 "Scope" = "Rozsah";
 "Optional project ID or slug. Leave blank for the default v0 scope." = "Volitelné ID nebo slug projektu. Ponechte prázdné pro výchozí rozsah v0.";
 "project-slug" = "project-slug";
 "Monthly budget" = "Měsíční rozpočet";
 "ClawRouter spend is reported by its usage API." = "Útratu ClawRouter hlásí jeho API pro využití.";
 "Vercel AI Gateway cost history is not available." = "Historie nákladů Vercel AI Gateway není k dispozici.";
-"Vercel AI Gateway API key" = "API klíč Vercel AI Gateway";
+"Vercel AI Gateway API key" = "klíč API Vercel AI Gateway";
 "Saved in CodexBar's local config file. Or set AI_GATEWAY_API_KEY." = "Uloženo v místním konfiguračním souboru CodexBar. Nebo nastavte AI_GATEWAY_API_KEY.";
 "Savings" = "Úspory";
-"Reviews" = "Kontroly";
+"Reviews" = "Revize";
 "Review count and billing period from CodeRabbit." = "Počet revizí a fakturační období z CodeRabbit.";
 "5 hours" = "5 hodin";
 "Muse Code subscription 5-hour and weekly windows." = "5hodinová a týdenní okna předplatného Muse Code.";
@@ -1927,35 +1879,35 @@
 "Flash" = "Flash";
 "Flash Lite" = "Flash Lite";
 "Window" = "Období";
-"Token plan credits usage." = "Využití kreditů tokenového tarifu.";
-"API keys" = "API klíče";
-"Store multiple OpenRouter API keys." = "Ukládat více API klíčů OpenRouter.";
+"Token plan credits usage." = "Využití kreditů v tarifu Token Plan.";
+"API keys" = "klíče API";
+"Store multiple OpenRouter API keys." = "Uložit více klíčů API OpenRouter.";
 "Credit balance from OpenRouter API" = "Zůstatek kreditů z OpenRouter API";
 "GitHub accounts" = "Účty GitHub";
-"Sign in with multiple GitHub accounts via OAuth." = "Přihlásit se více účty GitHub přes OAuth.";
-"Paste GitHub token…" = "Vložit token GitHub…";
+"Sign in with multiple GitHub accounts via OAuth." = "Přihlaste se přes OAuth k více účtům GitHub.";
+"Paste GitHub token…" = "Vložte token GitHub…";
 "Premium" = "Premium";
 "Cursor" = "Cursor";
 "Third Party" = "Třetí strana";
 "ClinePass cost history is not available via the usage-limits API." = "Historie nákladů ClinePass není přes API limitů využití k dispozici.";
-"Paste an API key, or run cline auth. Reads the existing Cline session without copying it." = "Vložte API klíč nebo spusťte cline auth. Existující relace Cline se načte bez kopírování.";
-"ClinePass API key..." = "API klíč ClinePass...";
-"DeepInfra per-request cost history is not available in CodexBar." = "Historie nákladů DeepInfra po jednotlivých požadavcích není v CodexBar k dispozici.";
-"Store multiple DeepInfra API keys." = "Ukládat více API klíčů DeepInfra.";
+"Paste an API key, or run cline auth. Reads the existing Cline session without copying it." = "Vložte klíč API nebo spusťte cline auth. Existující relace Cline se načte bez kopírování.";
+"ClinePass API key..." = "klíč API ClinePass...";
+"DeepInfra per-request cost history is not available in CodexBar." = "Historie nákladů DeepInfra podle požadavků není v CodexBaru k dispozici.";
+"Store multiple DeepInfra API keys." = "Uložit více klíčů API DeepInfra.";
 "Claude credentials" = "Přihlašovací údaje Claude";
-"Store Claude sessionKey cookies, OAuth tokens, or Anthropic Admin API keys." = "Ukládat cookies sessionKey pro Claude, tokeny OAuth nebo API klíče Anthropic Admin.";
+"Store Claude sessionKey cookies, OAuth tokens, or Anthropic Admin API keys." = "Ukládat cookies sessionKey pro Claude, tokeny OAuth nebo klíče API Anthropic Admin.";
 "Paste sessionKey, OAuth token, or sk-ant-admin…" = "Vložte sessionKey, token OAuth nebo sk-ant-admin…";
 "4-hour quota" = "4hodinová kvóta";
 "Monthly quota" = "Měsíční kvóta";
 "Subscription usage from the Chutes API." = "Využití předplatného z Chutes API.";
 "Chutes cost history is not available from CodexBar." = "Historie nákladů Chutes není v CodexBaru k dispozici.";
-"Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Uloženo v ~/.codexbar/config.json. Vložte API klíč Chutes.";
-"chutes key..." = "API klíč Chutes...";
+"Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Uloženo v ~/.codexbar/config.json. Vložte klíč API Chutes.";
+"chutes key..." = "klíč API Chutes...";
 "Spend" = "Útrata";
 "Fireworks spend comes from the billing summary API; cost history is not tracked." = "Útrata Fireworks pochází z API souhrnu fakturace; historie nákladů se nesleduje.";
-"Doubao API-key accounts" = "Účty Doubao s API klíčem";
-"Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Ukládejte pojmenované API klíče Ark. Páry AK/SK a profily arkcli zde nejsou podporovány.";
-"Ark API key" = "API klíč Ark";
+"Doubao API-key accounts" = "Účty Doubao s klíčem API";
+"Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Ukládejte pojmenované klíče API Ark. Páry AK/SK a profily arkcli zde nejsou podporovány.";
+"Ark API key" = "klíč API Ark";
 "LithosAI exposes prepaid balance and console spend, not local token cost history." = "LithosAI poskytuje předplacený zůstatek a útratu v konzoli, nikoli místní historii nákladů na tokeny.";
 "Paste a console.lithosai.cloud Cookie header with __Host-console_session and __Host-console_csrf." = "Vložte hlavičku Cookie z console.lithosai.cloud obsahující __Host-console_session a __Host-console_csrf.";
 "Open LithosAI Console" = "Otevřít konzoli LithosAI";
@@ -1963,34 +1915,34 @@
 "Deepgram cost summary is not yet supported." = "Souhrn nákladů Deepgram zatím není podporován.";
 "dg_..." = "dg_...";
 "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
-"Store multiple Groq API keys." = "Ukládejte více API klíčů Groq.";
-"Paste Groq API key…" = "Vložte API klíč Groq…";
+"Store multiple Groq API keys." = "Uložit více klíčů API Groq.";
+"Paste Groq API key…" = "Vložte klíč API Groq…";
 "Tokens" = "Tokeny";
 "Augment Code credits for AI-powered coding assistance." = "Kredity Augment Code pro asistenci při programování pomocí AI.";
 "Budget" = "Rozpočet";
 "Secondary budget" = "Sekundární rozpočet";
 "Reads key-scoped usage and applicable budgets from Aixy." = "Načítá využití v rozsahu klíče a příslušné rozpočty z Aixy.";
 "Aixy spend is reported by the provider API." = "Útratu Aixy hlásí API poskytovatele.";
-"Store multiple Aixy API keys." = "Ukládejte více API klíčů Aixy.";
-"Paste Aixy API key…" = "Vložte API klíč Aixy…";
+"Store multiple Aixy API keys." = "Uložit více klíčů API Aixy.";
+"Paste Aixy API key…" = "Vložte klíč API Aixy…";
 "Project-scoped Aixy key used to read its own usage and applicable budgets." = "Klíč Aixy v rozsahu projektu, který slouží k načtení vlastního využití a příslušných rozpočtů.";
 "Optional Aixy gateway URL for a self-hosted or dedicated installation." = "Volitelná URL brány Aixy pro vlastní nebo vyhrazenou instalaci.";
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "Prompty";
 "Session cookies" = "Cookies relace";
-"Store multiple TypeSafe Cookie headers." = "Ukládejte více hlaviček Cookie pro TypeSafe.";
+"Store multiple TypeSafe Cookie headers." = "Uložit více hlaviček Cookie pro TypeSafe.";
 "Base" = "Základ";
 "T3 Chat cost summary is not supported." = "Souhrn nákladů T3 Chat není podporován.";
 "Model quota" = "Kvóta modelu";
 "Helmcode per-request cost history is not available in CodexBar." = "Historie nákladů Helmcode na jednotlivé požadavky není v CodexBaru k dispozici.";
 "Copy the Cookie request header from your tenant's dashboard. cURL captures are not supported." = "Zkopírujte hlavičku požadavku Cookie z panelu svého tenanta. Záznamy cURL nejsou podporovány.";
-"Store multiple IBM Bob API keys." = "Ukládejte více API klíčů IBM Bob.";
+"Store multiple IBM Bob API keys." = "Uložit více klíčů API IBM Bob.";
 "Monthly Bobcoins" = "Měsíční Bobcoiny";
 "Bobcoin usage from the IBM Bob API." = "Využití Bobcoinů z IBM Bob API.";
 "Shared pool" = "Sdílený fond";
 "GitKraken cost history is not available." = "Historie nákladů GitKraken není k dispozici.";
-"xAI daily spend requires a Management API key and team ID. Prepaid balance is not treated as spend." = "Denní útrata xAI vyžaduje Management API klíč a ID týmu. Předplacený zůstatek se nepočítá jako útrata.";
-"Stored in ~/.codexbar/config.json. Create one at console.x.ai under Settings > Management Keys; inference API keys are not accepted." = "Uloženo v ~/.codexbar/config.json. Vytvořte jej na console.x.ai v části Settings > Management Keys; inferenční API klíče nejsou přijímány.";
+"xAI daily spend requires a Management API key and team ID. Prepaid balance is not treated as spend." = "Denní útrata xAI vyžaduje klíč Management API a ID týmu. Předplacený zůstatek se nepočítá jako útrata.";
+"Stored in ~/.codexbar/config.json. Create one at console.x.ai under Settings > Management Keys; inference API keys are not accepted." = "Uloženo v ~/.codexbar/config.json. Vytvořte jej na console.x.ai v části Settings > Management Keys; inferenční klíče API nejsou přijímány.";
 "xai-..." = "xai-...";
 "Team ID" = "ID týmu";
 "Vercel access token" = "Přístupový token Vercel";
@@ -2013,16 +1965,16 @@
 "Rolling" = "Průběžné";
 "Voices" = "Hlasy";
 "ElevenLabs cost history is not available via API yet." = "Historie nákladů ElevenLabs zatím není přes API k dispozici.";
-"Store multiple ElevenLabs API keys." = "Ukládejte více API klíčů ElevenLabs.";
+"Store multiple ElevenLabs API keys." = "Uložit více klíčů API ElevenLabs.";
 "xi-..." = "xi-...";
 "Monthly USD credits and rolling usage limits from Command Code billing." = "Měsíční kredity v USD a průběžné limity využití z fakturace Command Code.";
 "LLM Proxy cost history is reported in the quota-stats summary." = "Historie nákladů LLM Proxy se uvádí v souhrnu quota-stats.";
-"Store multiple LLM Proxy API keys." = "Ukládejte více API klíčů LLM Proxy.";
-"Paste proxy API key…" = "Vložte API klíč proxy…";
+"Store multiple LLM Proxy API keys." = "Uložit více klíčů API LLM Proxy.";
+"Paste proxy API key…" = "Vložte klíč API proxy…";
 "proxy key…" = "klíč proxy…";
 "https://proxy.example.com" = "https://proxy.example.com";
-"Store multiple StepFun Oasis-Token values." = "Ukládejte více hodnot Oasis-Token pro StepFun.";
-"5h Window" = "Okno 5 h";
+"Store multiple StepFun Oasis-Token values." = "Uložit více hodnot Oasis-Token pro StepFun.";
+"5h Window" = "Období 5 h";
 "Weekly Window" = "Týdenní období";
 "muse.ai reports a weekly usage percentage, not a cost history." = "muse.ai uvádí týdenní procento využití, nikoli historii nákladů.";
 "Paste the Cookie header from a signed-in muse.ai request." = "Vložte hlavičku Cookie z požadavku přihlášeného uživatele muse.ai.";
@@ -2030,8 +1982,8 @@
 "Purchased" = "Zakoupeno";
 "Perplexity cost tracking is not supported." = "Sledování nákladů Perplexity není podporováno.";
 "OpenCode Go accounts" = "Účty OpenCode Go";
-"Store multiple OpenCode Go API keys or Cookie headers." = "Ukládejte více API klíčů nebo hlaviček Cookie pro OpenCode Go.";
-"API key or Cookie: …" = "API klíč nebo Cookie: …";
+"Store multiple OpenCode Go API keys or Cookie headers." = "Uložit více klíčů API nebo hlaviček Cookie pro OpenCode Go.";
+"API key or Cookie: …" = "klíč API nebo Cookie: …";
 "Shows used/remaining credits against your ZoomMate budget cap." = "Zobrazuje využité a zbývající kredity vůči limitu rozpočtu ZoomMate.";
 "Amp Free" = "Amp Free";
 "Individual and workspace credit balances from Amp." = "Zůstatky kreditů jednotlivce a pracovního prostoru z Amp.";
@@ -2041,20 +1993,19 @@
 "Manus cost summary is not supported." = "Souhrn nákladů pro Manus není podporován.";
 "Store multiple Manus session_id cookies." = "Uložit více cookies session_id pro Manus.";
 "session_id=…" = "session_id=…";
-"Raycast AI credits are a monthly allowance, not a cost history." = "Kredity Raycast AI jsou měsíční příděl, nikoli historie nákladů.";
+"Raycast AI credits are a monthly allowance, not a cost history." = "Raycast AI přiděluje kredity každý měsíc. Nejde o historii nákladů.";
 "Paste the Cookie header from a www.raycast.com/settings request. It must contain __raycast_session." = "Vložte hlavičku Cookie z požadavku na www.raycast.com/settings. Musí obsahovat __raycast_session.";
 "__raycast_session=…; csrf_token=…" = "__raycast_session=…; csrf_token=…";
 "Open Raycast Account" = "Otevřít účet Raycast";
 "ai& spend is summed from the request logs API." = "Útrata ai& se sčítá z API protokolů požadavků.";
 "Stored in CodexBar's config file. Create a key in the ai& console (shown once)." = "Uloženo v konfiguračním souboru CodexBar. Vytvořte klíč v konzoli ai& (zobrazí se jen jednou).";
 "sk-…" = "sk-…";
-"Store multiple Venice API keys." = "Uložit více API klíčů Venice.";
+"Store multiple Venice API keys." = "Uložit více klíčů API Venice.";
 "Venice per-day cost history is not available via API." = "Denní historie nákladů Venice není přes API k dispozici.";
 "Atlas Cloud cost history is not available." = "Historie nákladů Atlas Cloud není k dispozici.";
-"Atlas Cloud API key" = "API klíč Atlas Cloud";
+"Atlas Cloud API key" = "klíč API Atlas Cloud";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "Uloženo v místním konfiguračním souboru CodexBar. Nebo nastavte ATLASCLOUD_API_KEY.";
-"Five-hour quota" = "Pětihodinová kvóta";
-"Weekly tokens" = "Týdenní tokeny";
+"Five-hour quota" = "5hodinová kvóta";
 "Synthetic cost summary is not supported." = "Souhrn nákladů pro Synthetic není podporován.";
 "Unlimited" = "Neomezeně";
 "Add-on credits" = "Doplňkové kredity";
@@ -2062,37 +2013,35 @@
 "Fuel Pack" = "Fuel Pack";
 "Daily free tokens" = "Denní bezplatné tokeny";
 "xKiro cost history is not available." = "Historie nákladů xKiro není k dispozici.";
-"xKiro API key" = "API klíč xKiro";
+"xKiro API key" = "klíč API xKiro";
 "Saved in CodexBar's local config file. Or set XKIRO_API_KEY. Reads free-token usage only." = "Uloženo v místním konfiguračním souboru CodexBar. Nebo nastavte XKIRO_API_KEY. Načítá pouze využití bezplatných tokenů.";
 "Store multiple Hugging Face access tokens." = "Uložit více přístupových tokenů Hugging Face.";
-"Paste access token…" = "Vložit přístupový token…";
+"Paste access token…" = "Vložte přístupový token…";
 "Inference" = "Inference";
 "ZeroGPU" = "ZeroGPU";
 "Hugging Face usage comes from the billing API; cost history is not tracked." = "Využití Hugging Face pochází z fakturačního API; historie nákladů se nesleduje.";
 "Create a token at huggingface.co/settings/tokens. Classic read tokens work; fine-grained tokens need the Billing read permission." = "Vytvořte token na huggingface.co/settings/tokens. Fungují klasické tokeny pro čtení; podrobné tokeny vyžadují oprávnění ke čtení Billing.";
 "Credit balance from the Codebuff API" = "Zůstatek kreditů z API Codebuff";
-"Reads governance budgets and rate limits from the Bifrost virtual key quota endpoint." = "Načítá rozpočty a limity rychlosti z koncového bodu kvót virtuálních klíčů Bifrost.";
+"Reads governance budgets and rate limits from the Bifrost virtual key quota endpoint." = "Načítá rozpočty a limity počtu požadavků z koncového bodu kvót virtuálních klíčů Bifrost.";
 "Bifrost spend is reported by the provider API." = "Útratu Bifrost hlásí API poskytovatele.";
 "Virtual keys" = "Virtuální klíče";
 "Store multiple Bifrost virtual keys." = "Uložit více virtuálních klíčů Bifrost.";
-"Paste Bifrost virtual key…" = "Vložit virtuální klíč Bifrost…";
+"Paste Bifrost virtual key…" = "Vložte virtuální klíč Bifrost…";
 "Virtual key" = "Virtuální klíč";
-"Bifrost virtual key used to read its own budgets and rate limits." = "Virtuální klíč Bifrost sloužící ke čtení vlastních rozpočtů a limitů rychlosti.";
+"Bifrost virtual key used to read its own budgets and rate limits." = "Virtuální klíč Bifrost pro čtení vlastních rozpočtů a limitů počtu požadavků.";
 "Bifrost gateway base URL, e.g. your company's self-hosted Bifrost host." = "Základní URL brány Bifrost, např. firemní hostitel Bifrost na vlastním serveru.";
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "Uložit více hlaviček Cookie nebo hodnot relace pro Ollama.";
 "Cookie header or bare session value" = "Hlavička Cookie nebo samotná hodnota relace";
-"Antigravity OAuth credentials JSON" = "JSON s přihlašovacími údaji OAuth pro Antigravity";
 "Gemini Models" = "Modely Gemini";
 "Claude and GPT" = "Claude a GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "Osobní rozpočet";
 "Team budget" = "Týmový rozpočet";
 "Reads spend and budget from LiteLLM key, user, and team info endpoints." = "Načítá útratu a rozpočet z koncových bodů LiteLLM s informacemi o klíči, uživateli a týmu.";
 "LiteLLM spend is reported by the provider API." = "Útratu LiteLLM hlásí API poskytovatele.";
-"Store multiple LiteLLM API keys." = "Uložit více API klíčů LiteLLM.";
-"Paste LiteLLM API key…" = "Vložit API klíč LiteLLM…";
+"Store multiple LiteLLM API keys." = "Uložit více klíčů API LiteLLM.";
+"Paste LiteLLM API key…" = "Vložte klíč API LiteLLM…";
 "LiteLLM virtual key used to read its own spend and budget." = "Virtuální klíč LiteLLM sloužící ke čtení vlastní útraty a rozpočtu.";
 "LiteLLM proxy base URL. /v1 suffixes are accepted and stripped for management endpoints." = "Základní URL proxy LiteLLM. Přípony /v1 jsou přijímány a pro koncové body správy odstraněny.";
 "https://litellm.example.com" = "https://litellm.example.com";
@@ -2110,30 +2059,30 @@
 "Paste a Cookie header copied from a signed-in hyper.charm.land request." = "Vložte hlavičku Cookie zkopírovanou z požadavku na hyper.charm.land po přihlášení.";
 "Open Charm Hyper" = "Otevřít Charm Hyper";
 "Fallback when no session is available. Saved in the config file, or set HYPER_API_KEY." = "Záloha, když není k dispozici relace. Uloženo v konfiguračním souboru, nebo nastavte HYPER_API_KEY.";
-"Store multiple Charm Hyper API keys." = "Uložit více API klíčů Charm Hyper.";
+"Store multiple Charm Hyper API keys." = "Uložit více klíčů API Charm Hyper.";
 "Store multiple Factory Cookie or Authorization headers." = "Uložit více hlaviček Cookie nebo Authorization pro Factory.";
 "Cookie: … or Authorization: Bearer …" = "Cookie: … nebo Authorization: Bearer …";
 "Standard" = "Standardní";
 "5-hour quota" = "5hodinová kvóta";
 "Weekly quota" = "Týdenní kvóta";
 "ZenMux cost history is not exposed by the Management API." = "Historie nákladů ZenMux není přes Management API dostupná.";
-"Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported." = "Uloženo v ~/.codexbar/config.json. Standardní inferenční API klíče ZenMux nejsou podporovány.";
+"Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported." = "Uloženo v ~/.codexbar/config.json. Standardní inferenční klíče API ZenMux nejsou podporovány.";
 "ZenMux management key…" = "Správcovský klíč ZenMux…";
-"Monthly Plan" = "Měsíční tarif";
+"Monthly Plan" = "Měsíční";
 "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage." = "Načítá kvótu klíče, limity předplatného, využití a zůstatek peněženky z /v1/usage.";
 "sub2api spend is reported by its usage API." = "Útratu sub2api hlásí jeho API pro využití.";
-"Group API keys" = "API klíče skupin";
-"Store one labeled sub2api API key for each group you want to monitor." = "Uložte jeden pojmenovaný API klíč sub2api pro každou skupinu, kterou chcete sledovat.";
-"Paste sub2api API key…" = "Vložte API klíč sub2api…";
-"Fallback API key" = "Záložní API klíč";
-"Used when no group API key account is selected." = "Použije se, pokud není vybrán žádný účet s API klíčem skupiny.";
+"Group API keys" = "klíče API skupin";
+"Store one labeled sub2api API key for each group you want to monitor." = "Uložte jeden pojmenovaný klíč API sub2api pro každou skupinu, kterou chcete sledovat.";
+"Paste sub2api API key…" = "Vložte klíč API sub2api…";
+"Fallback API key" = "Záložní klíč API";
+"Used when no group API key account is selected." = "Použije se, pokud není vybrán žádný účet s klíčem API skupiny.";
 "Base URL of your sub2api instance. HTTPS is required except for local loopback testing." = "Základní URL vaší instance sub2api. HTTPS je povinné, kromě místního testování přes loopback.";
 "https://sub2api.example.com" = "https://sub2api.example.com";
 "Subscription" = "Předplatné";
 "Key allowance" = "Limit klíče";
 "Subscription kWh and prepaid USD balance." = "kWh předplatného a předplacený zůstatek v USD.";
 "Neuralwatt token cost history is not available via the quota API." = "Historie nákladů na tokeny Neuralwatt není přes API kvót dostupná.";
-"Store multiple Neuralwatt API keys." = "Uložte více API klíčů Neuralwatt.";
+"Store multiple Neuralwatt API keys." = "Uložit více klíčů API Neuralwatt.";
 "Stored in the CodexBar config file. Manage keys from the Neuralwatt dashboard." = "Uloženo v konfiguračním souboru CodexBar. Klíče spravujte v přehledu Neuralwatt.";
 
 // Additional localized settings, provider controls, sharing, and widgets.
@@ -2147,10 +2096,10 @@
 "5h" = "5 h";
 "7-day" = "7denní";
 "Core 5h" = "Core 5 h";
-"Core 7-day" = "Core 7denní";
-"Core Monthly" = "Core měsíční";
+"Core 7-day" = "Core 7 dní";
+"Core Monthly" = "Core za měsíc";
 "Bobcoin usage" = "Využití Bobcoinů";
-"Code 7-day" = "Code 7denní";
+"Code 7-day" = "Code 7 dní";
 "Other features" = "Další funkce";
 "Quota services" = "Služby s kvótou";
 "Billing history" = "Historie fakturace";
@@ -2168,7 +2117,7 @@
 "Subscription credits available" = "Dostupné kredity předplatného";
 "Total credits available" = "Celkem dostupných kreditů";
 "Used this cycle" = "Využito v tomto cyklu";
-"Bank cap" = "Strop zásoby";
+"Bank cap" = "Strop kreditů";
 "Next refill" = "Další doplnění";
 "Gateway" = "Brána";
 "Routed" = "Směrováno";
@@ -2194,22 +2143,22 @@
 "%.0f%% %@" = "%.0f %% %@";
 
 // Completed Codex turn timing.
-"spend_turn_performance_help" = "Výstup tahu zahrnuje uvažování, nástroje a čekání. Nejde o rychlost generování modelu. První token je medián času do prvního tokenu modelu, kterým může být uvažování. Zahrnuty jsou pouze dokončené tahy s úspěšně změřeným časem. Doba tahu je medián uplynulého času dokončených tahů.";
+"spend_turn_performance_help" = "Rychlost výstupu za kolo zahrnuje uvažování, práci nástrojů i čekání. Nejde o rychlost samotného modelu. První token udává medián času do prvního tokenu modelu, který může patřit k uvažování. Počítají se jen dokončená kola se změřeným časem. Doba kola je medián délky těchto kol.";
 "First-token samples: %@ / %@" = "Vzorky prvního tokenu: %@ / %@";
 
 // Completed-turn performance details.
 "Performance details" = "Podrobnosti o výkonu";
-"Observed turns; workload and tools affect these results." = "Sledované tahy; výsledky ovlivňuje zátěž a nástroje.";
+"Observed turns; workload and tools affect these results." = "Sledovaná kola. Výsledky ovlivňuje zátěž a nástroje.";
 "By model and reasoning effort" = "Podle modelu a úrovně uvažování";
 "Unknown model" = "Neznámý model";
 "Unknown reasoning effort" = "Neznámá úroveň uvažování";
-"Model first token may be reasoning, before visible answer text." = "První token modelu může být uvažování, ještě před viditelným textem odpovědi.";
-"Speed range needs 4 completed turns." = "Rozsah rychlosti vyžaduje 4 dokončené tahy.";
+"Model first token may be reasoning, before visible answer text." = "První token modelu může patřit k uvažování a předcházet viditelné odpovědi.";
+"Speed range needs 4 completed turns." = "K určení rozsahu rychlosti jsou potřeba 4 dokončená kola.";
 "All accounts" = "Všechny účty";
 "Refresh all accounts" = "Obnovit všechny účty";
 "CodexBar follows" = "CodexBar sleduje";
 "%@ accounts" = "Účty: %@";
-"Refreshes up to %@ accounts at a time." = "Obnovuje najednou až %@ účtů.";
+"Refreshes up to %@ accounts at a time." = "Aktualizuje až %@ účtů najednou.";
 "Each account has its own limits. Viewing usage does not switch accounts." = "Každý účet má vlastní limity. Zobrazení využití nepřepíná účty.";
 "Local usage is shared across accounts on this Mac." = "Místní využití je na tomto Macu sdíleno mezi účty.";
 "Local usage" = "Místní využití";
@@ -2226,7 +2175,7 @@
 
 "Click a bar to explore. Use the menu below for exact amounts." = "Kliknutím na sloupec zobrazíte podrobnosti. Přesné částky najdete v nabídce níže.";
 
-"Store multiple ClinePass API keys. The selected key overrides the configured API key and the cline auth session." = "Uložte více API klíčů ClinePass. Vybraný klíč má přednost před nakonfigurovaným API klíčem i před relací cline auth.";
+"Store multiple ClinePass API keys. The selected key overrides the configured API key and the cline auth session." = "Uložit více klíčů API ClinePass. Vybraný klíč má přednost před nakonfigurovaným klíčem API i před relací cline auth.";
 
 "X API cost history is not available." = "Historie nákladů X API není k dispozici.";
 "Paste a console.x.com Cookie header containing auth_token and ct0." = "Vložte hlavičku Cookie z console.x.com obsahující auth_token a ct0.";
@@ -2235,24 +2184,24 @@
 "update_available_notification_body" = "Kliknutím otevřete nastavení aktualizací a nainstalujete novou verzi.";
 // Structured session performance layout.
 "spend_performance_first_token" = "První token";
-"spend_performance_output" = "Výstup tahu";
-"spend_performance_duration" = "Doba tahu";
-"spend_performance_turn_count" = "Měřené tahy: %@";
-"spend_performance_turns" = "Tahy";
-"spend_performance_model_effort" = "Model / úsilí";
-"spend_performance_p95_first_token" = "P95 první token";
-"spend_performance_p95_duration" = "P95 doba tahu";
-"spend_performance_speed_range" = "Rozsah rychlosti tahu";
+"spend_performance_output" = "Výstup za kolo";
+"spend_performance_duration" = "Doba kola";
+"spend_performance_turn_count" = "Měřená kola: %@";
+"spend_performance_turns" = "Kola";
+"spend_performance_model_effort" = "Model / uvažování";
+"spend_performance_p95_first_token" = "P95 času do prvního tokenu";
+"spend_performance_p95_duration" = "P95 doby kola";
+"spend_performance_speed_range" = "Rozsah rychlosti za kolo";
 "spend_performance_cached_input" = "Vstup z mezipaměti";
 "spend_performance_seconds" = "%@ s";
 "spend_performance_rate" = "%@ tok/s";
 "spend_performance_rate_range" = "%@–%@ tok/s";
 "spend_performance_percent" = "%@ %%";
-"spend_performance_p95_samples" = "%@ / 20 vzorků · nedostatečné";
-"spend_performance_coverage" = "%@ / %@ tahů s daty mezipaměti";
-"spend_performance_p95_help" = "95 % pozorovaných tahů dosáhlo této hodnoty nebo nižší. Pro každou metriku je potřeba alespoň 20 platných vzorků.";
-"spend_performance_speed_range_help" = "Prostředních 50 % rychlostí výstupu na tah (P25–P75). Tento rozsah ovlivňují úlohy, uvažování, nástroje a čekání.";
-"spend_performance_cache_help" = "Vstup z mezipaměti vydělený celkovým vstupem napříč způsobilými tahy. Váženo vstupními tokeny, se zobrazeným pokrytím vzorků.";
+"spend_performance_p95_samples" = "%@ / 20 vzorků · málo dat";
+"spend_performance_coverage" = "%@ / %@ kol s údaji o mezipaměti";
+"spend_performance_p95_help" = "V 95 % sledovaných kol byla hodnota stejná nebo nižší. Každá metrika vyžaduje alespoň 20 platných vzorků.";
+"spend_performance_speed_range_help" = "Prostředních 50 % rychlostí výstupu za kolo (P25–P75). Rozsah ovlivňují úlohy, uvažování, nástroje a čekání.";
+"spend_performance_cache_help" = "Podíl vstupu z mezipaměti na celkovém vstupu ve všech započtených kolech. Váží se podle počtu vstupních tokenů. Zobrazuje se také pokrytí vzorků.";
 "spend_performance_metric_help" = "O těchto pozorováních";
 "merged_icon_source_title" = "Zdroj kombinované ikony";
 "merged_icon_source_subtitle" = "Nejvyšší využití porovnává pouze kvóty. U poskytovatelů bez kvót použijte Aktuální výběr.";
@@ -2262,16 +2211,14 @@
 /* Provider menu bar color */
 "Color by provider" = "Barva podle poskytovatele";
 
-
-
 /* Tool activity */
 "spend_tools_title" = "Aktivita nástrojů";
 "spend_tools_loading" = "Načítání místních operací…";
-"spend_tools_unavailable" = "Tento protokol nelze načíst. Zkuste to znovu obnovením.";
+"spend_tools_unavailable" = "Tento protokol nelze načíst. Obnovte data a zkuste to znovu.";
 "spend_tools_scope" = "Nativní operace v tomto místním protokolu · datum dokončení se řídí filtrem grafu";
 "spend_tools_operations" = "Operace";
 "spend_tools_attention" = "Vyžaduje kontrolu";
-"spend_tools_timed" = "Časování k dispozici";
+"spend_tools_timed" = "Se změřeným časem";
 "spend_tools_coverage" = "%@ / %@";
 "spend_tools_partial" = "Částečné pokrytí: některé záznamy jsou neúplné, nepodporované nebo přesahují limit prohledávání.";
 "spend_tools_longest" = "Nejdelší provádění";
@@ -2309,7 +2256,7 @@
 "Monthly credits used" = "Využité měsíční kredity";
 
 /* Account provider usage and credentials */
-"Monthly AI tokens" = "Měsíční AI tokeny";
+"Monthly AI tokens" = "Měsíční tokeny AI";
 "Aerostack cost history is not available." = "Historie nákladů Aerostack není k dispozici.";
 "Account JWT" = "JWT účtu";
 "Saved in CodexBar's local config file. Replace when expired; CodexBar does not refresh it." = "Uloženo v místním konfiguračním souboru CodexBar. Po vypršení platnosti jej nahraďte; CodexBar jej neobnovuje.";
@@ -2322,13 +2269,13 @@
 "cos_…" = "cos_…";
 "Required. Usage covers this project only. Or set COSMIC_PROJECT_ID." = "Povinné. Využití zahrnuje pouze tento projekt. Nebo nastavte COSMIC_PROJECT_ID.";
 "Sail Research cost history is not available." = "Historie nákladů Sail Research není k dispozici.";
-"Sail Research API key" = "API klíč Sail Research";
+"Sail Research API key" = "klíč API Sail Research";
 "Saved in CodexBar's local config file. Or set SAIL_API_KEY." = "Uloženo v místním konfiguračním souboru CodexBar. Nebo nastavte SAIL_API_KEY.";
 "Sofya cost history is not available." = "Historie nákladů Sofya není k dispozici.";
-"Sofya API key" = "API klíč Sofya";
+"Sofya API key" = "klíč API Sofya";
 "Saved in CodexBar's local config file. Or set SOFYA_API_KEY." = "Uloženo v místním konfiguračním souboru CodexBar. Nebo nastavte SOFYA_API_KEY.";
 "Pace sign" = "Znaménko tempa";
-"Ahead of pace is +" = "Náskok před tempem je +";
+"Ahead of pace is +" = "Rychlejší čerpání je +";
 "Reserve is +" = "Rezerva je +";
 "Back" = "Zpět";
 "Forward" = "Vpřed";
@@ -2339,7 +2286,7 @@
 
 /* FLORA provider credentials */
 "Needs billing permission on the workspace. Or set FLORA_API_KEY." = "Vyžaduje oprávnění k fakturaci v pracovním prostoru. Nebo nastavte FLORA_API_KEY.";
-"Required. The ws_… ID of the workspace the key can bill. Or set FLORA_WORKSPACE_ID." = "Povinné. ID ws_… pracovního prostoru, který může klíč fakturovat. Nebo nastavte FLORA_WORKSPACE_ID.";
+"Required. The ws_… ID of the workspace the key can bill. Or set FLORA_WORKSPACE_ID." = "Povinné. ID ws_… pracovního prostoru, k jehož fakturaci má klíč přístup. Nebo nastavte FLORA_WORKSPACE_ID.";
 "ak_…" = "ak_…";
 "ws_…" = "ws_…";
 
@@ -2347,22 +2294,22 @@
 "Hidden by the global optional credits, spending & billing setting." = "Skryto globálním nastavením volitelných kreditů, útraty a fakturace.";
 
 "Provider order updated" = "Pořadí poskytovatelů aktualizováno";
-"Undo" = "Odvolat";
+"Undo" = "Zpět";
 "Clear filters" = "Vymazat filtry";
 "Change provider order" = "Změnit pořadí poskytovatelů";
 "Provider sorting" = "Řazení poskytovatelů";
 "Only show enabled providers" = "Zobrazit jen zapnuté poskytovatele";
 "Restore default order" = "Obnovit výchozí pořadí";
-"Also restores the provider order in the menu bar. Can be undone." = "Obnoví také pořadí poskytovatelů v horní liště. Lze odvolat.";
+"Also restores the provider order in the menu bar. Can be undone." = "Obnoví také pořadí poskytovatelů na horní liště. Změnu lze vzít zpět.";
 "Local Codex details; excluded from combined totals." = "Místní podrobnosti Codex; nezahrnuto do celkových součtů.";
 
-"Auto uses the active saved session, otherwise an API key or browser cookies." = "Automaticky se použije aktivní uložená relace, jinak API klíč nebo cookies prohlížeče.";
+"Auto uses the active saved session, otherwise an API key or browser cookies." = "Automaticky se použije aktivní uložená relace, jinak klíč API nebo cookies prohlížeče.";
 "Stored in the CodexBar config file. You can also set COMMAND_CODE_API_KEY." = "Uloženo v konfiguračním souboru CodexBar. Můžete také nastavit COMMAND_CODE_API_KEY.";
 /* OpenAI Live Usage */
-"%@ tokens · %@ requests" = "%@ tokenů · %@ požadavků";
+"%@ tokens · %@ requests" = "Tokeny: %@ · požadavky: %@";
 "15m" = "15 min";
 "1h" = "1 h";
-"5-min avg" = "5min průměr";
+"5-min avg" = "Průměr za 5 min";
 "6h" = "6 h";
 "All models" = "Všechny modely";
 "Input %@ · cached %@ · output %@" = "Vstup %@ · v mezipaměti %@ · výstup %@";
@@ -2379,7 +2326,7 @@
 "Peak TPM" = "Špičkové TPM";
 "Project: %@" = "Projekt: %@";
 "Range" = "Rozsah";
-"Rate limited; retrying in %ds" = "Omezení četnosti; nový pokus za %d s";
+"Rate limited; retrying in %ds" = "Příliš mnoho požadavků. Další pokus za %d s";
 "Requests in window" = "Požadavky v období";
 "Tokens in window" = "Tokeny v období";
 "Tokens per minute" = "Tokeny za minutu";
@@ -2387,7 +2334,7 @@
 "Uncached input %@ · cached input %@ · output %@" = "Vstup mimo mezipaměť %@ · vstup v mezipaměti %@ · výstup %@";
 
 /* OpenAI organization rate limits and live usage */
-"Organization rate limits" = "Limity četnosti organizace";
+"Organization rate limits" = "Limity požadavků organizace";
 "Open organization Limits" = "Otevřít limity organizace";
 "RPM (optional)" = "RPM (volitelné)";
 "Enter a model and positive limits, such as 40M TPM and 15k RPM." = "Zadejte model a kladné limity, například 40M TPM a 15k RPM.";
@@ -2403,15 +2350,14 @@
 "Peak % of limit" = "Špičkové % limitu";
 
 /* OpenAI live usage errors */
-"Configure an OpenAI organization Admin API key in Settings → Providers → OpenAI." = "Nastavte Admin API klíč organizace OpenAI v Nastavení → Poskytovatelé → OpenAI.";
-"An OpenAI organization Admin API key with usage and project read permissions is required." = "Je vyžadován Admin API klíč organizace OpenAI s oprávněním ke čtení využití a projektů.";
+"Configure an OpenAI organization Admin API key in Settings → Providers → OpenAI." = "Nastavte klíč Admin API organizace OpenAI v Nastavení → Poskytovatelé → OpenAI.";
+"An OpenAI organization Admin API key with usage and project read permissions is required." = "Je nutný klíč Admin API organizace OpenAI s oprávněním ke čtení využití a projektů.";
 "OpenAI API is rate limited." = "OpenAI API omezuje četnost požadavků.";
 "OpenAI API failed (HTTP %d)." = "OpenAI API selhalo (HTTP %d).";
 "Could not parse the OpenAI API response." = "Odpověď OpenAI API nelze zpracovat.";
 "Live usage supports 15-minute, 1-hour, and 6-hour windows." = "Živé využití podporuje 15minutová, 1hodinová a 6hodinová okna.";
 
 /* Live usage reporting and project caps */
-
 /* Live usage reporting and project caps */
 "Latest · %@" = "Poslední · %@";
 "Latest TPM" = "Poslední TPM";
@@ -2423,7 +2369,7 @@
 "Project caps are the highest per-project limit across %d active projects; org-wide traffic can exceed them." = "Limity projektů představují nejvyšší limit projektu napříč %d aktivními projekty; provoz celé organizace je může překročit.";
 "Project sample capped at 25; higher project caps may exist." = "Vzorek projektů je omezen na 25; mohou existovat vyšší limity projektů.";
 "Project caps unavailable" = "Limity projektů nejsou k dispozici";
-"OpenAI's API doesn't expose organization rate limits. Copy them from your organization's Limits page. Model IDs match dated snapshots (gpt-5 covers gpt-5-2025-…)." = "API OpenAI neposkytuje limity rychlosti organizace. Zkopírujte je ze stránky Limits vaší organizace. ID modelů odpovídají datovaným verzím (gpt-5 zahrnuje gpt-5-2025-…).";
+"OpenAI's API doesn't expose organization rate limits. Copy them from your organization's Limits page. Model IDs match dated snapshots (gpt-5 covers gpt-5-2025-…)." = "OpenAI API neposkytuje limity požadavků organizace. Zkopírujte je ze stránky Limits své organizace. ID modelů zahrnují i datované verze (gpt-5 zahrnuje gpt-5-2025-…).";
 "Tokens / min · last hour" = "Tokeny / min · poslední hodina";
 "Latest %@ · Peak %@ at %@" = "Poslední %@ · Špička %@ v %@";
 "%@ · peak %@ · %@ of org limit" = "%@ · špička %@ · %@ limitu organizace";
@@ -2432,7 +2378,7 @@
 "Fetches 1-minute usage each refresh for the menu card chart and the menu bar Tokens/min token." = "Při každém obnovení načte minutové využití pro graf v kartě nabídky a údaj Tokeny/min v horní liště.";
 "Live Usage…" = "Živé využití…";
 "Batch API %@ · not counted in %% of limit" = "Batch API %@ · nezapočítáno do %% limitu";
-"% of limit counts all input, including cached input, plus output, as OpenAI's rate limiter does, and excludes Batch API traffic, which has separate limits. The limiter also reserves max_tokens up front, so short bursts can still hit limits." = "% limitu zahrnuje veškerý vstup včetně vstupu z mezipaměti a výstup, stejně jako omezovač rychlosti OpenAI, a nezahrnuje provoz Batch API, který má samostatné limity. Omezovač si také předem rezervuje max_tokens, takže i krátké nárazy mohou limity vyčerpat.";
+"% of limit counts all input, including cached input, plus output, as OpenAI's rate limiter does, and excludes Batch API traffic, which has separate limits. The limiter also reserves max_tokens up front, so short bursts can still hit limits." = "Do % limitu se stejně jako u OpenAI započítává celý vstup včetně dat z mezipaměti a výstup. Provoz Batch API má vlastní limity a nezapočítává se. OpenAI předem rezervuje max_tokens, takže i krátká špička může limit vyčerpat.";
 
 "Tokens / min graph" = "Graf tokenů / min";
 "Last hour of tokens per minute (OpenAI Admin API)" = "Tokeny za minutu za poslední hodinu (OpenAI Admin API)";
@@ -2463,16 +2409,16 @@
 "http_server_cache" = "Interval mezipaměti (sekundy)";
 "http_server_timeout" = "Časový limit požadavku (sekundy; 0 vypne)";
 "http_server_all_accounts" = "Zahrnout všechny účty do snímků";
-"http_server_identity" = "Identita na nástěnce";
+"http_server_identity" = "Identita v přehledu";
 "http_server_redacted" = "Skrytá";
 "http_server_warning" = "Zpřístupňuje využití, náklady, informace o účtech a projektech – nikdy přihlašovací údaje poskytovatelů. HTTP odesílá token serveru nešifrovaně. Používejte pouze v důvěryhodné VPN nebo přes Tailscale.";
 "http_server_plain_http" = "Povolit nešifrované HTTP mimo tento Mac";
-"http_server_dashboard" = "Nástěnka";
+"http_server_dashboard" = "Přehled";
 "http_server_wildcard" = "Na jiných zařízeních nahraďte 0.0.0.0 adresou IPv4 tohoto Macu ve VPN nebo Tailscale.";
 "http_server_footer" = "Ve výchozím stavu vypnuto. Spouští se s CodexBarem a zastaví se při jeho ukončení. Nastavení a token zůstávají na tomto Macu a nejsou součástí synchronizace ani exportů. Pro vzdálený přístup nenechte Mac přejít do režimu spánku.";
 /* Claude desktop cookie source */
-"Claude desktop app" = "Aplikace Claude pro desktop";
-"Use Claude desktop app cookies" = "Použít cookies aplikace Claude pro desktop";
+"Claude desktop app" = "Aplikace Claude pro Mac";
+"Use Claude desktop app cookies" = "Použít cookies aplikace Claude pro Mac";
 "For Web usage, follow the account signed into Claude.app instead of a browser." = "Pro webové využití sledovat účet přihlášený v Claude.app místo prohlížeče.";
 
 /* Munito provider credentials */
@@ -2481,7 +2427,7 @@
 
 "Show all accounts in Overview" = "Zobrazit všechny účty v Přehledu";
 
-"Expand cached account usage. The six-provider limit still applies." = "Rozbalí využití účtů z mezipaměti. Limit šesti poskytovatelů stále platí.";
+"Expand cached account usage. The six-provider limit still applies." = "Zobrazí využití jednotlivých účtů z mezipaměti. Stále platí limit šesti poskytovatelů.";
 "Edit" = "Upravit";
 "Move up" = "Posunout nahoru";
 "Move down" = "Posunout dolů";
@@ -2489,7 +2435,7 @@
 
 "No personal budget configured" = "Není nastaven žádný osobní rozpočet";
 
-"monthly_daily_target_format" = "≈ %@ / den, aby vydrželo do obnovení";
+"monthly_daily_target_format" = "≈ %@ denně do obnovení";
 
 "Trae CN" = "Trae CN";
 "Show Trae CN usage" = "Zobrazit využití Trae CN";
@@ -2544,7 +2490,7 @@
 
 "Show this Mac's recorded OpenCode usage in Codex history. Off by default; scoped or alternate CODEX_HOME locations always stay excluded." = "Zobrazit zaznamenané využití OpenCode na tomto Macu v historii Codexu. Ve výchozím stavu vypnuto; vymezená nebo alternativní umístění CODEX_HOME jsou vždy vyloučena.";
 
-"codex_reset_credit_expiry_notifications_title" = "Vypršení kreditů obnovení Codexu";
+"codex_reset_credit_expiry_notifications_title" = "Vypršení kreditů pro obnovení limitu Codexu";
 
 "codex_reset_credit_expiry_notifications_subtitle" = "Při obnovení využití přidá připomínky 1 den a 1 hodinu před vypršením.";
 /* OpenDesign */
@@ -2557,7 +2503,7 @@
 "OpenDesign subscription usage is unavailable for this workspace." = "Využití předplatného OpenDesign není pro tento pracovní prostor k dispozici.";
 "upcoming_reset_notifications_title" = "Upozornění na blížící se obnovení";
 "upcoming_reset_notifications_subtitle" = "Upozorní u Codexu před obnovením týdenního limitu, pokud kvóta zůstává nevyužita.";
-"upcoming_reset_notification_title" = "%1$@ %2$@ – brzy obnovení";
+"upcoming_reset_notification_title" = "%1$@ %2$@ – brzy se obnoví";
 "upcoming_reset_notification_body" = "%1$@ kvóty je stále nevyužito. Obnoví se za %2$@ a nevyužitá kvóta propadne.";
 "upcoming_reset_notification_body_with_account" = "Účet %1$@. %2$@ kvóty je stále nevyužito. Obnoví se za %3$@ a nevyužitá kvóta propadne.";
 "Sign in to DeepSeek Platform in a Chromium-based browser for detailed usage." = "Pro podrobné využití se přihlaste do DeepSeek Platform v prohlížeči založeném na Chromiu.";
@@ -2579,7 +2525,7 @@
 "Reward expiry" = "Vypršení odměn";
 "China (CNY) is the default. International accounts use https://api.siliconflow.com (USD)." = "Výchozí je Čína (CNY). Mezinárodní účty používají https://api.siliconflow.com (USD).";
 "https://api.siliconflow.cn" = "https://api.siliconflow.cn";
-"SiliconFlow API origin must be https://api.siliconflow.cn or https://api.siliconflow.com." = "Původ API SiliconFlow musí být https://api.siliconflow.cn nebo https://api.siliconflow.com.";
+"SiliconFlow API origin must be https://api.siliconflow.cn or https://api.siliconflow.com." = "Adresa API SiliconFlow musí být https://api.siliconflow.cn nebo https://api.siliconflow.com.";
 "SiliconFlow refused the balance query. Check the balance in the SiliconFlow console." = "SiliconFlow odmítl dotaz na zůstatek. Zkontrolujte zůstatek v konzoli SiliconFlow.";
 
 "SiliconFlow" = "SiliconFlow";
@@ -2593,7 +2539,7 @@
 "Claude Platform session validated and saved." = "Relace Claude Platform byla ověřena a uložena.";
 "Use %@ or %@." = "Použijte %@ nebo %@.";
 "Sign in at %@. Supply its Cookie header containing sessionKey privately to %@. Then run %@." = "Přihlaste se na %@. Soukromě předejte jeho hlavičku Cookie obsahující sessionKey do %@. Poté spusťte %@.";
-"Read cookie header from stdin" = "Načíst hlavičku cookie ze stdin";
+"Read cookie header from stdin" = "Načíst hlavičku Cookie ze stdin";
 "User-Agent" = "User-Agent";
 "Optional. Paste the User-Agent value from the same request as the Cookie." = "Volitelné. Vložte hodnotu User-Agent ze stejného požadavku jako Cookie.";
 "Paste the WorkBuddy User-Agent as a single request header value." = "Vložte User-Agent WorkBuddy jako jedinou hodnotu hlavičky požadavku.";
@@ -2614,14 +2560,14 @@
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Autorizujte kód zařízení GitHub pro uložení účtu s tokenem Copilot.";
 "Supply a GitHub token accepted by the Copilot usage API." = "Zadejte token GitHub, který přijímá API pro využití Copilot.";
-"Optional, best-effort budgets for public github.com only. Enable Budget extras in the macOS app; the browser session must match the token account. Quota usage does not need cookies." = "Volitelné rozpočty bez záruky, pouze pro veřejný github.com. V aplikaci pro macOS zapněte doplňky rozpočtu; relace prohlížeče musí odpovídat účtu tokenu. Využití kvóty cookies nevyžaduje.";
+"Optional, best-effort budgets for public github.com only. Enable Budget extras in the macOS app; the browser session must match the token account. Quota usage does not need cookies." = "Doplňující údaje o rozpočtech jsou dostupné jen na veřejném github.com. Zapněte je v aplikaci pro macOS. V prohlížeči musíte být přihlášeni ke stejnému účtu jako u tokenu. Samotné využití kvóty cookies nevyžaduje.";
 "In the macOS app, select manual cookie source and supply the matching GitHub Cookie header." = "V aplikaci pro macOS vyberte ruční zdroj cookies a zadejte odpovídající hlavičku Cookie z GitHubu.";
 "Sign in to GitHub in a supported browser and select automatic cookie import in the macOS app." = "Přihlaste se ke GitHubu v podporovaném prohlížeči a v aplikaci pro macOS vyberte automatický import cookies.";
 "Use an organization Admin API key for organization costs and usage. Project/service-account keys cannot read those endpoints." = "Pro náklady a využití organizace použijte klíč Admin API organizace. Klíče projektů a servisních účtů tyto koncové body číst nemohou.";
 "A normal API key supports only best-effort legacy balance fallback, not organization usage. Configured keys with project scoping do not use that fallback." = "Běžný klíč API podporuje pouze záložní načtení zůstatku starší metodou bez záruky, nikoli využití organizace. Nakonfigurované klíče omezené na projekt tuto zálohu nepoužívají.";
 "Supply a key, HTTPS resource endpoint, and deployment name. API version is optional. A usage refresh sends a potentially billable validation request, not a usage-history query." = "Zadejte klíč, koncový bod prostředku HTTPS a název nasazení. Verze API je volitelná. Obnovení využití odešle ověřovací požadavek, který může být zpoplatněn, nikoli dotaz na historii využití.";
 "Mistral session expired or invalid." = "Relace Mistral vypršela nebo je neplatná.";
-"The command reads a piped API key and saves it as a standalone key. A selected API token account overrides the standalone key." = "Příkaz načte klíč API předaný rourou a uloží ho jako samostatný klíč. Vybraný účet s tokenem API má před samostatným klíčem přednost.";
+"The command reads a piped API key and saves it as a standalone key. A selected API token account overrides the standalone key." = "Příkaz načte klíč API ze standardního vstupu a uloží ho samostatně. Vybraný účet s tokenem API má před tímto klíčem přednost.";
 "Use an API key with user_read permission for subscription usage. The command saves a standalone key; a selected API key account takes priority." = "Pro využití předplatného použijte klíč API s oprávněním user_read. Příkaz uloží samostatný klíč; vybraný účet s klíčem API má přednost.";
 "Web" = "Web";
 "Credits per million tokens" = "Kredity za milion tokenů";
@@ -2643,8 +2589,8 @@
 
 "Enterprise" = "Enterprise";
 "Personal credits" = "Osobní kredity";
-"Standard remaining" = "Zbývá Standard";
-"Select remaining" = "Zbývá Select";
+"Standard remaining" = "Standard – zbývá";
+"Select remaining" = "Select – zbývá";
 "Remaining credits" = "Zbývající kredity";
 "Notion Credits" = "Kredity Notion";
 "Notion did not provide usable personal AI allowances for this workspace. Check AI usage for the selected workspace in Notion, then refresh CodexBar again." = "Notion pro tento pracovní prostor neposkytl použitelné osobní limity AI. Zkontrolujte využití AI pro vybraný pracovní prostor v Notion a poté CodexBar znovu obnovte.";
@@ -2662,14 +2608,14 @@
 "MiMo request failed. Try refreshing later." = "Požadavek na MiMo selhal. Zkuste obnovit později.";
 "Skip cost refresh" = "Přeskočit obnovení nákladů";
 "Grok Build" = "Grok Build";
-"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "Nebyly nalezeny žádné náklady Grok Build. Přihlaste se ke Grok Build v prohlížeči nebo v aplikaci Grok Build.";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "Nebyly nalezeny žádné náklady Grok Build. Přihlaste se do Grok Build v prohlížeči nebo v aplikaci Grok Build.";
 "Show Grok Build usage" = "Zobrazit využití Grok Build";
 
 "Large models (monthly)" = "Velké modely (měsíčně)";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google vyžaduje ověření v prohlížeči. Otevřete gemini.google.com/usage v prohlížeči, kde jste přihlášeni, a poté obnovte.";
 "≈ %@ credits/day" = "≈ %@ kreditů/den";
 "cycle_provider_shortcut_title" = "Přepínat poskytovatele";
-"cycle_provider_shortcut_subtitle" = "Přepíná sbalenou ikonu při zapnutém Sloučit ikony a Aktuální výběr. Nabídka zůstane zavřená a vaše aplikace aktivní.";
+"cycle_provider_shortcut_subtitle" = "Při sloučení ikon v režimu Aktuální výběr přepne poskytovatele na horní liště. Nabídka zůstane zavřená a vaše aplikace aktivní.";
 "Show fewer accounts" = "Zobrazit méně účtů";
 "Morse" = "Morse";
 "Show Morse usage" = "Zobrazit využití Morse";
@@ -2706,8 +2652,8 @@
 "C/G 5h" = "C/G 5h";
 "Gemini weekly" = "Gemini – týdenní";
 "Claude/GPT weekly" = "Claude/GPT – týdenní";
-"Gemini 5-hour" = "Gemini – 5hodinový";
-"Claude/GPT 5-hour" = "Claude/GPT – 5hodinový";
+"Gemini 5-hour" = "Gemini – 5 h";
+"Claude/GPT 5-hour" = "Claude/GPT – 5 h";
 "Claude/GPT" = "Claude/GPT";
 "CLI statusLine (local snapshot)" = "CLI statusLine (místní snímek)";
 "Set agy’s statusLine command to codexbar antigravity-statusline. The menu shows the last quota received from the CLI." = "Nastavte příkaz statusLine pro agy na codexbar antigravity-statusline. Nabídka zobrazuje poslední kvótu přijatou z CLI.";
@@ -2715,10 +2661,11 @@
 "The Antigravity statusLine quota snapshot could not be read." = "Snímek kvóty ze statusLine Antigravity nelze načíst.";
 "Mistral API mode cannot use a saved cookie account. Remove the account selection." = "Režim Mistral API nemůže používat uložený účet s cookies. Zrušte výběr účtu.";
 "Set MISTRAL_API_KEY or the Mistral provider's apiKey to read allowances." = "Pro načtení limitů nastavte MISTRAL_API_KEY nebo apiKey poskytovatele Mistral.";
-"The Mistral API key is malformed." = "Klíč Mistral API má neplatný formát.";
-"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral odmítl klíč API. Ověřte, že uděluje oprávnění see_org_inference_usage.";
+"The Mistral API key is malformed." = "Klíč API Mistral má neplatný formát.";
+"Mistral rejected the API key. Check that it grants see_org_inference_usage." = "Mistral odmítl klíč API. Zkontrolujte, zda má oprávnění see_org_inference_usage.";
 "Mistral's billing API did not return usable allowances." = "Fakturační API Mistral nevrátilo použitelné limity.";
 "Could not reach the Mistral billing API." = "Nelze se připojit k fakturačnímu API Mistral.";
 "Mistral billing budget request failed." = "Požadavek na rozpočet Mistral se nezdařil.";
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: účtováno %@ · %d požadavek (%@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: účtováno %@ · požadavků: %d (%@)";
+"Claude Code is signed out. Run `claude auth login`." = "V Claude Code nejste přihlášeni. Spusťte `claude auth login`.";

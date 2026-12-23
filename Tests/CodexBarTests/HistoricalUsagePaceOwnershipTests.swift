@@ -381,7 +381,6 @@ extension HistoricalUsagePaceTests {
         let records = try await Self.waitForHistoricalWrite(
             store: store,
             at: historyFileURL,
-            minimumCount: 1,
             expectedAccountKey: expectedKey)
 
         #expect(records.last?.accountKey == expectedKey)
@@ -410,7 +409,6 @@ extension HistoricalUsagePaceTests {
         let records = try await Self.waitForHistoricalWrite(
             store: store,
             at: historyFileURL,
-            minimumCount: 1,
             expectedAccountKey: expectedKey)
 
         #expect(records.last?.accountKey == expectedKey)

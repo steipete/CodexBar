@@ -403,11 +403,6 @@ extension CostUsageStore {
         var usage: CostUsageFileUsage?
     }
 
-    struct CurrentCodexRootDevice {
-        var path: String
-        var device: String
-    }
-
     private struct RestoredCodexScanState {
         var identity: String?
         var isComplete: Bool
@@ -591,6 +586,7 @@ extension CostUsageStore {
         var deferredIdentityValidationPaths: [String] = []
         var completedIdentityValidationPaths: [String] = []
         var invalidatedIdentityValidationPaths: [String] = []
+        var linkedDevices = LinkedCodexDevices()
 
         for file in persistence.files where !file.belongsToOpenCodeLocalHistory {
             guard var usage = cache.files[file.path] else { continue }
@@ -600,9 +596,12 @@ extension CostUsageStore {
                 cache.files[file.path] = usage
             }
             if archived == true { continue }
-            let normalizedIdentity = Self.normalizedCodexFileIdentity(
+            var normalizedIdentity = Self.normalizedCodexFileIdentity(
                 file: file,
                 currentRootDevices: currentRootDevices)
+            if normalizedIdentity != file.scanState.fileIdentity, linkedDevices.confirms(file) {
+                normalizedIdentity = file.scanState.fileIdentity
+            }
             var restoredScanState = RestoredCodexScanState(
                 identity: file.scanState.fileIdentity, isComplete: file.scanState.isComplete)
             if normalizedIdentity != file.scanState.fileIdentity, remainingIdentityValidationVisits > 0 {
@@ -679,41 +678,6 @@ extension CostUsageStore {
             completedPathKeys.contains(Self.normalizedCodexPath(path))
         }
         cache.codexActiveLookbackState = lookback
-    }
-
-    private static func currentCodexRootDevices(
-        rootMtimes: [String: Int64]?) -> [CurrentCodexRootDevice]
-    {
-        (rootMtimes ?? [:]).keys.compactMap { path in
-            let rootURL = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
-            let metadata = CostUsageScanner.codexFileMetadata(fileURL: rootURL)
-            guard let device = Self.device(from: metadata.fileId) else { return nil }
-            return CurrentCodexRootDevice(path: Self.normalizedCodexPath(rootURL.path), device: device)
-        }.sorted { $0.path.count > $1.path.count }
-    }
-
-    static func normalizedCodexFileIdentity(
-        file: CostUsageStoreFile,
-        currentRootDevices: [CurrentCodexRootDevice],
-        normalizePath: (String) -> String = CostUsageStore.normalizedCodexPath) -> String?
-    {
-        guard let identity = file.scanState.fileIdentity,
-              let inode = Self.inode(from: identity)
-        else { return file.scanState.fileIdentity }
-        if let persistedInode = file.inode, persistedInode != inode {
-            return identity
-        }
-        // A root lookup cannot change an identity that every current device would reproduce.
-        guard !currentRootDevices.allSatisfy({ identity == "\($0.device):\(inode)" }) else { return identity }
-        let filePath = normalizePath(file.path)
-        guard let root = currentRootDevices.first(where: { root in
-            if filePath == root.path {
-                return true
-            }
-            let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
-            return filePath.hasPrefix(prefix)
-        }) else { return identity }
-        return "\(root.device):\(inode)"
     }
 
     private static func restoredCodexScanState(
@@ -1415,14 +1379,6 @@ extension CostUsageStore {
         return removed
     }
 
-    private static func inode(from identity: String?) -> Int64? {
-        identity?.split(separator: ":").last.flatMap { Int64($0) }
-    }
-
-    private static func device(from identity: String?) -> String? {
-        identity?.split(separator: ":", maxSplits: 1).first.map(String.init)
-    }
-
     private static func totals(_ value: CostUsageCodexTotals) -> CostUsageStoreTotals {
         CostUsageStoreTotals(
             input: Int64(value.input),
@@ -1491,13 +1447,6 @@ package enum CostUsageStoreAccess {
     /// Separate stores prevent report reads from superseding an in-flight scanner receipt.
     private static let sharedScanStores = SharedStoreRegistry()
 
-    /// Heap relief can discard warm rows after their scanner releases its receipt; SQLite stays authoritative.
-    package static func releaseIdleScanState() {
-        for store in self.sharedScanStores.stores {
-            store.syncReleaseIdleCodexScan()
-        }
-    }
-
     static func releaseIdleScanState(cacheRoot: URL?) {
         for store in self.scanStores(cacheRoot: cacheRoot) {
             store.syncReleaseIdleCodexScan()
@@ -1513,7 +1462,8 @@ package enum CostUsageStoreAccess {
         return stores.filter { $0.databaseURL.standardizedFileURL == url }
     }
 
-    /// The app's variant waits for a busy store without blocking a cooperative thread.
+    /// Discards warm rows after their scanner releases its receipt, and the copy kept for reports; SQLite stays
+    /// authoritative. Waits for a busy store without blocking a cooperative thread.
     package static func releaseIdleScans() async {
         #if DEBUG
         if let store = CostUsageStoreTestHooks.current.scanStoreOverride {
@@ -1521,7 +1471,7 @@ package enum CostUsageStoreAccess {
             return
         }
         #endif
-        for store in self.sharedScanStores.stores {
+        for store in self.sharedScanStores.stores + self.sharedReadStores.stores {
             await store.releaseIdleCodexScan()
         }
     }
