@@ -12,10 +12,6 @@ extension ProviderSettingsSnapshot {
     public var amp: AmpProviderSettings? {
         self[AmpProviderSettingsKey.self]
     }
-
-    public static func make(amp: AmpProviderSettings?) -> Self {
-        self.make(amp, for: AmpProviderSettingsKey.self)
-    }
 }
 
 extension ProviderSettingsSnapshotContribution {

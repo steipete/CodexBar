@@ -16,10 +16,6 @@ public enum MiniMaxAuthMode: Sendable {
         self == .apiToken
     }
 
-    public var usesCookie: Bool {
-        self == .cookie
-    }
-
     public var allowsCookies: Bool {
         self != .apiToken
     }

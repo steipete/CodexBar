@@ -143,8 +143,7 @@ extension UsageMenuCardView.Model {
         metadata: ProviderMetadata,
         snapshot: UsageSnapshot?,
         credits: CreditsSnapshot?,
-        error: String?,
-        preferredCurrencyCode: String = "auto") -> String?
+        error: String?) -> String?
     {
         guard metadata.supportsCredits else { return nil }
         let visibility = ProviderDescriptorRegistry.descriptor(for: metadata.id).presentation.menuCard.creditsVisibility

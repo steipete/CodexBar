@@ -264,11 +264,9 @@ struct ClaudeUsageTests {
         let snapshot = try await ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
             try await ProviderRefreshContext.$current.withValue(.startup) {
                 try await ProviderInteractionContext.$current.withValue(.background) {
-                    try await ClaudeUsageFetcher.$hasCachedCredentialsOverride.withValue(false) {
-                        try await ClaudeUsageFetcher.$fetchOAuthUsageOverride.withValue(fetchOverride) {
-                            try await ClaudeUsageFetcher.$loadOAuthCredentialsOverride.withValue(loadCredsOverride) {
-                                try await fetcher.loadLatestUsage(model: "sonnet")
-                            }
+                    try await ClaudeUsageFetcher.$fetchOAuthUsageOverride.withValue(fetchOverride) {
+                        try await ClaudeUsageFetcher.$loadOAuthCredentialsOverride.withValue(loadCredsOverride) {
+                            try await fetcher.loadLatestUsage(model: "sonnet")
                         }
                     }
                 }
@@ -1183,13 +1181,11 @@ extension ClaudeUsageTests {
                 operation: {
                     try await ClaudeOAuthKeychainPromptPreference.withTaskOverrideForTesting(.onlyOnUserAction) {
                         try await ProviderInteractionContext.$current.withValue(.background) {
-                            try await ClaudeUsageFetcher.$hasCachedCredentialsOverride.withValue(true) {
-                                try await self.fetchOAuth(
-                                    fetcher: fetcher,
-                                    usage: fetchOverride,
-                                    delegated: delegatedOverride,
-                                    credentials: loadCredsOverride)
-                            }
+                            try await self.fetchOAuth(
+                                fetcher: fetcher,
+                                usage: fetchOverride,
+                                delegated: delegatedOverride,
+                                credentials: loadCredsOverride)
                         }
                     }
                 })

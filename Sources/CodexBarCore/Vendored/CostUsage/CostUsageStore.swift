@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "c691a29608ce5462", // Sharing the price lookup memo leaves the ledger unchanged.
         "43b2792388791835", // Rows and identities written as JSON are read as before and packed by the next save.
         "8731babb9b71b705", // Compact identities are derived from the stored full text on read.
         "2fc46f9d7e550265", // 0.88.1: packing Claude rows leaves the Codex ledger unchanged.
@@ -226,6 +227,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "c691a29608ce5462",
             "43b2792388791835",
             "8731babb9b71b705",
             "2fc46f9d7e550265",
