@@ -151,10 +151,12 @@ public enum KimiProviderDescriptor {
     {
         guard context.metric == .automatic else { return .unhandled }
         let monthly = context.snapshot.extraRateWindows?.first { $0.id == "kimi-monthly" && $0.usageKnown }?.window
+        let activeMonthly = monthly.flatMap { ($0.resetsAt.map { $0 > context.now } ?? true) ? $0 : nil }
         return .resolved(
-            ProviderUsagePresentation.exhausted(monthly, context.snapshot.primary, context.snapshot.secondary)
+            ProviderUsagePresentation.exhausted(activeMonthly, context.snapshot.primary, context.snapshot.secondary)
                 ?? context.snapshot.secondary
-                ?? context.snapshot.primary)
+                ?? context.snapshot.primary
+                ?? monthly)
     }
 
     private static func resolveStrategies(context: ProviderFetchContext) async -> [any ProviderFetchStrategy] {
