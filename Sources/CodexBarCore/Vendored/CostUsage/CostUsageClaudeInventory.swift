@@ -25,6 +25,7 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
         let inode: ino_t
         let changedSeconds: Int
         let changedNanoseconds: Int
+        let isHidden: Bool
 
         /// Returns nil for a missing path and for anything but a folder.
         init?(folderAtPath path: String) throws {
@@ -36,8 +37,10 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
             guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else { return nil }
             #if os(Linux)
             let changed = info.st_ctim
+            self.isHidden = false
             #else
             let changed = info.st_ctimespec
+            self.isHidden = info.st_flags & UInt32(UF_HIDDEN) != 0
             #endif
             self.device = info.st_dev
             self.inode = info.st_ino
@@ -95,19 +98,19 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
                     self.trees[path] = tree
                 }
             }
-            try Self.visit(tree, path: path, isRoot: true, walk: &walk)
+            try Self.visit(tree, path: path, parent: nil, walk: &walk)
         }
         return walk.stamps
     }
 
-    private static func visit(_ folder: Folder, path: String, isRoot: Bool = false, walk: inout Walk) throws {
+    private static func visit(_ folder: Folder, path: String, parent: Version?, walk: inout Walk) throws {
         try walk.checkCancellation?()
         let version = try Version(folderAtPath: path)
         if version == nil || folder.version != version {
             folder.version = nil
             folder.transcripts = []
             // A folder that disappears meanwhile must not hide its siblings.
-            guard let version, try isRoot || self.isVisibleFolder(atPath: path) else {
+            guard let version, try parent.map({ try self.isVisible(version, path: path, parent: $0) }) != false else {
                 folder.folders = []
                 return
             }
@@ -122,8 +125,9 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
                 walk.stamps[file] = stamp
             }
         }
+        guard let version else { return }
         for child in folder.folders {
-            try self.visit(child, path: path + "/" + child.name, walk: &walk)
+            try self.visit(child, path: path + "/" + child.name, parent: version, walk: &walk)
         }
     }
 
@@ -202,17 +206,21 @@ final class CostUsageClaudeInventory: @unchecked Sendable {
         #endif
     }
 
-    private static func isVisibleFolder(atPath path: String) throws -> Bool {
-        try self.isVisible(
-            URL(fileURLWithPath: path, isDirectory: true),
-            keys: [.isHiddenKey, .isPackageKey, .isVolumeKey])
+    /// Leaves out hidden folders, mounted volumes and packages. A package has an extension, so Foundation is asked only
+    /// about names with one; asking it about every folder took longer than reading them.
+    private static func isVisible(_ folder: Version, path: String, parent: Version) throws -> Bool {
+        guard !folder.isHidden, folder.device == parent.device else { return false }
+        guard path.utf8.reversed().prefix(while: { $0 != UInt8(ascii: "/") }).contains(UInt8(ascii: ".")) else {
+            return true
+        }
+        return try self.isVisible(URL(fileURLWithPath: path, isDirectory: true), keys: [.isPackageKey])
     }
 
     private static func isVisible(_ url: URL, keys: Set<URLResourceKey>) throws -> Bool {
         try autoreleasepool {
             do {
                 let values = try url.resourceValues(forKeys: keys)
-                return values.isHidden != true && values.isPackage != true && values.isVolume != true
+                return values.isHidden != true && values.isPackage != true
             } catch {
                 if CostUsageClaudeFileStamp.isMissingFileError(error) { return false }
                 throw error
