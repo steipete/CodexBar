@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct QwenCloudTeamPluginTests {
     private static let now = Date(timeIntervalSince1970: 1_789_500_000)
@@ -32,7 +32,8 @@ struct QwenCloudTeamPluginTests {
         #expect(try abs(#require(usage.primary?.usedPercent) - 74.50424308016) < 0.00000001)
         #expect(usage.primary?.resetsAt == Date(timeIntervalSince1970: 1_790_251_200))
         #expect(usage.primary?.windowMinutes == nil)
-        #expect(usage.primary?.resetDescription == "Team")
+        #expect(usage.primary?.title == "Team")
+        #expect(usage.primary?.resetDescription == nil)
         #expect(usage.identity?.providerID == .qwencloud)
         #expect(usage.identity?.loginMethod == "Standard Team")
         #expect(usage.details.first?.rows.first?.value == "18,626.06 / 25,000 credits used")
@@ -143,12 +144,18 @@ struct QwenCloudTeamPluginTests {
             now: Self.now,
             cookieResolver: { _, allowCached in
                 attempts.append(allowCached)
-                return .init(
-                    apiCookieHeader: "api=unused",
-                    dashboardCookieHeader:
-                    allowCached ? "session=fixture-stale-cookie" : "session=synthetic")
+                let header = allowCached ? "session=fixture-stale-cookie" : "session=synthetic"
+                return .init(headers: .init(singleHeader: header)!, source: allowCached ? .cached : .uncached)
             })
-        let result = try await strategy.fetch(Self.context(cookieSource: .auto))
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let result = try await CookieHeaderCache.withLegacyBaseURLOverrideForTesting(base) {
+            try await KeychainCacheStore.withServiceOverrideForTesting(UUID().uuidString) {
+                try await KeychainCacheStore.withImplicitTestStoreForTesting {
+                    try await strategy.fetch(Self.context(cookieSource: .auto))
+                }
+            }
+        }
         #expect(result.strategyID == "qwen-cloud.team")
         #expect(result.usage.identity?.loginMethod == "Standard Team")
         #expect(attempts.values == [true, false])
@@ -205,7 +212,7 @@ struct QwenCloudTeamPluginTests {
                     url: url, statusCode: 401, httpVersion: nil, headerFields: nil)))
             }, cookieResolver: { _, cached in
                 attempts.append(cached)
-                return .init(singleHeader: "session=fixture-stale-cookie")!
+                return .init(headers: .init(singleHeader: "session=fixture-stale-cookie")!, source: .uncached)
             })
         await #expect(throws: ProviderFetchClassifiedError.self) {
             try await strategy.fetch(environment

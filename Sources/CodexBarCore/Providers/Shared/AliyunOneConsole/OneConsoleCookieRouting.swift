@@ -4,6 +4,10 @@ import FoundationNetworking
 #endif
 
 extension HTTPURLResponse {
+    var isQwenLoginRedirect: Bool {
+        self.isAlibabaLoginRedirect || self.isLoginRedirect(to: ["login.qwencloud.com", "account.alibabacloud.com"])
+    }
+
     var isAlibabaLoginRedirect: Bool {
         self.isLoginRedirect(to: ["signin.aliyun.com", "account.aliyun.com", "passport.alibabacloud.com"])
     }

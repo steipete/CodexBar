@@ -37,9 +37,6 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
     private static let browserLikeUserAgent =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
-    private static let safariLikeUserAgent =
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
-        "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.3 Safari/605.1.15"
 
     enum AuthMode {
         case apiKey
@@ -162,7 +159,7 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
             region: region,
             environment: environment,
             transport: transport)
-        let anonymousID = self.extractCookieValue(name: "cna", from: cookieHeader)
+        let anonymousID = OneConsole.cookie("cna", from: cookieHeader)
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -173,8 +170,8 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.setValue("*/*", forHTTPHeaderField: "Accept")
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        if let csrf = self.extractCookieValue(name: "login_aliyunid_csrf", from: cookieHeader) ??
-            self.extractCookieValue(name: "csrf", from: cookieHeader)
+        if let csrf = OneConsole.cookie("login_aliyunid_csrf", from: cookieHeader) ??
+            OneConsole.cookie("csrf", from: cookieHeader)
         {
             request.setValue(csrf, forHTTPHeaderField: "x-xsrf-token")
             request.setValue(csrf, forHTTPHeaderField: "x-csrf-token")
@@ -193,6 +190,7 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         now: Date,
         authMode: AuthMode) async throws -> AlibabaCodingPlanUsageSnapshot
     {
+        try Task.checkCancellation()
         let response = try await transport.response(for: request)
         let data = response.data
         guard response.statusCode == 200 else {
@@ -292,70 +290,37 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         environment: [String: String],
         transport: any ProviderHTTPTransport) async throws -> String
     {
-        let cookieSECToken = self.extractCookieValue(name: "sec_token", from: cookies.api)
+        let cookieSECToken = OneConsole.cookie("sec_token", from: cookies.api)
 
         let dashboardURL = self.resolveConsoleDashboardURL(region: region, environment: environment)
 
         var request = URLRequest(url: dashboardURL)
         request.httpMethod = "GET"
         request.setValue(cookies.dashboard, forHTTPHeaderField: "Cookie")
-        request.setValue(Self.safariLikeUserAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(OneConsole.safariLikeUserAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             forHTTPHeaderField: "Accept")
 
-        if let response = try? await transport.response(for: request),
-           response.statusCode == 200,
-           let html = String(data: response.data, encoding: .utf8),
-           let token = self.extractConsoleSECToken(from: html),
-           !token.isEmpty
+        if let data = try await OneConsole.optionalResponse(for: request, transport: transport),
+           let html = String(data: data, encoding: .utf8),
+           let token = OneConsoleSECTokenResolver.alibabaToken(from: html)
         {
             return token
         }
 
-        if let token = try? await self.fetchSECTokenFromUserInfo(
+        let gatewayBaseURL = AlibabaCodingPlanSettingsReader.hostOverride(environment: environment)
+            .flatMap { ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: $0) }
+            ?? URL(string: region.gatewayBaseURLString)!
+        if let token = try await OneConsole.userInfoToken(
+            baseURL: gatewayBaseURL,
             cookieHeader: cookies.userInfo,
-            region: region,
-            environment: environment,
             transport: transport)
         {
             return token
         }
-
-        if let cookieSECToken, !cookieSECToken.isEmpty {
-            return cookieSECToken
-        }
-
+        if let cookieSECToken, !cookieSECToken.isEmpty { return cookieSECToken }
         throw AlibabaCodingPlanUsageError.loginRequired
-    }
-
-    private static func fetchSECTokenFromUserInfo(
-        cookieHeader: String?,
-        region: AlibabaCodingPlanAPIRegion,
-        environment: [String: String],
-        transport: any ProviderHTTPTransport) async throws -> String?
-    {
-        let gatewayBaseURL = AlibabaCodingPlanSettingsReader.hostOverride(environment: environment)
-            .flatMap { ProviderEndpointOverrideValidator.normalizedHTTPSURL(from: $0) }
-            ?? URL(string: region.gatewayBaseURLString)!
-        let userInfoURL = gatewayBaseURL.appendingPathComponent("tool/user/info.json")
-        var request = URLRequest(url: userInfoURL)
-        request.httpMethod = "GET"
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        request.setValue(Self.safariLikeUserAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
-        let referer = gatewayBaseURL.absoluteString.hasSuffix("/") ? gatewayBaseURL.absoluteString : gatewayBaseURL
-            .absoluteString + "/"
-        request.setValue(referer, forHTTPHeaderField: "Referer")
-
-        let response = try await transport.response(for: request)
-        guard response.statusCode == 200 else {
-            return nil
-        }
-
-        let object = try JSONSerialization.jsonObject(with: response.data, options: [])
-        let expanded = OneConsoleJSON.expandEmbeddedJSON(object)
-        return self.findFirstString(forKeys: ["secToken", "sec_token"], in: expanded)
     }
 
     static func parseUsageSnapshot(
@@ -367,18 +332,23 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
             throw AlibabaCodingPlanUsageError.parseFailed("Empty response body")
         }
 
-        let object = try JSONSerialization.jsonObject(with: data, options: [])
+        let loginError: AlibabaCodingPlanUsageError = authMode == .apiKey ? .apiKeyUnavailableInRegion : .loginRequired
+        guard let object = try? JSONSerialization.jsonObject(with: data) else {
+            if OneConsole.isLoginHTML(data) { throw loginError }
+            throw AlibabaCodingPlanUsageError.parseFailed("Invalid JSON response")
+        }
         let expanded = OneConsoleJSON.expandEmbeddedJSON(object)
         guard let dictionary = expanded as? [String: Any] else {
             throw AlibabaCodingPlanUsageError.parseFailed("Unexpected payload")
         }
 
+        if OneConsole.requiresLogin(dictionary) { throw loginError }
         if let statusCode = self.findFirstInt(forKeys: ["statusCode", "status_code", "code"], in: dictionary),
            statusCode != 0,
            statusCode != 200
         {
             let message = self.findFirstString(
-                forKeys: ["statusMessage", "status_msg", "message", "msg"],
+                forKeys: ["statusMessage", "status_msg", "message", "msg", "errorMsg"],
                 in: dictionary)
                 ?? "status code \(statusCode)"
             let lower = message.lowercased()
@@ -388,12 +358,8 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
             throw AlibabaCodingPlanUsageError.apiError(message)
         }
 
-        let code = self.findFirstString(forKeys: ["code", "status", "statusCode"], in: dictionary)?.lowercased()
-        let message = self.findFirstString(forKeys: ["message", "msg", "statusMessage"], in: dictionary)?
+        let message = self.findFirstString(forKeys: ["message", "msg", "statusMessage", "errorMsg"], in: dictionary)?
             .lowercased() ?? ""
-        if code?.contains("login") == true || message.contains("log in") || message.contains("login") {
-            throw authMode == .apiKey ? AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion : .loginRequired
-        }
         if authMode == .apiKey,
            message.contains("console session") || message.contains("api key mode may be unavailable")
         {
@@ -511,7 +477,7 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         if let isActive = OneConsoleJSON.firstValue(
             forKeys: ["isActive", "active"],
             in: source,
-            transform: self.parseBool)
+            transform: OneConsole.parseBool)
         {
             return isActive ? 3 : -1
         }
@@ -586,57 +552,6 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
 
     private static func anyDate(for keys: [String], in dict: [String: Any]) -> Date? {
         OneConsoleJSON.firstValue(forKeys: keys, in: dict, transform: OneConsoleJSON.date)
-    }
-
-    private static func parseBool(_ raw: Any?) -> Bool? {
-        if let value = raw as? Bool {
-            return value
-        }
-        if let number = raw as? NSNumber {
-            return number.boolValue
-        }
-        guard let string = OneConsoleJSON.string(raw)?.lowercased() else { return nil }
-        switch string {
-        case "true", "1", "yes", "active", "valid":
-            return true
-        case "false", "0", "no", "inactive", "invalid", "expired":
-            return false
-        default:
-            return nil
-        }
-    }
-
-    private static func extractConsoleSECToken(from html: String) -> String? {
-        let patterns = [
-            #"SEC_TOKEN\s*:\s*\"([^\"]+)\""#,
-            #"SEC_TOKEN\s*:\s*'([^']+)'"#,
-            #"secToken\s*:\s*\"([^\"]+)\""#,
-            #"sec_token\s*:\s*\"([^\"]+)\""#,
-            #"sec_token\s*:\s*'([^']+)'"#,
-            #"\"SEC_TOKEN\"\s*:\s*\"([^\"]+)\""#,
-            #"\"sec_token\"\s*:\s*\"([^\"]+)\""#,
-        ]
-
-        for pattern in patterns {
-            if let token = OneConsoleSECTokenResolver.firstMatchGroup(pattern: pattern, in: html), !token.isEmpty {
-                return token
-            }
-        }
-        return nil
-    }
-
-    private static func extractCookieValue(name: String, from cookieHeader: String) -> String? {
-        let segments = cookieHeader.split(separator: ";")
-        for segment in segments {
-            let part = segment.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let index = part.firstIndex(of: "=") else { continue }
-            let key = String(part[..<index]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if key == name {
-                let value = String(part[part.index(after: index)...]).trimmingCharacters(in: .whitespacesAndNewlines)
-                return value.isEmpty ? nil : value
-            }
-        }
-        return nil
     }
 }
 

@@ -275,7 +275,7 @@ struct QwenCloudCookieHeaderTests {
         for strategy in strategies {
             #expect(await strategy.isAvailable(context))
         }
-        let headers = try QwenCloudWebFetchStrategy.resolveCookieHeaders(context: context, allowCached: false)
+        let headers = try QwenCloudWebFetchStrategy.resolveCookieHeaders(context: context, allowCached: false).headers
         #expect(headers.apiCookieHeader == "session=manual")
         #expect(headers.dashboardCookieHeader == "session=manual")
     }
@@ -430,7 +430,7 @@ struct QwenCloudFetchTests {
     }
 
     @Test
-    func `login page csrf token maps to login required before API requests`() async throws {
+    func `login page csrf token maps to login required before API requests`() async {
         let transport = ProviderHTTPTransportHandler { request in
             guard let url = request.url else { throw URLError(.badURL) }
             if url.path == "/billing/subscription/token-plan-individual" {
@@ -460,7 +460,7 @@ struct QwenCloudFetchTests {
     }
 
     @Test
-    func `dashboard timeout maps to network error when token fallbacks are empty`() async throws {
+    func `dashboard timeout maps to network error when token fallbacks are empty`() async {
         let transport = ProviderHTTPTransportHandler { request in
             guard let url = request.url else { throw URLError(.badURL) }
             if url.path == "/billing/subscription/token-plan-individual" {
@@ -486,7 +486,7 @@ struct QwenCloudFetchTests {
     }
 
     @Test
-    func `dashboard server failure maps to network error when token fallbacks are empty`() async throws {
+    func `dashboard server failure maps to network error when token fallbacks are empty`() async {
         let transport = ProviderHTTPTransportHandler { request in
             guard let url = request.url else { throw URLError(.badURL) }
             if url.path == "/billing/subscription/token-plan-individual" {
@@ -567,6 +567,76 @@ struct QwenCloudFetchTests {
 
         #expect(resolved.value == "preferred-sec-token")
         #expect(resolved.source == .userInfo)
+    }
+
+    @Test(arguments: ["signin.aliyun.com", "login.qwencloud.com", "other.example"])
+    func `only halted redirects to login hosts reject a session`(host: String) async {
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            if request.httpMethod == "GET" {
+                return Self.makeTransportResponse(url: url, body: "{}", statusCode: 200)
+            }
+            return try (Data(), #require(HTTPURLResponse(
+                url: url, statusCode: 307, httpVersion: nil, headerFields: ["Location": "https://\(host)/login"])))
+        }
+        let expected: QwenCloudUsageError = host == "other.example" ? .apiError("HTTP 307") : .loginRequired
+        await #expect(throws: expected) {
+            try await QwenCloudUsageFetcher.fetchUsage(
+                apiCookieHeader: "session=fixture",
+                dashboardCookieHeader: "sec_token=fixture",
+                environment: [:],
+                transport: transport)
+        }
+    }
+
+    @Test(arguments: [1, 2, 3, 4])
+    func `cancellation stops dashboard user info usage and optional requests`(cancelAt: Int) async {
+        let calls = LockIsolated(0)
+        let transport = ProviderHTTPTransportStub { request in
+            calls.setValue(calls.value + 1)
+            if calls.value == cancelAt {
+                if cancelAt.isMultiple(of: 2) { throw URLError(.cancelled) }
+                throw CancellationError()
+            }
+            let url = try #require(request.url)
+            let body = url.path == "/tool/user/info.json" ? #"{"secToken":"fixture"}"# : #"{"per5HourPercentage":0.2}"#
+            return Self.makeTransportResponse(url: url, body: body, statusCode: 200)
+        }
+        await #expect {
+            try await QwenCloudUsageFetcher.fetchUsage(
+                apiCookieHeader: "session=fixture",
+                dashboardCookieHeader: cancelAt == 1 ? "sec_token=fixture" : "session=fixture",
+                environment: [:],
+                transport: transport)
+        } throws: { cancelAt.isMultiple(of: 2) ? ($0 as? URLError)?.code == .cancelled : $0 is CancellationError }
+        #expect(calls.value == cancelAt)
+    }
+
+    @Test
+    func `non cancelled optional metadata failure still returns parsed usage snapshot`() async throws {
+        let usageBody = #"{"data":{"per5HourPercentage":0.2}}"#
+        let transport = ProviderHTTPTransportStub { request in
+            let url = try #require(request.url)
+            if url.path == "/billing/subscription/token-plan-individual" {
+                return Self.makeTransportResponse(
+                    url: url,
+                    body: #"<html><script>sec_token = "qwen-html-token";</script></html>"#,
+                    statusCode: 200)
+            }
+            let api = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "api" })?.value
+            if api == QwenCloudUsageFetcher.usageAPI {
+                return Self.makeTransportResponse(url: url, body: usageBody, statusCode: 200)
+            }
+            return Self.makeTransportResponse(url: url, body: "Unavailable", statusCode: 503)
+        }
+
+        let snapshot = try await QwenCloudUsageFetcher.fetchUsage(
+            apiCookieHeader: "login_aliyunid_ticket=ticket",
+            dashboardCookieHeader: "login_aliyunid_ticket=ticket",
+            environment: [QwenCloudSettingsReader.hostKey: "https://qwen-cloud.test"],
+            transport: transport)
+        #expect(snapshot.toUsageSnapshot().primary?.usedPercent == 20)
     }
 
     @Test
