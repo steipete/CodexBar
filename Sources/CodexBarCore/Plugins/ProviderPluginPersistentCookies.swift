@@ -35,7 +35,10 @@ final class ProviderPluginPersistentCookies {
         self.provider = provider
         self.policy = policy
         self.background = background
-        self.file = policy.sessionFile.map { ProviderPluginSessionFile(provider: provider, policy: $0, url: fileURL) }
+        // The legacy file has no browser identity. Pinned sessions use only their scoped cache.
+        self.file = BrowserCookieSelection.current == nil ? policy.sessionFile.map {
+            ProviderPluginSessionFile(provider: provider, policy: $0, url: fileURL)
+        } : nil
     }
 
     func next(domain: String, cachedOnly: Bool, importer: ProviderPluginCookieBroker.JarImporter) throws

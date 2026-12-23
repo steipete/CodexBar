@@ -616,7 +616,8 @@ public enum CookieHeaderCache {
     }
 
     static func loadLegacyEntry(for provider: UsageProvider) -> Entry? {
-        guard let data = try? Data(contentsOf: self.legacyURL(for: provider)) else { return nil }
+        guard BrowserCookieSelection.current?.provider != provider,
+              let data = try? Data(contentsOf: self.legacyURL(for: provider)) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try? decoder.decode(Entry.self, from: data)
@@ -644,7 +645,12 @@ public enum CookieHeaderCache {
     }
 
     static func key(for provider: UsageProvider, scope: Scope?) -> KeychainCacheStore.Key {
-        KeychainCacheStore.Key.cookie(provider: provider.instanceID, scopeIdentifier: scope?.isolationIdentifier)
+        var identifier = scope?.isolationIdentifier
+        // A display label can include a profile or region and cannot prove which browser supplied a session.
+        if let selection = BrowserCookieSelection.current, selection.provider == provider {
+            identifier = "browser." + self.hexDigest(selection.browserID) + (identifier.map { "." + $0 } ?? "")
+        }
+        return KeychainCacheStore.Key.cookie(provider: provider.instanceID, scopeIdentifier: identifier)
     }
 }
 

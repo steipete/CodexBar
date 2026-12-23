@@ -16,6 +16,7 @@ struct WorkBuddyLocalizationTests {
         }
         let keys = try [
             spec.noDataMessage,
+            #require(TokenAccountSupportCatalog.support(for: .workbuddy)).subtitle,
             web.field.subtitle,
             #require(web.field.action).title,
             autoKey,

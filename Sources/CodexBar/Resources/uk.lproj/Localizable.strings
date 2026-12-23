@@ -1921,6 +1921,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "Промпти";
 "Session cookies" = "Сеансові файли cookie";
+"All saved sessions use the same User-Agent." = "Усі збережені сеанси використовують той самий User-Agent.";
 "Store multiple TypeSafe Cookie headers." = "Зберігайте кілька заголовків TypeSafe Cookie.";
 "Base" = "База";
 "T3 Chat cost summary is not supported." = "Підсумок вартості T3 Chat не підтримується.";

@@ -3,33 +3,52 @@ import Foundation
 import SweetCookieKit
 import SwiftUI
 
-extension PluginCookieProviderImplementation {
-    @MainActor
-    func browserPicker(browsers: [String], context: ProviderSettingsContext) -> ProviderSettingsPickerDescriptor {
+extension ProviderSettingsContext {
+    func visiblePickers(for implementation: (any ProviderImplementation)?) -> [ProviderSettingsPickerDescriptor] {
+        var pickers = implementation?.settingsPickers(context: self).filter { $0.isVisible?() ?? true } ?? []
+        guard let index = pickers.firstIndex(where: \.isCookieSource),
+              pickers[index].binding.wrappedValue == ProviderCookieSource.auto.rawValue else { return pickers }
+        let descriptor = ProviderDescriptorRegistry.descriptor(for: self.provider)
+        let order = descriptor.automaticCookieBrowsers
+        guard !order.isEmpty else { return pickers }
+        let saved = self.settings.providerConfig(for: self.provider)?.browserID
+        let installed = order.filter(self.store.browserDetection.hasInstalledCookieStore).map(\.rawValue)
+        if let choice = descriptor.automaticCookieBrowser(id: saved, source: .auto) {
+            pickers[index].scopeCookieLabel(to: choice)
+        }
+        let unavailable = saved.map { !installed.contains($0) } ?? false
+        guard installed.count > 1 || unavailable else { return pickers }
+        pickers.insert(self.browserPicker(browsers: installed, automatic: true), at: index + 1)
+        return pickers
+    }
+
+    func browserPicker(browsers: [String], automatic: Bool = false) -> ProviderSettingsPickerDescriptor {
         var options = browsers.map {
             ProviderSettingsPickerOption(id: $0, title: Browser(rawValue: $0)?.displayName ?? $0)
         }
-        if let saved = context.settings.providerConfig(for: self.id)?.browserID, !browsers.contains(saved) {
-            options.append(.init(id: saved, title: saved))
+        if automatic { options.insert(.init(id: "", title: "Automatic"), at: 0) }
+        if let saved = self.settings.providerConfig(for: self.provider)?.browserID, !browsers.contains(saved) {
+            let name = Browser(rawValue: saved)?.displayName ?? saved
+            options.append(.init(id: saved, title: automatic ? L("%@ (unavailable)", name) : saved))
+        }
+        func selectedID() -> String {
+            let config = self.settings.providerConfig(for: self.provider)
+            if automatic { return config?.browserID ?? "" }
+            return ProviderBrowserProfile.selected(in: config, browsers: browsers)?.browserID ?? config?.browserID ?? ""
         }
         return ProviderSettingsPickerDescriptor(
             id: "browser",
             title: L("Browser"),
             subtitle: "",
             binding: Binding(
-                get: {
-                    let config = context.settings.providerConfig(for: self.id)
-                    return ProviderBrowserProfile.selected(in: config, browsers: browsers)?.browserID ?? config?
-                        .browserID ?? ""
-                },
+                get: { selectedID() },
                 set: { value in
-                    guard browsers.contains(value),
-                          value != ProviderBrowserProfile.selected(
-                              in: context.settings.providerConfig(for: self.id), browsers: browsers)?.browserID
-                    else { return }
-                    context.store.clearProviderState(self.id)
-                    context.settings.updateProviderConfig(provider: self.id) {
-                        $0.browserID = value
+                    guard browsers.contains(value) || (automatic && value.isEmpty),
+                          value != selectedID() else { return }
+                    self.store.clearProviderState(self.provider)
+                    if automatic { _ = CookieHeaderCache.clearAllScopesDetailed(provider: self.provider) }
+                    self.settings.updateProviderConfig(provider: self.provider) {
+                        $0.browserID = value.isEmpty ? nil : value
                         $0.browserProfileID = nil
                     }
                 }),
@@ -37,7 +56,9 @@ extension PluginCookieProviderImplementation {
             isVisible: nil,
             onChange: nil)
     }
+}
 
+extension PluginCookieProviderImplementation {
     @MainActor
     func browserProfilePicker(
         browser: String,
