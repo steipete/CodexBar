@@ -378,3 +378,38 @@ private actor TokenAccountCLIWriteback {
         }
     }
 }
+
+extension CodexBarCLI {
+    /// Watch and guard resolve the configured account like usage, but never write credentials back.
+    static func readOnlyFetchContext(
+        provider: UsageProvider,
+        config: CodexBarConfig,
+        verbose: Bool,
+        webTimeout: TimeInterval) throws -> ProviderFetchContext
+    {
+        let context = try TokenAccountCLIContext(
+            selection: TokenAccountCLISelection(label: nil, index: nil, allAccounts: false),
+            config: config,
+            verbose: verbose)
+        let account = try context.resolvedAccounts(for: provider).first
+        let browserDetection = BrowserDetection()
+        let env = context.environment(base: ProcessInfo.processInfo.environment, provider: provider, account: account)
+        let source = context.effectiveSourceMode(
+            base: context.preferredSourceMode(for: provider),
+            provider: provider,
+            account: account)
+        return ProviderFetchContext(
+            runtime: .cli,
+            sourceMode: source,
+            includeCredits: false,
+            webTimeout: webTimeout,
+            webDebugDumpHTML: false,
+            verbose: verbose,
+            env: env,
+            settings: context.settingsSnapshot(for: provider, account: account),
+            fetcher: context.fetcher(base: UsageFetcher(), provider: provider, env: env),
+            claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
+            browserDetection: browserDetection,
+            selectedTokenAccountID: account?.id)
+    }
+}

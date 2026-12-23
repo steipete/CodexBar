@@ -392,18 +392,17 @@ struct AntigravityOfflineFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .localProbe
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        self.conversationCount(context) > 0
+        AntigravityOfflineStore.hasOfflineData(home: self.home(context), env: context.env)
     }
 
-    private func conversationCount(_ context: ProviderFetchContext) -> Int {
-        let homeURL = context.env["HOME"]
+    private func home(_ context: ProviderFetchContext) -> URL {
+        context.env["HOME"]
             .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
             ?? FileManager.default.homeDirectoryForCurrentUser
-        return AntigravityOfflineStore.countConversations(home: homeURL, env: context.env)
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        let count = self.conversationCount(context)
+        let count = AntigravityOfflineStore.countConversations(home: self.home(context), env: context.env)
         guard count > 0 else {
             throw AntigravityStatusProbeError.notRunning
         }

@@ -54,8 +54,10 @@ An invalid manual credential still surfaces its authentication error. No local e
 
 Unchanged database scans are reused within the app/server process, keyed by database and SQLite `-wal`
 sidecar identities, sizes, and modification dates. WAL commits, checkpoints, removal, and database replacement
-invalidate the cache. One payload has a 4 MiB storage budget (excluding allocator overhead): small histories keep
-parsed rows; larger histories keep daily totals and only timestamp/cost pairs for the recent five-hour window.
+invalidate the cache. Within a 4 MiB storage budget (excluding allocator overhead), small histories keep parsed
+rows for changes in reporting range or day. When space permits, they also reuse daily totals and recent five-hour
+timestamp/cost pairs on idle refreshes. Larger histories keep only those totals and pairs. The local history
+reader checks `auth.json` only to distinguish missing history from an unconfigured installation.
 Moving quota windows and resets remain live. Aggregate reuse ends at calendar or billing boundaries, future records,
 backward clock changes, or a wider requested history range; changed sources always rescan. Payloads exceeding the
 budget remain readable without being retained. Separate CLI invocations each perform their own initial scan.
