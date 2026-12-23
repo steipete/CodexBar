@@ -367,7 +367,15 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
             throw AlibabaCodingPlanUsageError.parseFailed("Empty response body")
         }
 
-        let object = try JSONSerialization.jsonObject(with: data, options: [])
+        let object: Any
+        do {
+            object = try JSONSerialization.jsonObject(with: data, options: [])
+        } catch {
+            if self.isLikelyLoginHTML(data) {
+                throw authMode == .apiKey ? AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion : .loginRequired
+            }
+            throw AlibabaCodingPlanUsageError.parseFailed("Invalid JSON response")
+        }
         let expanded = OneConsoleJSON.expandEmbeddedJSON(object)
         guard let dictionary = expanded as? [String: Any] else {
             throw AlibabaCodingPlanUsageError.parseFailed("Unexpected payload")
@@ -378,7 +386,7 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
            statusCode != 200
         {
             let message = self.findFirstString(
-                forKeys: ["statusMessage", "status_msg", "message", "msg"],
+                forKeys: ["statusMessage", "status_msg", "message", "msg", "errorMsg"],
                 in: dictionary)
                 ?? "status code \(statusCode)"
             let lower = message.lowercased()
@@ -388,17 +396,7 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
             throw AlibabaCodingPlanUsageError.apiError(message)
         }
 
-        let code = self.findFirstString(forKeys: ["code", "status", "statusCode"], in: dictionary)?.lowercased()
-        let message = self.findFirstString(forKeys: ["message", "msg", "statusMessage"], in: dictionary)?
-            .lowercased() ?? ""
-        if code?.contains("login") == true || message.contains("log in") || message.contains("login") {
-            throw authMode == .apiKey ? AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion : .loginRequired
-        }
-        if authMode == .apiKey,
-           message.contains("console session") || message.contains("api key mode may be unavailable")
-        {
-            throw AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion
-        }
+        try self.throwIfLoginOrExpiredSessionError(in: dictionary, authMode: authMode)
 
         let instances = self.instances(in: dictionary)
         let (instanceInfo, active) = self.selectedInstance(instances, now: now)
@@ -454,6 +452,59 @@ public struct AlibabaCodingPlanUsageFetcher: Sendable {
         }
         Self.log.error("Alibaba coding plan payload had no usable windows: \(diagnostics)")
         throw AlibabaCodingPlanUsageError.parseFailed("No quota windows found in payload (\(diagnostics))")
+    }
+
+    private static func throwIfLoginOrExpiredSessionError(
+        in dictionary: [String: Any],
+        authMode: AuthMode) throws
+    {
+        let failingFrame = OneConsoleJSON.firstMatch(in: dictionary) { dict in
+            self.parseBool(dict["success"]) == false || self.parseBool(dict["Success"]) == false ? dict : nil
+        }
+        let codeCandidates = [
+            failingFrame.flatMap {
+                self.findFirstString(forKeys: ["errorCode", "Code", "code", "status", "statusCode"], in: $0)
+            },
+            self.findFirstString(forKeys: ["errorCode"], in: dictionary),
+            self.findFirstString(forKeys: ["code", "Code", "status", "statusCode"], in: dictionary),
+        ]
+        let messageCandidates = [
+            failingFrame.flatMap {
+                self.findFirstString(
+                    forKeys: ["errorMsg", "Message", "message", "msg", "statusMessage"],
+                    in: $0)
+            },
+            self.findFirstString(forKeys: ["errorMsg"], in: dictionary),
+            self.findFirstString(forKeys: ["message", "Message", "msg", "statusMessage"], in: dictionary),
+        ]
+        let combinedCode = codeCandidates.compactMap(\.self).joined(separator: " ").lowercased()
+        let combinedMessage = messageCandidates.compactMap(\.self).joined(separator: " ").lowercased()
+        let combined = "\(combinedCode) \(combinedMessage)"
+
+        let loginMarkers = [
+            "login",
+            "log in",
+            "notlogined",
+            "postonlyortokenerror",
+            "tokenerror",
+            "request has expired",
+            "refresh page",
+            "请求已经过期",
+        ]
+        if loginMarkers.contains(where: combined.contains) {
+            throw authMode == .apiKey ? AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion : .loginRequired
+        }
+        if authMode == .apiKey,
+           combinedMessage.contains("console session") || combinedMessage.contains("api key mode may be unavailable")
+        {
+            throw AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion
+        }
+    }
+
+    private static func isLikelyLoginHTML(_ data: Data) -> Bool {
+        guard let text = String(data: data, encoding: .utf8)?.lowercased() else { return false }
+        return (text.contains("<html") || text.contains("<!doctype html")) &&
+            (text.contains("login") || text.contains("sign in") || text.contains("signin"))
     }
 
     private static func instances(in payload: [String: Any]) -> [[String: Any]] {

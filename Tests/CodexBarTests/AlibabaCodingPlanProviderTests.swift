@@ -569,6 +569,86 @@ struct AlibabaCodingPlanUsageParsingTests {
                 authMode: .apiKey)
         }
     }
+
+    @Test
+    func `html login page maps to login required and api key unavailable`() {
+        let html = """
+        <!DOCTYPE html>
+        <html><head><title>Alibaba Cloud Sign In</title></head><body>Please login to continue</body></html>
+        """
+
+        #expect(throws: AlibabaCodingPlanUsageError.loginRequired) {
+            try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(html.utf8))
+        }
+        #expect(throws: AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion) {
+            try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(html.utf8), authMode: .apiKey)
+        }
+    }
+
+    @Test
+    func `non login invalid json maps to parse failed`() {
+        for payload in ["<html><body>502 Bad Gateway</body></html>", "not-json"] {
+            #expect(throws: AlibabaCodingPlanUsageError.parseFailed("Invalid JSON response")) {
+                try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(payload.utf8))
+            }
+        }
+    }
+
+    @Test
+    func `postonly token error maps to login required and api key unavailable`() {
+        let json = """
+        {
+          "code": "PostonlyOrTokenError",
+          "message": "Your request has expired. Please refresh page and try again.",
+          "successResponse": false
+        }
+        """
+
+        #expect(throws: AlibabaCodingPlanUsageError.loginRequired) {
+            try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(json.utf8))
+        }
+        #expect(throws: AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion) {
+            try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(json.utf8), authMode: .apiKey)
+        }
+    }
+
+    @Test
+    func `nested bailian gateway not logined maps to login required and api key unavailable`() {
+        let json = """
+        {
+          "code": "200",
+          "data": {
+            "success": false,
+            "errorCode": "BailianGateway.Login.NotLogined",
+            "errorMsg": "NotLogined"
+          }
+        }
+        """
+
+        #expect(throws: AlibabaCodingPlanUsageError.loginRequired) {
+            try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(json.utf8))
+        }
+        #expect(throws: AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion) {
+            try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(json.utf8), authMode: .apiKey)
+        }
+    }
+
+    @Test
+    func `error code and message expired session envelopes map to login required`() {
+        let json = """
+        {
+          "errorCode": "SessionExpired",
+          "errorMsg": "Your request has expired. Please refresh page."
+        }
+        """
+
+        #expect(throws: AlibabaCodingPlanUsageError.loginRequired) {
+            try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(json.utf8))
+        }
+        #expect(throws: AlibabaCodingPlanUsageError.apiKeyUnavailableInRegion) {
+            try AlibabaCodingPlanUsageFetcher.parseUsageSnapshot(from: Data(json.utf8), authMode: .apiKey)
+        }
+    }
 }
 
 @Suite(.serialized)
