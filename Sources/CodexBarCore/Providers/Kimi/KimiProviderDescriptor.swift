@@ -37,15 +37,17 @@ public enum KimiProviderDescriptor {
                     environment.removeValue(forKey: key)
                 }
             }),
-        authDetector: { environment, _ in
-            var modes: [String] = []
-            if KimiSettingsReader.apiKey(environment: environment) != nil {
+        diagnosticSummary: { account, config, environment, settings in
+            var modes = account == nil ? [] : ["tokenAccount"]
+            if config?.sanitizedAPIKey != nil || KimiSettingsReader.apiKey(environment: environment) != nil {
                 modes.append("api")
             }
-            if KimiSettingsReader.authToken(environment: environment) != nil {
+            if KimiCookieHeader.resolveCookieOverride(settings: settings?.kimi, environment: environment) != nil ||
+                KimiCookieHeader.fallbackToken(settings: settings?.kimi, environment: environment) != nil
+            {
                 modes.append("web")
             }
-            return modes
+            return ProviderDiagnosticAuthSummary(configured: !modes.isEmpty, modes: modes)
         },
         configValidator: ProviderCredentialAdapter.regionValidator(
             displayName: "Kimi", isValid: { KimiRegion(rawValue: $0) != nil }),
@@ -137,6 +139,7 @@ public enum KimiProviderDescriptor {
                 aliases: ["kimi-ai"],
                 versionDetector: { _ in ProviderVersionDetector.kimiVersion() },
                 browserSupportExemption: { sourceMode, environment, settings in
+                    if let source = settings?.kimi?.cookieSource, source != .auto { return true }
                     guard sourceMode == .auto else { return false }
                     return environment.map { environment in
                         ProviderTokenResolver.token(for: .kimi, kind: .secondary, environment: environment) != nil ||
@@ -327,7 +330,7 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
 
     static func hasDirectCredential(_ context: ProviderFetchContext) -> Bool {
         KimiCookieHeader.resolveCookieOverride(context: context) != nil ||
-            ProviderTokenResolver.token(for: .kimi, environment: context.env) != nil
+            KimiCookieHeader.fallbackToken(settings: context.settings?.kimi, environment: context.env) != nil
     }
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
@@ -348,7 +351,9 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
             snapshot = try await Self.fetchWithFallback(
                 desktopCredential: automatic ? self.desktopCredential(region) : nil,
                 browserTokens: { automatic ? self.browserTokens(region) : [] },
-                environmentToken: ProviderTokenResolver.token(for: .kimi, environment: context.env),
+                environmentToken: KimiCookieHeader.fallbackToken(
+                    settings: context.settings?.kimi,
+                    environment: context.env),
                 fetchUsage: { try await self.fetchUsage($0, region) })
         }
         return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "Kimi web cookie")
