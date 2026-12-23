@@ -2,7 +2,35 @@ import CodexBarCore
 import Foundation
 
 extension UsageStore {
+    enum LaunchHistories {
+        case waiting, reading, read
+    }
+
+    /// Cost comes from local histories, which can hold thousands of files. A launch shows usage and the saved cost
+    /// first and leaves the histories alone until it is over.
+    private func startHistoriesAfterLaunch() {
+        guard self.launchHistoriesTask == nil else { return }
+        let delay = self.launchHistoriesDelay
+        self.launchHistoriesTask = Task(priority: .utility) { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.startHistories()
+        }
+    }
+
+    /// Ends the wait early when someone looks at the numbers.
+    func startHistories() {
+        guard self.launchHistories == .waiting else { return }
+        self.launchHistories = .reading
+        self.launchHistoriesTask?.cancel()
+        self.launchHistoriesTask = nil
+        self.startSharedSpendDashboardPublication()
+        self.scheduleStorageFootprintRefreshForOverview()
+        self.scheduleTokenRefresh()
+    }
+
     func scheduleTokenRefresh() {
+        guard self.launchHistories != .waiting else { return self.startHistoriesAfterLaunch() }
         guard self.tokenRefreshSequenceTask == nil, !self.hasForcedRefreshEnrichmentInFlight else { return }
         guard !self.startPendingForcedTokenRefreshIfPossible(), !self.startPendingTokenRefreshRetryIfPossible()
         else { return }
@@ -106,6 +134,7 @@ extension UsageStore {
         self.tokenRefreshSequenceToken = nil
         self.tokenRefreshSequenceProvider = nil
         self.tokenRefreshSequenceIsForcedAllPass = false
+        if self.launchHistories == .reading, !Task.isCancelled { self.launchHistories = .read }
         guard !self.startPendingForcedTokenRefreshIfPossible() else { return }
         self.startPendingTokenRefreshRetryIfPossible()
     }
