@@ -2629,10 +2629,10 @@
 "claude_cost_unlisted_account" = "未列出的账户 %@";
 "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh." = "无法获取总用量。请在浏览器或桌面应用中登录 Kimi，然后刷新。";
 "Weekly reset" = "每周重置";
-"G W" = "G 周";
-"C/G W" = "C/G 周";
-"G 5h" = "G 5 小时";
-"C/G 5h" = "C/G 5 小时";
+"G W" = "G W";
+"C/G W" = "C/G W";
+"G 5h" = "G 5h";
+"C/G 5h" = "C/G 5h";
 "Gemini weekly" = "Gemini 每周";
 "Claude/GPT weekly" = "Claude/GPT 每周";
 "Gemini 5-hour" = "Gemini 5 小时";
