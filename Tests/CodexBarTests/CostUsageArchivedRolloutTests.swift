@@ -706,14 +706,17 @@ extension CostUsageArchivedRolloutTests {
         #expect(scan() == 1020)
     }
 
-    @Test
-    func `a request recorded during compression supersedes its plain token count`() throws {
+    @Test(arguments: [false, true])
+    func `a request recorded during compression supersedes its plain token count`(reordered: Bool) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
-        let text = try CostUsageRequestLedgerMigrationTests.offsetLedgerLines(
-            day: day, env: env, scenario: (ledgerFirst: false, offsetMs: 400), inputs: [100])
-        let prefix = text.split(separator: "\n").dropLast().joined(separator: "\n") + "\n"
+        let lines = try CostUsageRequestLedgerMigrationTests.offsetLedgerLines(
+            day: day, env: env, scenario: (ledgerFirst: false, offsetMs: reordered ? 0 : 400), inputs: [100, 200])
+            .split(separator: "\n")
+        // The first request can be confirmed after a second provisional count.
+        let prefix = (reordered ? [0, 1, 2, 4] : [0, 1, 2]).map { lines[$0] }.joined(separator: "\n") + "\n"
+        let text = prefix + lines[3] + "\n"
         let file = try env.writeCodexSessionFile(day: day, filename: "rollout-mirror.jsonl", contents: prefix)
         func scan() -> [CostUsageScanner.CodexUsageRow] {
             _ = CostUsageScanner.loadDailyReport(
@@ -722,13 +725,13 @@ extension CostUsageArchivedRolloutTests {
                 .files[file.path]?.codexRows ?? []
         }
         let initial = scan()
-        #expect(initial.count == 1)
+        #expect(initial.count == (reordered ? 2 : 1))
         #expect(initial.first?.responseID == nil)
         try Self.frame(text).write(to: file.appendingPathExtension("zst"))
         try FileManager.default.removeItem(at: file)
         let replaced = scan()
-        #expect(replaced.count == 1)
-        #expect(replaced.first?.responseID != nil)
+        #expect(replaced.count == initial.count)
+        #expect(replaced.compactMap(\.responseID).count == 1)
     }
 
     enum FirstRead: CaseIterable { case archive, plainStart, plainEnd }

@@ -308,14 +308,17 @@ extension CostUsageScanner {
         private static func verifyReplacement(_ parsed: CodexParseResult, prior: CostUsageFileUsage?) throws {
             guard let prior, let rows = prior.codexRows, !rows.isEmpty else { return }
             if let id = prior.sessionId, parsed.sessionId != id { throw CodexArchiveReader.Failure.invalidFrame }
+            // A confirmation can move behind later counts. Only unconfirmed counts keep source order.
+            let responses = parsed.requestLedgerState?.mirroredResponses
+            let confirmed = Set(parsed.rows.compactMap(\.responseID))
             var remaining = parsed.rows[...]
             for row in rows {
+                if let id = row.responseID ?? row.requestMirrorKeys?.first.flatMap({ responses?[$0] }) {
+                    guard confirmed.contains(id) else { throw CodexArchiveReader.Failure.invalidFrame }
+                    continue
+                }
                 guard let index = remaining.firstIndex(where: {
-                    if let id = row.responseID { return $0.responseID == id }
-                    // An authoritative record carries the key of the provisional count it replaced.
-                    if $0.responseID != nil, let key = row.requestMirrorKeys?.first {
-                        return $0.requestMirrorKeys?.contains(key) == true
-                    }
+                    guard $0.responseID == nil else { return false }
                     return $0.timestampUnixMs == row.timestampUnixMs && $0.model == row.model &&
                         $0.input == row.input && $0.cached == row.cached && $0.output == row.output
                 }) else { throw CodexArchiveReader.Failure.invalidFrame }
