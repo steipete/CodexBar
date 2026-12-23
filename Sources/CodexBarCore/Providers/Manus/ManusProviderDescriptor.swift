@@ -19,10 +19,16 @@ public enum ManusProviderDescriptor {
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
                 showsSecondaryBalanceDescription: true,
-                clearsPrimaryReset: true)),
+                clearsPrimaryReset: true),
+            planRow: ProviderPlanRowPresentation(stripsBalancePrefix: true)),
         webSource: .init(
             settingsSection: .init(ManusProviderSettingsKey.self, cookieSettings: ManusProviderSettings.self),
             browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
+            browserSupportExemption: { _, environment, settings in
+                guard settings?.manus?.cookieSource != .off else { return false }
+                return settings?.manus?.cookieSource == .manual
+                    || ManusSettingsReader.sessionToken(environment: environment ?? [:]) != nil
+            },
             resolveValues: { context in
                 guard context.settings?.manus?.cookieSource != .off else { return nil }
                 let token = ManusSettingsReader.sessionToken(environment: context.env)
@@ -50,7 +56,12 @@ public enum ManusProviderDescriptor {
             placeholder: "session_id=…",
             injection: .cookieHeader,
             requiresManualCookieSource: true,
-            cookieName: ManusCookieHeader.sessionCookieName),
+            cookieName: ManusCookieHeader.sessionCookieName,
+            environmentScrubber: { environment, _ in
+                for key in ManusSettingsReader.sessionTokenEnvironmentKeys + ManusSettingsReader.cookieEnvironmentKeys {
+                    environment.removeValue(forKey: key)
+                }
+            }),
         authDetector: { environment, _ in
             ManusSettingsReader.sessionToken(environment: environment) == nil ? [] : ["web"]
         })

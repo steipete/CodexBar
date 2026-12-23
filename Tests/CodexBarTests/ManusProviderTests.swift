@@ -1,5 +1,8 @@
 import Foundation
+import SwiftUI
 import Testing
+@testable import CodexBar
+@testable import CodexBarCLI
 @testable import CodexBarCore
 
 struct ManusProviderTests {
@@ -96,5 +99,83 @@ struct ManusProviderTests {
         let response = try await CookiePluginFixtures.manus(data)
         #expect(response.totalCredits == 100)
         #expect(response.periodicCredits == 50)
+    }
+
+    @Test
+    func `manual cookie or environment session exempts Linux CLI from browser support`() async {
+        let cli = ManusProviderDescriptor.descriptor.cli
+        let manual = ProviderSettingsSnapshot.make(
+            manus: .init(cookieSource: .manual, manualCookieHeader: "session_id=manual-token"))
+        let automatic = ProviderSettingsSnapshot.make(
+            manus: .init(cookieSource: .auto, manualCookieHeader: nil))
+        let off = ProviderSettingsSnapshot.make(
+            manus: .init(cookieSource: .off, manualCookieHeader: nil))
+
+        #expect(cli.isBrowserSupportExempt(sourceMode: .auto, environment: nil, settings: manual))
+        #expect(cli.isBrowserSupportExempt(
+            sourceMode: .auto,
+            environment: ["MANUS_SESSION_TOKEN": "env-token"],
+            settings: automatic))
+        #expect(cli.isBrowserSupportExempt(
+            sourceMode: .auto,
+            environment: ["MANUS_COOKIE": "session_id=env-cookie"],
+            settings: nil))
+        #expect(!cli.isBrowserSupportExempt(sourceMode: .auto, environment: [:], settings: automatic))
+        #expect(!cli.isBrowserSupportExempt(
+            sourceMode: .auto,
+            environment: ["MANUS_SESSION_TOKEN": "env-token"],
+            settings: off))
+        #expect(!cli.isBrowserSupportExempt(sourceMode: .auto, environment: nil, settings: nil))
+
+        #expect(await !CodexBarCLI.sourceModeRequiresWebSupport(
+            .auto, provider: .manus, environment: [:], settings: manual))
+        #expect(await !CodexBarCLI.sourceModeRequiresWebSupport(
+            .web, provider: .manus, environment: [:], settings: manual))
+        #expect(await !CodexBarCLI.sourceModeRequiresWebSupport(
+            .auto,
+            provider: .manus,
+            environment: ["MANUS_SESSION_TOKEN": "env-token"],
+            settings: automatic))
+        #expect(await CodexBarCLI.sourceModeRequiresWebSupport(
+            .auto, provider: .manus, environment: [:], settings: automatic))
+        #expect(await CodexBarCLI.sourceModeRequiresWebSupport(
+            .auto,
+            provider: .manus,
+            environment: ["MANUS_SESSION_TOKEN": "env-token"],
+            settings: off))
+    }
+
+    @Test @MainActor
+    func `plan row strips balance prefix and menu bar balance resolves credits`() {
+        #expect(ManusProviderDescriptor.descriptor.presentation.planRow.stripsBalancePrefix)
+        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            let balanceRow = ProviderDetailView<EmptyView>.planRow(
+                provider: .manus,
+                planText: "Balance: 2,869 credits")
+            #expect(balanceRow?.label == "Balance")
+            #expect(balanceRow?.value == "2,869 credits")
+
+            let plainRow = ProviderDetailView<EmptyView>.planRow(provider: .manus, planText: "Pro")
+            #expect(plainRow?.label == "Plan")
+            #expect(plainRow?.value == "Pro")
+        }
+    }
+
+    @Test
+    func `token account environment scrubber removes ambient Manus session variables`() throws {
+        let support = try #require(TokenAccountSupportCatalog.support(for: .manus))
+        var environment = [
+            "MANUS_SESSION_TOKEN": "ambient-upper",
+            "manus_session_token": "ambient-lower",
+            "MANUS_SESSION_ID": "ambient-id-upper",
+            "manus_session_id": "ambient-id-lower",
+            "MANUS_COOKIE": "session_id=ambient-cookie-upper",
+            "manus_cookie": "session_id=ambient-cookie-lower",
+            "UNRELATED": "kept",
+        ]
+
+        support.scrubEnvironment(&environment, token: "session_id=selected-account")
+        #expect(environment == ["UNRELATED": "kept"])
+        #expect(ManusSettingsReader.sessionToken(environment: environment) == nil)
     }
 }
