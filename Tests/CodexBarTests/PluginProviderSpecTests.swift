@@ -24,7 +24,7 @@ struct PluginProviderSpecTests {
         .huggingface, .nous, .fireworks, .xai, .venice, .zed,
         .tavily, .linkup, .tinyapi, .exa,
         .cosmic, .aerostack, .sailresearch, .sofya, .fal, .flora, .parallel, .munito, .tripo,
-        .trustedrouter, .morse, .meshy, .higgsfield,
+        .trustedrouter, .morse, .meshy, .higgsfield, .lumo,
     ]
 
     private static let isolatedEnvironment = [
