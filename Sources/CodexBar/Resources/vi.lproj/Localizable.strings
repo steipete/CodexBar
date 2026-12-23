@@ -1922,6 +1922,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "Lời nhắc";
 "Session cookies" = "Phiên cookies";
+"All saved sessions use the same User-Agent." = "Tất cả phiên đã lưu đều dùng chung một User-Agent.";
 "Store multiple TypeSafe Cookie headers." = "Lưu trữ nhiều tiêu đề TypeSafe Cookie.";
 "Base" = "Căn cứ";
 "T3 Chat cost summary is not supported." = "Tóm tắt chi phí T3 Chat không được hỗ trợ.";

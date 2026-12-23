@@ -1901,6 +1901,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "提示詞";
 "Session cookies" = "會話 Cookie";
+"All saved sessions use the same User-Agent." = "所有已儲存的工作階段都使用相同的 User-Agent。";
 "Store multiple TypeSafe Cookie headers." = "保存多個 TypeSafe Cookie 請求頭。";
 "Base" = "基礎";
 "T3 Chat cost summary is not supported." = "暫不支持 T3 Chat 費用匯總。";
