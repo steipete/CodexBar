@@ -200,7 +200,8 @@ public struct OpenAIDashboardBrowserCookieImporter {
         _ = try Self.remainingTimeout(until: deadline)
 
         if !diagnostics.mismatches.isEmpty {
-            let found = Array(Set(diagnostics.mismatches))
+            let found = Set(diagnostics.mismatches)
+                .sorted { ($0.sourceLabel, $0.email) < ($1.sourceLabel, $1.email) }
             log("No matching browser session found. Candidate count: \(found.count)")
             throw ImportError.noMatchingAccount(found: found)
         }

@@ -58,17 +58,12 @@ public enum OpenAIDashboardParser {
     }
 
     public static func parseCreditEvents(rows: [[String]]) -> [CreditEvent] {
-        guard !rows.isEmpty else { return [] }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "MMM d, yyyy"
-
-        return rows.compactMap { row in
+        rows.compactMap { row in
             guard row.count >= 3 else { return nil }
             let dateString = row[0]
             let service = row[1].trimmingCharacters(in: .whitespacesAndNewlines)
             let amountString = row[2]
-            guard let date = formatter.date(from: dateString) else { return nil }
+            guard let date = self.creditDateFormatter.date(from: dateString) else { return nil }
             let creditsUsed = Self.parseCreditsUsed(amountString)
             return CreditEvent(date: date, service: service, creditsUsed: creditsUsed)
         }
@@ -108,6 +103,13 @@ public enum OpenAIDashboardParser {
     }
 
     // MARK: - Private
+
+    private static let creditDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMM d, yyyy"
+        return formatter
+    }()
 
     private static let codeReviewRegexes: [NSRegularExpression] = {
         let patterns = [
