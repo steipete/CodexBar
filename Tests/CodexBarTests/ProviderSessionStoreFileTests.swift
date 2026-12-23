@@ -55,6 +55,8 @@ struct ProviderSessionStoreFileTests {
     func `all default provider session stores persist only in the process test directory`() async throws {
         let files = ["cursor-session.json", "augment-session.json", "factory-session.json", "notion-session.json"]
             .map { ProviderSessionStoreFile.url(for: $0) }
+        #expect(ClaudeStatusProbe.dedicatedProbeWorkingDirectoryURL().deletingLastPathComponent()
+            == files[0].deletingLastPathComponent())
         #expect(Set(files.map { $0.deletingLastPathComponent() }).count == 1)
         #expect(files
             .allSatisfy { $0.deletingLastPathComponent().lastPathComponent.hasPrefix("codexbar-session-tests-") })
