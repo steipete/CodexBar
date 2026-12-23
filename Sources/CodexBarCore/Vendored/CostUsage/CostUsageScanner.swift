@@ -948,7 +948,7 @@ enum CostUsageScanner {
     }
 
     struct CodexFileScanContext {
-        let range: CostUsageDayRange
+        var range: CostUsageDayRange
         let forceFullScan: Bool
         let sourceRowRecoveryPathKeys: Set<String>
         let dropDeferredCodexRows: Bool
@@ -1173,6 +1173,11 @@ enum CostUsageScanner {
             _ = try self.resumeDiscovery()
         }
 
+        func finishArchiveLookup(path: String) {
+            guard let hints = self.discovery.archiveParentPaths, !hints.isEmpty else { return }
+            self.discovery.archiveParentPaths = hints.filter { $0.value != path }
+        }
+
         func rememberArchive(path: String, sessionId: String) {
             self.archivedPaths[sessionId] = path
             self.resolveRequest(sessionId: sessionId)
@@ -1187,6 +1192,7 @@ enum CostUsageScanner {
         }
 
         private func resolveRequest(sessionId: String) {
+            self.discovery.archiveParentPaths?.removeValue(forKey: sessionId)
             self.discovery.missingSessionIds.removeAll { $0 == sessionId }
             self.discovery.pendingSessionIds.removeAll { $0 == sessionId }
         }
@@ -1325,6 +1331,7 @@ enum CostUsageScanner {
 
             if let sessionId = result.sessionId, !sessionId.isEmpty {
                 self.discovery.filePathBySessionId[sessionId] = path
+                self.discovery.archiveParentPaths?.removeValue(forKey: sessionId)
                 self.discovery.missingSessionIds.removeAll { $0 == sessionId }
                 self.advancePastHead(path: path, stamp: Self.fileStamp(metadata: metadata))
                 return true
@@ -1374,6 +1381,16 @@ enum CostUsageScanner {
                 } else if item.pathExtension.lowercased() == "jsonl" {
                     jsonlFileCount += 1
                     self.enqueueFile(item)
+                } else if item.pathExtension == "zst", item.lastPathComponent.hasPrefix("rollout-"),
+                          let parent = self.discovery.pendingSessionIds.first(where: {
+                              item.lastPathComponent.hasSuffix("-\($0).jsonl.zst")
+                          }),
+                          CostUsageScanner.isWithinCodexRoots(fileURL: item, roots: self.roots)
+                {
+                    // The filename is a hint. Only the decoded session metadata can resolve the dependency.
+                    if self.discovery.archiveParentPaths == nil { self.discovery.archiveParentPaths = [:] }
+                    self.discovery.archiveParentPaths?[parent] = CostUsageScanner.codexSessionPath(
+                        item.deletingPathExtension())
                 }
             }
             let metadata = CostUsageScanner.codexFileMetadata(fileURL: directoryURL)

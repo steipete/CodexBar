@@ -87,6 +87,7 @@ struct CostUsageCodexSessionDiscovery: Codable, Equatable {
     var fileStamps: [String: FileStamp]
     var headScan: HeadScan?
     var filePathBySessionId: [String: String]
+    var archiveParentPaths: [String: String]?
     var missingSessionIds: [String]
     var pendingSessionIds: [String]
     var validationDirectoryIndex: Int

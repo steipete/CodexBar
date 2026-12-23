@@ -412,16 +412,19 @@ never seen as plain files. Archive selection uses the date partition and rollout
 window to include the start of an older session that resumed later, or use the all-history command below.
 CodexBar scans plain files first, then works through archives newest first on the
 background cost queue. Coverage stays partial during catch-up. Quitting keeps completed files in the
-ledger. A frame interrupted by quitting starts over on the next scan.
+ledger. The app resumes a parked decoder between timed slices. After a restart, a byte-limited
+CLI scan can finish its first previously interrupted frame in one cancellable pass. A verified
+frame keeps every recorded day so widening the report does not require a second decompression.
 
 The plain and compressed versions share one `.jsonl` ledger path. The plain file wins while both exist.
-CodexBar reuses completed rows when Codex compresses the file, including through parser upgrades, forced
-rescans, window changes and home switches. Empty zero-byte placeholders are checked again. Once indexed,
+When the plain file disappears, CodexBar keeps its rows visible while it verifies the compressed
+file once. This picks up requests added between the last plain scan and compression. Once indexed,
 an archive is treated as immutable. Replacing it at the same path leaves the saved usage in place until
 its ledger rows expire or are cleared. Removing the archive can remove its contribution.
 
 The built-in Zstandard reader streams one frame at a time into the native JSONL parser. It writes no
-decompressed files. A truncated or corrupt frame or a window above 128 MiB contributes no usage. CodexBar
+decompressed files. A truncated or corrupt frame or a window above 128 MiB contributes no new usage.
+Any prefix previously indexed from the plain file stays visible until a valid frame replaces it. CodexBar
 remembers an unreadable archive until its size or modification time changes. Run
 `codexbar cost --provider codex --provider-native-only --period all --refresh --json` for an uninterrupted
 all-history scan. Large histories can take several minutes. You can cancel with Control-C.

@@ -946,6 +946,16 @@ extension CostUsageScanner {
                 fileURL: input.fileURL, indexedBytes: parsed.parsedBytes)
         } else {
             fileUsage.codexArchived = true
+            if fileUsage.codexScanComplete == true, !fileUsage.hasBufferedCodexForkRetryLines {
+                // A restored plain sibling has a different identity and reparses from byte zero.
+                // Cross-file mirror ownership and turn timing still belong to the archive.
+                fileUsage.seenRawTotals = nil
+                if let ledger = fileUsage.codexRequestLedgerState {
+                    fileUsage.codexRequestLedgerState = CodexRequestLedgerState(
+                        mirroredResponses: ledger.mirroredResponses,
+                        turnPerformance: ledger.turnPerformance)
+                }
+            }
         }
         fileUsage = fileUsage.refreshingCodexWorkspaceUsageFingerprint()
         fileUsage.codexNextUsageRowIndex = parsed.nextUsageRowIndex

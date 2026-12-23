@@ -569,7 +569,7 @@ struct CostUsageRequestLedgerMigrationTests {
     }
 
     /// Real Codex logs stamp the owned token_usage_record and its token_count mirror a few hundred ms apart.
-    private static func offsetLedgerLines(
+    static func offsetLedgerLines(
         day: Date,
         env: CostUsageTestEnvironment,
         scenario: (ledgerFirst: Bool, offsetMs: Int),

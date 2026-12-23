@@ -69,7 +69,9 @@ struct CodexArchiveDirectories {
         if self.names[directory] == nil {
             self.names[directory] = Set((try? FileManager.default.contentsOfDirectory(atPath: String(directory))) ?? [])
         }
-        return self.names[directory]?.contains(name) == false && self.names[directory]?.contains(name + ".zst") == true
+        guard let entries = self.names[directory], entries.contains(name + ".zst") else { return false }
+        // A plain sibling can be a dangling link to an offline disk.
+        return !entries.contains(name) || CostUsageScanner.isArchivedCodexRollout(path)
     }
 }
 
@@ -130,8 +132,10 @@ extension CostUsageScanner {
         }
 
         func discover(roots: [URL], cache: CostUsageCache, check: CancellationCheck?) throws {
+            var visited = Set<String>()
             for root in roots {
                 let root = root.resolvingSymlinksInPath()
+                guard visited.insert(root.path).inserted else { continue }
                 try self.list(root.path, cache: cache, check: check)
                 let calendar = self.range.calendar
                 var date = CostUsageScanner.firstPartitionDate(
@@ -172,8 +176,7 @@ extension CostUsageScanner {
                 let path = base + name.dropLast(4)
                 if let usage = cache.files[path], usage.codexArchived == true,
                    usage.codexScanComplete != false, !usage.hasBufferedCodexForkRetryLines,
-                   usage.codexScanFileId != "zstd:unreadable",
-                   usage.size > 0 || usage.codexScanFileId == "zstd" || usage.codexTokenSnapshots?.isEmpty == false
+                   usage.codexScanFileId == "zstd"
                 {
                     continue
                 }
@@ -182,13 +185,34 @@ extension CostUsageScanner {
             }
         }
 
+        private func includeRequestedParents(_ index: CodexSessionFileIndex) {
+            guard let parents = index.persistedState.archiveParentPaths, !parents.isEmpty else { return }
+            var listed = Set(self.paths.map(\.path))
+            let roots = self.scope.roots.map { URL(fileURLWithPath: $0, isDirectory: true) }
+            for (id, path) in parents where listed.insert(path).inserted {
+                let file = URL(fileURLWithPath: path, isDirectory: false)
+                guard file.lastPathComponent.hasPrefix("rollout-"), file.lastPathComponent.hasSuffix("-\(id).jsonl"),
+                      CostUsageScanner.isWithinCodexRoots(fileURL: file, roots: roots)
+                else {
+                    index.finishArchiveLookup(path: path)
+                    continue
+                }
+                self.paths.append((file.lastPathComponent, path))
+            }
+        }
+
         func scan(context: CodexFileScanContext, cache: inout CostUsageCache, state: inout CodexScanState) throws {
+            // A verified frame is immutable. Keep all its days even when the first report is narrow.
+            var context = context
+            context.range = context.range.retainingScanWindow(since: "0001-01-01", until: "9999-12-31")
+            self.includeRequestedParents(context.resources.fileIndex)
             var forks: [String] = []
             let budget = context.scanBudget
             var attempted = false
             for (_, path) in self.paths {
                 try context.checkCancellation?()
                 if let usage = cache.files[path], usage.codexArchived == true,
+                   !usage.hasUnreadableArchive,
                    usage.codexScanComplete == true, usage.hasBufferedCodexForkRetryLines
                 {
                     forks.append(path)
@@ -199,15 +223,28 @@ extension CostUsageScanner {
                 let archive = file.appendingPathExtension("zst")
                 let stamp = CostUsageScanner.codexFileMetadata(fileURL: archive)
                 guard stamp.fileId != nil else { continue }
-                if let cached = cache.files[path], cached.codexScanFileId == "zstd:unreadable",
-                   cached.size == stamp.size, cached.mtimeUnixMs == stamp.mtimeUnixMs { continue }
-                let allowance = budget?.archiveAllowance ?? .max
+                if let cached = cache.files[path], cached.hasUnreadableArchive,
+                   cached.size == stamp.size, cached.mtimeUnixMs == stamp.mtimeUnixMs
+                {
+                    // chmod does not change the size or mtime.
+                    guard cached.codexScanFileId == "zstd:denied",
+                          FileManager.default.isReadableFile(atPath: archive.path) else { continue }
+                }
+                var allowance = budget?.archiveAllowance ?? .max
                 // Even an expensive inventory must leave an idle pass one cancellable chunk to advance.
                 let canStart = !attempted && budget?.bytesConsumed == 0
                 guard allowance > 0, canStart || budget?.shouldStopBeforeNextFile() != true else {
                     if let reader, reader.prefix != nil { Self.paused.withLock { $0[self.scope] = reader } }
                     self.pending = true
                     break
+                }
+                // A new byte-limited process cannot seek into a frame. Finish one previously interrupted
+                // archive, still checking cancellation every chunk. Timed scans resume the parked decoder.
+                if !attempted, budget?.hasTimeLimit == false, self.reader?.prefix == nil,
+                   let cached = cache.files[path], cached.codexScanFileId == "zstd:partial",
+                   cached.size == stamp.size, cached.mtimeUnixMs == stamp.mtimeUnixMs
+                {
+                    allowance = .max
                 }
                 attempted = true
                 budget?.fileAttempts += 1
@@ -229,18 +266,12 @@ extension CostUsageScanner {
                         reader.prefix = parsed
                         Self.paused.withLock { $0[self.scope] = reader }
                         self.pending = true
-                        if cache.files[path]?.days.isEmpty != false {
-                            cache.files[path] = CostUsageFileUsage(
-                                mtimeUnixMs: stamp.mtimeUnixMs,
-                                size: stamp.size,
-                                days: [:],
-                                parsedBytes: reader.offset,
-                                codexScanFileId: "zstd:partial",
-                                codexScanComplete: false,
-                                codexArchived: true)
-                        }
+                        cache.files[path] = Self.unfinishedArchive(
+                            stamp, retaining: cache.files[path], offset: reader.offset)
                         break
                     }
+                    context.resources.fileIndex.finishArchiveLookup(path: path)
+                    try Self.verifyReplacement(parsed, prior: cache.files[path])
                     try self.publish(
                         parsed,
                         file: file,
@@ -250,23 +281,64 @@ extension CostUsageScanner {
                         state: &state)
                     if cache.files[path]?.hasBufferedCodexForkRetryLines == true { forks.append(path) }
                 } catch CodexArchiveReader.Failure.invalidFrame {
-                    CostUsageScanner.dropCachedCodexFile(path: path, cached: cache.files[path], cache: &cache)
-                    cache.files[path] = CostUsageFileUsage(
-                        mtimeUnixMs: stamp.mtimeUnixMs,
-                        size: stamp.size,
-                        days: [:],
-                        parsedBytes: 0,
-                        codexCostCacheComplete: true,
-                        codexScanFileId: "zstd:unreadable",
-                        codexScanComplete: true,
-                        codexArchived: true)
+                    cache.files[path] = Self.unfinishedArchive(stamp, retaining: cache.files[path], offset: nil)
                 } catch is CancellationError {
                     throw CancellationError()
+                } catch where !FileManager.default.isReadableFile(atPath: archive.path) &&
+                    FileManager.default.fileExists(atPath: archive.path)
+                {
+                    var denied = Self.unfinishedArchive(stamp, retaining: cache.files[path], offset: nil)
+                    denied.codexScanFileId = "zstd:denied"
+                    cache.files[path] = denied
                 } catch {
                     self.pending = true
                 }
             }
             try self.replay(forks, context: context, cache: &cache, state: &state)
+            // A newly decoded archive can itself request a parent during this slice.
+            if let parents = context.resources.fileIndex.persistedState.archiveParentPaths,
+               parents.values.contains(where: { path in !self.paths.contains { $0.path == path } })
+            {
+                self.pending = true
+            }
+        }
+
+        /// Compression may add a suffix or reveal days outside the original scan. A stale
+        /// or unrelated sibling must not erase requests that survive only in the ledger.
+        private static func verifyReplacement(_ parsed: CodexParseResult, prior: CostUsageFileUsage?) throws {
+            guard let prior, let rows = prior.codexRows, !rows.isEmpty else { return }
+            if let id = prior.sessionId, parsed.sessionId != id { throw CodexArchiveReader.Failure.invalidFrame }
+            var remaining = parsed.rows[...]
+            for row in rows {
+                guard let index = remaining.firstIndex(where: {
+                    if let id = row.responseID { return $0.responseID == id }
+                    // An authoritative record carries the key of the provisional count it replaced.
+                    if $0.responseID != nil, let key = row.requestMirrorKeys?.first {
+                        return $0.requestMirrorKeys?.contains(key) == true
+                    }
+                    return $0.timestampUnixMs == row.timestampUnixMs && $0.model == row.model &&
+                        $0.input == row.input && $0.cached == row.cached && $0.output == row.output
+                }) else { throw CodexArchiveReader.Failure.invalidFrame }
+                remaining = remaining[(index + 1)...]
+            }
+        }
+
+        /// Keep any verified plain prefix until a complete frame replaces it. A nil offset means the
+        /// frame is unreadable and should only be retried after its stamp changes.
+        private static func unfinishedArchive(
+            _ stamp: CodexFileMetadata, retaining cached: CostUsageFileUsage?, offset: Int64?) -> CostUsageFileUsage
+        {
+            var usage = cached ?? CostUsageFileUsage(mtimeUnixMs: stamp.mtimeUnixMs, size: stamp.size, days: [:])
+            usage.mtimeUnixMs = stamp.mtimeUnixMs
+            usage.size = stamp.size
+            usage.codexScanFileId = offset == nil ? "zstd:unreadable" : "zstd:partial"
+            usage.codexScanComplete = offset == nil
+            usage.codexArchived = true
+            if usage.days.isEmpty {
+                usage.parsedBytes = offset ?? 0
+                usage.codexCostCacheComplete = offset == nil
+            }
+            return usage
         }
 
         private func replay(
@@ -336,6 +408,12 @@ extension CostUsageScanner {
             context.resources.scanHistoryHydrator.update(path: path, usage: usage)
             if let id = usage?.sessionId { self.resolved.insert(id) }
         }
+    }
+}
+
+extension CostUsageFileUsage {
+    fileprivate var hasUnreadableArchive: Bool {
+        self.codexScanFileId == "zstd:unreadable" || self.codexScanFileId == "zstd:denied"
     }
 }
 
