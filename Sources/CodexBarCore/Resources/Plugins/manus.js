@@ -32,7 +32,19 @@ defineProvider({
         rejected = true;
         return undefined;
       }
+      if (response.status === 429) {
+        throw ctx.fail.rateLimited("Manus API error: HTTP 429");
+      }
+      if (response.status >= 500) {
+        throw ctx.fail.providerUnavailable(`Manus API error: HTTP ${response.status}`);
+      }
       if (response.status !== 200) throw ctx.fail.apiFailure(`Manus API error: HTTP ${response.status}`);
+      const contentType = ((response.headers && response.headers["content-type"]) || "").toLowerCase();
+      const trimmed = (response.bodyText || "").trimStart().toLowerCase();
+      if (contentType.includes("text/html") || trimmed.startsWith("<!doctype") || trimmed.startsWith("<html")) {
+        rejected = true;
+        return undefined;
+      }
       try {
         return JSON.parse(response.bodyText);
       } catch {

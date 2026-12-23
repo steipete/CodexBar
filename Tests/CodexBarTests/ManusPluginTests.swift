@@ -97,6 +97,104 @@ struct ManusPluginTests {
         #expect(usage.secondary?.resetDescription == "Daily Refresh: 0 / 100")
     }
 
+    @Test(arguments: [
+        (429, ProviderFetchClassifiedError.Kind.rateLimited),
+        (503, .providerUnavailable),
+    ], BundledPluginTestSupport.engines)
+    func `HTTP 429 and 5xx classify as transient failures without evicting cookies`(
+        statusCase: (Int, ProviderFetchClassifiedError.Kind),
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let rejected = LockIsolated<[String]>([])
+        let sessions = SessionQueue(["session_id=active"])
+        let runtime = try BundledPluginTestSupport.runtime(
+            "manus",
+            engine: engine,
+            transport:
+            ProviderHTTPTransportHandler { request in
+                try CookiePluginFixtures.response(request, body: #"{"message":"busy"}"#, status: statusCase.0)
+            })
+        await CookiePluginFixtures.expectFailure(statusCase.1) {
+            try await runtime.fetchUsage(
+                cookieSessionResolver: { _, _ in await sessions.next() },
+                cookieSessionInvalidator: { _, id in
+                    rejected.setValue(rejected.value + [id])
+                })
+        }
+        #expect(rejected.value.isEmpty)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `HTTP 200 HTML response evicts stale session and advances to next candidate`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let rejected = LockIsolated<[String]>([])
+        let sessions = SessionQueue([
+            "session_id=html-content-type",
+            "session_id=html-body",
+            "session_id=valid",
+        ])
+        let runtime = try BundledPluginTestSupport.runtime(
+            "manus",
+            engine: engine,
+            transport:
+            ProviderHTTPTransportHandler { request in
+                let token = request.value(forHTTPHeaderField: "Authorization")
+                await sessions.record(token ?? "missing")
+                switch token {
+                case "Bearer html-content-type":
+                    let response = try #require(HTTPURLResponse(
+                        url: #require(request.url),
+                        statusCode: 200,
+                        httpVersion: nil,
+                        headerFields: ["Content-Type": "text/html; charset=utf-8"]))
+                    return (Data("Sign in to Manus".utf8), response)
+                case "Bearer html-body":
+                    return try CookiePluginFixtures.response(
+                        request,
+                        body: "  <!DOCTYPE html><html><body>Login</body></html>")
+                default:
+                    return try CookiePluginFixtures.response(request, body: #"{"totalCredits":42}"#)
+                }
+            })
+        let usage = try await runtime.fetchUsage(
+            cookieSessionResolver: { _, _ in await sessions.next() },
+            cookieSessionInvalidator: { domain, id in
+                #expect(domain == "manus.im")
+                rejected.setValue(rejected.value + [id])
+            })
+        #expect(usage.identity?.loginMethod == "Balance: 42 credits")
+        #expect(rejected.value.count == 2)
+        #expect(await sessions.attempts == [
+            "Bearer html-content-type",
+            "Bearer html-body",
+            "Bearer valid",
+        ])
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `HTTP 200 HTML on sole manual session fails with authenticationExpired`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let runtime = try BundledPluginTestSupport.runtime(
+            "manus",
+            engine: engine,
+            transport:
+            ProviderHTTPTransportHandler { request in
+                let response = try #require(HTTPURLResponse(
+                    url: #require(request.url),
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: ["Content-Type": "text/html"]))
+                return (Data("<html><body>Sign in</body></html>".utf8), response)
+            })
+        await CookiePluginFixtures.expectFailure(.authenticationExpired) {
+            try await runtime.fetchUsage(
+                cookieSource: .manual,
+                cookieResolver: { _, _ in "session_id=stale" })
+        }
+    }
+
     private actor SessionQueue {
         var headers: [String]
         var attempts: [String] = []
