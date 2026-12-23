@@ -559,14 +559,8 @@ extension CostUsageStore {
                 codexBufferedUnresolvedForkLines: Self.bufferedLines(buffers, kind: .unresolvedFork, decoder: decoder),
                 codexReadRetryBufferPresence: retryPresence.map { $0[file.path] ?? .init() },
                 codexParserRevision: details.parserRevision)
-            if let embeddedLedger {
-                usage.codexRequestLedgerState = embeddedLedger.storesFullIdentities
-                    ? embeddedLedger.compactingIdentities() : embeddedLedger
-            } else if let payload = snapshot.requestLedgers[file.path],
-                      let ledger = try? decoder.decode(CostUsageScanner.CodexRequestLedgerState.self, from: payload)
-            {
-                usage.codexRequestLedger = .loaded(ledger)
-            }
+            Self.restoreRequestLedger(
+                embedded: embeddedLedger, payload: snapshot.requestLedgers[file.path], decoder: decoder, to: &usage)
             cache.files[file.path] = usage
         }
         if snapshot.files.contains(where: \.belongsToOpenCodeLocalHistory) {
@@ -583,6 +577,21 @@ extension CostUsageStore {
             cache.days = Self.days(from: snapshot.dayAggregates)
         }
         return cache
+    }
+
+    private static func restoreRequestLedger(
+        embedded: CostUsageScanner.CodexRequestLedgerState?,
+        payload: Data?,
+        decoder: JSONDecoder,
+        to usage: inout CostUsageFileUsage)
+    {
+        if let embedded {
+            usage.codexRequestLedgerState = embedded.storesFullIdentities ? embedded.compactingIdentities() : embedded
+        } else if let payload,
+                  let ledger = try? decoder.decode(CostUsageScanner.CodexRequestLedgerState.self, from: payload)
+        {
+            usage.codexRequestLedger = .loaded(ledger)
+        }
     }
 
     static func reconciledCodexCache(
