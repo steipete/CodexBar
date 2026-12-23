@@ -23,7 +23,7 @@ Code subscription credentials.
 - Displays membership from the API/CLI usage response, with the active web subscription title as a fallback
 - Detects the installed Kimi CLI version, including standalone installs outside the GUI app PATH
 - Enriches Code API/CLI usage with the monthly membership pool when a web session is available
-- Automatic menu-bar usage prioritizes an exhausted monthly Total usage pool over reset Code windows; explicit window selections remain authoritative
+- Automatic menu-bar usage prioritizes a current exhausted Total usage pool over Code windows. It also shows a known current monthly pool on its own when the subscription lapses. Expired pools are ignored and explicit window selections remain authoritative.
 - When a known monthly Total usage pool is exhausted, the menu card marks shorter Code windows as blocked by the monthly limit and omits their pace forecasts. Raw API percentages and explicit menu-bar selections remain available; unknown or expired monthly limits do not block the card.
 - API-key, Kimi Code CLI, automatic cookie, and manual cookie authentication methods
 - Multiple labeled web accounts through the shared token-account editor
@@ -163,7 +163,8 @@ For advanced users or when automatic import fails:
 7. Paste it into the "Auth Token" field in CodexBar
 
 Manual mode never imports Desktop or browser credentials, including when the token field is empty or invalid.
-An explicit cookie environment variable can still supply the web token.
+An explicit cookie environment variable can supply the web token only when the Manual field is blank.
+An unreadable nonempty entry stops the web request so another account cannot take its place.
 
 ### Multiple Web Accounts
 
@@ -174,10 +175,11 @@ use the shared multi-account display controls. The CLI supports `--account <labe
 Manual account cookies use HTTP directly and do not require browser-cookie import support.
 
 Saved accounts use the web usage source with their own manual cookie, even when **Usage source** is
-Auto or API key and **Cookie source** is Automatic or Off. These overrides apply only to the fetch;
-your saved source preferences and single-account credentials are preserved. Removing the final account
-restores those preferences. Invalid or expired account cookies fail for that account without importing
-another browser/Desktop session or falling back to an environment credential.
+Auto or API key. Switching **Cookie source** to Automatic leaves those accounts saved but inactive.
+Selecting an account in Settings switches Automatic to Manual. With no cookie source in the config file,
+the saved account remains active. Explicit CLI account selectors still use the requested cookie.
+Invalid or expired account cookies fail for that account without importing another browser/Desktop
+session or falling back to an environment credential.
 
 All saved Kimi accounts use the provider's selected **Region**. Add accounts issued for that region;
 the account list does not support mixing China and International credentials. Accounts and labels use
@@ -212,7 +214,8 @@ does not inspect Kimi Desktop or browser cookies.
 
 **Note**: Browser cookie import requires Full Disk Access permission.
 
-Setting **Cookie source** to **Off** prevents browser import on every Kimi path. Context-free token resolution is
+Setting **Cookie source** to **Off** disables web environment tokens and browser import on every Kimi path.
+Code API keys and the official CLI credential remain available. Context-free token resolution is
 limited to explicit environment values; only the provider's settings-aware web strategy may inspect browsers.
 
 ## API Details

@@ -600,8 +600,7 @@ struct PreferencesPaneSmokeTests {
             #expect(L("tab_general") == "Allgemein")
             #expect(L("language_title") == "Sprache")
             #expect(L("quit_app") == "CodexBar beenden")
-            #expect(L("display_mode_reset_time") == "Zurücksetzungszeit")
-            #expect(L("display_mode_reset_time_desc").contains("↻ 15:56"))
+            #expect(L("Resets %@", "15:56") == "Setzt 15:56 zurück")
             #expect(L("vertex_ai_login_instructions").contains("\n\n1. Öffnen Sie Terminal"))
             #expect(!L("vertex_ai_login_instructions").contains("\\n"))
         }

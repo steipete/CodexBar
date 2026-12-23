@@ -803,24 +803,22 @@ public enum CodexRolloutFirstLineParser {
         metadata: CodexRolloutMetadata,
         transcriptURL: URL,
         modifiedAt: Date,
-        pid: Int32? = nil,
-        startedAt: Date? = nil,
         host: String,
         config: SessionScanConfig = SessionScanConfig(),
         now: Date = Date()) -> AgentSession?
     {
-        guard pid != nil || now.timeIntervalSince(modifiedAt) <= config.fileOnlyWindow else { return nil }
+        guard now.timeIntervalSince(modifiedAt) <= config.fileOnlyWindow else { return nil }
         let cwd = metadata.cwd
         // Provider-specific by design: Codex rollout metadata constructs Codex-owned local agent sessions.
         return AgentSession(
             id: metadata.sessionID,
             provider: .codex,
             source: metadata.sessionSource,
-            state: config.state(lastActivityAt: modifiedAt, now: now, hasLiveProcess: pid != nil),
-            pid: pid,
+            state: config.state(lastActivityAt: modifiedAt, now: now, hasLiveProcess: false),
+            pid: nil,
             cwd: cwd,
             projectName: cwd.map { URL(fileURLWithPath: $0).lastPathComponent },
-            startedAt: startedAt,
+            startedAt: nil,
             lastActivityAt: modifiedAt,
             transcriptPath: transcriptURL.path,
             host: host)

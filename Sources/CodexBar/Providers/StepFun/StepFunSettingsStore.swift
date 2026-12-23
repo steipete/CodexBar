@@ -13,6 +13,11 @@ extension SettingsStore {
         set {
             let normalized = self.normalizedConfigValue(newValue)
             self.updateProviderConfig(provider: .stepfun) { entry in
+                if entry.sanitizedAPIKey != normalized {
+                    for region in StepFunRegion.allCases {
+                        entry.invalidateStepFunSession(for: region)
+                    }
+                }
                 entry.apiKey = normalized
                 if normalized == nil {
                     entry.stepfunPassword = nil
@@ -30,7 +35,10 @@ extension SettingsStore {
         get { self.configSnapshot.providerConfig(for: .stepfun)?.stepfunPassword ?? "" }
         set {
             self.updateProviderConfig(provider: .stepfun) { entry in
-                entry.stepfunPassword = self.normalizedConfigValue(newValue)
+                let password = self.normalizedConfigValue(newValue)
+                guard entry.stepfunPassword != password else { return }
+                entry.invalidateStepFunSession(for: entry.stepfunRegion)
+                entry.stepfunPassword = password
             }
             self.logSecretUpdate(provider: .stepfun, field: "password", value: newValue)
         }

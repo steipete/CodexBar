@@ -52,6 +52,34 @@ struct ClaudeCLIAuthStatusProbeTests {
     }
 
     @Test
+    func `timed out auth can finish without overlapping a subsequent probe`() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let binary = root.appendingPathComponent("claude")
+        let script = """
+        #!/bin/sh
+        echo start >> events
+        if [ ! -e saved ]; then
+          /bin/sleep 1
+          echo finish >> events
+          touch saved
+        fi
+        echo '{"loggedIn":true}'
+        """
+        try script.write(to: binary, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
+        let first = await ClaudeCLIAuthStatusProbe.authenticationStatus(
+            binary: binary.path, environment: [:], workingDirectory: root, timeout: 0.5)
+        #expect(first == .unavailable)
+        let second = await ClaudeCLIAuthStatusProbe.authenticationStatus(
+            binary: binary.path, environment: [:], workingDirectory: root)
+        #expect(second == .loggedIn)
+        let events = try String(contentsOf: root.appendingPathComponent("events"), encoding: .utf8)
+        #expect(events == "start\nfinish\nstart\n")
+    }
+
+    @Test
     func `nonzero logged out status remains definitive`() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("ClaudeCLIAuthStatusProbe-\(UUID().uuidString)", isDirectory: true)

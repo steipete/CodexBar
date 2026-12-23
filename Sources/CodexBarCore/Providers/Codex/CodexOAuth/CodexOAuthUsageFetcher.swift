@@ -285,7 +285,7 @@ public struct CodexUsageResponse: Decodable, Sendable {
     }
 }
 
-public enum CodexOAuthFetchError: LocalizedError, Sendable {
+public enum CodexOAuthFetchError: LocalizedError, Sendable, ProviderAuthenticationFailure {
     case unauthorized
     case invalidResponse
     case serverError(Int, String?)
@@ -313,6 +313,11 @@ public enum CodexOAuthFetchError: LocalizedError, Sendable {
         case let .networkError(error):
             return "Network error: \(error.localizedDescription)"
         }
+    }
+
+    package var isAuthenticationFailure: Bool {
+        if case .unauthorized = self { return true }
+        return false
     }
 }
 

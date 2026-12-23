@@ -61,9 +61,7 @@ struct StatusMenuMergedOverviewRefreshTests {
         controller._test_manualRefreshOperation = { requestCount += 1 }
         controller.performPersistentRefreshAction(in: ObjectIdentifier(menu))
         #expect(try menu.performKeyEquivalent(with: self.keyEvent("r", keyCode: 15)))
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await yieldForPendingTasks(20)
 
         #expect(requestCount == 0)
         #expect(controller.manualRefreshTasks.isEmpty)

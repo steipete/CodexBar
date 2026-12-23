@@ -126,11 +126,17 @@ enum AntigravityLocalReader {
         "gemini-3.7-flash-safety-le": "gemini-3.7-flash",
     ]
 
+    /// `gemini-4-helium` is the ID Antigravity records for standard Gemini Helium turns, while
+    /// Google's Models API and models.dev catalog list it as `gemini-helium`
+    /// (see `anomalyco/models.dev#17160`). Only the exact recorded name is mapped so suffixed
+    /// variants remain unpriced.
+    ///
     /// `gpt-oss-120b` is an open-weight model, so no first-party vendor lists a price for it.
     /// Google serves it inside Antigravity, so the Google Vertex list price applies. Antigravity
     /// records it as `gpt-oss-120b-medium`, which the shared Claude pricing never routes to Vertex.
     /// Only the exact recorded name is mapped, so other effort tiers stay unpriced.
     private static let explicitCatalogEntries = [
+        "gemini-4-helium": (providerID: "google", modelID: "gemini-helium"),
         "gpt-oss-120b-medium": (providerID: "google-vertex", modelID: "openai/gpt-oss-120b-maas"),
     ]
 

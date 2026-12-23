@@ -106,7 +106,6 @@ struct CodexSystemPromotionUITests {
             provider: .codex,
             store: container.usageStore,
             account: UsageFetcher().loadAccountInfo(),
-            managedCodexAccountCoordinator: ManagedCodexAccountCoordinator(),
             codexAccountPromotionCoordinator: CodexAccountPromotionCoordinator(
                 service: container.makeService()),
             updateReady: false)
@@ -145,7 +144,6 @@ struct CodexSystemPromotionUITests {
             provider: .codex,
             store: container.usageStore,
             account: UsageFetcher().loadAccountInfo(),
-            managedCodexAccountCoordinator: ManagedCodexAccountCoordinator(),
             codexAccountPromotionCoordinator: CodexAccountPromotionCoordinator(
                 service: container.makeService()),
             updateReady: false)

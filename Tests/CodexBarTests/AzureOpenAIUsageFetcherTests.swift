@@ -324,10 +324,7 @@ struct AzureOpenAISettingsTests {
             settings: settings,
             store: store,
             statusText: { _ in nil },
-            setStatusText: { _, _ in },
-            lastAppActiveRunAt: { _ in nil },
-            setLastAppActiveRunAt: { _, _ in },
-            requestConfirmation: { _ in })
+            setStatusText: { _, _ in })
         let implementation = AzureOpenAIProviderImplementation()
         let picker = try #require(implementation.settingsPickers(context: context).first)
         #expect(picker.options.map(\.id) == ["", "v1"])

@@ -478,9 +478,7 @@ struct StatusItemControllerShutdownTests {
         let requiredRefresh = Task { @MainActor in
             await controller.store.refreshForSettingsChange()
         }
-        for _ in 0..<100 where controller.store.requiredRefreshTask == nil {
-            await Task.yield()
-        }
+        await expectEventually { controller.store.requiredRefreshTask != nil }
 
         #expect(controller.store.hasForcedRefreshEnrichmentInFlight)
         #expect(controller.store.requiredRefreshTask != nil)
@@ -709,14 +707,7 @@ private actor CancellationAwareTokenTail {
     }
 
     func waitUntilStarted(count: Int = 1, timeout: Duration = .seconds(5)) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while self.started < count {
-            if ContinuousClock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return true
+        await pollUntil(timeout: timeout) { self.started >= count }
     }
 
     func wasCancelled() -> Bool {

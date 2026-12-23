@@ -48,13 +48,7 @@ struct CodexSessionRolloutTests {
             modifiedAt: modifiedAt,
             host: "local-mac",
             now: now) == nil)
-        #expect(CodexRolloutFirstLineParser.makeSession(
-            metadata: metadata,
-            transcriptURL: url,
-            modifiedAt: modifiedAt,
-            pid: 42,
-            host: "local-mac",
-            now: now)?.state == .idle)
+        #expect(SessionScanConfig().state(lastActivityAt: modifiedAt, now: now, hasLiveProcess: true) == .idle)
     }
 
     @Test

@@ -57,7 +57,7 @@ struct CostUsageFairSchedulingTests {
         }
     }
 
-    private static func options(env: CostUsageTestEnvironment, slice: Int64, budget: Int64) -> CostUsageScanner
+    static func options(env: CostUsageTestEnvironment, slice: Int64, budget: Int64) -> CostUsageScanner
     .Options {
         var options = CostUsageScanner.Options(
             codexSessionsRoot: env.codexSessionsRoot,
@@ -289,7 +289,7 @@ struct CostUsageFairSchedulingTests {
         #expect(adopted.codexPreviousReport == nil)
     }
 
-    private static func scan(day: Date, pass: Int, options: CostUsageScanner.Options) -> CostUsageDailyReport {
+    static func scan(day: Date, pass: Int, options: CostUsageScanner.Options) -> CostUsageDailyReport {
         CostUsageScanner.loadDailyReport(
             provider: .codex,
             since: day,
@@ -422,7 +422,7 @@ struct CostUsageFairSchedulingTests {
         #expect(queued.pendingFilePaths.contains(lookback.path))
     }
 
-    private static func write(
+    static func write(
         env: CostUsageTestEnvironment,
         day: Date,
         name: String,
@@ -438,7 +438,7 @@ struct CostUsageFairSchedulingTests {
         return url
     }
 
-    private static func rows(env: CostUsageTestEnvironment, day: Date, indices: some Sequence<Int>) -> String {
+    static func rows(env: CostUsageTestEnvironment, day: Date, indices: some Sequence<Int>) -> String {
         let iso = env.isoString(for: day)
         return indices.map { index in
             // swiftlint:disable:next line_length
@@ -464,23 +464,26 @@ private final class FairSchedulingClock: @unchecked Sendable {
     }
 }
 
-extension CostUsageFairSchedulingTests {
+/// Separate from the scheduling suite: together they can exceed the time limit of one CI test process.
+struct CostUsageDistantCursorTests {
+    private typealias Shared = CostUsageFairSchedulingTests
+
     @Test
     func `new sessions outrun a distant migration cursor in refresh and background passes`() async throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let day = try env.makeLocalNoon(year: 2026, month: 12, day: 22)
         let august = try env.makeLocalNoon(year: 2026, month: 8, day: 1)
-        let old = try (0..<2185).map {
-            try Self.write(env: env, day: august, name: "old-\($0)", rows: 1, mtime: august)
+        let old = try (0..<1000).map {
+            try Shared.write(env: env, day: august, name: "old-\($0)", rows: 1, mtime: august)
         }
         let known = try (0..<83).map {
-            try Self.write(env: env, day: day, name: "known-\($0)", rows: 1, mtime: day)
+            try Shared.write(env: env, day: day, name: "known-\($0)", rows: 1, mtime: day)
         }
-        var options = Self.options(env: env, slice: 0, budget: 0)
+        var options = Shared.options(env: env, slice: 0, budget: 0)
         _ = CostUsageScanner.loadDailyReport(provider: .codex, since: august, until: day, now: day, options: options)
         var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
-        #expect(cache.files.count == 2268)
+        #expect(cache.files.count == 1083)
         let range = CostUsageScanner.CostUsageDayRange(since: day.addingTimeInterval(-89 * 86400), until: day)
         let prior = CostUsageScanner.buildCodexReportFromCache(
             cache: cache,
@@ -492,27 +495,27 @@ extension CostUsageFairSchedulingTests {
             reportSinceKey: range.sinceKey,
             reportUntilKey: range.untilKey)
         let newFiles = try (0..<43).map {
-            try Self.write(env: env, day: day, name: "new-\($0)", rows: 1, mtime: day)
+            try Shared.write(env: env, day: day, name: "new-\($0)", rows: 1, mtime: day)
         }
-        let extra = try (0..<684).map {
-            try Self.write(env: env, day: august, name: "waiting-\($0)", rows: 1, mtime: august)
+        let extra = try (0..<100).map {
+            try Shared.write(env: env, day: august, name: "waiting-\($0)", rows: 1, mtime: august)
         }
         // The first historical file alone can consume an entire pass.
         let handle = try FileHandle(forWritingTo: old[0])
         try handle.seekToEnd()
-        try handle.write(contentsOf: Data(Self.rows(env: env, day: august, indices: 2...100).utf8))
+        try handle.write(contentsOf: Data(Shared.rows(env: env, day: august, indices: 2...100).utf8))
         try handle.close()
-        for file in old.prefix(2002) {
+        for file in old.prefix(900) {
             cache.files[file.path]?.codexScanComplete = false
         }
         var queue = (old + extra).map(\.path)
-        queue.insert(contentsOf: (known + newFiles.prefix(12)).map(\.path), at: 987)
-        #expect(queue.count == 2964)
+        queue.insert(contentsOf: (known + newFiles.prefix(12)).map(\.path), at: 600)
+        #expect(queue.count == 1195)
         let roots = try #require(cache.roots).keys.sorted()
         let root = try #require(roots.first { $0.hasSuffix("/sessions") })
         cache.scanSinceKey = "0001-12-30"
         cache.codexScanCatchUpPending = true
-        cache.codexScanCompletedFiles = 266
+        cache.codexScanCompletedFiles = 183
         cache.codexScanInventoryPaths = nil
         cache.codexActiveLookbackState = .init(
             scanSinceKey: "0001-12-30",
@@ -556,7 +559,7 @@ extension CostUsageFairSchedulingTests {
                 day: partition,
                 filename: "background-\(offset).jsonl",
                 contents: #"{"type":"session_meta","payload":{"id":"background-\#(offset)"}}"# + "\n"
-                    + Self.rows(env: env, day: day, indices: [1]))
+                    + Shared.rows(env: env, day: day, indices: [1]))
             try FileManager.default.setAttributes(
                 [.modificationDate: offset == 1 ? august : day.addingTimeInterval(240)],
                 ofItemAtPath: file.deletingLastPathComponent().path)
@@ -600,7 +603,7 @@ extension CostUsageFairSchedulingTests {
         CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: started)
         let output = try FileHandle(forWritingTo: agent)
         try output.seekToEnd()
-        try output.write(contentsOf: Data(Self.rows(env: env, day: day, indices: [1]).utf8))
+        try output.write(contentsOf: Data(Shared.rows(env: env, day: day, indices: [1]).utf8))
         try output.close()
         _ = try await fetcher.advanceCodexScanCatchUp(
             now: now.addingTimeInterval(60),
@@ -616,9 +619,9 @@ extension CostUsageFairSchedulingTests {
         defer { env.cleanup() }
         let day = try env.makeLocalNoon(year: 2026, month: 12, day: 22)
         let yesterday = day.addingTimeInterval(-86400)
-        let older = try Self.write(env: env, day: yesterday, name: "older", rows: 80, mtime: yesterday)
-        let current = try Self.write(env: env, day: day, name: "current", rows: 80, mtime: day)
-        var options = Self.options(env: env, slice: 1024, budget: 2048)
+        let older = try Shared.write(env: env, day: yesterday, name: "older", rows: 80, mtime: yesterday)
+        let current = try Shared.write(env: env, day: day, name: "current", rows: 80, mtime: day)
+        var options = Shared.options(env: env, slice: 1024, budget: 2048)
         options.maxCodexScanDurationPerRefresh = 60
         _ = CostUsageScanner.loadDailyReport(provider: .codex, since: yesterday, until: day, now: day, options: options)
         var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
@@ -644,12 +647,12 @@ extension CostUsageFairSchedulingTests {
         defer { env.cleanup() }
         let day = try env.makeLocalNoon(year: 2026, month: 12, day: 22)
         let august = try env.makeLocalNoon(year: 2026, month: 8, day: 1)
-        let old = try Self.write(env: env, day: august, name: "history", rows: 120, mtime: august)
-        var options = Self.options(env: env, slice: 0, budget: 8192)
+        let old = try Shared.write(env: env, day: august, name: "history", rows: 120, mtime: august)
+        var options = Shared.options(env: env, slice: 0, budget: 8192)
         _ = CostUsageScanner.loadDailyReport(provider: .codex, since: august, until: day, now: day, options: options)
         var cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         let fresh = try (0..<300).map {
-            try Self.write(env: env, day: day, name: "agent-\($0)", rows: 1, mtime: day)
+            try Shared.write(env: env, day: day, name: "agent-\($0)", rows: 1, mtime: day)
         }
         let roots = try #require(cache.roots).keys.sorted()
         cache.codexScanCatchUpPending = true
@@ -662,19 +665,19 @@ extension CostUsageFairSchedulingTests {
             completedCurrentWindowFlatRootPaths: roots)
         CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
 
-        let arrival = try Self.write(env: env, day: day, name: "late", rows: 1, mtime: day)
+        let arrival = try Shared.write(env: env, day: day, name: "late", rows: 1, mtime: day)
         let clock = FairSchedulingClock()
         options.codexScanBudgetForTesting = .init(
             maxFileBytes: 0, maxBytesPerRefresh: 8192, maxDuration: 2, now: { clock.now() })
         clock.expire()
-        _ = Self.scan(day: day, pass: 1, options: options)
+        _ = Shared.scan(day: day, pass: 1, options: options)
         let paused = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
         #expect(paused.codexActiveLookbackState?.pendingFilePaths == cache.codexActiveLookbackState?.pendingFilePaths)
 
         let yesterday = day.addingTimeInterval(-86400)
-        let previous = try Self.write(env: env, day: yesterday, name: "previous", rows: 1, mtime: day)
+        let previous = try Shared.write(env: env, day: yesterday, name: "previous", rows: 1, mtime: day)
         for pass in 2...4 {
-            _ = try Self.write(env: env, day: day, name: "arrival-\(pass)", rows: 1, mtime: day)
+            _ = try Shared.write(env: env, day: day, name: "arrival-\(pass)", rows: 1, mtime: day)
             // Stop after one page, then at the end of today's directory. The next pass
             // must reach yesterday even if today's new arrivals would use the whole slice.
             let recorder = CostUsageScanner.CodexScanWorkRecorder()
@@ -685,7 +688,7 @@ extension CostUsageFairSchedulingTests {
                 maxFileBytes: 0, maxBytesPerRefresh: 8192, maxDuration: 2, now: {
                     origin.advanced(by: .seconds(recorder.snapshot().codexDiscoveryVisits >= limit ? 1 : 0))
                 })
-            _ = Self.scan(day: day, pass: pass, options: options)
+            _ = Shared.scan(day: day, pass: pass, options: options)
             let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
             #expect((saved.files[old.path]?.parsedBytes ?? 0) > (cache.files[old.path]?.parsedBytes ?? 0))
             if pass == 2 { #expect(recorder.snapshot().codexDiscoveryVisits == 64) }

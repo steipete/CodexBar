@@ -108,14 +108,13 @@ public enum ProviderVersionDetector {
 
     private static func runClaudeVersionCommand(path: String) -> String? {
         let run: (String) throws -> TTYCommandRunner.Result? = { binary in
-            try TTYCommandRunner().run(
-                binary: binary,
-                send: "",
-                options: TTYCommandRunner.Options(
-                    timeout: 5.0,
-                    extraArgs: ["--version"],
-                    initialDelay: 0.0,
-                    useProviderProbeWorkingDirectory: true))
+            var options = TTYCommandRunner.Options(
+                timeout: 5,
+                extraArgs: ["--version"],
+                initialDelay: 0,
+                useProviderProbeWorkingDirectory: true)
+            options.allowGracefulExit = true
+            return try TTYCommandRunner().run(binary: binary, send: "", options: options)
         }
         #if DEBUG
         let commandResult = try? (self.claudeState.runClaudeVersionHook ?? run)(path)
