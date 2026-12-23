@@ -1,8 +1,8 @@
-import CodexBarCore
 import Foundation
 import SwiftUI
 import Testing
 @testable import CodexBar
+@testable import CodexBarCore
 
 @MainActor
 struct DeepSeekProfileTransitionTests {
@@ -54,6 +54,117 @@ struct DeepSeekProfileTransitionTests {
 
         #expect(store.deepseekProfileTransitionSnapshot?.primary?.resetDescription == "Unavailable")
         #expect(store.deepseekProfileTransitionSnapshot?.primary?.resetDescription?.contains("$8.06") == false)
+    }
+
+    @Test(arguments: [("double", "\"sk-abc123\""), ("single", "'sk-abc123'")])
+    func `quoted token account profile scope matches fetch expected scope`(
+        quoteStyle: String,
+        rawToken: String) throws
+    {
+        let suite = "DeepSeekProfileTransitionTests-quoted-token-\(quoteStyle)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        let settings = SettingsStore(
+            userDefaults: defaults,
+            configStore: testConfigStore(suiteName: suite),
+            zaiTokenStore: NoopZaiTokenStore(),
+            syntheticTokenStore: NoopSyntheticTokenStore())
+        settings.addTokenAccount(provider: .deepseek, label: "Quoted", token: rawToken)
+        let account = try #require(settings.selectedTokenAccount(for: .deepseek))
+        #expect(account.token == rawToken)
+
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            environmentBase: [:])
+        store.snapshots[.deepseek] = UsageSnapshot(
+            primary: nil,
+            secondary: nil,
+            deepseekDetailedUsageState: .profileSelectionRequired,
+            deepseekPlatformProfiles: [
+                DeepSeekPlatformProfile(id: "chrome:Default", name: "Chrome — Personal"),
+                DeepSeekPlatformProfile(id: "chrome:Profile 2", name: "Chrome — Work"),
+            ],
+            updatedAt: Date())
+
+        let context = Self.settingsContext(settings: settings, store: store)
+        let picker = try #require(DeepSeekProviderImplementation().settingsPickers(context: context).first)
+        picker.binding.wrappedValue = "chrome:Profile 2"
+
+        let fetchEnvironment = ProviderEnvironmentResolver.resolve(
+            base: store.environmentBase,
+            provider: .deepseek,
+            config: settings.providerConfig(for: .deepseek),
+            selectedAccount: account)
+        let fetchAPIKey = try #require(DeepSeekSettingsReader.apiKey(environment: fetchEnvironment))
+        #expect(fetchAPIKey == "sk-abc123")
+
+        let expectedScope = try #require(DeepSeekSettingsReader.profileScope(
+            selectedTokenAccountID: account.id,
+            apiKey: fetchAPIKey))
+        let persistedScope = settings.providerConfig(for: .deepseek)?.sanitizedDeepSeekProfileScope
+        #expect(persistedScope == expectedScope)
+
+        let selection = DeepSeekSettingsReader.profileSelection(
+            environment: fetchEnvironment,
+            selectedTokenAccountID: account.id,
+            apiKey: fetchAPIKey)
+        #expect(selection == DeepSeekSettingsReader.ProfileSelection(
+            profileID: "chrome:Profile 2",
+            requiresExplicitSelection: false))
+        #expect(picker.binding.wrappedValue == "chrome:Profile 2")
+    }
+
+    @Test
+    func `quotes only token account overrides environment key for profile scope`() throws {
+        let suite = "DeepSeekProfileTransitionTests-quotes-only-token"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        let settings = SettingsStore(
+            userDefaults: defaults,
+            configStore: testConfigStore(suiteName: suite),
+            zaiTokenStore: NoopZaiTokenStore(),
+            syntheticTokenStore: NoopSyntheticTokenStore())
+        settings.addTokenAccount(provider: .deepseek, label: "EmptyQuoted", token: "\"\"")
+        let account = try #require(settings.selectedTokenAccount(for: .deepseek))
+
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            environmentBase: [DeepSeekSettingsReader.apiKeyEnvironmentKey: "sk-env-fallback"])
+        store.snapshots[.deepseek] = UsageSnapshot(
+            primary: RateWindow(
+                usedPercent: 0,
+                windowMinutes: nil,
+                resetsAt: nil,
+                resetDescription: "$8.06 from previous profile"),
+            secondary: nil,
+            deepseekDetailedUsageState: .profileSelectionRequired,
+            deepseekPlatformProfiles: [
+                DeepSeekPlatformProfile(id: "chrome:Default", name: "Chrome — Personal"),
+                DeepSeekPlatformProfile(id: "chrome:Profile 2", name: "Chrome — Work"),
+            ],
+            updatedAt: Date())
+
+        let context = Self.settingsContext(settings: settings, store: store)
+        let picker = try #require(DeepSeekProviderImplementation().settingsPickers(context: context).first)
+        picker.binding.wrappedValue = "chrome:Profile 2"
+
+        let fetchEnvironment = ProviderEnvironmentResolver.resolve(
+            base: store.environmentBase,
+            provider: .deepseek,
+            config: settings.providerConfig(for: .deepseek),
+            selectedAccount: account)
+        let fetchAPIKey = DeepSeekSettingsReader.apiKey(environment: fetchEnvironment)
+        #expect(fetchAPIKey == nil)
+
+        let expectedScope = try #require(DeepSeekSettingsReader.profileScope(
+            selectedTokenAccountID: account.id,
+            apiKey: fetchAPIKey))
+        #expect(settings.providerConfig(for: .deepseek)?.sanitizedDeepSeekProfileScope == expectedScope)
+        #expect(store.deepseekProfileTransitionSnapshot?.primary?.resetDescription == "Refreshing")
     }
 
     private static func settingsContext(

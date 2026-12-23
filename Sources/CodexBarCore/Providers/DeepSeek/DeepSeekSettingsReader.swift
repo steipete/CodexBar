@@ -61,7 +61,7 @@ public struct DeepSeekSettingsReader: Sendable {
     }
 
     public static func profileScope(selectedTokenAccountID: UUID?, apiKey: String?) -> String? {
-        guard let apiKey = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines), !apiKey.isEmpty else {
+        guard let apiKey = SettingsValue.cleaned(apiKey) else {
             return self.browserProfileScope
         }
         #if canImport(CryptoKit)
