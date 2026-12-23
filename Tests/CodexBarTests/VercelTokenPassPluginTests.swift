@@ -153,11 +153,12 @@ struct VercelTokenPassPluginTests {
     func `invalid grant keeps remaining credit and the five-hour quota`(
         engine: ProviderPluginEngineKind) async throws
     {
-        for granted in ["-1", "private-response"] {
+        let overflowGrant = #""\#(String(repeating: "9", count: 400))""#
+        for granted in [#""-1""#, #""private-response""#, #"["20.00"]"#, "1e999", overflowGrant] {
             let snapshot = try await Self.fetch(
                 Self.active.replacingOccurrences(
                     of: #"{"remaining":"12.34""#,
-                    with: #"{"granted":"\#(granted)","remaining":"12.34""#),
+                    with: #"{"granted":\#(granted),"remaining":"12.34""#),
                 engine: engine)
             #expect(snapshot.details.map(\.title) == ["Team credits", "Token Pass"])
             #expect(snapshot.detailRow(label: "Available balance")?.value == "$95.50")
