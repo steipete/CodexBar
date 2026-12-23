@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import CodexBar
 @testable import CodexBarCore
 
 private enum DoubaoProviderTestError: Error {
@@ -55,6 +56,104 @@ struct DoubaoProviderTests {
 
         #expect(windows.primary?.usedPercent == (["session", "agent_5h"].contains(level) ? 25 : nil))
         #expect(windows.secondary?.usedPercent == (level == "agent_weekly" ? 25 : nil))
+    }
+
+    @Test
+    func `menu bar windows fall back to personal agent plan when coding windows are absent`() {
+        let now = Date(timeIntervalSince1970: 42)
+        let agentOnly = DoubaoCodingPlanUsage(status: nil, updateTime: nil, quotas: [
+            .init(level: "agent_5h", percent: 12, resetTime: nil),
+            .init(level: "agent_weekly", percent: 31, resetTime: nil),
+            .init(level: "agent_monthly", percent: 72, resetTime: nil),
+            .init(level: "agent_team_5h", percent: 95, resetTime: nil),
+        ]).toUsageSnapshot(updatedAt: now)
+
+        #expect(MenuBarMetricWindowResolver.rateWindow(
+            preference: .automatic, provider: .doubao, snapshot: agentOnly, supportsAverage: false, now: now)?
+            .usedPercent == 72)
+        #expect(MenuBarMetricWindowResolver.rateWindow(
+            preference: .primary, provider: .doubao, snapshot: agentOnly, supportsAverage: false, now: now)?
+            .usedPercent == 12)
+        #expect(MenuBarMetricWindowResolver.rateWindow(
+            preference: .secondary, provider: .doubao, snapshot: agentOnly, supportsAverage: false, now: now)?
+            .usedPercent == 31)
+        #expect(MenuBarMetricWindowResolver.rateWindow(
+            preference: .tertiary, provider: .doubao, snapshot: agentOnly, supportsAverage: false, now: now)?
+            .usedPercent == 72)
+
+        let teamOnly = DoubaoCodingPlanUsage(status: nil, updateTime: nil, quotas: [
+            .init(level: "agent_team_5h", percent: 25, resetTime: nil),
+        ]).toUsageSnapshot(updatedAt: now)
+        for preference in [MenuBarMetricPreference.automatic, .primary, .secondary, .tertiary] {
+            #expect(MenuBarMetricWindowResolver.rateWindow(
+                preference: preference, provider: .doubao, snapshot: teamOnly, supportsAverage: false, now: now) == nil)
+        }
+
+        let codingAndAgent = DoubaoCodingPlanUsage(status: nil, updateTime: nil, quotas: [
+            .init(level: "session", percent: 10, resetTime: nil),
+            .init(level: "weekly", percent: 20, resetTime: nil),
+            .init(level: "agent_5h", percent: 0, resetTime: nil),
+            .init(level: "agent_weekly", percent: 31, resetTime: nil),
+            .init(level: "agent_monthly", percent: 72, resetTime: nil),
+        ]).toUsageSnapshot(updatedAt: now)
+        #expect(MenuBarMetricWindowResolver.rateWindow(
+            preference: .automatic, provider: .doubao, snapshot: codingAndAgent, supportsAverage: false, now: now)?
+            .usedPercent == 20)
+        #expect(MenuBarMetricWindowResolver.rateWindow(
+            preference: .primary, provider: .doubao, snapshot: codingAndAgent, supportsAverage: false, now: now)?
+            .usedPercent == 10)
+        #expect(MenuBarMetricWindowResolver.rateWindow(
+            preference: .secondary, provider: .doubao, snapshot: codingAndAgent, supportsAverage: false, now: now)?
+            .usedPercent == 20)
+    }
+
+    @Test
+    @MainActor
+    func `widget rows fall back to personal agent plan only when coding windows are absent`() async throws {
+        let now = Date(timeIntervalSince1970: 42)
+        let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing,
+            environmentBase: [:])
+
+        let agentOnly = DoubaoCodingPlanUsage(status: nil, updateTime: nil, quotas: [
+            .init(level: "agent_5h", percent: 12, resetTime: now),
+            .init(level: "agent_weekly", percent: 31, resetTime: now),
+            .init(level: "agent_monthly", percent: 72, resetTime: now),
+            .init(level: "agent_team_5h", percent: 95, resetTime: now),
+        ]).toUsageSnapshot(updatedAt: now)
+        let agentRows = store.widgetUsageRows(provider: .doubao, snapshot: agentOnly, now: now)
+        #expect(agentRows.map(\.id) == ["doubao-agent-session", "doubao-agent-weekly", "doubao-agent-monthly"])
+        #expect(agentRows.map(\.title) == ["5-hour", "Weekly", "Monthly"])
+        #expect(agentRows.compactMap(\.percentLeft) == [88, 69, 28])
+        #expect(agentRows.allSatisfy { $0.window != nil })
+        store._setSnapshotForTesting(agentOnly, provider: .doubao)
+        var publication: WidgetSnapshot?
+        store._test_widgetSnapshotSaveOverride = { publication = $0 }
+        defer { store._test_widgetSnapshotSaveOverride = nil }
+        store.persistWidgetSnapshot(reason: "agent-only")
+        await store.widgetSnapshotPersistTask?.value
+        let entry = try #require(publication?.entries.first { $0.provider == .doubao })
+        #expect([entry.primary, entry.secondary, entry.tertiary].compactMap { $0?.usedPercent } == [12, 31, 72])
+
+        let teamOnly = DoubaoCodingPlanUsage(status: nil, updateTime: nil, quotas: [
+            .init(level: "agent_team_5h", percent: 25, resetTime: nil),
+        ]).toUsageSnapshot(updatedAt: now)
+        #expect(store.widgetUsageRows(provider: .doubao, snapshot: teamOnly, now: now).isEmpty)
+
+        let codingAndAgent = DoubaoCodingPlanUsage(status: nil, updateTime: nil, quotas: [
+            .init(level: "session", percent: 10, resetTime: nil),
+            .init(level: "weekly", percent: 20, resetTime: nil),
+            .init(level: "agent_5h", percent: 0, resetTime: nil),
+            .init(level: "agent_weekly", percent: 31, resetTime: nil),
+            .init(level: "agent_monthly", percent: 72, resetTime: nil),
+        ]).toUsageSnapshot(updatedAt: now)
+        let codingRows = store.widgetUsageRows(provider: .doubao, snapshot: codingAndAgent, now: now)
+        #expect(codingRows.map(\.id) == ["primary", "secondary"])
+        #expect(codingRows.compactMap(\.percentLeft) == [90, 80])
     }
 
     @Test
