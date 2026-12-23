@@ -101,6 +101,27 @@ struct MuseAIPluginTests {
         #expect(result.storedID == Self.actionID)
     }
 
+    /// The December 2026 deploy: 119 page chunks, and a settings module that no longer holds the action (#5735).
+    @Test(arguments: [81, 118], BundledPluginTestSupport.engines)
+    func `an action bundled into a page chunk is found without the settings module`(
+        index: Int,
+        engine: ProviderPluginEngineKind) async throws
+    {
+        var chunks = Self.chunks
+        chunks["/_next/static/chunks/settings.js"] = "preloadHatchSettingsData"
+        var names = (0..<119).map { "page\($0)" }
+        names[2] = "app"
+        names[3] = "loader"
+        names[index] = "action"
+        chunks["/"] = names.map { #"<script src="/_next/static/chunks/\#($0).js"></script>"# }.joined()
+        chunks["/_next/static/chunks/action.js"] = Self.chunks["/_next/static/chunks/settings.js"]
+        let result = try await Self.fetch(engine: engine, storedID: nil, action: Self.free, chunks: chunks)
+        #expect(result.snapshot.primary?.usedPercent == 28)
+        #expect(result.requests.count { $0 == "GET /_next/static/chunks/settings.js" } == 1)
+        #expect(result.requests.last == "POST / \(Self.actionID)")
+        #expect(result.storedID == Self.actionID)
+    }
+
     @Test(arguments: [400, 409], BundledPluginTestSupport.engines)
     func `a stale action answered with an unstructured error is rediscovered`(
         staleStatus: Int,
