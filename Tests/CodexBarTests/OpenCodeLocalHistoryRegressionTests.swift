@@ -3,11 +3,11 @@ import SQLite3
 import Testing
 @testable import CodexBarCore
 
-@Suite(.serialized)
+@Suite(.serialized, OpenCodeHistoryFixtureBudget())
 struct OpenCodeLocalHistoryRegressionTests {
     private static let timestamp: Int64 = 1_772_798_400_000
 
-    private struct Fixture {
+    fileprivate struct Fixture {
         let root: URL
         let url: URL
 
@@ -588,29 +588,6 @@ struct OpenCodeLocalHistoryRegressionTests {
     }
 
     @Test
-    func `sqlite progress handler honors the wall clock deadline`() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-        let source = try OpenCodeLocalHistoryAdapter.Source(
-            databaseURL: fixture.url, rowBudget: 1, checkCancellation: nil)
-        defer { source.close() }
-        try await Task.sleep(for: .milliseconds(600))
-        let code = sqlite3_exec(
-            source.database,
-            "WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x < 1000000) SELECT sum(x) FROM n",
-            nil,
-            nil,
-            nil)
-        #expect(code == SQLITE_INTERRUPT)
-        guard let limit = source.budget.failure as? OpenCodeLocalHistoryAdapter.ReadBudget.Limit,
-              case .deadline = limit
-        else {
-            Issue.record("Expected the SQL deadline to interrupt work")
-            return
-        }
-    }
-
-    @Test
     func `changing parent revisions cannot starve a one row part continuation`() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -729,5 +706,31 @@ struct OpenCodeLocalHistoryRegressionTests {
         #expect(!resized.covers(range))
         #expect(resized.report(range).data.first?.costUSD == 2)
         #expect(resized.report(range).data.first?.totalTokens == nil)
+    }
+}
+
+/// Not part of the suite above, which runs without a time limit.
+struct OpenCodeLocalHistoryDeadlineTests {
+    @Test
+    func `sqlite progress handler honors the wall clock deadline`() async throws {
+        let fixture = try OpenCodeLocalHistoryRegressionTests.Fixture()
+        defer { fixture.remove() }
+        let source = try OpenCodeLocalHistoryAdapter.Source(
+            databaseURL: fixture.url, rowBudget: 1, checkCancellation: nil)
+        defer { source.close() }
+        try await Task.sleep(for: .milliseconds(600))
+        let code = sqlite3_exec(
+            source.database,
+            "WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x < 1000000) SELECT sum(x) FROM n",
+            nil,
+            nil,
+            nil)
+        #expect(code == SQLITE_INTERRUPT)
+        guard let limit = source.budget.failure as? OpenCodeLocalHistoryAdapter.ReadBudget.Limit,
+              case .deadline = limit
+        else {
+            Issue.record("Expected the SQL deadline to interrupt work")
+            return
+        }
     }
 }

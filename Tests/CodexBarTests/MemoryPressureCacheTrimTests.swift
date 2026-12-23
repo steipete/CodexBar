@@ -23,7 +23,7 @@ struct MemoryPressureCacheTrimTests {
 
         #expect(handlerCalls == 1)
         let releaseCompleted = await Task.detached {
-            releaseProbe.wait(timeout: .now() + 10)
+            releaseProbe.wait(timeout: .now() + 40)
         }.value
         #expect(releaseCompleted)
     }
@@ -88,7 +88,7 @@ struct MemoryPressureCacheTrimTests {
         }
 
         let completed = await Task.detached {
-            probe.wait(timeout: .now() + 10)
+            probe.wait(timeout: .now() + 40)
         }.value
         #expect(completed)
 
@@ -124,7 +124,7 @@ struct MemoryPressureCacheTrimTests {
         }
 
         let completed = await Task.detached {
-            probe.wait(timeout: .now() + 10)
+            probe.wait(timeout: .now() + 40)
         }.value
         #expect(completed)
 

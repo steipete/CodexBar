@@ -64,7 +64,7 @@ struct CostUsageStoreReadWorkTests {
             #expect(snapshot.updatedAt == fixture.now.addingTimeInterval(retainedReport ? -60 : 0))
             #expect(work.scannerSnapshotReads == 1)
             #expect(work.tokenSnapshotRows == 0)
-            #expect(work.integrityChecks == 1)
+            #expect(work.integrityChecks == 0)
             #expect(work.usageRowDecodeAttempts == fixture.rowCount)
         }
     }

@@ -74,7 +74,7 @@ private actor TokenRefreshRecorder {
         self.calls.append((provider, force))
     }
 
-    func waitForCallCount(_ count: Int, timeout: Duration = .seconds(5)) async -> Bool {
+    func waitForCallCount(_ count: Int, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.calls.count >= count }
     }
 }

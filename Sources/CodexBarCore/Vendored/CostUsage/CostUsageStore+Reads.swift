@@ -112,7 +112,9 @@ extension CostUsageStore {
                 database: database,
                 table: "lookback_state",
                 home: home),
-            accumulators: self.readAccumulators(database, path: nil, home: home, recorder: recorder))
+            accumulators: self.readAccumulators(database, path: nil, home: home, recorder: recorder),
+            requestLedgers: loadTokenSnapshots
+                ? self.readRequestLedgers(database, path: nil, home: home, recorder: recorder) : [:])
         if loadTokenSnapshots {
             recorder?.recordFullSnapshot()
         } else {
@@ -234,6 +236,31 @@ extension CostUsageStore {
         }
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
         return values
+    }
+
+    static func readRequestLedgers(
+        _ database: OpaquePointer,
+        path: String?,
+        home: String,
+        recorder: CostUsageStoreReadWorkRecorder?) throws -> [String: Data]
+    {
+        let statement = try self.prepare(
+            database,
+            "SELECT f.path, l.payload FROM request_ledgers l JOIN files f ON f.id = l.file_id"
+                + self.fileScopeSQL(path: path, home: home))
+        defer { sqlite3_finalize(statement) }
+        self.bindFileScope(path: path, home: home, to: statement)
+        var payloads: [String: Data] = [:]
+        var result = sqlite3_step(statement)
+        while result == SQLITE_ROW {
+            guard let path = self.columnText(statement, at: 0), let payload = self.columnData(statement, at: 1)
+            else { throw StoreError.invalidData }
+            recorder?.recordRequestLedger()
+            payloads[path] = payload
+            result = sqlite3_step(statement)
+        }
+        guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
+        return payloads
     }
 
     static func readUsageRows(

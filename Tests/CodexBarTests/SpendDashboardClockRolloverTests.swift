@@ -27,14 +27,14 @@ struct SpendDashboardClockRolloverTests {
         })
 
         controller.update(configuration: configuration)
-        await expectEventually { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
         controller.selectPeriod(.rolling(days: 7))
         #expect(controller.model.groups.first?.totalCost == 4)
         let generation = controller.generation
 
         clock.setValue(afterRollover)
         controller.refreshDateWindow()
-        await expectEventually { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
 
         #expect(controller.generation == generation + 1)
         #expect(loadCount.value == 2)
@@ -64,12 +64,11 @@ struct SpendDashboardClockRolloverTests {
         })
 
         controller.update(configuration: configuration)
-        await expectEventually { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
         let generation = controller.generation
 
         clock.setValue(laterSameDay)
         controller.refreshDateWindow()
-        await Task.yield()
 
         #expect(controller.generation == generation)
         #expect(loadCount.value == 1)
@@ -100,13 +99,13 @@ struct SpendDashboardClockRolloverTests {
         })
 
         controller.update(configuration: configuration)
-        await expectEventually { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
         #expect(controller.failedSourceCount == 1)
         let generation = controller.generation
 
         clock.setValue(laterSameDay)
         controller.refreshDateWindow()
-        await expectEventually { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
 
         #expect(controller.generation == generation + 1)
         #expect(loadCount.value == 2)
@@ -122,7 +121,8 @@ struct SpendDashboardClockRolloverTests {
         let configuration = Self.configuration
         let staleInput = Self.input(day: "2026-07-15", cost: 4, updatedAt: loadedAt)
         let freshInput = Self.input(day: "2026-07-22", cost: 6, updatedAt: afterRollover)
-        let gate = SpendDashboardRolloverGate()
+        let gate = SpendDashboardResultBatchGate()
+        defer { gate.close() }
         let defaults = try Self.isolatedDefaults(suiteName: "SpendDashboardClockRolloverTests-inflight")
         defer { defaults.removePersistentDomain(forName: "SpendDashboardClockRolloverTests-inflight") }
         let controller = Self.controller(
@@ -133,15 +133,15 @@ struct SpendDashboardClockRolloverTests {
                 await gate.load(request)
             })
         controller.update(configuration: configuration)
-        await expectEventually { await gate.pendingCount == 1 }
+        try await gate.waitForPendingCount(1)
 
         clock.setValue(afterRollover)
         controller.refreshDateWindow()
-        await expectEventually { await gate.pendingCount == 2 }
+        try await gate.waitForPendingCount(2)
 
-        await gate.resume(at: 0, result: .init(inputs: [staleInput], failedSourceIDs: []))
-        await gate.resume(at: 1, result: .init(inputs: [freshInput], failedSourceIDs: []))
-        await expectEventually { !controller.isRefreshing }
+        gate.resume(result: .init(inputs: [staleInput], failedSourceIDs: []))
+        gate.resume(result: .init(inputs: [freshInput], failedSourceIDs: []))
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
 
         #expect(controller.generation == 2)
         #expect(controller.model.groups.first?.totalCost == 6)
@@ -169,14 +169,13 @@ struct SpendDashboardClockRolloverTests {
         })
 
         controller.update(configuration: configuration)
-        await expectEventually { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
         let generation = controller.generation
         #expect(loadCount.value == 1)
         #expect(controller.dashboardSnapshotLoadedAt == loadedAt)
 
         clock.setValue(withinTTL)
         controller.refreshIfStale()
-        await Task.yield()
 
         #expect(controller.generation == generation)
         #expect(loadCount.value == 1)
@@ -188,7 +187,8 @@ struct SpendDashboardClockRolloverTests {
         let loadedAt = try #require(ISO8601DateFormatter().date(from: "2026-07-16T04:00:00Z"))
         let atTTL = loadedAt.addingTimeInterval(300)
         let clock = LockIsolated(loadedAt)
-        let gate = SpendDashboardRolloverGate()
+        let gate = SpendDashboardResultBatchGate()
+        defer { gate.close() }
         let configuration = SpendDashboardConfiguration(
             costUsageEnabled: true,
             providerIDs: [UsageProvider.codex.rawValue],
@@ -205,15 +205,15 @@ struct SpendDashboardClockRolloverTests {
             loader: { request in await gate.load(request) })
 
         controller.update(configuration: configuration)
-        await expectEventually { await gate.pendingCount == 1 }
-        await gate.resume(at: 0, result: SpendDashboardLoadResult(inputs: [initialInput], failedSourceIDs: []))
-        await expectEventually { !controller.isRefreshing }
+        try await gate.waitForPendingCount(1)
+        gate.resume(result: SpendDashboardLoadResult(inputs: [initialInput], failedSourceIDs: []))
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 4)
         let generation = controller.generation
 
         clock.setValue(atTTL)
         controller.refreshIfStale()
-        await expectEventually { await gate.pendingCount == 2 }
+        try await gate.waitForPendingCount(1)
 
         // While in-flight, refreshing is active but prior model remains populated (cache-first)
         #expect(controller.isRefreshing)
@@ -223,18 +223,18 @@ struct SpendDashboardClockRolloverTests {
         // Repeated activations must not cancel the refresh that is already producing new data.
         controller.refreshIfStale()
         #expect(controller.generation == generation + 1)
-        #expect(await gate.pendingCount == 2)
+        #expect(gate.pendingCount == 1)
+        #expect(gate.configurations.count == 2)
 
         // Resolving the second load updates the model smoothly
-        await gate.resume(at: 1, result: SpendDashboardLoadResult(inputs: [refreshedInput], failedSourceIDs: []))
-        await expectEventually { !controller.isRefreshing }
+        gate.resume(result: SpendDashboardLoadResult(inputs: [refreshedInput], failedSourceIDs: []))
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 9)
         #expect(controller.dashboardSnapshotLoadedAt == atTTL)
 
         // Immediate subsequent refresh within 300s is skipped
         clock.setValue(atTTL.addingTimeInterval(10))
         controller.refreshIfStale()
-        await Task.yield()
         #expect(controller.generation == generation + 1)
     }
 
@@ -257,12 +257,12 @@ struct SpendDashboardClockRolloverTests {
             return SpendDashboardLoadResult(inputs: [input], failedSourceIDs: [])
         })
         controller.update(configuration: configuration)
-        await expectEventually { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
 
         clock.setValue(reopenedAt)
         controller.update(configuration: configuration)
         controller.refreshIfStale()
-        await expectEventually { !controller.isRefreshing }
+        try await SpendDashboardStateWait.until { !controller.isRefreshing }
 
         #expect(loadCount.value == 2)
         #expect(controller.dashboardSnapshotLoadedAt == reopenedAt)
@@ -320,28 +320,5 @@ struct SpendDashboardClockRolloverTests {
             provider: .codex,
             displayName: "Codex",
             snapshot: snapshot)
-    }
-}
-
-private actor SpendDashboardRolloverGate {
-    private struct Pending {
-        let continuation: CheckedContinuation<SpendDashboardLoadResult, Never>
-    }
-
-    private var pending: [Pending] = []
-
-    var pendingCount: Int {
-        self.pending.count
-    }
-
-    func load(_ request: SpendDashboardLoadRequest) async -> SpendDashboardLoadResult {
-        _ = request
-        return await withCheckedContinuation { continuation in
-            self.pending.append(Pending(continuation: continuation))
-        }
-    }
-
-    func resume(at index: Int, result: SpendDashboardLoadResult) {
-        self.pending[index].continuation.resume(returning: result)
     }
 }

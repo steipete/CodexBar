@@ -460,9 +460,7 @@ extension CostUsageStore {
                 from: snapshot,
                 recorder: recorder,
                 retryPresence: retryPresence,
-                decodedUsageRows: usageRows?.rowsByPath,
-                // Read-only reports only inspect turn performance; status/activity omit the ledger completely.
-                requestLedgerDecodeMode: purpose == .report ? .turnPerformanceOnly : .omit)
+                decodedUsageRows: usageRows?.rowsByPath)
             let persistence = CodexPersistenceState(snapshot: snapshot, rowCounts: usageRows?.rowCounts)
             // Activity is a superset of status and becomes the one bounded warm read state.
             // Detailed reports keep their larger event history transient.

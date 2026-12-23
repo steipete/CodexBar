@@ -149,7 +149,7 @@ extension CostUsageStoreReadWorkTests {
                     purpose: .activity)
                 #expect(view.days == fixture.canonical.days)
             }
-            #expect(recorder.snapshot().integrityChecks == 2)
+            #expect(recorder.snapshot().integrityChecks == 1)
             #expect(recorder.snapshot().cacheConversions == 2)
         }
     }

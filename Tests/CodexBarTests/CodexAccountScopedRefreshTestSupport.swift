@@ -474,7 +474,7 @@ actor SequencedCodexSnapshotLoader {
     }
 
     @discardableResult
-    func waitUntilCallCount(_ count: Int, timeout: Duration = .seconds(5)) async -> Bool {
+    func waitUntilCallCount(_ count: Int, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.startedCallCount >= count }
     }
 
@@ -484,7 +484,7 @@ actor SequencedCodexSnapshotLoader {
     }
 
     @discardableResult
-    func waitUntilCompletedCallCount(_ count: Int, timeout: Duration = .seconds(5)) async -> Bool {
+    func waitUntilCompletedCallCount(_ count: Int, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.completedCallCount >= count }
     }
 }
@@ -654,7 +654,7 @@ actor BlockingWidgetSnapshotSaver {
         }
     }
 
-    func waitUntilStartedWithin(count: Int, timeout: Duration = .seconds(5)) async -> Bool {
+    func waitUntilStartedWithin(count: Int, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.snapshots.count >= count }
     }
 
@@ -680,7 +680,7 @@ actor RecordingWidgetSnapshotSaver {
         self.snapshots.append(snapshot)
     }
 
-    func waitUntilSavedWithin(count: Int, timeout: Duration = .seconds(5)) async -> Bool {
+    func waitUntilSavedWithin(count: Int, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.snapshots.count >= count }
     }
 

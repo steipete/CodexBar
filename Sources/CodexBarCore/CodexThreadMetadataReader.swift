@@ -184,7 +184,9 @@ public struct CodexThreadMetadataReader: Sendable {
         let configURL = codexHomeDirectory.appendingPathComponent("config.toml")
         guard let handle = try? FileHandle(forReadingFrom: configURL) else { return nil }
         defer { try? handle.close() }
+        // Hardly any config sets the key, and splitting a long one into lines is slow.
         guard let data = try? handle.read(upToCount: 256 * 1024),
+              data.range(of: Data("sqlite_home".utf8)) != nil,
               let contents = String(data: data, encoding: .utf8),
               let rawPath = Self.topLevelSQLiteHome(from: contents),
               (rawPath as NSString).isAbsolutePath
