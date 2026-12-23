@@ -39,14 +39,14 @@ struct CloudSyncApplyTests {
             try settings.configStore.save(oldConfig)
 
             let task = Task { await engine.applyFetchedRecords([stale]) }
-            await gate.waitUntilSuspended()
+            await gate.blocked.waitForArrival()
             switch interruption {
             case .cancel: task.cancel()
             case .stop: await engine.stop()
             case .supersede: await engine.applyFetchedRecords([original])
             case .schemaPause: state.status.needsAppUpdate = true
             }
-            await gate.resume()
+            gate.blocked.open()
             await task.value
 
             #expect(settings.configSnapshot.providerConfig(for: .claude)?.extrasEnabled ==
@@ -81,11 +81,11 @@ struct CloudSyncApplyTests {
         let original = settings.hidePersonalInfo
         let record = try self.record(.preferences, settings: settings, changed: true, editCount: 1)
         let active = Task { await engine.applyFetchedRecords([record]) }
-        await gate.waitUntilSuspended()
+        await gate.blocked.waitForArrival()
         let replacement = Task { await engine.applyFetchedRecords([]) }
         replacement.cancel()
         await replacement.value
-        await gate.resume()
+        gate.blocked.open()
         await active.value
 
         #expect(settings.hidePersonalInfo != original)
@@ -129,7 +129,7 @@ struct CloudSyncApplyTests {
             await engine.handleSaveFailure(stale, error: error)
         }
         if !alreadyCancelled {
-            await gate.waitUntilSuspended()
+            await gate.blocked.waitForArrival()
             switch interruption {
             case .cancel: task.cancel()
             case .stop: await engine.stop()
@@ -141,7 +141,7 @@ struct CloudSyncApplyTests {
                 engine.applyDeletedRecords([])
             case .schemaPause: state.status.needsAppUpdate = true
             }
-            await gate.resume()
+            gate.blocked.open()
         }
         await task.value
         let saved = persistence.load()
@@ -177,9 +177,7 @@ struct CloudSyncApplyTests {
 
 private actor ApplyGate {
     private var remaining: Int
-    private var suspended = false
-    private var arrival: CheckedContinuation<Void, Never>?
-    private var release: CheckedContinuation<Void, Never>?
+    let blocked = TestGate()
 
     init(suspension: Int) {
         self.remaining = suspension
@@ -187,22 +185,6 @@ private actor ApplyGate {
 
     func suspend() async {
         self.remaining -= 1
-        guard self.remaining == 0 else { return }
-        await withCheckedContinuation { continuation in
-            self.release = continuation
-            self.suspended = true
-            self.arrival?.resume()
-            self.arrival = nil
-        }
-    }
-
-    func waitUntilSuspended() async {
-        guard !self.suspended else { return }
-        await withCheckedContinuation { self.arrival = $0 }
-    }
-
-    func resume() {
-        self.release?.resume()
-        self.release = nil
+        if self.remaining == 0 { await self.blocked.wait() }
     }
 }

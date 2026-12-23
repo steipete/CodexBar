@@ -93,8 +93,8 @@ struct ClaudeOAuthProfileIdentityTests {
     @Test(.timeLimit(.minutes(1)))
     func `stalled display lookup returns usage before its deadline and fails soft at timeout`() async throws {
         let cache = ClaudeOAuthDisplayProfileCache()
-        let response = ProfilePause()
-        let deadline = ProfilePause()
+        let response = TestGate()
+        let deadline = TestGate()
         let sleep: @Sendable (Duration) async throws -> Void = { _ in await deadline.wait() }
         try await BoundedTaskJoinTiming.$sleep.withValue(sleep) {
             let snapshot = try await self.fetch(includeAccountIdentity: false, cache: cache) { _ in
@@ -103,9 +103,9 @@ struct ClaudeOAuthProfileIdentityTests {
             }
             #expect(snapshot.primary?.usedPercent == 17)
             #expect(snapshot.accountEmail == nil)
-            await deadline.open()
+            deadline.open()
             await cache.finishPendingForTesting()
-            await response.open()
+            response.open()
             let next = try await self.fetch(includeAccountIdentity: false, cache: cache) { _ in
                 Issue.record("Timed-out credentials must not retry")
                 throw URLError(.timedOut)
@@ -154,20 +154,4 @@ struct ClaudeOAuthProfileIdentityTests {
 private actor ProfileCalls {
     var tokens: [String] = []
     func append(_ token: String) { self.tokens.append(token) }
-}
-
-private actor ProfilePause {
-    private var isOpen = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        guard !self.isOpen else { return }
-        await withCheckedContinuation { self.waiters.append($0) }
-    }
-
-    func open() {
-        self.isOpen = true
-        self.waiters.forEach { $0.resume() }
-        self.waiters.removeAll()
-    }
 }

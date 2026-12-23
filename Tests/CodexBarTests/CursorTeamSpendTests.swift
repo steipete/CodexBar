@@ -184,29 +184,29 @@ struct CursorTeamSpendTests {
 
     @Test
     func `caller cancellation survives an optional transport returning success`() async {
-        let entered = CursorTeamSpendGate()
-        let release = CursorTeamSpendGate()
+        let entered = TestGate()
+        let release = TestGate()
         let fixture = Self.fixture(pages: [
             Self.page(Self.member, total: 2),
             Self.page(Self.other, total: 2),
         ]) { request in
             guard request.url?.lastPathComponent == "get-team-spend" else { return }
-            await entered.open()
+            entered.open()
             await release.wait()
         }
         let task = Task {
             do {
                 let snapshot = try await fixture.probe.fetchWithCookieHeader(Self.cookie)
-                await entered.open()
+                entered.open()
                 return snapshot
             } catch {
-                await entered.open()
+                entered.open()
                 throw error
             }
         }
-        await entered.wait()
+        await entered.waitForOpen()
         task.cancel()
-        await release.open()
+        release.open()
         switch await task.result {
         case let .failure(error): #expect(error is CancellationError)
         case .success: Issue.record("Cancelled caller must not receive a summary fallback")
@@ -279,24 +279,5 @@ struct CursorTeamSpendTests {
                 .appendingPathComponent("cursor-team-fixture-\(UUID().uuidString)")
                 .appendingPathComponent("session.json")))
         return (probe, transport)
-    }
-}
-
-private actor CursorTeamSpendGate {
-    private var isOpen = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        guard !self.isOpen else { return }
-        await withCheckedContinuation { self.waiters.append($0) }
-    }
-
-    func open() {
-        self.isOpen = true
-        let waiters = self.waiters
-        self.waiters = []
-        for waiter in waiters {
-            waiter.resume()
-        }
     }
 }

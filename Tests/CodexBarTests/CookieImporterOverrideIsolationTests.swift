@@ -3,26 +3,11 @@ import Foundation
 import Testing
 @testable import CodexBarCore
 
-private actor CookieImporterOverrideBarrier {
-    private var continuations: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        await withCheckedContinuation { continuation in
-            self.continuations.append(continuation)
-            guard self.continuations.count == 2 else { return }
-
-            let continuations = self.continuations
-            self.continuations.removeAll()
-            continuations.forEach { $0.resume() }
-        }
-    }
-}
-
 struct CookieImporterOverrideIsolationTests {
     @Test
     func `cookie importer overrides stay isolated across concurrent tasks`() async throws {
         let expectedLabels = ["first", "second"]
-        let barrier = CookieImporterOverrideBarrier()
+        let barrier = TestGate()
 
         let observedLabels = try await withThrowingTaskGroup(
             of: String.self,
@@ -40,6 +25,8 @@ struct CookieImporterOverrideIsolationTests {
                 }
             }
 
+            await barrier.waitForArrival(2)
+            barrier.open()
             var labels: Set<String> = []
             for try await label in group {
                 labels.insert(label)

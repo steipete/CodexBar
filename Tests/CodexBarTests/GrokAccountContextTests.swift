@@ -9,13 +9,13 @@ struct GrokAccountContextTests {
         let fixture = try GrokAccountFixture()
         defer { fixture.remove() }
         try fixture.write(account: "a")
-        let gate = GrokBillingGate()
+        let gate = TestGate()
         let context = fixture.context()
         let task = Task {
             try await GrokWebFetchStrategy.isolated.fetch(context) { capturedCredentials in
                 let credentials = try capturedCredentials.get()
                 #expect(credentials.accessToken == "fake-token-a")
-                await gate.suspend()
+                await gate.wait()
                 return GrokWebBillingResult(
                     snapshot: GrokWebBillingSnapshot(usedPercent: 37, resetsAt: nil),
                     sourceLabel: "grok-cli-proxy",
@@ -26,9 +26,9 @@ struct GrokAccountContextTests {
                 return "SuperGrok Heavy"
             }
         }
-        await gate.waitUntilSuspended()
+        await gate.waitForArrival()
         let replacement = Result { try fixture.write(account: "b") }
-        await gate.resume()
+        gate.open()
         let result = try await task.value
         try replacement.get()
 
@@ -46,7 +46,7 @@ struct GrokAccountContextTests {
         defer { fixture.remove() }
         try fixture.write(account: "a")
         let reads = LockIsolated(0)
-        let gate = GrokBillingGate()
+        let gate = TestGate()
         var webStrategy = GrokWebFetchStrategy.isolated
         webStrategy.loadCredentials = { context in
             reads.setValue(reads.value + 1)
@@ -59,7 +59,7 @@ struct GrokAccountContextTests {
         }
         let billing: GrokWebFetchStrategy.ProxyBillingFetch = { credentials in
             Self.expectAccountA(credentials)
-            await gate.suspend()
+            await gate.wait()
             return GrokWebBillingSnapshot(usedPercent: 37, resetsAt: nil)
         }
         let strategy = GrokOAuthFetchStrategy(
@@ -72,9 +72,9 @@ struct GrokAccountContextTests {
                 return "SuperGrok Heavy"
             })
         let task = Task { try await strategy.fetch(fixture.context()) }
-        await gate.waitUntilSuspended()
+        await gate.waitForArrival()
         let replacement = Result { try fixture.write(account: "c") }
-        await gate.resume()
+        gate.open()
         let result = try await task.value
         try replacement.get()
 
@@ -93,11 +93,11 @@ struct GrokAccountContextTests {
         let fixture = try GrokAccountFixture()
         defer { fixture.remove() }
         try fixture.write(account: "a", principal: "Team")
-        let gate = GrokBillingGate()
+        let gate = TestGate()
         let tierCalls = LockIsolated(0)
         let task = Task {
             try await GrokWebFetchStrategy.isolated.fetch(fixture.context(sourceMode: .web)) { _ in
-                await gate.suspend()
+                await gate.wait()
                 if teamRejection { throw GrokWebBillingError.teamUsageUnsupported }
                 return GrokWebBillingResult(
                     snapshot: GrokWebBillingSnapshot(
@@ -112,9 +112,9 @@ struct GrokAccountContextTests {
                 return "SuperGrok Heavy"
             }
         }
-        await gate.waitUntilSuspended()
+        await gate.waitForArrival()
         let replacement = Result { try fixture.write(account: "b", principal: "Team") }
-        await gate.resume()
+        gate.open()
         let result = try await task.value
         try replacement.get()
 
@@ -415,31 +415,6 @@ private struct GrokAccountFixture: Sendable {
             env: environment,
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection)
-    }
-}
-
-private actor GrokBillingGate {
-    private var suspended = false
-    private var observer: CheckedContinuation<Void, Never>?
-    private var continuation: CheckedContinuation<Void, Never>?
-
-    func suspend() async {
-        await withCheckedContinuation { continuation in
-            self.continuation = continuation
-            self.suspended = true
-            self.observer?.resume()
-            self.observer = nil
-        }
-    }
-
-    func waitUntilSuspended() async {
-        guard !self.suspended else { return }
-        await withCheckedContinuation { self.observer = $0 }
-    }
-
-    func resume() {
-        self.continuation?.resume()
-        self.continuation = nil
     }
 }
 

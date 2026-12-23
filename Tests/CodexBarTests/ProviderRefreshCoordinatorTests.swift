@@ -28,7 +28,7 @@ struct ProviderRefreshCoordinatorTests {
     func `invalidation cancels work without dropping waiter completion`() async {
         let coordinator = ProviderRefreshCoordinator<String>()
         let request = coordinator.beginReplacingRequest(for: "codex")
-        let gate = ProviderRefreshCoordinatorGate()
+        let gate = TestGate()
         let task = Task {
             await gate.wait()
         }
@@ -44,7 +44,7 @@ struct ProviderRefreshCoordinatorTests {
         #expect(!coordinator.isCurrent(request.generation, for: "codex"))
         #expect(coordinator.coalescingState(for: "codex") == nil)
 
-        await gate.resume()
+        gate.open()
         await task.value
         coordinator.complete(request.state, for: "codex", retryRequired: false)
         #expect(await waiter.value == .completed)
@@ -66,7 +66,7 @@ struct ProviderRefreshCoordinatorTests {
     func `canceling one of two waiters keeps shared task alive`() async {
         let coordinator = ProviderRefreshCoordinator<String>()
         let request = coordinator.beginReplacingRequest(for: "codex")
-        let gate = ProviderRefreshCoordinatorGate()
+        let gate = TestGate()
         let task = Task {
             await gate.wait()
         }
@@ -84,7 +84,7 @@ struct ProviderRefreshCoordinatorTests {
 
         #expect(!task.isCancelled)
 
-        await gate.resume()
+        gate.open()
         coordinator.complete(request.state, for: "codex", retryRequired: false)
         _ = await owner.value
         _ = await shared.value
@@ -141,20 +141,5 @@ struct ProviderRefreshCoordinatorTests {
 
         #expect(coordinator.coalescingState(for: "codex") == nil)
         #expect(coordinator.coalescingState(for: "claude") == nil)
-    }
-}
-
-private actor ProviderRefreshCoordinatorGate {
-    private var continuation: CheckedContinuation<Void, Never>?
-
-    func wait() async {
-        await withCheckedContinuation { continuation in
-            self.continuation = continuation
-        }
-    }
-
-    func resume() {
-        self.continuation?.resume()
-        self.continuation = nil
     }
 }

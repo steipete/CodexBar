@@ -588,26 +588,18 @@ private final class ScanCancellationGate: @unchecked Sendable {
     private let lock = NSLock()
     private let releaseSignal = DispatchSemaphore(value: 0)
     private var entered = false
-    private var waiter: CheckedContinuation<Void, Never>?
 
     func enter() {
         self.lock.lock()
         let first = !self.entered
         self.entered = true
-        let waiter = self.waiter
-        self.waiter = nil
         self.lock.unlock()
-        waiter?.resume()
         if first { _ = self.releaseSignal.wait(timeout: .now() + 5) }
     }
 
-    func waitUntilInside() async {
-        await withCheckedContinuation { continuation in
-            self.lock.lock()
-            let entered = self.entered
-            if !entered { self.waiter = continuation }
-            self.lock.unlock()
-            if entered { continuation.resume() }
+    func waitUntilInside(sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(timeout: .seconds(5), sourceLocation: sourceLocation) {
+            self.lock.withLock { self.entered }
         }
     }
 

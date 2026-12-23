@@ -106,7 +106,8 @@ struct UsageStoreLocalLedgerPublicationTests {
             let gate = fixture.gate(load: 1)
             store.scheduleTokenRefresh()
             let task = try #require(store.tokenRefreshSequenceTask)
-            try await requireEventually { gate.isWaiting }
+            await gate.waitForArrival()
+            try #require(gate.isWaiting)
 
             if disableProvider {
                 store.settings.setProviderEnabled(
@@ -116,7 +117,7 @@ struct UsageStoreLocalLedgerPublicationTests {
             } else {
                 store.settings.codexLocalSessionCostLedgerEnabled = false
             }
-            gate.release()
+            gate.open()
             await task.value
 
             #expect(fixture.loads.count == 1)
@@ -152,7 +153,8 @@ struct UsageStoreLocalLedgerPublicationTests {
                 let staleGate = fixture.gate(load: 1)
                 let retryGate = fixture.gate(load: 2)
                 store.scheduleTokenRefresh()
-                try await requireEventually { staleGate.isWaiting }
+                await staleGate.waitForArrival()
+                try #require(staleGate.isWaiting)
 
                 switch change {
                 case .history:
@@ -180,8 +182,9 @@ struct UsageStoreLocalLedgerPublicationTests {
                     store.settings.costUsageEnabled = true
                     store.settings.codexLocalSessionCostLedgerEnabled = false
                 }
-                staleGate.release()
-                try await requireEventually { retryGate.isWaiting }
+                staleGate.open()
+                await retryGate.waitForArrival()
+                try #require(retryGate.isWaiting)
 
                 #expect(store.tokenSnapshotPublicationRevision(for: .codex) == 0)
                 #expect(store.tokenSnapshot(for: .codex) == nil)
@@ -192,7 +195,7 @@ struct UsageStoreLocalLedgerPublicationTests {
                     #expect(fixture.loads[1].home == fixture.root.appendingPathComponent("second-home").path)
                 }
                 let retry = try #require(store.tokenRefreshSequenceTask)
-                retryGate.release()
+                retryGate.open()
                 await retry.value
 
                 #expect(store.tokenSnapshot(for: .codex)?.sessionCostUSD == 2)
@@ -210,9 +213,10 @@ struct UsageStoreLocalLedgerPublicationTests {
             let gate = fixture.gate(load: 1)
             store.scheduleTokenRefresh()
             let task = try #require(store.tokenRefreshSequenceTask)
-            try await requireEventually { gate.isWaiting }
+            await gate.waitForArrival()
+            try #require(gate.isWaiting)
             task.cancel()
-            gate.release()
+            gate.open()
             await task.value
 
             #expect(store.tokenSnapshotPublicationRevision(for: .codex) == 0)
@@ -267,32 +271,12 @@ struct UsageStoreLocalLedgerPublicationTests {
     }
 
     @MainActor
-    private final class Gate {
-        private var continuation: CheckedContinuation<Void, Never>?
-        private var released = false
-        var isWaiting: Bool {
-            self.continuation != nil
-        }
-
-        func wait() async {
-            guard !self.released else { return }
-            await withCheckedContinuation { self.continuation = $0 }
-        }
-
-        func release() {
-            self.released = true
-            self.continuation?.resume()
-            self.continuation = nil
-        }
-    }
-
-    @MainActor
     private final class Fixture {
         let store: UsageStore
         let root: URL
         var results: [Result<CostUsageTokenSnapshot, Error>] = []
         var loads: [(provider: UsageProvider, home: String?, historyDays: Int)] = []
-        private var gates: [Int: Gate] = [:]
+        private var gates: [Int: TestGate] = [:]
         private var stopping = false
 
         init(globalEnabled: Bool, localEnabled: Bool) throws {
@@ -331,9 +315,9 @@ struct UsageStoreLocalLedgerPublicationTests {
             }
         }
 
-        func gate(load: Int) -> Gate {
+        func gate(load: Int) -> TestGate {
             if let gate = self.gates[load] { return gate }
-            let gate = Gate()
+            let gate = TestGate()
             self.gates[load] = gate
             return gate
         }
@@ -354,7 +338,7 @@ struct UsageStoreLocalLedgerPublicationTests {
             let sequence = self.store.tokenRefreshSequenceTask
             sequence?.cancel()
             for gate in self.gates.values {
-                gate.release()
+                gate.open()
             }
             await sequence?.value
             let catchUp = self.store.codexCostCatchUpTask

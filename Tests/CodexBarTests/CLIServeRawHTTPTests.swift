@@ -624,7 +624,7 @@ struct CLIServeRawHTTPTests {
         handler: @escaping CLILocalHTTPServer.Handler,
         body: (UInt16) async throws -> Void) async throws
     {
-        let listening = ServeListeningSignal()
+        let listening = TestGate()
         let server = CLILocalHTTPServer(
             host: "127.0.0.1",
             port: 0,
@@ -632,11 +632,11 @@ struct CLIServeRawHTTPTests {
             handler: handler)
         let task = Task {
             try await server.run {
-                listening.signal()
+                listening.open()
             }
         }
 
-        await listening.wait()
+        await listening.waitForOpen()
         do {
             let port = try #require(server.listeningPort)
             try await body(port)
@@ -765,33 +765,5 @@ private final class ConfigLoadCounter: FileManager, @unchecked Sendable {
     override func fileExists(atPath path: String) -> Bool {
         self.loads.setValue(self.loads.value + 1)
         return super.fileExists(atPath: path)
-    }
-}
-
-final class ServeListeningSignal: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Void, Never>?
-    private var isSignaled = false
-
-    func signal() {
-        let continuation = self.lock.withLock {
-            self.isSignaled = true
-            defer { self.continuation = nil }
-            return self.continuation
-        }
-        continuation?.resume()
-    }
-
-    func wait() async {
-        await withCheckedContinuation { continuation in
-            let shouldResume = self.lock.withLock {
-                guard !self.isSignaled else { return true }
-                self.continuation = continuation
-                return false
-            }
-            if shouldResume {
-                continuation.resume()
-            }
-        }
     }
 }

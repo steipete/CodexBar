@@ -496,6 +496,7 @@ extension CodexBackgroundRefreshCoalescingTests {
 
 private actor BlockingRequiredProviderRefresh {
     private var interactions: [ProviderInteraction] = []
+    private var earlyReleases = 0
     private var continuations: [(id: UUID, continuation: CheckedContinuation<Void, Never>)] = []
 
     func run(interaction: ProviderInteraction) async {
@@ -504,6 +505,9 @@ private actor BlockingRequiredProviderRefresh {
         await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 if Task.isCancelled {
+                    continuation.resume()
+                } else if self.earlyReleases > 0 {
+                    self.earlyReleases -= 1
                     continuation.resume()
                 } else {
                     self.continuations.append((id: id, continuation: continuation))
@@ -514,7 +518,7 @@ private actor BlockingRequiredProviderRefresh {
         }
     }
 
-    func waitUntilStarted(count: Int, timeout: Duration = testWaitTimeout) async -> Bool {
+    func waitUntilStarted(count: Int, timeout: Duration = TestGate.timeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.interactions.count >= count }
     }
 
@@ -527,7 +531,10 @@ private actor BlockingRequiredProviderRefresh {
     }
 
     func resumeNext() {
-        guard !self.continuations.isEmpty else { return }
+        guard !self.continuations.isEmpty else {
+            self.earlyReleases += 1
+            return
+        }
         self.continuations.removeFirst().continuation.resume()
     }
 

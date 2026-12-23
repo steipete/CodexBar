@@ -1,5 +1,4 @@
 import Foundation
-import Observation
 import Testing
 @testable import CodexBar
 @testable import CodexBarCore
@@ -86,18 +85,18 @@ struct SpendDashboardFreshnessTests {
         fixture.store.startSharedSpendDashboardPublication()
         try await fixture.waitForSharedCost(2)
 
-        let gate = SpendDashboardFreshnessGate()
-        defer { gate.release.open() }
+        let gate = TestGate()
+        defer { gate.open() }
         fixture.nextDashboardGate = gate
         fixture.latestCost = 3
         await fixture.store.refreshTokenUsageNow(for: .claude, force: true)
-        try await gate.arrival.wait()
+        await gate.waitForArrival(timeout: .seconds(5))
         fixture.latestCost = 4
         await fixture.store.refreshTokenUsageNow(for: .claude, force: true)
         fixture.latestCost = 5
         await fixture.store.refreshTokenUsageNow(for: .claude, force: true)
         #expect(fixture.store.spendDashboardTokenIncorporatedTriggers[.claude]?.regularPublicationRevision == 0)
-        gate.release.open()
+        gate.open()
         try await fixture.waitForSharedCost(5)
 
         #expect(fixture.requests == [
@@ -126,14 +125,14 @@ struct SpendDashboardFreshnessTests {
         fixture.installSyntheticLoader()
         await fixture.store.refreshSpendDashboardTokenUsageNow(for: .claude, force: true)
         await fixture.store.refreshTokenUsageNow(for: .claude, force: true)
-        let gate = SpendDashboardFreshnessGate()
-        defer { gate.release.open() }
+        let gate = TestGate()
+        defer { gate.open() }
         fixture.nextDashboardGate = gate
         let task = Task { await fixture.request() }
-        try await gate.arrival.wait()
+        await gate.waitForArrival(timeout: .seconds(5))
         fixture.latestCost = 7
         await fixture.store.refreshTokenUsageNow(for: .claude, force: true)
-        gate.release.open()
+        gate.open()
         let request = await task.value
         #expect(request.configuration == fixture.configuration)
         #expect(request.independentRefreshPending)
@@ -150,7 +149,7 @@ struct SpendDashboardFreshnessTests {
         }, nowProvider: { fixture.now })
         defer { controller.stop() }
         controller.update(configuration: request.configuration)
-        try await SpendDashboardFreshnessSignal.waitUntil {
+        try await requireEventually(timeout: .seconds(5)) {
             !controller.isRefreshing && controller.publication.inputs.first?.snapshot.last30DaysCostUSD == 7
         }
         #expect(fixture.requestCount == 2)
@@ -171,16 +170,16 @@ struct SpendDashboardFreshnessTests {
         await fixture.store.refreshSpendDashboardTokenUsageNow(for: .claude, force: true)
         fixture.store.startSharedSpendDashboardPublication()
         try await fixture.waitForSharedCost(2)
-        let gate = SpendDashboardFreshnessGate()
-        defer { gate.release.open() }
+        let gate = TestGate()
+        defer { gate.open() }
         fixture.nextDashboardGate = gate
         fixture.store.sharedSpendDashboardController().refresh()
-        try await gate.arrival.wait()
+        await gate.waitForArrival(timeout: .seconds(5))
         fixture.latestCost = 8
         await fixture.store.refreshTokenUsageNow(for: .claude, force: true)
         fixture.latestCost = 9
         await fixture.store.refreshTokenUsageNow(for: .claude, force: true)
-        gate.release.open()
+        gate.open()
         try await fixture.waitForSharedCost(9)
         #expect(fixture.requests == [
             SpendDashboardSource.scanDays,
@@ -200,21 +199,21 @@ struct SpendDashboardFreshnessTests {
         await fixture.store.refreshSpendDashboardTokenUsageNow(for: .claude, force: true)
         fixture.store.startSharedSpendDashboardPublication()
         try await fixture.waitForSharedCost(2)
-        let gate = SpendDashboardFreshnessGate()
-        defer { gate.release.open() }
+        let gate = TestGate()
+        defer { gate.open() }
         fixture.nextDashboardGate = gate
         fixture.latestCost = 3
         await fixture.store.refreshTokenUsageNow(for: .claude, force: true)
-        try await gate.arrival.wait()
+        await gate.waitForArrival(timeout: .seconds(5))
         fixture.settings.updateProviderConfig(provider: .claude) { $0.cookieHeader = "sessionKey=fixture-next-owner" }
         let owner = fixture.configuration.sourceOwnershipFingerprints
-        try await SpendDashboardFreshnessSignal.waitUntil {
+        try await requireEventually(timeout: .seconds(5)) {
             let publication = fixture.store.spendDashboardPublication
             return publication.configuration?.sourceOwnershipFingerprints == owner && !publication.isRefreshing
         }
         #expect(fixture.store.spendDashboardPublication.inputs.isEmpty)
         fixture.latestCost = 7
-        gate.release.open()
+        gate.open()
         try await fixture.waitForSharedCost(7)
         #expect(fixture.store.spendDashboardPublication.configuration?.sourceOwnershipFingerprints == owner)
         #expect(fixture.requests == [
@@ -235,7 +234,7 @@ struct SpendDashboardFreshnessTests {
         try await fixture.waitForSharedCost(2)
         fixture.failDashboard = true
         await fixture.store.refreshTokenUsageNow(for: .claude, force: true)
-        try await SpendDashboardFreshnessSignal.waitUntil {
+        try await requireEventually(timeout: .seconds(5)) {
             !fixture.store.spendDashboardPublication.isRefreshing &&
                 fixture.store.spendDashboardPublication.sources.first?.state == .staleLastKnown
         }
@@ -253,7 +252,7 @@ struct SpendDashboardFreshnessTests {
         try await fixture.waitForSharedCost(6)
         fixture.failDashboard = true
         fixture.store.sharedSpendDashboardController().refresh()
-        try await SpendDashboardFreshnessSignal.waitUntil {
+        try await requireEventually(timeout: .seconds(5)) {
             !fixture.store.spendDashboardPublication.isRefreshing &&
                 fixture.store.spendDashboardPublication.sources.first?.state == .staleLastKnown
         }
@@ -298,11 +297,11 @@ struct SpendDashboardFreshnessTests {
         defer { fixture.cleanup() }
         fixture.installSyntheticLoader()
         await fixture.store.refreshTokenUsageNow(for: .claude, force: true)
-        let gate = SpendDashboardFreshnessGate()
-        defer { gate.release.open() }
+        let gate = TestGate()
+        defer { gate.open() }
         fixture.nextDashboardGate = gate
         let task = Task { await fixture.request() }
-        try await gate.arrival.wait()
+        await gate.waitForArrival(timeout: .seconds(5))
         switch change {
         case "cancel": task.cancel()
         case "disable":
@@ -312,7 +311,7 @@ struct SpendDashboardFreshnessTests {
             fixture.settings
                 .updateProviderConfig(provider: .claude) { $0.cookieHeader = "sessionKey=fixture-other-owner" }
         }
-        gate.release.open()
+        gate.open()
         _ = await task.value
         #expect(fixture.store.spendDashboardTokenSnapshotPublicationForCurrentConfig(for: .claude) == nil)
         #expect(fixture.store.spendDashboardTokenIncorporatedTriggers[.claude] == nil)
@@ -337,7 +336,7 @@ final class SpendDashboardFreshnessFixture {
     var requests: [Int] = []
     var providerRequests: [String] = []
     var requestCount = 0
-    var nextDashboardGate: SpendDashboardFreshnessGate?
+    var nextDashboardGate: TestGate?
     var failDashboard = false
     var emptyDashboard = false
 
@@ -388,8 +387,7 @@ final class SpendDashboardFreshnessFixture {
             if days == SpendDashboardSource.scanDays {
                 if let gate = self.nextDashboardGate {
                     self.nextDashboardGate = nil
-                    gate.arrival.open()
-                    try await gate.release.wait()
+                    await gate.waitWithTimeout()
                 }
                 if self.failDashboard { throw SpendDashboardFreshnessError.syntheticFailure }
                 if self.emptyDashboard {
@@ -408,7 +406,7 @@ final class SpendDashboardFreshnessFixture {
     }
 
     func waitForSharedCost(_ cost: Double) async throws {
-        try await SpendDashboardFreshnessSignal.waitUntil {
+        try await requireEventually(timeout: .seconds(5)) {
             let publication = self.store.spendDashboardPublication
             let actual = publication.inputs.first?.snapshot.last30DaysCostUSD ?? -1
             return !publication.isRefreshing && abs(actual - cost) < 0.000000001 &&
@@ -444,55 +442,5 @@ final class SpendDashboardFreshnessFixture {
 }
 
 enum SpendDashboardFreshnessError: Error {
-    case timedOut
     case syntheticFailure
-}
-
-@MainActor
-final class SpendDashboardFreshnessGate {
-    let arrival = SpendDashboardFreshnessSignal()
-    let release = SpendDashboardFreshnessSignal()
-}
-
-@MainActor
-final class SpendDashboardFreshnessSignal {
-    private var opened = false
-    private var waiter: CheckedContinuation<Void, any Error>?
-    private var timeout: Task<Void, Never>?
-
-    func open() {
-        self.opened = true
-        self.timeout?.cancel()
-        self.timeout = nil
-        self.waiter?.resume()
-        self.waiter = nil
-    }
-
-    func wait() async throws {
-        if self.opened { return }
-        try await withCheckedThrowingContinuation { continuation in
-            precondition(self.waiter == nil)
-            self.waiter = continuation
-            self.timeout = Task { @MainActor [weak self] in
-                do { try await Task.sleep(for: .seconds(5)) } catch { return }
-                self?.waiter?.resume(throwing: SpendDashboardFreshnessError.timedOut)
-                self?.waiter = nil
-                self?.timeout = nil
-            }
-        }
-    }
-
-    static func waitUntil(_ condition: @escaping @MainActor () -> Bool) async throws {
-        let signal = SpendDashboardFreshnessSignal()
-        signal.observe(condition)
-        defer { signal.open() }
-        try await signal.wait()
-    }
-
-    private func observe(_ condition: @escaping @MainActor () -> Bool) {
-        guard !self.opened else { return }
-        if withObservationTracking(condition, onChange: {
-            Task { @MainActor in self.observe(condition) }
-        }) { self.open() }
-    }
 }

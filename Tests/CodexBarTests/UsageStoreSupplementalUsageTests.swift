@@ -9,7 +9,7 @@ struct UsageStoreSupplementalUsageTests {
     @Test
     func `deferred Grok reset credits publish after primary usage`() async {
         let store = Self.makeStore(suite: "UsageStoreSupplementalUsageTests-publish")
-        let gate = SupplementalUsageGate()
+        let gate = TestGate()
         let now = Date(timeIntervalSince1970: 1_787_647_576)
         let resetCredits = GrokRateLimitResetCreditsSnapshot(
             expirations: [now.addingTimeInterval(86400)],
@@ -28,14 +28,14 @@ struct UsageStoreSupplementalUsageTests {
         #expect(store.snapshot(for: .grok)?.primary?.usedPercent == 29)
         #expect(store.snapshot(for: .grok)?.grokResetCredits == nil)
 
-        await gate.resume()
+        gate.open()
         await expectEventually { store.snapshot(for: .grok)?.grokResetCredits == resetCredits }
     }
 
     @Test
     func `new Grok refresh rejects an older deferred reset snapshot`() async {
         let store = Self.makeStore(suite: "UsageStoreSupplementalUsageTests-stale")
-        let gate = SupplementalUsageGate()
+        let gate = TestGate()
         let firstUpdatedAt = Date(timeIntervalSince1970: 1_787_647_576)
         let secondUpdatedAt = firstUpdatedAt.addingTimeInterval(60)
         let staleCredits = GrokRateLimitResetCreditsSnapshot(
@@ -55,7 +55,7 @@ struct UsageStoreSupplementalUsageTests {
             Self.outcome(snapshot: Self.snapshot(updatedAt: secondUpdatedAt))
         }
         await store.refreshProvider(.grok, allowDisabled: true)
-        await gate.resume()
+        gate.open()
         await yieldForPendingTasks(100)
 
         #expect(store.snapshot(for: .grok)?.updatedAt == secondUpdatedAt)
@@ -65,7 +65,7 @@ struct UsageStoreSupplementalUsageTests {
     @Test
     func `empty deferred inventory clears the legacy reset detail row`() async throws {
         let store = Self.makeStore(suite: "UsageStoreSupplementalUsageTests-clear-details")
-        let gate = SupplementalUsageGate()
+        let gate = TestGate()
         let now = Date(timeIntervalSince1970: 1_787_647_576)
         let token = GrokRemainingReset(
             tokenID: "restok_sample",
@@ -87,7 +87,7 @@ struct UsageStoreSupplementalUsageTests {
         await store.refreshProvider(.grok, allowDisabled: true)
         #expect(store.snapshot(for: .grok)?.detailRow(label: "Limit Reset Credits") != nil)
 
-        await gate.resume()
+        gate.open()
         await expectEventually { store.snapshot(for: .grok)?.detailRow(label: "Limit Reset Credits") == nil }
 
         #expect(store.snapshot(for: .grok)?.grokResetCredits == nil)
@@ -188,23 +188,5 @@ private struct GrokStackedAccountSupplementalStrategy: ProviderFetchStrategy {
 
     func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
         false
-    }
-}
-
-private actor SupplementalUsageGate {
-    private var continuation: CheckedContinuation<Void, Never>?
-    private var isOpen = false
-
-    func wait() async {
-        guard !self.isOpen else { return }
-        await withCheckedContinuation { continuation in
-            self.continuation = continuation
-        }
-    }
-
-    func resume() {
-        self.isOpen = true
-        self.continuation?.resume()
-        self.continuation = nil
     }
 }

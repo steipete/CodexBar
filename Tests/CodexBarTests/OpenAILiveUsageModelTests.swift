@@ -147,57 +147,47 @@ struct OpenAILiveUsageModelTests {
 
     @Test
     func `range changes coalesce in flight and closing rejects late results`() async {
-        let gate = Gate()
+        let requests = Requests()
         let model = OpenAILiveUsageModel(environment: { [:] }, fetch: { _, minutes in
-            await gate.fetch(minutes: minutes)
+            await requests.fetch(minutes: minutes)
         })
         model.start()
-        await gate.waitForRequest(1)
+        await requests.gates[0].waitForArrival()
         model.refresh()
         model.windowMinutes = 15
         model.windowMinutes = 360
-        #expect(await gate.ranges == [60])
-        await gate.finish()
-        await gate.waitForRequest(2)
-        #expect(await gate.ranges == [60, 360])
+        #expect(await requests.ranges == [60])
+        requests.gates[0].open()
+        await requests.gates[1].waitForArrival()
+        #expect(await requests.ranges == [60, 360])
         #expect(model.snapshot == nil)
         model.stop()
-        await gate.finish()
+        requests.gates[1].open()
         await model.waitForRefresh()
         #expect(model.snapshot == nil)
         #expect(!model.isLoading)
         #expect(model.nextRefreshAt == nil)
         model.start()
-        await gate.waitForRequest(3)
-        await gate.finish()
+        await requests.gates[2].waitForArrival()
+        requests.gates[2].open()
         await model.waitForRefresh()
         #expect(model.snapshot?.windowMinutes == 360)
         model.stop()
     }
 
-    private actor Gate {
-        var ranges: [Int] = []
-        var pending: CheckedContinuation<OpenAILiveUsageSnapshot, Never>?
-        var waiting: CheckedContinuation<Void, Never>?
+    private actor Requests {
+        private(set) var ranges: [Int] = []
+        let gates = [TestGate(), TestGate(), TestGate()]
 
         func fetch(minutes: Int) async -> OpenAILiveUsageSnapshot {
+            let index = self.ranges.count
             self.ranges.append(minutes)
-            return await withCheckedContinuation { continuation in
-                self.pending = continuation
-                self.waiting?.resume()
-                self.waiting = nil
+            if self.gates.indices.contains(index) {
+                await self.gates[index].wait()
+            } else {
+                Issue.record("Unexpected live usage request")
             }
-        }
-
-        func waitForRequest(_ count: Int) async {
-            guard self.ranges.count < count else { return }
-            await withCheckedContinuation { self.waiting = $0 }
-        }
-
-        func finish() {
-            self.pending?.resume(returning: .init(
-                minutes: [], windowMinutes: self.ranges.last ?? 60, fetchedAt: Date(), projectID: nil))
-            self.pending = nil
+            return .init(minutes: [], windowMinutes: minutes, fetchedAt: Date(), projectID: nil)
         }
     }
 

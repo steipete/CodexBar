@@ -913,9 +913,8 @@ struct KimiUsageResponseParsingTests {
           ]
         }
         """
-        let subscription = KimiEnrichmentLatch()
-        let hangGuard = subscription.hangGuard()
-        defer { hangGuard.cancel() }
+        let subscription = TestGate()
+        defer { subscription.open() }
         let transport = ProviderHTTPTransportHandler { request in
             let url = try #require(request.url)
             let response = try #require(HTTPURLResponse(
@@ -927,22 +926,15 @@ struct KimiUsageResponseParsingTests {
                 return (Data(usageJSON.utf8), response)
             }
 
-            await subscription.hold()
+            await subscription.waitWithTimeout()
             return (Data("{}".utf8), response)
         }
 
-        let snapshot: KimiUsageSnapshot
-        do {
-            snapshot = try await KimiUsageFetcher.fetchUsage(
-                authToken: "test-token",
-                transport: transport,
-                subscriptionGrace: .milliseconds(20))
-        } catch {
-            await subscription.release()
-            throw error
-        }
-        #expect(await !subscription.released)
-        await subscription.release()
+        let snapshot = try await KimiUsageFetcher.fetchUsage(
+            authToken: "test-token",
+            transport: transport,
+            subscriptionGrace: .milliseconds(20))
+        #expect(!subscription.isOpen)
         let usage = snapshot.toUsageSnapshot()
 
         #expect(usage.primary?.usedPercent == 25)

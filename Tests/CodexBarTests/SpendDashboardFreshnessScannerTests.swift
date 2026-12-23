@@ -54,7 +54,7 @@ struct SpendDashboardFreshnessScannerTests {
         try scanner.append(day: tomorrow, id: "midnight", input: 40)
         let beforeRollover = fixture.store.spendDashboardPublication.revision
         fixture.store.sharedSpendDashboardController().refreshDateWindow(now: tomorrow)
-        try await SpendDashboardFreshnessSignal.waitUntil {
+        try await requireEventually(timeout: .seconds(5)) {
             !fixture.store.spendDashboardPublication.isRefreshing &&
                 fixture.store.spendDashboardPublication.revision > beforeRollover
         }

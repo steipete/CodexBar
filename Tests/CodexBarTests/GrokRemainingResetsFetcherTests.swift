@@ -264,19 +264,19 @@ struct GrokRemainingResetsFetcherTests {
             grantedAt: nil,
             expiresAt: expiresAt)
 
-        let release = AsyncStream<Void>.makeStream()
-        defer { release.continuation.finish() }
+        let release = TestGate()
+        defer { release.open() }
         let lookup = GrokRemainingResetsFetcher.cachedLookupAndRefresh(
             credentials: Self.credentials,
             cookieHeader: nil,
             now: now,
             refresh: { _, _, _ in
-                for await _ in release.stream {}
+                await release.wait()
                 return [token]
             })
 
         #expect(lookup.tokens.isEmpty)
-        release.continuation.finish()
+        release.open()
 
         let task = try #require(lookup.snapshotTask)
         let snapshot = try #require(await task.value)
@@ -291,9 +291,9 @@ struct GrokRemainingResetsFetcherTests {
         let now = Date(timeIntervalSince1970: 1_787_647_576)
         let expiresAt = now.addingTimeInterval(86400)
         let token = GrokRemainingReset(tokenID: "restok_sample", grantedAt: nil, expiresAt: expiresAt)
-        let gate = RemainingResetsRefreshGate()
+        let gate = TestGate()
         let refresh: GrokRemainingResetsFetcher.Refresh = { _, _, _ in
-            await gate.waitForRefresh()
+            await gate.wait()
             return [token]
         }
 
@@ -313,11 +313,11 @@ struct GrokRemainingResetsFetcherTests {
         let firstTask = try #require(first.snapshotTask)
         let replacementTask = try #require(replacement.snapshotTask)
 
-        await gate.resume()
+        gate.open()
         let firstSnapshot = try #require(await firstTask.value)
         let replacementSnapshot = try #require(await replacementTask.value)
 
-        #expect(await gate.refreshCount == 1)
+        #expect(gate.arrivals == 1)
         #expect(firstSnapshot.expirations == [expiresAt])
         #expect(replacementSnapshot.expirations == [expiresAt])
     }
@@ -497,26 +497,6 @@ struct GrokRemainingResetsFetcherTests {
             httpVersion: "HTTP/1.1",
             headerFields: ["Content-Type": "application/grpc-web+proto"])!
         return (response, body)
-    }
-}
-
-private actor RemainingResetsRefreshGate {
-    private(set) var refreshCount = 0
-    private var continuation: CheckedContinuation<Void, Never>?
-    private var isOpen = false
-
-    func waitForRefresh() async {
-        self.refreshCount += 1
-        guard !self.isOpen else { return }
-        await withCheckedContinuation { continuation in
-            self.continuation = continuation
-        }
-    }
-
-    func resume() {
-        self.isOpen = true
-        self.continuation?.resume()
-        self.continuation = nil
     }
 }
 

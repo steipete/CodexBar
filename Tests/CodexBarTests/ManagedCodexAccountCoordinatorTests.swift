@@ -22,7 +22,7 @@ struct ManagedCodexAccountCoordinatorTests {
         let coordinator = ManagedCodexAccountCoordinator(service: service)
 
         let authTask = Task { try await coordinator.authenticateManagedAccount(existingAccountID: existingAccountID) }
-        await runner.waitUntilStarted()
+        await runner.gate.waitForArrival()
 
         #expect(coordinator.isAuthenticatingManagedAccount)
         #expect(coordinator.authenticatingManagedAccountID == existingAccountID)
@@ -31,7 +31,7 @@ struct ManagedCodexAccountCoordinatorTests {
             try await coordinator.authenticateManagedAccount()
         }
 
-        await runner.resume()
+        runner.gate.open()
         let account = try await authTask.value
 
         #expect(account.email == "user@example.com")
@@ -68,31 +68,12 @@ struct ManagedCodexAccountCoordinatorTests {
     }
 }
 
-private actor BlockingManagedCodexLoginRunner: ManagedCodexLoginRunning {
-    private var waiters: [CheckedContinuation<CLILoginRunner.Result, Never>] = []
-    private var startedWaiters: [CheckedContinuation<Void, Never>] = []
-    private var didStart = false
+struct BlockingManagedCodexLoginRunner: ManagedCodexLoginRunning {
+    let gate = TestGate()
 
     func run(homePath _: String, timeout _: TimeInterval) async -> CLILoginRunner.Result {
-        self.didStart = true
-        self.startedWaiters.forEach { $0.resume() }
-        self.startedWaiters.removeAll()
-        return await withCheckedContinuation { continuation in
-            self.waiters.append(continuation)
-        }
-    }
-
-    func waitUntilStarted() async {
-        if self.didStart { return }
-        await withCheckedContinuation { continuation in
-            self.startedWaiters.append(continuation)
-        }
-    }
-
-    func resume() {
-        let result = CLILoginRunner.Result(outcome: .success, output: "ok")
-        self.waiters.forEach { $0.resume(returning: result) }
-        self.waiters.removeAll()
+        await self.gate.wait()
+        return CLILoginRunner.Result(outcome: .success, output: "ok")
     }
 }
 

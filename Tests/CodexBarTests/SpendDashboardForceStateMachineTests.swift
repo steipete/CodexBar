@@ -6,7 +6,7 @@ import Testing
 @MainActor
 struct SpendDashboardForceStateMachineTests {
     @Test
-    func `A forced failures dominate stale capture and retain only trusted old rows`() async {
+    func `A forced failures dominate stale capture and retain only trusted old rows`() async throws {
         let initial = Self.configuration(owner: "owner", revision: "R")
         let latest = Self.configuration(owner: "owner", revision: "L")
         let oldInputs = [
@@ -32,30 +32,30 @@ struct SpendDashboardForceStateMachineTests {
                         Self.input(id: "codex:a", provider: .codex, cost: 90),
                     ])),
         ])
-        let loader = SpendDashboardStateLoaderGate()
+        let loader = SpendDashboardResultBatchGate()
         let controller = SpendDashboardController(
             requestBuilder: { mode in await builder.next(mode) },
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial)
-        await expectEventually { await loader.pendingCount == 1 }
-        await loader.resume(SpendDashboardLoadResult(inputs: oldInputs, failedSourceIDs: []))
+        try await loader.waitForPendingCount(1)
+        loader.resume(result: SpendDashboardLoadResult(inputs: oldInputs, failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
 
         controller.refresh()
-        await expectEventually { await loader.pendingCount == 1 }
+        try await loader.waitForPendingCount(1)
         controller.update(configuration: latest)
-        await loader.resume(SpendDashboardLoadResult(inputs: [], failedSourceIDs: failedIDs))
+        loader.resume(result: SpendDashboardLoadResult(inputs: [], failedSourceIDs: failedIDs))
         await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [.refreshMissing, .forceRefresh, .captureOnly])
-        #expect(await loader.forces == [false, true])
+        #expect(loader.forces == [false, true])
         #expect(controller.failedSourceCount == 2)
         #expect(controller.model.groups.first?.totalCost == 8)
     }
 
     @Test
-    func `B capture drift wins for providers while forced Codex success carries`() async {
+    func `B capture drift wins for providers while forced Codex success carries`() async throws {
         let initial = Self.configuration(owner: "owner", revision: "R")
         let latest = Self.configuration(owner: "owner", revision: "L")
         let builder = SpendDashboardBuildScript([
@@ -73,35 +73,38 @@ struct SpendDashboardForceStateMachineTests {
                     mode: .captureOnly,
                     inputs: [Self.input(id: "claude", provider: .claude, cost: 7)])),
         ])
-        let loader = SpendDashboardStateLoaderGate()
+        let loader = SpendDashboardResultBatchGate()
         let controller = SpendDashboardController(
             requestBuilder: { mode in await builder.next(mode) },
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial, force: true)
-        await expectEventually { await loader.pendingCount == 1 }
+        try await loader.waitForPendingCount(1)
         controller.update(configuration: latest)
-        await loader.resume(SpendDashboardLoadResult(
+        loader.resume(result: SpendDashboardLoadResult(
             inputs: [Self.input(id: "codex:a", provider: .codex, cost: 5)],
             failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [.forceRefresh, .captureOnly])
-        #expect(await loader.forces == [true])
+        #expect(loader.forces == [true])
         #expect(controller.configuration == latest)
         #expect(controller.model.groups.first?.totalCost == 12)
     }
 
     @Test
-    func `C same owner barrier churn repeats capture only and preserves failures`() async {
+    func `C same owner barrier churn repeats capture only and preserves failures`() async throws {
         let initial = Self.configuration(owner: "owner", revision: "R")
         let first = Self.configuration(owner: "owner", revision: "L")
         let second = Self.configuration(owner: "owner", revision: "M")
         let third = Self.configuration(owner: "owner", revision: "N")
         let latest = Self.configuration(owner: "owner", revision: "O")
-        let firstCaptureGate = SpendDashboardStateBuildGate()
-        let secondCaptureGate = SpendDashboardStateBuildGate()
-        let thirdCaptureGate = SpendDashboardStateBuildGate()
+        let firstCaptureGate = TestGate()
+        defer { firstCaptureGate.open() }
+        let secondCaptureGate = TestGate()
+        defer { secondCaptureGate.open() }
+        let thirdCaptureGate = TestGate()
+        defer { thirdCaptureGate.open() }
         let builder = SpendDashboardBuildScript([
             .init(mode: .forceRefresh, request: Self.request(initial, mode: .forceRefresh)),
             .init(
@@ -132,24 +135,24 @@ struct SpendDashboardForceStateMachineTests {
                     mode: .captureOnly,
                     confirmedEmptySourceIDs: ["claude"])),
         ])
-        let loader = SpendDashboardStateLoaderGate()
+        let loader = SpendDashboardResultBatchGate()
         let controller = SpendDashboardController(
             requestBuilder: { mode in await builder.next(mode) },
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial, force: true)
-        await expectEventually { await loader.pendingCount == 1 }
+        try await loader.waitForPendingCount(1)
         controller.update(configuration: first)
-        await loader.resume(SpendDashboardLoadResult(inputs: [], failedSourceIDs: ["openai"]))
-        await expectEventually { await firstCaptureGate.isSuspended }
+        loader.resume(result: SpendDashboardLoadResult(inputs: [], failedSourceIDs: ["openai"]))
+        await firstCaptureGate.waitForArrival()
         controller.update(configuration: second)
-        await firstCaptureGate.resume()
-        await expectEventually { await secondCaptureGate.isSuspended }
+        firstCaptureGate.open()
+        await secondCaptureGate.waitForArrival()
         controller.update(configuration: third)
-        await secondCaptureGate.resume()
-        await expectEventually { await thirdCaptureGate.isSuspended }
+        secondCaptureGate.open()
+        await thirdCaptureGate.waitForArrival()
         controller.update(configuration: latest)
-        await thirdCaptureGate.resume()
+        thirdCaptureGate.open()
         await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [
@@ -159,14 +162,14 @@ struct SpendDashboardForceStateMachineTests {
             .captureOnly,
             .captureOnly,
         ])
-        #expect(await loader.forces == [true])
+        #expect(loader.forces == [true])
         #expect(controller.configuration == latest)
         #expect(controller.failedSourceCount == 1)
         #expect(controller.model.groups.isEmpty)
     }
 
     @Test
-    func `D mandatory barrier catches delayed observation without later reload`() async {
+    func `D mandatory barrier catches delayed observation without later reload`() async throws {
         let initial = Self.configuration(owner: "owner", revision: "R")
         let latest = Self.configuration(owner: "owner", revision: "L")
         let builder = SpendDashboardBuildScript([
@@ -178,14 +181,14 @@ struct SpendDashboardForceStateMachineTests {
                     mode: .captureOnly,
                     inputs: [Self.input(id: "claude", provider: .claude, cost: 7)])),
         ])
-        let loader = SpendDashboardStateLoaderGate()
+        let loader = SpendDashboardResultBatchGate()
         let controller = SpendDashboardController(
             requestBuilder: { mode in await builder.next(mode) },
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial, force: true)
-        await expectEventually { await loader.pendingCount == 1 }
-        await loader.resume(SpendDashboardLoadResult(
+        try await loader.waitForPendingCount(1)
+        loader.resume(result: SpendDashboardLoadResult(
             inputs: [Self.input(id: "claude", provider: .claude, cost: 1)],
             failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
@@ -195,19 +198,21 @@ struct SpendDashboardForceStateMachineTests {
         await Task.yield()
 
         #expect(builder.modes == [.forceRefresh, .captureOnly])
-        #expect(await loader.forces == [true])
+        #expect(loader.forces == [true])
         #expect(controller.configuration == latest)
         #expect(controller.generation == settledGeneration)
         #expect(controller.model.groups.first?.totalCost == 7)
     }
 
     @Test
-    func `E owner change during barrier discards carry and forces new owner`() async {
+    func `E owner change during barrier discards carry and forces new owner`() async throws {
         let firstOwner = Self.configuration(owner: "owner-one", revision: "R")
         let firstOwnerLatest = Self.configuration(owner: "owner-one", revision: "S")
         let secondOwner = Self.configuration(owner: "owner-two", revision: "L")
-        let learnedEmptyGate = SpendDashboardStateBuildGate()
-        let oldBarrierGate = SpendDashboardStateBuildGate()
+        let learnedEmptyGate = TestGate()
+        defer { learnedEmptyGate.open() }
+        let oldBarrierGate = TestGate()
+        defer { oldBarrierGate.open() }
         let builder = SpendDashboardBuildScript([
             .init(
                 mode: .forceRefresh,
@@ -231,39 +236,39 @@ struct SpendDashboardForceStateMachineTests {
                     mode: .captureOnly,
                     inputs: [Self.input(id: "claude", provider: .claude, cost: 8)])),
         ])
-        let loader = SpendDashboardStateLoaderGate()
+        let loader = SpendDashboardResultBatchGate()
         let controller = SpendDashboardController(
             requestBuilder: { mode in await builder.next(mode) },
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: firstOwner, force: true)
-        await expectEventually { await loader.pendingCount == 1 }
-        await loader.resume(SpendDashboardLoadResult(
+        try await loader.waitForPendingCount(1)
+        loader.resume(result: SpendDashboardLoadResult(
             inputs: [Self.input(id: "codex:a", provider: .codex, cost: 5)],
             failedSourceIDs: []))
-        await expectEventually { await learnedEmptyGate.isSuspended }
+        await learnedEmptyGate.waitForArrival()
         controller.update(configuration: firstOwnerLatest)
-        await learnedEmptyGate.resume()
-        await expectEventually { await oldBarrierGate.isSuspended }
+        learnedEmptyGate.open()
+        await oldBarrierGate.waitForArrival()
 
         controller.update(configuration: secondOwner)
-        await expectEventually { await loader.pendingCount == 1 }
-        await loader.resume(SpendDashboardLoadResult(
+        try await loader.waitForPendingCount(1)
+        loader.resume(result: SpendDashboardLoadResult(
             inputs: [Self.input(id: "claude", provider: .claude, cost: 7)],
             failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
-        await oldBarrierGate.resume()
+        oldBarrierGate.open()
         await Task.yield()
 
         #expect(builder.modes == [.forceRefresh, .captureOnly, .captureOnly, .forceRefresh, .captureOnly])
-        #expect(await loader.forces == [true, true])
+        #expect(loader.forces == [true, true])
         #expect(controller.configuration == secondOwner)
         #expect(controller.model.groups.first?.totalCost == 8)
         #expect(controller.model.groups.flatMap(\.providers).allSatisfy { $0.id != "codex:a" })
     }
 
     @Test
-    func `F confirmed empty capture wins over forced provider success`() async {
+    func `F confirmed empty capture wins over forced provider success`() async throws {
         let configuration = Self.configuration(owner: "owner", revision: "R")
         let oldInput = Self.input(id: "claude", provider: .claude, cost: 4)
         let builder = SpendDashboardBuildScript([
@@ -276,31 +281,31 @@ struct SpendDashboardForceStateMachineTests {
                     mode: .captureOnly,
                     confirmedEmptySourceIDs: ["claude"])),
         ])
-        let loader = SpendDashboardStateLoaderGate()
+        let loader = SpendDashboardResultBatchGate()
         let controller = SpendDashboardController(
             requestBuilder: { mode in await builder.next(mode) },
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: configuration)
-        await expectEventually { await loader.pendingCount == 1 }
-        await loader.resume(SpendDashboardLoadResult(inputs: [oldInput], failedSourceIDs: []))
+        try await loader.waitForPendingCount(1)
+        loader.resume(result: SpendDashboardLoadResult(inputs: [oldInput], failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
 
         controller.refresh()
-        await expectEventually { await loader.pendingCount == 1 }
-        await loader.resume(SpendDashboardLoadResult(
+        try await loader.waitForPendingCount(1)
+        loader.resume(result: SpendDashboardLoadResult(
             inputs: [Self.input(id: "claude", provider: .claude, cost: 6)],
             failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [.refreshMissing, .forceRefresh, .captureOnly])
-        #expect(await loader.forces == [false, true])
+        #expect(loader.forces == [false, true])
         #expect(controller.model.groups.isEmpty)
         #expect(controller.failedSourceCount == 0)
     }
 
     @Test
-    func `G forced Codex invalidation suppresses stale capture and retained row`() async {
+    func `G forced Codex invalidation suppresses stale capture and retained row`() async throws {
         let configuration = Self.configuration(owner: "owner", revision: "R")
         let codexInput = Self.input(id: "codex:a", provider: .codex, cost: 4)
         let builder = SpendDashboardBuildScript([
@@ -315,32 +320,32 @@ struct SpendDashboardForceStateMachineTests {
                     mode: .captureOnly,
                     inputs: [Self.input(id: "codex:a", provider: .codex, cost: 99)])),
         ])
-        let loader = SpendDashboardStateLoaderGate()
+        let loader = SpendDashboardResultBatchGate()
         let controller = SpendDashboardController(
             requestBuilder: { mode in await builder.next(mode) },
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: configuration)
-        await expectEventually { await loader.pendingCount == 1 }
-        await loader.resume(SpendDashboardLoadResult(inputs: [codexInput], failedSourceIDs: []))
+        try await loader.waitForPendingCount(1)
+        loader.resume(result: SpendDashboardLoadResult(inputs: [codexInput], failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
 
         controller.refresh()
-        await expectEventually { await loader.pendingCount == 1 }
-        await loader.resume(SpendDashboardLoadResult(
+        try await loader.waitForPendingCount(1)
+        loader.resume(result: SpendDashboardLoadResult(
             inputs: [],
             failedSourceIDs: ["codex:a"],
             invalidatedSourceIDs: ["codex:a"]))
         await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [.refreshMissing, .forceRefresh, .captureOnly])
-        #expect(await loader.forces == [false, true])
+        #expect(loader.forces == [false, true])
         #expect(controller.model.groups.isEmpty)
         #expect(controller.failedSourceCount == 1)
     }
 
     @Test
-    func `H ordinary update uses refresh missing and one loader without barrier`() async {
+    func `H ordinary update uses refresh missing and one loader without barrier`() async throws {
         let configuration = Self.configuration(owner: "owner", revision: "R")
         let input = Self.input(id: "claude", provider: .claude, cost: 3)
         let builder = SpendDashboardBuildScript([
@@ -348,18 +353,18 @@ struct SpendDashboardForceStateMachineTests {
                 mode: .refreshMissing,
                 request: Self.request(configuration, mode: .refreshMissing, inputs: [input])),
         ])
-        let loader = SpendDashboardStateLoaderGate()
+        let loader = SpendDashboardResultBatchGate()
         let controller = SpendDashboardController(
             requestBuilder: { mode in await builder.next(mode) },
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: configuration)
-        await expectEventually { await loader.pendingCount == 1 }
-        await loader.resume(SpendDashboardLoadResult(inputs: [input], failedSourceIDs: []))
+        try await loader.waitForPendingCount(1)
+        loader.resume(result: SpendDashboardLoadResult(inputs: [input], failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [.refreshMissing])
-        #expect(await loader.forces == [false])
+        #expect(loader.forces == [false])
         #expect(controller.generation == 1)
         #expect(controller.model.groups.first?.totalCost == 3)
     }
@@ -388,14 +393,16 @@ struct SpendDashboardForceStateMachineTests {
                     mode: .captureOnly,
                     confirmedEmptySourceIDs: ["claude"])),
         ])
-        let codexGate = SpendDashboardStateCodexGate()
+        let codexGate = TestGate()
+        defer { codexGate.open() }
         let loaderRecorder = SpendDashboardStateLoadRecorder()
         let controller = SpendDashboardController(
             requestBuilder: { mode in await builder.next(mode) },
             loader: { request in
                 await loaderRecorder.record(request)
                 return await SpendDashboardSource.load(request, codexSnapshotLoader: { _ in
-                    await codexGate.load()
+                    await codexGate.wait()
+                    return codexInput.snapshot
                 })
             })
 
@@ -404,9 +411,9 @@ struct SpendDashboardForceStateMachineTests {
         #expect(controller.model.groups.first?.totalCost == 4)
 
         controller.refresh()
-        await expectEventually { await codexGate.isSuspended }
+        await codexGate.waitForArrival()
         controller.update(configuration: confirmedEmpty)
-        await codexGate.resume(codexInput.snapshot)
+        codexGate.open()
         await expectEventually { !controller.isRefreshing }
 
         let settledGeneration = controller.generation
@@ -431,7 +438,8 @@ struct SpendDashboardForceStateMachineTests {
         let latest = Self.configuration(owner: "owner", revision: "M")
         let oldProviderInput = Self.input(id: "claude", provider: .claude, cost: 4)
         let codexInput = Self.input(id: "codex:a", provider: .codex, cost: 2)
-        let captureGate = SpendDashboardStateBuildGate()
+        let captureGate = TestGate()
+        defer { captureGate.open() }
         let builder = SpendDashboardBuildScript([
             .init(
                 mode: .refreshMissing,
@@ -457,14 +465,16 @@ struct SpendDashboardForceStateMachineTests {
                     mode: .captureOnly,
                     unavailableSourceIDs: ["claude"])),
         ])
-        let codexGate = SpendDashboardStateCodexGate()
+        let codexGate = TestGate()
+        defer { codexGate.open() }
         let loaderRecorder = SpendDashboardStateLoadRecorder()
         let controller = SpendDashboardController(
             requestBuilder: { mode in await builder.next(mode) },
             loader: { request in
                 await loaderRecorder.record(request)
                 return await SpendDashboardSource.load(request, codexSnapshotLoader: { _ in
-                    await codexGate.load()
+                    await codexGate.wait()
+                    return codexInput.snapshot
                 })
             })
 
@@ -473,12 +483,12 @@ struct SpendDashboardForceStateMachineTests {
         #expect(controller.model.groups.first?.totalCost == 4)
 
         controller.refresh()
-        await expectEventually { await codexGate.isSuspended }
+        await codexGate.waitForArrival()
         controller.update(configuration: unavailable)
-        await codexGate.resume(codexInput.snapshot)
-        await expectEventually { await captureGate.isSuspended }
+        codexGate.open()
+        await captureGate.waitForArrival()
         controller.update(configuration: latest)
-        await captureGate.resume()
+        captureGate.open()
         await expectEventually { !controller.isRefreshing }
 
         let settledGeneration = controller.generation
@@ -495,13 +505,14 @@ struct SpendDashboardForceStateMachineTests {
     }
 
     @Test
-    func `K learned empty survives superseded capture then unavailable barrier`() async {
+    func `K learned empty survives superseded capture then unavailable barrier`() async throws {
         let initial = Self.configuration(owner: "owner", revision: "R")
         let confirmedEmpty = Self.configuration(owner: "owner", revision: "E")
         let unavailable = Self.configuration(owner: "owner", revision: "U")
         let oldProviderInput = Self.input(id: "claude", provider: .claude, cost: 4)
         let forcedProviderInput = Self.input(id: "claude", provider: .claude, cost: 6)
-        let learnedEmptyGate = SpendDashboardStateBuildGate()
+        let learnedEmptyGate = TestGate()
+        defer { learnedEmptyGate.open() }
         let builder = SpendDashboardBuildScript([
             .init(mode: .refreshMissing, request: Self.request(initial, mode: .refreshMissing)),
             .init(mode: .forceRefresh, request: Self.request(initial, mode: .forceRefresh)),
@@ -519,23 +530,23 @@ struct SpendDashboardForceStateMachineTests {
                     mode: .captureOnly,
                     unavailableSourceIDs: ["claude"])),
         ])
-        let loader = SpendDashboardStateLoaderGate()
+        let loader = SpendDashboardResultBatchGate()
         let controller = SpendDashboardController(
             requestBuilder: { mode in await builder.next(mode) },
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial)
-        await expectEventually { await loader.pendingCount == 1 }
-        await loader.resume(SpendDashboardLoadResult(inputs: [oldProviderInput], failedSourceIDs: []))
+        try await loader.waitForPendingCount(1)
+        loader.resume(result: SpendDashboardLoadResult(inputs: [oldProviderInput], failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
 
         controller.refresh()
-        await expectEventually { await loader.pendingCount == 1 }
+        try await loader.waitForPendingCount(1)
         controller.update(configuration: confirmedEmpty)
-        await loader.resume(SpendDashboardLoadResult(inputs: [forcedProviderInput], failedSourceIDs: []))
-        await expectEventually { await learnedEmptyGate.isSuspended }
+        loader.resume(result: SpendDashboardLoadResult(inputs: [forcedProviderInput], failedSourceIDs: []))
+        await learnedEmptyGate.waitForArrival()
         controller.update(configuration: unavailable)
-        await learnedEmptyGate.resume()
+        learnedEmptyGate.open()
         await expectEventually { !controller.isRefreshing }
 
         let settledGeneration = controller.generation
@@ -543,7 +554,7 @@ struct SpendDashboardForceStateMachineTests {
         await Task.yield()
 
         #expect(builder.modes == [.refreshMissing, .forceRefresh, .captureOnly, .captureOnly])
-        #expect(await loader.forces == [false, true])
+        #expect(loader.forces == [false, true])
         #expect(controller.generation == settledGeneration)
         #expect(controller.configuration == unavailable)
         #expect(controller.failedSourceCount == 1)
@@ -551,15 +562,17 @@ struct SpendDashboardForceStateMachineTests {
     }
 
     @Test
-    func `L fresh nonempty after empty survives later unavailable despite forced failure`() async {
+    func `L fresh nonempty after empty survives later unavailable despite forced failure`() async throws {
         let initial = Self.configuration(owner: "owner", revision: "R")
         let confirmedEmpty = Self.configuration(owner: "owner", revision: "E")
         let fresh = Self.configuration(owner: "owner", revision: "N")
         let unavailable = Self.configuration(owner: "owner", revision: "U")
         let oldProviderInput = Self.input(id: "claude", provider: .claude, cost: 4)
         let freshProviderInput = Self.input(id: "claude", provider: .claude, cost: 7)
-        let emptyGate = SpendDashboardStateBuildGate()
-        let freshGate = SpendDashboardStateBuildGate()
+        let emptyGate = TestGate()
+        defer { emptyGate.open() }
+        let freshGate = TestGate()
+        defer { freshGate.open() }
         let builder = SpendDashboardBuildScript([
             .init(mode: .refreshMissing, request: Self.request(initial, mode: .refreshMissing)),
             .init(mode: .forceRefresh, request: Self.request(initial, mode: .forceRefresh)),
@@ -584,26 +597,26 @@ struct SpendDashboardForceStateMachineTests {
                     mode: .captureOnly,
                     unavailableSourceIDs: ["claude"])),
         ])
-        let loader = SpendDashboardStateLoaderGate()
+        let loader = SpendDashboardResultBatchGate()
         let controller = SpendDashboardController(
             requestBuilder: { mode in await builder.next(mode) },
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial)
-        await expectEventually { await loader.pendingCount == 1 }
-        await loader.resume(SpendDashboardLoadResult(inputs: [oldProviderInput], failedSourceIDs: []))
+        try await loader.waitForPendingCount(1)
+        loader.resume(result: SpendDashboardLoadResult(inputs: [oldProviderInput], failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
 
         controller.refresh()
-        await expectEventually { await loader.pendingCount == 1 }
+        try await loader.waitForPendingCount(1)
         controller.update(configuration: confirmedEmpty)
-        await loader.resume(SpendDashboardLoadResult(inputs: [], failedSourceIDs: ["claude"]))
-        await expectEventually { await emptyGate.isSuspended }
+        loader.resume(result: SpendDashboardLoadResult(inputs: [], failedSourceIDs: ["claude"]))
+        await emptyGate.waitForArrival()
         controller.update(configuration: fresh)
-        await emptyGate.resume()
-        await expectEventually { await freshGate.isSuspended }
+        emptyGate.open()
+        await freshGate.waitForArrival()
         controller.update(configuration: unavailable)
-        await freshGate.resume()
+        freshGate.open()
         await expectEventually { !controller.isRefreshing }
 
         let settledGeneration = controller.generation
@@ -617,7 +630,7 @@ struct SpendDashboardForceStateMachineTests {
             .captureOnly,
             .captureOnly,
         ])
-        #expect(await loader.forces == [false, true])
+        #expect(loader.forces == [false, true])
         #expect(controller.generation == settledGeneration)
         #expect(controller.configuration == unavailable)
         #expect(controller.failedSourceCount == 1)
@@ -626,7 +639,7 @@ struct SpendDashboardForceStateMachineTests {
     }
 
     @Test
-    func `M newer source publication supersedes failed force stale row`() async {
+    func `M newer source publication supersedes failed force stale row`() async throws {
         let initial = Self.configuration(owner: "owner", revision: "claude:snapshot:1:old")
         let latest = Self.configuration(owner: "owner", revision: "claude:snapshot:2:fresh")
         let oldProviderInput = Self.input(id: "claude", provider: .claude, cost: 4)
@@ -640,23 +653,23 @@ struct SpendDashboardForceStateMachineTests {
                 mode: .captureOnly,
                 request: Self.request(latest, mode: .captureOnly, inputs: [freshProviderInput])),
         ])
-        let loader = SpendDashboardStateLoaderGate()
+        let loader = SpendDashboardResultBatchGate()
         let controller = SpendDashboardController(
             requestBuilder: { mode in await builder.next(mode) },
             loader: { request in await loader.load(request) })
 
         controller.update(configuration: initial)
-        await expectEventually { await loader.pendingCount == 1 }
-        await loader.resume(SpendDashboardLoadResult(inputs: [oldProviderInput], failedSourceIDs: []))
+        try await loader.waitForPendingCount(1)
+        loader.resume(result: SpendDashboardLoadResult(inputs: [oldProviderInput], failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
 
         controller.refresh()
-        await expectEventually { await loader.pendingCount == 1 }
-        await loader.resume(SpendDashboardLoadResult(inputs: [], failedSourceIDs: ["claude"]))
+        try await loader.waitForPendingCount(1)
+        loader.resume(result: SpendDashboardLoadResult(inputs: [], failedSourceIDs: ["claude"]))
         await expectEventually { !controller.isRefreshing }
 
         #expect(builder.modes == [.refreshMissing, .forceRefresh, .captureOnly])
-        #expect(await loader.forces == [false, true])
+        #expect(loader.forces == [false, true])
         #expect(controller.configuration == latest)
         #expect(controller.failedSourceCount == 1)
         #expect(controller.model.groups.first?.totalCost == 7)
@@ -735,12 +748,12 @@ private final class SpendDashboardBuildScript {
     struct Step {
         let mode: SpendDashboardRequestBuildMode
         let request: SpendDashboardLoadRequest
-        let gate: SpendDashboardStateBuildGate?
+        let gate: TestGate?
 
         init(
             mode: SpendDashboardRequestBuildMode,
             request: SpendDashboardLoadRequest,
-            gate: SpendDashboardStateBuildGate? = nil)
+            gate: TestGate? = nil)
         {
             self.mode = mode
             self.request = request
@@ -773,67 +786,9 @@ private final class SpendDashboardBuildScript {
         self.modes.append(mode)
         #expect(mode == step.mode)
         if let gate = step.gate {
-            await gate.suspend()
+            await gate.wait()
         }
         return step.request
-    }
-}
-
-private actor SpendDashboardStateBuildGate {
-    private var continuation: CheckedContinuation<Void, Never>?
-
-    var isSuspended: Bool {
-        self.continuation != nil
-    }
-
-    func suspend() async {
-        await withCheckedContinuation { continuation in
-            self.continuation = continuation
-        }
-    }
-
-    func resume() {
-        self.continuation?.resume()
-        self.continuation = nil
-    }
-}
-
-private actor SpendDashboardStateLoaderGate {
-    private var continuations: [CheckedContinuation<SpendDashboardLoadResult, Never>] = []
-    private(set) var forces: [Bool] = []
-
-    var pendingCount: Int {
-        self.continuations.count
-    }
-
-    func load(_ request: SpendDashboardLoadRequest) async -> SpendDashboardLoadResult {
-        self.forces.append(request.force)
-        return await withCheckedContinuation { continuation in
-            self.continuations.append(continuation)
-        }
-    }
-
-    func resume(_ result: SpendDashboardLoadResult) {
-        self.continuations.removeFirst().resume(returning: result)
-    }
-}
-
-private actor SpendDashboardStateCodexGate {
-    private var continuation: CheckedContinuation<CostUsageTokenSnapshot, Never>?
-
-    var isSuspended: Bool {
-        self.continuation != nil
-    }
-
-    func load() async -> CostUsageTokenSnapshot {
-        await withCheckedContinuation { continuation in
-            self.continuation = continuation
-        }
-    }
-
-    func resume(_ snapshot: CostUsageTokenSnapshot) {
-        self.continuation?.resume(returning: snapshot)
-        self.continuation = nil
     }
 }
 

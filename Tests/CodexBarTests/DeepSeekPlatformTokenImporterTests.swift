@@ -272,8 +272,8 @@ struct DeepSeekPlatformTokenImporterTests {
 
     @Test
     func `stored selection does not wait for unrelated profile validation`() async {
-        let releaseValidation = HeldRequestGate()
-        defer { Task { await releaseValidation.open() } }
+        let releaseValidation = TestGate()
+        defer { releaseValidation.open() }
         let resolution = await DeepSeekPlatformTokenImporter.resolve(
             candidates: [
                 Self.candidate(id: "profile-1", token: "selected"),
@@ -283,12 +283,12 @@ struct DeepSeekPlatformTokenImporterTests {
             cache: .init(validityTTL: 0),
             validate: { token in
                 if token == "unselected" {
-                    await releaseValidation.wait()
+                    await releaseValidation.waitWithTimeout()
                 }
                 return Self.summary(marker: token == "selected" ? 1 : 2)
             })
 
-        #expect(await releaseValidation.isOpen == false)
+        #expect(releaseValidation.isOpen == false)
         #expect(resolution.profiles.map(\.id) == ["profile-1"])
         #expect(resolution.selectedSummary?.todayTokens == 1)
         #expect(resolution.detailedUsageState == .available)

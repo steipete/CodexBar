@@ -278,7 +278,7 @@ struct CodexAccountsSettingsSectionTests {
             accounts: [managedAccount]))
         settings._test_managedCodexAccountStoreURL = managedStoreURL
 
-        let runner = BlockingManagedCodexLoginRunnerForSettingsSectionTests()
+        let runner = BlockingManagedCodexLoginRunner()
         let service = ManagedCodexAccountService(
             store: managedStore,
             homeFactory: TestManagedCodexHomeFactoryForSettingsSectionTests(root: root),
@@ -286,7 +286,7 @@ struct CodexAccountsSettingsSectionTests {
             identityReader: StubManagedCodexIdentityReaderForSettingsSectionTests(emails: ["managed@example.com"]))
         let coordinator = ManagedCodexAccountCoordinator(service: service)
         let authTask = Task { try await coordinator.authenticateManagedAccount() }
-        await runner.waitUntilStarted()
+        await runner.gate.waitForArrival()
 
         let pane = ProvidersPane(
             settings: settings,
@@ -299,7 +299,7 @@ struct CodexAccountsSettingsSectionTests {
         #expect(state.addAccountTitle == "Adding Account…")
         #expect(state.canReauthenticate(visibleAccount) == false)
 
-        await runner.resume()
+        runner.gate.open()
         _ = try await authTask.value
     }
 
@@ -481,34 +481,6 @@ private struct StubManagedCodexLoginRunnerForSettingsSectionTests: ManagedCodexL
 
     static let success = StubManagedCodexLoginRunnerForSettingsSectionTests(
         result: CLILoginRunner.Result(outcome: .success, output: "ok"))
-}
-
-private actor BlockingManagedCodexLoginRunnerForSettingsSectionTests: ManagedCodexLoginRunning {
-    private var waiters: [CheckedContinuation<CLILoginRunner.Result, Never>] = []
-    private var startedWaiters: [CheckedContinuation<Void, Never>] = []
-    private var didStart = false
-
-    func run(homePath _: String, timeout _: TimeInterval) async -> CLILoginRunner.Result {
-        self.didStart = true
-        self.startedWaiters.forEach { $0.resume() }
-        self.startedWaiters.removeAll()
-        return await withCheckedContinuation { continuation in
-            self.waiters.append(continuation)
-        }
-    }
-
-    func waitUntilStarted() async {
-        if self.didStart { return }
-        await withCheckedContinuation { continuation in
-            self.startedWaiters.append(continuation)
-        }
-    }
-
-    func resume() {
-        let result = CLILoginRunner.Result(outcome: .success, output: "ok")
-        self.waiters.forEach { $0.resume(returning: result) }
-        self.waiters.removeAll()
-    }
 }
 
 private final class StubManagedCodexIdentityReaderForSettingsSectionTests: ManagedCodexIdentityReading,

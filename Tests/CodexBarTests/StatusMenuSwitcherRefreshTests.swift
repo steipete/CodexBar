@@ -325,7 +325,7 @@ struct StatusMenuSwitcherRefreshTests {
             controller.releaseStatusItemsForTesting()
         }
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         controller._test_manualRefreshOperation = {
             await gate.wait()
         }
@@ -373,7 +373,7 @@ struct StatusMenuSwitcherRefreshTests {
         #expect(subtitle.text == "Refreshing…")
         #expect(inFlight.metrics.first?.percentLabel == "79% left")
 
-        gate.resume()
+        gate.open()
         store.refreshingProviders.remove(.codex)
         await controller.manualRefreshTasks[.global]?.value
         #expect(!controller.menuCardRefreshMonitor.isManualRefreshInFlight)
@@ -413,7 +413,7 @@ struct StatusMenuSwitcherRefreshTests {
             controller.releaseStatusItemsForTesting()
         }
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         controller._test_manualRefreshOperation = { await gate.wait() }
         defer { controller._test_manualRefreshOperation = nil }
 
@@ -435,7 +435,7 @@ struct StatusMenuSwitcherRefreshTests {
         #expect(initialSwitcher._test_simulateRuntimeClick(buttonTag: alternateButton.tag))
         await expectEventually { rebuildCount >= 1 }
 
-        gate.resume()
+        gate.open()
         await refreshTask.value
         #expect(controller.manualRefreshTasks[.global] == nil)
 

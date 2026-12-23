@@ -16,24 +16,6 @@ struct OpenCodeGoAutoScanBudgetTests {
         func increment() { self.lock.withLock { self.count += 1 } }
     }
 
-    private actor Gate {
-        private var opened = false
-        private var waiters: [CheckedContinuation<Void, Never>] = []
-        func wait() async {
-            guard !self.opened else { return }
-            await withCheckedContinuation { self.waiters.append($0) }
-        }
-
-        func release() {
-            self.opened = true
-            let pending = self.waiters
-            self.waiters = []
-            for waiter in pending {
-                waiter.resume()
-            }
-        }
-    }
-
     private enum SQLiteTestError: Error { case open, exec }
     private static let now = Date(timeIntervalSince1970: 1_772_798_400)
 
@@ -42,14 +24,14 @@ struct OpenCodeGoAutoScanBudgetTests {
         let env = try Self.makeDatabase()
         defer { try? FileManager.default.removeItem(at: env.root) }
         let reader = OpenCodeGoLocalUsageReader(authURL: env.authURL, databaseURL: env.databaseURL)
-        let gate = Gate()
-        let finished = AsyncStream<Void>.makeStream()
-        defer { finished.continuation.finish() }
+        let gate = TestGate()
+        defer { gate.open() }
+        let finished = TestGate()
         let scans = Counter()
         let loader: OpenCodeGoLocalUsageFetchStrategy.LocalSnapshotLoader = { context in
-            await gate.wait()
+            await gate.waitWithTimeout()
             let snapshot = try Self.read(reader, context: context, scans: scans)
-            finished.continuation.yield(())
+            finished.open()
             return snapshot
         }
         let first = try await Self.strategy(loader: loader, budget: .zero).fetch(Self.makeContext())
@@ -59,9 +41,8 @@ struct OpenCodeGoAutoScanBudgetTests {
         #expect(first.usage.dataConfidence != .estimated)
         #expect(first.usage.opencodegoUsage?.daily.isEmpty == true)
         #expect(scans.value == 0)
-        await gate.release()
-        var iterator = finished.stream.makeAsyncIterator()
-        _ = await iterator.next()
+        gate.open()
+        await finished.waitForOpen()
         let second = try await Self.strategy(loader: loader).fetch(Self.makeContext())
         #expect(second.sourceLabel == "local+cli")
         #expect(second.usage.opencodegoUsage?.localHistoryPending == false)
@@ -90,25 +71,24 @@ struct OpenCodeGoAutoScanBudgetTests {
         let env = try Self.makeDatabase()
         defer { try? FileManager.default.removeItem(at: env.root) }
         let reader = OpenCodeGoLocalUsageReader(authURL: env.authURL, databaseURL: env.databaseURL)
-        let gate = Gate()
-        let remoteAttempt = AsyncStream<Void>.makeStream()
-        defer { remoteAttempt.continuation.finish() }
+        let gate = TestGate()
+        defer { gate.open() }
+        let remoteAttempt = TestGate()
         let scans = Counter()
         let strategy = Self.strategy(
             loader: { context in
-                await gate.wait()
+                await gate.waitWithTimeout()
                 return try Self.read(reader, context: context, scans: scans)
             },
             budget: .zero,
             cliCredentialLoader: { _ in
-                remoteAttempt.continuation.yield(())
+                remoteAttempt.open()
                 return nil
             })
         let refresh = Task { try await strategy.fetch(Self.makeContext()) }
-        var iterator = remoteAttempt.stream.makeAsyncIterator()
-        _ = await iterator.next()
+        await remoteAttempt.waitForOpen()
         #expect(scans.value == 0)
-        await gate.release()
+        gate.open()
         let result = try await refresh.value
         #expect(result.sourceLabel == "local")
         #expect(result.usage.dataConfidence == .estimated)
@@ -119,55 +99,50 @@ struct OpenCodeGoAutoScanBudgetTests {
 
     @Test
     func `cancelling a refresh still lets running history finish`() async throws {
-        let gate = Gate()
-        let remoteAttempt = AsyncStream<Void>.makeStream()
-        let finished = AsyncStream<Void>.makeStream()
-        defer { remoteAttempt.continuation.finish(); finished.continuation.finish() }
+        let gate = TestGate()
+        defer { gate.open() }
+        let remoteAttempt = TestGate()
+        let finished = TestGate()
         let strategy = Self.strategy(
             loader: { _ in
-                await gate.wait()
+                await gate.waitWithTimeout()
                 #expect(Task.isCancelled)
-                finished.continuation.yield(())
+                finished.open()
                 throw OpenCodeGoLocalUsageError.notDetected
             },
             budget: .zero,
             cliCredentialLoader: { _ in
-                remoteAttempt.continuation.yield(())
+                remoteAttempt.open()
                 return nil
             })
         let refresh = Task { try await strategy.fetch(Self.makeContext()) }
-        var attempts = remoteAttempt.stream.makeAsyncIterator()
-        _ = await attempts.next()
+        await remoteAttempt.waitForOpen()
         refresh.cancel()
         await #expect(throws: CancellationError.self) { _ = try await refresh.value }
-        await gate.release()
-        var completions = finished.stream.makeAsyncIterator()
-        _ = await completions.next()
+        gate.open()
+        await finished.waitForOpen()
     }
 
     @Test
     func `completed remote refresh cancels obsolete pending history work`() async throws {
-        let gate = Gate()
-        let started = AsyncStream<Void>.makeStream()
-        let finished = AsyncStream<Void>.makeStream()
-        defer { started.continuation.finish(); finished.continuation.finish() }
+        let gate = TestGate()
+        defer { gate.open() }
+        let finished = TestGate()
         let cancellations = Counter()
         let quota = try OpenCodeGoUsageFetcher.parseAPIUsage(
             text: #"{"usage":{"rolling":{"percent":40}}}"#, now: Self.now)
         let strategy = OpenCodeGoLocalUsageFetchStrategy(
             localSnapshotLoader: { _ in
                 await withTaskCancellationHandler {
-                    started.continuation.yield(())
-                    await gate.wait()
-                    finished.continuation.yield(())
+                    await gate.waitWithTimeout()
+                    finished.open()
                     return quota
                 } onCancel: {
                     cancellations.increment()
                 }
             },
             apiUsageOverlayFetcher: { _, _ in
-                var iterator = started.stream.makeAsyncIterator()
-                _ = await iterator.next()
+                await gate.waitForArrival()
                 return quota
             },
             cliCredentialLoader: { _ in "cli-access" },
@@ -175,9 +150,8 @@ struct OpenCodeGoAutoScanBudgetTests {
         let result = try await strategy.fetch(Self.makeContext())
         #expect(result.usage.primary?.usedPercent == 40)
         #expect(cancellations.value == 1)
-        await gate.release()
-        var iterator = finished.stream.makeAsyncIterator()
-        _ = await iterator.next()
+        gate.open()
+        await finished.waitForOpen()
     }
 
     private static func read(

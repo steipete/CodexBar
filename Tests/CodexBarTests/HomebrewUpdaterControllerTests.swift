@@ -26,7 +26,7 @@ struct HomebrewUpdaterControllerTests {
         var versionAfterUpgrade: String?
         var upgradeCount = 0
         var requestedVersion: String?
-        var upgradeWait: CheckedContinuation<Void, Never>?
+        let upgradeWait = TestGate()
         var suspendUpgrade = false
         var relaunchCount = 0
         var notificationVersions: [String] = []
@@ -52,7 +52,7 @@ struct HomebrewUpdaterControllerTests {
                         self.requestedVersion = targetVersion
                         self.upgradeCount += 1
                         if self.suspendUpgrade, self.upgradeCount == 1 {
-                            await withCheckedContinuation { self.upgradeWait = $0 }
+                            await self.upgradeWait.wait()
                         }
                         if let error = self.upgradeError { throw error }
                         if let version = self.versionAfterUpgrade { self.installedVersion = version }
@@ -314,14 +314,14 @@ struct HomebrewUpdaterControllerTests {
         let controller = fixture.makeController()
         await controller.performCheck()
         let first = Task { await controller.performInstall() }
-        await expectEventually { fixture.upgradeWait != nil }
+        await fixture.upgradeWait.waitForArrival()
 
         await controller.performCheck()
         #expect(controller.phase == .installing)
         await controller.performInstall()
         #expect(fixture.upgradeCount == 1)
         #expect(controller.updateStatus.isInstalling)
-        fixture.upgradeWait?.resume()
+        fixture.upgradeWait.open()
         await first.value
         #expect(fixture.relaunchCount == 1)
     }

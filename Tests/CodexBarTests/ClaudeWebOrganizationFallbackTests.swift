@@ -137,15 +137,15 @@ struct ClaudeWebOrganizationFallbackTests {
     }
 
     private static func stalledFallback(_ endpoint: String) async throws -> UsageSnapshot {
-        let started = HeldRequestGate()
-        defer { Task { await started.open() } }
+        let started = TestGate()
+        defer { started.open() }
         // Fire the fallback timer only after its request starts. Real timers can wake in either order on a busy runner.
         let sleep: @Sendable (Duration) async throws -> Void = { budget in
             guard ClaudeWebHTTPTransport.fallbackDeadline != nil else {
                 try await Task.sleep(for: budget)
                 return
             }
-            await started.wait()
+            await started.waitWithTimeout()
             try Task.checkCancellation()
             #expect(budget <= .milliseconds(3750))
         }
@@ -161,7 +161,7 @@ struct ClaudeWebOrganizationFallbackTests {
         primaryUsage: String = ClaudeWebOrganizationFallbackTests.empty,
         primarySpend: Bool = false,
         teamUsage: String = ClaudeWebOrganizationFallbackTests.team,
-        stall: (endpoint: String, started: HeldRequestGate)? = nil,
+        stall: (endpoint: String, started: TestGate)? = nil,
         timeout: TimeInterval = 10,
         terminalEndpoint: String? = nil,
         terminalStatus: Int = 200,
@@ -180,7 +180,7 @@ struct ClaudeWebOrganizationFallbackTests {
                 let caller = try #require(ClaudeWebHTTPTransport.callerDeadline)
                 let fallback = try #require(ClaudeWebHTTPTransport.fallbackDeadline)
                 #expect(fallback <= caller.advanced(by: .milliseconds(-250)))
-                await stall.started.open()
+                stall.started.open()
                 try await Task.sleep(for: .seconds(30))
             }
             if let terminalEndpoint, url.path == "/api/organizations/" + terminalOrganization + terminalEndpoint {

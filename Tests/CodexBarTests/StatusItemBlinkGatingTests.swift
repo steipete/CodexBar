@@ -260,27 +260,22 @@ struct StatusItemBlinkGatingTests {
         var now = Date(timeIntervalSince1970: 2_000_000_000)
         var reads = 0
         var delays: [Duration] = []
-        private var sleeper: CheckedContinuation<Void, Never>?
-        private var observer: CheckedContinuation<Void, Never>?
+        private var pending = TestGate()
+        private var wakes = 0
 
         func sleep(_ duration: Duration) async {
             self.delays.append(duration)
-            await withCheckedContinuation { continuation in
-                self.sleeper = continuation
-                self.observer?.resume()
-                self.observer = nil
-            }
+            if self.delays.count > self.wakes { await self.pending.wait() }
         }
 
-        func waitForSleep() async {
-            guard self.sleeper == nil else { return }
-            await withCheckedContinuation { self.observer = $0 }
+        func waitForSleep(sourceLocation: SourceLocation = #_sourceLocation) async {
+            await self.pending.waitForArrival(sourceLocation: sourceLocation)
         }
 
         func wake() {
-            let sleeper = self.sleeper
-            self.sleeper = nil
-            sleeper?.resume()
+            self.wakes += 1
+            self.pending.open()
+            self.pending = TestGate()
         }
     }
 }

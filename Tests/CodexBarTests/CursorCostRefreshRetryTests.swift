@@ -535,7 +535,7 @@ struct CursorCostRefreshRetryTests {
         var forced: [Bool] = []
         var onLoad: ((Int) -> Void)?
         var loadOverride: (() async throws -> CostUsageTokenSnapshot)?
-        private var waiting: [CheckedContinuation<Void, Never>] = []
+        private let teardown = TestGate()
         private var stopping = false
 
         init(fingerprint: String?, frequency: RefreshFrequency) throws {
@@ -570,7 +570,7 @@ struct CursorCostRefreshRetryTests {
                 let count = self.forced.count
                 // Park unexpected retries before indexing the fixture, including on unfixed code.
                 if count > self.results.count {
-                    await withCheckedContinuation { self.waiting.append($0) }
+                    await self.teardown.wait()
                 }
                 guard !self.stopping else { throw CancellationError() }
                 self.onLoad?(count)
@@ -605,10 +605,7 @@ struct CursorCostRefreshRetryTests {
             self.store.settings.codexLocalSessionCostLedgerEnabled = false
             let sequence = self.store.tokenRefreshSequenceTask
             sequence?.cancel()
-            for continuation in self.waiting {
-                continuation.resume()
-            }
-            self.waiting.removeAll()
+            self.teardown.open()
             await sequence?.value
             await self.store.widgetSnapshotPersistTask?.value
             let relief = self.store.memoryPressureReliefTask

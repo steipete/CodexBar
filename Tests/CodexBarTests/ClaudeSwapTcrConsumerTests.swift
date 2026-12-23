@@ -136,9 +136,9 @@ struct ClaudeSwapTcrConsumerTests {
     @Test(arguments: [false, true])
     func `source changes reject late lists even before runtime cancellation`(whileLoadingHistory: Bool) async throws {
         let (settings, store) = self.makeStore()
-        let historyGate = ClaudeSwapReconciliationAmbientGate()
+        let historyGate = TestGate()
         defer {
-            historyGate.release()
+            historyGate.open()
             store._test_claudeSwapAccountListDidLoad = nil
         }
         if whileLoadingHistory {
@@ -168,7 +168,7 @@ struct ClaudeSwapTcrConsumerTests {
                 // Run after refresh suspends on history, so an early-only source check cannot pass this test.
                 Task { @MainActor in
                     settings.claudeSwapSource = .tcr
-                    historyGate.release()
+                    historyGate.open()
                 }
             } else {
                 settings.claudeSwapSource = .tcr

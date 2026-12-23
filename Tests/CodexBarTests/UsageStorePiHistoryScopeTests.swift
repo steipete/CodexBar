@@ -52,27 +52,30 @@ struct UsageStorePiHistoryScopeTests {
     @Test
     func `concurrent Pi history consumers share one pending scope resolution`() async {
         let store = Self.makeStore()
-        let resolver = PiHistoryScopeResolutionGate()
-        let secondStarted = PiHistoryScopeCallSignal()
-        store._test_piHistoryScopeResolver = { _ in await resolver.resolve() }
+        let resolver = TestGate()
+        let secondStarted = TestGate()
+        store._test_piHistoryScopeResolver = { _ in
+            await resolver.wait()
+            return "scope-A"
+        }
 
         let first = Task { @MainActor in
             await store.refreshPiHistoryScope(for: .codex)
         }
-        await resolver.waitForStart()
+        await resolver.waitForArrival()
         #expect(store.piHistoryScopeRefreshTask != nil)
         #expect(store.piHistoryScopeGeneration == 0)
 
         let second = Task { @MainActor in
             // Signal synchronously, then enter refresh without yielding the main actor.
-            secondStarted.signal()
+            secondStarted.open()
             return await store.refreshPiHistoryScope(for: .claude)
         }
-        await secondStarted.wait()
-        await resolver.release("scope-A")
+        await secondStarted.waitForOpen()
+        resolver.open()
         let firstSucceeded = await first.value
         let secondSucceeded = await second.value
-        let coalescedCallCount = await resolver.callCount
+        let coalescedCallCount = resolver.arrivals
 
         #expect(firstSucceeded)
         #expect(secondSucceeded)
@@ -83,7 +86,7 @@ struct UsageStorePiHistoryScopeTests {
 
         // Completion must clear the task so later refreshes inspect the source again.
         let refreshed = await store.refreshPiHistoryScope(for: .codex)
-        let subsequentCallCount = await resolver.callCount
+        let subsequentCallCount = resolver.arrivals
         #expect(refreshed)
         #expect(subsequentCallCount == 2)
         #expect(store.piHistoryScopeGeneration == 1)
@@ -161,58 +164,6 @@ struct UsageStorePiHistoryScopeTests {
                 enabled: provider == .codex || provider == .claude)
         }
         return testUsageStore(settings: settings, fetcherEnvironment: [:], environmentBase: [:])
-    }
-}
-
-private actor PiHistoryScopeResolutionGate {
-    private(set) var callCount = 0
-    private var releasedFingerprint: String?
-    private var startWaiters: [CheckedContinuation<Void, Never>] = []
-    private var resolutionWaiters: [CheckedContinuation<String, Never>] = []
-
-    func resolve() async -> String {
-        self.callCount += 1
-        let waiters = self.startWaiters
-        self.startWaiters.removeAll()
-        waiters.forEach { $0.resume() }
-        if let fingerprint = self.releasedFingerprint { return fingerprint }
-        return await withCheckedContinuation { continuation in
-            self.resolutionWaiters.append(continuation)
-        }
-    }
-
-    func waitForStart() async {
-        guard self.callCount == 0 else { return }
-        await withCheckedContinuation { continuation in
-            self.startWaiters.append(continuation)
-        }
-    }
-
-    func release(_ fingerprint: String) {
-        self.releasedFingerprint = fingerprint
-        let waiters = self.resolutionWaiters
-        self.resolutionWaiters.removeAll()
-        waiters.forEach { $0.resume(returning: fingerprint) }
-    }
-}
-
-@MainActor
-private final class PiHistoryScopeCallSignal {
-    private var signaled = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func signal() {
-        self.signaled = true
-        let waiters = self.waiters
-        self.waiters.removeAll()
-        waiters.forEach { $0.resume() }
-    }
-
-    func wait() async {
-        guard !self.signaled else { return }
-        await withCheckedContinuation { continuation in
-            self.waiters.append(continuation)
-        }
     }
 }
 

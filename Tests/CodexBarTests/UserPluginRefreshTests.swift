@@ -255,8 +255,8 @@ struct UserPluginRefreshTests {
         // A cancelled plugin can abandon its HTTP call immediately. Hold retirement itself instead.
         let coordinator = fixture.store.providerRefreshCoordinator
         let retired = coordinator.beginReplacingRequest(for: fixture.id)
-        let gate = ManualRefreshGate()
-        defer { gate.resume() }
+        let gate = TestGate()
+        defer { gate.open() }
         retired.state.install(task: Task {
             await gate.wait()
             coordinator.complete(retired.state, for: fixture.id, retryRequired: false)
@@ -268,7 +268,7 @@ struct UserPluginRefreshTests {
 
         await fixture.transport.finish(1, used: 10)
         await first.value
-        gate.resume()
+        gate.open()
         try await fixture.transport.waitForRequests(2)
         #expect(fixture.store.snapshots[fixture.id] == nil)
         #expect(fixture.store.refreshingProviders.contains(fixture.id))

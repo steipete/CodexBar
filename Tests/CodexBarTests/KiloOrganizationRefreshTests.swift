@@ -25,7 +25,7 @@ struct KiloOrganizationRefreshTests {
         fixture.settings.kiloUsageDataSource = .cli
         let revision = fixture.settings.providerConfigRevision(for: .kilo)
         let request = Task { await fixture.descriptor.onRefresh() }
-        #expect(await fixture.loader.waitUntilStarted())
+        await fixture.loader.gate.waitForArrival()
         do {
             if removeCredential {
                 try FileManager.default.removeItem(at: authFile)
@@ -53,7 +53,7 @@ struct KiloOrganizationRefreshTests {
     {
         let fixture = try Fixture()
         let request = Task { await fixture.descriptor.onRefresh() }
-        #expect(await fixture.loader.waitUntilStarted())
+        await fixture.loader.gate.waitForArrival()
         switch change {
         case .credential:
             fixture.settings.kiloAPIToken = "fixture-token-b"
@@ -90,7 +90,7 @@ struct KiloOrganizationRefreshTests {
     func `current organization refresh still prunes selections and reports failures`(failure: Bool) async throws {
         let fixture = try Fixture()
         let request = Task { await fixture.descriptor.onRefresh() }
-        #expect(await fixture.loader.waitUntilStarted())
+        await fixture.loader.gate.waitForArrival()
         await fixture.loader.finish(failure: failure)
         let outcome = await request.value
         #expect(outcome.success == !failure)
@@ -103,7 +103,7 @@ struct KiloOrganizationRefreshTests {
     func `display and unrelated provider changes preserve a current organization refresh`() async throws {
         let fixture = try Fixture()
         let request = Task { await fixture.descriptor.onRefresh() }
-        #expect(await fixture.loader.waitUntilStarted())
+        await fixture.loader.gate.waitForArrival()
         fixture.settings.updateProviderConfig(provider: .kilo) { $0.accentColor = "#FF0000" }
         fixture.settings.updateProviderConfig(provider: .codex) { $0.enabled = false }
         await fixture.loader.finish(failure: false)
@@ -150,18 +150,13 @@ struct KiloOrganizationRefreshTests {
     }
 
     private actor GatedLoader {
-        private var started = false
+        let gate = TestGate()
         private var result: Result<[KiloOrganization], any Error>?
-        private var continuation: CheckedContinuation<[KiloOrganization], any Error>?
 
         func load() async throws -> [KiloOrganization] {
-            self.started = true
-            if let result { return try result.get() }
-            return try await withCheckedThrowingContinuation { self.continuation = $0 }
-        }
-
-        func waitUntilStarted() async -> Bool {
-            await pollUntil { self.started }
+            await self.gate.wait()
+            let result = self.result
+            return try #require(result).get()
         }
 
         func finish(failure: Bool) {
@@ -172,8 +167,7 @@ struct KiloOrganizationRefreshTests {
                     userInfo: [NSLocalizedDescriptionKey: "Synthetic organization failure"]))
                 : .success([KiloOrganization(id: "org-b", name: "Beta", role: nil)])
             self.result = result
-            self.continuation?.resume(with: result)
-            self.continuation = nil
+            self.gate.open()
         }
     }
 }
