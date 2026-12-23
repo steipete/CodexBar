@@ -157,7 +157,7 @@ struct CostUsageClaudeResolverTests {
         let resolver = CostUsagePricing.ClaudeResolver(catalog: catalog)
         let work = CostUsageScanner.ClaudeScanWorkRecorder()
         CostUsageScanner.withClaudeScanWorkRecorderForTesting(work) {
-            for index in 0..<CostUsagePricing.ClaudeResolver.memoEntryLimit {
+            for index in 0..<CostUsageModelMemo<String>.entryLimit {
                 #expect(Self.cost(resolver, model: "claude-test-absent-\(index)") == nil)
             }
             for _ in 0..<2 {
@@ -167,10 +167,10 @@ struct CostUsageClaudeResolverTests {
                 #expect(Self.cost(resolver, model: "claude-test-absent-0") == nil)
             }
         }
-        #expect(work.snapshot().normalizationCacheMisses == CostUsagePricing.ClaudeResolver.memoEntryLimit + 4)
-        #expect(work.snapshot().catalogModelLookups == CostUsagePricing.ClaudeResolver.memoEntryLimit + 4)
+        #expect(work.snapshot().normalizationCacheMisses == CostUsageModelMemo<String>.entryLimit + 4)
+        #expect(work.snapshot().catalogModelLookups == CostUsageModelMemo<String>.entryLimit + 4)
         #expect(work.snapshot().catalogModelHits == 2)
-        #expect(work.snapshot().catalogModelMisses == CostUsagePricing.ClaudeResolver.memoEntryLimit + 2)
+        #expect(work.snapshot().catalogModelMisses == CostUsageModelMemo<String>.entryLimit + 2)
     }
 
     @Test

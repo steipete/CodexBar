@@ -156,6 +156,8 @@ package struct CostUsageStoreLocation: Sendable {
         // SQLite may have to recreate the WAL and shared-memory files after a clean shutdown.
         // Open the existing source without CREATE. Only the destination receives backup writes.
         guard sqlite3_open_v2(self.cacheURL.path, &source, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK,
+              // Another process can hold the lock for a moment while it closes or checkpoints.
+              sqlite3_busy_timeout(source, 2000) == SQLITE_OK,
               sqlite3_open_v2(url.path, &destination, SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE, nil) == SQLITE_OK,
               let backup = sqlite3_backup_init(destination, "main", source, "main")
         else { throw CocoaError(.fileReadUnknown) }

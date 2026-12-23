@@ -29,7 +29,7 @@ struct SessionEquivalentForecast: Equatable, Sendable {
     static func make(
         sessionWindow: RateWindow,
         weeklyWindow: RateWindow,
-        burnEstimate: SessionEquivalentBurnEstimate,
+        burnEstimate: @autoclosure () -> SessionEquivalentBurnEstimate?,
         weeklyWindowID: String? = nil,
         now: Date,
         workDays: Int?,
@@ -42,11 +42,12 @@ struct SessionEquivalentForecast: Equatable, Sendable {
               == self.weeklyWindowMinutes,
               let weeklyResetsAt = weeklyWindow.resetsAt,
               (0..<100).contains(weeklyWindow.usedPercent),
+              sessionWindow.resetsAt.map({ self.validReset($0, now: now, duration: self.sessionSeconds) }) ?? true,
+              self.validReset(weeklyResetsAt, now: now, duration: self.weeklySeconds),
+              let burnEstimate = burnEstimate(),
               burnEstimate.medianWeeklyPercentPerWindow.isFinite,
               burnEstimate.medianWeeklyPercentPerWindow > 0,
-              burnEstimate.sampleCount >= SessionEquivalentBurnEstimator.minimumSampleCount,
-              sessionWindow.resetsAt.map({ self.validReset($0, now: now, duration: self.sessionSeconds) }) ?? true,
-              self.validReset(weeklyResetsAt, now: now, duration: self.weeklySeconds)
+              burnEstimate.sampleCount >= SessionEquivalentBurnEstimator.minimumSampleCount
         else { return nil }
 
         let estimatedWindows = (100 - weeklyWindow.usedPercent) / burnEstimate.medianWeeklyPercentPerWindow
@@ -310,52 +311,44 @@ extension UsageStore {
         historySelection: PlanUtilizationHistorySelection? = nil,
         now: Date = .init()) -> SessionEquivalentForecast?
     {
-        guard sessionWindow.windowMinutes.map({ PlanUtilizationSeriesName.session.canonicalWindowMinutes($0) })
-            == SessionEquivalentForecast.sessionWindowMinutes
-        else {
-            return nil
-        }
-        let currentSessionResetsAt = sessionWindow.resetsAt
-        guard currentSessionResetsAt?.timeIntervalSinceReferenceDate.isFinite ?? true else {
-            return nil
-        }
-
-        let selection = historySelection ?? self.planUtilizationHistorySelection(for: provider)
-        guard self.sessionEquivalentHistoryIdentityMatches(
-            provider: provider,
-            accountKey: selection.accountKey,
-            historyIdentity: historyIdentity)
-        else {
-            return nil
-        }
-        let cacheKey = SessionEquivalentBurnCacheKey(
-            historyRevision: self.planUtilizationHistoryRevision,
-            historySelectionIdentity: selection.cacheIdentity,
-            currentSessionResetsAt: currentSessionResetsAt,
-            weeklyWindowID: weeklyWindowID,
-            idleTimeBucket: currentSessionResetsAt == nil
-                ? Int64(floor(now.timeIntervalSinceReferenceDate /
-                        SessionEquivalentBurnCacheKey.idleTimeBucketSeconds))
-                : nil)
-        let burnEstimate: SessionEquivalentBurnEstimate?
-        if let cached = self.sessionEquivalentBurnCache[provider.instanceID], cached.key == cacheKey {
-            burnEstimate = cached.estimate
-        } else {
-            burnEstimate = SessionEquivalentBurnEstimator.estimate(
+        /// Forecast validation runs before the first account lookup or history scan.
+        func burnEstimate() -> SessionEquivalentBurnEstimate? {
+            let currentSessionResetsAt = sessionWindow.resetsAt
+            let selection = historySelection ?? self.planUtilizationHistorySelection(for: provider)
+            guard self.sessionEquivalentHistoryIdentityMatches(
+                provider: provider,
+                accountKey: selection.accountKey,
+                historyIdentity: historyIdentity)
+            else {
+                return nil
+            }
+            let cacheKey = SessionEquivalentBurnCacheKey(
+                historyRevision: self.planUtilizationHistoryRevision,
+                historySelectionIdentity: selection.cacheIdentity,
+                currentSessionResetsAt: currentSessionResetsAt,
+                weeklyWindowID: weeklyWindowID,
+                idleTimeBucket: currentSessionResetsAt == nil
+                    ? Int64(floor(now.timeIntervalSinceReferenceDate /
+                            SessionEquivalentBurnCacheKey.idleTimeBucketSeconds))
+                    : nil)
+            if let cached = self.sessionEquivalentBurnCache[provider.instanceID], cached.key == cacheKey {
+                return cached.estimate
+            }
+            let estimate = SessionEquivalentBurnEstimator.estimate(
                 histories: selection.histories,
                 currentSessionResetsAt: currentSessionResetsAt,
                 now: now)
             self.sessionEquivalentHistoryScanCount &+= 1
             self.sessionEquivalentBurnCache[provider.instanceID] = SessionEquivalentBurnCacheEntry(
                 key: cacheKey,
-                estimate: burnEstimate)
+                estimate: estimate)
+            return estimate
         }
 
-        guard let burnEstimate else { return nil }
         return SessionEquivalentForecast.make(
             sessionWindow: sessionWindow,
             weeklyWindow: weeklyWindow,
-            burnEstimate: burnEstimate,
+            burnEstimate: burnEstimate(),
             weeklyWindowID: weeklyWindowID,
             now: now,
             workDays: self.settings.weeklyProgressWorkDays)

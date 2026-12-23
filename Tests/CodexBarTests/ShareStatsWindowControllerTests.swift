@@ -24,7 +24,7 @@ struct ShareStatsWindowControllerTests {
             topModels: [],
             currencies: [],
             totalTokens: providerCount * 100)
-        let controller = ShareStatsWindowController(payload: payload)
+        let controller = ShareStatsWindowController()
         let window = try #require(controller.window)
         let presentedFrame = window.frameRect(forContentRect: NSRect(x: 100, y: 100, width: 820, height: 565))
         defer { controller.close() }
@@ -56,6 +56,7 @@ struct ShareStatsWindowControllerTests {
             }
         }
         #expect(retainedPreviewCount == 0)
+        #expect(controller.payload == nil)
         let remainingPreviewCount = window.contentViewController == nil ? 0 : 1
         #expect(remainingPreviewCount == 0)
         #expect(window.frame == presentedFrame)

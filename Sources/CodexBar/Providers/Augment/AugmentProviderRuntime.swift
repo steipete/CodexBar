@@ -65,14 +65,8 @@ final class AugmentProviderRuntime: ProviderRuntime {
         context.store.augmentLogger.info(
             "Augment keepalive check",
             metadata: [
-                "enabled": context.store.isEnabled(.augment) ? "1" : "0",
                 "available": context.store.isProviderAvailable(.augment) ? "1" : "0",
             ])
-
-        guard context.store.isEnabled(.augment) else {
-            context.store.augmentLogger.warning("Augment keepalive not started (provider disabled)")
-            return
-        }
 
         let logger: (String) -> Void = { [augmentLogger = context.store.augmentLogger] message in
             augmentLogger.verbose(message)
