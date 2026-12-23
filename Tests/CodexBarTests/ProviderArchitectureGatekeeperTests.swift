@@ -1437,12 +1437,6 @@ struct ProviderArchitectureGatekeeperTests {
             expectedProviderIDs: ["minimax"],
             reason: "This tagged diagnostic payload encodes MiniMax details under the matching wire key."),
         SuppressedProviderReference(
-            path: "Sources/CodexBarCore/UsageFetcher.swift",
-            occurrence: 3,
-            anchor: "providerID: .codex,",
-            expectedProviderIDs: ["codex"],
-            reason: "This provider-specific core branch passes its already-selected identity to a shared helper."),
-        SuppressedProviderReference(
             path: "Sources/CodexBar/Providers/Codex/UsageStore+OpenAIWeb.swift",
             anchor: "&& (lower.contains(\"about\") || lower.contains(\"openai\") || lower.contains(\"chatgpt\"))",
             expectedProviderIDs: ["openai"],

@@ -131,8 +131,9 @@ struct CodexRateLimitResetCreditsTests {
         #expect(snapshot.credits.count == 4)
         #expect(snapshot.credits[0].resetType == "codex_rate_limits")
         #expect(snapshot.credits[3].status == .unknown("future_status"))
-        #expect(snapshot.nextExpiringAvailableCredit?.id == CodexRateLimitResetCredit.stableID(
-            forProviderID: "RateLimitResetCredit_earlier"))
+        #expect(snapshot.availableInventory(at: snapshot.updatedAt).nextExpiringCredit?.id == CodexRateLimitResetCredit
+            .stableID(
+                forProviderID: "RateLimitResetCredit_earlier"))
         #expect(snapshot.credits.allSatisfy { !$0.id.contains("RateLimitResetCredit_") })
 
         let usage = UsageSnapshot(
