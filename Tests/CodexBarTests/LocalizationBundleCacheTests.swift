@@ -12,33 +12,33 @@ import Testing
 struct LocalizationBundleCacheTests {
     @Test
     func `resolves the correct lproj per language and re-resolves on switch`() {
-        resetCodexBarLocalizationCacheForTesting()
+        resetCodexBarLocalizationCache()
 
         let fr = CodexBarLocalizationOverride.$appLanguage.withValue("fr") {
-            codexBarLocalizedBundleForTesting()
+            localizedBundle()
         }
         #expect(fr.bundleURL.lastPathComponent == "fr.lproj")
 
         // Switching language must re-resolve rather than return the cached French bundle.
         let es = CodexBarLocalizationOverride.$appLanguage.withValue("es") {
-            codexBarLocalizedBundleForTesting()
+            localizedBundle()
         }
         #expect(es.bundleURL.lastPathComponent == "es.lproj")
 
         // Switching back must still produce the French bundle (cache key is the language).
         let frAgain = CodexBarLocalizationOverride.$appLanguage.withValue("fr") {
-            codexBarLocalizedBundleForTesting()
+            localizedBundle()
         }
         #expect(frAgain.bundleURL.lastPathComponent == "fr.lproj")
     }
 
     @Test
     func `repeated same-language calls keep resolving the same lproj`() {
-        resetCodexBarLocalizationCacheForTesting()
+        resetCodexBarLocalizationCache()
 
         for _ in 0..<5 {
             let bundle = CodexBarLocalizationOverride.$appLanguage.withValue("es") {
-                codexBarLocalizedBundleForTesting()
+                localizedBundle()
             }
             #expect(bundle.bundleURL.lastPathComponent == "es.lproj")
         }
@@ -46,10 +46,10 @@ struct LocalizationBundleCacheTests {
 
     @Test
     func `unknown language falls back to en lproj`() {
-        resetCodexBarLocalizationCacheForTesting()
+        resetCodexBarLocalizationCache()
 
         let bundle = CodexBarLocalizationOverride.$appLanguage.withValue("zz-unknown") {
-            codexBarLocalizedBundleForTesting()
+            localizedBundle()
         }
         #expect(bundle.bundleURL.lastPathComponent == "en.lproj")
     }
@@ -82,14 +82,14 @@ struct LocalizationBundleCacheTests {
     @Test
     func `resolution survives an explicit cache reset`() {
         let first = CodexBarLocalizationOverride.$appLanguage.withValue("uk") {
-            codexBarLocalizedBundleForTesting()
+            localizedBundle()
         }
         #expect(first.bundleURL.lastPathComponent == "uk.lproj")
 
-        resetCodexBarLocalizationCacheForTesting()
+        resetCodexBarLocalizationCache()
 
         let afterReset = CodexBarLocalizationOverride.$appLanguage.withValue("uk") {
-            codexBarLocalizedBundleForTesting()
+            localizedBundle()
         }
         #expect(afterReset.bundleURL.lastPathComponent == "uk.lproj")
     }

@@ -246,7 +246,7 @@ struct MoonshotProviderTokenResolverTests {
 @Suite(.serialized)
 struct MoonshotRegionBindingAndDashboardTests {
     @Test
-    func `saving default international key persists region against ambient china env`() {
+    func `saving an International key overrides ambient China until cleared`() {
         let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
         #expect(settings.configuredMoonshotRegion == nil)
 
@@ -255,10 +255,10 @@ struct MoonshotRegionBindingAndDashboardTests {
         #expect(settings.configuredMoonshotRegion == nil)
         #expect(settings.configSnapshot.providerConfig(for: .moonshot)?.region == nil)
 
-        // Saving a non-empty key binds and persists the default international region.
+        // The key owns the default region without creating an explicit picker selection.
         settings.moonshotAPIToken = "intl-saved-token"
         #expect(settings.configuredMoonshotRegion == .international)
-        #expect(settings.configSnapshot.providerConfig(for: .moonshot)?.region == MoonshotRegion.international.rawValue)
+        #expect(settings.configSnapshot.providerConfig(for: .moonshot)?.region == nil)
         #expect(settings.configSnapshot.providerConfig(for: .moonshot)?.apiKeyRegion
             == MoonshotRegion.international.rawValue)
 
@@ -273,36 +273,24 @@ struct MoonshotRegionBindingAndDashboardTests {
             tokenOverride: nil)
         #expect(MoonshotSettingsReader.region(environment: environment) == .international)
         #expect(MoonshotSettingsReader.apiKey(environment: environment) == "intl-saved-token")
+        settings.moonshotAPIToken = ""
+        #expect(settings.configuredMoonshotRegion == nil)
+        #expect(settings.moonshotDashboardURL(environment: ambientChina) == MoonshotRegion.china.consoleURL)
     }
 
     @Test
-    func `dashboard url follows configured region and falls back to environment region`() {
+    func `dashboard and saved key follow normalized explicit region even after clearing`() {
         let settings = testSettingsStore(suiteName: #function, userDefaults: InMemoryUserDefaults())
-        settings.statusChecksEnabled = false
-        settings.refreshFrequency = .manual
-        settings.mergeIcons = false
-
-        let fetcher = UsageFetcher(environment: [:])
-        let store = UsageStore(
-            fetcher: fetcher,
-            browserDetection: BrowserDetection(cacheTTL: 0),
-            settings: settings)
-
-        withStatusItemControllerForTesting(store: store, settings: settings, fetcher: fetcher) { controller in
-            #expect(controller.dashboardURL(for: .moonshot, environment: [:])
-                == MoonshotRegion.international.consoleURL)
-            #expect(controller.dashboardURL(for: .moonshot, environment: ["MOONSHOT_REGION": "china"])
-                == MoonshotRegion.china.consoleURL)
-
-            settings.moonshotRegion = .china
-            #expect(controller.dashboardURL(for: .moonshot, environment: [:])
-                == MoonshotRegion.china.consoleURL)
-            #expect(controller.dashboardURL(for: .moonshot, environment: ["MOONSHOT_REGION": "international"])
-                == MoonshotRegion.china.consoleURL)
-
-            settings.moonshotRegion = .international
-            #expect(controller.dashboardURL(for: .moonshot, environment: ["MOONSHOT_REGION": "china"])
-                == MoonshotRegion.international.consoleURL)
-        }
+        settings.updateProviderConfig(provider: .moonshot) { $0.region = " china " }
+        settings.moonshotAPIToken = "china-saved"
+        #expect(settings.moonshotAPIToken == "china-saved")
+        #expect(settings.moonshotRegion == .china)
+        #expect(settings.providerConfig(for: .moonshot)?.apiKeyRegion == "china")
+        #expect(settings.moonshotDashboardURL(environment: [:]) == MoonshotRegion.china.consoleURL)
+        settings.moonshotAPIToken = ""
+        #expect(settings.moonshotDashboardURL(environment: [:]) == MoonshotRegion.china.consoleURL)
+        settings.moonshotRegion = .international
+        #expect(settings.moonshotDashboardURL(environment: ["MOONSHOT_REGION": "china"])
+            == MoonshotRegion.international.consoleURL)
     }
 }

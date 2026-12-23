@@ -348,11 +348,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
             NSWorkspace.shared.open(url)
             return
         }
-        // Provider-specific by design: Codex remains the historical action fallback when no provider is selected.
-        let preferred = self.lastMenuProvider?.firstPartyProvider
-            ?? (self.store.isEnabled(.codex) ? .codex : self.store.enabledFirstPartyProviders().first)
-
-        let provider = preferred ?? .codex
+        let provider = self.menuActionProvider
         guard let url = self.dashboardURL(for: provider) else { return }
         NSWorkspace.shared.open(url)
     }
@@ -362,12 +358,11 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         environment: [String: String] = ProcessInfo.processInfo.environment) -> URL?
     {
         // Provider-specific by design: these dashboards depend on region, source label, scope, or subscription plan.
+        if provider == .moonshot {
+            return self.settings.moonshotDashboardURL(environment: environment)
+        }
         if provider == .kimi {
             return self.settings.kimiRegion.consoleURL
-        }
-        if provider == .moonshot {
-            return (self.settings.configuredMoonshotRegion ?? MoonshotSettingsReader.region(environment: environment))
-                .consoleURL
         }
         if provider == .alibaba {
             return self.settings.alibabaCodingPlanAPIRegion.dashboardURL
@@ -404,7 +399,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         if provider == .qoder {
             return QoderProviderDescriptor.dashboardURL(
                 settings: self.settings.resolvedCookieSettings(provider: provider, tokenOverride: nil),
-                sourceLabel: self.store.sourceLabel(for: .qoder))
+                sourceLabel: self.store.sourceLabel(for: provider))
         }
 
         if provider == .siliconflow {
@@ -477,11 +472,15 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
         return host == "chatgpt.com" || host.hasSuffix(".chatgpt.com")
     }
 
-    @objc func openStatusPage() {
-        let preferred = self.lastMenuProvider?.firstPartyProvider
+    private var menuActionProvider: UsageProvider {
+        // Provider-specific by design: Codex remains the historical action fallback when no provider is selected.
+        self.lastMenuProvider?.firstPartyProvider
             ?? (self.store.isEnabled(.codex) ? .codex : self.store.enabledFirstPartyProviders().first)
+            ?? .codex
+    }
 
-        self.openStatusPage(for: preferred ?? .codex)
+    @objc func openStatusPage() {
+        self.openStatusPage(for: self.menuActionProvider)
     }
 
     @objc func openStatusPageFromMenuItem(_ sender: NSMenuItem) {
@@ -499,10 +498,7 @@ extension StatusItemController: StatusItemMenuPersistentActionDelegate {
     }
 
     @objc func openChangelog() {
-        let preferred = self.lastMenuProvider?.firstPartyProvider
-            ?? (self.store.isEnabled(.codex) ? .codex : self.store.enabledFirstPartyProviders().first)
-
-        let provider = preferred ?? .codex
+        let provider = self.menuActionProvider
         let meta = self.store.metadata(for: provider)
         guard let urlString = meta.changelogURL, let url = URL(string: urlString) else { return }
         NSWorkspace.shared.open(url)

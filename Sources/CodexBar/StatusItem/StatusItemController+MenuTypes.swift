@@ -43,7 +43,7 @@ struct OverviewMenuCardRowView: View {
             } else {
                 UsageMenuCardHeaderSectionView(
                     model: self.model,
-                    showDivider: Self.showsSectionDividers && self.model.hasUsageContent,
+                    showDivider: Self.showsSectionDividers,
                     width: self.width)
                 if self.model.hasUsageContent {
                     UsageMenuCardUsageSectionView(

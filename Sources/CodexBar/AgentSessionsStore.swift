@@ -29,8 +29,6 @@ struct AgentSessionRefreshGate {
     }
 }
 
-typealias AgentSessionRemoteRefreshGate = AgentSessionRefreshGate
-
 @MainActor
 @Observable
 final class AgentSessionsStore {
@@ -50,10 +48,13 @@ final class AgentSessionsStore {
     }
 
     private let settings: SettingsStore
-    private let localScan: LocalScan
+    @ObservationIgnored private lazy var localScan: LocalScan =
+        { [scanner = LocalAgentSessionScanner()] files, rollout in
+            await scanner.scanWithActivity(includeFileOnlySessions: files, includeRolloutActivity: rollout)
+        }
+
     private let remoteHostDiscovery: RemoteHostDiscovery
     private let remoteFetch: RemoteFetch
-    private let remoteFetcher: RemoteSessionFetcher
     private let powerAssertion: AgentSessionPowerAssertion
     private nonisolated(unsafe) var powerAssertionID: UInt32? // Read last in deinit: its getter escapes self.
     private let periodicSleep: PeriodicSleep
@@ -63,7 +64,7 @@ final class AgentSessionsStore {
     @ObservationIgnored private var localImmediateTask: Task<Void, Never>?
     @ObservationIgnored private var remoteImmediateTask: Task<Void, Never>?
     @ObservationIgnored private var localRefreshGate = AgentSessionRefreshGate()
-    @ObservationIgnored private var remoteRefreshGate = AgentSessionRemoteRefreshGate()
+    @ObservationIgnored private var remoteRefreshGate = AgentSessionRefreshGate()
     @ObservationIgnored var onUpdate: (@MainActor () -> Void)?
 
     private(set) var isStarted = false
@@ -72,40 +73,11 @@ final class AgentSessionsStore {
     private(set) var lastUpdatedAt: Date?
     private(set) var latestLocalActivityAt: Date?
 
-    convenience init(
-        settings: SettingsStore,
-        localScanner: LocalAgentSessionScanner = LocalAgentSessionScanner(),
-        remoteFetcher: RemoteSessionFetcher = RemoteSessionFetcher())
-    {
-        self.init(
-            settings: settings,
-            localScan: { includeFileOnlySessions, includeRolloutActivity in
-                await localScanner.scanWithActivity(
-                    includeFileOnlySessions: includeFileOnlySessions,
-                    includeRolloutActivity: includeRolloutActivity)
-            },
-            remoteFetcher: remoteFetcher)
-    }
-
-    convenience init(
-        settings: SettingsStore,
-        localScan: @escaping LocalScan,
-        remoteFetcher: RemoteSessionFetcher = RemoteSessionFetcher())
-    {
-        self.init(
-            settings: settings,
-            localScan: localScan,
-            remoteHostDiscovery: { await remoteFetcher.discoveredHosts() },
-            remoteFetch: { await remoteFetcher.fetch(hosts: $0) },
-            remoteFetcher: remoteFetcher)
-    }
-
     init(
         settings: SettingsStore,
-        localScan: @escaping LocalScan,
-        remoteHostDiscovery: @escaping RemoteHostDiscovery,
-        remoteFetch: @escaping RemoteFetch,
-        remoteFetcher: RemoteSessionFetcher = RemoteSessionFetcher(),
+        localScan: LocalScan? = nil,
+        remoteHostDiscovery: @escaping RemoteHostDiscovery = { await RemoteSessionFetcher().discoveredHosts() },
+        remoteFetch: @escaping RemoteFetch = { await RemoteSessionFetcher().fetch(hosts: $0) },
         powerAssertion: AgentSessionPowerAssertion = .live,
         powerState: @escaping PowerState = {
             let info = ProcessInfo.processInfo
@@ -114,13 +86,12 @@ final class AgentSessionsStore {
         periodicSleep: @escaping PeriodicSleep = { duration in try await Task.sleep(for: duration) })
     {
         self.settings = settings
-        self.localScan = localScan
         self.remoteHostDiscovery = remoteHostDiscovery
         self.remoteFetch = remoteFetch
-        self.remoteFetcher = remoteFetcher
         self.powerAssertion = powerAssertion
         self.powerState = powerState
         self.periodicSleep = periodicSleep
+        if let localScan { self.localScan = localScan }
     }
 
     deinit {
@@ -152,7 +123,8 @@ final class AgentSessionsStore {
     }
 
     nonisolated static func latestActivityAt(in sessions: [AgentSession], rolloutActivityAt: Date? = nil) -> Date? {
-        (sessions.compactMap(\.lastActivityAt) + [rolloutActivityAt].compactMap(\.self)).max()
+        guard let latest = sessions.lazy.compactMap(\.lastActivityAt).max() else { return rolloutActivityAt }
+        return max(latest, rolloutActivityAt ?? latest)
     }
 
     nonisolated static func shouldScanLocally(
@@ -180,11 +152,13 @@ final class AgentSessionsStore {
 
     func stop() {
         self.updatePowerAssertion(hasLiveSession: false)
-        guard self.isStarted || self.hasOwnedTasks else { return }
+        guard self.isStarted else { return }
         self.isStarted = false
         self.localRefreshGate.settingsDidChange()
         self.remoteRefreshGate.settingsDidChange()
-        self.cancelOwnedTasks()
+        self.reconcilePeriodicTasks()
+        self.localImmediateTask = nil
+        self.remoteImmediateTask = nil
     }
 
     func settingsDidChange(remoteConfigurationChanged: Bool = true) {
@@ -227,7 +201,7 @@ final class AgentSessionsStore {
         if let remoteHost {
             Task {
                 guard self.remoteMonitoringEnabled else { return }
-                await self.remoteFetcher.focus(sessionID: session.id, host: remoteHost)
+                await RemoteSessionFetcher().focus(sessionID: session.id, host: remoteHost)
             }
         } else {
             _ = SessionWindowFocuser.focus(session)
@@ -236,8 +210,7 @@ final class AgentSessionsStore {
 
     func refreshLocal() async {
         self.requestLocalRefresh()
-        let task = self.localImmediateTask
-        await task?.value
+        await self.localImmediateTask?.value
     }
 
     func applyLocalScanResult(
@@ -277,62 +250,42 @@ final class AgentSessionsStore {
         }
     }
 
-    private var hasOwnedTasks: Bool {
-        self.localPeriodicTask != nil || self.remotePeriodicTask != nil ||
-            self.localImmediateTask != nil || self.remoteImmediateTask != nil
-    }
-
     private func reconcilePeriodicTasks() {
-        let needsLocalScheduler = self.isStarted && self.localMonitoringEnabled
-        if needsLocalScheduler, self.localPeriodicTask == nil {
-            let periodicSleep = self.periodicSleep
-            self.localPeriodicTask = Task { [weak self] in
-                while !Task.isCancelled {
-                    do {
-                        try await periodicSleep(.seconds(30))
-                    } catch {
-                        return
-                    }
-                    guard !Task.isCancelled else { return }
-                    self?.requestLocalRefresh()
-                }
+        if self.isStarted, self.localMonitoringEnabled {
+            if self.localPeriodicTask == nil {
+                self.localPeriodicTask = self.periodicTask(every: .seconds(30)) { $0.requestLocalRefresh() }
             }
-        } else if !needsLocalScheduler {
+        } else {
             self.localPeriodicTask?.cancel()
             self.localPeriodicTask = nil
             self.localImmediateTask?.cancel()
         }
-
-        let needsRemoteScheduler = self.isStarted && self.remoteMonitoringEnabled
-        if needsRemoteScheduler, self.remotePeriodicTask == nil {
-            let periodicSleep = self.periodicSleep
-            self.remotePeriodicTask = Task { [weak self] in
-                while !Task.isCancelled {
-                    do {
-                        try await periodicSleep(.seconds(60))
-                    } catch {
-                        return
-                    }
-                    guard !Task.isCancelled else { return }
-                    self?.requestRemoteRefresh()
-                }
+        if self.isStarted, self.remoteMonitoringEnabled {
+            if self.remotePeriodicTask == nil {
+                self.remotePeriodicTask = self.periodicTask(every: .seconds(60)) { $0.requestRemoteRefresh() }
             }
-        } else if !needsRemoteScheduler {
+        } else {
             self.remotePeriodicTask?.cancel()
             self.remotePeriodicTask = nil
             self.remoteImmediateTask?.cancel()
         }
     }
 
-    private func cancelOwnedTasks() {
-        self.localPeriodicTask?.cancel()
-        self.remotePeriodicTask?.cancel()
-        self.localImmediateTask?.cancel()
-        self.remoteImmediateTask?.cancel()
-        self.localPeriodicTask = nil
-        self.remotePeriodicTask = nil
-        self.localImmediateTask = nil
-        self.remoteImmediateTask = nil
+    private func periodicTask(
+        every interval: Duration,
+        refresh: @escaping @MainActor (AgentSessionsStore) -> Void) -> Task<Void, Never>
+    {
+        Task { [weak self, periodicSleep] in
+            while !Task.isCancelled {
+                do {
+                    try await periodicSleep(interval)
+                } catch {
+                    return
+                }
+                guard let self, !Task.isCancelled else { return }
+                refresh(self)
+            }
+        }
     }
 
     private func requestLocalRefresh() {
@@ -343,82 +296,46 @@ final class AgentSessionsStore {
             adaptiveActivityScanningEnabled: self.settings.adaptiveActivityScanningEnabled,
             lowPowerModeEnabled: powerState.lowPowerModeEnabled,
             thermalState: powerState.thermalState)
-        guard self.settings.stayAwakeEnabled || activityScanAllowed else { return }
-        guard let generation = self.localRefreshGate.begin() else { return }
+        guard self.settings.stayAwakeEnabled || activityScanAllowed,
+              let generation = self.localRefreshGate.begin() else { return }
 
         let includeFileOnlySessions = self.settings.agentSessionsEnabled
         let includeRolloutActivity = self.settings.adaptiveActivityScanningEnabled && activityScanAllowed
         let localScan = self.localScan
         self.localImmediateTask = Task { [weak self] in
-            guard !Task.isCancelled else {
-                self?.completeLocalRefresh(generation: generation, result: nil, wasCancelled: true)
-                return
+            let result = Task.isCancelled ? nil : await localScan(includeFileOnlySessions, includeRolloutActivity)
+            guard let self else { return }
+            self.localImmediateTask = nil
+            let outcome = self.localRefreshGate.finish(generation: generation)
+            if !Task.isCancelled, outcome.shouldPublish, self.isStarted, self.localMonitoringEnabled, let result {
+                self.applyLocalScanResult(result.sessions, rolloutActivityAt: result.latestRolloutActivityAt)
             }
-            let result = await localScan(includeFileOnlySessions, includeRolloutActivity)
-            self?.completeLocalRefresh(
-                generation: generation,
-                result: result,
-                wasCancelled: Task.isCancelled)
-        }
-    }
-
-    private func completeLocalRefresh(
-        generation: Int,
-        result: LocalAgentSessionScanner.ScanResult?,
-        wasCancelled: Bool)
-    {
-        self.localImmediateTask = nil
-        let outcome = self.localRefreshGate.finish(generation: generation)
-        if !wasCancelled, outcome.shouldPublish, self.isStarted, self.localMonitoringEnabled, let result {
-            self.applyLocalScanResult(result.sessions, rolloutActivityAt: result.latestRolloutActivityAt)
-        }
-        if outcome.shouldRetry, self.isStarted, self.localMonitoringEnabled {
-            self.requestLocalRefresh()
+            if outcome.shouldRetry { self.requestLocalRefresh() }
         }
     }
 
     private func requestRemoteRefresh() {
-        guard self.isStarted, self.remoteMonitoringEnabled, self.remoteImmediateTask == nil else { return }
-        guard let generation = self.remoteRefreshGate.begin() else { return }
+        guard self.isStarted, self.remoteMonitoringEnabled, self.remoteImmediateTask == nil,
+              let generation = self.remoteRefreshGate.begin() else { return }
 
         let manualHosts = self.manualHosts
         let remoteHostDiscovery = self.remoteHostDiscovery
         let remoteFetch = self.remoteFetch
         self.remoteImmediateTask = Task { [weak self] in
-            guard !Task.isCancelled else {
-                self?.completeRemoteRefresh(generation: generation, results: nil, wasCancelled: true)
-                return
-            }
             var hosts = manualHosts
-            await hosts.append(contentsOf: remoteHostDiscovery())
+            if !Task.isCancelled { await hosts.append(contentsOf: remoteHostDiscovery()) }
             let results = Task.isCancelled ? [] : await remoteFetch(hosts)
-            self?.completeRemoteRefresh(
-                generation: generation,
-                results: results,
-                wasCancelled: Task.isCancelled)
-        }
-    }
-
-    private func completeRemoteRefresh(
-        generation: Int,
-        results: [RemoteSessionHostResult]?,
-        wasCancelled: Bool)
-    {
-        self.remoteImmediateTask = nil
-        let outcome = self.remoteRefreshGate.finish(generation: generation)
-        if !wasCancelled,
-           outcome.shouldPublish,
-           self.isStarted,
-           self.remoteMonitoringEnabled,
-           let results,
-           results != self.remoteHosts
-        {
-            self.remoteHosts = results
-            self.lastUpdatedAt = Date()
-            self.onUpdate?()
-        }
-        if outcome.shouldRetry, self.isStarted, self.remoteMonitoringEnabled {
-            self.requestRemoteRefresh()
+            guard let self else { return }
+            self.remoteImmediateTask = nil
+            let outcome = self.remoteRefreshGate.finish(generation: generation)
+            if !Task.isCancelled, outcome.shouldPublish, self.isStarted, self.remoteMonitoringEnabled,
+               results != self.remoteHosts
+            {
+                self.remoteHosts = results
+                self.lastUpdatedAt = Date()
+                self.onUpdate?()
+            }
+            if outcome.shouldRetry { self.requestRemoteRefresh() }
         }
     }
 

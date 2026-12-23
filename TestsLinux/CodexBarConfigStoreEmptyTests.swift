@@ -20,8 +20,7 @@ struct CodexBarConfigStoreEmptyTests {
         let fixture = try Fixture(contents)
         defer { fixture.remove() }
 
-        var config = try fixture.store.loadOrCreateDefault()
-        #expect(try config.encodedData() == CodexBarConfig.makeDefault().encodedData())
+        var config = CodexBarConfig.makeDefault()
         config.setProviderConfig(ProviderConfig(id: .grok, enabled: true))
         try fixture.store.save(config)
         #expect(try fixture.store.load()?.providerConfig(for: .grok)?.enabled == true)
@@ -37,7 +36,6 @@ struct CodexBarConfigStoreEmptyTests {
         defer { fixture.remove() }
 
         #expect(throws: CodexBarConfigStoreError.self) { try fixture.store.load() }
-        #expect(throws: CodexBarConfigStoreError.self) { try fixture.store.loadOrCreateDefault() }
         #expect(throws: CodexBarConfigStoreError.self) {
             try CodexBarCLI.loadServeConfigSnapshot(configStore: fixture.store)
         }

@@ -24,7 +24,7 @@ struct CLIConfigCommandTests {
     }
 
     @Test
-    func `Moonshot API key persists default international region against ambient china env`() throws {
+    func `Moonshot API key uses International despite a China environment`() throws {
         let updated = CodexBarCLI.configSettingAPIKey(
             CodexBarConfig.makeDefault(),
             provider: .moonshot,
@@ -33,7 +33,7 @@ struct CLIConfigCommandTests {
 
         let moonshot = try #require(updated.providerConfig(for: .moonshot))
         #expect(moonshot.apiKey == "intl-token")
-        #expect(moonshot.region == MoonshotRegion.international.rawValue)
+        #expect(moonshot.region == nil)
         #expect(moonshot.apiKeyRegion == MoonshotRegion.international.rawValue)
 
         let applied = ProviderConfigEnvironment.applyProviderConfigOverrides(

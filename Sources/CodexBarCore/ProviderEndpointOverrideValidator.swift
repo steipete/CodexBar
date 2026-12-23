@@ -54,7 +54,7 @@ struct ProviderEndpointOverrideValidator {
 
     func validatedHost(_ raw: String?, policy: HostPolicy = .allowAnyHTTPSHost) -> String? {
         guard let raw,
-              let url = self.url(from: raw),
+              let url = Self.normalizedHTTPSURL(from: raw),
               let host = self.validatedDecodedHost(for: url, policy: policy)
         else { return nil }
         return self.hostAuthority(host: host, port: url.port)
@@ -62,7 +62,7 @@ struct ProviderEndpointOverrideValidator {
 
     func validatedURL(_ raw: String?, policy: HostPolicy = .allowAnyHTTPSHost) -> URL? {
         guard let raw,
-              let url = self.url(from: raw),
+              let url = Self.normalizedHTTPSURL(from: raw),
               self.validatedDecodedHost(for: url, policy: policy) != nil
         else { return nil }
         return url
@@ -91,27 +91,12 @@ struct ProviderEndpointOverrideValidator {
     }
 
     static func normalizedHTTPSURL(from raw: String) -> URL? {
-        let url = if Self.hasExplicitURLScheme(raw) {
-            URL(string: raw)
-        } else {
-            URL(string: "https://\(raw)")
-        }
-        guard let url else { return nil }
-        guard let scheme = url.scheme?.lowercased(), scheme == "https" else { return nil }
-        guard url.user == nil, url.password == nil else { return nil }
-        guard let decodedHost = url.host(percentEncoded: false)?.lowercased(),
-              !decodedHost.isEmpty,
-              !decodedHost.contains("%"),
-              decodedHost.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
-              decodedHost.rangeOfCharacter(from: .controlCharacters) == nil,
-              let encodedHost = url.host(percentEncoded: true)?.lowercased(),
-              Self.hostHasNoEncodedDelimiters(encodedHost, decodedHost: decodedHost, url: url)
+        guard let url = URL(string: self.hasExplicitURLScheme(raw) ? raw : "https://\(raw)"),
+              url.scheme?.lowercased() == "https",
+              url.user == nil, url.password == nil,
+              self.unambiguousDecodedHost(of: url) != nil
         else { return nil }
         return url
-    }
-
-    private func url(from raw: String) -> URL? {
-        Self.normalizedHTTPSURL(from: raw)
     }
 
     private static func hasExplicitURLScheme(_ raw: String) -> Bool {
@@ -232,26 +217,29 @@ struct ProviderEndpointOverrideValidator {
     }
 
     private func validatedDecodedHost(for url: URL, policy: HostPolicy) -> String? {
+        guard let host = Self.unambiguousDecodedHost(of: url) else { return nil }
+        switch policy {
+        case .allowAnyHTTPSHost:
+            return host
+        case .providerOwnedOnly:
+            let isAllowed = self.allowedHosts.contains(host) || self.allowedDomainSuffixes.contains { suffix in
+                host == suffix || host.hasSuffix(".\(suffix)")
+            }
+            return isAllowed ? host : nil
+        }
+    }
+
+    /// The lowercased host, or nil when its encoded form could be read as a different authority.
+    private static func unambiguousDecodedHost(of url: URL) -> String? {
         guard let decodedHost = url.host(percentEncoded: false)?.lowercased(),
               !decodedHost.isEmpty,
               !decodedHost.contains("%"),
               decodedHost.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
               decodedHost.rangeOfCharacter(from: .controlCharacters) == nil,
               let encodedHost = url.host(percentEncoded: true)?.lowercased(),
-              Self.hostHasNoEncodedDelimiters(encodedHost, decodedHost: decodedHost, url: url)
+              self.hostHasNoEncodedDelimiters(encodedHost, decodedHost: decodedHost, url: url)
         else { return nil }
-
-        switch policy {
-        case .allowAnyHTTPSHost:
-            return decodedHost
-        case .providerOwnedOnly:
-            let isAllowedHost = self.allowedHosts.contains(decodedHost)
-            let isAllowedSuffix = self.allowedDomainSuffixes.contains { suffix in
-                decodedHost == suffix || decodedHost.hasSuffix(".\(suffix)")
-            }
-            guard isAllowedHost || isAllowedSuffix else { return nil }
-            return decodedHost
-        }
+        return decodedHost
     }
 
     private static func hostHasNoEncodedDelimiters(_ encodedHost: String, decodedHost: String, url: URL) -> Bool {

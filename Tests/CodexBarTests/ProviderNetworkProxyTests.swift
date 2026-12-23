@@ -11,7 +11,7 @@ struct ProviderNetworkProxyTests {
     @Test
     func `WebKit installs the proxy before navigation and identifies connection errors`() async throws {
         let cache = OpenAIDashboardWebViewCache()
-        defer { cache.clearAllForTesting() }
+        defer { cache.evictAll() }
         cache.prepareForTesting = { _, _, _ in throw URLError(.cannotConnectToHost) }
         let store = WKWebsiteDataStore.nonPersistent()
         let url = try #require(URL(string: "https://fixture.invalid/usage"))

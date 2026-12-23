@@ -73,7 +73,8 @@ When the CLI is unavailable or not authenticated, CodexBar falls back to browser
 
 The provider includes an automatic session keepalive system:
 
-- **Check Interval**: Every 1 minute
+- **Check Interval**: Every 1 minute. A healthy session's browser cookies are read again 5 minutes before they
+  expire, or after 30 minutes, whichever comes first
 - **Refresh Buffer**: Refreshes 5 minutes before cookie expiration
 - **Rate Limiting**: Minimum 1 minute between refresh attempts
 - **Session Cookies**: Refreshed every 30 minutes (no expiration date)
@@ -173,7 +174,7 @@ This prevents cookies from other subdomains being sent to the API.
 
 ### Session Refresh Mechanism
 
-1. Keepalive checks cookie expiration every 1 minute
+1. Keepalive checks cookie expiration every 1 minute, using the last browser read while that session is healthy
 2. If expiration is within 5 minutes, triggers refresh
 3. Pings `/api/auth/session` to trigger cookie update
 4. Waits 1 second for browser to update cookies

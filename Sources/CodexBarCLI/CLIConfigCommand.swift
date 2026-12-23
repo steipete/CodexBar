@@ -239,9 +239,7 @@ extension CodexBarCLI {
         providerConfig.apiKey = apiKey
         // Provider-specific by design: legacy Moonshot config binds a newly set key to its existing/default region.
         if provider == .moonshot {
-            let boundRegion = providerConfig.sanitizedRegion ?? MoonshotRegion.international.rawValue
-            providerConfig.region = boundRegion
-            providerConfig.apiKeyRegion = boundRegion
+            providerConfig.apiKeyRegion = providerConfig.sanitizedRegion ?? MoonshotRegion.international.rawValue
         }
         if enableProvider {
             providerConfig.enabled = true
