@@ -28,6 +28,14 @@ struct VercelTokenPassPluginTests {
         #expect(snapshot.detailRow(label: "Monthly usage") == nil)
         #expect(snapshot.secondary == nil)
         #expect(snapshot.extraRateWindows == nil)
+        let nullGrant = try await Self.fetch(
+            Self.active.replacingOccurrences(
+                of: #"{"remaining":"12.34""#,
+                with: #"{"granted":null,"remaining":"12.34""#),
+            engine: engine)
+        #expect(nullGrant.detailRow(label: "Monthly usage") == nil)
+        #expect(nullGrant.detailRow(label: "Remaining credit")?.value == "$12.34")
+        #expect(nullGrant.extraRateWindows == nil)
         #expect(snapshot.detailRow(label: "5-hour window")?.value == "$1.25 / $4.00")
         let reset = try #require(ISO8601DateParser.parse("2026-12-01T00:00:00Z"))
         let formatter = DateFormatter()
