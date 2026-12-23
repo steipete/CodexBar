@@ -20,6 +20,7 @@ const strictLocales = ["ar", "ca", "fa", "th"];
 const completeLocales = [
   "ar",
   "ca",
+  "cs",
   "de",
   "es",
   "fa",

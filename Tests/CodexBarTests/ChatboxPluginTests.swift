@@ -319,7 +319,7 @@ struct ChatboxPluginTests {
         let resources = root.appendingPathComponent("Sources/CodexBar/Resources")
         let catalogs = try FileManager.default.contentsOfDirectory(at: resources, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "lproj" }
-        #expect(catalogs.count == 23)
+        #expect(catalogs.count == 24)
         for url in catalogs {
             let catalog = try #require(NSDictionary(contentsOf: url.appendingPathComponent("Localizable.strings"))
                 as? [String: String])

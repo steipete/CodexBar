@@ -34,7 +34,7 @@ struct UserFacingLocalizationCoverageTests {
         let providerKey = "Applies to the OpenAI API key, not to token accounts."
         let languages = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "lproj" }
-        #expect(languages.count == 23)
+        #expect(languages.count == 24)
         for language in languages {
             let identifier = language.deletingPathExtension().lastPathComponent
             let source = try String(contentsOf: language.appendingPathComponent("Localizable.strings"), encoding: .utf8)

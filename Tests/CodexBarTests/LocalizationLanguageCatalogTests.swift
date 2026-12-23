@@ -176,6 +176,7 @@ struct LocalizationLanguageCatalogTests {
         "language_persian",
         "language_thai",
         "language_galician",
+        "language_czech",
     ]
 
     @Test
@@ -260,6 +261,12 @@ struct LocalizationLanguageCatalogTests {
     }
 
     @Test
+    func `app language catalog includes Czech`() {
+        #expect(AppLanguage.allCases.contains(.czech))
+        #expect(AppLanguage.czech.rawValue == "cs")
+    }
+
+    @Test
     func `adaptive activity consent is localized in every app language`() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -325,6 +332,7 @@ struct LocalizationLanguageCatalogTests {
             .galician: "Galego",
             .catalan: "Català",
             .swedish: "Svenska",
+            .czech: "Čeština",
         ]
 
         #expect(expected.count == AppLanguage.allCases.count)
@@ -418,6 +426,13 @@ struct LocalizationLanguageCatalogTests {
                 "terminal_app_title": "Terminal predeterminado",
                 "terminal_app_subtitle": "Terminal usado pola acción Abrir terminal",
             ],
+            "cs": [
+                "language_czech": "Čeština",
+                "tab_general": "Obecné",
+                "quit_app": "Ukončit CodexBar",
+                "terminal_app_title": "Výchozí terminál",
+                "terminal_app_subtitle": "Terminál používaný akcí Otevřít terminál",
+            ],
             "ca": [
                 "Projects": "Projectes",
                 "iCloud Sync": "Sincronització amb iCloud",
@@ -478,6 +493,21 @@ struct LocalizationLanguageCatalogTests {
     }
 
     @Test
+    func `czech localization matches the English catalog`() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let resourcesURL = root.appendingPathComponent("Sources/CodexBar/Resources")
+        let englishURL = resourcesURL.appendingPathComponent("en.lproj/Localizable.strings")
+        let czechURL = resourcesURL.appendingPathComponent("cs.lproj/Localizable.strings")
+        let english = try #require(NSDictionary(contentsOf: englishURL) as? [String: String])
+        let czech = try #require(NSDictionary(contentsOf: czechURL) as? [String: String])
+
+        #expect(Set(czech.keys) == Set(english.keys))
+    }
+
+    @Test
     func `model breakdown unavailable exists in every app catalog`() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -489,7 +519,7 @@ struct LocalizationLanguageCatalogTests {
             includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "lproj" }
 
-        #expect(catalogs.count == 23)
+        #expect(catalogs.count == 24)
         for catalogURL in catalogs {
             let stringsURL = catalogURL.appendingPathComponent("Localizable.strings")
             let catalog = try #require(NSDictionary(contentsOf: stringsURL) as? [String: String])
@@ -514,7 +544,7 @@ struct LocalizationLanguageCatalogTests {
             includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "lproj" }
 
-        #expect(catalogs.count == 23)
+        #expect(catalogs.count == 24)
         for catalogURL in catalogs {
             let stringsURL = catalogURL.appendingPathComponent("Localizable.strings")
             let catalog = try #require(NSDictionary(contentsOf: stringsURL) as? [String: String])
@@ -822,6 +852,7 @@ struct LocalizationLanguageCatalogTests {
         "https://sub2api.example.com",
         "kilo_...",
         "language_arabic",
+        "language_czech",
         "language_galician",
         "language_italian",
         "language_persian",
