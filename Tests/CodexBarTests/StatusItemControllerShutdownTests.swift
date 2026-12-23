@@ -706,7 +706,7 @@ private actor CancellationAwareTokenTail {
         } catch {}
     }
 
-    func waitUntilStarted(count: Int = 1, timeout: Duration = .seconds(5)) async -> Bool {
+    func waitUntilStarted(count: Int = 1, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.started >= count }
     }
 

@@ -791,7 +791,7 @@ actor RefreshCompletionProbe {
         self.isCompleted = true
     }
 
-    func waitUntilCompleted(timeout: Duration = .seconds(5)) async -> Bool {
+    func waitUntilCompleted(timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.isCompleted }
     }
 }
@@ -832,7 +832,7 @@ actor BlockingManagedOpenAIDashboardLoader {
         }
     }
 
-    func waitUntilStartedWithin(count: Int = 1, timeout: Duration = .seconds(5)) async -> Bool {
+    func waitUntilStartedWithin(count: Int = 1, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.started >= count }
     }
 
@@ -910,7 +910,7 @@ actor BlockingCreditsLoader {
         }
     }
 
-    func waitUntilStartedWithin(count: Int = 1, timeout: Duration = .seconds(5)) async -> Bool {
+    func waitUntilStartedWithin(count: Int = 1, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.started >= count }
     }
 
@@ -922,7 +922,7 @@ actor BlockingCreditsLoader {
         self.cancellations
     }
 
-    func waitUntilCancellationCount(_ count: Int, timeout: Duration = .seconds(5)) async -> Bool {
+    func waitUntilCancellationCount(_ count: Int, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.cancellations >= count }
     }
 

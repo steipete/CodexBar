@@ -137,7 +137,7 @@ private actor DeferredMenuRefreshTokenTailBlocker {
         }
     }
 
-    func waitUntilStarted(timeout: Duration = .seconds(2)) async -> Bool {
+    func waitUntilStarted(timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.started > 0 }
     }
 

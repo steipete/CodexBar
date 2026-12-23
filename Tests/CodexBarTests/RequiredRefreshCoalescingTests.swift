@@ -514,7 +514,7 @@ private actor BlockingRequiredProviderRefresh {
         }
     }
 
-    func waitUntilStarted(count: Int, timeout: Duration = .seconds(5)) async -> Bool {
+    func waitUntilStarted(count: Int, timeout: Duration = testWaitTimeout) async -> Bool {
         await pollUntil(timeout: timeout) { self.interactions.count >= count }
     }
 

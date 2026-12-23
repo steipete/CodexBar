@@ -3,7 +3,7 @@ import SQLite3
 import Testing
 @testable import CodexBarCore
 
-@Suite(.serialized)
+@Suite(.serialized, OpenCodeHistoryFixtureBudget())
 struct OpenCodeLocalHistoryRegressionTests {
     private static let timestamp: Int64 = 1_772_798_400_000
 
@@ -591,8 +591,9 @@ struct OpenCodeLocalHistoryRegressionTests {
     func `sqlite progress handler honors the wall clock deadline`() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let source = try OpenCodeLocalHistoryAdapter.Source(
-            databaseURL: fixture.url, rowBudget: 1, checkCancellation: nil)
+        let source = try OpenCodeLocalHistoryAdapter.ReadBudget.$timeLimit.withValue(.milliseconds(500)) {
+            try OpenCodeLocalHistoryAdapter.Source(databaseURL: fixture.url, rowBudget: 1, checkCancellation: nil)
+        }
         defer { source.close() }
         try await Task.sleep(for: .milliseconds(600))
         let code = sqlite3_exec(

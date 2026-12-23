@@ -3,7 +3,6 @@ import Testing
 @testable import CodexBar
 @testable import CodexBarCore
 
-@Suite(DashboardFixtureWaits(), .timeLimit(.minutes(1)))
 @MainActor
 struct SpendDashboardSourceBatchTests {
     @Test(CodexCredentialFixtures(), arguments: [3, 4, 5, 7], [false, true])

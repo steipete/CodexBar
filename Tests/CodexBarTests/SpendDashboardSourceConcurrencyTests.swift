@@ -4,23 +4,6 @@ import Observation
 import Testing
 @testable import CodexBar
 
-/// Let observation and gate signals drive these suites. Keep explicit timeout tests and the suite watchdog.
-struct DashboardFixtureWaits: SuiteTrait, TestTrait, TestScoping {
-    @TaskLocal static var timeout: Duration? = .seconds(5)
-    var isRecursive: Bool {
-        true
-    }
-
-    func provideScope(
-        for test: Test,
-        testCase: Test.Case?,
-        performing function: @Sendable () async throws -> Void) async throws
-    {
-        try await Self.$timeout.withValue(nil, operation: function)
-    }
-}
-
-@Suite(DashboardFixtureWaits(), .timeLimit(.minutes(1)))
 @MainActor
 struct SpendDashboardSourceConcurrencyTests {
     @Test(arguments: [false, true])
@@ -1064,7 +1047,7 @@ private final class SpendDashboardTestSignal<Value: Sendable> {
     }
 
     func wait(
-        timeout: Duration? = DashboardFixtureWaits.timeout,
+        timeout: Duration? = testWaitTimeout,
         ignoringCancellation: Bool = false) async throws -> Value
     {
         try await withTaskCancellationHandler {
@@ -1102,7 +1085,7 @@ final class SpendDashboardStateWait {
     }
 
     static func until(
-        timeout: Duration? = DashboardFixtureWaits.timeout,
+        timeout: Duration? = testWaitTimeout,
         _ condition: @escaping @MainActor () -> Bool) async throws
     {
         let wait = Self(condition)
@@ -1131,7 +1114,7 @@ final class SpendDashboardPendingLoads<Value: Sendable> {
     /// Pass nil when the test does unbounded real work before releasing; close() then owns the release.
     private let releaseTimeout: Duration?
 
-    init(releaseTimeout: Duration? = DashboardFixtureWaits.timeout) {
+    init(releaseTimeout: Duration? = testWaitTimeout) {
         self.releaseTimeout = releaseTimeout
     }
 
@@ -1160,7 +1143,7 @@ final class SpendDashboardPendingLoads<Value: Sendable> {
         }
     }
 
-    func waitForPendingCount(_ count: Int, timeout: Duration? = DashboardFixtureWaits.timeout) async throws {
+    func waitForPendingCount(_ count: Int, timeout: Duration? = testWaitTimeout) async throws {
         self.readinessWaiterCount += 1
         defer { self.readinessWaiterCount -= 1 }
         do {

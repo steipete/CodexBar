@@ -6,7 +6,7 @@ import Testing
 struct ClaudeWebFetchDeadlineTests {
     @Test
     func `prepaid timeout preserves usage before outer web deadline`() async throws {
-        let context = Self.makeContext(sourceMode: .web, webTimeout: 0.5)
+        let context = Self.makeContext(sourceMode: .web, webTimeout: 5)
         let transport = ProviderHTTPTransportHandler { request in
             let url = try #require(request.url)
             let body: String

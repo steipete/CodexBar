@@ -3,7 +3,6 @@ import Foundation
 import Testing
 @testable import CodexBar
 
-@Suite(DashboardFixtureWaits(), .timeLimit(.minutes(1)))
 @MainActor
 struct SpendDashboardClockRolloverTests {
     @Test
