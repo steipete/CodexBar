@@ -102,8 +102,7 @@ extension CodexBarCLI {
                 }
             }
 
-            guard !stop.isRequested else { break }
-            await Self.sleepInterruptibly(interval: interval, stop: stop)
+            await stop.sleepInterruptibly(interval: interval)
         }
 
         Self.exit(code: .success, output: output, kind: .runtime)
@@ -124,67 +123,24 @@ extension CodexBarCLI {
         let statusPayload = await Self.fetchStatus(for: provider)
         let status = Self.hookProviderStatus(statusPayload?.indicator)
 
-        let tokenContext: TokenAccountCLIContext
+        let context: ProviderFetchContext
         do {
-            tokenContext = try TokenAccountCLIContext(
-                selection: TokenAccountCLISelection(label: nil, index: nil, allAccounts: false),
-                config: config,
-                verbose: verbose)
+            context = try Self.readOnlyFetchContext(
+                provider: provider, config: config, verbose: verbose, webTimeout: webTimeout)
         } catch {
             return HookProviderObservation(
                 provider: provider.rawValue,
                 status: status,
                 refreshFailureStatus: "auth_required")
         }
-
-        let account: ProviderTokenAccount?
-        do {
-            account = try tokenContext.resolvedAccounts(for: provider).first
-        } catch {
-            return HookProviderObservation(
-                provider: provider.rawValue,
-                status: status,
-                refreshFailureStatus: "auth_required")
-        }
-
-        let browserDetection = BrowserDetection()
-        let fetcher = UsageFetcher()
-        let claudeFetcher = ClaudeUsageFetcher(browserDetection: browserDetection)
-        let env = tokenContext.environment(
-            base: ProcessInfo.processInfo.environment,
-            provider: provider,
-            account: account)
-        let settings = tokenContext.settingsSnapshot(for: provider, account: account)
-        let effectiveSourceMode = tokenContext.effectiveSourceMode(
-            base: tokenContext.preferredSourceMode(for: provider),
-            provider: provider,
-            account: account)
-
-        let fetchContext = ProviderFetchContext(
-            runtime: .cli,
-            sourceMode: effectiveSourceMode,
-            includeCredits: false,
-            webTimeout: webTimeout,
-            webDebugDumpHTML: false,
-            verbose: verbose,
-            env: env,
-            settings: settings,
-            fetcher: tokenContext.fetcher(base: fetcher, provider: provider, env: env),
-            claudeFetcher: claudeFetcher,
-            browserDetection: browserDetection,
-            // Watch is read-only, like `guard`: no updater callbacks, so refresh-dependent
-            // credentials report unavailable instead of prompting.
-            selectedTokenAccountID: account?.id)
-
         let outcome = await ProviderInteractionContext.$current.withValue(.background) {
-            await Self.fetchProviderUsage(provider: provider, context: fetchContext)
+            await Self.fetchProviderUsage(provider: provider, context: context)
         }
-
         switch outcome.result {
         case let .success(result):
             let usage = result.usage.scoped(to: provider)
             let hidesPersonalInfo = Self.hidePersonalInfoFromDefaults()
-            let accountDiscriminator = account?.id.uuidString ?? usage.accountEmail(for: provider)
+            let accountDiscriminator = context.selectedTokenAccountID?.uuidString ?? usage.accountEmail(for: provider)
             return HookProviderObservation(
                 provider: provider.rawValue,
                 lanes: Self.hooksWatchLanes(
@@ -220,7 +176,7 @@ extension CodexBarCLI {
         ]
 
         return lanes.compactMap { window, rateWindow in
-            guard let rateWindow, !rateWindow.isSyntheticPlaceholder else { return nil }
+            guard let rateWindow = rateWindow?.measured else { return nil }
             let thresholds = warnings?
                 .thresholds(for: window, global: QuotaWarningThresholds.defaults)
                 ?? QuotaWarningThresholds.defaults
@@ -264,29 +220,6 @@ extension CodexBarCLI {
             return "offline"
         default:
             return "network_error"
-        }
-    }
-
-    // MARK: - Sleep
-
-    /// Poll-period tick used by `sleepInterruptibly` to bound how late a termination
-    /// signal is noticed.
-    static let hooksWatchSleepTickNanoseconds: UInt64 = 200_000_000
-
-    /// Sleeps up to `interval`, checking `stop` every tick instead of once at the
-    /// end. `CLITerminationSignalMonitor` only flips a flag — it does not cancel the
-    /// running task — so a single long `Task.sleep` would leave `hooks watch`
-    /// appearing hung on SIGINT/SIGTERM/SIGHUP until the full interval elapsed.
-    static func sleepInterruptibly(
-        interval: TimeInterval,
-        stop: HooksWatchStopSignal,
-        sleep: (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) }) async
-    {
-        var remainingNanoseconds = UInt64((max(0, interval) * 1_000_000_000).rounded())
-        while remainingNanoseconds > 0, !stop.isRequested {
-            let sleepNanoseconds = min(remainingNanoseconds, Self.hooksWatchSleepTickNanoseconds)
-            try? await sleep(sleepNanoseconds)
-            remainingNanoseconds -= sleepNanoseconds
         }
     }
 
@@ -379,9 +312,31 @@ extension CodexBarCLI {
 final class HooksWatchStopSignal: @unchecked Sendable {
     private let lock = NSLock()
     private var requested = false
+    private var sleeper: Task<Void, Never>?
 
     func request() {
-        self.lock.withLock { self.requested = true }
+        let sleeper = self.lock.withLock {
+            self.requested = true
+            return self.sleeper
+        }
+        sleeper?.cancel()
+    }
+
+    /// Only cancel the idle wait. A signal during a fetch must still let its hook dispatches finish.
+    func sleepInterruptibly(
+        interval: TimeInterval,
+        sleep: @escaping @Sendable (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) }) async
+    {
+        let nanoseconds = UInt64((max(0, interval) * 1_000_000_000).rounded())
+        guard nanoseconds > 0 else { return }
+        let sleeper = self.lock.withLock { () -> Task<Void, Never>? in
+            guard !self.requested else { return nil }
+            let task = Task<Void, Never> { try? await sleep(nanoseconds) }
+            self.sleeper = task
+            return task
+        }
+        await sleeper?.value
+        self.lock.withLock { self.sleeper = nil }
     }
 
     var isRequested: Bool {

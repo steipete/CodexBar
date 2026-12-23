@@ -87,34 +87,13 @@ public struct OpenCodeGoUsageFetcher: Sendable {
         clockNow: @Sendable () -> ContinuousClock
             .Instant = { ContinuousClock.now }) async throws -> OpenCodeGoUsageSnapshot
     {
-        let session = session ?? self.redirectGuardSession
-        guard let requestCookieHeader = OpenCodeWebCookieSupport.requestCookieHeader(from: cookieHeader) else {
-            throw OpenCodeGoUsageError.invalidCredentials
-        }
-        let workspaceID: String = if let override = self.normalizeWorkspaceID(workspaceIDOverride) {
-            override
-        } else {
-            try await self.fetchWorkspaceID(
-                cookieHeader: requestCookieHeader,
-                timeout: timeout,
-                session: session)
-        }
-        let zenBalanceRequest = ZenBalanceRequest(
-            workspaceID: workspaceID,
-            cookieHeader: requestCookieHeader,
-            timeout: timeout,
-            session: session)
-        let subscriptionTask = Task {
-            try await self.fetchSubscriptionPayload(
-                workspaceID: workspaceID,
-                cookieHeader: requestCookieHeader,
-                timeout: timeout,
-                session: session)
-        }
+        let request = try await self.workspaceRequest(
+            cookieHeader: cookieHeader, timeout: timeout, workspaceIDOverride: workspaceIDOverride, session: session)
+        let subscriptionTask = Task { try await self.fetchSubscriptionPayload(request) }
         let zenBalanceStart = clockNow()
         let zenBalanceTask = includeZenBalance ? Task {
             try await Task.sleep(for: self.optionalZenBalanceStartDelay)
-            return try await self.fetchZenBalance(zenBalanceRequest)
+            return try await self.fetchZenBalance(request)
         } : nil
         defer {
             subscriptionTask.cancel()
@@ -137,7 +116,7 @@ public struct OpenCodeGoUsageFetcher: Sendable {
             return try await self.requiredZenBalanceFallback(
                 from: zenBalanceTask,
                 for: error,
-                request: zenBalanceRequest,
+                request: request,
                 now: now)
         }
         guard let zenBalanceTask else {
@@ -200,27 +179,42 @@ public struct OpenCodeGoUsageFetcher: Sendable {
         return OpenCodeGoUsageSnapshot.zenBalanceOnly(balanceUSD: zenBalance, updatedAt: now)
     }
 
+    private static func workspaceRequest(
+        cookieHeader: String,
+        timeout: TimeInterval,
+        workspaceIDOverride: String?,
+        session: URLSession?) async throws -> ZenBalanceRequest
+    {
+        let session = session ?? self.redirectGuardSession
+        guard let requestCookieHeader = OpenCodeWebCookieSupport.requestCookieHeader(from: cookieHeader) else {
+            throw OpenCodeGoUsageError.invalidCredentials
+        }
+        let workspaceID: String = if let override = self.normalizeWorkspaceID(workspaceIDOverride) {
+            override
+        } else {
+            try await self.fetchWorkspaceID(
+                cookieHeader: requestCookieHeader,
+                timeout: timeout,
+                session: session)
+        }
+        return ZenBalanceRequest(
+            workspaceID: workspaceID,
+            cookieHeader: requestCookieHeader,
+            timeout: timeout,
+            session: session)
+    }
+
     static func fetchOptionalZenBalance(
         cookieHeader: String,
         timeout: TimeInterval,
         workspaceIDOverride: String? = nil,
         session: URLSession? = nil) async throws -> Double?
     {
-        let session = session ?? self.redirectGuardSession
-        guard let requestCookieHeader = OpenCodeWebCookieSupport.requestCookieHeader(from: cookieHeader) else {
-            throw OpenCodeGoUsageError.invalidCredentials
-        }
-        let requestTimeout = min(timeout, self.optionalZenBalanceTimeout)
-        let workspaceID: String = if let override = self.normalizeWorkspaceID(workspaceIDOverride) {
-            override
-        } else {
-            try await self.fetchWorkspaceID(
-                cookieHeader: requestCookieHeader,
-                timeout: requestTimeout,
-                session: session)
-        }
-        let request = ZenBalanceRequest(
-            workspaceID: workspaceID, cookieHeader: requestCookieHeader, timeout: requestTimeout, session: session)
+        let request = try await self.workspaceRequest(
+            cookieHeader: cookieHeader,
+            timeout: min(timeout, self.optionalZenBalanceTimeout),
+            workspaceIDOverride: workspaceIDOverride,
+            session: session)
         do {
             let balance = try await self.fetchZenBalance(request)
             try Task.checkCancellation()
@@ -288,46 +282,35 @@ extension OpenCodeGoUsageFetcher {
     /// Migrated workspaces redirect `opencode.ai/workspace/<id>/go` to the console login route and
     /// answer with an empty SPA shell, so the scraped payload no longer exists. Workspaces that have
     /// not migrated yet still serve the legacy page, which stays as the fallback.
-    private static func fetchSubscriptionPayload(
-        workspaceID: String,
-        cookieHeader: String,
-        timeout: TimeInterval,
-        session: URLSession) async throws -> String
-    {
-        try await OpenCodeLegacyFallback.fetch(cookieHeader: cookieHeader) {
-            try await self.fetchConsoleGoStatus(
-                workspaceID: workspaceID,
-                cookieHeader: cookieHeader,
-                timeout: timeout,
-                session: session)
+    private static func fetchSubscriptionPayload(_ request: ZenBalanceRequest) async throws -> String {
+        try await OpenCodeLegacyFallback.fetch(cookieHeader: request.cookieHeader) {
+            let text = try await self.fetchConsoleText(
+                url: self.consoleGoStatusURL,
+                workspaceID: request.workspaceID,
+                cookieHeader: request.cookieHeader,
+                timeout: request.timeout,
+                session: request.session)
+            if OpenCodeWebParsing.isNullConsoleStatus(text) {
+                throw OpenCodeGoUsageError.noSubscription
+            }
+            guard self.parseConsoleGoStatus(text: text, now: Date()) != nil else {
+                Self.log.error("OpenCode Go console status payload missing usage fields.")
+                throw OpenCodeGoUsageError.parseFailed("Invalid Console usage payload.")
+            }
+            return text
         } legacy: {
-            try await self.fetchUsagePage(
-                workspaceID: workspaceID,
-                cookieHeader: cookieHeader,
-                timeout: timeout,
-                session: session)
+            let url = URL(string: "https://opencode.ai/workspace/\(request.workspaceID)/go") ?? OpenCodeServerRequest
+                .baseURL
+            let text = try await self.fetchPageText(
+                url: url, cookieHeader: request.cookieHeader, timeout: request.timeout, session: request.session)
+            guard self.parseSubscriptionJSON(text: text, now: Date()) != nil ||
+                OpenCodeWebParsing.legacyPercent("rollingUsage", in: text) != nil
+            else {
+                Self.log.error("OpenCode Go usage page payload missing usage fields.")
+                throw OpenCodeGoUsageError.parseFailed("Missing usage fields.")
+            }
+            return text
         }
-    }
-
-    private static func fetchUsagePage(
-        workspaceID: String,
-        cookieHeader: String,
-        timeout: TimeInterval,
-        session: URLSession) async throws -> String
-    {
-        let url = URL(string: "https://opencode.ai/workspace/\(workspaceID)/go") ?? OpenCodeServerRequest.baseURL
-        let text = try await self.fetchPageText(
-            url: url,
-            cookieHeader: cookieHeader,
-            timeout: timeout,
-            session: session)
-        guard self.parseSubscriptionJSON(text: text, now: Date()) != nil ||
-            OpenCodeWebParsing.legacyPercent("rollingUsage", in: text) != nil
-        else {
-            Self.log.error("OpenCode Go usage page payload missing usage fields.")
-            throw OpenCodeGoUsageError.parseFailed("Missing usage fields.")
-        }
-        return text
     }
 
     // MARK: - Console API
@@ -347,28 +330,6 @@ extension OpenCodeGoUsageFetcher {
             throw OpenCodeGoUsageError.parseFailed("Missing workspace id.")
         }
         return workspaceID
-    }
-
-    private static func fetchConsoleGoStatus(
-        workspaceID: String,
-        cookieHeader: String,
-        timeout: TimeInterval,
-        session: URLSession) async throws -> String
-    {
-        let text = try await self.fetchConsoleText(
-            url: self.consoleGoStatusURL,
-            workspaceID: workspaceID,
-            cookieHeader: cookieHeader,
-            timeout: timeout,
-            session: session)
-        if OpenCodeWebParsing.isNullConsoleStatus(text) {
-            throw OpenCodeGoUsageError.noSubscription
-        }
-        guard self.parseConsoleGoStatus(text: text, now: Date()) != nil else {
-            Self.log.error("OpenCode Go console status payload missing usage fields.")
-            throw OpenCodeGoUsageError.parseFailed("Invalid Console usage payload.")
-        }
-        return text
     }
 
     /// Console responses are JSON and report a signed-out session as HTTP 401, so unlike the legacy

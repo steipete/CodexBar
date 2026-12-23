@@ -99,13 +99,10 @@ extension StatusItemController {
         if !menu.items.isEmpty, menu.items.last?.isSeparatorItem != true {
             menu.addItem(.separator())
         }
-        for (index, plugin) in plugins.enumerated() {
+        for plugin in plugins {
             menu.addItem(self.makeUserPluginMenuCardItem(plugin, width: width))
-            if index < plugins.count - 1 {
-                menu.addItem(.separator())
-            }
+            menu.addItem(.separator())
         }
-        menu.addItem(.separator())
     }
 
     func makeUserPluginMenuCardItem(

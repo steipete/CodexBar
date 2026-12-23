@@ -2,7 +2,7 @@ import CodexBarCore
 import Foundation
 
 extension UsageStore {
-    private struct ResetBoundaryRefreshCandidate {
+    struct ResetBoundaryRefreshCandidate {
         var refreshAt: Date
         var boundaryRefreshAt: Date
     }
@@ -68,31 +68,14 @@ extension UsageStore {
         self.scheduledResetBoundaryRefreshAt = nil
     }
 
-    nonisolated static func nextResetBoundaryRefreshDate(
-        snapshots: [ProviderInstanceID: UsageSnapshot],
-        normalRefreshInterval: TimeInterval?,
-        minimumAutomaticRefreshInterval: TimeInterval? = nil,
-        attemptedBoundaryRefreshes: Set<Date> = [],
-        now: Date)
-        -> Date?
-    {
-        self.nextResetBoundaryRefreshCandidate(
-            snapshots: snapshots,
-            normalRefreshInterval: normalRefreshInterval,
-            minimumAutomaticRefreshInterval: minimumAutomaticRefreshInterval,
-            attemptedBoundaryRefreshes: attemptedBoundaryRefreshes,
-            now: now)?
-            .refreshAt
-    }
-
     nonisolated static func shouldRecordResetBoundaryAttempt(isRefreshing: Bool) -> Bool {
         !isRefreshing
     }
 
-    private nonisolated static func nextResetBoundaryRefreshCandidate(
+    nonisolated static func nextResetBoundaryRefreshCandidate(
         snapshots: [ProviderInstanceID: UsageSnapshot],
         normalRefreshInterval: TimeInterval?,
-        minimumAutomaticRefreshInterval: TimeInterval?,
+        minimumAutomaticRefreshInterval: TimeInterval? = nil,
         attemptedBoundaryRefreshes: Set<Date> = [],
         now: Date)
         -> ResetBoundaryRefreshCandidate?

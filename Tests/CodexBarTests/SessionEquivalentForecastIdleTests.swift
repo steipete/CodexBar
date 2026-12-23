@@ -6,6 +6,25 @@ import Testing
 @MainActor
 extension SessionEquivalentForecastTests {
     @Test
+    func `unchanged sample keeps the learned forecast scan`() async throws {
+        let store = UsageStorePlanUtilizationTests.makeStore()
+        store.settings.historicalTrackingEnabled = true
+        let now = Date(timeIntervalSince1970: 1_900_000_000)
+        let snapshot = Self.standardSnapshot(now: now)
+        let windows = try #require(store.sessionEquivalentWindows(provider: .zai, snapshot: snapshot))
+        for _ in 0..<2 {
+            await store.recordPlanUtilizationHistorySample(provider: .zai, snapshot: snapshot, now: now)
+            _ = store.sessionEquivalentForecast(
+                provider: .zai,
+                sessionWindow: windows.session,
+                weeklyWindow: windows.weekly,
+                historyIdentity: windows.historyIdentity,
+                now: now)
+        }
+        #expect(store.sessionEquivalentHistoryScanCount == 1)
+    }
+
+    @Test
     func `usage store preserves learned forecast while current session is idle`() throws {
         let store = UsageStorePlanUtilizationTests.makeStore()
         let fixture = Self.historyFixture(burns: [4, 8, 6, 10])

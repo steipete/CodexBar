@@ -1,12 +1,6 @@
 import Foundation
 
 // swiftformat:disable:next redundantSendable
-struct AntigravityQuotaSummary: Sendable, Equatable {
-    let description: String?
-    let groups: [AntigravityQuotaSummaryGroup]
-}
-
-// swiftformat:disable:next redundantSendable
 struct AntigravityQuotaSummaryGroup: Sendable, Equatable {
     let displayName: String
     let description: String?
@@ -56,10 +50,7 @@ extension AntigravityStatusProbe {
         guard !groups.isEmpty else {
             throw AntigravityStatusProbeError.parseFailed("Missing quota groups")
         }
-        return AntigravityStatusSnapshot(
-            quotaSummary: AntigravityQuotaSummary(description: payload.description, groups: groups),
-            accountEmail: nil,
-            accountPlan: nil)
+        return AntigravityStatusSnapshot(groups: groups)
     }
 
     private static func quotaSummaryGroup(from payload: QuotaSummaryGroupPayload) -> AntigravityQuotaSummaryGroup? {
@@ -162,5 +153,22 @@ private struct QuotaSummaryRemainingPayload: Decodable {
         let oneofCase = try container.decodeIfPresent(String.self, forKey: .oneofCase)
         self.remainingFraction = oneofCase == "remainingFraction"
             ? try container.decodeIfPresent(Double.self, forKey: .value) : nil
+    }
+}
+
+private struct CodeValue: Decodable {
+    let failure: String?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(Int.self) {
+            self.failure = value == 0 ? nil : String(value)
+            return
+        }
+        if let value = try? container.decode(String.self) {
+            self.failure = ["ok", "success", "0"].contains(value.lowercased()) ? nil : value
+            return
+        }
+        throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unsupported code type")
     }
 }
