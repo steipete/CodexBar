@@ -213,7 +213,7 @@ struct MuseCLIUsageTests {
     }
 
     @Test
-    func `help runs once per binary and a replacement must advertise usage again`() async throws {
+    func `help runs once per supporting binary and a replacement must advertise usage again`() async throws {
         let fixture = try Fixture(script: "exit 90")
         defer { fixture.remove() }
         let log = fixture.root.appendingPathComponent("calls")
@@ -230,7 +230,7 @@ struct MuseCLIUsageTests {
             let result = await fixture.refresh(mode: .cli)
             #expect(throws: MuseCLIError.unsupported) { try result.result.get() }
         }
-        #expect(try String(contentsOf: log, encoding: .utf8) == "--help\nusage\nusage\n--help\n")
+        #expect(try String(contentsOf: log, encoding: .utf8) == "--help\nusage\nusage\n--help\n--help\n")
     }
 
     @Test

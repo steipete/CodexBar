@@ -39,7 +39,7 @@ struct MuseCLIFetchStrategy: ProviderFetchStrategy {
     }
 
     private static let lock = NSLock()
-    private nonisolated(unsafe) static var usageSupport: [String: (stamp: LocalUsageFileStamp, supported: Bool)] = [:]
+    private nonisolated(unsafe) static var supportedBinaries: [String: LocalUsageFileStamp] = [:]
 
     static func fetchUsage(
         binary: String,
@@ -70,17 +70,14 @@ struct MuseCLIFetchStrategy: ProviderFetchStrategy {
         }
 
         do {
-            // Older builds can treat an unknown subcommand as a model prompt.
+            // Older builds can treat an unknown subcommand as a model prompt. Only support is remembered: an update
+            // behind a version manager's launcher does not change the file seen here.
             let stamp = LocalUsageFileStamp.read(at: URL(fileURLWithPath: binary).resolvingSymlinksInPath())
-            let supported: Bool
-            if let cached = self.lock.withLock({ self.usageSupport[binary] }), cached.stamp == stamp {
-                supported = cached.supported
-            } else {
+            if stamp == nil || self.lock.withLock({ self.supportedBinaries[binary] }) != stamp {
                 let help = try await run(["--help"], timeout: min(5, timeout), label: "muse help")
-                supported = self.supportsUsage(help)
-                if let stamp { self.lock.withLock { self.usageSupport[binary] = (stamp, supported) } }
+                guard self.supportsUsage(help) else { throw MuseCLIError.unsupported }
+                self.lock.withLock { self.supportedBinaries[binary] = stamp }
             }
-            guard supported else { throw MuseCLIError.unsupported }
             try Task.checkCancellation()
             let remaining = timeout - (ProcessInfo.processInfo.systemUptime - started)
             guard remaining > 0 else { throw SubprocessRunnerError.timedOut("muse usage") }
