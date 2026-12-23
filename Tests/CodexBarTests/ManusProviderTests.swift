@@ -104,12 +104,15 @@ struct ManusProviderTests {
     @Test
     func `manual cookie or environment session exempts Linux CLI from browser support`() async {
         let cli = ManusProviderDescriptor.descriptor.cli
-        let manual = ProviderSettingsSnapshot.make(
-            manus: .init(cookieSource: .manual, manualCookieHeader: "session_id=manual-token"))
-        let automatic = ProviderSettingsSnapshot.make(
-            manus: .init(cookieSource: .auto, manualCookieHeader: nil))
-        let off = ProviderSettingsSnapshot.make(
-            manus: .init(cookieSource: .off, manualCookieHeader: nil))
+        let manual = ProviderSettingsSnapshot(contributions: [
+            .manus(.init(cookieSource: .manual, manualCookieHeader: "session_id=manual-token")),
+        ])
+        let automatic = ProviderSettingsSnapshot(contributions: [
+            .manus(.init(cookieSource: .auto, manualCookieHeader: nil)),
+        ])
+        let off = ProviderSettingsSnapshot(contributions: [
+            .manus(.init(cookieSource: .off, manualCookieHeader: nil)),
+        ])
 
         #expect(cli.isBrowserSupportExempt(sourceMode: .auto, environment: nil, settings: manual))
         #expect(cli.isBrowserSupportExempt(
