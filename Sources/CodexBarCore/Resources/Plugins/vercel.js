@@ -76,6 +76,9 @@ defineProvider({
     const pass = data.token_pass;
     if (pass == null) return snapshot;
     if (!record(pass)) return fail();
+    // Undocumented, so an unknown format only leaves out the monthly usage.
+    const granted = typeof pass.granted === "string" && /^\d+(?:\.\d+)?$/.test(pass.granted) ? Number(pass.granted) : 0;
+    const monthlyGrant = Number.isFinite(granted) && granted > 0 ? granted : 0;
     const remaining = pass.remaining == null ? null : credit(pass.remaining);
     const monthlyReset = timestamp(pass.resets_at);
     const rows = [
@@ -83,6 +86,22 @@ defineProvider({
       { label: "Monthly reset", value: ctx.format.monthDay(monthlyReset) },
     ];
     details.push({ title: "Token Pass", rows });
+    if (monthlyGrant > 0 && remaining != null) {
+      const monthlyUsed = Math.max(0, monthlyGrant - remaining);
+      const monthlyAmounts = `${ctx.format.usd(monthlyUsed)} / ${ctx.format.usd(monthlyGrant)}`;
+      rows.splice(1, 0, { label: "Monthly usage", value: monthlyAmounts });
+      snapshot.extraWindows = [
+        {
+          id: "token-pass-monthly",
+          title: "Token Pass monthly",
+          window: {
+            usedPercent: ctx.pct(monthlyUsed, monthlyGrant),
+            resetsAt: monthlyReset,
+            resetDescription: monthlyAmounts,
+          },
+        },
+      ];
+    }
 
     const window = pass.window;
     if (window == null) return snapshot;
