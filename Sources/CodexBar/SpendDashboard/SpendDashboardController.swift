@@ -1285,11 +1285,7 @@ final class SpendDashboardController {
                   previous.provider == incoming.provider, previous.sourceKind == incoming.sourceKind
             else { return incoming }
             var input = incoming
-            // A settled fork gap is final like established history, so a pending refresh keeps it too.
-            if !incoming.snapshot.historyCoverageIsEstablished,
-               !SpendDashboardModel.hasSettledCodexForkGap(incoming),
-               previous.snapshot.historyCoverageIsEstablished || SpendDashboardModel.hasSettledCodexForkGap(previous)
-            {
+            if previous.snapshot.retainsCodexHistory(over: incoming.snapshot) {
                 input.snapshot = previous.snapshot
             }
             let details = previous.retainedDetailSnapshot ?? previous.snapshot

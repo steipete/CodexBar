@@ -120,6 +120,26 @@ struct UsageStoreSpendDashboardCodexCostCatchUpTests {
     }
 
     @Test
+    func `dashboard visits the next account while the first still has history pending`() async throws {
+        let store = try Self.makeStore(suite: "live-accounts")
+        let accounts = ["one", "two"].map { Self.account(id: $0, cacheIdentity: $0) }
+        var visits: [String] = []
+        store._test_spendDashboardCodexCostCatchUpStatusOverride = { _ in
+            .init(pending: true, progressKey: "queued", staleSnapshotUpdatedAt: .distantPast)
+        }
+        store._test_spendDashboardCodexCostCatchUpAdvanceOverride = { account, _, _ in
+            visits.append(account.id)
+            if visits.count == 2 { #expect(store.spendDashboardCodexCostCatchUpRevision == 1) }
+            return .init(
+                pending: visits.count == 1, progressKey: "pass-\(visits.count)", staleSnapshotUpdatedAt: Date())
+        }
+        store._test_spendDashboardCodexCostCatchUpSleepOverride = { _ in await Task.yield() }
+        store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts, mode: .accelerated)
+        await store.spendDashboardCodexCostCatchUpTask?.value
+        #expect(visits == ["one", "two", "one"])
+    }
+
+    @Test
     func `dashboard catch-up advances every account cache and publishes a reload revision`() async throws {
         let store = try Self.makeStore(suite: "all-accounts")
         let accounts = [
