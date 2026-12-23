@@ -197,7 +197,36 @@ public enum MiMoUsageFetcher {
             throw MiMoUsageError.networkError("HTTP \(response.statusCode)")
         }
 
+        if self.isHTMLResponse(response) {
+            throw MiMoUsageError.loginRequired
+        }
+
         return response.data
+    }
+
+    private static func isHTMLResponse(_ response: ProviderHTTPResponse) -> Bool {
+        if let contentType = response.response.value(forHTTPHeaderField: "Content-Type")?.lowercased(),
+           contentType.contains("text/html")
+        {
+            return true
+        }
+        return self.looksLikeHTML(response.data)
+    }
+
+    private static func looksLikeHTML(_ data: Data) -> Bool {
+        var bytes = data[...]
+        if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
+            bytes = bytes.dropFirst(3)
+        }
+        guard let firstNonWhitespace = bytes.first(where: { byte in
+            byte != UInt8(ascii: " ") &&
+                byte != UInt8(ascii: "\t") &&
+                byte != UInt8(ascii: "\n") &&
+                byte != UInt8(ascii: "\r")
+        }) else {
+            return false
+        }
+        return firstNonWhitespace == UInt8(ascii: "<")
     }
 
     static func parseCombinedSnapshot(
@@ -225,8 +254,16 @@ public enum MiMoUsageFetcher {
     }
 
     static func parseUsageSnapshot(from data: Data, now: Date = Date()) throws -> MiMoUsageSnapshot {
+        if self.looksLikeHTML(data) {
+            throw MiMoUsageError.loginRequired
+        }
         let decoder = JSONDecoder()
-        let response = try decoder.decode(BalanceResponse.self, from: data)
+        let response: BalanceResponse
+        do {
+            response = try decoder.decode(BalanceResponse.self, from: data)
+        } catch let error as DecodingError {
+            throw MiMoUsageError.parseFailed(error.localizedDescription)
+        }
 
         guard response.code == 0 else {
             let message = response.message?.trimmingCharacters(in: .whitespacesAndNewlines)

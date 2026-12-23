@@ -869,12 +869,7 @@ extension MiMoProviderTests {
                 }
 
                 if cookie.contains("expired-token") {
-                    let response = HTTPURLResponse(
-                        url: url,
-                        statusCode: 200,
-                        httpVersion: "HTTP/1.1",
-                        headerFields: ["Content-Type": "text/html"])!
-                    return (response, Data("<html>login</html>".utf8))
+                    return Self.makeResponse(url: url, body: "{invalid-json")
                 }
 
                 let body = """
@@ -1465,7 +1460,7 @@ extension MiMoProviderTests {
         return output
     }
 
-    private static func makeResponse(
+    static func makeResponse(
         url: URL,
         body: String,
         statusCode: Int = 200) -> (HTTPURLResponse, Data)
@@ -1519,7 +1514,7 @@ extension MiMoProviderTests {
         }
     }
 
-    private func makeContext(
+    func makeContext(
         sourceMode: ProviderSourceMode = .auto,
         settings: ProviderSettingsSnapshot? = nil,
         environment: [String: String] = [:]) -> ProviderFetchContext
