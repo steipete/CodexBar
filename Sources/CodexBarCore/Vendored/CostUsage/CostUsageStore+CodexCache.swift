@@ -1462,8 +1462,8 @@ package enum CostUsageStoreAccess {
         return stores.filter { $0.databaseURL.standardizedFileURL == url }
     }
 
-    /// Discards warm rows after their scanner releases its receipt; SQLite stays authoritative. Waits for a busy store
-    /// without blocking a cooperative thread.
+    /// Discards warm rows after their scanner releases its receipt, and the copy kept for reports; SQLite stays
+    /// authoritative. Waits for a busy store without blocking a cooperative thread.
     package static func releaseIdleScans() async {
         #if DEBUG
         if let store = CostUsageStoreTestHooks.current.scanStoreOverride {
@@ -1471,7 +1471,7 @@ package enum CostUsageStoreAccess {
             return
         }
         #endif
-        for store in self.sharedScanStores.stores {
+        for store in self.sharedScanStores.stores + self.sharedReadStores.stores {
             await store.releaseIdleCodexScan()
         }
     }
