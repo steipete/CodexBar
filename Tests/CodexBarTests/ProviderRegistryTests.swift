@@ -41,7 +41,6 @@ struct ProviderRegistryTests {
 
         let sharedStyles: [UsageProvider: UsageProvider] = [
             .azureopenai: .openai,
-            .alibabatokenplan: .alibaba,
             .moonshot: .kimi,
         ]
         for descriptor in ProviderDescriptorRegistry.all {
