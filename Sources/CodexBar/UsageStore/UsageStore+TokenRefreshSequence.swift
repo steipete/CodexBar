@@ -139,6 +139,8 @@ extension UsageStore {
         guard self.launchHistories == .reading, !Task.isCancelled else { return }
         if allProviders {
             self.launchHistories = .read
+            // An empty history publishes nothing, and the widget still shows the cost of the last launch.
+            self.persistWidgetSnapshot(reason: "launch-histories")
         } else {
             // The launch ended while a single provider was refreshing; the others are still unread.
             self.scheduleTokenRefresh()
