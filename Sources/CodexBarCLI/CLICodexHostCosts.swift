@@ -42,7 +42,7 @@ extension CodexBarCLI {
                 local: {
                     // Provider-specific by design: each host scans native Codex history exactly once.
                     // A remote caller waits a minute at most, so archives are left to a refresh on the host itself.
-                    let snapshot = try await CostUsageFetcher(calendar: calendar).loadTokenSnapshot(
+                    let snapshot = try await CostUsageFetcher(totalsIn: calendar).loadTokenSnapshot(
                         provider: .codex,
                         forceRefresh: force,
                         historyDays: days,

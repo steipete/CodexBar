@@ -97,8 +97,10 @@ public struct CostUsageFetcher: Sendable {
             ? nil : CostUsageScanner.Options(cacheRoot: cacheRoot, calendar: calendar ?? .current)
     }
 
-    package init(calendar: Calendar, refreshCodexArchives: Bool) {
+    /// For the command line, which prints totals and never compares quota windows.
+    package init(totalsIn calendar: Calendar, refreshCodexArchives: Bool = false) {
         var options = CostUsageScanner.Options(calendar: calendar)
+        options.includeQuotaSlices = false
         if refreshCodexArchives {
             options.readCodexArchives = true
             options.maxCodexSessionFileBytes = 0
@@ -964,8 +966,7 @@ public struct CostUsageFetcher: Sendable {
         let range = CostUsageScanner.CostUsageDayRange(since: since, until: now, calendar: scanner.calendar)
         let sources = openCode.scope == nil && !scanner.forceRescan
             ? try CodexHistorySources.read(options: scanner, range: range, checkCancellation: checkCancellation) : nil
-        // Only the menu compares quota windows. Callers without a context print or serve the totals.
-        let needsQuotaSlices = options.reportContext == .regular
+        let needsQuotaSlices = scanner.includeQuotaSlices && options.reportContext != .spendDashboard
         let store = CostUsageStoreAccess.scanStore(options: scanner)
         if let sources {
             let kept = store.syncKeptCodexHistories()
