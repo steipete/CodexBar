@@ -61,6 +61,39 @@ struct CostUsageClaudeWindowReuseTests {
         try fixture.expectColdOracle(month, days: 30)
     }
 
+    @Test(arguments: [
+        (CostUsageReportContext.spendDashboard, 90, CostUsageReportContext?.some(.regular), 30, 1),
+        (.spendDashboard, 90, nil, 30, 1),
+        (.regular, 30, .spendDashboard, 90, 2),
+        (.regular, 30, .spendDashboard, 30, 0),
+    ])
+    func `a first scan starts from what the other report has read`(
+        other: CostUsageReportContext,
+        otherDays: Int,
+        context: CostUsageReportContext?,
+        days: Int,
+        parses: Int) throws
+    {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write(path: "recent.jsonl", day: fixture.day(-2), id: "recent", input: 10)
+        _ = try fixture.write(path: "older.jsonl", day: fixture.day(-60), id: "older", input: 20)
+        _ = try fixture.write(path: "oldest.jsonl", day: fixture.day(-200), id: "oldest", input: 40)
+        // The larger duplicate is outside the shorter period, which then has to count the smaller one.
+        let events = try [(-60, 7), (-3, 5)].map { try fixture.event(day: fixture.day($0.0), id: "twice", input: $0.1) }
+        _ = try fixture.env.writeClaudeProjectFile(relativePath: "both.jsonl", contents: events.joined())
+        _ = try fixture.load(context: other, days: otherDays)
+
+        for round in 0..<2 {
+            let (report, work) = try fixture.load(context: context, days: days, cold: true)
+            #expect(work.transcriptParses == (round == 0 ? parses : 0))
+            try fixture.expectColdOracle(report, context: context, days: days)
+        }
+        let (again, work) = try fixture.load(context: other, days: otherDays, cold: true)
+        #expect(work.transcriptParses == 0)
+        try fixture.expectColdOracle(again, context: other, days: otherDays)
+    }
+
     /// Whoever scans first cannot read one file. The app then has to find it, whatever was stored.
     @Test(arguments: [(CostUsageReportContext?.none, 30), (.none, 7), (.regular, 30)], [false, true])
     func `the app reads a file again that could not be read before`(
