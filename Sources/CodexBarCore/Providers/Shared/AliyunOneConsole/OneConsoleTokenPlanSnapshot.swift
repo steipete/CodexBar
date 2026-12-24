@@ -5,7 +5,70 @@ extension ProviderMenuCardPresentation {
         showsPrimaryBalanceDescription: true,
         showsSecondaryBalanceDescription: true,
         hidesPrimaryResetWithoutDate: true,
-        extraRateWindowUsesResetDescriptionAsDetail: { $0.id == "monthly" })
+        extraRateWindowUsesResetDescriptionAsDetail: { $0.id == "monthly" || $0.id == OneConsoleAddOn.windowID })
+}
+
+extension ProviderUsagePresentation {
+    static func oneConsoleTokenPlan(rateWindowLabeler: RateWindowLabeler? = nil) -> Self {
+        Self(
+            rateWindowLabeler: rateWindowLabeler,
+            extraRateWindowSelector: { $0.extraRateWindows ?? [] },
+            iconWindowResolver: { context in
+                let snapshot = context.snapshot
+                return ProviderUsageWindowPair(
+                    primary: snapshot.primary,
+                    secondary: Self.exhaustedMonth(snapshot) ?? snapshot.secondary)
+            },
+            menuBarBalanceDetailLabels: [OneConsoleAddOn.balanceLabel],
+            legacyMenuBarShowsBalance: false,
+            menuBarWindowResolver: { context in
+                guard context.metric == .automatic, let month = Self.exhaustedMonth(context.snapshot)
+                else { return .unhandled }
+                return .resolved(month)
+            },
+            primaryBindingQuotaLanes: [.secondary],
+            menuCard: .oneConsoleQuota,
+            optionalDetails: .init(
+                hiddenTitlesWithoutOptionalUsage: [OneConsoleAddOn.detailTitle],
+                hiddenWindowIDsWithoutOptionalUsage: [OneConsoleAddOn.windowID]))
+    }
+
+    /// Only the monthly plan can cap rolling windows. Purchased packs are independent.
+    private static func exhaustedMonth(_ snapshot: UsageSnapshot) -> RateWindow? {
+        snapshot.extraRateWindows?.first { $0.id == "monthly" && $0.usageKnown && $0.window.usedPercent >= 100 }?.window
+    }
+}
+
+struct OneConsoleAddOn: Sendable {
+    typealias Request = @Sendable () async throws -> Data
+
+    static let api = "zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/addon/summary"
+    static let windowID = "addon"
+    static let detailTitle = "Add-on balance"
+    static let balanceLabel = "Balance"
+
+    static func commodityCode(mainland: Bool) -> String {
+        mainland ? "sfm_tokenplansoloaddon_public_cn" : "sfm_tokenplansoloaddon_public_intl"
+    }
+
+    let total: Double
+    let remaining: Double
+    let count: Int
+    let expiresAt: Date?
+
+    init?(data: Data) {
+        guard let payload = try? AlibabaTokenPlanUsageFetcher.validatedPayload(from: data),
+              let summary = OneConsoleJSON.findObject(containingAnyOf: ["activeCount"], in: payload),
+              let active = OneConsoleJSON.finiteNumber(summary["activeCount"]), let count = Int(exactly: active),
+              count > 0,
+              let total = OneConsoleJSON.finiteNumber(summary["totalCredits"]), total > 0,
+              let remaining = OneConsoleJSON.finiteNumber(summary["remainingCredits"]), (0...total).contains(remaining)
+        else { return nil }
+        self.count = count
+        self.total = total
+        self.remaining = remaining
+        self.expiresAt = OneConsoleJSON.epochMilliseconds(summary["nearestExpireTime"])
+    }
 }
 
 protocol OneConsoleTokenPlanSnapshot {
@@ -21,6 +84,8 @@ protocol OneConsoleTokenPlanSnapshot {
     var weeklyTotalQuota: Double? { get }
     var weeklyResetsAt: Date? { get }
     var monthlyWindow: RateWindow? { get }
+    var addOn: OneConsoleAddOn? { get set }
+    var addOnRequest: OneConsoleAddOn.Request? { get set }
     var updatedAt: Date { get }
 
     init(
@@ -40,6 +105,39 @@ protocol OneConsoleTokenPlanSnapshot {
 }
 
 extension OneConsoleTokenPlanSnapshot {
+    func offeringAddOn(_ request: @escaping OneConsoleAddOn.Request) -> Self {
+        // Qwen's legacy Team response can also arrive through the Individual endpoint.
+        guard self.fiveHourUsedPercent != nil || self.weeklyUsedPercent != nil || self.monthlyWindow != nil
+        else { return self }
+        var snapshot = self
+        snapshot.addOnRequest = request
+        return snapshot
+    }
+
+    func fetchingAddOn(for context: ProviderFetchContext) async throws -> Self {
+        // Guard and diagnostic commands run against a deadline and judge the plan's own limits.
+        guard context.includeOptionalUsage, context.runtime == .app || context.requiresOptionalUsageCompleteness
+        else { return self }
+        return try await self.fetchingAddOn()
+    }
+
+    func fetchingAddOn() async throws -> Self {
+        guard let addOnRequest else { return self }
+        try Task.checkCancellation()
+        do {
+            // Long enough for `bl`, a Node program, to start and reach the console.
+            let data = try await RPCRequestTimeout.run(
+                seconds: 5, timeoutError: URLError(.timedOut), onTimeout: {}, operation: addOnRequest)
+            try Task.checkCancellation()
+            var snapshot = self
+            snapshot.addOn = OneConsoleAddOn(data: data)
+            return snapshot
+        } catch {
+            try OneConsole.checkCancellation(error)
+            return self
+        }
+    }
+
     func usageSnapshot(for provider: UsageProvider) -> UsageSnapshot {
         let primary = Self.personalWindow(
             percent: self.fiveHourUsedPercent,
@@ -52,12 +150,37 @@ extension OneConsoleTokenPlanSnapshot {
             minutes: 7 * 24 * 60,
             reset: self.weeklyResetsAt)
         let monthlyIsPrimary = primary == nil && secondary == nil
+        var extras: [NamedRateWindow] = []
+        if !monthlyIsPrimary, let month = self.monthlyWindow {
+            extras.append(NamedRateWindow(id: "monthly", title: "Monthly", window: month))
+        }
+        var details: [ProviderDetailSection] = []
+        if let addOn {
+            let used = addOn.total - addOn.remaining
+            let window = RateWindow(
+                usedPercent: used / addOn.total * 100,
+                windowMinutes: nil,
+                resetsAt: nil,
+                resetDescription: Self.detail(used, total: addOn.total, label: "used"))
+            extras.append(NamedRateWindow(id: OneConsoleAddOn.windowID, title: "Add-on credits", window: window))
+            let expiry = addOn.expiresAt.map {
+                // Stored with the snapshot, so it must not name a day relative to the refresh.
+                let date = $0.formatted(
+                    .dateTime.month(.abbreviated).day().hour().minute().locale(UsageFormatter.currentLocale()))
+                return addOn.count > 1 ? "Next pack expires \(date)" : "Expires \(date)"
+            }
+            details.append(.makeSection(title: OneConsoleAddOn.detailTitle, rows: [
+                .makeRow(
+                    label: OneConsoleAddOn.balanceLabel,
+                    value: "\(Self.format(addOn.remaining)) credits",
+                    secondaryValue: expiry),
+            ]))
+        }
         return UsageSnapshot(
             primary: monthlyIsPrimary ? self.monthlyWindow : primary,
             secondary: secondary,
-            extraRateWindows: monthlyIsPrimary ? nil : self.monthlyWindow.map {
-                [NamedRateWindow(id: "monthly", title: "Monthly", window: $0)]
-            },
+            extraRateWindows: extras.isEmpty ? nil : extras,
+            details: details,
             updatedAt: self.updatedAt,
             identity: ProviderIdentitySnapshot(
                 providerID: provider.instanceID,

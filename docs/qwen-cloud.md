@@ -28,6 +28,10 @@ CLI aliases continue to select this international provider; use `qwen-cn` to sel
 - **Current quota windows**: Shows reported 5-hour, weekly, and monthly usage percentages, reset times, and plan-specific
   credit limits from the same APIs used by the Qwen Cloud dashboard.
 - Monthly-only responses use the primary **Monthly** bar. When rolling windows are also present, monthly usage appears as a separate **Monthly** row; absent quota totals remain unknown.
+- **Add-on credits**: Individual plans show active purchased packs together in a separate usage bar. The balance shows
+  remaining credits and the next pack expiry when available. Choose **Balance** in **Settings → Menu Bar** to display
+  the remaining amount. An exhausted month still shows in Auto and on the icon. Pack expiry and depletion
+  do not trigger plan resets or quota warnings.
 - **Cookie-based auth**: Uses the shared supported-browser order and access gate, or a pasted `Cookie:` header.
 - **Adjustable menu-bar display**: In **Settings → Menu Bar**, add the session/weekly percentage or usage-bar
   items and arrange them like any other provider.
@@ -68,6 +72,9 @@ For Team accounts, use the same procedure from `https://home.qwencloud.com/analy
   A reset appears only when a reset date is available. Team remains the row title without a cycle date.
 - Calls Qwen Cloud's current individual Token Plan APIs through the `sfm_bailian` console gateway:
   `personal/api/v2/usage`, `personal/api/v2/subscription`, and `personal/api/v2/quota-config`.
+- Successful Individual usage also requests `personal/api/v2/addon/summary` with the same session. If no packs are
+  active or the summary is unavailable, the bar and balance stay absent. Team skips this request, and so do
+  `codexbar guard`, `codexbar diagnose`, and the app when **Show optional credits, spending & billing details** is off.
 - The usage response supplies the 5-hour, weekly, and monthly consumed ratios and reset times. The subscription response
   identifies the active tier, and quota configuration supplies that tier's numeric credit limits.
 - Sends form-encoded fields for `product=sfm_bailian`, `action=IntlBroadScopeAspnGateway`,
