@@ -83,12 +83,6 @@ public struct CostUsageQuotaWeek: Sendable, Equatable {
         self.offset == 0
     }
 
-    /// True when this window is within a day of the nominal 7×24h weekly quota.
-    public var isNominalWeek: Bool {
-        abs(self.end.timeIntervalSince(self.start) - TimeInterval(CostUsageTokenSnapshot.quotaWeekMinutes * 60))
-            < 24 * 60 * 60
-    }
-
     public init(
         offset: Int,
         start: Date,
@@ -290,13 +284,6 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     /// window complete — must gate on this rather than on `historyCoverageIsEstablished` alone.
     public var historyIsFullyScanned: Bool {
         self.historyCoverageIsEstablished && !self.historyScanIsPartial
-    }
-
-    public func currentDayEntry(calendar: Calendar = .current) -> CostUsageDailyReport.Entry? {
-        Self.entry(
-            in: self.daily,
-            forLocalDayContaining: self.historyEndDate ?? self.updatedAt,
-            calendar: self.bucketCalendar ?? calendar)
     }
 
     public func summary(forLastDays requestedDays: Int, calendar sourceCalendar: Calendar = .current)

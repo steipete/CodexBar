@@ -34,7 +34,7 @@ struct StatusMenuSwitcherTrackingTests {
             StatusItemController.setMenuRefreshEnabledForTesting(previousMenuRefresh)
         }
 
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = true
@@ -99,7 +99,7 @@ struct StatusMenuSwitcherTrackingTests {
             StatusItemController.setMenuRefreshEnabledForTesting(previousMenuRefresh)
         }
 
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = true
@@ -161,16 +161,5 @@ struct StatusMenuSwitcherTrackingTests {
         let unrelatedMouseUp = try #require(switcher._test_mouseUpEvent(buttonTag: 1))
 
         #expect(!switcher.handleMenuTrackingMouseUp(unrelatedMouseUp))
-    }
-
-    private func makeSettings() -> SettingsStore {
-        let suite = "StatusMenuSwitcherTrackingTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
     }
 }

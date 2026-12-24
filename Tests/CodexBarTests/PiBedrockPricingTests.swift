@@ -30,8 +30,8 @@ struct PiBedrockPricingTests {
         for provider in [UsageProvider.codex, .claude] {
             #expect(try self.scan(env: env, day: day, provider: provider).report.data.isEmpty)
         }
-        let cached = PiSessionCostScanner.loadCachedDailyReport(
-            provider: .pi, since: day, until: day, now: day, cacheRoot: env.cacheRoot)
+        let cached = PiSessionCostScanner.loadCachedDailyReportResult(
+            provider: .pi, since: day, until: day, now: day, cacheRoot: env.cacheRoot)?.report
         #expect(cached?.summary?.totalTokens == 560)
 
         #expect(try ModelsDevCache.save(

@@ -1925,6 +1925,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "Anjuran";
 "Session cookies" = "Sesi cookies";
+"All saved sessions use the same User-Agent." = "Semua sesi yang disimpan menggunakan User-Agent yang sama.";
 "Store multiple TypeSafe Cookie headers." = "Simpan beberapa header TypeSafe Cookie.";
 "Base" = "Pangkalan";
 "T3 Chat cost summary is not supported." = "Ringkasan biaya T3 Chat tidak didukung.";

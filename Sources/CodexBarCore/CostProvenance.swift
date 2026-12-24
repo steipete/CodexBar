@@ -10,10 +10,6 @@ public enum CostProvenance: String, Sendable, Equatable, Codable {
     case mixed
     case unknown
 
-    public var isBillingReceipt: Bool {
-        false
-    }
-
     /// Narrow a snapshot-level provenance to the costs actually present in a window.
     /// Daily vendor-reported rows stay vendor-metered even when `meteredCostUSD` is absent.
     public static func forWindow(
@@ -60,13 +56,6 @@ public struct CostUsageCoverageCounts: Sendable, Equatable, Codable {
 
     public var total: Int {
         self.priced + self.unpriced + self.unmetered + self.estimated
-    }
-
-    public var coverageRatio: Double? {
-        let measured = self.priced + self.estimated
-        let denominator = self.total
-        guard denominator > 0 else { return nil }
-        return Double(measured) / Double(denominator)
     }
 
     public mutating func merge(_ other: CostUsageCoverageCounts) {

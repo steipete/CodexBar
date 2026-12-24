@@ -74,25 +74,6 @@ struct CodexPATTests {
     }
 
     @Test
-    func `auto usage strategy prefers PAT over OAuth`() {
-        #expect(
-            CodexProviderDescriptor.resolveUsageStrategy(
-                selectedDataSource: .auto,
-                hasOAuthCredentials: true,
-                hasPATCredentials: true).dataSource == .pat)
-        #expect(
-            CodexProviderDescriptor.resolveUsageStrategy(
-                selectedDataSource: .auto,
-                hasOAuthCredentials: true,
-                hasPATCredentials: false).dataSource == .oauth)
-        #expect(
-            CodexProviderDescriptor.resolveUsageStrategy(
-                selectedDataSource: .pat,
-                hasOAuthCredentials: true,
-                hasPATCredentials: false).dataSource == .pat)
-    }
-
-    @Test
     func `User-Agent uses the Settings Codex version without a hardcoded fallback`() {
         #expect(
             CodexCLIUserAgent.normalizedCLIVersion("codex-cli 0.148.0-alpha.9")

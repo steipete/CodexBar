@@ -182,7 +182,7 @@ struct CodexUserFacingErrorTests {
 
     @Test
     func `successful provider diagnostic does not make usage stale`() {
-        let settings = self.makeSettingsStore(suite: "CodexUserFacingErrorTests-success-diagnostic")
+        let settings = testSettingsStore(suiteName: "CodexUserFacingErrorTests-success-diagnostic")
         let store = self.makeUsageStore(settings: settings)
         store.diagnostics[.grok] = GrokStatusProbe.teamUsageUnavailableMessage
 
@@ -197,7 +197,7 @@ struct CodexUserFacingErrorTests {
 
     @Test
     func `providers pane codex model uses sanitized values`() {
-        let settings = self.makeSettingsStore(suite: "CodexUserFacingErrorTests-pane-model")
+        let settings = testSettingsStore(suiteName: "CodexUserFacingErrorTests-pane-model")
         let store = self.makeUsageStore(settings: settings)
         store.errors[.codex] =
             "Codex connection failed: failed to fetch codex rate limits: "
@@ -224,7 +224,7 @@ struct CodexUserFacingErrorTests {
 
     @Test
     func `menu card hides optional codex setup diagnostics kept by providers pane`() throws {
-        let settings = self.makeSettingsStore(suite: "CodexUserFacingErrorTests-menu-diagnostics")
+        let settings = testSettingsStore(suiteName: "CodexUserFacingErrorTests-menu-diagnostics")
         let store = self.makeUsageStore(settings: settings)
         store.lastCreditsError = UsageError.noRateLimitsFound.errorDescription
         store.lastOpenAIDashboardError =
@@ -256,7 +256,7 @@ struct CodexUserFacingErrorTests {
 
     @Test
     func `providers pane codex error display keeps raw full text for copy`() {
-        let settings = self.makeSettingsStore(suite: "CodexUserFacingErrorTests-pane-error-display")
+        let settings = testSettingsStore(suiteName: "CodexUserFacingErrorTests-pane-error-display")
         let store = self.makeUsageStore(settings: settings)
         let raw =
             "Codex connection failed: failed to fetch codex rate limits: "
@@ -271,7 +271,7 @@ struct CodexUserFacingErrorTests {
     }
 
     private func makeUsageStore(suite: String) -> UsageStore {
-        let settings = self.makeSettingsStore(suite: suite)
+        let settings = testSettingsStore(suiteName: suite)
         return self.makeUsageStore(settings: settings)
     }
 
@@ -281,28 +281,5 @@ struct CodexUserFacingErrorTests {
             browserDetection: BrowserDetection(cacheTTL: 0),
             settings: settings,
             startupBehavior: .testing)
-    }
-
-    private func makeSettingsStore(suite: String) -> SettingsStore {
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let configStore = testConfigStore(suiteName: suite)
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore(),
-            codexCookieStore: InMemoryCookieHeaderStore(),
-            claudeCookieStore: InMemoryCookieHeaderStore(),
-            cursorCookieStore: InMemoryCookieHeaderStore(),
-            opencodeCookieStore: InMemoryCookieHeaderStore(),
-            factoryCookieStore: InMemoryCookieHeaderStore(),
-            minimaxCookieStore: InMemoryMiniMaxCookieStore(),
-            minimaxAPITokenStore: InMemoryMiniMaxAPITokenStore(),
-            kimiTokenStore: InMemoryKimiTokenStore(),
-            augmentCookieStore: InMemoryCookieHeaderStore(),
-            ampCookieStore: InMemoryCookieHeaderStore(),
-            copilotTokenStore: InMemoryCopilotTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore())
     }
 }

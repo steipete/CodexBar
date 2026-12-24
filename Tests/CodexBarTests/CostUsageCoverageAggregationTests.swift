@@ -60,7 +60,6 @@ struct CostUsageCoverageAggregationTests {
         }
         #expect(coverage == CostUsageCoverageCounts(priced: 3))
         #expect(coverage.total == 3)
-        #expect(coverage.coverageRatio == 1)
     }
 
     @Test(arguments: [false, true])
@@ -164,6 +163,5 @@ struct CostUsageCoverageAggregationTests {
         #expect(accumulator.counts == CostUsageCoverageCounts(
             priced: Int.max - 3, unpriced: 1, unmetered: 1, estimated: 1))
         #expect(accumulator.counts.total == Int.max)
-        #expect(accumulator.counts.coverageRatio != nil)
     }
 }

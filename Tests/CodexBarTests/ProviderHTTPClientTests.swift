@@ -97,6 +97,34 @@ struct ProviderHTTPClientTests {
     }
 
     @Test
+    func `requests keep nothing on disk and earlier files are removed`() throws {
+        let configuration = ProviderHTTPClient.defaultConfiguration()
+        #expect(configuration.urlCache == nil)
+        #expect(configuration.httpCookieStorage == nil)
+
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("http-files-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches")
+        let removed = [
+            "Caches/codexbar/Cache.db", "Caches/codexbar/Cache.db-wal", "Caches/codexbar/fsCachedData/1",
+            "Caches/example.debug/Cache.db", "Caches/org.swift.foundation.URLCache/codexbar/1",
+            "HTTPStorages/codexbar.binarycookies",
+        ].map(root.appendingPathComponent)
+        let kept = ["Caches/codexbar/cost-usage/ledger", "Caches/other/Cache.db", "HTTPStorages/other.binarycookies"]
+            .map(root.appendingPathComponent)
+        for file in removed + kept {
+            try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: file)
+        }
+
+        HTTPDiskStorage.removeFiles(caches: caches, library: root, bundleIdentifier: "example.debug")
+
+        #expect(removed.filter { files.fileExists(atPath: $0.path) }.isEmpty)
+        #expect(kept.allSatisfy { files.fileExists(atPath: $0.path) })
+    }
+
+    @Test
     func `client loads requests through an injected session`() async throws {
         StubURLProtocol.requests = []
         StubURLProtocol.handler = { request in

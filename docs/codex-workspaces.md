@@ -63,7 +63,6 @@ The supported internal presentation boundary is:
 
 - `CostUsageFetcher.loadCachedCodexLocalProjectUsageSnapshot`
 - `CostUsageFetcher.loadCodexLocalProjectUsageSnapshot`
-- `CostUsageFetcher.clearCachedCodexLocalProjectUsageSnapshot`
 - `CodexLocalProjectUsageSnapshot`
 - `CodexLocalProjectUsageIndexProgress`
 

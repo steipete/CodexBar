@@ -8,8 +8,7 @@ struct ZaiAvailabilityTests {
     @Test
     func `enables zai when token exists in store`() throws {
         let suite = "ZaiAvailabilityTests-token"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
 
         let tokenStore = StubZaiTokenStore(token: "zai-test-token")
@@ -31,15 +30,7 @@ struct ZaiAvailabilityTests {
 
     @Test
     func `enables zai when token exists in token accounts`() throws {
-        let suite = "ZaiAvailabilityTests-token-accounts"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let configStore = testConfigStore(suiteName: suite)
-
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore())
+        let settings = testSettingsStore(suiteName: "ZaiAvailabilityTests-token-accounts")
         let store = UsageStore(
             fetcher: UsageFetcher(environment: [:]),
             browserDetection: BrowserDetection(cacheTTL: 0),

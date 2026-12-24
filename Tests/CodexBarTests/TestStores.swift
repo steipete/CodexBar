@@ -12,7 +12,7 @@ final class InMemoryUserDefaults: UserDefaults, @unchecked Sendable {
 
     init(values: [String: Any] = [:]) {
         self.values = values
-        super.init(suiteName: "InMemoryUserDefaults-\(UUID().uuidString)")!
+        super.init(suiteName: nil)!
     }
 
     override func object(forKey defaultName: String) -> Any? {
@@ -85,6 +85,10 @@ final class InMemoryUserDefaults: UserDefaults, @unchecked Sendable {
 
     override func set(_ url: URL?, forKey defaultName: String) {
         self.set(url as Any?, forKey: defaultName)
+    }
+
+    override func synchronize() -> Bool {
+        true
     }
 
     override func dictionaryRepresentation() -> [String: Any] {
@@ -227,8 +231,22 @@ func testSettingsStore(
             preconditionFailure("Could not save test config: \(error)")
         }
     }
-    return SettingsStore(
+    return testSettingsStore(
         userDefaults: defaults,
+        configStore: configStore,
+        tokenAccountStore: tokenAccountStore,
+        keychainAccessPolicy: keychainAccessPolicy)
+}
+
+@MainActor
+func testSettingsStore(
+    userDefaults: UserDefaults,
+    configStore: CodexBarConfigStore,
+    tokenAccountStore: any ProviderTokenAccountStoring = InMemoryTokenAccountStore(),
+    keychainAccessPolicy: SettingsStoreKeychainAccessPolicy = .defaultPolicy) -> SettingsStore
+{
+    SettingsStore(
+        userDefaults: userDefaults,
         configStore: configStore,
         zaiTokenStore: NoopZaiTokenStore(),
         syntheticTokenStore: NoopSyntheticTokenStore(),

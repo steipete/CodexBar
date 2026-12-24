@@ -12,16 +12,9 @@ struct AugmentSignInMenuTests {
     ])
     func `menu offers the browser sign-in only when the session is missing or expired`(
         error: AugmentStatusProbeError,
-        isOffered: Bool) throws
+        isOffered: Bool)
     {
-        let suite = "AugmentSignInMenuTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: "AugmentSignInMenuTests")
         settings.statusChecksEnabled = false
         let fetcher = UsageFetcher(environment: [:])
         let store = UsageStore(

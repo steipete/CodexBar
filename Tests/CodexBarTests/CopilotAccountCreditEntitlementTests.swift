@@ -62,10 +62,9 @@ struct CopilotAccountCreditEntitlementTests {
     @Test
     func `account credit entitlements persist through the config store`() throws {
         let suite = "CopilotAccountCreditEntitlementTests-persistence"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
-        let first = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let first = testSettingsStore(userDefaults: defaults, configStore: configStore)
 
         first.addTokenAccount(provider: .copilot, label: "Work", token: "token-1")
         let account = try #require(first.selectedTokenAccount(for: .copilot))
@@ -75,7 +74,7 @@ struct CopilotAccountCreditEntitlementTests {
             seatCreditEntitlement: "1500")
 
         let reloadedStore = testConfigStore(suiteName: suite, reset: false)
-        let second = Self.makeSettingsStore(userDefaults: defaults, configStore: reloadedStore)
+        let second = testSettingsStore(userDefaults: defaults, configStore: reloadedStore)
         let reloaded = try #require(second.selectedTokenAccount(for: .copilot))
         #expect(reloaded.seatCreditEntitlement == "1500")
         let snapshot = second.copilotSettingsSnapshot(tokenOverride: nil)
@@ -86,35 +85,8 @@ struct CopilotAccountCreditEntitlementTests {
         suiteName: String = "CopilotAccountCreditEntitlementTests")
         -> SettingsStore
     {
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defaults.removePersistentDomain(forName: suiteName)
-        defaults.set(false, forKey: "debugDisableKeychainAccess")
-        return Self.makeSettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suiteName))
-    }
-
-    private static func makeSettingsStore(
-        userDefaults: UserDefaults,
-        configStore: CodexBarConfigStore)
-        -> SettingsStore
-    {
-        SettingsStore(
-            userDefaults: userDefaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore(),
-            codexCookieStore: InMemoryCookieHeaderStore(),
-            claudeCookieStore: InMemoryCookieHeaderStore(),
-            cursorCookieStore: InMemoryCookieHeaderStore(),
-            opencodeCookieStore: InMemoryCookieHeaderStore(),
-            factoryCookieStore: InMemoryCookieHeaderStore(),
-            minimaxCookieStore: InMemoryMiniMaxCookieStore(),
-            minimaxAPITokenStore: InMemoryMiniMaxAPITokenStore(),
-            kimiTokenStore: InMemoryKimiTokenStore(),
-            augmentCookieStore: InMemoryCookieHeaderStore(),
-            ampCookieStore: InMemoryCookieHeaderStore(),
-            copilotTokenStore: InMemoryCopilotTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore())
+        testSettingsStore(suiteName: suiteName) { defaults in
+            defaults.set(false, forKey: "debugDisableKeychainAccess")
+        }
     }
 }

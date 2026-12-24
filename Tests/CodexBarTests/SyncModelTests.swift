@@ -167,12 +167,6 @@ struct SyncModelTests {
     }
 
     @Test
-    func `newer schema version requires an app update`() {
-        #expect(CodexBarSyncSchema.canApply(1))
-        #expect(!CodexBarSyncSchema.canApply(2))
-    }
-
-    @Test
     func `account snapshot canonical round trip keeps stable identity`() throws {
         let usage = UsageSnapshot(
             primary: RateWindow(

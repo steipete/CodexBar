@@ -32,16 +32,16 @@ struct CursorSessionStoreTests {
     }
 
     @Test
-    func `session store has valid session loads from disk`() async throws {
+    func `session store loads from disk and stays empty after clearing`() async throws {
         let directory = Self.fixtureDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let fileURL = directory.appendingPathComponent("cursor-session.json")
         let writer = CursorSessionStore(fileURL: fileURL)
         try await writer.setCookies([Self.cookie(name: "validCookie", value: "validValue")])
         let reader = CursorSessionStore(fileURL: fileURL)
-        #expect(await reader.hasValidSession())
+        #expect(await reader.getCookies().count == 1)
         await reader.clearCookies()
-        #expect(await !(reader.hasValidSession()))
+        #expect(await reader.getCookies().isEmpty)
     }
 
     private static func fixtureDirectory() -> URL {

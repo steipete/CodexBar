@@ -480,9 +480,7 @@ struct MenuBarMetricWindowResolverTests {
             ],
             updatedAt: now)
 
-        let window = MenuBarMetricWindowResolver.antigravityQuotaSummaryRankingWindow(
-            snapshot: snapshot,
-            now: now)
+        let window = Self.exhaustedFirstAntigravityWindow(snapshot: snapshot, now: now)
 
         #expect(window?.usedPercent == 85)
         #expect(window?.resetsAt == expectedReset)
@@ -531,9 +529,7 @@ struct MenuBarMetricWindowResolverTests {
             ],
             updatedAt: now)
 
-        let window = MenuBarMetricWindowResolver.antigravityQuotaSummaryRankingWindow(
-            snapshot: snapshot,
-            now: now)
+        let window = Self.exhaustedFirstAntigravityWindow(snapshot: snapshot, now: now)
 
         #expect(window?.resetsAt == nearestFutureReset)
     }
@@ -566,9 +562,7 @@ struct MenuBarMetricWindowResolverTests {
                 secondary: nil,
                 extraRateWindows: orderedRows,
                 updatedAt: now)
-            let window = MenuBarMetricWindowResolver.antigravityQuotaSummaryRankingWindow(
-                snapshot: snapshot,
-                now: now)
+            let window = Self.exhaustedFirstAntigravityWindow(snapshot: snapshot, now: now)
 
             #expect(window?.resetDescription == "z")
         }
@@ -641,6 +635,16 @@ struct MenuBarMetricWindowResolverTests {
         let snapshot = UsageSnapshot(primary: nil, secondary: nil, updatedAt: Date())
 
         #expect(!MenuBarMetricWindowResolver.antigravityQuotaSummaryFamiliesAreAllBlocked(snapshot: snapshot))
+    }
+
+    private static func exhaustedFirstAntigravityWindow(snapshot: UsageSnapshot, now: Date) -> RateWindow? {
+        MenuBarMetricWindowResolver.rateWindow(
+            preference: .automatic,
+            provider: .antigravity,
+            snapshot: snapshot,
+            supportsAverage: false,
+            antigravityPrioritizeExhaustedQuotas: true,
+            now: now)
     }
 
     private static func antigravitySummarySnapshot(

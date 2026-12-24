@@ -4,13 +4,6 @@ import Foundation
 import SweetCookieKit
 
 public enum KimiCookieImporter {
-    public static func desktopAuthToken(
-        region: KimiRegion = .china,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> String?
-    {
-        self.desktopCredential(region: region, homeDirectory: homeDirectory)?.token
-    }
-
     static func desktopCredential(
         region: KimiRegion = .china,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> KimiWebCredential?

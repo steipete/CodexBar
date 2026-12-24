@@ -9,9 +9,7 @@ import FoundationNetworking
 struct QwenCloudHTTPTransport: ProviderHTTPTransport {
     private static let sharedSession: URLSession = {
         let configuration = ProviderHTTPClient.defaultConfiguration()
-        configuration.httpCookieStorage = nil
         configuration.urlCredentialStorage = nil
-        configuration.httpShouldSetCookies = false
         return URLSession(configuration: configuration)
     }()
 

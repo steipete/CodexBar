@@ -21,13 +21,12 @@ struct SettingsStoreRefreshDefaultTests {
     }
 
     @Test
-    func `fresh install defaults to adaptive and persists the choice`() throws {
+    func `fresh install defaults to adaptive and persists the choice`() {
         let suite = "SettingsStoreRefreshDefaultTests-fresh-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
 
-        let store = self.makeStore(defaults: defaults, configStore: configStore)
+        let store = testSettingsStore(userDefaults: defaults, configStore: configStore)
 
         #expect(store.refreshFrequency == .adaptive)
         #expect(store.refreshFrequency.seconds == nil)
@@ -37,36 +36,28 @@ struct SettingsStoreRefreshDefaultTests {
         #expect(!store.shouldRequestAdaptiveActivityScanConsent)
 
         defaults.set(true, forKey: "providerDetectionCompleted")
-        let reloaded = self.makeStore(defaults: defaults, configStore: configStore)
+        let reloaded = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded.refreshFrequency == .adaptive)
         #expect(reloaded.adaptiveActivityScanConsent == .undecided)
     }
 
     @Test
-    func `unrecognized refresh frequency keeps the legacy fallback`() throws {
-        let suite = "SettingsStoreRefreshDefaultTests-invalid-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func `unrecognized refresh frequency keeps the legacy fallback`() {
+        let defaults = InMemoryUserDefaults()
         defaults.set("legacyValue", forKey: "refreshFrequency")
 
-        let store = self.makeStore(
-            defaults: defaults,
-            configStore: testConfigStore(suiteName: suite))
+        let store = testSettingsStore(suiteName: #function, userDefaults: defaults)
 
         #expect(store.refreshFrequency == .fiveMinutes)
         #expect(defaults.string(forKey: "refreshFrequency") == RefreshFrequency.fiveMinutes.rawValue)
     }
 
     @Test(arguments: PreviousLaunchMarker.allCases)
-    func `legacy unset refresh keeps five minute fallback`(marker: PreviousLaunchMarker) throws {
-        let suite = "SettingsStoreRefreshDefaultTests-legacy-\(marker)-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func `legacy unset refresh keeps five minute fallback`(marker: PreviousLaunchMarker) {
+        let defaults = InMemoryUserDefaults()
         marker.seed(defaults)
 
-        let store = self.makeStore(
-            defaults: defaults,
-            configStore: testConfigStore(suiteName: suite))
+        let store = testSettingsStore(suiteName: #function, userDefaults: defaults)
 
         #expect(store.refreshFrequency == .fiveMinutes)
         #expect(defaults.string(forKey: "refreshFrequency") == RefreshFrequency.fiveMinutes.rawValue)
@@ -75,46 +66,37 @@ struct SettingsStoreRefreshDefaultTests {
     @Test
     func `existing config without launch markers keeps five minute fallback`() throws {
         let suite = "SettingsStoreRefreshDefaultTests-existing-config-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
         try configStore.save(CodexBarConfig.makeDefault())
 
-        let store = self.makeStore(defaults: defaults, configStore: configStore)
+        let store = testSettingsStore(userDefaults: defaults, configStore: configStore)
 
         #expect(store.refreshFrequency == .fiveMinutes)
         #expect(defaults.string(forKey: "refreshFrequency") == RefreshFrequency.fiveMinutes.rawValue)
     }
 
     @Test
-    func `non string refresh value keeps five minute fallback`() throws {
-        let suite = "SettingsStoreRefreshDefaultTests-non-string-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func `non string refresh value keeps five minute fallback`() {
+        let defaults = InMemoryUserDefaults()
         defaults.set(17, forKey: "refreshFrequency")
 
-        let store = self.makeStore(
-            defaults: defaults,
-            configStore: testConfigStore(suiteName: suite))
+        let store = testSettingsStore(suiteName: #function, userDefaults: defaults)
 
         #expect(store.refreshFrequency == .fiveMinutes)
         #expect(defaults.string(forKey: "refreshFrequency") == RefreshFrequency.fiveMinutes.rawValue)
     }
 
     @Test
-    func `every valid stored refresh frequency remains authoritative`() throws {
+    func `every valid stored refresh frequency remains authoritative`() {
         let markers: [PreviousLaunchMarker?] = [nil, .providerDetection, .appGroupMigration]
         for frequency in RefreshFrequency.allCases {
             for marker in markers {
-                let suite = "SettingsStoreRefreshDefaultTests-valid-\(UUID().uuidString)"
-                let defaults = try #require(UserDefaults(suiteName: suite))
-                defer { defaults.removePersistentDomain(forName: suite) }
+                let defaults = InMemoryUserDefaults()
                 defaults.set(frequency.rawValue, forKey: "refreshFrequency")
                 marker?.seed(defaults)
 
-                let store = self.makeStore(
-                    defaults: defaults,
-                    configStore: testConfigStore(suiteName: suite))
+                let store = testSettingsStore(suiteName: #function, userDefaults: defaults)
 
                 #expect(store.refreshFrequency == frequency)
                 #expect(defaults.string(forKey: "refreshFrequency") == frequency.rawValue)
@@ -126,12 +108,11 @@ struct SettingsStoreRefreshDefaultTests {
     }
 
     @Test
-    func `adaptive activity consent is explicit and persists`() throws {
+    func `adaptive activity consent is explicit and persists`() {
         let suite = "SettingsStoreRefreshDefaultTests-consent-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
-        let store = self.makeStore(defaults: defaults, configStore: configStore)
+        let store = testSettingsStore(userDefaults: defaults, configStore: configStore)
 
         store.refreshFrequency = .adaptiveAgentAware
         #expect(!store.adaptiveActivityScanningEnabled)
@@ -142,7 +123,7 @@ struct SettingsStoreRefreshDefaultTests {
         #expect(!store.shouldRequestAdaptiveActivityScanConsent)
         #expect(defaults.string(forKey: "adaptiveActivityScanConsent") == "allowed")
 
-        let reloaded = self.makeStore(defaults: defaults, configStore: configStore)
+        let reloaded = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded.adaptiveActivityScanConsent == .allowed)
         #expect(reloaded.adaptiveActivityScanningEnabled)
 
@@ -152,16 +133,12 @@ struct SettingsStoreRefreshDefaultTests {
     }
 
     @Test
-    func `invalid consent fails closed and requests a decision`() throws {
-        let suite = "SettingsStoreRefreshDefaultTests-invalid-consent-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func `invalid consent fails closed and requests a decision`() {
+        let defaults = InMemoryUserDefaults()
         defaults.set(RefreshFrequency.adaptiveAgentAware.rawValue, forKey: "refreshFrequency")
         defaults.set("legacy", forKey: "adaptiveActivityScanConsent")
 
-        let store = self.makeStore(
-            defaults: defaults,
-            configStore: testConfigStore(suiteName: suite))
+        let store = testSettingsStore(suiteName: #function, userDefaults: defaults)
 
         #expect(store.adaptiveActivityScanConsent == .undecided)
         #expect(!store.adaptiveActivityScanningEnabled)
@@ -170,16 +147,12 @@ struct SettingsStoreRefreshDefaultTests {
     }
 
     @Test
-    func `plain adaptive never requests consent or scans`() throws {
-        let suite = "SettingsStoreRefreshDefaultTests-existing-adaptive-consent-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func `plain adaptive never requests consent or scans`() {
+        let defaults = InMemoryUserDefaults()
         defaults.set(true, forKey: "providerDetectionCompleted")
         defaults.set(RefreshFrequency.adaptive.rawValue, forKey: "refreshFrequency")
 
-        let store = self.makeStore(
-            defaults: defaults,
-            configStore: testConfigStore(suiteName: suite))
+        let store = testSettingsStore(suiteName: #function, userDefaults: defaults)
 
         #expect(store.refreshFrequency == .adaptive)
         #expect(store.adaptiveActivityScanConsent == .undecided)
@@ -191,13 +164,9 @@ struct SettingsStoreRefreshDefaultTests {
     }
 
     @Test
-    func `consent prompt is limited to agent aware adaptive`() throws {
-        let suite = "SettingsStoreRefreshDefaultTests-consent-prompt-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let store = self.makeStore(
-            defaults: defaults,
-            configStore: testConfigStore(suiteName: suite))
+    func `consent prompt is limited to agent aware adaptive`() {
+        let defaults = InMemoryUserDefaults()
+        let store = testSettingsStore(suiteName: #function, userDefaults: defaults)
 
         #expect(!store.shouldRequestAdaptiveActivityScanConsent)
 
@@ -215,29 +184,14 @@ struct SettingsStoreRefreshDefaultTests {
     }
 
     @Test
-    func `reselecting agent aware adaptive after decline requests consent again`() throws {
-        let suite = "SettingsStoreRefreshDefaultTests-consent-reselect-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let store = self.makeStore(
-            defaults: defaults,
-            configStore: testConfigStore(suiteName: suite))
+    func `reselecting agent aware adaptive after decline requests consent again`() {
+        let defaults = InMemoryUserDefaults()
+        let store = testSettingsStore(suiteName: #function, userDefaults: defaults)
 
         store.adaptiveActivityScanConsent = .declined
         store.refreshFrequency = .adaptiveAgentAware
 
         #expect(store.adaptiveActivityScanConsent == .undecided)
         #expect(store.shouldRequestAdaptiveActivityScanConsent)
-    }
-
-    private func makeStore(
-        defaults: UserDefaults,
-        configStore: CodexBarConfigStore) -> SettingsStore
-    {
-        SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
     }
 }

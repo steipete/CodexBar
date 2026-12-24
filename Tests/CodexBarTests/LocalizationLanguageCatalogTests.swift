@@ -338,41 +338,38 @@ struct LocalizationLanguageCatalogTests {
 
     @Test
     func `system language preserves an external Apple Languages override`() {
-        Self.withTemporaryDefaults(for: #function) { defaults, _ in
-            defaults.set(["de"], forKey: "AppleLanguages")
+        let defaults = InMemoryUserDefaults()
+        defaults.set(["de"], forKey: "AppleLanguages")
 
-            AppLanguagePreferenceMigration.clearLegacyOverrideIfOwned(
-                storedAppLanguage: "",
-                defaults: defaults)
+        AppLanguagePreferenceMigration.clearLegacyOverrideIfOwned(
+            storedAppLanguage: "",
+            defaults: defaults)
 
-            #expect(defaults.stringArray(forKey: "AppleLanguages") == ["de"])
-        }
+        #expect(defaults.stringArray(forKey: "AppleLanguages") == ["de"])
     }
 
     @Test
     func `matching legacy language override is cleared`() {
-        Self.withTemporaryDefaults(for: #function) { defaults, suiteName in
-            defaults.set(["ja"], forKey: "AppleLanguages")
+        let defaults = InMemoryUserDefaults()
+        defaults.set(["ja"], forKey: "AppleLanguages")
 
-            AppLanguagePreferenceMigration.clearLegacyOverrideIfOwned(
-                storedAppLanguage: "ja",
-                defaults: defaults)
+        AppLanguagePreferenceMigration.clearLegacyOverrideIfOwned(
+            storedAppLanguage: "ja",
+            defaults: defaults)
 
-            #expect(defaults.persistentDomain(forName: suiteName)?["AppleLanguages"] == nil)
-        }
+        #expect(defaults.object(forKey: "AppleLanguages") == nil)
     }
 
     @Test
     func `unrelated external language override is preserved`() {
-        Self.withTemporaryDefaults(for: #function) { defaults, _ in
-            defaults.set(["de"], forKey: "AppleLanguages")
+        let defaults = InMemoryUserDefaults()
+        defaults.set(["de"], forKey: "AppleLanguages")
 
-            AppLanguagePreferenceMigration.clearLegacyOverrideIfOwned(
-                storedAppLanguage: "ja",
-                defaults: defaults)
+        AppLanguagePreferenceMigration.clearLegacyOverrideIfOwned(
+            storedAppLanguage: "ja",
+            defaults: defaults)
 
-            #expect(defaults.stringArray(forKey: "AppleLanguages") == ["de"])
-        }
+        #expect(defaults.stringArray(forKey: "AppleLanguages") == ["de"])
     }
 
     @Test
@@ -980,17 +977,6 @@ extension LocalizationLanguageCatalogTests {
         let english = try #require(NSDictionary(contentsOf: enURL) as? [String: String])
         let localized = try #require(NSDictionary(contentsOf: localizedURL) as? [String: String])
         return (english, localized)
-    }
-
-    private static func withTemporaryDefaults(
-        for testName: String,
-        _ body: (UserDefaults, String) -> Void)
-    {
-        let suiteName = "LocalizationLanguageCatalogTests.\(testName).\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defaults.removePersistentDomain(forName: suiteName)
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        body(defaults, suiteName)
     }
 }
 

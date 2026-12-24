@@ -67,6 +67,62 @@ struct UsageStoreManualTokenRefreshTests {
         #expect(store.memoryPressureReliefTask != first)
     }
 
+    @Test(arguments: [false, true])
+    func `a launch reads the histories only after the first usage numbers`(menuOpens: Bool) async throws {
+        let store = Self.makeStore()
+        let recorder = TokenRefreshRecorder()
+        store._test_providerRefreshOverride = { _ in }
+        store._test_tokenUsageRefreshOverride = { provider, force in
+            await recorder.record(provider: provider, force: force)
+        }
+        store.launchHistories = .waiting
+        store.launchHistoriesDelay = menuOpens ? .seconds(600) : .milliseconds(200)
+
+        await store.refresh(forceTokenUsage: false)
+        #expect(store.tokenRefreshSequenceTask == nil)
+        #expect(!store.sharedSpendDashboardObservationStarted)
+        #expect(await recorder.calls.isEmpty)
+        let wait = try #require(store.launchHistoriesTask)
+
+        if menuOpens {
+            store.noteMenuOpened()
+            #expect(wait.isCancelled)
+        } else {
+            await wait.value
+        }
+        defer { store.stopSharedSpendDashboardPublication() }
+        #expect(store.launchHistories == .reading)
+        #expect(store.launchHistoriesTask == nil)
+        #expect(store.sharedSpendDashboardObservationStarted)
+        await store.tokenRefreshSequenceTask?.value
+        #expect(await recorder.calls.map(\.provider) == [.codex])
+        #expect(store.launchHistories == .read)
+    }
+
+    @Test
+    func `a launch that ends during a single provider refresh still reads the other histories`() async {
+        let store = Self.makeStore(enabledProviders: [.codex, .claude])
+        let gate = TokenRefreshGate()
+        let recorder = TokenRefreshRecorder()
+        store._test_tokenUsageRefreshOverride = { provider, force in
+            await recorder.record(provider: provider, force: force)
+            if force { await gate.run(provider: provider, force: force) }
+        }
+        store.launchHistories = .waiting
+        defer { store.stopSharedSpendDashboardPublication() }
+
+        let single = Task { @MainActor in await store.refreshTokenUsageNow(for: .codex, force: true) }
+        await gate.waitForStart()
+        store.startHistories()
+        #expect(store.launchHistories == .reading)
+        await gate.release()
+        await single.value
+
+        await store.tokenRefreshSequenceTask?.value
+        #expect(await recorder.calls.map(\.provider).contains(.claude))
+        #expect(store.launchHistories == .read)
+    }
+
     @Test
     func `manual refresh waits for token-cost refresh before completing`() async {
         let store = Self.makeStore()

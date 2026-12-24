@@ -1920,6 +1920,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "Uppmaningar";
 "Session cookies" = "Session cookies";
+"All saved sessions use the same User-Agent." = "Alla sparade sessioner använder samma User-Agent.";
 "Store multiple TypeSafe Cookie headers." = "Lagra flera TypeSafe Cookie rubriker.";
 "Base" = "Bas";
 "T3 Chat cost summary is not supported." = "T3 Chat kostnadsöversikt stöds inte.";

@@ -792,14 +792,11 @@ extension CostUsageQuotaWeekLinuxTests {
 
         #expect(current?.start == banked)
         #expect(current?.totalCostUSD == 3)
-        #expect(current?.isNominalWeek == true)
         #expect(afterOfficial?.start == official)
         #expect(afterOfficial?.end == banked)
         #expect(afterOfficial?.totalCostUSD == 2)
-        #expect(afterOfficial?.isNominalWeek == false)
         #expect(beforeOfficial?.end == official)
         #expect(beforeOfficial?.totalCostUSD == 1)
-        #expect(beforeOfficial?.isNominalWeek == true)
     }
 
     @Test

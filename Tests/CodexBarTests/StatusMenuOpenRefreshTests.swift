@@ -736,7 +736,10 @@ extension StatusMenuTests {
         defer { controller._test_openMenuRebuildObserver = nil }
 
         controller.deferSwitcherMenuRebuildIfStillVisible(menu, provider: .codex)
-        controller.refreshOpenMenuIfStillVisible(menu, provider: .codex)
+        controller.invalidateMenus(
+            refreshOpenMenus: true,
+            deferOpenParentMenuRebuild: true,
+            allowStaleContentDuringDataRefresh: true)
 
         await expectEventually { rootRebuildCount != 0 }
 

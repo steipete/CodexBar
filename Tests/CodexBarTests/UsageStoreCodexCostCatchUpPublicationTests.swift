@@ -339,7 +339,7 @@ struct UsageStoreCodexCostCatchUpPublicationTests {
         #expect(store.codexCostCatchUpActivity?.pauseReason == nil)
     }
 
-    @Test(arguments: ["stop", "window", "disabled"])
+    @Test(arguments: ["window", "disabled"])
     func `obsolete completion cannot publish after its context changes`(change: String) async throws {
         let store = try Self.makeStore(suite: "context-\(change)")
         let now = Date()
@@ -347,7 +347,6 @@ struct UsageStoreCodexCostCatchUpPublicationTests {
         Self.stubCompletion(on: store)
         store._test_cachedCodexTokenSnapshotLoaderOverride = { _, _, _ in
             switch change {
-            case "stop": store.stopCodexCostCatchUp()
             case "window": store.settings.costUsageHistoryDays = 7
             default: store.settings.costUsageEnabled = false
             }

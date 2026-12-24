@@ -263,7 +263,7 @@ struct PopupLocalizationTests {
 
     @Test
     func `provider organization entries preserve provider supplied text`() throws {
-        let settings = try Self.makeSettingsStore(suite: "PopupLocalizationTests-organizations")
+        let settings = Self.makeSettingsStore(suite: "PopupLocalizationTests-organizations")
         settings.kiloKnownOrganizations = [
             KiloOrganization(id: "org_cost", name: "Cost", role: "Today"),
         ]
@@ -287,14 +287,8 @@ struct PopupLocalizationTests {
         #expect(orgEntry.localizesSubtitle == false)
     }
 
-    private static func makeSettingsStore(suite: String) throws -> SettingsStore {
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+    private static func makeSettingsStore(suite: String) -> SettingsStore {
+        let settings = testSettingsStore(suiteName: suite)
         settings.statusChecksEnabled = false
         return settings
     }

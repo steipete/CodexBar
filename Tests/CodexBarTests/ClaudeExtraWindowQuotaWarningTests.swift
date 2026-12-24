@@ -5,16 +5,6 @@ import Testing
 
 @MainActor
 struct ClaudeExtraWindowQuotaWarningTests {
-    private func makeSettings(suiteName: String) -> SettingsStore {
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defaults.removePersistentDomain(forName: suiteName)
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suiteName),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
-    }
-
     @MainActor
     final class SessionQuotaNotifierSpy: SessionQuotaNotifying {
         private(set) var quotaWarningPosts: [(
@@ -41,7 +31,7 @@ struct ClaudeExtraWindowQuotaWarningTests {
 
     @Test
     func `claude scoped weekly and routines extra windows fire independent weekly warnings`() {
-        let settings = self.makeSettings(suiteName: "ClaudeExtraWindowQuotaWarningTests-independent")
+        let settings = testSettingsStore(suiteName: "ClaudeExtraWindowQuotaWarningTests-independent")
         settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
         settings.quotaWarningNotificationsEnabled = true
@@ -238,7 +228,7 @@ struct ClaudeExtraWindowQuotaWarningTests {
         suiteName: String,
         thresholds: [Int] = [50]) -> (SettingsStore, UsageStore, SessionQuotaNotifierSpy)
     {
-        let settings = self.makeSettings(suiteName: suiteName)
+        let settings = testSettingsStore(suiteName: suiteName)
         settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
         settings.quotaWarningNotificationsEnabled = true

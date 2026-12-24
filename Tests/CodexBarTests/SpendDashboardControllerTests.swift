@@ -639,11 +639,8 @@ struct SpendDashboardControllerTests {
     }
 
     @Test
-    func `range selection persists the shared reporting period`() throws {
-        let suite = "SpendDashboardControllerTests-days"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func `range selection persists the shared reporting period`() {
+        let defaults = InMemoryUserDefaults()
         let controller = SpendDashboardController(
             userDefaults: defaults,
             requestBuilder: { mode in

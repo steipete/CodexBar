@@ -339,11 +339,6 @@ public struct CursorStatusSnapshot: Sendable {
     /// Request limit (non-nil indicates legacy request-based plan)
     public let requestsLimit: Int?
 
-    /// Whether this is a legacy request-based plan (vs token-based)
-    public var isLegacyRequestPlan: Bool {
-        self.requestsLimit != nil
-    }
-
     public init(
         planPercentUsed: Double,
         autoPercentUsed: Double? = nil,
@@ -593,10 +588,6 @@ public actor CursorSessionStore {
         try? FileManager.default.removeItem(at: self.fileURL)
     }
 
-    public func hasValidSession() -> Bool {
-        !self.getCookies().isEmpty
-    }
-
     private func loadFromDiskIfNeeded() {
         guard !self.hasLoadedFromDisk else { return }
         self.hasLoadedFromDisk = true
@@ -755,11 +746,6 @@ public struct CursorStatusProbe: Sendable {
     }
 
     #endif
-
-    /// Fetch Cursor usage with manual cookie header (for debugging).
-    public func fetchWithManualCookies(_ cookieHeader: String) async throws -> CursorStatusSnapshot {
-        try await self.fetchWithCookieHeader(cookieHeader)
-    }
 
     /// Fetch Cursor usage using browser cookies with fallback to stored session.
     public func fetch(

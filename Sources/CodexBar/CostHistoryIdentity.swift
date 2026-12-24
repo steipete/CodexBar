@@ -57,10 +57,4 @@ extension SpendDashboardModel.SessionRow {
             path: self.projectPath,
             hidePersonalInfo: hidePersonalInfo)
     }
-
-    func displaySubtitle(hidePersonalInfo: Bool, calendar: Calendar) -> String {
-        let projectName = hidePersonalInfo ? nil : self.projectName
-        let date = SpendActivityDateFormatting.mediumDateString(self.lastActivity, calendar: calendar)
-        return [projectName, self.modelName, date].compactMap(\.self).joined(separator: " · ")
-    }
 }

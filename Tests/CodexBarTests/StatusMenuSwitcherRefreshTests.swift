@@ -718,15 +718,9 @@ struct StatusMenuSwitcherRefreshTests {
     }
 
     private static func makeSettings() -> SettingsStore {
-        let suite = "StatusMenuSwitcherRefreshTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        defaults.set(true, forKey: "providerDetectionCompleted")
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        testSettingsStore(suiteName: "StatusMenuSwitcherRefreshTests") { defaults in
+            defaults.set(true, forKey: "providerDetectionCompleted")
+        }
     }
 
     private static func enableCodexAndClaude(_ settings: SettingsStore) {

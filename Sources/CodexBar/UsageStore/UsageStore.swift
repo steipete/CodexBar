@@ -361,6 +361,11 @@ final class UsageStore {
     /// In-memory only; paths and session identities never enter the refresh policy.
     @ObservationIgnored private(set) var lastCodingActivityAt: Date?
     @ObservationIgnored var adaptiveRefreshScheduledAt: Date?
+    /// Where a launch is with the local histories, which it reads last.
+    @ObservationIgnored var launchHistories = LaunchHistories.read
+    @ObservationIgnored var launchHistoriesTask: Task<Void, Never>?
+    /// How long after the first usage numbers the app counts as fully started.
+    @ObservationIgnored var launchHistoriesDelay: Duration = .seconds(10)
     @ObservationIgnored var tokenRefreshSequenceTask: Task<Void, Never>?
     @ObservationIgnored var tokenRefreshSequenceToken: UUID?
     @ObservationIgnored var tokenRefreshSequenceProvider: ProviderInstanceID?
@@ -372,7 +377,6 @@ final class UsageStore {
     @ObservationIgnored var codexCostCatchUpToken: UUID?
     @ObservationIgnored var codexCostCatchUpScopeSignature: String?
     @ObservationIgnored var codexCostCatchUpMode: CodexCostCatchUpMode = .automatic
-    @ObservationIgnored var codexCostCatchUpStopRequested = false
     @ObservationIgnored var codexCostCatchUpPassIsRunning = false
     @ObservationIgnored var codexCostCatchUpRestartRequested = false
     @ObservationIgnored var spendDashboardCodexCostCatchUpTask: Task<Void, Never>?
@@ -578,8 +582,8 @@ final class UsageStore {
         self.pruneUserPluginHookState()
         self.observeSettingsChanges()
         guard self.startupBehavior.automaticallyStartsBackgroundWork else { return }
+        self.launchHistories = .waiting
         self.hydrateCachedTokenSnapshots()
-        self.startSharedSpendDashboardPublication()
         self.detectVersions()
         self.updateProviderRuntimes()
         LoginShellPathCache.shared.captureOnce()
@@ -779,7 +783,9 @@ final class UsageStore {
             self.clearUnavailableProviderState(
                 displayEnabledProviders: enabledProviderSet,
                 availableProviders: Set(refreshProviders))
-            self.scheduleStorageFootprintRefresh(for: displayEnabledProviders.compactMap(\.firstPartyProvider))
+            if self.launchHistories != .waiting || enrichmentMode != .automatic {
+                self.scheduleStorageFootprintRefresh(for: displayEnabledProviders.compactMap(\.firstPartyProvider))
+            }
 
             await withTaskGroup(of: Void.self) { group in
                 let statusRefresh = ProviderStatusRefresh()
@@ -949,6 +955,7 @@ final class UsageStore {
     deinit {
         self.codexWeeklyResetFollowUps.values.forEach { $0.task.cancel() }
         self.timerTask?.cancel()
+        self.launchHistoriesTask?.cancel()
         self.tokenRefreshSequenceTask?.cancel()
         self.codexCostCatchUpTask?.cancel()
         self.forcedRefreshEnrichmentTask?.cancel()
@@ -1466,6 +1473,7 @@ extension UsageStore {
 
     func noteMenuOpened(at date: Date = Date()) {
         self.lastMenuOpenAt = date
+        self.startHistories()
         self.advanceAdaptiveTimerIfEarlier(at: date)
     }
 }

@@ -45,19 +45,16 @@ final class SparklePreferenceFixture: UpdaterProviding {
     let defaults: UserDefaults
     private let directory: URL
     private let bundle: Bundle
-    private let domain: String
     private var sparkle: SPUUpdater
     let isAvailable = true
     let unavailableReason: String? = nil
     let updateStatus = UpdateStatus()
 
     init(install: Bool, checks: Bool = true) throws {
-        let domain = "com.example.codexbar.updater-test.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defaults.set(checks, forKey: "SUEnableAutomaticChecks")
-        defaults.set(checks, forKey: "autoUpdateEnabled")
-        defaults.set(install, forKey: "SUAutomaticallyUpdate")
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(domain + ".app")
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("com.example.codexbar.updater-test.\(UUID().uuidString).app", isDirectory: true)
+        // Sparkle looks up its host identifier independently. An absolute domain keeps delayed writes in the fixture.
+        let domain = directory.appendingPathComponent("preferences").path
         let contents = directory.appendingPathComponent("Contents")
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
         let info: [String: Any] = [
@@ -70,7 +67,10 @@ final class SparklePreferenceFixture: UpdaterProviding {
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: contents.appendingPathComponent("Info.plist"))
         let bundle = try #require(Bundle(url: directory))
-        self.domain = domain
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defaults.set(checks, forKey: "SUEnableAutomaticChecks")
+        defaults.set(checks, forKey: "autoUpdateEnabled")
+        defaults.set(install, forKey: "SUAutomaticallyUpdate")
         self.defaults = defaults
         self.directory = directory
         self.bundle = bundle
@@ -92,7 +92,7 @@ final class SparklePreferenceFixture: UpdaterProviding {
     }
 
     func cleanup() {
-        self.defaults.removePersistentDomain(forName: self.domain)
+        self.defaults.synchronize()
         try? FileManager.default.removeItem(at: self.directory)
     }
 

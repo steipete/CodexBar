@@ -15,13 +15,15 @@ struct CursorAppAuthLinuxTests {
         let staleCookie = try #require(HTTPCookie(properties: [
             .domain: "cursor-isolation.invalid", .path: "/", .name: "WorkosCursorSessionToken", .value: "stale",
         ]))
-        let configuration = URLSessionConfiguration.ephemeral
+        let configuration = ProviderHTTPClient.defaultConfiguration()
         configuration.protocolClasses = [CursorCookieIsolationProtocol.self]
-        let cookieStorage = try #require(configuration.httpCookieStorage)
+        let cookieStorage = HTTPCookieStorage.shared
+        defer { cookieStorage.deleteCookie(staleCookie) }
         let probe = CursorStatusProbe(
             baseURL: url,
             browserDetection: BrowserDetection(cacheTTL: 0),
-            urlSession: CursorStatusProbe.makeHTTPClient(configuration: configuration),
+            urlSession: ProviderHTTPClient(
+                session: ProviderHTTPClient.redirectGuardedSession(configuration: configuration)),
             appAuthStores: [CursorAppAuthStore(dbPath: fixture.database.path)])
         for _ in 0..<3 {
             let snapshot = try await probe.fetch(allowCachedSessions: false)

@@ -33,11 +33,11 @@ struct SettingsStoreCoverageTests {
         let defaults = InMemoryUserDefaults()
         defaults.set(absolute, forKey: "resetTimesShowAbsolute")
         let config = testConfigStore(suiteName: UUID().uuidString)
-        let settings = Self.makeSettingsStore(userDefaults: defaults, configStore: config)
+        let settings = testSettingsStore(userDefaults: defaults, configStore: config)
         #expect(settings.menuResetTimeDisplayStyle == (absolute ? .absolute : .countdown))
         settings.menuResetTimeDisplayStyle = .combined
 
-        let reloaded = Self.makeSettingsStore(userDefaults: defaults, configStore: config)
+        let reloaded = testSettingsStore(userDefaults: defaults, configStore: config)
         #expect(reloaded.menuResetTimeDisplayStyle == .combined)
         #expect(reloaded.resetTimeDisplayStyle == (absolute ? .absolute : .countdown))
 
@@ -65,8 +65,7 @@ struct SettingsStoreCoverageTests {
     @Test
     func `provider ordering and caching`() throws {
         let suite = "SettingsStoreCoverageTests-ordering-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
         let config = CodexBarConfig(providers: [
             ProviderConfig(id: .zai),
@@ -74,7 +73,7 @@ struct SettingsStoreCoverageTests {
             ProviderConfig(id: .claude),
         ])
         try configStore.save(config)
-        let settings = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let settings = testSettingsStore(userDefaults: defaults, configStore: configStore)
         let ordered = settings.orderedProviders()
         let cached = settings.orderedProviders()
 
@@ -163,31 +162,29 @@ struct SettingsStoreCoverageTests {
     }
 
     @Test
-    func `copilot budget extras default off and persist in provider snapshot`() throws {
+    func `copilot budget extras default off and persist in provider snapshot`() {
         let suite = "SettingsStoreCoverageTests-copilot-budget-extras-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
 
-        let initial = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let initial = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(initial.copilotBudgetExtrasEnabled == false)
         #expect(initial.copilotSettingsSnapshot(tokenOverride: nil).budgetExtrasEnabled == false)
 
         initial.copilotBudgetExtrasEnabled = true
 
-        let reloaded = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let reloaded = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded.copilotBudgetExtrasEnabled)
         #expect(reloaded.copilotSettingsSnapshot(tokenOverride: nil).budgetExtrasEnabled)
     }
 
     @Test
-    func `agent sessions default off and persist explicit opt in`() throws {
+    func `agent sessions default off and persist explicit opt in`() {
         let suite = "SettingsStoreCoverageTests-agent-sessions-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
 
-        let initial = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let initial = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(initial.agentSessionsEnabled == false)
         #expect(initial.agentSessionLabelStyle == .project)
         #expect(defaults.object(forKey: "agentSessionsEnabled") == nil)
@@ -198,19 +195,18 @@ struct SettingsStoreCoverageTests {
         #expect(defaults.object(forKey: "agentSessionsEnabled") as? Bool == true)
         #expect(defaults.string(forKey: "agentSessionLabelStyle") == "descriptiveAndProject")
 
-        let reloaded = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let reloaded = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded.agentSessionsEnabled)
         #expect(reloaded.agentSessionLabelStyle == .descriptiveAndProject)
     }
 
     @Test
-    func `background low power mode defaults off persists and drives effective web saver`() throws {
+    func `background low power mode defaults off persists and drives effective web saver`() {
         let suite = "SettingsStoreCoverageTests-background-low-power-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
 
-        let initial = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let initial = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(initial.backgroundWorkLowPowerModePreference == .off)
         #expect(initial.backgroundWorkLowPowerModeEnabled == false)
         #expect(defaults.string(forKey: "backgroundWorkLowPowerModePreference") == "off")
@@ -222,7 +218,7 @@ struct SettingsStoreCoverageTests {
         #expect(initial.backgroundWorkSettingsRevision == revision + 1)
         #expect(initial.effectiveOpenAIWebBatterySaverEnabled)
 
-        let reloaded = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let reloaded = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded.backgroundWorkLowPowerModeEnabled)
         #expect(reloaded.effectiveOpenAIWebBatterySaverEnabled)
 
@@ -232,46 +228,43 @@ struct SettingsStoreCoverageTests {
     }
 
     @Test
-    func `background low power mode migrates legacy enabled flag to on preference`() throws {
+    func `background low power mode migrates legacy enabled flag to on preference`() {
         let suite = "SettingsStoreCoverageTests-background-low-power-migration-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         defaults.set(true, forKey: "backgroundWorkLowPowerModeEnabled")
         let configStore = testConfigStore(suiteName: suite)
 
-        let migrated = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let migrated = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(migrated.backgroundWorkLowPowerModePreference == .on)
         #expect(defaults.string(forKey: "backgroundWorkLowPowerModePreference") == "on")
     }
 
     @Test
-    func `multi account menu layout persists`() throws {
+    func `multi account menu layout persists`() {
         let suite = "SettingsStoreCoverageTests-multi-account-layout-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
 
-        let initial = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let initial = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(initial.multiAccountMenuLayout == .segmented)
 
         initial.multiAccountMenuLayout = .stacked
         #expect(defaults.string(forKey: "multiAccountMenuLayout") == MultiAccountMenuLayout.stacked.rawValue)
 
-        let reloaded = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let reloaded = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded.multiAccountMenuLayout == .stacked)
         reloaded.multiAccountMenuLayout = .segmented
         #expect(reloaded.multiAccountMenuLayout == .segmented)
     }
 
     @Test
-    func `legacy show all token accounts migrates to stacked layout`() throws {
+    func `legacy show all token accounts migrates to stacked layout`() {
         let suite = "SettingsStoreCoverageTests-legacy-token-account-layout-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         defaults.set(true, forKey: "showAllTokenAccountsInMenu")
         let configStore = testConfigStore(suiteName: suite)
 
-        let settings = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let settings = testSettingsStore(userDefaults: defaults, configStore: configStore)
 
         #expect(settings.multiAccountMenuLayout == .stacked)
     }
@@ -380,18 +373,17 @@ struct SettingsStoreCoverageTests {
     }
 
     @Test
-    func `copilot enterprise host persists in provider config`() throws {
+    func `copilot enterprise host persists in provider config`() {
         let suite = "SettingsStoreCoverageTests-copilot-enterprise-host-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
-        let first = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let first = testSettingsStore(userDefaults: defaults, configStore: configStore)
 
         first.copilotEnterpriseHost = "https://octocorp.ghe.com/login"
         #expect(first.copilotEnterpriseHost == "https://octocorp.ghe.com/login")
         #expect(first.copilotSettingsSnapshot(tokenOverride: nil).enterpriseHost == "octocorp.ghe.com")
 
-        let second = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let second = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(second.copilotEnterpriseHost == "https://octocorp.ghe.com/login")
 
         second.copilotEnterpriseHost = "github.com"
@@ -583,12 +575,11 @@ struct SettingsStoreCoverageTests {
     }
 
     @Test
-    func `keychain disable forces manual cookie sources`() throws {
+    func `keychain disable forces manual cookie sources`() {
         let suite = "SettingsStoreCoverageTests-keychain-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
-        let settings = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let settings = testSettingsStore(userDefaults: defaults, configStore: configStore)
 
         settings.codexCookieSource = .auto
         settings.claudeCookieSource = .auto
@@ -607,31 +598,29 @@ struct SettingsStoreCoverageTests {
     }
 
     @Test
-    func `claude keychain prompt mode persists across store reload`() throws {
+    func `claude keychain prompt mode persists across store reload`() {
         let suite = "SettingsStoreCoverageTests-claude-keychain-prompt-mode-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
 
-        let first = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let first = testSettingsStore(userDefaults: defaults, configStore: configStore)
         first.claudeOAuthKeychainPromptMode = .never
         #expect(
             defaults.string(forKey: "claudeOAuthKeychainPromptMode")
                 == ClaudeOAuthKeychainPromptMode.never.rawValue)
 
-        let second = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let second = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(second.claudeOAuthKeychainPromptMode == .never)
     }
 
     @Test
-    func `claude keychain prompt mode invalid raw falls back to only on user action`() throws {
+    func `claude keychain prompt mode invalid raw falls back to only on user action`() {
         let suite = "SettingsStoreCoverageTests-claude-keychain-prompt-mode-invalid-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         defaults.set("invalid-mode", forKey: "claudeOAuthKeychainPromptMode")
         let configStore = testConfigStore(suiteName: suite)
 
-        let settings = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let settings = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(settings.claudeOAuthKeychainPromptMode == .onlyOnUserAction)
     }
 
@@ -642,33 +631,31 @@ struct SettingsStoreCoverageTests {
     }
 
     @Test
-    func `claude keychain read strategy persists across store reload`() throws {
+    func `claude keychain read strategy persists across store reload`() {
         let suite = "SettingsStoreCoverageTests-claude-keychain-read-strategy-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
 
-        let first = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let first = testSettingsStore(userDefaults: defaults, configStore: configStore)
         first.claudeOAuthKeychainReadStrategy = .securityFramework
         #expect(
             defaults.string(forKey: "claudeOAuthKeychainReadStrategy")
                 == ClaudeOAuthKeychainReadStrategy.securityFramework.rawValue)
 
-        let second = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let second = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(second.claudeOAuthKeychainReadStrategy == .securityFramework)
     }
 
     @Test
-    func `claude legacy security CLI read strategy preserves no prompt intent`() throws {
+    func `claude legacy security CLI read strategy preserves no prompt intent`() {
         let suite = "SettingsStoreCoverageTests-claude-keychain-read-strategy-migration-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         defaults.set(
             ClaudeOAuthKeychainReadStrategy.securityCLIExperimental.rawValue,
             forKey: "claudeOAuthKeychainReadStrategy")
         let configStore = testConfigStore(suiteName: suite)
 
-        let settings = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let settings = testSettingsStore(userDefaults: defaults, configStore: configStore)
 
         #expect(settings.claudeOAuthKeychainReadStrategy == .securityFramework)
         #expect(settings.claudeOAuthKeychainPromptMode == .never)
@@ -682,10 +669,9 @@ struct SettingsStoreCoverageTests {
     }
 
     @Test
-    func `claude legacy security CLI migration preserves explicit prompt policy`() throws {
+    func `claude legacy security CLI migration preserves explicit prompt policy`() {
         let suite = "SettingsStoreCoverageTests-claude-keychain-explicit-prompt-migration-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         defaults.set(
             ClaudeOAuthKeychainReadStrategy.securityCLIExperimental.rawValue,
             forKey: "claudeOAuthKeychainReadStrategy")
@@ -694,7 +680,7 @@ struct SettingsStoreCoverageTests {
             forKey: "claudeOAuthKeychainPromptMode")
         let configStore = testConfigStore(suiteName: suite)
 
-        let settings = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let settings = testSettingsStore(userDefaults: defaults, configStore: configStore)
 
         #expect(settings.claudeOAuthKeychainReadStrategy == .securityFramework)
         #expect(settings.claudeOAuthKeychainPromptMode == .always)
@@ -702,14 +688,13 @@ struct SettingsStoreCoverageTests {
     }
 
     @Test
-    func `claude keychain read strategy invalid raw falls back to security framework`() throws {
+    func `claude keychain read strategy invalid raw falls back to security framework`() {
         let suite = "SettingsStoreCoverageTests-claude-keychain-read-strategy-invalid-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         defaults.set("invalid-strategy", forKey: "claudeOAuthKeychainReadStrategy")
         let configStore = testConfigStore(suiteName: suite)
 
-        let settings = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let settings = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(settings.claudeOAuthKeychainReadStrategy == .securityFramework)
     }
 
@@ -728,55 +713,53 @@ struct SettingsStoreCoverageTests {
     }
 
     @Test
-    func `weekly progress work days defaults to nil and persists across store reload`() throws {
+    func `weekly progress work days defaults to nil and persists across store reload`() {
         let suite = "SettingsStoreCoverageTests-weekly-progress-work-days-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
 
-        let fresh = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let fresh = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(fresh.weeklyProgressWorkDays == nil)
 
         fresh.weeklyProgressWorkDays = 5
         #expect(defaults.object(forKey: "weeklyProgressWorkDays") as? Int == 5)
 
-        let reloaded = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let reloaded = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded.weeklyProgressWorkDays == 5)
 
         fresh.weeklyProgressWorkDays = 4
         #expect(reloaded.weeklyProgressWorkDays == 5)
 
-        let reloaded2 = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let reloaded2 = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded2.weeklyProgressWorkDays == 4)
 
         reloaded2.weeklyProgressWorkDays = 7
-        let reloaded3 = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let reloaded3 = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded3.weeklyProgressWorkDays == 7)
 
         reloaded3.weeklyProgressWorkDays = nil
         #expect(defaults.object(forKey: "weeklyProgressWorkDays") == nil)
-        let reloaded4 = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let reloaded4 = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded4.weeklyProgressWorkDays == nil)
     }
 
     @Test
-    func `workday tick appearance defaults to subtle and persists valid choices`() throws {
+    func `workday tick appearance defaults to subtle and persists valid choices`() {
         let suite = "SettingsStoreCoverageTests-workday-tick-appearance-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
 
-        let fresh = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let fresh = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(fresh.workdayTickAppearance == .subtle)
 
         fresh.workdayTickAppearance = .highContrast
         #expect(defaults.string(forKey: "workdayTickAppearance") == WorkdayTickAppearance.highContrast.rawValue)
 
-        let reloaded = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let reloaded = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded.workdayTickAppearance == .highContrast)
 
         defaults.set("unknown", forKey: "workdayTickAppearance")
-        let invalid = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let invalid = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(invalid.workdayTickAppearance == .subtle)
     }
 
@@ -786,20 +769,20 @@ struct SettingsStoreCoverageTests {
         let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
 
-        let fresh = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let fresh = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(fresh.preferredCurrencyCode == "USD")
 
         fresh.preferredCurrencyCode = "GBP"
-        let reloaded = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let reloaded = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded.preferredCurrencyCode == "GBP")
 
         reloaded.preferredCurrencyCode = "AED"
-        let reloadedAED = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+        let reloadedAED = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloadedAED.preferredCurrencyCode == "AED")
 
         for code in ["NZD", "SEK", "NOK", "DKK", "PLN", "BRL", "MXN", "ZAR", "THB", "IDR", "VND", "UAH", "ILS"] {
             reloadedAED.preferredCurrencyCode = code
-            let reloadedCurrency = Self.makeSettingsStore(userDefaults: defaults, configStore: configStore)
+            let reloadedCurrency = testSettingsStore(userDefaults: defaults, configStore: configStore)
             #expect(reloadedCurrency.preferredCurrencyCode == code)
         }
     }
@@ -824,35 +807,8 @@ struct SettingsStoreCoverageTests {
         suiteName: String = "SettingsStoreCoverageTests")
         -> SettingsStore
     {
-        let defaults = InMemoryUserDefaults()
-        defaults.set(false, forKey: "debugDisableKeychainAccess")
-        let configStore = testConfigStore(suiteName: "\(suiteName)-\(UUID().uuidString)")
-        return Self.makeSettingsStore(
-            userDefaults: defaults,
-            configStore: configStore)
-    }
-
-    private static func makeSettingsStore(
-        userDefaults: UserDefaults,
-        configStore: CodexBarConfigStore)
-        -> SettingsStore
-    {
-        SettingsStore(
-            userDefaults: userDefaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore(),
-            codexCookieStore: InMemoryCookieHeaderStore(),
-            claudeCookieStore: InMemoryCookieHeaderStore(),
-            cursorCookieStore: InMemoryCookieHeaderStore(),
-            opencodeCookieStore: InMemoryCookieHeaderStore(),
-            factoryCookieStore: InMemoryCookieHeaderStore(),
-            minimaxCookieStore: InMemoryMiniMaxCookieStore(),
-            minimaxAPITokenStore: InMemoryMiniMaxAPITokenStore(),
-            kimiTokenStore: InMemoryKimiTokenStore(),
-            augmentCookieStore: InMemoryCookieHeaderStore(),
-            ampCookieStore: InMemoryCookieHeaderStore(),
-            copilotTokenStore: InMemoryCopilotTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore())
+        testSettingsStore(suiteName: suiteName) { defaults in
+            defaults.set(false, forKey: "debugDisableKeychainAccess")
+        }
     }
 }

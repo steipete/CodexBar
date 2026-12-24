@@ -8,16 +8,11 @@ import Testing
 @MainActor
 struct ClaudeDailyRoutinesSettingsTests {
     @Test
-    func `visibility defaults on persists and refreshes only menus`() async throws {
+    func `visibility defaults on persists and refreshes only menus`() async {
         let suite = "ClaudeDailyRoutinesSettingsTests-visibility"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
+        let defaults = InMemoryUserDefaults()
         let configStore = testConfigStore(suiteName: suite)
-        let store = SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let store = testSettingsStore(userDefaults: defaults, configStore: configStore)
 
         #expect(store.claudeDailyRoutinesUsageVisible)
         let backgroundRevision = store.backgroundWorkSettingsRevision
@@ -32,11 +27,7 @@ struct ClaudeDailyRoutinesSettingsTests {
         #expect(store.backgroundWorkSettingsRevision == backgroundRevision)
         #expect(menuDidChange.value)
 
-        let reloaded = SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let reloaded = testSettingsStore(userDefaults: defaults, configStore: configStore)
         #expect(reloaded.claudeDailyRoutinesUsageVisible == false)
     }
 }

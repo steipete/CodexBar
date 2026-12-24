@@ -239,13 +239,14 @@ extension CostUsageScanner.CodexReportDayPricingContext {
             if row.isIncludedInPlan == true || (row.pricingModel != nil && row.pricingModel != row.model) {
                 result.requestPricingEvidenceGroups.insert(group)
             }
-            let cost = CostUsageScanner.codexResolvedCostUSD(
+            let rates = CostUsageScanner.codexRowRates(
                 for: row,
                 priorityTurns: self.priorityTurns,
                 modelsDevCatalog: self.modelsDevCatalog,
                 modelsDevCacheRoot: self.modelsDevCacheRoot,
                 customPricing: self.customPricing,
                 pricingResolver: self.pricingResolver)
+            let cost = CostUsageScanner.codexResolvedCostUSD(for: row, rates: rates)
             if (row.unpricedTokens ?? 0) > 0 || (cost == nil && (row.input > 0 || row.cached > 0 || row.output > 0)) {
                 result.incompletePricingEvidenceGroups.insert(group)
             }
@@ -255,7 +256,7 @@ extension CostUsageScanner.CodexReportDayPricingContext {
                 rows: rows,
                 index: index,
                 cost: cost,
-                savings: CostUsageScanner.codexCacheSavings(row: row, pricing: self)))
+                savings: CostUsageScanner.codexCacheSavings(row: row, rates: rates)))
         }
         for (group, requests) in groups {
             result.rowsByDayModel[group.day, default: [:]][group.model] = [requests]

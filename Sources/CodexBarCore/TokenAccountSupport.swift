@@ -118,10 +118,6 @@ public enum TokenAccountSupportCatalog {
         return support.normalizedCookieHeader(token: token)
     }
 
-    public static func isClaudeOAuthToken(_ token: String) -> Bool {
-        ClaudeCredentialRouting.resolve(tokenAccountToken: token, manualCookieHeader: nil).isOAuth
-    }
-
     public static func normalizedCookieHeader(_ token: String, support: TokenAccountSupport) -> String {
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let cookieName = support.cookieName else { return trimmed }

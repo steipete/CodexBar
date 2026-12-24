@@ -392,16 +392,6 @@ public enum UsageFormatter {
         return "\(bytes) \(word)"
     }
 
-    public static func creditEventSummary(_ event: CreditEvent) -> String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        let number = NumberFormatter()
-        number.numberStyle = .decimal
-        number.maximumFractionDigits = 2
-        let credits = number.string(from: NSNumber(value: event.creditsUsed)) ?? "0"
-        return "\(formatter.string(from: event.date)) · \(event.service) · \(credits) credits"
-    }
-
     public static func truncatedSingleLine(_ text: String, max: Int = 80) -> String {
         let single = text
             .replacingOccurrences(of: "\n", with: " ")

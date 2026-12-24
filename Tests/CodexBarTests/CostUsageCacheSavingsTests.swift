@@ -176,18 +176,6 @@ extension CostUsageCacheSavingsTests {
     @Test
     func `Codex savings exclude vendor amounts included requests and legacy aggregate rows`() {
         let catalog = ModelsDevCatalog(providers: [:])
-        let pricing = CostUsageScanner.CodexReportDayPricingContext(
-            rowsByDayModel: [:],
-            unresolvedRowGroups: [],
-            modeOwnershipMismatchGroups: [],
-            requestPricingEvidenceGroups: [],
-            incompletePricingEvidenceGroups: [],
-            authoritativeCostEvidenceGroups: [],
-            priorityTurns: [:],
-            modelsDevCatalog: catalog,
-            modelsDevCacheRoot: nil,
-            customPricing: .empty,
-            pricingResolver: .init(catalog: catalog))
         let request = CostUsageScanner.CodexUsageRow(
             day: "2026-09-20",
             model: "gpt-5",
@@ -210,7 +198,9 @@ extension CostUsageCacheSavingsTests {
             output: 100)
         var result = CostUsageCacheSavings()
         for row in [request, vendor, included, legacy] {
-            result.merge(CostUsageScanner.codexCacheSavings(row: row, pricing: pricing))
+            let rates = CostUsageScanner.codexRowRates(
+                for: row, modelsDevCatalog: catalog, modelsDevCacheRoot: nil, customPricing: .empty)
+            result.merge(CostUsageScanner.codexCacheSavings(row: row, rates: rates))
         }
         #expect(abs(result.savedUSD - 0.0010125) < 1e-12)
         #expect(abs(result.pricedCostUSD - 0.0012375) < 1e-12)

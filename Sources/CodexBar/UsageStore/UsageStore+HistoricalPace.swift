@@ -79,24 +79,6 @@ extension UsageStore {
             }
     }
 
-    /// Rounded usage-ahead delta for colors and conditional predicates, independent of the display sign.
-    func menuBarLayoutPaceDelta(
-        provider: UsageProvider,
-        window: RateWindow?,
-        dataConfidence: UsageDataConfidence,
-        now: Date = .init(),
-        minimumElapsedPercent: Double? = nil)
-        -> Double?
-    {
-        self.weeklyPace(
-            provider: provider,
-            window: window,
-            dataConfidence: dataConfidence,
-            now: now,
-            minimumElapsedPercent: minimumElapsedPercent)
-            .map { $0.deltaPercent.rounded() }
-    }
-
     /// A learned Codex curve can stay flat near the start of a weekly window even as the window
     /// itself advances. The weekly menu token uses elapsed progress as an eligibility fallback,
     /// while the returned pace still retains the learned expected-use value.

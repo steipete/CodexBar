@@ -488,14 +488,7 @@ extension QoderProviderBehaviorTests {
     @Test
     @MainActor
     func `monthly credits keep nil cadence and do not emit quota notifications`() throws {
-        let suiteName = "QoderProviderBehaviorTests-quota-notifications"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defaults.removePersistentDomain(forName: suiteName)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suiteName),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: "QoderProviderBehaviorTests-quota-notifications")
         settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
         settings.sessionQuotaNotificationsEnabled = true

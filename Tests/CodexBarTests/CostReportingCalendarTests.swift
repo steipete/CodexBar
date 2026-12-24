@@ -62,9 +62,7 @@ struct CostReportingCalendarTests {
         #expect(selected.last30DaysCostUSD == 7)
         #expect(!selected.historyCoverageIsEstablished)
         let utc = CostUsageBucketTimeZone.calendar(identifier: "UTC")
-        #expect(selected.currentDayEntry(calendar: utc) == nil)
         #expect(selected.summary(forLastDays: 1, calendar: utc).totalCostUSD == nil)
-        #expect(selected.currentDayEntry(calendar: store.settings.costUsageBucketCalendar) == nil)
         #expect(selected.summary(forLastDays: 1, calendar: store.settings.costUsageBucketCalendar).totalCostUSD == nil)
         let points = UsageMenuCardView.Model.inlineCostHistoryDays(
             snapshot: selected,

@@ -5,18 +5,6 @@ import FoundationNetworking
 
 #if os(Linux)
 extension CursorStatusProbe {
-    private static let httpClient = Self.makeHTTPClient()
-
-    static func makeHTTPClient(
-        configuration: URLSessionConfiguration = ProviderHTTPClient.defaultConfiguration()) -> ProviderHTTPClient
-    {
-        // FoundationNetworking can overwrite an explicit Cookie header from its process-local cookie jar.
-        configuration.httpShouldSetCookies = false
-        configuration.httpCookieStorage = nil
-        configuration.urlCache = nil
-        return ProviderHTTPClient(session: ProviderHTTPClient.redirectGuardedSession(configuration: configuration))
-    }
-
     init(
         baseURL: URL = URL(string: "https://cursor.com")!,
         timeout: TimeInterval = 15.0,
@@ -31,7 +19,7 @@ extension CursorStatusProbe {
         self.timeout = timeout
         self.browserDetection = browserDetection
         self.browserCookieImportOrder = browserCookieImportOrder
-        self.urlSession = urlSession ?? Self.httpClient
+        self.urlSession = urlSession ?? ProviderHTTPClient.shared
         self.sessionStore = sessionStore
         self.appAuthStores = appAuthStores
         self.conditionalMutationCoordinator = conditionalMutationCoordinator

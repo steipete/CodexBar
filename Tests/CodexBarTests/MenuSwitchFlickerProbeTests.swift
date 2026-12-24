@@ -11,18 +11,6 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct MenuSwitchFlickerProbeTests {
-    private func makeSettings() -> SettingsStore {
-        let suite = "MenuSwitchFlickerProbeTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let configStore = testConfigStore(suiteName: suite)
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
-    }
-
     @Test
     func `retained probe session records switch activity and frame samples`() throws {
         let previousMenuCardRendering = StatusItemController.menuCardRenderingEnabled
@@ -34,7 +22,7 @@ struct MenuSwitchFlickerProbeTests {
             StatusItemController.setMenuRefreshEnabledForTesting(previousMenuRefresh)
         }
 
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = true

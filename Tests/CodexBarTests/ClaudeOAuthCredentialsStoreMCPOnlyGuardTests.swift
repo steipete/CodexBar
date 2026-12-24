@@ -60,7 +60,7 @@ struct ClaudeOAuthCredentialsStoreMCPOnlyGuardTests {
                                         owner: .claudeCLI))
 
                                 do {
-                                    _ = try await ClaudeOAuthCredentialsStore.loadWithAutoRefresh(
+                                    _ = try await ClaudeOAuthCredentialsStore.loadRecordWithAutoRefresh(
                                         environment: [:],
                                         allowKeychainPrompt: false,
                                         respectKeychainPromptCooldown: true)
@@ -76,7 +76,7 @@ struct ClaudeOAuthCredentialsStoreMCPOnlyGuardTests {
 
                                 do {
                                     _ = try await ProviderInteractionContext.$current.withValue(.userInitiated) {
-                                        try await ClaudeOAuthCredentialsStore.loadWithAutoRefresh(
+                                        try await ClaudeOAuthCredentialsStore.loadRecordWithAutoRefresh(
                                             environment: [:],
                                             allowKeychainPrompt: false,
                                             respectKeychainPromptCooldown: true)

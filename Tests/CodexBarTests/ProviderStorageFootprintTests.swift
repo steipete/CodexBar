@@ -323,27 +323,6 @@ struct ProviderStorageFootprintTests {
 
     @Test
     @MainActor
-    func `storage detail view exposes copyable exact paths`() {
-        let root = "/Users/test/.claude"
-        let footprint = ProviderStorageFootprint(
-            provider: .claude,
-            totalBytes: 110,
-            paths: [root],
-            missingPaths: [],
-            unreadablePaths: [],
-            components: [
-                .init(path: "\(root)/projects", totalBytes: 100),
-                .init(path: "\(root)/file-history", totalBytes: 10),
-            ],
-            updatedAt: Date(timeIntervalSince1970: 0))
-        let detailView = StorageBreakdownMenuView(footprint: footprint, width: 310)
-
-        #expect(detailView.copyablePaths.contains("\(root)/projects"))
-        #expect(detailView.copyablePaths.contains("\(root)/file-history"))
-    }
-
-    @Test
-    @MainActor
     func `manual storage refresh updates deleted provider data`() async throws {
         let home = try Self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -353,14 +332,7 @@ struct ProviderStorageFootprintTests {
         try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
         try Data(repeating: 1, count: 32).write(to: sessions.appendingPathComponent("session.jsonl"))
 
-        let suite = "ProviderStorageFootprintTests-storage-refresh-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: "ProviderStorageFootprintTests-storage-refresh")
         if let codexMetadata = ProviderDefaults.metadata[.codex] {
             settings.setProviderEnabled(provider: .codex, metadata: codexMetadata, enabled: true)
         }
@@ -396,14 +368,7 @@ struct ProviderStorageFootprintTests {
         try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
         try Data(repeating: 1, count: 32).write(to: sessions.appendingPathComponent("session.jsonl"))
 
-        let suite = "ProviderStorageFootprintTests-identity-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: "ProviderStorageFootprintTests-identity")
         if let codexMetadata = ProviderDefaults.metadata[.codex] {
             settings.setProviderEnabled(provider: .codex, metadata: codexMetadata, enabled: true)
         }
@@ -445,14 +410,7 @@ struct ProviderStorageFootprintTests {
         try FileManager.default.createDirectory(at: codexHome, withIntermediateDirectories: true)
         try Data(repeating: 1, count: 16).write(to: codexHome.appendingPathComponent("session.jsonl"))
 
-        let suite = "ProviderStorageFootprintTests-storage-opt-in-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: "ProviderStorageFootprintTests-storage-opt-in")
         if let codexMetadata = ProviderDefaults.metadata[.codex] {
             settings.setProviderEnabled(provider: .codex, metadata: codexMetadata, enabled: true)
         }
@@ -488,14 +446,7 @@ struct ProviderStorageFootprintTests {
         let codexHome = home.appendingPathComponent(".codex", isDirectory: true)
         try FileManager.default.createDirectory(at: codexHome, withIntermediateDirectories: true)
 
-        let suite = "ProviderStorageFootprintTests-storage-in-flight-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: "ProviderStorageFootprintTests-storage-in-flight")
         let store = UsageStore(
             fetcher: UsageFetcher(),
             browserDetection: BrowserDetection(cacheTTL: 0),
@@ -531,14 +482,7 @@ struct ProviderStorageFootprintTests {
         try Data(repeating: 1, count: 16).write(to: firstManagedHome.appendingPathComponent("session.jsonl"))
         try Data(repeating: 2, count: 32).write(to: secondManagedHome.appendingPathComponent("session.jsonl"))
 
-        let suite = "ProviderStorageFootprintTests-managed-refresh-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: "ProviderStorageFootprintTests-managed-refresh")
         if let codexMetadata = ProviderDefaults.metadata[.codex] {
             settings.setProviderEnabled(provider: .codex, metadata: codexMetadata, enabled: true)
         }
