@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "000d57e92ab78515", // Loads stored requests only when a scan needs them; the ledger stays the same.
         "3c556c3058ee3a4d", // Reads the same rows with fewer copies.
         "51b6e86bcd8ce341", // 0.88.3: deleted sessions leave in one scan; stored rows stay the same.
         "3feb38a3e8e73de7", // Adding up one session at a time leaves the ledger unchanged.
@@ -239,6 +240,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "000d57e92ab78515",
             "3c556c3058ee3a4d",
             "51b6e86bcd8ce341",
             "3feb38a3e8e73de7",
@@ -434,6 +436,44 @@ extension CostUsageStore {
         }
     }
 
+    nonisolated func syncLoadCodexRows(
+        paths: Set<String>, receipt: CodexBaselineReceipt) -> [String: [CostUsageScanner.CodexUsageRow]]?
+    {
+        self.syncWithStoreIsolation { store in
+            guard let stamp = store.codexBaselineStamp(for: receipt),
+                  store.currentDatabaseStamp() == stamp, let db = store.connection?.handle else { return nil }
+            do {
+                let result = try Self.inReadTransaction(db) {
+                    var result: [String: [CostUsageScanner.CodexUsageRow]] = [:]
+                    let strings = CostUsageScanner.CodexUsageRow.Strings()
+                    for path in paths {
+                        if let rows = store.retainedCodexBaseline?.baseline.hydratedRows[path] {
+                            result[path] = rows
+                            continue
+                        }
+                        try Self.forEachCodexSession(
+                            db,
+                            home: store.home,
+                            recorder: store.scopedReadWorkRecorderForTesting,
+                            path: path,
+                            strings: strings)
+                        { session, rows in
+                            result[path] = rows
+                            if session.isOutdated { store.retainedCodexBaseline?.baseline.outdatedPaths.insert(path) }
+                        }
+                    }
+                    return result
+                }
+                guard store.currentDatabaseStamp() == stamp, result.count == paths.count else { return nil }
+                store.retainedCodexBaseline?.baseline.hydratedRows.merge(result) { old, _ in old }
+                return result
+            } catch {
+                store.recoverConnectionAfterFailure()
+                return nil
+            }
+        }
+    }
+
     /// The stored request ledgers of `paths`, or nil if the store has changed since `receipt`.
     nonisolated func syncLoadCodexRequestLedgers(
         paths: Set<String>,
@@ -476,38 +516,6 @@ extension CostUsageStore {
         }
     }
 
-    nonisolated func syncRetainedCodexReportView(
-        calendar: Calendar,
-        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil) -> CostUsageStoreReadView?
-    {
-        self.syncWithStoreIsolation { store in
-            // Publish only a committed snapshot. A writer, replacement, or idle release falls back to SQLite.
-            guard let scan = store.retainedCodexScan,
-                  scan.decoded.timeZoneIdentifier == calendar.timeZone.identifier,
-                  scan.decoded.files.count == scan.persistence.files.count,
-                  let database = store.connection?.handle,
-                  let (retries, source) = try? Self.inReadTransaction(database, {
-                      try (
-                          Self.readRetryBufferPresence(
-                              database, home: store.home, recorder: store.scopedReadWorkRecorderForTesting),
-                          sourceScope.map {
-                              try OpenCodeLocalHistoryAdapter.StoredSummary.read(database, scope: $0, purpose: .report)
-                          })
-                  }),
-                  store.codexBaselineIsCurrent(scan)
-            else { return nil }
-            // A malformed retry payload still blocks coverage, even if the scanner dropped its body.
-            var cache = scan.decoded
-            for (path, presence) in retries {
-                cache.files[path]?.codexReadRetryBufferPresence = presence
-            }
-            return CostUsageStoreReadView(
-                cache: Self.reconciledCodexCache(cache, persistence: scan.persistence),
-                purpose: .report,
-                source: source)
-        }
-    }
-
     nonisolated func syncDatabaseStamp() -> DatabaseStamp? {
         self.syncWithStoreIsolation { $0.currentDatabaseStamp() }
     }
@@ -527,6 +535,12 @@ extension CostUsageStore {
 
     nonisolated func syncForgetKeptCodexHistories() {
         self.syncWithStoreIsolation { $0.forgetKeptCodexHistories() }
+    }
+
+    nonisolated func syncLoadCodexReportViewIfIdle(_ request: CodexReportViewRequest) -> CostUsageStoreReadView? {
+        self.syncWithStoreIsolation { store in
+            store.retainedCodexBaseline == nil ? store.loadCodexReportView(request) : nil
+        }
     }
 
     nonisolated func syncLoadCodexReportView(_ request: CodexReportViewRequest) -> CostUsageStoreReadView {

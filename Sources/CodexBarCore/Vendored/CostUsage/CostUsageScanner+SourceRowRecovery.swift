@@ -132,7 +132,7 @@ extension CostUsageScanner {
         } else {
             [:]
         }
-        for row in preserveCachedRows ? migratedCached?.codexRows ?? [] : [] {
+        for row in preserveCachedRows ? migratedCached?.codexRequests?.requiredRows ?? [] : [] {
             pendingPricing[Self.codexUsageRowKey(sessionId: migratedCached?.sessionId, row: row)] =
                 CodexPricingEvidence(pricingModel: row.pricingModel, pricingMode: row.pricingMode)
         }
@@ -145,7 +145,7 @@ extension CostUsageScanner {
         roots: [URL]) -> Set<String>
     {
         Set(cache.files.compactMap { path, usage in
-            guard usage.codexArchived != true else { return nil }
+            guard usage.storedAggregates == nil, usage.codexArchived != true else { return nil }
             let url = URL(fileURLWithPath: path)
             guard Self.codexSourceRowRecoveryPricing(usage, range: range) != nil,
                   Self.isWithinCodexRoots(fileURL: url, roots: roots),
@@ -198,7 +198,7 @@ extension CostUsageScanner {
               usage.codexJSONLResumeState == nil,
               !usage.hasBufferedCodexForkRetryLines,
               usage.sessionId != nil,
-              let rows = usage.codexRows, !rows.isEmpty,
+              let rows = usage.codexRequests?.requiredRows, !rows.isEmpty,
               self.codexExcessPricingRowGroups(usage).contains(where: {
                   CostUsageDayRange.isInRange(dayKey: $0.day, since: range.scanSinceKey, until: range.scanUntilKey)
               })
@@ -234,7 +234,7 @@ extension CostUsageScanner {
               usage.codexTokenIndexAnchor?.indexedBytes == parsedBytes,
               !usage.hasBufferedCodexForkRetryLines,
               usage.sessionId != nil,
-              let rows = usage.codexRows, !rows.isEmpty
+              let rows = usage.codexRequests?.requiredRows, !rows.isEmpty
         else { return nil }
 
         var pricing: [CodexSourcePricingKey: CodexPricingEvidence] = [:]

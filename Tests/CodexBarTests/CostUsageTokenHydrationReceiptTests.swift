@@ -111,8 +111,9 @@ extension CostUsageStoreReadWorkTests {
                     sinceKey: #require(cache.scanSinceKey),
                     untilKey: #require(cache.scanUntilKey)),
                 unloadedTokenSnapshotPaths: history.unloadedTokenPaths,
-                skipIdenticalContent: true)
-            #expect(!result.catchUpRequired)
+                skipIdenticalContent: true,
+                receipt: loaded.receipt)
+            #expect(result.catchUpRequired)
 
             var clearedHooks = CostUsageStoreTestHooks.current
             clearedHooks.codexTokenSnapshotReadFailure = nil

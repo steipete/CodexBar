@@ -217,7 +217,7 @@ extension CostUsageStoreReadWorkTests {
     }
 
     @Test
-    func `a strict report reuses the warm scan until another process writes`() async throws {
+    func `a strict report streams committed rows even with a warm scan`() async throws {
         let fixture = try CodexCurrentWindowFixture(kind: .historical)
         defer { fixture.base.remove() }
         let expected = try #require(await fixture.strictSnapshot())
@@ -231,7 +231,7 @@ extension CostUsageStoreReadWorkTests {
             let warm = try #require(await fixture.strictSnapshot())
             #expect(warm.snapshot.daily == expected.snapshot.daily)
             #expect(warm.snapshot.sessions == expected.snapshot.sessions)
-            #expect(recorder.snapshot().usageRowDecodeAttempts == 0)
+            #expect(recorder.snapshot().usageRowDecodeAttempts == fixture.base.rowCount)
 
             let writer = try BaselineSQLiteConnection(url: fixture.base.store.databaseURL)
             try writer.execute("UPDATE files SET scan_complete = 0 WHERE session_id = 'fixture-session-0'")

@@ -137,7 +137,7 @@ struct CodexModelsPerformanceTests {
             codexStandardTokens: nil,
             codexPriorityTokens: nil,
             codexTurnIDs: nil,
-            codexRows: rows,
+            codexRequests: .loaded(rows),
             claudeRows: nil)
             .refreshingCodexWorkspaceUsageFingerprint()
     }

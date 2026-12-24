@@ -53,7 +53,7 @@ struct CodexWorkspaceUsageSidecar: Sendable {
     }
 
     static func hasCompleteEventDetail(_ usage: CostUsageFileUsage) -> Bool {
-        guard let rows = usage.codexRows, !rows.isEmpty else { return usage.days.isEmpty }
+        guard let rows = usage.codexRequests?.requiredRows, !rows.isEmpty else { return usage.days.isEmpty }
         return rows.allSatisfy { $0.eventIndex != nil && $0.timestampUnixMs != nil }
     }
 
@@ -226,15 +226,13 @@ struct CodexWorkspaceUsageSidecar: Sendable {
         """
         guard let eventStatement = try? CostUsageStore.prepare(db, eventSQL) else { throw SidecarError.statementFailed }
         defer { sqlite3_finalize(eventStatement) }
+        var rowsByPath: [String: [CostUsageScanner.CodexUsageRow]] = [:]
         while sqlite3_step(eventStatement) == SQLITE_ROW {
             guard let path = CostUsageStore.columnText(eventStatement, at: 0),
                   let day = CostUsageStore.columnText(eventStatement, at: 1),
                   let canonicalModel = CostUsageStore.columnText(eventStatement, at: 2)
             else { continue }
-            if cache.files[path]?.codexRows == nil {
-                cache.files[path]?.codexRows = []
-            }
-            cache.files[path]?.codexRows?.append(CostUsageScanner.CodexUsageRow(
+            rowsByPath[path, default: []].append(CostUsageScanner.CodexUsageRow(
                 day: day,
                 model: canonicalModel,
                 rawModel: CostUsageStore.columnText(eventStatement, at: 3),
@@ -249,6 +247,9 @@ struct CodexWorkspaceUsageSidecar: Sendable {
                 unpricedTokens: CostUsageStore.columnInt64(eventStatement, at: 11).map(Int.init),
                 pricingModel: CostUsageStore.columnText(eventStatement, at: 12),
                 pricingMode: CostUsageStore.columnText(eventStatement, at: 13)))
+        }
+        for (path, rows) in rowsByPath {
+            cache.files[path]?.codexRequests = .loaded(rows)
         }
         return cache
         #else
@@ -500,7 +501,7 @@ struct CodexWorkspaceUsageSidecar: Sendable {
                 generation: generation,
                 db: db)
             try Self.insertDaily(path: path, usage: usage, db: db)
-            if complete, let rows = usage.codexRows {
+            if complete, let rows = usage.codexRequests?.requiredRows {
                 try Self.insertEvents(path: path, rows: rows, db: db)
             }
         }

@@ -623,7 +623,7 @@ extension CostUsageScanner {
         var sourceFileIDs: [String: String]
         var sourceDayBounds: [String: CostUsageClaudeDayBounds]
         var sourceProjectPaths: [String: [String: String]]
-        var unreadPaths: Set<String> = []
+        var hasUnreadFile = false
         let previousWindow: (since: String, until: String)?
         let range: CostUsageDayRange
         let forceFullScan: Bool
@@ -699,7 +699,7 @@ extension CostUsageScanner {
                 state.sourceDayBounds[path] = nil
                 state.sourceProjectPaths[path] = nil
             }
-            state.unreadPaths.insert(path)
+            state.hasUnreadFile = true
             return
         }
         let usage = CostUsageFileUsage(
@@ -823,7 +823,7 @@ extension CostUsageScanner {
             || (priorMemo == nil && (
                 refreshMs == 0 || cache.lastScanUnixMs == 0 || nowMs - cache.lastScanUnixMs > refreshMs))
         let pricingResolver = CostUsagePricing.ClaudeResolver(now: now, cacheRoot: options.cacheRoot)
-        var unreadPaths: Set<String> = []
+        var hasUnreadFile = false
 
         if shouldMutateCache {
             try checkCancellation?()
@@ -870,7 +870,7 @@ extension CostUsageScanner {
             try checkCancellation?()
 
             cache = scanState.cache
-            unreadPaths = scanState.unreadPaths
+            hasUnreadFile = scanState.hasUnreadFile
             artifact.sourceFileIDs = scanState.sourceFileIDs.filter { sourceInventory[$0.key] != nil }
             artifact.sourceDayBounds = scanState.sourceDayBounds.filter { sourceInventory[$0.key] != nil }
             artifact.sourceProjectPaths = scanState.sourceProjectPaths.filter { sourceInventory[$0.key] != nil }
@@ -940,16 +940,15 @@ extension CostUsageScanner {
         } else {
             finalCacheArtifactStamp == cacheArtifactStamp
         }
-        if cacheArtifactIsCurrent {
+        // Without a remembered report, the next scan tries a file again that a command could not read.
+        if cacheArtifactIsCurrent, reportContext != nil || !hasUnreadFile {
             // Keep the window certificate even if pricing was replaced during this pass.
             // The earlier pricing stamp makes report reuse miss and reprice cached rows.
             reportKey.cacheArtifactStamp = finalCacheArtifactStamp
             let stored = memo.store(
                 provider: provider,
                 canonicalCachePath: canonicalCachePath,
-                // The app tries a file again that a command could not read.
-                sourceInventory: reportContext == nil
-                    ? sourceInventory.filter { !unreadPaths.contains($0.key) } : sourceInventory,
+                sourceInventory: sourceInventory,
                 reportKey: reportKey,
                 report: report,
                 breakdowns: breakdowns,

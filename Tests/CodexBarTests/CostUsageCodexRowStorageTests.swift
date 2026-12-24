@@ -45,7 +45,7 @@ struct CostUsageCodexRowStorageTests {
         switch mode {
         case .scan:
             let scan = fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
-            loaded = scan.cache
+            loaded = try scan.loadingRows()
             scan.release()
         case .cache:
             loaded = fixture.store.syncLoadCodexCache(calendar: fixture.calendar, loadTokenSnapshots: false)
