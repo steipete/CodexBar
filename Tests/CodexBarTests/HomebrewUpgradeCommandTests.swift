@@ -1,7 +1,7 @@
-import CodexBarCore
 import Foundation
 import Testing
 @testable import CodexBar
+@testable import CodexBarCore
 
 @MainActor
 struct HomebrewUpgradeCommandTests {
@@ -31,6 +31,41 @@ struct HomebrewUpgradeCommandTests {
         #expect(result.stdout.split(separator: "\n").map(String.init) == [
             "upgrade", "--cask", "\(tap)/codexbar", "1", "1", "1",
         ])
+    }
+
+    @Test
+    func `an upgrade passes the proxy setting of the app to brew`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.writeBrew("""
+        #!/bin/sh
+        [ "$HTTPS_PROXY" = "socks5h://127.0.0.1:7890" ] || exit 12
+        [ "$1" = update ] && exit 0
+        if [ "$1" = info ]; then
+            printf '%s' '{"casks":[{"token":"codexbar","tap":"steipete/tap",'
+            printf '%s' '"version":"0.66.0","installed":"0.65.0","disabled":false}]}'
+            exit 0
+        fi
+        printf '%s' "$HTTPS_PROXY"
+        """)
+        let result = try await ProviderNetworkProxy.$selectionForTesting.withValue(.app("socks5://127.0.0.1:7890")) {
+            try await HomebrewUpdaterController.Dependencies.upgrade(
+                appBundleURL: fixture.app, targetVersion: "0.66.0", caskroomURLs: fixture.caskrooms)
+        }
+        #expect(result.stdout == "socks5h://127.0.0.1:7890")
+    }
+
+    @Test
+    func `an invalid proxy setting stops the upgrade instead of connecting directly`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.writeBrew("#!/bin/sh\nexit 99\n")
+        await ProviderNetworkProxy.$selectionForTesting.withValue(.app("ftp://invalid.proxy:80")) {
+            await #expect(throws: ProviderProxyError.self) {
+                try await HomebrewUpdaterController.Dependencies.upgrade(
+                    appBundleURL: fixture.app, targetVersion: "0.66.0", caskroomURLs: fixture.caskrooms)
+            }
+        }
     }
 
     @Test(arguments: ["upgrade", "reinstall", "failed-reinstall", "unchanged-reinstall", "stale-cask"])
