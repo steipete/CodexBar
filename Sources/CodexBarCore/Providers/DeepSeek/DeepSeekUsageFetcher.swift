@@ -277,8 +277,7 @@ public enum DeepSeekUsageError: LocalizedError, Sendable, Equatable {
         case .invalidPlatformToken:
             "DeepSeek Platform session is missing or expired."
         case .profileSelectionRequired:
-            "Multiple DeepSeek browser profiles found. Select a DeepSeek browser profile in Settings " +
-                "or set DEEPSEEK_API_KEY."
+            "Select a DeepSeek browser profile in Settings or set DEEPSEEK_API_KEY."
         case let .networkError(message):
             "DeepSeek network error: \(message)"
         case let .apiError(message):
