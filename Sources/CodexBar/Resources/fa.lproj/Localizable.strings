@@ -2668,3 +2668,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ صورت‌حساب · %2$d درخواست (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ صورت‌حساب · %2$d درخواست (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "از Claude Code خارج شده‌اید. دستور `claude auth login` را اجرا کنید.";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "نمایش موجودی OpenGateway";
+"Show Architect Inference balance" = "نمایش موجودی Architect Inference";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway هیچ API استفاده‌ای ندارد؛ هزینه امروز از تغییر موجودی برآورد می‌شود.";
+"No settled Architect Inference receipts in this period." = "هیچ رسید تسویه‌شده‌ای از Architect Inference در این دوره وجود ندارد.";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "یک کلید API OpenGateway در تنظیمات یا OPENGATEWAY_API_KEY تنظیم کنید.";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "یک کلید API Architect Inference در تنظیمات یا ARCHITECT_INFERENCE_API_KEY تنظیم کنید.";
+"OpenGateway API key" = "کلید API OpenGateway";
+"Architect Inference API key" = "کلید API Architect Inference";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "در فایل پیکربندی محلی CodexBar ذخیره شده است. یا OPENGATEWAY_API_KEY را تنظیم کنید.";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "یک کلید با دسترسی خواندن در Architect ایجاد کنید. در فایل پیکربندی محلی CodexBar ذخیره شده است. یا ARCHITECT_INFERENCE_API_KEY را تنظیم کنید.";
+"Open OpenGateway API keys" = "باز کردن کلیدهای API OpenGateway";
+"Open Architect Inference API keys" = "باز کردن کلیدهای API Architect Inference";
+"General balance" = "موجودی عمومی";
+"Credit line" = "خط اعتباری";
+"Model credits" = "اعتبارات مدل";
+"Key status" = "وضعیت کلید";
+"Suspension reason" = "دلیل تعلیق";
+"Spent today" = "مصرف‌شده امروز";
+"Estimated spend today" = "هزینه برآوردی امروز";
+"Daily limit" = "محدودیت روزانه";
+"Weekly limit" = "محدودیت هفتگی";
+"Monthly limit" = "محدودیت ماهانه";
+"Held" = "نگهداشته‌شده";
+"Deposited" = "واریزشده";
+"Credited" = "اعتبار افزوده‌شده";
+"Spent" = "مصرف‌شده";
+"Withdrawn" = "برداشت‌شده";
+"Receipts today" = "رسیدهای امروز";
+"Pending receipts" = "رسیدهای در انتظار";
+"Receipt scan" = "پیمایش رسیدها";

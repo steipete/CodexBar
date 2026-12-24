@@ -2666,3 +2666,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "คุณออกจากระบบ Claude Code แล้ว เรียกใช้ `claude auth login`";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "แสดงยอดคงเหลือ OpenGateway";
+"Show Architect Inference balance" = "แสดงยอดคงเหลือ Architect Inference";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway ไม่มี API การใช้งาน ค่าใช้จ่ายวันนี้ประมาณจากการเปลี่ยนแปลงของยอดคงเหลือ";
+"No settled Architect Inference receipts in this period." = "ไม่มีใบเสร็จ Architect Inference ที่ชำระแล้วในช่วงนี้";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "ตั้งค่าคีย์ API OpenGateway ในการตั้งค่าหรือ OPENGATEWAY_API_KEY";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "ตั้งค่าคีย์ API Architect Inference ในการตั้งค่าหรือ ARCHITECT_INFERENCE_API_KEY";
+"OpenGateway API key" = "คีย์ API OpenGateway";
+"Architect Inference API key" = "คีย์ API Architect Inference";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "บันทึกในไฟล์กำหนดค่าในเครื่องของ CodexBar หรือตั้งค่า OPENGATEWAY_API_KEY";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "สร้างคีย์แบบอ่านอย่างเดียวใน Architect บันทึกในไฟล์กำหนดค่าในเครื่องของ CodexBar หรือตั้งค่า ARCHITECT_INFERENCE_API_KEY";
+"Open OpenGateway API keys" = "เปิดคีย์ API OpenGateway";
+"Open Architect Inference API keys" = "เปิดคีย์ API Architect Inference";
+"General balance" = "ยอดคงเหลือทั่วไป";
+"Credit line" = "วงเงินเครดิต";
+"Model credits" = "เครดิตโมเดล";
+"Key status" = "สถานะคีย์";
+"Suspension reason" = "เหตุผลที่ระงับ";
+"Spent today" = "ใช้ไปวันนี้";
+"Estimated spend today" = "ค่าใช้จ่ายประมาณวันนี้";
+"Daily limit" = "ขีดจำกัดรายวัน";
+"Weekly limit" = "ขีดจำกัดรายสัปดาห์";
+"Monthly limit" = "ขีดจำกัดรายเดือน";
+"Held" = "ถูกกันไว้";
+"Deposited" = "ฝากแล้ว";
+"Credited" = "เครดิตแล้ว";
+"Spent" = "ใช้ไปแล้ว";
+"Withdrawn" = "ถอนแล้ว";
+"Receipts today" = "ใบเสร็จวันนี้";
+"Pending receipts" = "ใบเสร็จที่รอดำเนินการ";
+"Receipt scan" = "สแกนใบเสร็จ";

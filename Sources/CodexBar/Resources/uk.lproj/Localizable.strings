@@ -2664,3 +2664,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ списано · %2$d запит (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ списано · %2$d запитів (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Ви вийшли з Claude Code. Виконайте `claude auth login`.";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "Показувати баланс OpenGateway";
+"Show Architect Inference balance" = "Показувати баланс Architect Inference";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway не має API використання; витрати за сьогодні оцінюються за зміною балансу.";
+"No settled Architect Inference receipts in this period." = "Немає розрахованих квитанцій Architect Inference за цей період.";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "Укажіть ключ API OpenGateway у Налаштуваннях або OPENGATEWAY_API_KEY.";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "Укажіть ключ API Architect Inference у Налаштуваннях або ARCHITECT_INFERENCE_API_KEY.";
+"OpenGateway API key" = "Ключ API OpenGateway";
+"Architect Inference API key" = "Ключ API Architect Inference";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "Зберігається в локальному конфігураційному файлі CodexBar. Або задайте OPENGATEWAY_API_KEY.";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "Створіть ключ із доступом для читання в Architect. Зберігається в локальному конфігураційному файлі CodexBar. Або задайте ARCHITECT_INFERENCE_API_KEY.";
+"Open OpenGateway API keys" = "Відкрити ключі API OpenGateway";
+"Open Architect Inference API keys" = "Відкрити ключі API Architect Inference";
+"General balance" = "Загальний баланс";
+"Credit line" = "Кредитна лінія";
+"Model credits" = "Кредити моделей";
+"Key status" = "Статус ключа";
+"Suspension reason" = "Причина призупинення";
+"Spent today" = "Витрачено сьогодні";
+"Estimated spend today" = "Оцінка витрат за сьогодні";
+"Daily limit" = "Денний ліміт";
+"Weekly limit" = "Тижневий ліміт";
+"Monthly limit" = "Місячний ліміт";
+"Held" = "Утримується";
+"Deposited" = "Внесено";
+"Credited" = "Зараховано";
+"Spent" = "Витрачено";
+"Withdrawn" = "Виведено";
+"Receipts today" = "Квитанції за сьогодні";
+"Pending receipts" = "Очікувані квитанції";
+"Receipt scan" = "Сканування квитанцій";

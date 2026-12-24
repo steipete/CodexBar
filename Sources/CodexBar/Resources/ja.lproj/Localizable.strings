@@ -2664,3 +2664,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ 課金 · %2$d リクエスト (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ 課金 · %2$d リクエスト (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code からサインアウトしています。`claude auth login` を実行してください。";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "OpenGateway の残高を表示";
+"Show Architect Inference balance" = "Architect Inference の残高を表示";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway には使用量 API がありません。今日の支出は残高の変化から推定されます。";
+"No settled Architect Inference receipts in this period." = "この期間に精算済みの Architect Inference レシートはありません。";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "設定または OPENGATEWAY_API_KEY で OpenGateway の API キーを設定してください。";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "設定または ARCHITECT_INFERENCE_API_KEY で Architect Inference の API キーを設定してください。";
+"OpenGateway API key" = "OpenGateway API キー";
+"Architect Inference API key" = "Architect Inference API キー";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "CodexBar のローカル設定ファイルに保存されます。または、OPENGATEWAY_API_KEY を設定します。";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "Architect で読み取りスコープのキーを作成します。CodexBar のローカル設定ファイルに保存されます。または、ARCHITECT_INFERENCE_API_KEY を設定します。";
+"Open OpenGateway API keys" = "OpenGateway の API キーを開く";
+"Open Architect Inference API keys" = "Architect Inference の API キーを開く";
+"General balance" = "一般残高";
+"Credit line" = "クレジット枠";
+"Model credits" = "モデルクレジット";
+"Key status" = "キーの状態";
+"Suspension reason" = "停止の理由";
+"Spent today" = "今日の支出額";
+"Estimated spend today" = "今日の推定支出";
+"Daily limit" = "1 日の上限";
+"Weekly limit" = "週間上限";
+"Monthly limit" = "月間上限";
+"Held" = "保留中";
+"Deposited" = "入金済み";
+"Credited" = "付与済み";
+"Spent" = "使用済み";
+"Withdrawn" = "出金済み";
+"Receipts today" = "今日のレシート";
+"Pending receipts" = "保留中のレシート";
+"Receipt scan" = "レシートのスキャン";

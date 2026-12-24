@@ -2632,3 +2632,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code에서 로그아웃되었습니다. `claude auth login`을 실행하세요.";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "OpenGateway 잔액 표시";
+"Show Architect Inference balance" = "Architect Inference 잔액 표시";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway에는 사용 API가 없습니다. 오늘 지출은 잔액 변화로 추정됩니다.";
+"No settled Architect Inference receipts in this period." = "이 기간에 정산된 Architect Inference 영수증이 없습니다.";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "설정 또는 OPENGATEWAY_API_KEY에서 OpenGateway API 키를 설정하세요.";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "설정 또는 ARCHITECT_INFERENCE_API_KEY에서 Architect Inference API 키를 설정하세요.";
+"OpenGateway API key" = "OpenGateway API 키";
+"Architect Inference API key" = "Architect Inference API 키";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "CodexBar의 로컬 구성 파일에 저장됩니다. 또는 OPENGATEWAY_API_KEY를 설정하십시오.";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "Architect에서 읽기 범위 키를 만드세요. CodexBar의 로컬 구성 파일에 저장됩니다. 또는 ARCHITECT_INFERENCE_API_KEY를 설정하십시오.";
+"Open OpenGateway API keys" = "OpenGateway API 키 열기";
+"Open Architect Inference API keys" = "Architect Inference API 키 열기";
+"General balance" = "일반 잔액";
+"Credit line" = "신용 한도";
+"Model credits" = "모델 크레딧";
+"Key status" = "키 상태";
+"Suspension reason" = "정지 사유";
+"Spent today" = "오늘 사용한 금액";
+"Estimated spend today" = "오늘 예상 지출";
+"Daily limit" = "일일 한도";
+"Weekly limit" = "주간 한도";
+"Monthly limit" = "월간 한도";
+"Held" = "보류 중";
+"Deposited" = "입금됨";
+"Credited" = "적립됨";
+"Spent" = "사용됨";
+"Withdrawn" = "출금됨";
+"Receipts today" = "오늘의 영수증";
+"Pending receipts" = "대기 중인 영수증";
+"Receipt scan" = "영수증 스캔";

@@ -2673,3 +2673,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %@ charged · %d request (%@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %@ charged · %d requests (%@)";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code is signed out. Run `claude auth login`.";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "Show OpenGateway balance";
+"Show Architect Inference balance" = "Show Architect Inference balance";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway has no usage API; today's spend is estimated from the balance change.";
+"No settled Architect Inference receipts in this period." = "No settled Architect Inference receipts in this period.";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY.";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY.";
+"OpenGateway API key" = "OpenGateway API key";
+"Architect Inference API key" = "Architect Inference API key";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY.";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY.";
+"Open OpenGateway API keys" = "Open OpenGateway API keys";
+"Open Architect Inference API keys" = "Open Architect Inference API keys";
+"General balance" = "General balance";
+"Credit line" = "Credit line";
+"Model credits" = "Model credits";
+"Key status" = "Key status";
+"Suspension reason" = "Suspension reason";
+"Spent today" = "Spent today";
+"Estimated spend today" = "Estimated spend today";
+"Daily limit" = "Daily limit";
+"Weekly limit" = "Weekly limit";
+"Monthly limit" = "Monthly limit";
+"Held" = "Held";
+"Deposited" = "Deposited";
+"Credited" = "Credited";
+"Spent" = "Spent";
+"Withdrawn" = "Withdrawn";
+"Receipts today" = "Receipts today";
+"Pending receipts" = "Pending receipts";
+"Receipt scan" = "Receipt scan";

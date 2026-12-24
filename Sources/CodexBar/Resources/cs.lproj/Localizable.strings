@@ -2670,3 +2670,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: účtováno %@ · %d požadavek (%@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: účtováno %@ · požadavků: %d (%@)";
 "Claude Code is signed out. Run `claude auth login`." = "V Claude Code nejste přihlášeni. Spusťte `claude auth login`.";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "Zobrazit zůstatek OpenGateway";
+"Show Architect Inference balance" = "Zobrazit zůstatek Architect Inference";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway nemá API pro využití; dnešní útrata se odhaduje ze změny zůstatku.";
+"No settled Architect Inference receipts in this period." = "V tomto období nejsou žádné vypořádané účtenky Architect Inference.";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "Nastavte klíč API OpenGateway v Nastavení nebo OPENGATEWAY_API_KEY.";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "Nastavte klíč API Architect Inference v Nastavení nebo ARCHITECT_INFERENCE_API_KEY.";
+"OpenGateway API key" = "Klíč API OpenGateway";
+"Architect Inference API key" = "Klíč API Architect Inference";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "Uloženo v místním konfiguračním souboru CodexBar. Nebo nastavte OPENGATEWAY_API_KEY.";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "Vytvořte klíč s oprávněním čtení v Architect. Uloženo v místním konfiguračním souboru CodexBar. Nebo nastavte ARCHITECT_INFERENCE_API_KEY.";
+"Open OpenGateway API keys" = "Otevřít klíče API OpenGateway";
+"Open Architect Inference API keys" = "Otevřít klíče API Architect Inference";
+"General balance" = "Obecný zůstatek";
+"Credit line" = "Kreditní linka";
+"Model credits" = "Kredity modelů";
+"Key status" = "Stav klíče";
+"Suspension reason" = "Důvod pozastavení";
+"Spent today" = "Dnešní útrata";
+"Estimated spend today" = "Odhadovaná dnešní útrata";
+"Daily limit" = "Denní limit";
+"Weekly limit" = "Týdenní limit";
+"Monthly limit" = "Měsíční limit";
+"Held" = "Přidrženo";
+"Deposited" = "Vloženo";
+"Credited" = "Připsáno";
+"Spent" = "Utraceno";
+"Withdrawn" = "Vybráno";
+"Receipts today" = "Dnešní účtenky";
+"Pending receipts" = "Čekající účtenky";
+"Receipt scan" = "Skenování účtenek";

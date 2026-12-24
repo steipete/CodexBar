@@ -2661,3 +2661,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ in rekening gebracht · %2$d verzoek (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ in rekening gebracht · %2$d verzoeken (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Je bent afgemeld bij Claude Code. Voer `claude auth login` uit.";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "Saldo van OpenGateway tonen";
+"Show Architect Inference balance" = "Saldo van Architect Inference tonen";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway heeft geen gebruiks-API; de uitgaven van vandaag worden geschat op basis van de saldowijziging.";
+"No settled Architect Inference receipts in this period." = "Geen afgerekende Architect Inference-bonnen in deze periode.";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "Stel een OpenGateway API-sleutel in Instellingen of OPENGATEWAY_API_KEY in.";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "Stel een Architect Inference API-sleutel in Instellingen of ARCHITECT_INFERENCE_API_KEY in.";
+"OpenGateway API key" = "OpenGateway API-sleutel";
+"Architect Inference API key" = "Architect Inference API-sleutel";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "Opgeslagen in het lokale configuratiebestand van CodexBar. Of stel OPENGATEWAY_API_KEY in.";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "Maak een sleutel met leesrechten in Architect. Opgeslagen in het lokale configuratiebestand van CodexBar. Of stel ARCHITECT_INFERENCE_API_KEY in.";
+"Open OpenGateway API keys" = "OpenGateway API-sleutels openen";
+"Open Architect Inference API keys" = "Architect Inference API-sleutels openen";
+"General balance" = "Algemeen saldo";
+"Credit line" = "Kredietlijn";
+"Model credits" = "Modelkredieten";
+"Key status" = "Sleutelstatus";
+"Suspension reason" = "Reden van opschorting";
+"Spent today" = "Vandaag besteed";
+"Estimated spend today" = "Geschatte uitgaven vandaag";
+"Daily limit" = "Daglimiet";
+"Weekly limit" = "Weeklimiet";
+"Monthly limit" = "Maandlimiet";
+"Held" = "Vastgehouden";
+"Deposited" = "Gestort";
+"Credited" = "Gecrediteerd";
+"Spent" = "Besteed";
+"Withdrawn" = "Opgenomen";
+"Receipts today" = "Bonen van vandaag";
+"Pending receipts" = "Openstaande bonnen";
+"Receipt scan" = "Bonnen scannen";

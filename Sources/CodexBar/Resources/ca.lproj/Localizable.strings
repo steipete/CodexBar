@@ -2666,3 +2666,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ cobrats · %2$d sol·licitud (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ cobrats · %2$d sol·licituds (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "La sessió de Claude Code està tancada. Executa `claude auth login`.";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "Mostra el saldo d’OpenGateway";
+"Show Architect Inference balance" = "Mostra el saldo d’Architect Inference";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway no té API d’ús; la despesa d’avui s’estima a partir del canvi de saldo.";
+"No settled Architect Inference receipts in this period." = "No hi ha rebuts liquidats d’Architect Inference en aquest període.";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "Configureu una clau d’API d’OpenGateway a Configuració o OPENGATEWAY_API_KEY.";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "Configureu una clau d’API d’Architect Inference a Configuració o ARCHITECT_INFERENCE_API_KEY.";
+"OpenGateway API key" = "Clau d’API d’OpenGateway";
+"Architect Inference API key" = "Clau d’API d’Architect Inference";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "Desat al fitxer de configuració local de CodexBar. O configureu OPENGATEWAY_API_KEY.";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "Creeu una clau d’abast de lectura a Architect. Desat al fitxer de configuració local de CodexBar. O configureu ARCHITECT_INFERENCE_API_KEY.";
+"Open OpenGateway API keys" = "Obriu les claus d’API d’OpenGateway";
+"Open Architect Inference API keys" = "Obriu les claus d’API d’Architect Inference";
+"General balance" = "Saldo general";
+"Credit line" = "Línia de crèdit";
+"Model credits" = "Crèdits per model";
+"Key status" = "Estat de la clau";
+"Suspension reason" = "Motiu de la suspensió";
+"Spent today" = "Despesat avui";
+"Estimated spend today" = "Despesa estimada d’avui";
+"Daily limit" = "Límit diari";
+"Weekly limit" = "Límit setmanal";
+"Monthly limit" = "Límit mensual";
+"Held" = "Retingut";
+"Deposited" = "Dipositat";
+"Credited" = "Acreditat";
+"Spent" = "Despesat";
+"Withdrawn" = "Retirat";
+"Receipts today" = "Rebuts d’avui";
+"Pending receipts" = "Rebuts pendents";
+"Receipt scan" = "Escaneig de rebuts";

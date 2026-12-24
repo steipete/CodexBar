@@ -2665,3 +2665,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ списано · %2$d запрос (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ списано · %2$d запросов (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Вы вышли из Claude Code. Выполните `claude auth login`.";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "Показывать баланс OpenGateway";
+"Show Architect Inference balance" = "Показывать баланс Architect Inference";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "У OpenGateway нет API использования; сегодняшние расходы оцениваются по изменению баланса.";
+"No settled Architect Inference receipts in this period." = "Нет рассчитанных квитанций Architect Inference за этот период.";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "Укажите API-ключ OpenGateway в Настройках или OPENGATEWAY_API_KEY.";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "Укажите API-ключ Architect Inference в Настройках или ARCHITECT_INFERENCE_API_KEY.";
+"OpenGateway API key" = "API-ключ OpenGateway";
+"Architect Inference API key" = "API-ключ Architect Inference";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "Сохраняется в локальном файле конфигурации CodexBar. Или установите OPENGATEWAY_API_KEY.";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "Создайте ключ с правом чтения в Architect. Сохраняется в локальном файле конфигурации CodexBar. Или установите ARCHITECT_INFERENCE_API_KEY.";
+"Open OpenGateway API keys" = "Открыть ключи API OpenGateway";
+"Open Architect Inference API keys" = "Открыть ключи API Architect Inference";
+"General balance" = "Общий баланс";
+"Credit line" = "Кредитная линия";
+"Model credits" = "Кредиты моделей";
+"Key status" = "Статус ключа";
+"Suspension reason" = "Причина приостановки";
+"Spent today" = "Потрачено сегодня";
+"Estimated spend today" = "Оценка расходов за сегодня";
+"Daily limit" = "Дневной лимит";
+"Weekly limit" = "Недельный лимит";
+"Monthly limit" = "Месячный лимит";
+"Held" = "Удерживается";
+"Deposited" = "Внесено";
+"Credited" = "Зачислено";
+"Spent" = "Потрачено";
+"Withdrawn" = "Выведено";
+"Receipts today" = "Квитанции за сегодня";
+"Pending receipts" = "Ожидающие квитанции";
+"Receipt scan" = "Сканирование квитанций";

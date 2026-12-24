@@ -2665,3 +2665,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Bạn đã đăng xuất khỏi Claude Code. Hãy chạy `claude auth login`.";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "Hiển thị số dư OpenGateway";
+"Show Architect Inference balance" = "Hiển thị số dư Architect Inference";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway không có API sử dụng; chi tiêu hôm nay được ước tính từ thay đổi số dư.";
+"No settled Architect Inference receipts in this period." = "Không có biên nhận Architect Inference đã thanh toán trong kỳ này.";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "Đặt khóa API OpenGateway trong Cài đặt hoặc OPENGATEWAY_API_KEY.";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "Đặt khóa API Architect Inference trong Cài đặt hoặc ARCHITECT_INFERENCE_API_KEY.";
+"OpenGateway API key" = "Khóa API OpenGateway";
+"Architect Inference API key" = "Khóa API Architect Inference";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "Được lưu trong tệp cấu hình cục bộ của CodexBar. Hoặc đặt OPENGATEWAY_API_KEY.";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "Tạo khóa có quyền đọc trong Architect. Được lưu trong tệp cấu hình cục bộ của CodexBar. Hoặc đặt ARCHITECT_INFERENCE_API_KEY.";
+"Open OpenGateway API keys" = "Mở khóa API OpenGateway";
+"Open Architect Inference API keys" = "Mở khóa API Architect Inference";
+"General balance" = "Số dư chung";
+"Credit line" = "Hạn mức tín dụng";
+"Model credits" = "Tín dụng theo mô hình";
+"Key status" = "Trạng thái khóa";
+"Suspension reason" = "Lý do tạm ngưng";
+"Spent today" = "Đã chi hôm nay";
+"Estimated spend today" = "Chi tiêu ước tính hôm nay";
+"Daily limit" = "Giới hạn hằng ngày";
+"Weekly limit" = "Giới hạn hằng tuần";
+"Monthly limit" = "Giới hạn hằng tháng";
+"Held" = "Đang giữ";
+"Deposited" = "Đã nạp";
+"Credited" = "Đã ghi có";
+"Spent" = "Đã chi";
+"Withdrawn" = "Đã rút";
+"Receipts today" = "Biên nhận hôm nay";
+"Pending receipts" = "Biên nhận đang chờ";
+"Receipt scan" = "Quét biên nhận";

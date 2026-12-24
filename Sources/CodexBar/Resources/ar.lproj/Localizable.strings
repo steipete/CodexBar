@@ -2668,3 +2668,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ مفوترة · %2$d طلب (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ مفوترة · %2$d طلبات (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "تم تسجيل الخروج من Claude Code. شغّل `claude auth login`.";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "إظهار رصيد OpenGateway";
+"Show Architect Inference balance" = "إظهار رصيد Architect Inference";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "ليس لدى OpenGateway واجهة استخدام؛ يُقدَّر إنفاق اليوم من تغيّر الرصيد.";
+"No settled Architect Inference receipts in this period." = "لا توجد إيصالات Architect Inference مسوّاة في هذه الفترة.";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "عيّن مفتاح API الخاص بـ OpenGateway في الإعدادات أو OPENGATEWAY_API_KEY.";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "عيّن مفتاح API الخاص بـ Architect Inference في الإعدادات أو ARCHITECT_INFERENCE_API_KEY.";
+"OpenGateway API key" = "مفتاح API الخاص بـ OpenGateway";
+"Architect Inference API key" = "مفتاح API الخاص بـ Architect Inference";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "تم الحفظ في ملف التكوين المحلي الخاص بـ CodexBar. أو قم بتعيين OPENGATEWAY_API_KEY.";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "أنشئ مفتاحًا بنطاق قراءة في Architect. تم الحفظ في ملف التكوين المحلي الخاص بـ CodexBar. أو قم بتعيين ARCHITECT_INFERENCE_API_KEY.";
+"Open OpenGateway API keys" = "افتح مفاتيح API الخاصة بـ OpenGateway";
+"Open Architect Inference API keys" = "افتح مفاتيح API الخاصة بـ Architect Inference";
+"General balance" = "الرصيد العام";
+"Credit line" = "خط الائتمان";
+"Model credits" = "اعتمادات النماذج";
+"Key status" = "حالة المفتاح";
+"Suspension reason" = "سبب التعليق";
+"Spent today" = "المنفق اليوم";
+"Estimated spend today" = "الإنفاق المقدّر اليوم";
+"Daily limit" = "الحد اليومي";
+"Weekly limit" = "الحد الأسبوعي";
+"Monthly limit" = "الحد الشهري";
+"Held" = "المحتجز";
+"Deposited" = "المودَع";
+"Credited" = "المضاف كائتمان";
+"Spent" = "المنفق";
+"Withdrawn" = "المسحوب";
+"Receipts today" = "الإيصالات اليوم";
+"Pending receipts" = "الإيصالات المعلّقة";
+"Receipt scan" = "فحص الإيصالات";

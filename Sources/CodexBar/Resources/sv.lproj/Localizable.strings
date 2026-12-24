@@ -2663,3 +2663,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ debiterat · %2$d begäran (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ debiterat · %2$d förfrågningar (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Du är utloggad från Claude Code. Kör `claude auth login`.";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "Visa OpenGateway-saldo";
+"Show Architect Inference balance" = "Visa Architect Inference-saldo";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway saknar användnings-API; dagens utgifter uppskattas från saldoändringen.";
+"No settled Architect Inference receipts in this period." = "Inga avräknade Architect Inference-kvitton under denna period.";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "Ställ in en OpenGateway API-nyckel i Inställningar eller OPENGATEWAY_API_KEY.";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "Ställ in en Architect Inference API-nyckel i Inställningar eller ARCHITECT_INFERENCE_API_KEY.";
+"OpenGateway API key" = "OpenGateway API-nyckel";
+"Architect Inference API key" = "Architect Inference API-nyckel";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "Sparad i CodexBar:s lokala konfigurationsfil. Eller ställ in OPENGATEWAY_API_KEY.";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "Skapa en nyckel med läsbehörighet i Architect. Sparad i CodexBar:s lokala konfigurationsfil. Eller ställ in ARCHITECT_INFERENCE_API_KEY.";
+"Open OpenGateway API keys" = "Öppna OpenGateway API-nycklar";
+"Open Architect Inference API keys" = "Öppna Architect Inference API-nycklar";
+"General balance" = "Allmänt saldo";
+"Credit line" = "Kreditgräns";
+"Model credits" = "Modellkrediter";
+"Key status" = "Nyckelstatus";
+"Suspension reason" = "Orsak till avstängning";
+"Spent today" = "Spenderat idag";
+"Estimated spend today" = "Uppskattade utgifter idag";
+"Daily limit" = "Daglig gräns";
+"Weekly limit" = "Veckogräns";
+"Monthly limit" = "Månadsgräns";
+"Held" = "Reserverat";
+"Deposited" = "Insatt";
+"Credited" = "Krediterat";
+"Spent" = "Spenderat";
+"Withdrawn" = "Uttaget";
+"Receipts today" = "Dagens kvitton";
+"Pending receipts" = "Väntande kvitton";
+"Receipt scan" = "Kvittoskannning";

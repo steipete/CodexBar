@@ -879,6 +879,16 @@ These plugins omit undocumented reset dates, credit-bucket splits, and live requ
 with a bearer key that holds Read account data permission. The organization read is best-effort; missing or zero
 limits keep the spend rows without a percentage window, and no reset time is guessed.
 
+## Balance and today's spend providers
+
+[OpenGateway](opengateway.md) reads team balance, model credits, key status, and key spending limits from one
+bearer GET. A positive daily limit supplies exact today spend and the daily cost meter; otherwise today's spend is
+estimated from locally persisted balance changes, and menu bar Cost today marks it as estimated.
+
+[Architect Inference](architectinference.md) reads the exchange balance and cursor-pages today's receipts until
+local midnight or a 10-page cap. Settled and credited receipts supply today's spend, tokens, and request count;
+reserved and pending receipts stay out of the total, and a capped scan reports that it is partial.
+
 ## Generative media credit providers
 
 [fal](fal.md) reads the account credit balance from the Platform API billing endpoint with a `Key`-scheme API key

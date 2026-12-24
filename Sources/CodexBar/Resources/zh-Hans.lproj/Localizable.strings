@@ -2654,3 +2654,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot：%1$@ 已计费 · %2$d 次请求（%3$@）";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot：%1$@ 已计费 · %2$d 次请求（%3$@）";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code 已退出登录。请运行 `claude auth login`。";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "显示 OpenGateway 余额";
+"Show Architect Inference balance" = "显示 Architect Inference 余额";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway 没有用量 API；今日支出根据余额变化估算。";
+"No settled Architect Inference receipts in this period." = "此期间没有已结算的 Architect Inference 收据。";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "在设置或 OPENGATEWAY_API_KEY 中设置 OpenGateway API 密钥。";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "在设置或 ARCHITECT_INFERENCE_API_KEY 中设置 Architect Inference API 密钥。";
+"OpenGateway API key" = "OpenGateway API 密钥";
+"Architect Inference API key" = "Architect Inference API 密钥";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "保存在CodexBar的本地配置文件中。或设置OPENGATEWAY_API_KEY。";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "在 Architect 中创建只读范围密钥。保存在CodexBar的本地配置文件中。或设置ARCHITECT_INFERENCE_API_KEY。";
+"Open OpenGateway API keys" = "打开 OpenGateway API 密钥";
+"Open Architect Inference API keys" = "打开 Architect Inference API 密钥";
+"General balance" = "通用余额";
+"Credit line" = "信用额度";
+"Model credits" = "模型额度";
+"Key status" = "密钥状态";
+"Suspension reason" = "暂停原因";
+"Spent today" = "今日已花费";
+"Estimated spend today" = "今日估算支出";
+"Daily limit" = "每日限额";
+"Weekly limit" = "每周限额";
+"Monthly limit" = "每月限额";
+"Held" = "已保留";
+"Deposited" = "已存入";
+"Credited" = "已入账";
+"Spent" = "已花费";
+"Withdrawn" = "已提取";
+"Receipts today" = "今日收据";
+"Pending receipts" = "待处理收据";
+"Receipt scan" = "收据扫描";

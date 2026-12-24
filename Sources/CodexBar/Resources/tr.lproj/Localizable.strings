@@ -2667,3 +2667,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ ücretlendirildi · %2$d istek (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ ücretlendirildi · %2$d istek (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code oturumunuz kapalı. `claude auth login` komutunu çalıştırın.";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "OpenGateway bakiyesini göster";
+"Show Architect Inference balance" = "Architect Inference bakiyesini göster";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway'de kullanım API'si yok; bugünkü harcama bakiye değişiminden tahmin edilir.";
+"No settled Architect Inference receipts in this period." = "Bu dönemde uzlaştırılmış Architect Inference makbuzu yok.";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "OpenGateway API anahtarını Ayarlar bölümünde veya OPENGATEWAY_API_KEY ile ayarlayın.";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "Architect Inference API anahtarını Ayarlar bölümünde veya ARCHITECT_INFERENCE_API_KEY ile ayarlayın.";
+"OpenGateway API key" = "OpenGateway API anahtarı";
+"Architect Inference API key" = "Architect Inference API anahtarı";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "CodexBar'nin yerel yapılandırma dosyasına kaydedildi. Veya OPENGATEWAY_API_KEY'yi ayarlayın.";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "Architect içinde okuma kapsamlı bir anahtar oluşturun. CodexBar'nin yerel yapılandırma dosyasına kaydedildi. Veya ARCHITECT_INFERENCE_API_KEY'yi ayarlayın.";
+"Open OpenGateway API keys" = "OpenGateway API anahtarlarını aç";
+"Open Architect Inference API keys" = "Architect Inference API anahtarlarını aç";
+"General balance" = "Genel bakiye";
+"Credit line" = "Kredi limiti";
+"Model credits" = "Model kredileri";
+"Key status" = "Anahtar durumu";
+"Suspension reason" = "Askıya alma nedeni";
+"Spent today" = "Bugün harcanan";
+"Estimated spend today" = "Bugünkü tahmini harcama";
+"Daily limit" = "Günlük limit";
+"Weekly limit" = "Haftalık limit";
+"Monthly limit" = "Aylık limit";
+"Held" = "Tutulan";
+"Deposited" = "Yatırılan";
+"Credited" = "Alacaklandırılan";
+"Spent" = "Harcanan";
+"Withdrawn" = "Çekilen";
+"Receipts today" = "Bugünkü makbuzlar";
+"Pending receipts" = "Bekleyen makbuzlar";
+"Receipt scan" = "Makbuz taraması";

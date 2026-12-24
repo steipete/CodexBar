@@ -2663,3 +2663,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot : %1$@ facturés · %2$d requête (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot : %1$@ facturés · %2$d requêtes (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Vous êtes déconnecté de Claude Code. Exécutez `claude auth login`.";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "Afficher le solde d’OpenGateway";
+"Show Architect Inference balance" = "Afficher le solde d’Architect Inference";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway n’a pas d’API d’utilisation ; la dépense du jour est estimée à partir de la variation du solde.";
+"No settled Architect Inference receipts in this period." = "Aucun reçu réglé d’Architect Inference sur cette période.";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "Définissez une clé API OpenGateway dans Réglages ou OPENGATEWAY_API_KEY.";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "Définissez une clé API Architect Inference dans Réglages ou ARCHITECT_INFERENCE_API_KEY.";
+"OpenGateway API key" = "Clé API OpenGateway";
+"Architect Inference API key" = "Clé API Architect Inference";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "Enregistré dans le fichier de configuration local de CodexBar. Ou définissez OPENGATEWAY_API_KEY.";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "Créez une clé en lecture seule dans Architect. Enregistré dans le fichier de configuration local de CodexBar. Ou définissez ARCHITECT_INFERENCE_API_KEY.";
+"Open OpenGateway API keys" = "Ouvrir les clés API OpenGateway";
+"Open Architect Inference API keys" = "Ouvrir les clés API Architect Inference";
+"General balance" = "Solde général";
+"Credit line" = "Ligne de crédit";
+"Model credits" = "Crédits par modèle";
+"Key status" = "Statut de la clé";
+"Suspension reason" = "Motif de la suspension";
+"Spent today" = "Dépensé aujourd’hui";
+"Estimated spend today" = "Dépense estimée aujourd’hui";
+"Daily limit" = "Limite quotidienne";
+"Weekly limit" = "Limite hebdomadaire";
+"Monthly limit" = "Limite mensuelle";
+"Held" = "Retenu";
+"Deposited" = "Déposé";
+"Credited" = "Crédité";
+"Spent" = "Dépensé";
+"Withdrawn" = "Retiré";
+"Receipts today" = "Reçus d’aujourd’hui";
+"Pending receipts" = "Reçus en attente";
+"Receipt scan" = "Analyse des reçus";

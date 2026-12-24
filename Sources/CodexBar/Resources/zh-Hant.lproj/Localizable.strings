@@ -2640,3 +2640,37 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code 已登出。請執行 `claude auth login`。";
+
+/* OpenGateway and Architect Inference providers */
+"OpenGateway" = "OpenGateway";
+"Architect Inference" = "Architect Inference";
+"Show OpenGateway balance" = "顯示 OpenGateway 餘額";
+"Show Architect Inference balance" = "顯示 Architect Inference 餘額";
+"OpenGateway has no usage API; today's spend is estimated from the balance change." = "OpenGateway 沒有用量 API；今日支出依餘額變動估算。";
+"No settled Architect Inference receipts in this period." = "此期間沒有已結算的 Architect Inference 收據。";
+"Set an OpenGateway API key in Settings or OPENGATEWAY_API_KEY." = "在設定或 OPENGATEWAY_API_KEY 中設定 OpenGateway API 金鑰。";
+"Set an Architect Inference API key in Settings or ARCHITECT_INFERENCE_API_KEY." = "在設定或 ARCHITECT_INFERENCE_API_KEY 中設定 Architect Inference API 金鑰。";
+"OpenGateway API key" = "OpenGateway API 金鑰";
+"Architect Inference API key" = "Architect Inference API 金鑰";
+"Saved in CodexBar's local config file. Or set OPENGATEWAY_API_KEY." = "儲存在CodexBar的本機設定檔中。或設定OPENGATEWAY_API_KEY。";
+"Create a read-scope key in Architect. Saved in CodexBar's local config file. Or set ARCHITECT_INFERENCE_API_KEY." = "在 Architect 建立唯讀範圍金鑰。儲存在CodexBar的本機設定檔中。或設定ARCHITECT_INFERENCE_API_KEY。";
+"Open OpenGateway API keys" = "開啟 OpenGateway API 金鑰";
+"Open Architect Inference API keys" = "開啟 Architect Inference API 金鑰";
+"General balance" = "一般餘額";
+"Credit line" = "信用額度";
+"Model credits" = "模型額度";
+"Key status" = "金鑰狀態";
+"Suspension reason" = "暫停原因";
+"Spent today" = "今日已花費";
+"Estimated spend today" = "今日估算支出";
+"Daily limit" = "每日上限";
+"Weekly limit" = "每週上限";
+"Monthly limit" = "每月上限";
+"Held" = "已保留";
+"Deposited" = "已存入";
+"Credited" = "已入帳";
+"Spent" = "已花費";
+"Withdrawn" = "已提取";
+"Receipts today" = "今日收據";
+"Pending receipts" = "待處理收據";
+"Receipt scan" = "收據掃描";
