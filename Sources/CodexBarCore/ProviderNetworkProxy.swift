@@ -152,6 +152,30 @@ public enum ProviderNetworkProxy {
         self.state.lock.withLock { self.state.selection = .app(proxy) }
     }
 
+    /// Proxy environment variables for trusted app-owned subprocesses (such as Homebrew self-updates)
+    /// when the user configured an explicit in-app proxy. Returns nil when using system defaults.
+    public static func appProxyEnvironment() throws -> [String: String]? {
+        guard case let .app(value) = self.selection else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let endpoint = try ProviderProxyEndpoint(trimmed)
+        let host = endpoint.host.contains(":") ? "[\(endpoint.host)]" : endpoint.host
+        let proxyURL = endpoint.scheme == "socks5"
+            ? "socks5h://\(host):\(endpoint.port)"
+            : "\(endpoint.scheme)://\(host):\(endpoint.port)"
+        let noProxy = self.localDestinations.joined(separator: ",")
+        return [
+            "http_proxy": proxyURL,
+            "https_proxy": proxyURL,
+            "all_proxy": proxyURL,
+            "HTTP_PROXY": proxyURL,
+            "HTTPS_PROXY": proxyURL,
+            "ALL_PROXY": proxyURL,
+            "no_proxy": noProxy,
+            "NO_PROXY": noProxy,
+        ]
+    }
+
     public static func configureCLI(environment: [String: String]) {
         let keys = [
             "http_proxy",

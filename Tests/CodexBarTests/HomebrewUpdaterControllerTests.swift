@@ -339,13 +339,96 @@ struct HomebrewUpdaterControllerTests {
     func `brew environment puts the brew prefix first on PATH`() {
         let environment = HomebrewUpdaterController.Dependencies.brewEnvironment(
             brewPath: "/opt/homebrew/bin/brew",
-            base: ["HOME": "/Users/example", "PATH": "/custom"])
+            base: ["HOME": "/Users/example", "PATH": "/custom"],
+            systemProxySettings: [:])
 
         #expect(environment["PATH"] == "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin")
         #expect(environment["HOME"] == "/Users/example")
         #expect(environment["HOMEBREW_NO_ENV_HINTS"] == "1")
         #expect(environment["HOMEBREW_NO_SUDO"] == "1")
         #expect(environment["NONINTERACTIVE"] == "1")
+        #expect(environment["HTTP_PROXY"] == nil)
+        #expect(environment["HTTPS_PROXY"] == nil)
+        #expect(environment["ALL_PROXY"] == nil)
+        #expect(environment["NO_PROXY"] == nil)
+    }
+
+    @Test
+    func `brew environment propagates macOS system proxy settings`() {
+        let settings: [String: Any] = [
+            "HTTPEnable": 1,
+            "HTTPProxy": "127.0.0.1",
+            "HTTPPort": 7890,
+            "HTTPSEnable": 1,
+            "HTTPSProxy": "::1",
+            "HTTPSPort": 7891,
+            "SOCKSEnable": 1,
+            "SOCKSProxy": "127.0.0.1",
+            "SOCKSPort": 7892,
+            "ExceptionsList": ["localhost", "127.0.0.1", "*.local", "<local>"],
+        ]
+        let environment = HomebrewUpdaterController.Dependencies.brewEnvironment(
+            brewPath: "/opt/homebrew/bin/brew",
+            base: ["HOME": "/Users/example"],
+            systemProxySettings: settings)
+
+        #expect(environment["http_proxy"] == "http://127.0.0.1:7890")
+        #expect(environment["HTTP_PROXY"] == "http://127.0.0.1:7890")
+        #expect(environment["https_proxy"] == "http://[::1]:7891")
+        #expect(environment["HTTPS_PROXY"] == "http://[::1]:7891")
+        #expect(environment["all_proxy"] == "socks5h://127.0.0.1:7892")
+        #expect(environment["ALL_PROXY"] == "socks5h://127.0.0.1:7892")
+        #expect(environment["no_proxy"] == "localhost,127.0.0.1,*.local")
+        #expect(environment["NO_PROXY"] == "localhost,127.0.0.1,*.local")
+    }
+
+    @Test
+    func `brew environment preserves explicit base proxy variables over system proxy`() {
+        let settings: [String: Any] = [
+            "HTTPEnable": 1,
+            "HTTPProxy": "127.0.0.1",
+            "HTTPPort": 7890,
+            "HTTPSEnable": 1,
+            "HTTPSProxy": "127.0.0.1",
+            "HTTPSPort": 7890,
+        ]
+        let environment = HomebrewUpdaterController.Dependencies.brewEnvironment(
+            brewPath: "/opt/homebrew/bin/brew",
+            base: ["HTTPS_PROXY": "http://127.0.0.1:9999"],
+            systemProxySettings: settings)
+
+        #expect(environment["HTTPS_PROXY"] == "http://127.0.0.1:9999")
+        #expect(environment["HTTP_PROXY"] == nil)
+        #expect(environment["http_proxy"] == nil)
+    }
+
+    @Test
+    func `brew environment prefers explicit app proxy over system and base proxies`() {
+        let settings: [String: Any] = [
+            "HTTPSEnable": 1,
+            "HTTPSProxy": "127.0.0.1",
+            "HTTPSPort": 7890,
+        ]
+        let appProxy = [
+            "http_proxy": "socks5h://127.0.0.1:1080",
+            "https_proxy": "socks5h://127.0.0.1:1080",
+            "all_proxy": "socks5h://127.0.0.1:1080",
+            "HTTP_PROXY": "socks5h://127.0.0.1:1080",
+            "HTTPS_PROXY": "socks5h://127.0.0.1:1080",
+            "ALL_PROXY": "socks5h://127.0.0.1:1080",
+            "no_proxy": "localhost",
+            "NO_PROXY": "localhost",
+        ]
+        let environment = HomebrewUpdaterController.Dependencies.brewEnvironment(
+            brewPath: "/opt/homebrew/bin/brew",
+            base: ["HTTPS_PROXY": "http://127.0.0.1:9999"],
+            appProxy: appProxy,
+            systemProxySettings: settings)
+
+        #expect(environment["HTTPS_PROXY"] == "socks5h://127.0.0.1:1080")
+        #expect(environment["HTTP_PROXY"] == "socks5h://127.0.0.1:1080")
+        #expect(environment["ALL_PROXY"] == "socks5h://127.0.0.1:1080")
+        #expect(environment["NO_PROXY"] == "localhost")
     }
 
     @Test
