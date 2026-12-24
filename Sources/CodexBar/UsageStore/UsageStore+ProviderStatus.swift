@@ -74,7 +74,12 @@ extension UsageStore {
 @MainActor
 final class ProviderStatusRefresh {
     typealias Request = Task<(status: ProviderStatus, components: [ProviderStatusComponent]?), Error>
-    private var requests: [String: Request] = [:]
+    private enum Feed: Hashable {
+        case page(URL)
+        case workspace(String)
+    }
+
+    private var requests: [Feed: Request] = [:]
 
     private var waiters: [Request: Set<UUID>] = [:]
 
@@ -98,19 +103,24 @@ final class ProviderStatusRefresh {
         for metadata: ProviderMetadata,
         transport: any ProviderHTTPTransport = ProviderHTTPClient.shared) -> Request?
     {
-        guard let key = metadata.statusPageURL ?? metadata.statusWorkspaceProductID else { return nil }
-        if let request = self.requests[key], !request.isCancelled { return request }
-        let request: Request
+        let key: Feed
         if let page = metadata.statusPageURL, let url = URL(string: page) {
-            request = Task { try await ProviderStatusFetcher.fetchStatusSummary(from: url, transport: transport) }
+            key = .page(url.appendingPathComponent(""))
         } else if let id = metadata.statusWorkspaceProductID {
-            request = Task {
+            key = .workspace(id)
+        } else {
+            return nil
+        }
+        if let request = self.requests[key], !request.isCancelled { return request }
+        let request: Request = switch key {
+        case let .page(url):
+            Task { try await ProviderStatusFetcher.fetchStatusSummary(from: url, transport: transport) }
+        case let .workspace(id):
+            Task {
                 try await (
                     status: ProviderStatusFetcher.fetchWorkspaceStatus(productID: id, transport: transport),
                     components: nil)
             }
-        } else {
-            return nil
         }
         self.requests[key] = request
         return request

@@ -8,6 +8,7 @@ read_when:
 # Status checks
 
 ## Sources
+- Codex and OpenAI API share one status feed per app refresh.
 - OpenAI + Claude + Cursor + Factory + Copilot: Statuspage.io `api/v2/status.json`.
 - Gemini + Antigravity: Google Workspace incidents feed for the Gemini product.
 
