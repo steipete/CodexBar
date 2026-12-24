@@ -9,52 +9,10 @@ import CSQLite3
 // MARK: - Typed reads
 
 extension CostUsageStore {
-    func fetchDiscoveryState() -> CostUsageStoreDiscoveryState? {
-        self.readSingleton(CostUsageStoreDiscoveryState.self, table: "discovery_state")
-    }
-
-    func fetchLookbackState() -> CostUsageStoreLookbackState? {
-        self.readSingleton(CostUsageStoreLookbackState.self, table: "lookback_state")
-    }
-
     func fetchMetadata() -> CostUsageStoreMetadata {
-        self.readSingleton(CostUsageStoreMetadata.self, table: "scan_metadata") ?? .empty
-    }
-
-    func readSnapshot(loadTokenSnapshots: Bool = true) -> CostUsageStoreSnapshot {
-        self.withDatabase(default: Self.emptySnapshot) { database in
-            try Self.inReadTransaction(database) {
-                let snapshot = try Self.readSnapshot(
-                    database,
-                    home: self.home,
-                    loadTokenSnapshots: loadTokenSnapshots,
-                    recorder: self.scopedReadWorkRecorderForTesting)
-                #if DEBUG
-                if let checkpoint = CostUsageStoreTestHooks.current.codexCacheReadCheckpoint,
-                   checkpoint.databaseURL == self.databaseURL
-                {
-                    try checkpoint.checkpoint()
-                }
-                #endif
-                return snapshot
-            }
-        }
-    }
-
-    func configuration() -> CostUsageStoreConfiguration? {
-        self.withDatabase(default: nil) { database in
-            try CostUsageStoreConfiguration(
-                journalMode: Self.scalarText(database, "PRAGMA journal_mode") ?? "",
-                busyTimeoutMilliseconds: Int(Self.scalarInt(database, "PRAGMA busy_timeout")),
-                foreignKeysEnabled: Self.scalarInt(database, "PRAGMA foreign_keys") == 1,
-                autoVacuumMode: Int(Self.scalarInt(database, "PRAGMA auto_vacuum")),
-                userVersion: Int(Self.scalarInt(database, "PRAGMA user_version")))
-        }
-    }
-
-    private func readSingleton<Value: Decodable>(_ type: Value.Type, table: String) -> Value? {
-        self.withDatabase(default: nil) { database in
-            try Self.readSingleton(type, database: database, table: table, home: self.home)
+        self.withDatabase(default: .empty) { database in
+            try Self.readSingleton(
+                CostUsageStoreMetadata.self, database: database, table: "scan_metadata", home: self.home) ?? .empty
         }
     }
 }
@@ -62,21 +20,6 @@ extension CostUsageStore {
 // MARK: - Read implementations
 
 extension CostUsageStore {
-    private static var emptySnapshot: CostUsageStoreSnapshot {
-        CostUsageStoreSnapshot(
-            metadata: .empty,
-            files: [],
-            tokenSnapshots: [],
-            usageRows: [],
-            fileDayAggregates: [],
-            dayAggregates: [],
-            forkLineage: [],
-            bufferedLines: [],
-            discoveryState: nil,
-            lookbackState: nil,
-            accumulators: [])
-    }
-
     static func readSnapshot(
         _ database: OpaquePointer,
         home: String,

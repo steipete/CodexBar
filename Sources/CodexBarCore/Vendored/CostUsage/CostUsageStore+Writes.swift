@@ -264,17 +264,6 @@ extension CostUsageStore {
         }
     }
 
-    @discardableResult
-    func mergeDayAggregates(_ deltas: [CostUsageStoreDayAggregate]) -> Bool {
-        guard !deltas.isEmpty else { return true }
-        return self.withDatabase(default: false) { database in
-            try Self.inTransaction(database) {
-                try Self.mergeDayAggregatesIn(database, deltas: deltas, home: self.home)
-            }
-            return true
-        }
-    }
-
     static func mergeDayAggregatesIn(
         _ database: OpaquePointer,
         deltas: [CostUsageStoreDayAggregate],
