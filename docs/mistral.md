@@ -54,6 +54,7 @@ For the console request, CodexBar forwards only the `csrftoken` and `ory_session
 ## Display
 
 - **Included API** shows the subscription allowance's used percentage, used / total / remaining amount, and reset time.
+  The menu and metric picker use the app language for this label. Widgets use their own language.
 - The optional **Monthly Plan** window shows the separate Vibe Code allowance with the same details.
 - API spend is computed from billed units (`value_paid`, falling back to `value`) and the pricing table. Each unit takes
   the price with the same event type, metric, group, API zone, and service tier; the table lists one metric under

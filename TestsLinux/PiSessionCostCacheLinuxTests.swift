@@ -24,6 +24,7 @@ struct PiSessionCostCacheLinuxTests {
                 mtimeUnixMs: Int64(tokens),
                 size: Int64(tokens),
                 parsedBytes: Int64(tokens),
+                fileIdentity: "1:2",
                 lastModelContext: nil,
                 contributions: cache.daysByProvider)]
 

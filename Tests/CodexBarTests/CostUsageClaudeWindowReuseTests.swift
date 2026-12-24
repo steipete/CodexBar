@@ -61,6 +61,39 @@ struct CostUsageClaudeWindowReuseTests {
         try fixture.expectColdOracle(month, days: 30)
     }
 
+    @Test(arguments: [
+        (CostUsageReportContext.spendDashboard, 90, CostUsageReportContext?.some(.regular), 30, 1),
+        (.spendDashboard, 90, nil, 30, 1),
+        (.regular, 30, .spendDashboard, 90, 2),
+        (.regular, 30, .spendDashboard, 30, 0),
+    ])
+    func `a first scan starts from what the other report has read`(
+        other: CostUsageReportContext,
+        otherDays: Int,
+        context: CostUsageReportContext?,
+        days: Int,
+        parses: Int) throws
+    {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write(path: "recent.jsonl", day: fixture.day(-2), id: "recent", input: 10)
+        _ = try fixture.write(path: "older.jsonl", day: fixture.day(-60), id: "older", input: 20)
+        _ = try fixture.write(path: "oldest.jsonl", day: fixture.day(-200), id: "oldest", input: 40)
+        // The larger duplicate is outside the shorter period, which then has to count the smaller one.
+        let events = try [(-60, 7), (-3, 5)].map { try fixture.event(day: fixture.day($0.0), id: "twice", input: $0.1) }
+        _ = try fixture.env.writeClaudeProjectFile(relativePath: "both.jsonl", contents: events.joined())
+        _ = try fixture.load(context: other, days: otherDays)
+
+        for round in 0..<2 {
+            let (report, work) = try fixture.load(context: context, days: days, cold: true)
+            #expect(work.transcriptParses == (round == 0 ? parses : 0))
+            try fixture.expectColdOracle(report, context: context, days: days)
+        }
+        let (again, work) = try fixture.load(context: other, days: otherDays, cold: true)
+        #expect(work.transcriptParses == 0)
+        try fixture.expectColdOracle(again, context: other, days: otherDays)
+    }
+
     /// Whoever scans first cannot read one file. The app then has to find it, whatever was stored.
     @Test(arguments: [(CostUsageReportContext?.none, 30), (.none, 7), (.regular, 30)], [false, true])
     func `the app reads a file again that could not be read before`(
@@ -105,6 +138,44 @@ struct CostUsageClaudeWindowReuseTests {
         #expect(report.summary?.totalInputTokens == (context == nil ? 15 : 16))
         #expect(work.incrementalTranscriptParses == 1)
         try fixture.expectColdOracle(report, days: 30)
+    }
+
+    @Test(arguments: [CostUsageReportContext.regular, nil])
+    func `a deleted file leaves the report even if its last append could not be read`(
+        context: CostUsageReportContext?) throws
+    {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let file = try fixture.write(path: "growing.jsonl", day: fixture.day(-2), id: "growing", input: 10)
+        _ = try fixture.write(path: "stable.jsonl", day: fixture.day(-3), id: "stable", input: 20)
+        _ = try fixture.load(context: context, days: 30)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(fixture.event(day: fixture.day(-1), id: "append", input: 5).utf8))
+        try handle.close()
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        #expect(try fixture.load(context: context, days: 30).0.summary?.totalInputTokens == 30)
+        try FileManager.default.removeItem(at: file)
+        #expect(try fixture.load(context: context, days: 30).0.summary?.totalInputTokens == 20)
+    }
+
+    @Test
+    func `a command reads a file again at once that it could not read before`() throws {
+        var fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        fixture.options.refreshMinIntervalSeconds = 60
+        let file = try fixture.write(path: "growing.jsonl", day: fixture.day(-2), id: "growing", input: 10)
+        _ = try fixture.load(context: nil, days: 30)
+        try fixture.removeReport(context: .regular)
+        _ = try fixture.write(path: "new.jsonl", day: fixture.day(-3), id: "new", input: 20)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(fixture.event(day: fixture.day(-1), id: "append", input: 5).utf8))
+        try handle.close()
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        #expect(try fixture.load(context: nil, days: 30, cold: true).0.summary?.totalInputTokens == 30)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(try fixture.load(context: nil, days: 30, cold: true).0.summary?.totalInputTokens == 35)
     }
 
     @Test

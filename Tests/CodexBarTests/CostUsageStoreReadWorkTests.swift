@@ -65,7 +65,7 @@ struct CostUsageStoreReadWorkTests {
             #expect(work.scannerSnapshotReads == 1)
             #expect(work.tokenSnapshotRows == 0)
             #expect(work.integrityChecks == 0)
-            #expect(work.usageRowDecodeAttempts == fixture.rowCount)
+            #expect(work.usageRowDecodeAttempts == (retainedReport ? 0 : fixture.rowCount))
         }
     }
 
@@ -182,11 +182,11 @@ struct CostUsageStoreReadWorkTests {
             #expect(loadWork.scannerSnapshotReads == 1)
             #expect(loadWork.fullSnapshotReads == 0)
             #expect(loadWork.tokenSnapshotRows == 0)
-            #expect(loadWork.usageRows == fixture.rowCount)
-            #expect(loadWork.usageRowDecodeAttempts == fixture.rowCount)
+            #expect(loadWork.usageRows == 0)
+            #expect(loadWork.usageRowDecodeAttempts == 0)
             #expect(loaded.unloadedTokenSnapshotPaths.count == fixture.fileCount)
             #expect(loaded.cache.files.values.allSatisfy { $0.codexTokenSnapshots == nil })
-            #expect(loaded.cache.files.values.allSatisfy { $0.codexTurnIDs?.count == rowsPerFile })
+            #expect(loaded.cache.files.values.allSatisfy { $0.codexTurnIDs == [] })
 
             let selectedPath = try #require(loaded.cache.files.keys.min())
             recorder.reset()
@@ -194,7 +194,7 @@ struct CostUsageStoreReadWorkTests {
                 paths: Set([selectedPath]), receipt: loaded.receipt))
             #expect(selected[selectedPath]?.count == rowsPerFile)
             #expect(recorder.snapshot().tokenSnapshotRows == rowsPerFile)
-            #expect(loaded.cache.files[selectedPath]?.codexRows?.count == rowsPerFile)
+            #expect(try loaded.loadingRows().files[selectedPath]?.codexRows?.count == rowsPerFile)
 
             var refreshed = loaded.cache
             refreshed.lastScanUnixMs += 1000
@@ -249,8 +249,8 @@ struct CostUsageStoreReadWorkTests {
             #expect(partialSaveWork.scannerSnapshotReads == 0)
             #expect(partialSaveWork.fullSnapshotReads == 0)
             #expect(partialSaveWork.tokenSnapshotRows == 0)
-            #expect(partialSaveWork.usageRows == 0)
-            #expect(partialSaveWork.usageRowDecodeAttempts == 0)
+            #expect(partialSaveWork.usageRows == rowsPerFile)
+            #expect(partialSaveWork.usageRowDecodeAttempts == rowsPerFile)
 
             expected.lastScanUnixMs = partiallyHydrated.lastScanUnixMs
             #expect(reloaded.store.syncLoadCodexCache(calendar: fixture.calendar) == expected)
@@ -355,8 +355,8 @@ struct CostUsageStoreReadWorkTests {
             try CostUsageStoreTestHooks.$current.withValue(unrecordedHooks) {
                 #expect(report.summary?.totalTokens == fixture.rowCount * 13)
                 #expect(work.tokenSnapshotRows == 0)
-                #expect(work.usageRows == fixture.rowCount)
-                #expect(work.usageRowDecodeAttempts == fixture.rowCount)
+                #expect(work.usageRows == 2 * fixture.rowCount)
+                #expect(work.usageRowDecodeAttempts == 2 * fixture.rowCount)
                 let scanWork = scanRecorder.snapshot()
                 #expect(scanWork.usageRowsProcessed == 0)
                 #expect(scanWork.usageRowsRepriced == 0)
@@ -364,7 +364,8 @@ struct CostUsageStoreReadWorkTests {
                     cacheRoot: fixture.env.cacheRoot,
                     home: fixture.env.codexStoreHome,
                     calendar: fixture.calendar)
-                #expect(reloaded.cache.files.values.allSatisfy { $0.codexTurnIDs?.count == rowsPerFile })
+                let files = try reloaded.loadingRows().files
+                #expect(files.values.allSatisfy { $0.codexTurnIDs?.count == rowsPerFile })
             }
         }
     }
@@ -424,7 +425,7 @@ struct CostUsageStoreReadWorkTests {
             try CostUsageStoreTestHooks.$current.withValue(unrecordedHooks) {
                 #expect(report.summary?.totalTokens == fixture.rowCount * 13)
                 #expect(work.tokenSnapshotRows == rowsPerFile)
-                #expect(work.usageRows == fixture.rowCount)
+                #expect(work.usageRows == fixture.rowCount + rowsPerFile)
                 let persisted = fixture.store.syncLoadCodexCache(calendar: fixture.calendar)
                 #expect(persisted.files[oldPath] == nil)
                 #expect(persisted.files[newURL.path]?.codexTokenSnapshots?.count == rowsPerFile)
@@ -536,10 +537,9 @@ struct CostUsageStoreReadWorkTests {
                 #expect(incrementalChild.days == baselineChild.days)
                 #expect(incrementalChild.forkBaselineDependencyKey?.hasPrefix("file|cached-parent|") == true)
                 #expect(work.tokenSnapshotRows == 1)
-                // The prior scan's save retains the decoded scan baseline, so this refresh avoids
-                // re-reading cached usage rows unless the shared store registry evicted the handle.
-                #expect(work.usageRows <= 2)
-                #expect(work.usageRowDecodeAttempts <= 2)
+                // One parent read during the scan and three sessions in the published report.
+                #expect(work.usageRows == 4)
+                #expect(work.usageRowDecodeAttempts == 4)
             }
         }
     }
@@ -912,6 +912,7 @@ struct ReadWorkFixture {
                 pricingModel: Self.model,
                 pricingMode: "standard")
         }
+        usage.codexNextUsageRowIndex = rowCount
         usage.codexTurnIDs = CostUsageScanner.codexTurnIDs(rows: usage.codexRows ?? [])
         usage.codexTokenSnapshots = (0..<rowCount).map { event in
             CostUsageCodexTokenSnapshot(

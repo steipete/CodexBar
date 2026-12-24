@@ -64,37 +64,6 @@ struct PiSessionCostReliabilityTests {
     }
 
     @Test
-    func `missing file identity rejects hydration and bypasses the fresh cache debounce`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-        let day = try env.makeLocalNoon(year: 2026, month: 4, day: 8)
-        var options = try self.options(env)
-        options.refreshMinIntervalSeconds = 3600
-        let file = try env.writePiSessionFile(
-            relativePath: "migration.jsonl",
-            contents: env.jsonl([self.row(env, day, id: "first", input: 10)]))
-        #expect(try self.scan(day, options: options).isComplete)
-        var cache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
-        for path in cache.files.keys {
-            cache.files[path]?.fileIdentity = nil
-        }
-        PiSessionCostCacheIO.save(cache: cache, cacheRoot: env.cacheRoot)
-        #expect(PiSessionCostScanner.loadCachedDailyReportResult(
-            provider: .pi,
-            since: day,
-            until: day,
-            cacheRoot: env.cacheRoot,
-            options: options) == nil)
-        try env.jsonl([self.row(env, day, id: "first", input: 90)])
-            .write(to: file, atomically: true, encoding: .utf8)
-        let rebuilt = try self.scan(day.addingTimeInterval(1), options: options)
-        #expect(rebuilt.isComplete)
-        #expect(rebuilt.report.summary?.totalTokens == 90)
-        #expect(PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot).files.values
-            .allSatisfy { $0.fileIdentity != nil })
-    }
-
-    @Test
     func `narrow cache reads validate the full stored inventory and unscoped reads stay unverified`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }

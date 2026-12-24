@@ -22,7 +22,7 @@ extension CostUsageStoreReadWorkTests {
             #expect(await fixture.store.currentDatabaseStamp() == stamp)
             #expect(second.cache == first.cache)
             #expect(second.unloadedTokenSnapshotPaths == first.unloadedTokenSnapshotPaths)
-            #expect(firstWork.usageRowDecodeAttempts == fixture.rowCount)
+            #expect(firstWork.usageRowDecodeAttempts == 0)
             #expect(work.scannerSnapshotReads == 0)
             #expect(work.usageRowDecodeAttempts == 0)
             #expect(!fixture.save(second.cache, load: second).catchUpRequired)
@@ -100,7 +100,7 @@ extension CostUsageStoreReadWorkTests {
         try await CostUsageStoreTestHooks.$current.withValue(recordingHooks) {
             let loaded = fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
             defer { loaded.release() }
-            #expect(recorder.snapshot().usageRowDecodeAttempts == fixture.rowCount)
+            #expect(recorder.snapshot().usageRowDecodeAttempts == 0)
             #expect(recorder.snapshot().scannerSnapshotReads == 1)
             let fresh = CostUsageStore(cacheRoot: fixture.env.cacheRoot, home: fixture.env.codexStoreHome)
                 .syncLoadCodexScan(calendar: fixture.calendar)

@@ -66,10 +66,12 @@ extension CostUsageStoreReadWorkTests {
 
         let snapshot = await fixture.store.readSnapshot(loadTokenSnapshots: false)
         let expected = CostUsageStore.decodeCodexCache(from: snapshot, recorder: nil, tokenSnapshotsLoaded: false)
-        let baseline = try #require(await fixture.store.codexBaselineProjectionForTesting())
-        #expect(baseline.decoded == expected)
-        #expect(baseline.rowCounts == snapshot.usageRows.reduce(into: [:]) { $0[$1.path, default: 0] += 1 })
-        #expect(baseline.rowCounts[path] == 5)
+        let scan = fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
+        defer { scan.release() }
+        #expect(try scan.loadingRows() == expected)
+        let counts = try #require(await fixture.store.readCodexBaseline()?.persistence.rowCounts)
+        #expect(counts == snapshot.usageRows.reduce(into: [:]) { $0[$1.path, default: 0] += 1 })
+        #expect(counts[path] == 5)
     }
 
     static func decodeGoldenCache(fixture: ReadWorkFixture, fileCount: Int) throws -> CostUsageCache {
@@ -96,8 +98,10 @@ extension CostUsageStoreReadWorkTests {
             input: 10,
             cached: 2,
             output: 3)
-        usage.codexPendingSourcePricing = try [#require(CostUsageScanner.CodexSourcePricingKey(source)):
-            .init(pricingModel: "gpt-5.4", pricingMode: "standard")]
+        usage.codexPendingSourcePricing = try [
+            #require(CostUsageScanner.CodexSourcePricingKey(source)):
+                .init(pricingModel: "gpt-5.4", pricingMode: "standard"),
+        ]
         usage.codexPendingSourcePricingAnchor = .init(indexedBytes: 40, windowStart: 10, sha256: "fixture-anchor")
         usage.codexBufferedSubagentLines = usage.codexBufferedUnresolvedForkLines
         let partial = fixture.env.root.appendingPathComponent("partial.jsonl")
@@ -179,15 +183,9 @@ extension CostUsageStoreReadWorkTests {
     }
 }
 
-extension CostUsageStore {
-    fileprivate func codexBaselineProjectionForTesting() -> (decoded: CostUsageCache, rowCounts: [String: Int])? {
-        self.readCodexBaseline().map { ($0.decoded, $0.persistence.rowCounts) }
-    }
-}
-
 extension CostUsageStoreReadWorkTests {
     @Test(arguments: [false, true])
-    func `report and baseline stream encoded usage rows`(baseline: Bool) throws {
+    func `reports stream encoded usage rows and scans defer them`(baseline: Bool) throws {
         let fixture = try ReadWorkFixture(fileCount: 16, rowsPerFile: 64)
         defer { fixture.remove() }
         let recorder = CostUsageStoreReadWorkRecorder(databaseURL: fixture.store.databaseURL)
@@ -197,7 +195,7 @@ extension CostUsageStoreReadWorkTests {
             if baseline {
                 let loaded = fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
                 defer { loaded.release() }
-                #expect(loaded.cache.files.values.reduce(0) { $0 + ($1.codexRows?.count ?? 0) } == fixture.rowCount)
+                #expect(loaded.cache.files.values.allSatisfy { $0.storedAggregates != nil })
             } else {
                 let view = fixture.store.syncLoadCodexReport(
                     range: fixture.range, cacheRoot: fixture.env.cacheRoot)
@@ -208,7 +206,7 @@ extension CostUsageStoreReadWorkTests {
         let work = recorder.snapshot()
         print("[stream-work] baseline=\(baseline) decoded=\(work.usageRowDecodeAttempts) "
             + "materialized=\(work.materializedUsageRows) payloadBytes=\(work.usagePayloadBytes)")
-        #expect(work.usageRowDecodeAttempts == fixture.rowCount)
+        #expect(work.usageRowDecodeAttempts == (baseline ? 0 : fixture.rowCount))
         #expect(work.fileDetailsDecodeAttempts == fixture.fileCount)
         #expect(work.materializedUsageRows == 0)
     }

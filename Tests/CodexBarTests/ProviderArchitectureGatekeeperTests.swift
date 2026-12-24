@@ -3103,7 +3103,7 @@ struct ProviderArchitectureGatekeeperTests {
             anchor: "case .claude:",
             expectedProviderIDs: ["claude", "pi"],
             expectedReferenceCount: 2,
-            expectedReferenceFingerprint: ["claude@0", "pi@12"],
+            expectedReferenceFingerprint: ["claude@0", "pi@10"],
             reason: "Native Claude and Pi-only Bedrock share tariff math while retaining separate catalog identities."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCore/PiSessionCostScanner.swift",

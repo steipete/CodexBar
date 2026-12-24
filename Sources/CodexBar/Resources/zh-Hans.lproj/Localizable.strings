@@ -2053,6 +2053,7 @@
 "ZenMux cost history is not exposed by the Management API." = "ZenMux 管理 API 不提供费用历史。";
 "Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported." = "存储在~/.codexbar/config.json中。不支持标准 ZenMux 推理 API 密钥。";
 "ZenMux management key…" = "ZenMux 管理密钥…";
+"Included API" = "套餐内 API 额度";
 "Monthly Plan" = "月度套餐";
 "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage." = "从 /v1/usage 读取密钥 配额、订阅限额、使用情况和钱包余额。";
 "sub2api spend is reported by its usage API." = "sub2api 支出按其使用情况 API 报告。";

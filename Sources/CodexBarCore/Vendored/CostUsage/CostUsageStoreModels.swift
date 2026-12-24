@@ -249,11 +249,6 @@ struct CostUsageStoreMetadata: Codable, Equatable, Sendable {
         projectMetadataVersion: nil)
 }
 
-struct CostUsageStoreReport: Equatable, Sendable {
-    var metadata: CostUsageStoreMetadata
-    var aggregates: [CostUsageStoreDayAggregate]
-}
-
 struct CostUsageStoreSnapshot: Equatable, Sendable {
     var metadata: CostUsageStoreMetadata
     var files: [CostUsageStoreFile]
@@ -270,26 +265,11 @@ struct CostUsageStoreSnapshot: Equatable, Sendable {
     var requestLedgers: [String: Data] = [:]
 }
 
-struct CostUsageStoreRetentionResult: Equatable, Sendable {
-    var deletedFiles: Int
-    var deletedTokenSnapshots: Int
-    var deletedFileDayAggregates: Int
-    var deletedDayAggregates: Int
-}
-
 struct CostUsageStoreBudgetResult: Equatable, Sendable {
     var deletedRows: Int
     var rowCount: Int
     var fileBytes: Int64
     var catchUpRequired: Bool = false
-}
-
-struct CostUsageStoreConfiguration: Equatable, Sendable {
-    var journalMode: String
-    var busyTimeoutMilliseconds: Int
-    var foreignKeysEnabled: Bool
-    var autoVacuumMode: Int
-    var userVersion: Int
 }
 
 extension CostUsageStore {

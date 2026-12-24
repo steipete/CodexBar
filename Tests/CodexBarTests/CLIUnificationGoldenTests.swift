@@ -208,6 +208,37 @@ struct CLIUnificationGoldenTests {
     }
 
     @Test
+    func `long token counts use the space next to the cards`() {
+        let detail = "Total tokens this billing period: 123,456,789"
+        let card = CLICardModel(
+            provider: .codex,
+            title: "Codex",
+            sourceLabel: "cli",
+            infoLines: [detail],
+            metrics: [],
+            extraLines: [],
+            statusLine: nil)
+        let short = CLICardModel(
+            provider: .claude,
+            title: "Claude",
+            sourceLabel: "api",
+            infoLines: ["Tokens: 123"],
+            metrics: [],
+            extraLines: [],
+            statusLine: nil)
+        for width in [80, 120, 200] {
+            let output = CLICardsRenderer.render(
+                cards: [card, short], failures: [], terminalWidth: width, useColor: false)
+            let lines = output.split(separator: "\n")
+            #expect(lines.allSatisfy { $0.count <= width })
+            let expected = width == 80
+                ? "│ Total tokens this billing period: … │  │ Tokens:                         123 │"
+                : "│ Total tokens this billing period: 123,456,789 │  │ Tokens:                                   123 │"
+            #expect(lines.contains(Substring(expected)))
+        }
+    }
+
+    @Test
     func `affected provider cards output golden`() {
         let output = Self.cardFixtures.map { fixture in
             let card = CLICardsRenderer.makeCard(CLICardBuildInput(

@@ -108,6 +108,8 @@ struct SpendDashboardAllTimeTokenSnapshotTests {
             suiteName: "SpendDashboardAllTimeTokenSnapshotTests-\(provider.rawValue)",
             provider: provider)
         let store = SpendDashboardTestStore.make(settings: settings)
+        // Other tests write Cursor's shared cookie cache at the same time, which would discard the snapshot.
+        store._test_cursorCostCredentialFingerprintOverride = { "test" }
         return (settings, store)
     }
 

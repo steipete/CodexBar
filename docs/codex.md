@@ -570,7 +570,7 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     Transfer Application Support and the session directories together before starting CodexBar on
     the destination. Keep the same Codex home paths, account scopes and cost reporting time zone.
     An upgrade on the destination alone cannot recover a missing source database.
-  - pi-compatible session cache: `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v9.json`
+  - pi-compatible session cache: `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v11.json`
     is replaced atomically on macOS and Linux, retaining complete cached scan state across refreshes.
     Version 8 rebuilds once from transcripts to establish source scope and completeness. Enabling the standalone
     [Pi provider](pi.md) keeps Codex history native-only in combined views and completed catch-up publication.
@@ -589,8 +589,10 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     A pending migration confined to a scan padding day outside the selected dates does not block the report.
     Refresh and catch-up use the same date check. If all known files are read while discovery is still pending,
     a newer subtotal can replace an earlier partial estimate. It stays partial until coverage is verified.
-    A native scan loads exact usage rows once, deferring raw token history and checkpoints until a file changes
-    or a fork needs its ancestors. A single-use receipt binds those deferred reads and saves to the original
+    A native scan starts with file metadata, row counts and day totals. It reads requests when a file changes
+    or another copy of the session needs reconciliation. Incomplete evidence, migrations and wider scans can
+    require more sessions. Raw token history and checkpoints stay deferred until a file changes or a fork
+    needs its ancestors. A single-use receipt binds those deferred reads and saves to the original
     connection, database identity and SQLite change observations,
     checking again under the writer lock. Filesystem/anchor and catch-up reconciliation still run at comparison
     time; a concurrent database change requests a rescan. Fresh database opens retain integrity validation.
@@ -598,7 +600,7 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
   - Home-scoped SQLite ledger reads use indexed row order and retry-existence probes without temporary sorts.
     Existing stores upgrade the home/path index in place, retaining saved rows and scan checkpoints.
   - Changed native scans update only affected day/model buckets within the existing save transaction, leaving untouched buckets alone. Cache formats and checkpoint policy stay unchanged.
-  - Scan loads retain decoded baselines for up to four recently used cache roots. Transaction-validated freshness and priority-cursor updates share one metadata write and keep the decoded history warm. Successful native content saves update that baseline without decoding the full ledger again, and unchanged discovery/lookback state is not rewritten. Changed saves with custom SQL triggers or imported OpenCode history, and saves that evict rows, require a fresh read. External commits, failed operations, schema changes, and database replacement invalidate reuse. Each load still issues a fresh save receipt and rechecks transcript identity; deferred raw token histories are not retained by changed saves.
+  - Scan loads retain decoded baselines for up to four recently used cache roots. Transaction-validated freshness and priority-cursor updates share one metadata write and keep file metadata and day totals warm. Successful native content saves update that baseline without decoding the full ledger again, and unchanged discovery/lookback state is not rewritten. Changed saves with custom SQL triggers or imported OpenCode history, and saves that evict rows, require a fresh read. External commits, failed operations, schema changes, and database replacement invalidate reuse. Each load still issues a fresh save receipt and rechecks transcript identity; deferred raw token histories are not retained by changed saves.
   - Unchanged native cost scans commit their freshness and priority cursor updates without forcing a WAL checkpoint each cycle. Changed native history saves and page reclamation retain their forced checkpoints; cache byte budgets include pages still held in WAL and keep counting the physical database size while a reader blocks truncation. Readers and reopened stores see the committed updates. The WAL is shared with imported history, so this also defers incidental synchronization of other committed frames to SQLite's normal checkpoint policy. Power-loss synchronization timing can therefore differ when SQLite uses `synchronous=NORMAL`.
   - Up to four recently used cache roots retain validated reader connections and decoded status/activity data.
     External writes invalidate cached data; database replacement or incompatible metadata reopens the reader through
@@ -609,7 +611,7 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     data from the ledger; scanner reconciliation and persisted caches retain the complete ledger unchanged.
   - Cached Codex rows share byte-identical turn-ID strings within each read, reducing retained memory for repeated turns.
     The temporary string index ends with that read; persisted row values, Unicode spellings, and pricing stay unchanged.
-  - Report, scan-baseline, and workspace reads decode stored usage rows as SQLite yields them, avoiding a second copy of the
+  - Report and workspace reads decode stored usage rows as SQLite yields them, avoiding a second copy of the
     history as encoded payloads. Metadata and rows share one read transaction; filesystem reconciliation runs after
     it closes. Row order, pricing, malformed-row fallback, and incomplete coverage keep their existing behavior.
   - Saved day/model aggregates group each file's usage rows in one pass per aggregate build. Packed token totals,
@@ -832,7 +834,7 @@ dashboard labels its values as local estimates and keeps currencies separate.
 
 Cost refreshes and cached dashboard loads reconcile and price each file once for daily, project, and session
 totals. Each scope still checks its own evidence against the stored aggregates. Only the daily report builds
-hourly and exact quota buckets. A fresh native report can use the scanner’s committed rows until idle release.
+hourly and exact quota buckets. After a native scan, the report streams committed rows one session at a time, just as it does on a cache hit.
 An external write, database replacement, or supplemental history request takes the normal SQLite read path.
 The 0.88.0 native ledger retains saved rows, scan checkpoints, and previous reports on upgrade.
 Project accumulation updates its file and report collections in place, avoiding repeated copies as session counts

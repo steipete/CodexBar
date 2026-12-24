@@ -75,13 +75,13 @@ extension PiSessionCostScanner {
                 totalCostUSD: total.costSampleCount > 0 ? Double(total.costNanos) / self.costScale : nil))
     }
 
-    static func mergedContributions(
-        existing: [String: [String: [String: PiPackedUsage]]],
-        delta: [String: [String: [String: PiPackedUsage]]]) -> [String: [String: [String: PiPackedUsage]]]?
+    static func add(
+        _ reply: PiSessionReply,
+        to daysByProvider: inout [String: [String: [String: PiPackedUsage]]]) -> Bool
     {
-        var merged = existing
-        guard self.applyContributions(daysByProvider: &merged, contributions: delta) else { return nil }
-        return merged
+        self.applyContributions(
+            daysByProvider: &daysByProvider,
+            contributions: [reply.providerRawValue: [reply.dayKey: [reply.modelName: reply.usage]]])
     }
 
     static func applyContributions(

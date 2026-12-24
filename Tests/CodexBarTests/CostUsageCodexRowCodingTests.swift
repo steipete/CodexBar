@@ -118,7 +118,7 @@ struct CostUsageCodexRowCodingTests {
         #expect(!snapshots.isEmpty)
 
         let loaded = fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
-        #expect(Self.rows(loaded.cache) == Self.rows(fixture.canonical))
+        #expect(try Self.rows(loaded.loadingRows()) == Self.rows(fixture.canonical))
         let saved = fixture.store.syncSaveCodexCache(
             loaded.cache,
             calendar: fixture.calendar,
@@ -135,7 +135,7 @@ struct CostUsageCodexRowCodingTests {
         fixture.store.syncReleaseIdleCodexScan()
         let converted = fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
         defer { converted.release() }
-        #expect(Self.rows(converted.cache) == Self.rows(fixture.canonical))
+        #expect(try Self.rows(converted.loadingRows()) == Self.rows(fixture.canonical))
     }
 
     private static func rows(_ cache: CostUsageCache) -> [String: [CostUsageScanner.CodexUsageRow]?] {

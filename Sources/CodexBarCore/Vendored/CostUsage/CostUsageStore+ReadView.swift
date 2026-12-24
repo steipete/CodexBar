@@ -13,7 +13,7 @@ struct CostUsageStoreReadView: Sendable {
     private let cache: CostUsageCache
     private let purpose: CostUsageStoreReadPurpose
     private let source: OpenCodeLocalHistoryAdapter.StoredSummary?
-    /// The sums a report was loaded for. A view of a warm scan has all rows instead.
+    /// The sums a report was loaded for.
     private let sessions: CostUsageScanner.CodexPreparedSessions?
 
     init(
@@ -458,17 +458,18 @@ extension CostUsageStore {
                 let sessions = try report.map {
                     var sessions = CostUsageScanner.CodexPreparedSessions(
                         range: $0.range,
-                        priorityTurns: decoded.codexResolvedPriorityTurns ?? [:],
+                        priorityTurns: CostUsageScanner.validatedPriorityTurns(
+                            cache: decoded, calendar: calendar),
                         modelsDevCatalog: modelsDevCatalog)
                     let pricing = sessions.pricing()
                     let detail: CostUsageScanner.CodexReportDetail = $0.includesQuotaSlices ? .timeline : .sums
                     // Adding up one session at a time keeps the requests of all others out of memory.
                     try Self.forEachCodexSession(
-                        database, home: self.home, recorder: recorder, includesMirrorKeys: false)
+                        database, home: self.home, recorder: recorder, strings: .init(includesMirrorKeys: false))
                     { session, rows in
-                        guard var usage = decoded.files[session.path], usage.codexRows != nil, !rows.isEmpty
+                        guard var usage = decoded.files[session.path], usage.codexRequests != nil, !rows.isEmpty
                         else { return }
-                        usage.codexRows = rows
+                        usage.codexRequests = .loaded(rows)
                         sessions.add(usage, path: session.path, pricing: pricing, keeping: detail)
                     }
                     return sessions
@@ -578,9 +579,8 @@ extension CostUsageStore {
                 CostUsageStoreMetadata.self,
                 database: database,
                 table: "scan_metadata",
-                home: self.home)
-            else { return false }
-            guard metadata.timeZoneIdentifier == nil
+                home: self.home),
+                metadata.timeZoneIdentifier == nil
                 || metadata.timeZoneIdentifier == request.calendar.timeZone.identifier
             else { return false }
             if let payload = metadata.previousReportPayload,

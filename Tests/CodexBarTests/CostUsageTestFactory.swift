@@ -2,6 +2,26 @@ import Foundation
 import SQLite3
 @testable import CodexBarCore
 
+struct CostUsageStoreConfiguration: Equatable, Sendable {
+    var journalMode: String
+    var busyTimeoutMilliseconds: Int
+    var foreignKeysEnabled: Bool
+    var autoVacuumMode: Int
+    var userVersion: Int
+}
+
+struct CostUsageStoreRetentionResult: Equatable, Sendable {
+    var deletedFiles = 0
+    var deletedTokenSnapshots = 0
+    var deletedFileDayAggregates = 0
+    var deletedDayAggregates = 0
+}
+
+struct CostUsageStoreReport: Equatable, Sendable {
+    var metadata: CostUsageStoreMetadata
+    var aggregates: [CostUsageStoreDayAggregate]
+}
+
 /// Convenience defaults for synthetic cache fixtures. Production calls the value initializer directly.
 extension CostUsageScanner {
     static func makeFileUsage(
@@ -75,7 +95,7 @@ extension CostUsageScanner {
             codexStandardTokens: codexStandardTokens,
             codexPriorityTokens: codexPriorityTokens,
             codexTurnIDs: codexTurnIDs,
-            codexRows: codexRows,
+            codexRequests: codexRows.map(CostUsageFileUsage.RequestRows.loaded),
             codexTokenSnapshots: codexTokenSnapshots,
             codexTokenCheckpoints: codexTokenCheckpoints,
             codexTokenTimestampsMonotonic: codexTokenTimestampsMonotonic,
@@ -236,6 +256,108 @@ extension CostUsageStore {
         }
     }
 
+    func readSnapshot(loadTokenSnapshots: Bool = true) -> CostUsageStoreSnapshot {
+        self.withDatabase(default: Self.emptySnapshot) { database in
+            try Self.inReadTransaction(database) {
+                let snapshot = try Self.readSnapshot(
+                    database,
+                    home: self.home,
+                    loadTokenSnapshots: loadTokenSnapshots,
+                    recorder: self.scopedReadWorkRecorderForTesting)
+                #if DEBUG
+                if let checkpoint = CostUsageStoreTestHooks.current.codexCacheReadCheckpoint,
+                   checkpoint.databaseURL == self.databaseURL
+                {
+                    try checkpoint.checkpoint()
+                }
+                #endif
+                return snapshot
+            }
+        }
+    }
+
+    private static var emptySnapshot: CostUsageStoreSnapshot {
+        CostUsageStoreSnapshot(
+            metadata: .empty,
+            files: [],
+            tokenSnapshots: [],
+            usageRows: [],
+            fileDayAggregates: [],
+            dayAggregates: [],
+            forkLineage: [],
+            bufferedLines: [],
+            discoveryState: nil,
+            lookbackState: nil,
+            accumulators: [])
+    }
+
+    func configuration() -> CostUsageStoreConfiguration? {
+        self.withDatabase(default: nil) { database in
+            try CostUsageStoreConfiguration(
+                journalMode: Self.scalarText(database, "PRAGMA journal_mode") ?? "",
+                busyTimeoutMilliseconds: Int(Self.scalarInt(database, "PRAGMA busy_timeout")),
+                foreignKeysEnabled: Self.scalarInt(database, "PRAGMA foreign_keys") == 1,
+                autoVacuumMode: Int(Self.scalarInt(database, "PRAGMA auto_vacuum")),
+                userVersion: Int(Self.scalarInt(database, "PRAGMA user_version")))
+        }
+    }
+
+    func fetchDiscoveryState() -> CostUsageStoreDiscoveryState? {
+        self.withDatabase(default: nil) { database in
+            try Self.readSingleton(
+                CostUsageStoreDiscoveryState.self, database: database, table: "discovery_state", home: self.home)
+        }
+    }
+
+    func fetchLookbackState() -> CostUsageStoreLookbackState? {
+        self.withDatabase(default: nil) { database in
+            try Self.readSingleton(
+                CostUsageStoreLookbackState.self, database: database, table: "lookback_state", home: self.home)
+        }
+    }
+
+    @discardableResult
+    func mergeDayAggregates(_ deltas: [CostUsageStoreDayAggregate]) -> Bool {
+        self.withDatabase(default: false) { database in
+            try Self.inTransaction(database) {
+                try Self.mergeDayAggregatesIn(database, deltas: deltas, home: self.home)
+            }
+            return true
+        }
+    }
+
+    /// Applies the day window as a save over its budget does, and counts what that removed.
+    @discardableResult
+    func retainDayWindow(
+        sinceDay: String,
+        untilDay: String,
+        calendar: Calendar = .current) -> CostUsageStoreRetentionResult
+    {
+        self.withDatabase(default: CostUsageStoreRetentionResult()) { database in
+            func counts() throws -> [Int] {
+                try ["files", "token_snapshots", "file_day_aggregates", "day_aggregates"]
+                    .map { try Int(Self.scalarInt(database, "SELECT COUNT(*) FROM \($0)")) }
+            }
+            let before = try counts()
+            try Self.prune(database, home: self.home, sinceDay: sinceDay, untilDay: untilDay, calendar: calendar)
+            let removed = try zip(before, counts()).map { $0 - $1 }
+            return CostUsageStoreRetentionResult(
+                deletedFiles: removed[0],
+                deletedTokenSnapshots: removed[1],
+                deletedFileDayAggregates: removed[2],
+                deletedDayAggregates: removed[3])
+        }
+    }
+
+    /// The size on disk once free pages are given back and the write-ahead log is empty.
+    func fileSizeBytes() -> Int64 {
+        self.withDatabase(default: 0) { database in
+            try Self.reclaimFreePages(database)
+            let attributes = try FileManager.default.attributesOfItem(atPath: self.databaseURL.path)
+            return (attributes[.size] as? NSNumber)?.int64Value ?? 0
+        }
+    }
+
     func readReport(sinceDay: String, untilDay: String) -> CostUsageStoreReport {
         guard sinceDay <= untilDay else {
             return CostUsageStoreReport(metadata: .empty, aggregates: [])
@@ -302,5 +424,20 @@ extension CostUsageStore {
 extension CostUsageTestEnvironment {
     var codexStoreHome: String {
         CodexHomeCostStoreScope.key(sessionsRoot: self.codexSessionsRoot)
+    }
+}
+
+extension CostUsageFileUsage {
+    var codexRows: [CostUsageScanner.CodexUsageRow]? {
+        get { self.codexRequests?.requiredRows }
+        set { self.codexRequests = newValue.map(RequestRows.loaded) }
+    }
+}
+
+extension CostUsageStoreLoad {
+    func loadingRows() throws -> CostUsageCache {
+        var cache = self.cache
+        try CostUsageScanner.CodexScanHistoryHydrator(load: self).loadRows(Set(cache.files.keys), cache: &cache)
+        return cache
     }
 }

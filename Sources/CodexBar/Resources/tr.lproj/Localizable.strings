@@ -2063,6 +2063,7 @@
 "ZenMux cost history is not exposed by the Management API." = "ZenMux maliyet geçmişi API Yönetimi tarafından açıklanmaz.";
 "Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported." = "~/.codexbar/config.json konumunda saklanır. Standart ZenMux çıkarım API anahtarları desteklenmez.";
 "ZenMux management key…" = "ZenMux yönetim anahtarı…";
+"Included API" = "Plana dahil API kotası";
 "Monthly Plan" = "Aylık abonelik planı";
 "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage." = "Kota anahtarını, abonelik limitlerini, kullanımı ve /v1/usage'den cüzdan bakiyesini okur.";
 "sub2api spend is reported by its usage API." = "sub2api harcaması, API kullanımına göre raporlanır.";

@@ -72,6 +72,7 @@ struct WidgetLocalizationTests {
                     "Choose an account",
                     "Enable a provider in CodexBar → Settings → Providers.",
                     "Credits left",
+                    "Included API",
                     "Unlimited",
                     "No data",
                 ] {

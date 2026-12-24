@@ -9,7 +9,11 @@
 ### Changed
 
 - Claude: the first `codexbar cost` on a new day no longer reads the whole history again, and a shorter period keeps the longer history (#5879).
+- Claude: the menu and Usage & Spend no longer each read the whole history on a first start, so it takes about half the CPU time (#5889).
 - Codex: refreshing a long cost history takes about 40% less CPU time (#5880).
+- Codex: while a session is growing, a cost refresh of a long history needs about 100 MB at its peak instead of 245 MB (#5881).
+- Pi and OMP: opening Usage & Spend or starting a new day no longer reads the whole history again, and the first read takes about a sixth of the CPU time (#5884).
+- Muse Code: reading the local session logs takes about half the CPU time and no longer needs several times their size in memory (#5885).
 
 ### Fixed
 
@@ -20,6 +24,9 @@
 - Codex: `chatgpt_base_url` and `model_provider` in `config.toml` count only as root settings, so values inside a profile no longer redirect usage requests or hide the card (#5875). Thanks @m1qaweb!
 - Gemini: the curl retry after a timeout no longer connects directly while a proxy is set in the app (#5876). Thanks @m1qaweb!
 - Plugins: an environment variable that two plugins would read goes to neither of them. A plugin without a saved key then shows an error that names the variable (#5877). Thanks @m1qaweb!
+- CLI: `codexbar cards` shows long lines in full when the terminal has space next to the cards (#5883).
+- Copilot Free: the chat and completions rows show when they reset (#5887, #5888). Thanks @MeloMei!
+- Mistral: "Included API" is translated in the menu, the metric picker and the widget (#5883).
 - Linux: without `XDG_RUNTIME_DIR`, the desktop app uses a temporary directory only if it belongs to you alone (#5878). Thanks @m1qaweb!
 
 ## 0.88.3 — 2026-12-24
