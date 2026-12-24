@@ -136,7 +136,7 @@ public enum CostUsageSessionDetailLoader {
         guard sqlite3_step(statement) == SQLITE_ROW else { throw CostUsageSessionDetailError.unavailable }
         let file = try CostUsageStore.decodeFile(statement)
         let decoder = JSONDecoder()
-        let strings = CostUsageRowStringPool()
+        var strings = CostUsageScanner.CodexUsageRow.Strings()
         var rows: [CostUsageScanner.CodexUsageRow] = []
         var readError: Error?
         try CostUsageStore.forEachUsageRow(database, path: path) { _, _, payload in
@@ -144,7 +144,7 @@ public enum CostUsageSessionDetailLoader {
             guard readError == nil else { return }
             do {
                 try checkCancellation()
-                try rows.append(CostUsageScanner.CodexUsageRow(payload: payload, decoder: decoder, strings: strings))
+                try rows.append(CostUsageScanner.CodexUsageRow(payload: payload, decoder: decoder, strings: &strings))
             } catch {
                 readError = error
             }
