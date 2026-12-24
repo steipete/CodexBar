@@ -545,8 +545,8 @@ extension CostUsageScanner {
     {
         // Primary detection: Vertex AI message IDs and request IDs have "vrtx" prefix
         // e.g., "msg_vrtx_0154LUXjFVzQGUca3yK2RUeo", "req_vrtx_011CWjK86SWeFuXqZKUtgB1H"
-        if (message?["id"] as? String)?.contains("_vrtx_") == true
-            || (obj["requestId"] as? String)?.contains("_vrtx_") == true
+        if self.isVertexAIIdentifier(message?["id"] as? String)
+            || self.isVertexAIIdentifier(obj["requestId"] as? String)
         {
             return true
         }
@@ -561,6 +561,15 @@ extension CostUsageScanner {
 
         // The recursive walk already includes root and message metadata, requests, context, and client.
         return scanMetadata && Self.containsVertexAIMetadata(in: obj)
+    }
+
+    private static func isVertexAIIdentifier(_ identifier: String?) -> Bool {
+        guard var identifier else { return false }
+        // Foundation's Unicode search is slow, and nearly every identifier fails this byte check.
+        let mayMatch = identifier.withUTF8 { bytes in
+            bytes.indices.dropLast().contains { bytes[$0] == UInt8(ascii: "_") && bytes[$0 + 1] == UInt8(ascii: "v") }
+        }
+        return mayMatch && identifier.contains("_vrtx_")
     }
 
     private static func containsVertexAIMetadata(in dict: ClaudeJSONObject) -> Bool {
@@ -788,6 +797,28 @@ extension CostUsageScanner {
             cacheRoot: options.cacheRoot,
             reportContext: cacheContext,
             calendar: range.calendar)
+        // The menu and the dashboard keep separate rows, but a first scan can start from what the other one has read.
+        var takesOverRows = false
+        let otherContext: CostUsageReportContext = cacheContext == .regular ? .spendDashboard : .regular
+        let otherURL = CostUsageClaudeCacheIO.cacheFileURL(
+            provider: provider,
+            cacheRoot: options.cacheRoot,
+            reportContext: otherContext)
+        if !options.forceRescan, artifact.usage.files.isEmpty, !sourceInventory.isEmpty,
+           CostUsageClaudeFileStamp.read(at: otherURL) != nil
+        {
+            let other = CostUsageClaudeCacheIO.load(
+                provider: provider,
+                cacheRoot: options.cacheRoot,
+                reportContext: otherContext,
+                calendar: range.calendar)
+            // This scan saves its own copy. The other report must not keep a second one in memory.
+            CostUsageClaudeFragments.shared.evict(at: otherURL)
+            if !other.usage.files.isEmpty, other.windowScope == reportKey.scanConfiguration {
+                artifact = other
+                takesOverRows = true
+            }
+        }
         var cache = artifact.usage
         let nowMs = Int64(now.timeIntervalSince1970 * 1000)
         let refreshMs = Int64(max(0, options.refreshMinIntervalSeconds) * 1000)
@@ -796,7 +827,8 @@ extension CostUsageScanner {
         let certifiesStoredWindow = artifact.windowScope.map { $0 == reportKey.scanConfiguration }
             ?? (priorMemo?.certifiesStoredWindow(reportKey: reportKey, cache: cache) == true)
         // A command for a shorter period must not make the app read its longer history again.
-        let scanRange = if reportContext == nil, certifiesStoredWindow, !windowExpanded,
+        let keepsLongerWindow = reportContext == nil && !takesOverRows
+        let scanRange = if keepsLongerWindow, certifiesStoredWindow, !windowExpanded,
                            let since = cache.scanSinceKey, let until = cache.scanUntilKey
         {
             range.retainingScanWindow(since: since, until: until)
@@ -805,7 +837,7 @@ extension CostUsageScanner {
         }
         let hasWindowScopedBaseline = certifiesStoredWindow
             && cache.scanSinceKey == scanRange.scanSinceKey && cache.scanUntilKey == scanRange.scanUntilKey
-        let needsWindowScopedRebuild = reportContext != nil && !hasWindowScopedBaseline
+        let needsWindowScopedRebuild = !keepsLongerWindow && !hasWindowScopedBaseline
         let sourceInventoryChanged = priorMemo.map { $0.sourceInventory != sourceInventory } ?? false
         let cacheArtifactChanged = priorMemo.map {
             $0.reportKey.cacheArtifactStamp != cacheArtifactStamp
@@ -818,7 +850,7 @@ extension CostUsageScanner {
             .forceRescan || windowExpanded || scanConfigurationChanged || needsWindowScopedRebuild
         // A first scan reads every file from its start as well.
         let readsEveryFile = forceFullScan || cache.files.isEmpty
-        let shouldMutateCache = forceFullScan || sourceIdentitiesChanged || sourceInventoryChanged ||
+        let shouldMutateCache = forceFullScan || takesOverRows || sourceIdentitiesChanged || sourceInventoryChanged ||
             cacheArtifactChanged
             || (priorMemo == nil && (
                 refreshMs == 0 || cache.lastScanUnixMs == 0 || nowMs - cache.lastScanUnixMs > refreshMs))

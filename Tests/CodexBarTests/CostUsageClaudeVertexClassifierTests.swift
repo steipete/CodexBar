@@ -21,6 +21,8 @@ struct CostUsageClaudeVertexClassifierTests {
             ["metadata": ["provider": "gcp"]], ["not_provider": "vertex"],
             ["message": ["id": "msg_vrtx_123"]], ["requestId": "req_vrtx_123"],
             ["message": ["id": "msg_VRTX_123"]], ["requestId": "req_vrtx"],
+            ["message": ["id": "msg_v"]], ["message": ["id": "_"]], ["requestId": "_v_vrtx_"], ["requestId": ""],
+            ["message": ["id": "msg_vrtx_\u{301}"]], ["requestId": "日本_vrtx_1"],
             ["message": ["model": "claude-sonnet-4-6@20260217"]],
             ["message": ["model": "Claude-sonnet-4-6@20260217"]],
             ["message": ["model": "other@20260217"]],
