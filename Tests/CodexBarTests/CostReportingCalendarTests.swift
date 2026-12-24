@@ -256,6 +256,46 @@ struct CostReportingCalendarTests {
         #expect(model.inlineUsageDashboard?.detailLines.contains(expected) == true)
     }
 
+    @Test
+    func `plugin providers publish provider snapshot cost usage for today`() throws {
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-12-24T12:00:00Z"))
+        let store = self.store()
+        let utc = CostUsageBucketTimeZone.calendar(identifier: "UTC")
+        for provider in [UsageProvider.opengateway, .architectinference] {
+            let source = CostUsageTokenSnapshot(
+                sessionTokens: nil,
+                sessionCostUSD: nil,
+                last30DaysTokens: 0,
+                last30DaysCostUSD: 2.5,
+                historyDays: 1,
+                costProvenance: .vendorMetered,
+                daily: [InlineCostCalendarFixture.entry("2026-12-24", cost: 2.5, totalTokens: 0)],
+                updatedAt: now)
+            let providerSnapshot = UsageSnapshot(
+                primary: nil,
+                secondary: nil,
+                costUsage: source,
+                updatedAt: now)
+            let selected = try #require(store.tokenSnapshot(
+                fromProviderSnapshot: providerSnapshot,
+                provider: provider,
+                historyDays: 1,
+                now: now))
+            #expect(selected.daily.map(\.date) == ["2026-12-24"])
+            #expect(selected.last30DaysCostUSD == 2.5)
+            #expect(selected.costProvenance == .vendorMetered)
+            #expect(UsageStore.tokenCostRequiresProviderSnapshot(provider))
+            let values = MenuBarLayoutCostResolver.values(
+                snapshot: selected,
+                preferredCurrencyCode: "USD",
+                now: now,
+                calendar: utc)
+            #expect(values.today == "$2.50")
+            #expect(values.todayUSD == 2.5)
+        }
+        #expect(!UsageStore.tokenCostRequiresProviderSnapshot(.munito))
+    }
+
     private func inlineModel(
         _ snapshot: CostUsageTokenSnapshot, calendar: Calendar, now: Date) throws -> UsageMenuCardView.Model
     {

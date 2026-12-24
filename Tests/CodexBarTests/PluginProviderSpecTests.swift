@@ -24,7 +24,7 @@ struct PluginProviderSpecTests {
         .huggingface, .nous, .fireworks, .xai, .venice, .zed,
         .tavily, .linkup, .tinyapi, .exa,
         .cosmic, .aerostack, .sailresearch, .sofya, .fal, .flora, .parallel, .munito, .tripo,
-        .trustedrouter, .morse, .meshy, .higgsfield, .lumo,
+        .trustedrouter, .morse, .meshy, .higgsfield, .lumo, .opengateway, .architectinference,
     ]
 
     private static let isolatedEnvironment = [
@@ -162,6 +162,22 @@ struct PluginProviderSpecTests {
         #expect(DevPassProviderDescriptor.spec.apiKeyField?.action?.url == "https://devpass.llmgateway.io/dashboard")
         #expect(ZenMuxProviderDescriptor.spec.apiKeyField?.action?.url == "https://zenmux.ai/platform/management")
         #expect(AiAndProviderDescriptor.spec.apiKeyField?.action?.url == "https://console.aiand.com")
+        #expect(OpenGatewayProviderDescriptor.descriptor.menuBarMetrics.supported == [
+            .automatic, .primary, .secondary, .tertiary, .extraUsage,
+        ])
+        #expect(ArchitectInferenceProviderDescriptor.descriptor.menuBarMetrics == .automaticOnly)
+        #expect(ArchitectInferenceProviderDescriptor.descriptor.metadata.balanceOnly)
+        #expect(!OpenGatewayProviderDescriptor.descriptor.metadata.balanceOnly)
+        #expect(!OpenGatewayProviderDescriptor.descriptor.tokenCost.showsCostMenuSection)
+        #expect(!ArchitectInferenceProviderDescriptor.descriptor.tokenCost.showsCostMenuSection)
+        #expect(MunitoProviderDescriptor.descriptor.tokenCost.showsCostMenuSection)
+        #expect(OpenGatewayProviderDescriptor.spec.apiKeyField?.action?.url == "https://opengateway.ai/api-keys")
+        #expect(
+            ArchitectInferenceProviderDescriptor.spec.apiKeyField?.action?.url
+                == "https://inference.ai.exchange/keys")
+        #expect(OpenGatewayProviderDescriptor.spec.apiKey(environment: ["OPENGATEWAY_API_KEY": "fixture"]) == "fixture")
+        #expect(ArchitectInferenceProviderDescriptor.spec.apiKey(environment: ["ARCHITECT_API_KEY": "fixture"]) ==
+            "fixture")
     }
 }
 

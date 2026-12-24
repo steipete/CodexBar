@@ -229,6 +229,8 @@ struct SettingsStoreAdditionalTests {
             .claude: standard.union([.primaryAndSecondary, .extraUsage]),
             .cursor: standard.union([.tertiary, .extraUsage]),
             .munito: standard.union([.extraUsage]),
+            .opengateway: standard.union([.tertiary, .extraUsage]),
+            .architectinference: [.automatic],
             .gemini: standard.union([.average]),
             .perplexity: standard.union([.tertiary]),
             .opencodego: standard.union([.tertiary]),

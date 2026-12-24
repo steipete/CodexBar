@@ -239,7 +239,9 @@ struct MenuBarLayoutProviderBalanceTests {
         #expect(MenuBarLayoutBalanceResolver.balance(provider: provider, snapshot: nil) == nil)
     }
 
-    @Test(arguments: [UsageProvider.mimo, .hyper, .atlascloud, .vercel, .devpass, .openrouter])
+    @Test(arguments: [
+        UsageProvider.mimo, .hyper, .atlascloud, .vercel, .devpass, .openrouter, .opengateway, .architectinference,
+    ])
     func `stored balance and automatic tokens resolve provider amounts`(provider: UsageProvider) throws {
         let (snapshot, expected) = try self.fixture(provider: provider)
         let data = self.data(provider: provider, snapshot: snapshot)
@@ -599,6 +601,63 @@ struct MenuBarLayoutProviderBalanceTests {
         try #require(bitmap.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: path))
     }
 
+    @Test
+    func `plugin cost usage emits exact and estimated Cost today values`() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let estimated = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: 1.25,
+            last30DaysTokens: nil,
+            last30DaysCostUSD: 1.25,
+            historyDays: 1,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                CostUsageDailyReport.Entry(
+                    date: "2025-07-17",
+                    inputTokens: 0,
+                    outputTokens: 0,
+                    totalTokens: 0,
+                    costUSD: 1.25,
+                    modelsUsed: nil,
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: self.now)
+        let estimatedValues = MenuBarLayoutCostResolver.values(
+            snapshot: estimated,
+            preferredCurrencyCode: "USD",
+            now: self.now,
+            calendar: calendar)
+        #expect(estimatedValues.today == "Estimated: $1.25")
+        #expect(estimatedValues.todayUSD == 1.25)
+
+        let exact = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: 0.75,
+            last30DaysTokens: nil,
+            last30DaysCostUSD: 0.75,
+            historyDays: 1,
+            costProvenance: .vendorMetered,
+            daily: [
+                CostUsageDailyReport.Entry(
+                    date: "2025-07-17",
+                    inputTokens: 1200,
+                    outputTokens: 230,
+                    totalTokens: 1430,
+                    costUSD: 0.75,
+                    modelsUsed: nil,
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: self.now)
+        let exactValues = MenuBarLayoutCostResolver.values(
+            snapshot: exact,
+            preferredCurrencyCode: "USD",
+            now: self.now,
+            calendar: calendar)
+        #expect(exactValues.today == "$0.75")
+        #expect(exactValues.todayUSD == 0.75)
+    }
+
     private func fixture(provider: UsageProvider) throws -> (UsageSnapshot, String) {
         if provider == .mimo {
             return (MiMoUsageSnapshot(
@@ -610,7 +669,8 @@ struct MenuBarLayoutProviderBalanceTests {
         }
         let label = provider == .devpass ? "Cycle remaining"
             : provider == .openrouter ? "Remaining"
-            : [.hyper, .lithosai].contains(provider) ? "Balance" : "Available balance"
+            : [.hyper, .lithosai, .opengateway, .architectinference].contains(provider) ? "Balance"
+            : "Available balance"
         let value = provider == .hyper ? "42.5 HC" : provider == .lithosai ? "$2.57" : "$25.00"
         return try (UsageSnapshot(
             primary: nil,

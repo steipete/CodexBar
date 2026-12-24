@@ -57,6 +57,8 @@ struct CLIProviderSelectionTests {
             "|higgsfield|",
             "|googleaiultra|",
             "|lumo|",
+            "|opengateway|",
+            "|architectinference|",
             "|both|",
             "|all]",
         ]

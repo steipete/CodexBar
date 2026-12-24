@@ -157,9 +157,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Proton Lumo extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 15_388_638_396_435_547_294)
-        #expect(burnDownFingerprint == 8_810_502_854_486_254_897)
+        // OpenGateway and Architect Inference extend the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 10_849_263_251_792_315_058)
+        #expect(burnDownFingerprint == 13_022_011_302_932_916_663)
     }
 
     @Test
@@ -200,6 +200,7 @@ struct ProviderArchitectureGatekeeperTests {
         #expect(Set(descriptors.filter(\.metadata.balanceOnly).map(\.id)) == [
             .deepseek, .deepinfra, .moonshot, .poe, .hyper, .atlascloud, .vercel, .lithosai, .xapi, .linkup, .tinyapi,
             .sailresearch, .sofya, .fal, .flora, .parallel, .siliconflow, .tripo, .meshy, .higgsfield, .lumo,
+            .architectinference,
         ])
         #expect(Set(descriptors.filter(\.metadata.usesDetailBackedWindow).map(\.id)) == [
             .perplexity,
@@ -2714,13 +2715,17 @@ struct ProviderArchitectureGatekeeperTests {
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+TokenCost.swift",
             anchor: "case .openai:",
-            expectedProviderIDs: ["deepseek", "grok", "mistral", "openai", "opencodego", "openrouter", "xai"],
-            expectedReferenceCount: 7,
+            expectedProviderIDs: [
+                "architectinference", "deepseek", "grok", "mistral", "openai", "opencodego", "openrouter", "xai",
+            ],
+            expectedReferenceCount: 9,
             expectedReferenceFingerprint: [
                 "openai@0",
                 "mistral@2",
                 "opencodego@4",
+                "architectinference@12",
                 "deepseek@12",
+                "opengateway@12",
                 "openrouter@12",
                 "xai@14",
                 "grok@16",
