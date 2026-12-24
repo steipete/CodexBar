@@ -8,15 +8,9 @@ import Testing
 @MainActor
 struct CodexAccountMenuDisplaySnapshotTests {
     private func makeSettings() -> SettingsStore {
-        let suite = "CodexAccountMenuDisplaySnapshotTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        defaults.set(true, forKey: "providerDetectionCompleted")
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: "CodexAccountMenuDisplaySnapshotTests") { defaults in
+            defaults.set(true, forKey: "providerDetectionCompleted")
+        }
         settings.providerDetectionCompleted = true
         return settings
     }

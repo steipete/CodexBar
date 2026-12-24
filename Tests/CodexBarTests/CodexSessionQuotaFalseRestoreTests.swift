@@ -1040,14 +1040,7 @@ extension CodexSessionQuotaFalseRestoreTests {
     }
 
     private static func makeStore(notifier: SessionQuotaNotifierSpy) -> UsageStore {
-        let suiteName = "CodexSessionQuotaFalseRestoreTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defaults.removePersistentDomain(forName: suiteName)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suiteName),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: "CodexSessionQuotaFalseRestoreTests")
         settings.refreshFrequency = .manual
         settings.statusChecksEnabled = false
         settings.sessionQuotaNotificationsEnabled = true

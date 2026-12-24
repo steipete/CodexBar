@@ -86,7 +86,7 @@ struct StatusMenuCostMenuCardTests {
 
     @Test
     func `cost menu with history submenu omits native tooltip`() {
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         let fetcher = UsageFetcher()
         let store = UsageStore(
             fetcher: fetcher,
@@ -124,7 +124,7 @@ struct StatusMenuCostMenuCardTests {
         StatusItemController.menuCardRenderingEnabled = true
         defer { StatusItemController.menuCardRenderingEnabled = previousRendering }
 
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         let fetcher = UsageFetcher()
         let store = UsageStore(
             fetcher: fetcher,
@@ -167,17 +167,6 @@ struct StatusMenuCostMenuCardTests {
         #expect(StatusItemController.costMenuTitleForProvider(.codex) == "Cost")
         #expect(StatusItemController.costMenuTitleForProvider(.claude) == "Cost")
         #expect(StatusItemController.costMenuTitleForProvider(.mistral) == "Cost")
-    }
-
-    private func makeSettings() -> SettingsStore {
-        let suite = "StatusMenuCostMenuCardTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
     }
 
     private func makeModel(

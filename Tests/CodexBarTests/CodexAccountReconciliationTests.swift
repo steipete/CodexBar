@@ -6,24 +6,18 @@ import Testing
 @Suite(.serialized, CodexCredentialFixtures())
 struct CodexAccountReconciliationTests {
     @MainActor
-    private static func makeSettings(suite: String) throws -> SettingsStore {
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        defaults.set(true, forKey: "providerDetectionCompleted")
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+    private static func makeSettings(suite: String) -> SettingsStore {
+        let settings = testSettingsStore(suiteName: suite) { defaults in
+            defaults.set(true, forKey: "providerDetectionCompleted")
+        }
         settings.providerDetectionCompleted = true
         return settings
     }
 
     @Test
     @MainActor
-    func `settings store exposes codex reconciliation accessors using managed and live overrides`() throws {
-        let suite = "CodexAccountReconciliationTests-settings-store"
-        let settings = try Self.makeSettings(suite: suite)
+    func `settings store exposes codex reconciliation accessors using managed and live overrides`() {
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-settings-store")
         let managed = CodexAccountTestFixtures.managed(
             email: "managed@example.com",
             managedHomePath: "/tmp/managed-home",
@@ -60,9 +54,8 @@ struct CodexAccountReconciliationTests {
 
     @Test
     @MainActor
-    func `settings store managed override does not leak ambient live system account`() throws {
-        let suite = "CodexAccountReconciliationTests-managed-only"
-        let settings = try Self.makeSettings(suite: suite)
+    func `settings store managed override does not leak ambient live system account`() {
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-managed-only")
         let managed = CodexAccountTestFixtures.managed(
             email: "managed@example.com",
             managedHomePath: "/tmp/managed-home",
@@ -88,8 +81,7 @@ struct CodexAccountReconciliationTests {
     @Test
     @MainActor
     func `settings store reconciliation environment override drives live observation with synthetic store`() throws {
-        let suite = "CodexAccountReconciliationTests-environment-only"
-        let settings = try Self.makeSettings(suite: suite)
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-environment-only")
         let ambientHome = CodexCredentialFixtures.root.appendingPathComponent(
             UUID().uuidString,
             isDirectory: true)
@@ -118,8 +110,7 @@ struct CodexAccountReconciliationTests {
     @Test
     @MainActor
     func `settings store can reuse short lived codex reconciliation snapshot`() throws {
-        let suite = "CodexAccountReconciliationTests-short-lived-cache"
-        let settings = try Self.makeSettings(suite: suite)
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-short-lived-cache")
         let ambientHome = CodexCredentialFixtures.root.appendingPathComponent(
             UUID().uuidString,
             isDirectory: true)
@@ -146,8 +137,7 @@ struct CodexAccountReconciliationTests {
     @Test
     @MainActor
     func `codex active source write invalidates short lived reconciliation snapshot`() throws {
-        let suite = "CodexAccountReconciliationTests-active-source-cache-invalidation"
-        let settings = try Self.makeSettings(suite: suite)
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-active-source-cache-invalidation")
         let ambientHome = CodexCredentialFixtures.root.appendingPathComponent(
             UUID().uuidString,
             isDirectory: true)
@@ -170,8 +160,7 @@ struct CodexAccountReconciliationTests {
     @Test
     @MainActor
     func `managed account changes invalidate short lived reconciliation snapshot`() throws {
-        let suite = "CodexAccountReconciliationTests-managed-change-cache-invalidation"
-        let settings = try Self.makeSettings(suite: suite)
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-managed-change-cache-invalidation")
         let storeURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("codex-managed-store-\(UUID().uuidString).json")
         try Self.writeManagedCodexStore(
@@ -201,9 +190,8 @@ struct CodexAccountReconciliationTests {
 
     @Test
     @MainActor
-    func `settings store home path override also keeps reconciliation hermetic`() throws {
-        let suite = "CodexAccountReconciliationTests-home-path-only"
-        let settings = try Self.makeSettings(suite: suite)
+    func `settings store home path override also keeps reconciliation hermetic`() {
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-home-path-only")
         settings._test_activeManagedCodexRemoteHomePath = "/tmp/managed-route-home"
         settings._test_liveSystemCodexAccount = nil
         settings._test_codexReconciliationEnvironment = nil
@@ -228,8 +216,7 @@ struct CodexAccountReconciliationTests {
     @Test
     @MainActor
     func `settings store home path override keeps active source hermetic without persisted source`() throws {
-        let suite = "CodexAccountReconciliationTests-home-path-hermetic-source"
-        let settings = try Self.makeSettings(suite: suite)
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-home-path-hermetic-source")
         let ambient = CodexAccountTestFixtures.managed(
             email: "ambient-managed@example.com",
             managedHomePath: "/tmp/ambient-managed-home",
@@ -261,9 +248,8 @@ struct CodexAccountReconciliationTests {
 
     @Test
     @MainActor
-    func `settings store normal reconciliation path honors persisted active source`() throws {
-        let suite = "CodexAccountReconciliationTests-normal-path-active-source"
-        let settings = try Self.makeSettings(suite: suite)
+    func `settings store normal reconciliation path honors persisted active source`() {
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-normal-path-active-source")
         let persistedSource = CodexActiveSource.managedAccount(id: UUID())
         settings.codexActiveSource = persistedSource
 
@@ -275,8 +261,7 @@ struct CodexAccountReconciliationTests {
     @Test
     @MainActor
     func `settings store debug managed store U R L override loads on disk accounts`() throws {
-        let suite = "CodexAccountReconciliationTests-debug-store-url"
-        let settings = try Self.makeSettings(suite: suite)
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-debug-store-url")
         let stored = CodexAccountTestFixtures.managed(
             email: "stored@example.com",
             managedHomePath: "/tmp/stored-managed-home",
@@ -639,9 +624,8 @@ struct CodexAccountReconciliationTests {
 
     @Test
     @MainActor
-    func `settings store can override active source to live system`() throws {
-        let suite = "CodexAccountReconciliationTests-live-source-override"
-        let settings = try Self.makeSettings(suite: suite)
+    func `settings store can override active source to live system`() {
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-live-source-override")
         let managed = CodexAccountTestFixtures.managed(
             email: "managed@example.com",
             managedHomePath: "/tmp/managed-home",
@@ -666,9 +650,8 @@ struct CodexAccountReconciliationTests {
 
     @Test
     @MainActor
-    func `selecting merged visible account persists live system source`() throws {
-        let suite = "CodexAccountReconciliationTests-select-merged-visible-account"
-        let settings = try Self.makeSettings(suite: suite)
+    func `selecting merged visible account persists live system source`() {
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-select-merged-visible-account")
         let managed = CodexAccountTestFixtures.managed(
             email: "same@example.com",
             managedHomePath: "/tmp/managed-home",
@@ -691,9 +674,8 @@ struct CodexAccountReconciliationTests {
 
     @Test
     @MainActor
-    func `selecting authenticated managed account prefers live system when visible row is merged`() throws {
-        let suite = "CodexAccountReconciliationTests-select-authenticated-managed-merged"
-        let settings = try Self.makeSettings(suite: suite)
+    func `selecting authenticated managed account prefers live system when visible row is merged`() {
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-select-authenticated-managed-merged")
         let managed = CodexAccountTestFixtures.managed(
             email: "same@example.com",
             managedHomePath: "/tmp/managed-home",
@@ -716,8 +698,7 @@ struct CodexAccountReconciliationTests {
     @Test
     @MainActor
     func `selecting authenticated managed account keeps managed source for split identity rows`() throws {
-        let suite = "CodexAccountReconciliationTests-select-authenticated-managed-split"
-        let settings = try Self.makeSettings(suite: suite)
+        let settings = Self.makeSettings(suite: "CodexAccountReconciliationTests-select-authenticated-managed-split")
         let managedHome = CodexCredentialFixtures.root.appendingPathComponent(
             UUID().uuidString,
             isDirectory: true)

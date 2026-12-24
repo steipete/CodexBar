@@ -12,17 +12,6 @@ struct StatusMenuCodexSwitcherPresentationTests {
         StatusItemController.setMenuRefreshEnabledForTesting(false)
     }
 
-    private func makeSettings() -> SettingsStore {
-        let suite = "StatusMenuCodexSwitcherPresentationTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
-    }
-
     private func makeManagedAccountStoreURL(accounts: [ManagedCodexAccount]) throws -> URL {
         let storeURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = FileManagedCodexAccountStore(fileURL: storeURL)
@@ -139,7 +128,7 @@ struct StatusMenuCodexSwitcherPresentationTests {
     @Test
     func `codex stacked menu orders by quota and groups workspaces`() throws {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false
@@ -219,7 +208,7 @@ struct StatusMenuCodexSwitcherPresentationTests {
     @Test
     func `codex stacked menu surfaces account health labels`() throws {
         self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
+        let settings = testSettingsStore(suiteName: #function)
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = false

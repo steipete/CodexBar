@@ -18,15 +18,7 @@ struct StatusMenuTests {
     }
 
     func makeSettings() -> SettingsStore {
-        let suite = "StatusMenuTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let configStore = testConfigStore(suiteName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: configStore,
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: "StatusMenuTests")
         settings.providerDetectionCompleted = true
         return settings
     }
@@ -1124,10 +1116,7 @@ extension StatusMenuTests {
     @Test
     func `shows open AI web submenus when history exists`() throws {
         self.disableMenuCardsForTesting()
-        let settings = SettingsStore(
-            configStore: testConfigStore(suiteName: "StatusMenuTests-history"),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+        let settings = testSettingsStore(suiteName: "StatusMenuTests-history")
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = true

@@ -9,7 +9,7 @@ struct OpenAIAPIProjectScopeTests {
     @Test
     @MainActor
     func `token account strips configured project in app environment builder`() {
-        let settings = Self.makeSettingsStore(suite: "OpenAIAPIProjectScopeTests-app")
+        let settings = testSettingsStore(suiteName: "OpenAIAPIProjectScopeTests-app")
         settings[providerConfig: .openai, field: .apiKey] = "config-token"
         settings[providerConfig: .openai, field: .secretWorkspace(logField: "projectID")] = "proj_config"
         settings.addTokenAccount(provider: .openai, label: "Configured account", token: "first-account-token")
@@ -56,18 +56,5 @@ struct OpenAIAPIProjectScopeTests {
         #expect(env[OpenAIAPISettingsReader.adminAPIKeyEnvironmentKey] == "account-token")
         #expect(env[OpenAIAPISettingsReader.adminAPIKeyEnvironmentKey] != "config-token")
         #expect(env[OpenAIAPISettingsReader.projectIDEnvironmentKey] == nil)
-    }
-
-    @MainActor
-    private static func makeSettingsStore(suite: String) -> SettingsStore {
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore())
     }
 }

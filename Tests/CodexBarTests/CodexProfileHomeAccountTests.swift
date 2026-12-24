@@ -6,15 +6,10 @@ import Testing
 @Suite(.serialized, CodexCredentialFixtures())
 struct CodexProfileHomeAccountTests {
     @MainActor
-    private static func makeSettings(suite: String) throws -> SettingsStore {
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        defaults.set(true, forKey: "providerDetectionCompleted")
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+    private static func makeSettings(suite: String) -> SettingsStore {
+        let settings = testSettingsStore(suiteName: suite) { defaults in
+            defaults.set(true, forKey: "providerDetectionCompleted")
+        }
         settings.providerDetectionCompleted = true
         return settings
     }
@@ -22,8 +17,7 @@ struct CodexProfileHomeAccountTests {
     @Test(arguments: [false, true])
     @MainActor
     func `settings store discovers configured codex profile homes`(accessOnly: Bool) throws {
-        let suite = "CodexProfileHomeAccountTests-discovery"
-        let settings = try Self.makeSettings(suite: suite)
+        let settings = Self.makeSettings(suite: "CodexProfileHomeAccountTests-discovery")
         let missingLiveHome = CodexCredentialFixtures.root.appendingPathComponent(
             UUID().uuidString,
             isDirectory: true)
@@ -68,8 +62,7 @@ struct CodexProfileHomeAccountTests {
     @Test
     @MainActor
     func `provider registry scopes selected codex profile home`() throws {
-        let suite = "CodexProfileHomeAccountTests-routing"
-        let settings = try Self.makeSettings(suite: suite)
+        let settings = Self.makeSettings(suite: "CodexProfileHomeAccountTests-routing")
         let profileHome = CodexCredentialFixtures.root.appendingPathComponent(
             UUID().uuidString,
             isDirectory: true)
@@ -251,9 +244,8 @@ struct CodexProfileHomeAccountTests {
 
     @Test
     @MainActor
-    func `removed profile home falls back without routing stale path`() throws {
-        let suite = "CodexProfileHomeAccountTests-stale-routing"
-        let settings = try Self.makeSettings(suite: suite)
+    func `removed profile home falls back without routing stale path`() {
+        let settings = Self.makeSettings(suite: "CodexProfileHomeAccountTests-stale-routing")
         let missingLiveHome = CodexCredentialFixtures.root.appendingPathComponent(
             UUID().uuidString,
             isDirectory: true)
@@ -293,8 +285,7 @@ struct CodexProfileHomeAccountTests {
     @Test
     @MainActor
     func `external config removal immediately invalidates profile routing caches`() throws {
-        let suite = "CodexProfileHomeAccountTests-external-removal"
-        let settings = try Self.makeSettings(suite: suite)
+        let settings = Self.makeSettings(suite: "CodexProfileHomeAccountTests-external-removal")
         let missingLiveHome = CodexCredentialFixtures.root.appendingPathComponent(
             UUID().uuidString,
             isDirectory: true)
@@ -343,8 +334,8 @@ struct CodexProfileHomeAccountTests {
 
     @Test
     @MainActor
-    func `relative profile homes are ignored by app routing`() throws {
-        let settings = try Self.makeSettings(suite: "CodexProfileHomeAccountTests-relative")
+    func `relative profile homes are ignored by app routing`() {
+        let settings = Self.makeSettings(suite: "CodexProfileHomeAccountTests-relative")
         settings.updateProviderConfig(provider: .codex) { entry in
             entry.codexProfileHomePaths = ["relative-codex-home", "~someone/.codex"]
             entry.codexActiveSource = .profileHome(path: "relative-codex-home")
@@ -365,8 +356,7 @@ struct CodexProfileHomeAccountTests {
     @Test
     @MainActor
     func `unreadable configured profile home remains selected and routed`() throws {
-        let suite = "CodexProfileHomeAccountTests-unreadable-routing"
-        let settings = try Self.makeSettings(suite: suite)
+        let settings = Self.makeSettings(suite: "CodexProfileHomeAccountTests-unreadable-routing")
         let missingLiveHome = CodexCredentialFixtures.root.appendingPathComponent(
             UUID().uuidString,
             isDirectory: true)
@@ -400,9 +390,8 @@ struct CodexProfileHomeAccountTests {
 
     @Test
     @MainActor
-    func `profile without verified email refuses open A I cookie import`() async throws {
-        let suite = "CodexProfileHomeAccountTests-missing-web-email"
-        let settings = try Self.makeSettings(suite: suite)
+    func `profile without verified email refuses open A I cookie import`() async {
+        let settings = Self.makeSettings(suite: "CodexProfileHomeAccountTests-missing-web-email")
         let missingLiveHome = CodexCredentialFixtures.root.appendingPathComponent(
             UUID().uuidString,
             isDirectory: true)
@@ -445,9 +434,8 @@ struct CodexProfileHomeAccountTests {
 
     @Test
     @MainActor
-    func `profile home matching live home resolves to visible live account`() throws {
-        let suite = "CodexProfileHomeAccountTests-live-duplicate"
-        let settings = try Self.makeSettings(suite: suite)
+    func `profile home matching live home resolves to visible live account`() {
+        let settings = Self.makeSettings(suite: "CodexProfileHomeAccountTests-live-duplicate")
         let liveHome = CodexCredentialFixtures.root.appendingPathComponent(
             UUID().uuidString,
             isDirectory: true)
@@ -475,9 +463,8 @@ struct CodexProfileHomeAccountTests {
 
     @Test
     @MainActor
-    func `profile home matching managed home resolves to visible managed account`() throws {
-        let suite = "CodexProfileHomeAccountTests-managed-duplicate"
-        let settings = try Self.makeSettings(suite: suite)
+    func `profile home matching managed home resolves to visible managed account`() {
+        let settings = Self.makeSettings(suite: "CodexProfileHomeAccountTests-managed-duplicate")
         let managedHome = CodexCredentialFixtures.root.appendingPathComponent(
             UUID().uuidString,
             isDirectory: true)
@@ -527,7 +514,7 @@ struct CodexProfileHomeAccountTests {
         suite: String,
         localLedgerEnabled: Bool = false) throws -> ProfileHomeCostFixture
     {
-        let settings = try Self.makeSettings(suite: suite)
+        let settings = Self.makeSettings(suite: suite)
         settings.costUsageEnabled = true
         settings.costSummaryDisplayStyle = .both
         settings.codexLocalSessionCostLedgerEnabled = localLedgerEnabled

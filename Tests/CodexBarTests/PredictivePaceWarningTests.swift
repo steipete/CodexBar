@@ -54,11 +54,9 @@ struct PredictivePaceWarningTests {
     }
 
     @Test
-    func `predictive pace warnings default off and persist when enabled`() throws {
-        let suite = "PredictivePaceWarningTests-default-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let settings = self.makeSettings(suiteName: suite, clear: false)
+    func `predictive pace warnings default off and persist when enabled`() {
+        let defaults = InMemoryUserDefaults()
+        let settings = testSettingsStore(suiteName: #function, userDefaults: defaults)
 
         #expect(settings.predictivePaceWarningNotificationsEnabled == false)
         #expect(defaults.object(forKey: "predictivePaceWarningNotificationsEnabled") == nil)
@@ -66,12 +64,13 @@ struct PredictivePaceWarningTests {
         settings.predictivePaceWarningNotificationsEnabled = true
 
         #expect(defaults.bool(forKey: "predictivePaceWarningNotificationsEnabled") == true)
-        #expect(self.makeSettings(suiteName: suite, clear: false).predictivePaceWarningNotificationsEnabled == true)
+        let reloaded = testSettingsStore(userDefaults: defaults, configStore: settings.configStore)
+        #expect(reloaded.predictivePaceWarningNotificationsEnabled == true)
     }
 
     @Test
     func `predictive pace preference refreshes background work only when it changes`() {
-        let settings = self.makeSettings(suiteName: "PredictivePaceWarningTests-settings-revision")
+        let settings = testSettingsStore(suiteName: "PredictivePaceWarningTests-settings-revision")
         let initialRevision = settings.backgroundWorkSettingsRevision
 
         settings.predictivePaceWarningNotificationsEnabled = true
@@ -276,7 +275,7 @@ struct PredictivePaceWarningTests {
     @Test
     func `store posts once for Claude session and weekly risk then re-arms after recovery`() {
         let now = Date(timeIntervalSince1970: 1_780_000_000)
-        let settings = self.makeSettings(suiteName: "PredictivePaceWarningTests-claude-store")
+        let settings = testSettingsStore(suiteName: "PredictivePaceWarningTests-claude-store")
         settings.predictivePaceWarningNotificationsEnabled = true
         settings.quotaWarningSoundEnabled = false
         settings.quotaWarningOnScreenAlertEnabled = true
@@ -319,7 +318,7 @@ struct PredictivePaceWarningTests {
     @Test
     func `missing incomplete and failed observations preserve warned state`() async {
         let now = Date(timeIntervalSince1970: 1_780_000_000)
-        let settings = self.makeSettings(suiteName: "PredictivePaceWarningTests-preserve-state")
+        let settings = testSettingsStore(suiteName: "PredictivePaceWarningTests-preserve-state")
         settings.predictivePaceWarningNotificationsEnabled = true
         let notifier = NotifierSpy()
         let store = self.makeStore(settings: settings, notifier: notifier)
@@ -365,7 +364,7 @@ struct PredictivePaceWarningTests {
     @Test
     func `new store starts with memory only warning state`() {
         let now = Date(timeIntervalSince1970: 1_780_000_000)
-        let settings = self.makeSettings(suiteName: "PredictivePaceWarningTests-memory-only")
+        let settings = testSettingsStore(suiteName: "PredictivePaceWarningTests-memory-only")
         settings.predictivePaceWarningNotificationsEnabled = true
         let snapshot = self.snapshot(
             now: now,
@@ -387,7 +386,7 @@ struct PredictivePaceWarningTests {
     @Test
     func `store posts for Codex session and weekly risk`() {
         let now = Date(timeIntervalSince1970: 1_780_000_000)
-        let settings = self.makeSettings(suiteName: "PredictivePaceWarningTests-codex-store")
+        let settings = testSettingsStore(suiteName: "PredictivePaceWarningTests-codex-store")
         settings.predictivePaceWarningNotificationsEnabled = true
         let notifier = NotifierSpy()
         let store = self.makeStore(settings: settings, notifier: notifier)
@@ -409,7 +408,7 @@ struct PredictivePaceWarningTests {
     @Test
     func `store isolates risk episodes by account`() {
         let now = Date(timeIntervalSince1970: 1_780_000_000)
-        let settings = self.makeSettings(suiteName: "PredictivePaceWarningTests-account-isolation")
+        let settings = testSettingsStore(suiteName: "PredictivePaceWarningTests-account-isolation")
         settings.predictivePaceWarningNotificationsEnabled = true
         let notifier = NotifierSpy()
         let store = self.makeStore(settings: settings, notifier: notifier)
@@ -440,8 +439,7 @@ struct PredictivePaceWarningTests {
     @Test
     func `stable Claude account identity spans OAuth and CLI observations`() {
         let now = Date(timeIntervalSince1970: 1_780_000_000)
-        let settings = self.makeSettings(
-            suiteName: "PredictivePaceWarningTests-claude-active-account", defaults: InMemoryUserDefaults())
+        let settings = testSettingsStore(suiteName: "PredictivePaceWarningTests-claude-active-account")
         settings.predictivePaceWarningNotificationsEnabled = true
         let notifier = NotifierSpy()
         let store = self.makeStore(settings: settings, notifier: notifier)
@@ -507,8 +505,7 @@ struct PredictivePaceWarningTests {
     @Test
     func `Claude OAuth owner keeps no email warnings account scoped when active metadata is missing`() {
         let owner = String(repeating: "a", count: 64)
-        let settings = self.makeSettings(
-            suiteName: "PredictivePaceWarningTests-owner-fallback", defaults: InMemoryUserDefaults())
+        let settings = testSettingsStore(suiteName: "PredictivePaceWarningTests-owner-fallback")
         let store = self.makeStore(settings: settings, notifier: NotifierSpy())
 
         #expect(store.warningClaudeAccountDiscriminators(
@@ -533,8 +530,7 @@ struct PredictivePaceWarningTests {
     func `unresolved Claude sources still emit predictive warnings once per risk episode`(
         strategyKind: ProviderFetchKind)
     {
-        let settings = self.makeSettings(
-            suiteName: "PredictivePaceWarningTests-unresolved", defaults: InMemoryUserDefaults())
+        let settings = testSettingsStore(suiteName: "PredictivePaceWarningTests-unresolved")
         settings.predictivePaceWarningNotificationsEnabled = true
         let notifier = NotifierSpy()
         let store = self.makeStore(settings: settings, notifier: notifier)
@@ -554,7 +550,7 @@ struct PredictivePaceWarningTests {
     @Test
     func `selected Claude account identity is stable across OAuth owner changes`() async throws {
         let now = Date(timeIntervalSince1970: 1_780_000_000)
-        let settings = self.makeSettings(suiteName: "PredictivePaceWarningTests-selected-claude-account")
+        let settings = testSettingsStore(suiteName: "PredictivePaceWarningTests-selected-claude-account")
         settings.predictivePaceWarningNotificationsEnabled = true
         let firstAccount = try ProviderTokenAccount(
             id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")),
@@ -600,7 +596,7 @@ struct PredictivePaceWarningTests {
     @Test
     func `store keeps identity out of copy when personal info is hidden`() throws {
         let now = Date(timeIntervalSince1970: 1_780_000_000)
-        let settings = self.makeSettings(suiteName: "PredictivePaceWarningTests-hidden-info")
+        let settings = testSettingsStore(suiteName: "PredictivePaceWarningTests-hidden-info")
         settings.predictivePaceWarningNotificationsEnabled = true
         settings.hidePersonalInfo = true
         let notifier = NotifierSpy()
@@ -625,7 +621,7 @@ struct PredictivePaceWarningTests {
     @Test
     func `store ignores providers outside accepted scope`() {
         let now = Date(timeIntervalSince1970: 1_780_000_000)
-        let settings = self.makeSettings(suiteName: "PredictivePaceWarningTests-scope")
+        let settings = testSettingsStore(suiteName: "PredictivePaceWarningTests-scope")
         settings.predictivePaceWarningNotificationsEnabled = true
         let notifier = NotifierSpy()
         let store = self.makeStore(settings: settings, notifier: notifier)
@@ -640,7 +636,7 @@ struct PredictivePaceWarningTests {
     @Test
     func `store ignores unsupported tertiary windows`() {
         let now = Date(timeIntervalSince1970: 1_780_000_000)
-        let settings = self.makeSettings(suiteName: "PredictivePaceWarningTests-window-scope")
+        let settings = testSettingsStore(suiteName: "PredictivePaceWarningTests-window-scope")
         settings.predictivePaceWarningNotificationsEnabled = true
         let notifier = NotifierSpy()
         let store = self.makeStore(settings: settings, notifier: notifier)
@@ -658,21 +654,6 @@ struct PredictivePaceWarningTests {
         store.handlePredictivePaceWarningTransitions(provider: .claude, snapshot: snapshot)
 
         #expect(notifier.predictivePosts.isEmpty)
-    }
-
-    private func makeSettings(
-        suiteName: String, clear: Bool = true, defaults suppliedDefaults: UserDefaults? = nil) -> SettingsStore
-    {
-        let defaults = suppliedDefaults ?? UserDefaults(suiteName: suiteName)!
-        if clear {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
-        return SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suiteName),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore(),
-            tokenAccountStore: InMemoryTokenAccountStore())
     }
 
     private func makeStore(settings: SettingsStore, notifier: NotifierSpy) -> UsageStore {

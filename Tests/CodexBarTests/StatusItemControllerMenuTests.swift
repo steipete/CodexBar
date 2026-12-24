@@ -602,15 +602,8 @@ struct StatusItemControllerMenuTests {
 
     @Test
     @MainActor
-    func `update menu action installs prepared update instead of checking again`() throws {
-        let suite = "StatusItemControllerMenuTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+    func `update menu action installs prepared update instead of checking again`() {
+        let settings = testSettingsStore(suiteName: "StatusItemControllerMenuTests")
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
 
