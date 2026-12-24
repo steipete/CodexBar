@@ -50,6 +50,19 @@ struct CodexOAuthConfigTests {
         #expect(rootURL.absoluteString == "https://proxy.example/backend-api/wham/usage")
     }
 
+    @Test
+    func `reads the base URL after instructions that look like a table`() {
+        let config = """
+        developer_instructions = \"""
+        [not_a_table]
+        chatgpt_base_url = "http://127.0.0.1:8788/backend-api/"
+        \"""
+        chatgpt_base_url = "https://proxy.example/backend-api/"
+        """
+        let url = CodexOAuthUsageFetcher.resolveUsageURL(configContents: config)
+        #expect(url.absoluteString == "https://proxy.example/backend-api/wham/usage")
+    }
+
     @Test(arguments: [false, true])
     func `loads only active base URL overrides from config file`(hasOverride: Bool) throws {
         let home = CodexCredentialFixtures.root

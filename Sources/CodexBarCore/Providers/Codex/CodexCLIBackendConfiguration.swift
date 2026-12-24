@@ -59,9 +59,7 @@ private struct CodexCLIBackendConfiguration {
     let backend: CodexCLIBackendRateLimitError.Backend
 
     init?(contents: String) {
-        var activeProviderID: String?
         var currentProviderID: String?
-        var inRootTable = true
         var providerSettings: [String: ProviderSettings] = [:]
 
         for rawLine in contents.components(separatedBy: .newlines) {
@@ -70,7 +68,6 @@ private struct CodexCLIBackendConfiguration {
             guard !line.isEmpty else { continue }
 
             if line.hasPrefix("[") {
-                inRootTable = false
                 currentProviderID = Self.modelProviderID(fromTableHeader: line)
                 continue
             }
@@ -79,12 +76,6 @@ private struct CodexCLIBackendConfiguration {
             guard parts.count == 2 else { continue }
             let key = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
             let value = String(parts[1])
-
-            // Only the root table selects the default provider; `[profiles.<name>]` values belong to that profile.
-            if inRootTable, key == "model_provider" {
-                activeProviderID = Self.tomlString(value)
-                continue
-            }
 
             guard let currentProviderID else { continue }
             switch key {
@@ -98,7 +89,7 @@ private struct CodexCLIBackendConfiguration {
             }
         }
 
-        guard let activeProviderID = activeProviderID?
+        guard let activeProviderID = CodexConfigTOML.rootString("model_provider", in: contents)?
             .trimmingCharacters(in: .whitespacesAndNewlines),
             !activeProviderID.isEmpty
         else { return nil }

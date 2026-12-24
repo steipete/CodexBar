@@ -60,6 +60,16 @@ struct CodexCLIBackendConfigurationTests {
         #expect(CodexCLIBackendRateLimitError.classify(
             errorDescription: Self.authenticationError,
             configContents: rootBedrock) == .chatGPTRateLimitsUnavailable(.amazonBedrock))
+
+        let afterInstructions = """
+        developer_instructions = \"""
+        [not_a_table]
+        \"""
+        model_provider = "amazon-bedrock"
+        """
+        #expect(CodexCLIBackendRateLimitError.classify(
+            errorDescription: Self.authenticationError,
+            configContents: afterInstructions) == .chatGPTRateLimitsUnavailable(.amazonBedrock))
     }
 
     private static func fixture(named name: String) throws -> String {
