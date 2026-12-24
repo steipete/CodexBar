@@ -24,6 +24,47 @@ struct ProviderNetworkProxyTests {
         #expect(!store.proxyConfigurations[0].allowFailover)
     }
 
+    @Test(arguments: [
+        // The app's setting wins over everything else.
+        ("socks5://[::1]:1080", ["HTTPS_PROXY": "http://base:1"], "socks5h://[::1]:1080", "socks5h://[::1]:1080"),
+        ("", ["HTTPS_PROXY": "http://base:1"], nil, nil),
+        ("", ["NO_PROXY": "mirror.invalid"], "http://[::1]:7891", "socks5h://127.0.0.1:7892"),
+    ] as [(String, [String: String], String?, String?)])
+    func `an update by Homebrew uses the same proxy as the app`(
+        setting: String, base: [String: String], https: String?, all: String?) throws
+    {
+        let system: [String: Any] = [
+            "HTTPEnable": 0, "HTTPProxy": "127.0.0.1", "HTTPPort": 7890,
+            "HTTPSEnable": 1, "HTTPSProxy": "::1", "HTTPSPort": 7891,
+            "SOCKSEnable": 1, "SOCKSProxy": "127.0.0.1", "SOCKSPort": 7892,
+            "ExceptionsList": ["*.local", "169.254/16"],
+        ]
+        let environment = try ProviderNetworkProxy.$selectionForTesting.withValue(.app(setting)) {
+            try ProviderNetworkProxy.environment(base, forAppSubprocessWith: system)
+        }
+        guard let https else {
+            #expect(environment == base)
+            return
+        }
+        for (name, value) in [("https_proxy", https), ("all_proxy", all)] {
+            #expect(environment[name] == value)
+            #expect(environment[name.uppercased()] == value)
+        }
+        #expect(environment["http_proxy"] == (setting.isEmpty ? nil : https))
+        let exceptions = try #require(environment["no_proxy"])
+        #expect(exceptions == environment["NO_PROXY"])
+        #expect(setting.isEmpty ? exceptions == ".local,169.254/16,mirror.invalid" : exceptions.hasSuffix(",.local"))
+    }
+
+    @Test
+    func `without a proxy a subprocess keeps its environment`() throws {
+        let broken: [String: Any] = ["HTTPSEnable": 1, "HTTPSProxy": "proxy.invalid", "HTTPSPort": 0]
+        for system in [[:], broken] {
+            #expect(try ProviderNetworkProxy
+                .environment(["HOME": "/x"], forAppSubprocessWith: system) == ["HOME": "/x"])
+        }
+    }
+
     @Test
     func `proxy endpoint types disable direct failover and preserve session isolation`() throws {
         let baseConfiguration = CodexAuthenticatedHTTPTransport.makeConfiguration()

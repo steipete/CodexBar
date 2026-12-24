@@ -264,8 +264,9 @@ extension HomebrewUpdaterController.Dependencies {
         let cask = try HomebrewCask.installed(prefix: prefix)
         let brew = prefix.appendingPathComponent("bin/brew").path
         guard FileManager.default.isExecutableFile(atPath: brew) else { throw HomebrewUpdateError.brewNotFound }
-        let appProxy = try ProviderNetworkProxy.appProxyEnvironment()
-        var environment = Self.brewEnvironment(brewPath: brew, appProxy: appProxy)
+        let systemProxy = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any]
+        var environment = try ProviderNetworkProxy.environment(
+            Self.brewEnvironment(brewPath: brew), forAppSubprocessWith: systemProxy ?? [:])
         var refreshFailure: String?
         do {
             _ = try await SubprocessRunner.runToCompletion(
@@ -326,9 +327,7 @@ extension HomebrewUpdaterController.Dependencies {
 
     static func brewEnvironment(
         brewPath: String,
-        base: [String: String] = ProcessInfo.processInfo.environment,
-        appProxy: [String: String]? = nil,
-        systemProxySettings: [String: Any]? = Self.currentSystemProxySettings()) -> [String: String]
+        base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String]
     {
         var environment = base
         let brewDirectory = URL(fileURLWithPath: brewPath).deletingLastPathComponent().path
@@ -337,115 +336,7 @@ extension HomebrewUpdaterController.Dependencies {
         environment["NONINTERACTIVE"] = "1"
         environment["HOMEBREW_NO_SUDO"] = "1"
         environment["HOMEBREW_NO_UPGRADE_QUIT_CASKS"] = "1"
-        if let appProxy, !appProxy.isEmpty {
-            for (key, value) in appProxy {
-                environment[key] = value
-            }
-        } else if !Self.hasExplicitProxy(in: environment),
-                  let systemProxy = Self.systemProxyEnvironment(from: systemProxySettings)
-        {
-            let preserveNoProxy = Self.hasExplicitNoProxy(in: environment)
-            for (key, value) in systemProxy {
-                if preserveNoProxy, key == "no_proxy" || key == "NO_PROXY" {
-                    continue
-                }
-                environment[key] = value
-            }
-        }
         return environment
-    }
-
-    private static let proxyEnvironmentKeys = [
-        "http_proxy",
-        "https_proxy",
-        "all_proxy",
-        "HTTP_PROXY",
-        "HTTPS_PROXY",
-        "ALL_PROXY",
-    ]
-
-    private static let noProxyEnvironmentKeys = ["no_proxy", "NO_PROXY"]
-
-    private static func currentSystemProxySettings() -> [String: Any]? {
-        CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any]
-    }
-
-    private static func hasExplicitProxy(in environment: [String: String]) -> Bool {
-        Self.proxyEnvironmentKeys.contains { key in
-            guard let value = environment[key] else { return false }
-            return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-    }
-
-    private static func hasExplicitNoProxy(in environment: [String: String]) -> Bool {
-        Self.noProxyEnvironmentKeys.contains { key in
-            guard let value = environment[key] else { return false }
-            return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-    }
-
-    private static func systemProxyEnvironment(from settings: [String: Any]?) -> [String: String]? {
-        guard let settings else { return nil }
-        var proxy: [String: String] = [:]
-        if Self.proxyEnabled(settings[kCFNetworkProxiesHTTPEnable as String]),
-           let url = Self.proxyURLString(
-               scheme: "http",
-               host: settings[kCFNetworkProxiesHTTPProxy as String],
-               port: settings[kCFNetworkProxiesHTTPPort as String])
-        {
-            proxy["http_proxy"] = url
-            proxy["HTTP_PROXY"] = url
-        }
-        if Self.proxyEnabled(settings[kCFNetworkProxiesHTTPSEnable as String]),
-           let url = Self.proxyURLString(
-               scheme: "http",
-               host: settings[kCFNetworkProxiesHTTPSProxy as String],
-               port: settings[kCFNetworkProxiesHTTPSPort as String])
-        {
-            proxy["https_proxy"] = url
-            proxy["HTTPS_PROXY"] = url
-        }
-        if Self.proxyEnabled(settings[kCFNetworkProxiesSOCKSEnable as String]),
-           let url = Self.proxyURLString(
-               scheme: "socks5h",
-               host: settings[kCFNetworkProxiesSOCKSProxy as String],
-               port: settings[kCFNetworkProxiesSOCKSPort as String])
-        {
-            proxy["all_proxy"] = url
-            proxy["ALL_PROXY"] = url
-        }
-        guard !proxy.isEmpty else { return nil }
-        if let exceptions = settings[kCFNetworkProxiesExceptionsList as String] as? [String] {
-            let filtered = exceptions
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty && !($0.hasPrefix("<") && $0.hasSuffix(">")) }
-            if !filtered.isEmpty {
-                let noProxy = filtered.joined(separator: ",")
-                proxy["no_proxy"] = noProxy
-                proxy["NO_PROXY"] = noProxy
-            }
-        }
-        return proxy
-    }
-
-    private static func proxyEnabled(_ value: Any?) -> Bool {
-        (value as? NSNumber)?.boolValue == true
-    }
-
-    private static func proxyURLString(scheme: String, host: Any?, port: Any?) -> String? {
-        guard let rawHost = host as? String,
-              let portNumber = (port as? NSNumber)?.intValue,
-              (1...65535).contains(portNumber)
-        else { return nil }
-        let trimmedHost = rawHost.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedHost.isEmpty,
-              !trimmedHost.contains("://"),
-              trimmedHost.rangeOfCharacter(from: .whitespacesAndNewlines) == nil
-        else { return nil }
-        let unbracketed = trimmedHost.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-        guard !unbracketed.isEmpty else { return nil }
-        let formattedHost = unbracketed.contains(":") ? "[\(unbracketed)]" : unbracketed
-        return "\(scheme)://\(formattedHost):\(portNumber)"
     }
 
     @MainActor

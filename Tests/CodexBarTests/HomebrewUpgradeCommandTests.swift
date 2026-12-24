@@ -34,36 +34,29 @@ struct HomebrewUpgradeCommandTests {
     }
 
     @Test
-    func `upgrade passes configured app proxy environment to brew`() async throws {
+    func `an upgrade passes the proxy setting of the app to brew`() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         try fixture.writeBrew("""
         #!/bin/sh
         [ "$HTTPS_PROXY" = "socks5h://127.0.0.1:7890" ] || exit 12
-        [ "$ALL_PROXY" = "socks5h://127.0.0.1:7890" ] || exit 13
-        if [ "$1" = update ]; then
-            exit 0
-        fi
+        [ "$1" = update ] && exit 0
         if [ "$1" = info ]; then
             printf '%s' '{"casks":[{"token":"codexbar","tap":"steipete/tap",'
             printf '%s' '"version":"0.66.0","installed":"0.65.0","disabled":false}]}'
             exit 0
         fi
-        printf '%s\\n' "$HTTP_PROXY" "$HTTPS_PROXY" "$ALL_PROXY"
+        printf '%s' "$HTTPS_PROXY"
         """)
         let result = try await ProviderNetworkProxy.$selectionForTesting.withValue(.app("socks5://127.0.0.1:7890")) {
             try await HomebrewUpdaterController.Dependencies.upgrade(
                 appBundleURL: fixture.app, targetVersion: "0.66.0", caskroomURLs: fixture.caskrooms)
         }
-        #expect(result.stdout.split(separator: "\n").map(String.init) == [
-            "socks5h://127.0.0.1:7890",
-            "socks5h://127.0.0.1:7890",
-            "socks5h://127.0.0.1:7890",
-        ])
+        #expect(result.stdout == "socks5h://127.0.0.1:7890")
     }
 
     @Test
-    func `invalid app proxy blocks brew upgrade instead of connecting directly`() async throws {
+    func `an invalid proxy setting stops the upgrade instead of connecting directly`() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         try fixture.writeBrew("#!/bin/sh\nexit 99\n")
