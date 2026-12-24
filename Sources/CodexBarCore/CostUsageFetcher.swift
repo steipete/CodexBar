@@ -443,7 +443,11 @@ public struct CostUsageFetcher: Sendable {
             calendar: options.calendar,
             purpose: .status,
             sourceScope: sourceScope)
-        return view.catchUpStatus(roots: roots, rootsFingerprint: rootsFingerprint, requiredRange: requiredRange)
+        var status = view.catchUpStatus(roots: roots, rootsFingerprint: rootsFingerprint, requiredRange: requiredRange)
+        if status.pending, let search = options.codexArchivePause.progress(roots: roots, cacheRoot: options.cacheRoot) {
+            status.progressKey += ":" + search
+        }
+        return status
     }
 
     private static let emptyDailyReport = CostUsageDailyReport(data: [], summary: nil)

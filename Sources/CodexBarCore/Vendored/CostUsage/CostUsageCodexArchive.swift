@@ -66,6 +66,10 @@ extension CostUsageScanner {
             let timeZone: String
             let since: String
             let until: String
+
+            func isHome(roots: [String], cache: String?) -> Bool {
+                self.roots == roots && self.cache == cache
+            }
         }
 
         fileprivate struct Backfill {
@@ -76,17 +80,48 @@ extension CostUsageScanner {
             var reader: CodexArchiveReader?
         }
 
-        /// The scan executor is serial. A different home or a memory warning releases the only parked frame.
+        /// Unfinished work of a few homes, because the spend overview takes turns between accounts: with one place,
+        /// two large archives would push each other out and never finish. A memory warning releases all of them.
         final class Pause: Sendable {
             static let shared = Pause()
-            fileprivate let state = CostUsageScanExecutor.LockedState<(Scope, Backfill)?>(nil)
+            private static let maxHomes = 4
+            private let state = CostUsageScanExecutor.LockedState<[(scope: Scope, backfill: Backfill)]>([])
 
             func discard() {
-                self.state.withLock { $0 = nil }
+                self.state.withLock { $0 = [] }
             }
 
-            var hasReader: Bool {
-                self.state.withLock { $0?.1.reader != nil }
+            var readerCount: Int {
+                self.state.withLock { $0.count { $0.backfill.reader != nil } }
+            }
+
+            /// How far the search for archives of a home got. Nothing in the ledger shows that yet.
+            func progress(roots: [URL], cacheRoot: URL?) -> String? {
+                self.state.withLock { homes in
+                    homes.first { $0.scope.isHome(roots: roots.map(\.path), cache: cacheRoot?.path) }.map {
+                        "\($0.backfill.root)|\($0.backfill.date?.timeIntervalSince1970 ?? 0)|\($0.backfill.paths.count)"
+                    }
+                }
+            }
+
+            fileprivate func take(_ scope: Scope) -> Backfill? {
+                self.state.withLock { homes in
+                    homes.firstIndex { $0.scope == scope }.map { homes.remove(at: $0).backfill }
+                }
+            }
+
+            fileprivate func park(_ backfill: Backfill, for scope: Scope) {
+                self.state.withLock { homes in
+                    homes.removeAll { $0.scope.isHome(roots: scope.roots, cache: scope.cache) }
+                    homes = homes.suffix(Self.maxHomes - 1) + [(scope, backfill)]
+                }
+            }
+
+            /// Other days need another search.
+            fileprivate func discardOtherDays(than scope: Scope) {
+                self.state.withLock { homes in
+                    homes.removeAll { $0.scope.isHome(roots: scope.roots, cache: scope.cache) && $0.scope != scope }
+                }
             }
         }
 
@@ -109,17 +144,13 @@ extension CostUsageScanner {
             self.range = range
             self.enabled = options.readCodexArchives && !Thread.isMainThread
             self.paused = options.codexArchivePause
-            self.paused.state.withLock { if $0?.0 != scope { $0 = nil } }
+            self.paused.discardOtherDays(than: scope)
         }
 
         func discover(roots: [URL], cache: CostUsageCache, budget: CodexScanBudget?, check: CancellationCheck?) throws {
             // A pass that may not read archives continues too. Otherwise it would wait for a listing that
             // nobody finishes, or for an archive that another process has read by now.
-            self.backfill = self.paused.state.withLock { slot in
-                defer { slot = nil }
-                guard let (scope, backfill) = slot, scope == self.scope else { return Backfill() }
-                return backfill
-            }
+            self.backfill = self.paused.take(self.scope) ?? Backfill()
             let calendar = self.range.calendar
             guard self.backfill.root < roots.count,
                   let end = CostUsageScanner.parseDayKey(self.range.scanUntilKey, calendar: calendar)
@@ -181,7 +212,7 @@ extension CostUsageScanner {
         func scan(context: CodexFileScanContext, cache: inout CostUsageCache, state: inout CodexScanState) throws {
             defer {
                 if self.pending {
-                    self.paused.state.withLock { $0 = $0 ?? (self.scope, self.backfill) }
+                    self.paused.park(self.backfill, for: self.scope)
                 }
             }
             guard !self.pending else { return }
@@ -265,6 +296,15 @@ extension CostUsageScanner {
             if !self.pending {
                 try self.replay(afterReading: visited, context: context, cache: &cache, state: &state)
             }
+        }
+
+        /// Whether usage of these days can be missing because the archive of a session cannot be read.
+        static func hidesUsage(path: String, usage: CostUsageFileUsage, range: CostUsageDayRange) -> Bool {
+            guard usage.codexScanFileId == "zstd:unreadable" else { return false }
+            let modified = Date(timeIntervalSince1970: TimeInterval(usage.mtimeUnixMs) / 1000)
+            let start = CostUsageScanner.dayKeyFromFilename((path as NSString).lastPathComponent)
+            return (start ?? range.untilKey) <= range.untilKey
+                && CostUsageDayRange.dayKey(from: modified, calendar: range.calendar) >= range.sinceKey
         }
 
         /// Keep any verified plain prefix until a complete frame replaces it. A nil offset means the
