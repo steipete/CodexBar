@@ -90,6 +90,19 @@ struct ClaudeCLIWorkspaceTrustTests {
     }
 
     @Test
+    func `a failed private directory creation is retried when the parent becomes available`() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var cached: URL?
+        _ = ClaudeStatusProbe.privateProbeDirectory(in: root, cached: &cached)
+        #expect(cached == nil)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        let retry = ClaudeStatusProbe.privateProbeDirectory(in: root, cached: &cached)
+        #expect(FileManager.default.fileExists(atPath: retry.path))
+        #expect(cached == retry)
+    }
+
+    @Test
     func `only the dedicated probe directory accepts workspace trust`() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("claude-probe-trust-\(UUID().uuidString)", isDirectory: true)
