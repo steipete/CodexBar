@@ -38,43 +38,56 @@ extension CostUsageStore {
             persistence: CodexPersistenceState(snapshot: loaded.snapshot, rowCounts: loaded.rows.rowCounts))
     }
 
-    /// Decodes usage rows as SQLite returns them, so raw payloads never accumulate alongside decoded rows.
     static func readDecodedCodexUsageRows(
         _ database: OpaquePointer,
         home: String,
         recorder: CostUsageStoreReadWorkRecorder?) throws -> DecodedCodexUsageRows
     {
         var decoded = DecodedCodexUsageRows()
+        try self.forEachCodexSession(database, home: home, recorder: recorder) { session, rows in
+            decoded.rowCounts[session.path] = session.storedRowCount
+            if session.isOutdated { decoded.outdatedPaths.insert(session.path) }
+            // The buffer grows for all sessions; each one keeps an exact copy.
+            if !rows.isEmpty { decoded.rowsByPath[session.path] = rows.withUnsafeBufferPointer(Array.init) }
+        }
+        return decoded
+    }
+
+    struct CodexSessionRows {
+        let path: String
+        var storedRowCount = 0
+        var isOutdated = false
+    }
+
+    /// Decodes usage rows as SQLite returns them, so raw payloads never accumulate alongside decoded rows.
+    static func forEachCodexSession(
+        _ database: OpaquePointer,
+        home: String,
+        recorder: CostUsageStoreReadWorkRecorder?,
+        visit: (_ session: CodexSessionRows, _ rows: [CostUsageScanner.CodexUsageRow]) -> Void) throws
+    {
         let decoder = JSONDecoder()
         let strings = CostUsageRowStringPool()
         var decodeAttempts = 0
         defer { recorder?.recordUsageRowDecodes(count: decodeAttempts) }
-        // Rows arrive one session after another. One buffer grows for all of them; each session keeps an exact copy.
         var rows: [CostUsageScanner.CodexUsageRow] = []
-        var session: (path: String, count: Int, isOutdated: Bool)?
-        func finishSession() {
-            guard let session else { return }
-            decoded.rowCounts[session.path] = session.count
-            if session.isOutdated { decoded.outdatedPaths.insert(session.path) }
-            if !rows.isEmpty { decoded.rowsByPath[session.path] = rows.withUnsafeBufferPointer(Array.init) }
-            rows.removeAll(keepingCapacity: true)
-        }
+        var session: CodexSessionRows?
         try self.forEachUsageRow(
             database, path: nil, home: home, recorder: recorder, nativeOnly: true)
         { path, _, payload in
             if session?.path != path {
-                finishSession()
-                session = (path, 0, false)
+                if let session { visit(session, rows) }
+                rows.removeAll(keepingCapacity: true)
+                session = CodexSessionRows(path: path)
             }
-            session?.count += 1
+            session?.storedRowCount += 1
             decodeAttempts += 1
             if !CostUsageScanner.CodexUsageRow.isPacked(payload) { session?.isOutdated = true }
             if let row = try? CostUsageScanner.CodexUsageRow(payload: payload, decoder: decoder, strings: strings) {
                 rows.append(row)
             }
         }
-        finishSession()
-        return decoded
+        if let session { visit(session, rows) }
     }
 
     private static func decodeUsageRows(
@@ -1451,7 +1464,7 @@ struct CostUsageStoreLoad: @unchecked Sendable {
 }
 
 package enum CostUsageStoreAccess {
-    private final class SharedStoreRegistry: @unchecked Sendable {
+    final class SharedStoreRegistry: @unchecked Sendable {
         private let lock = NSLock()
         private var entries: [(path: String, home: String, store: CostUsageStore)] = []
         /// The app normally owns one cache root. Keep a small bound for managed/test roots so
@@ -1480,7 +1493,7 @@ package enum CostUsageStoreAccess {
         }
     }
 
-    private static let sharedReadStores = SharedStoreRegistry()
+    static let sharedReadStores = SharedStoreRegistry()
     /// Separate stores prevent report reads from superseding an in-flight scanner receipt.
     private static let sharedScanStores = SharedStoreRegistry()
 

@@ -1111,7 +1111,7 @@ extension CodexBarCLI {
         context: ServeCostCollectionContext,
         refreshPricingInBackground: Bool) async -> [CostPayload]
     {
-        let fetcher = CostUsageFetcher(calendar: context.calendar)
+        let fetcher = CostUsageFetcher(totalsIn: context.calendar)
         let piSessionProcessContexts = await Self.piSessionProcessContextsForCost(
             providers: providers,
             includePiSessions: true)

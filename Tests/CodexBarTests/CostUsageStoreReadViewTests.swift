@@ -105,7 +105,7 @@ extension CostUsageStoreReadWorkTests {
         var recordingHooks = CostUsageStoreTestHooks.current
         recordingHooks.readWorkRecorder = recorder
         try await CostUsageStoreTestHooks.$current.withValue(recordingHooks) {
-            _ = fixture.store.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .report)
+            _ = fixture.store.syncLoadCodexReport(range: fixture.range, cacheRoot: fixture.env.cacheRoot)
             #expect(recorder.snapshot().retryPresenceRows == 1)
             #expect(recorder.snapshot().bufferedPayloadBytes == 0)
             recorder.reset()
@@ -386,7 +386,7 @@ extension CostUsageStoreReadWorkTests {
             reportUntilKey: fixture.range.untilKey))
         #expect(previous.hasMissingParentGap(sinceKey: fixture.range.sinceKey, untilKey: fixture.range.untilKey))
         #expect(report.summary?.totalTokens == 52)
-        let view = fixture.store.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .report)
+        let view = fixture.store.syncLoadCodexReport(range: fixture.range, cacheRoot: fixture.env.cacheRoot)
         let sessions = view.sessions(
             range: fixture.range,
             cacheRoot: fixture.env.cacheRoot,
@@ -473,7 +473,9 @@ extension ReadWorkFixture {
             totalFiles: baseline.codexScanTotalFiles ?? 0,
             staleSnapshotUpdatedAt: pending ? baseline.codexPreviousReport?.updatedAt : nil)
         for purpose in [CostUsageStoreReadPurpose.status, .activity, .report] {
-            let view = self.store.syncLoadCodexReadView(calendar: self.calendar, purpose: purpose)
+            let view = purpose == .report
+                ? self.store.syncLoadCodexReport(range: self.range, cacheRoot: self.env.cacheRoot)
+                : self.store.syncLoadCodexReadView(calendar: self.calendar, purpose: purpose)
             #expect(view.catchUpStatus(roots: roots, rootsFingerprint: fingerprint) == expectedStatus)
             #expect(view.previousReport(range: self.range, rootsFingerprint: fingerprint)
                 == CostUsageScanner.codexPreviousReport(
@@ -487,6 +489,8 @@ extension ReadWorkFixture {
                 let report = view.scoped(to: roots).dailyReport(range: self.range, cacheRoot: self.env.cacheRoot)
                 let full = self.fullReport(scoped)
                 #expect(report.data == full.data)
+                #expect(report.hourly == full.hourly)
+                #expect(report.quotaSlices == full.quotaSlices)
                 #expect(report.summary.map(CostUsageCodexPreviousReport.Summary.init)
                     == full.summary.map(CostUsageCodexPreviousReport.Summary.init))
                 #expect(view.projects(range: self.range, cacheRoot: self.env.cacheRoot)

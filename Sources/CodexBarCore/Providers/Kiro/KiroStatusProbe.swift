@@ -20,6 +20,8 @@ public struct KiroUsageSnapshot: Sendable {
     public private(set) var creditsPercent: Double
     /// False when the CLI reports a plan but withholds its credit metrics.
     public private(set) var hasUsageMetrics: Bool
+    /// Credits used on a plan that reports no total, such as an organization's credit pool without a usage limit.
+    public let creditsUsedWithoutTotal: Double?
     public let bonusCreditsUsed: Double?
     public let bonusCreditsTotal: Double?
     public let bonusExpiryDays: Int?
@@ -42,6 +44,7 @@ public struct KiroUsageSnapshot: Sendable {
         creditsTotal: Double,
         creditsPercent: Double,
         hasUsageMetrics: Bool = true,
+        creditsUsedWithoutTotal: Double? = nil,
         bonusCreditsUsed: Double?,
         bonusCreditsTotal: Double?,
         bonusExpiryDays: Int?,
@@ -62,6 +65,7 @@ public struct KiroUsageSnapshot: Sendable {
         self.creditsTotal = creditsTotal
         self.creditsPercent = creditsPercent
         self.hasUsageMetrics = hasUsageMetrics
+        self.creditsUsedWithoutTotal = creditsUsedWithoutTotal
         self.bonusCreditsUsed = bonusCreditsUsed
         self.bonusCreditsTotal = bonusCreditsTotal
         self.bonusExpiryDays = bonusExpiryDays
@@ -176,6 +180,18 @@ public struct KiroUsageSnapshot: Sendable {
                 .makeRow(label: "Credits used", value: UsageFormatter.kiroCreditNumber(self.creditsUsed)),
                 .makeRow(label: "Credits total", value: UsageFormatter.kiroCreditNumber(self.creditsTotal)),
             ])
+        } else if let creditsUsedWithoutTotal = self.creditsUsedWithoutTotal {
+            // Without a total there is no gauge to carry the reset, so it goes beside the credits used.
+            let reset = self.resetsAt.flatMap {
+                UsageFormatter.resetLine(
+                    for: RateWindow(usedPercent: 0, windowMinutes: nil, resetsAt: $0, resetDescription: nil),
+                    style: .absolute,
+                    now: self.updatedAt)
+            }
+            detailRows.append(.makeRow(
+                label: "Credits used",
+                value: UsageFormatter.kiroCreditNumber(creditsUsedWithoutTotal),
+                secondaryValue: reset))
         }
         detailRows.append(contentsOf: bonus.rows)
         if let overagesStatus = self.overagesStatus {
@@ -900,8 +916,14 @@ public struct KiroStatusProbe: Sendable {
             creditsTotal > 0 ? (creditsUsed / creditsTotal) * 100 : 0
         }
         let hasUsageMetrics = percentage != nil || credits != nil
+        let creditsUsedWithoutTotal = hasUsageMetrics ? nil : Self.firstCapture(
+            in: stripped,
+            pattern: #"(?m)^[ \t]*Credits[ \t]*\((\d+\.?\d*)[ \t]+used\)"#)
+            .flatMap(Double.init)
         // A managed report or explicit breakdown summary can withhold metrics.
-        guard hasUsageMetrics || parsedPlan.isSummary || (parsedPlan.matchedNewFormat && isManagedPlan) else {
+        guard hasUsageMetrics || creditsUsedWithoutTotal != nil || parsedPlan.isSummary ||
+            (parsedPlan.matchedNewFormat && isManagedPlan)
+        else {
             throw KiroStatusProbeError.parseError(
                 "No recognizable usage patterns found. Kiro CLI output format may have changed.")
         }
@@ -932,6 +954,7 @@ public struct KiroStatusProbe: Sendable {
             creditsTotal: hasUsageMetrics ? creditsTotal : 0,
             creditsPercent: creditsPercent,
             hasUsageMetrics: hasUsageMetrics,
+            creditsUsedWithoutTotal: creditsUsedWithoutTotal,
             bonusCreditsUsed: bonusCredits.used,
             bonusCreditsTotal: bonusCredits.total,
             bonusExpiryDays: bonusCredits.expiryDays,
@@ -940,7 +963,7 @@ public struct KiroStatusProbe: Sendable {
             estimatedOverageCostUSD: estimatedOverageCostUSD,
             manageURL: manageURL,
             contextUsage: contextUsage,
-            resetsAt: hasUsageMetrics ? Self.parseResetDate(in: stripped) : nil,
+            resetsAt: hasUsageMetrics || creditsUsedWithoutTotal != nil ? Self.parseResetDate(in: stripped) : nil,
             updatedAt: Date())
     }
 

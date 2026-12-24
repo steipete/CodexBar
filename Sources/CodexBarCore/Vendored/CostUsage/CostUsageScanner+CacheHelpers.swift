@@ -59,79 +59,70 @@ extension CostUsageScanner {
             self.sawPriorityCost || self.priorityTokens > 0
         }
 
+        mutating func add(_ row: CodexUsageRow, cost: Double?, isPriority: Bool) {
+            let (tokenCount, tokenOverflow) = max(0, row.input).addingReportingOverflow(max(0, row.output))
+            let hasTokens = row.input > 0 || row.cached > 0 || row.output > 0
+            self.hasTokenOverflow = self.hasTokenOverflow || tokenOverflow
+            if hasTokens, row.eventIndex == nil {
+                self.hasUnstableTokenRows = true
+            }
+            let isUltrafast = row.pricingMode == "ultrafast"
+            if isUltrafast {
+                Self.add(tokenCount, to: &self.ultrafastTokens, overflowed: &self.hasTokenOverflow)
+            } else if isPriority {
+                Self.add(tokenCount, to: &self.priorityTokens, overflowed: &self.hasTokenOverflow)
+            } else {
+                Self.add(tokenCount, to: &self.standardTokens, overflowed: &self.hasTokenOverflow)
+            }
+            // Retained history without proven pricing stays unknown; current list prices are not its price.
+            let isMarkedUnpriced = (row.unpricedTokens ?? 0) > 0
+            guard !isMarkedUnpriced, let cost else {
+                self.hasIncompletePricing = self.hasIncompletePricing || isMarkedUnpriced || hasTokens
+                if hasTokens { self.unpricedRequestCount += 1 }
+                return
+            }
+            if hasTokens { self.pricedRequestCount += 1 }
+            if isUltrafast {
+                self.ultrafastCostUSD += cost
+                self.sawUltrafastCost = true
+            } else if isPriority {
+                self.priorityCostUSD += cost
+                self.sawPriorityCost = true
+            } else {
+                self.standardCostUSD += cost
+                self.sawStandardCost = true
+            }
+        }
+
+        mutating func merge(_ other: Self) {
+            self.standardCostUSD += other.standardCostUSD
+            self.priorityCostUSD += other.priorityCostUSD
+            self.ultrafastCostUSD += other.ultrafastCostUSD
+            self.sawStandardCost = self.sawStandardCost || other.sawStandardCost
+            self.sawPriorityCost = self.sawPriorityCost || other.sawPriorityCost
+            self.sawUltrafastCost = self.sawUltrafastCost || other.sawUltrafastCost
+            self.hasUnstableTokenRows = self.hasUnstableTokenRows || other.hasUnstableTokenRows
+            self.hasTokenOverflow = self.hasTokenOverflow || other.hasTokenOverflow
+            self.hasIncompletePricing = self.hasIncompletePricing || other.hasIncompletePricing
+            self.pricedRequestCount += other.pricedRequestCount
+            self.unpricedRequestCount += other.unpricedRequestCount
+            Self.add(other.standardTokens, to: &self.standardTokens, overflowed: &self.hasTokenOverflow)
+            Self.add(other.priorityTokens, to: &self.priorityTokens, overflowed: &self.hasTokenOverflow)
+            Self.add(other.ultrafastTokens, to: &self.ultrafastTokens, overflowed: &self.hasTokenOverflow)
+        }
+
+        private static func add(_ count: Int, to tokens: inout Int, overflowed: inout Bool) {
+            let (total, overflow) = tokens.addingReportingOverflow(count)
+            overflowed = overflowed || overflow
+            if !overflow { tokens = total }
+        }
+
         /// The rows account for exactly the group's billed tokens, so their per-request costs describe it.
         func coversGroup(canonicalTotalTokens: Int) -> Bool {
             !self.hasUnstableTokenRows && !self.hasTokenOverflow
                 && CheckedSum.integers([self.standardTokens, self.priorityTokens, self.ultrafastTokens])
                 == canonicalTotalTokens
         }
-    }
-
-    struct CodexReportRequest {
-        // Keep one reference to the file's existing row storage instead of copying every wide request.
-        let rows: [CodexUsageRow]
-        let index: Int
-        let cost: Double?
-        let savings: CostUsageCacheSavings
-
-        var row: CodexUsageRow {
-            self.rows[self.index]
-        }
-    }
-
-    static func codexRowCostBreakdown(
-        requests: some Sequence<CodexReportRequest>,
-        priorityTurns: [String: CodexPriorityTurnMetadata]) -> CodexRowCostBreakdown
-    {
-        var breakdown = CodexRowCostBreakdown()
-        for request in requests {
-            let row = request.row
-            let (tokenCount, tokenOverflow) = max(0, row.input).addingReportingOverflow(max(0, row.output))
-            let hasTokens = row.input > 0 || row.cached > 0 || row.output > 0
-            if tokenOverflow {
-                breakdown.hasTokenOverflow = true
-            }
-            if hasTokens, row.eventIndex == nil {
-                breakdown.hasUnstableTokenRows = true
-            }
-            let isMarkedUnpriced = (row.unpricedTokens ?? 0) > 0
-            if isMarkedUnpriced {
-                breakdown.hasIncompletePricing = true
-            }
-            let priorityMetadata = row.turnID.flatMap { priorityTurns[$0] }
-            let isPriority = priorityMetadata != nil || row.pricingMode == "priority"
-            if row.pricingMode == "ultrafast" {
-                let (total, overflow) = breakdown.ultrafastTokens.addingReportingOverflow(tokenCount)
-                breakdown.ultrafastTokens = overflow ? breakdown.ultrafastTokens : total
-                breakdown.hasTokenOverflow = breakdown.hasTokenOverflow || overflow
-            } else if isPriority {
-                let (total, overflow) = breakdown.priorityTokens.addingReportingOverflow(tokenCount)
-                breakdown.priorityTokens = overflow ? breakdown.priorityTokens : total
-                breakdown.hasTokenOverflow = breakdown.hasTokenOverflow || overflow
-            } else {
-                let (total, overflow) = breakdown.standardTokens.addingReportingOverflow(tokenCount)
-                breakdown.standardTokens = overflow ? breakdown.standardTokens : total
-                breakdown.hasTokenOverflow = breakdown.hasTokenOverflow || overflow
-            }
-            // Retained history without proven pricing stays unknown; current list prices are not its price.
-            guard !isMarkedUnpriced, let cost = request.cost else {
-                breakdown.hasIncompletePricing = breakdown.hasIncompletePricing || hasTokens
-                if hasTokens { breakdown.unpricedRequestCount += 1 }
-                continue
-            }
-            if hasTokens { breakdown.pricedRequestCount += 1 }
-            if row.pricingMode == "ultrafast" {
-                breakdown.ultrafastCostUSD += cost
-                breakdown.sawUltrafastCost = true
-            } else if isPriority {
-                breakdown.priorityCostUSD += cost
-                breakdown.sawPriorityCost = true
-            } else {
-                breakdown.standardCostUSD += cost
-                breakdown.sawStandardCost = true
-            }
-        }
-        return breakdown
     }
 
     // MARK: - File cache construction
@@ -1127,7 +1118,7 @@ extension CostUsageScanner {
         pricingResolver: CostUsagePricing.CodexResolver? = nil,
         customPricing: CostUsageCustomPricing? = nil,
         onPricedRow: ((CodexUsageRow, Double?, Bool) -> Void)? = nil,
-        preparedFiles: [String: CodexReportDayPricingContext]? = nil,
+        sessions: [String: CodexReportSums]? = nil,
         includeTemporal: Bool = true,
         includeQuotaSlices: Bool = true,
         modelsDevCatalogLoader: (URL?) -> ModelsDevCatalog? = {
@@ -1151,17 +1142,23 @@ extension CostUsageScanner {
         let catalog = modelsDevCatalog
             ?? modelsDevCatalogLoader(modelsDevCacheRoot)
             ?? ModelsDevCatalog(providers: [:])
-        let context = CodexReportDayPricingContext(
+        let pricing = CodexReportPricing(
             priorityTurns: priorityTurns,
             modelsDevCatalog: catalog,
             modelsDevCacheRoot: modelsDevCacheRoot,
             customPricing: customPricing,
             pricingResolver: pricingResolver ?? CostUsagePricing.CodexResolver(catalog: catalog))
-        var pricing = context
-        for (path, usage) in cache.files {
-            pricing.include(preparedFiles?[path] ?? context.preparedFile(usage, range: range))
+        var sums = CodexReportSums()
+        let detail: CodexReportDetail = if onPricedRow != nil {
+            .rows
+        } else {
+            includeTemporal && includeQuotaSlices ? .timeline : .sums
         }
-        let unmeteredByDay = Self.unresolvedForkUnmeteredCounts(cache: cache, range: range)
+        for (path, usage) in cache.files {
+            sums.include(sessions?[path] ?? pricing.sums(usage, range: range, keeping: detail))
+        }
+        let unmeteredByDay = Self.unresolvedForkUnmeteredCounts(
+            cache: cache, range: range, sessions: sessions)
         let dayKeys = Set(cache.days.keys).union(unmeteredByDay.keys).filter(range.contains).sorted()
         for day in dayKeys {
             let unmetered = unmeteredByDay[day] ?? 0
@@ -1175,6 +1172,7 @@ extension CostUsageScanner {
                 day: day,
                 models: models,
                 unmetered: unmetered,
+                sums: sums,
                 pricing: pricing)
             else { continue }
             entries.append(entry)
@@ -1185,16 +1183,14 @@ extension CostUsageScanner {
                 totalOutput.add(packed[safe: 2])
                 totalTokens.add(packed[safe: 0])
                 totalTokens.add(packed[safe: 2])
-                let requests = (pricing.rowsByDayModel[day]?[breakdown.modelName] ?? []).joined()
-                for request in requests {
-                    totalReasoning.add(request.row.reasoning)
-                }
+                let group = CodexDayModelKey(day: day, model: breakdown.modelName)
+                guard let requests = sums.groups[group] else { continue }
+                totalReasoning.merge(requests.reasoning)
                 guard includeTemporal else { continue }
-                Self.addCodexHourly(
-                    requests: requests,
-                    pricing: pricing,
-                    allowIncluded: breakdown.costUSD != nil,
-                    calendar: range.calendar,
+                Self.addCodexTemporal(
+                    requests,
+                    ownerIsClear: !sums.modeOwnershipMismatchGroups.contains(group),
+                    includesPlan: breakdown.costUSD != nil,
                     into: &temporalBuckets,
                     onPricedRow: onPricedRow)
             }
