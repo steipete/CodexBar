@@ -1,10 +1,7 @@
 import CodexBarCore
 import Foundation
 
-struct ClaudeLoginRunner {
-    static let loginArguments = ["auth", "login", "--claudeai"]
-    private static let successMarkers = ["Successfully logged in", "Login successful", "Logged in successfully"]
-
+enum ClaudeLoginRunner {
     enum Phase {
         case requesting
         case waitingBrowser
@@ -31,67 +28,35 @@ struct ClaudeLoginRunner {
     {
         await Task(priority: .userInitiated) {
             onPhaseChange(.requesting)
+            var options = TTYCommandRunner.Options(
+                rows: 50,
+                cols: 160,
+                timeout: timeout,
+                extraArgs: ["auth", "login", "--claudeai"],
+                baseEnvironment: environment,
+                sendOnSubstrings: ["press ENTER to open in browser": "\r"],
+                returnOnEmptyProcessExit: true)
+            options.allowGracefulExit = true
             do {
-                let runResult = try self.runPTY(
-                    timeout: timeout,
+                // A success banner can precede the credential write. Only process exit confirms login.
+                let runResult = try TTYCommandRunner().run(
                     binary: binary,
-                    environment: environment,
-                    onPhaseChange: onPhaseChange)
+                    send: "",
+                    options: options,
+                    onURLDetected: { onPhaseChange(.waitingBrowser) })
                 let outcome: Result.Outcome = switch runResult.completion {
                 case .processExited(status: 0): .success
                 case let .processExited(status): .failed(status: status)
-                case .outputCondition where self.successMarkers.contains(where: runResult.text.contains): .success
                 case .outputCondition, .idleTimeout, .deadlineExceeded: .timedOut
                 }
                 return Result(outcome: outcome, output: runResult.text)
-            } catch LoginError.binaryNotFound {
+            } catch TTYCommandRunner.Error.binaryNotFound {
                 return Result(outcome: .missingBinary, output: "")
-            } catch let LoginError.timedOut(text) {
-                return Result(outcome: .timedOut, output: text)
+            } catch TTYCommandRunner.Error.timedOut {
+                return Result(outcome: .timedOut, output: "")
             } catch {
                 return Result(outcome: .launchFailed(error.localizedDescription), output: "")
             }
         }.value
-    }
-
-    // MARK: - PTY runner
-
-    private enum LoginError: Error {
-        case binaryNotFound
-        case timedOut(text: String)
-        case launchFailed(String)
-    }
-
-    private static func runPTY(
-        timeout: TimeInterval,
-        binary: String,
-        environment: [String: String]?,
-        onPhaseChange: @escaping @Sendable (Phase) -> Void) throws -> TTYCommandRunner.Result
-    {
-        let runner = TTYCommandRunner()
-        var options = TTYCommandRunner.Options(rows: 50, cols: 160, timeout: timeout)
-        options.allowGracefulExit = true
-        options.extraArgs = self.loginArguments
-        options.baseEnvironment = environment
-        options.stopOnURL = false // keep running until CLI confirms
-        options.stopOnSubstrings = self.successMarkers
-        options.sendOnSubstrings = ["press ENTER to open in browser": "\r"]
-        options.settleAfterStop = 0.35
-        options.returnOnEmptyProcessExit = true
-        do {
-            return try runner.run(
-                binary: binary,
-                send: "",
-                options: options,
-                onURLDetected: { onPhaseChange(.waitingBrowser) })
-        } catch TTYCommandRunner.Error.binaryNotFound {
-            throw LoginError.binaryNotFound
-        } catch TTYCommandRunner.Error.timedOut {
-            throw LoginError.timedOut(text: "")
-        } catch let TTYCommandRunner.Error.launchFailed(msg) {
-            throw LoginError.launchFailed(msg)
-        } catch {
-            throw LoginError.launchFailed(error.localizedDescription)
-        }
     }
 }
