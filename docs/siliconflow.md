@@ -14,7 +14,8 @@ read_when:
 Enable **SiliconFlow** in **Settings → Providers**. China (CNY) is the default region; set the API URL to
 `https://api.siliconflow.com` for an international (USD) account. A saved API URL takes precedence over
 `SILICONFLOW_BASE_URL`; otherwise the environment value selects the region. Web checks the same origin rules as API before reading
-cookies. Clear an invalid URL to use the default China origin when no environment override is set.
+cookies. Cookie refresh reports the same origin requirements. Clear an invalid URL to use the default China
+origin when no environment override is set.
 
 ## China: browser session
 
