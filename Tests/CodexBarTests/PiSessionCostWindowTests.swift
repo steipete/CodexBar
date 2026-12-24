@@ -60,6 +60,35 @@ struct PiSessionCostWindowTests {
     }
 
     @Test
+    func `an explicit refresh reads its period again and keeps the longer one`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        try fixture.write("recent", days: [-2])
+        try fixture.write("old", days: [-200])
+        #expect(try fixture.scan(days: 365) == .init(tokens: 20, reads: 2))
+        #expect(try fixture.scan(days: 30, force: true) == .init(tokens: 10, reads: 1))
+        #expect(try fixture.scan(days: 365) == .init(tokens: 20, reads: 0))
+        #expect(try fixture.scan(days: 365, force: true) == .init(tokens: 20, reads: 2))
+    }
+
+    @Test
+    func `an expired reply does not hide a copy with a later date`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        for (name, day) in [("a", -28), ("b", -2)] {
+            var reply = fixture.reply(day)
+            reply["id"] = "same"
+            let url = try fixture.write(name, days: [])
+            try fixture.append(
+                to: url,
+                line: #"{"type":"session","id":"shared"}"# + "\n" + fixture.env.jsonl([reply]),
+                modified: -1)
+        }
+        #expect(try fixture.scan(days: 30) == .init(tokens: 10, reads: 2))
+        #expect(try fixture.scan(days: 30, on: 10) == .init(tokens: 10, reads: 0))
+    }
+
+    @Test
     func `an old damaged file does not hold up a shorter period`() throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
@@ -178,7 +207,7 @@ struct PiSessionCostWindowTests {
             try self.setModified(url, modified)
         }
 
-        func scan(days: Int, on offset: Int = 0, isComplete: Bool = true) throws -> Scan {
+        func scan(days: Int, on offset: Int = 0, force: Bool = false, isComplete: Bool = true) throws -> Scan {
             let omp = self.env.root.appendingPathComponent("empty-omp", isDirectory: true)
             try FileManager.default.createDirectory(at: omp, withIntermediateDirectories: true)
             let counter = Counter()
@@ -194,6 +223,7 @@ struct PiSessionCostWindowTests {
                         ompSessionsRoot: omp,
                         cacheRoot: self.env.cacheRoot,
                         refreshMinIntervalSeconds: 0,
+                        forceRescan: force,
                         environment: ["HOME": self.env.root.path]),
                     checkCancellation: nil)
             }

@@ -83,17 +83,21 @@ enum PiSessionCostScanner {
         let pricingProvider: UsageProvider?
     }
 
-    private struct ModelsDevPricingContext {
-        let catalog: ModelsDevCatalog?
-        let cacheRoot: URL?
+    /// One scan looks up each model once and uses the same prices throughout.
+    private struct PricingContext {
+        let catalog: ModelsDevCatalog
+        let customPricing: CostUsageCustomPricing
+        let codex: CostUsagePricing.CodexResolver
+        let claude: CostUsagePricing.ClaudeResolver
         let pricingKey: String
     }
 
     private struct ScanContext {
         let range: CostUsageScanner.CostUsageDayRange
-        let forceRescan: Bool
+        /// Files that may hold replies from this day on are read again even if they did not change.
+        let rereadSince: Date?
         let keepsPartialScan: Bool
-        let pricingContext: ModelsDevPricingContext
+        let pricingContext: PricingContext
         let checkCancellation: CostUsageScanner.CancellationCheck?
     }
 
@@ -187,10 +191,9 @@ enum PiSessionCostScanner {
         let pricingChanged = cache.pricingKey != pricingContext.pricingKey
         let sessionRootsChanged = cache.sessionRootsFingerprint != sessionRootsFingerprint
         // Reuse validated reports on a debounced read. A forced reparse replaces them anyway.
-        let forceRescan = options.forceRescan || pricingChanged
-            || cache.files.values.contains(where: \.isFromOlderVersion)
-        let cachedReports = forceRescan ? nil : self.checkedReports(cache: cache, range: range)
-        var reports = windowExpanded ? nil : cachedReports
+        let cachedReports = pricingChanged || cache.files.values.contains(where: \.isFromOlderVersion)
+            ? nil : self.checkedReports(cache: cache, range: range)
+        var reports = options.forceRescan || windowExpanded ? nil : cachedReports
         let cacheBeforeScan = cache
         let shouldRefresh = reports == nil
             || sessionRootsChanged
@@ -199,14 +202,14 @@ enum PiSessionCostScanner {
             || nowMs - cache.lastScanUnixMs > refreshMs
         var scanIsComplete = roots.allSatisfy(\.resolutionIsComplete)
 
-        var scanRange = options.forceRescan ? range : self.keepingLongestPeriod(range, cache: cache)
+        var scanRange = self.keepingLongestPeriod(range, cache: cache)
 
         if shouldRefresh {
             func refreshCache() throws -> Bool {
                 cache = cacheBeforeScan
                 return try self.scan(roots: roots, cache: &cache, context: ScanContext(
                     range: scanRange,
-                    forceRescan: cachedReports == nil,
+                    rereadSince: cachedReports == nil ? .distantPast : options.forceRescan ? self.start(range) : nil,
                     // Never mix roots or catalog versions after a failure.
                     keepsPartialScan: !sessionRootsChanged && !pricingChanged,
                     pricingContext: pricingContext,
@@ -302,13 +305,14 @@ enum PiSessionCostScanner {
         let cacheBeforeScan = cache
         var isComplete = roots.allSatisfy(\.resolutionIsComplete)
         let calendar = context.range.calendar
-        let startCutoff = CostUsageLocalDay.date(fromKey: context.range.scanSinceKey, calendar: calendar)
-            ?? .distantPast
         var files: [URL] = []
         var seenFilePaths = Set<String>()
         // Deduplicate in root order and sort canonical paths within each root.
         for root in roots where root.resolutionIsComplete {
-            let result = self.listPiSessionFiles(root: root, startCutoffLocal: startCutoff, calendar: calendar)
+            let result = self.listPiSessionFiles(
+                root: root,
+                startCutoffLocal: self.start(context.range),
+                calendar: calendar)
             isComplete = isComplete && result.isComplete
             let candidates = result.files.map(self.canonicalSessionFileURL)
                 .filter { seenFilePaths.insert($0.path).inserted }
@@ -333,7 +337,7 @@ enum PiSessionCostScanner {
             }
         }
         guard try self.rebuildDailyUsage(
-            cache: &cache, files: files, checkCancellation: context.checkCancellation)
+            cache: &cache, files: files, range: context.range, checkCancellation: context.checkCancellation)
         else {
             cache = cacheBeforeScan
             return false
@@ -400,30 +404,32 @@ enum PiSessionCostScanner {
         cache: PiSessionCostCache,
         range: CostUsageScanner.CostUsageDayRange) -> Bool
     {
-        let cutoff = CostUsageLocalDay.date(fromKey: range.scanSinceKey, calendar: range.calendar) ?? .distantPast
-        return cache.files.contains { path, file in
+        cache.files.contains { path, file in
             file.unsupportedAssistantDayKeys.contains(where: range.contains)
                 || (file.hasUndatedUnsupportedAssistant && self.mayHoldReplies(
-                    since: cutoff,
+                    since: self.start(range),
                     filename: URL(fileURLWithPath: path).lastPathComponent,
                     modifiedAt: Date(timeIntervalSince1970: TimeInterval(file.mtimeUnixMs) / 1000),
                     calendar: range.calendar))
         }
     }
 
-    private static func pricingContext(now: Date, cacheRoot: URL?) -> ModelsDevPricingContext {
+    private static func pricingContext(now: Date, cacheRoot: URL?) -> PricingContext {
         let modelsDevArtifact = ModelsDevCache.load(now: now, cacheRoot: cacheRoot).artifact
-        let customPricingFingerprint = CostUsageCustomPricing.load().fingerprint
-        return ModelsDevPricingContext(
-            catalog: modelsDevArtifact?.catalog,
-            cacheRoot: cacheRoot,
+        let catalog = modelsDevArtifact?.catalog ?? ModelsDevCatalog(providers: [:])
+        let customPricing = CostUsageCustomPricing.load()
+        return PricingContext(
+            catalog: catalog,
+            customPricing: customPricing,
+            codex: CostUsagePricing.CodexResolver(catalog: catalog),
+            claude: CostUsagePricing.ClaudeResolver(catalog: catalog),
             pricingKey: CostUsagePricingKey.codex(
                 modelsDevArtifact: modelsDevArtifact,
                 formulaVersion: Self.costFormulaVersion,
                 parserHash: CodexParserHash.value,
                 modelsDevProviderIDs: CostUsagePricing.codexModelsDevProviderIDs.union(
                     Set(CostUsagePricing.claudeFirstPartyModelsDevProviderIDs + ["amazon-bedrock"])),
-                customPricingFingerprint: customPricingFingerprint))
+                customPricingFingerprint: customPricing.fingerprint))
     }
 
     private static func requestedWindowExpandsCache(
@@ -672,6 +678,10 @@ enum PiSessionCostScanner {
         return SessionFileListResult(files: output, isComplete: isComplete)
     }
 
+    private static func start(_ range: CostUsageScanner.CostUsageDayRange) -> Date {
+        CostUsageLocalDay.date(fromKey: range.scanSinceKey, calendar: range.calendar) ?? .distantPast
+    }
+
     private static func mayHoldReplies(
         since cutoff: Date,
         filename: String,
@@ -692,7 +702,14 @@ enum PiSessionCostScanner {
         try context.checkCancellation?()
         let path = fileURL.path
         guard let metadata = self.sessionFileMetadata(at: fileURL) else { return false }
-        var cached = context.forceRescan ? nil : cache.files[path]
+        let isReread = context.rereadSince.map {
+            self.mayHoldReplies(
+                since: $0,
+                filename: fileURL.lastPathComponent,
+                modifiedAt: Date(timeIntervalSince1970: TimeInterval(metadata.mtimeUnixMs) / 1000),
+                calendar: context.range.calendar)
+        } == true
+        var cached = isReread ? nil : cache.files[path]
         if cached?.skippedDays?.isReached(by: context.range) == true { cached = nil }
         if let cached, metadata.matches(cached) { return true }
 
@@ -877,6 +894,7 @@ enum PiSessionCostScanner {
     private static func rebuildDailyUsage(
         cache: inout PiSessionCostCache,
         files: [URL],
+        range: CostUsageScanner.CostUsageDayRange,
         checkCancellation: CostUsageScanner.CancellationCheck?) throws -> Bool
     {
         let filesPerSession = Dictionary(
@@ -921,7 +939,7 @@ enum PiSessionCostScanner {
             guard let replies = usage.replies?.byEntryID(), apply(usage.unkeyedContributions) else { return false }
 
             var seenEntries = seenEntriesBySessionID[sessionID] ?? []
-            for (entryID, reply) in replies where seenEntries.insert(entryID).inserted {
+            for (entryID, reply) in replies where range.scans(reply.dayKey) && seenEntries.insert(entryID).inserted {
                 guard self.add(reply, to: &days), self.add(reply, to: &session.contributions) else { return false }
             }
             seenEntriesBySessionID[sessionID] = seenEntries
@@ -1022,7 +1040,7 @@ enum PiSessionCostScanner {
             guard CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
             raw = number.doubleValue
         case let string as String:
-            guard let numeric = Double(string) else { return CostUsageDateParser.parseISO(string) }
+            guard let numeric = Double(string) else { return CostUsageScanner.dateFromTimestamp(string) }
             raw = numeric
         default:
             return nil
@@ -1035,7 +1053,7 @@ enum PiSessionCostScanner {
         identity: AssistantIdentity,
         message: [String: Any],
         pricingDate: Date,
-        pricingContext: ModelsDevPricingContext) -> PiPackedUsage?
+        pricingContext: PricingContext) -> PiPackedUsage?
     {
         guard let usage = message["usage"] as? [String: Any] else { return nil }
         var hasCounter = false
@@ -1109,7 +1127,7 @@ enum PiSessionCostScanner {
         usage: PiPackedUsage,
         cacheWrite1h: Int,
         pricingDate: Date,
-        pricingContext: ModelsDevPricingContext) -> Double?
+        pricingContext: PricingContext) -> Double?
     {
         // Unknown backends contribute standalone tokens without borrowing another provider's prices.
         guard let provider = identity.pricingProvider else { return nil }
@@ -1128,22 +1146,21 @@ enum PiSessionCostScanner {
                 cacheWriteInputTokens: usage.cacheWriteTokens,
                 pricingDate: pricingDate,
                 modelsDevCatalog: pricingContext.catalog,
-                modelsDevCacheRoot: pricingContext.cacheRoot)
+                customPricing: pricingContext.customPricing,
+                pricingResolver: pricingContext.codex)
         // Provider-specific by design: Claude uses its own first-party input/cache/output tariff.
         case .claude:
-            return CostUsagePricing.claudeCostUSD(
+            return pricingContext.claude.costUSD(
                 model: modelName,
                 inputTokens: usage.inputTokens,
                 cacheReadInputTokens: usage.cacheReadTokens,
                 cacheCreationInputTokens: usage.cacheWriteTokens,
                 cacheCreationInputTokens1h: cacheWrite1h,
                 outputTokens: usage.outputTokens,
-                pricingDate: pricingDate,
-                modelsDevCatalog: pricingContext.catalog,
-                modelsDevCacheRoot: pricingContext.cacheRoot)
+                pricingDate: pricingDate)
         // Provider-specific by design: Bedrock stays in Pi and must match its full regional catalog ID.
         case .pi:
-            guard let pricing = pricingContext.catalog?.pricing(
+            guard let pricing = pricingContext.catalog.pricing(
                 providerID: "amazon-bedrock", modelID: modelName, exactModelID: true)?.pricing
             else { return nil }
             return CostUsagePricing.claudeCostUSD(
@@ -1202,7 +1219,7 @@ extension PiSessionCostScanner {
         let minute = String(filename[Range(match.range(at: 3), in: filename)!])
         let second = String(filename[Range(match.range(at: 4), in: filename)!])
         let millis = String(filename[Range(match.range(at: 5), in: filename)!])
-        return CostUsageDateParser.parseISO("\(date)T\(hour):\(minute):\(second).\(millis)Z")
+        return CostUsageScanner.dateFromTimestamp("\(date)T\(hour):\(minute):\(second).\(millis)Z")
     }
 
     private static func localMidnight(_ date: Date, calendar: Calendar) -> Date {
