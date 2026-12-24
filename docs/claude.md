@@ -154,6 +154,7 @@ the cookie import.
 ## CLI shutdown and sign-in status
 
 After sending `/exit`, CodexBar keeps the terminal open for up to three seconds so Claude Code can save a renewed login.
+Cancelling a direct `/usage` retry stops its subprocess. A measurement timeout still allows the save to finish.
 Usage reads return without waiting for cleanup. The one-shot `usage` and `cards` commands flush their output
 before waiting for pending terminal cleanup to finish. Quitting the app can shorten this grace period.
 The CLI waits five seconds for `claude auth status --json`. A slow check can finish in the background for up to

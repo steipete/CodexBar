@@ -172,6 +172,8 @@ struct ClaudeDirectUsageFallbackTests {
             // Cancellation must replace the earlier PTY failure and stop retrying.
         }
 
+        await TTYCommandRunner.waitForPendingExits()
+        #expect(!fixture.log.contents().contains("direct-saved"))
         try fixture.expectProbeInvocations()
     }
 
