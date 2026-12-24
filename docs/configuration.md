@@ -189,7 +189,8 @@ All provider fields are optional unless noted.
 ## Automatic cookies
 
 For providers using the shared browser order, choose **Auto** as the cookie source. When two or more
-supported browsers have cookie stores, **Browser** lets you choose just one. **Automatic** keeps the usual
+supported browsers have cookie stores, **Browser** lets you choose just one. Safari profiles count even
+when only a profile has a cookie store. **Automatic** keeps the usual
 order and stops at the first working session. A specific browser never falls back to another browser.
 If it disappears, choose another browser or switch back to **Automatic**.
 
