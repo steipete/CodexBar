@@ -64,10 +64,11 @@ extension CostUsageStore {
         _ database: OpaquePointer,
         home: String,
         recorder: CostUsageStoreReadWorkRecorder?,
+        includesMirrorKeys: Bool = true,
         visit: (_ session: CodexSessionRows, _ rows: [CostUsageScanner.CodexUsageRow]) -> Void) throws
     {
         let decoder = JSONDecoder()
-        var strings = CostUsageScanner.CodexUsageRow.Strings()
+        var strings = CostUsageScanner.CodexUsageRow.Strings(includesMirrorKeys: includesMirrorKeys)
         var decodeAttempts = 0
         defer { recorder?.recordUsageRowDecodes(count: decodeAttempts) }
         var rows: [CostUsageScanner.CodexUsageRow] = []

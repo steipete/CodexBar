@@ -65,6 +65,20 @@ struct CostUsageCodexRowCodingTests {
     }
 
     @Test
+    func `a report leaves out the mirror keys only`() {
+        var strings = Row.Strings(includesMirrorKeys: false)
+        var expected = Self.full
+        expected.requestMirrorKeys = nil
+        let payload = Self.full.packedPayload
+        for length in 0...payload.count {
+            let row = payload.prefix(length).withUnsafeBytes {
+                try? Row(payload: $0, decoder: JSONDecoder(), strings: &strings)
+            }
+            #expect(row == (length == payload.count ? expected : nil))
+        }
+    }
+
+    @Test
     func `rows written as JSON stay readable with compact identities`() throws {
         var old = Self.full
         old.responseID = "resp_" + String(repeating: "a", count: 48)

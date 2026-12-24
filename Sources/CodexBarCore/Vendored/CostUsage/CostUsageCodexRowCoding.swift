@@ -22,6 +22,8 @@ extension CostUsageScanner.CodexUsageRow {
 
     /// Nearly every row repeats the names of the one before it.
     struct Strings {
+        /// Only a scan compares requests by their mirror keys.
+        var includesMirrorKeys = true
         fileprivate let pool = CostUsageRowStringPool()
         fileprivate var day = ""
         fileprivate var model = ""
@@ -107,7 +109,13 @@ extension CostUsageScanner.CodexUsageRow {
         if let count = try integer(.mirrorKeys) {
             // A corrupt count cannot ask for more keys than the record has bytes.
             guard count >= 0, count <= reader.remaining else { throw CocoaError(.fileReadCorruptFile) }
-            self.requestMirrorKeys = try (0..<count).map { _ in try reader.string() }
+            if strings.includesMirrorKeys {
+                self.requestMirrorKeys = try (0..<count).map { _ in try reader.string() }
+            } else {
+                for _ in 0..<count {
+                    try reader.skipString()
+                }
+            }
         }
         self.knownCostNanos = try integer(.knownCost).map(Int64.init)
         self.unpricedTokens = try integer(.unpricedTokens)

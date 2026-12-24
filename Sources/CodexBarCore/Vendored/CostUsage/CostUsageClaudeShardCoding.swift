@@ -289,6 +289,10 @@ struct CostUsagePackedReader {
         return last
     }
 
+    mutating func skipString() throws {
+        _ = try self.stringBytes()
+    }
+
     private mutating func stringBytes() throws -> UnsafeRawBufferPointer {
         let count = try self.integer()
         guard count >= 0, count <= self.remaining else { throw CocoaError(.fileReadCorruptFile) }
