@@ -41,6 +41,12 @@ extension CostUsageScanner.CodexUsageRow {
         payload.first == self.packedFormat
     }
 
+    static func hasPackedEventIndex(_ header: UnsafeRawBufferPointer) -> Bool {
+        var reader = CostUsagePackedReader(bytes: UnsafeRawBufferPointer(rebasing: header.dropFirst()))
+        guard let flags = try? reader.integer() else { return false }
+        return Fields(rawValue: flags).contains(.eventIndex)
+    }
+
     /// Leaves out `isIncludedInPlan`, which only report copies carry.
     var packedPayload: Data {
         var fields: Fields = []

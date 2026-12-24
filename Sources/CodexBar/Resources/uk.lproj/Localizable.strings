@@ -2060,6 +2060,7 @@
 "ZenMux cost history is not exposed by the Management API." = "Management API не надає історії витрат ZenMux.";
 "Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported." = "Зберігається в ~/.codexbar/config.json. Стандартні ключі API інференсу ZenMux не підтримуються.";
 "ZenMux management key…" = "Ключ керування ZenMux…";
+"Included API" = "Ліміт API у тарифі";
 "Monthly Plan" = "Місячний тарифний план";
 "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage." = "Зчитує квоту ключа, ліміти підписки, дані про використання та баланс гаманця з /v1/usage.";
 "sub2api spend is reported by its usage API." = "Дані про витрати sub2api надходять із його API використання.";

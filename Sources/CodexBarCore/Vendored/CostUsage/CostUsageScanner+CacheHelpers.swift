@@ -128,7 +128,9 @@ extension CostUsageScanner {
     // MARK: - File cache construction
 
     static func needsCodexPricingMetadata(_ usage: CostUsageFileUsage, range: CostUsageDayRange) -> Bool {
-        guard usage.codexCostCacheComplete != true || self.needsCodexModeSplitCache(usage), let rows = usage.codexRows,
+        guard usage.storedAggregates == nil,
+              usage.codexCostCacheComplete != true || self.needsCodexModeSplitCache(usage),
+              let rows = usage.codexRequests?.requiredRows,
               !rows.isEmpty else { return false }
         return rows.contains {
             range.contains($0.day)
@@ -143,7 +145,8 @@ extension CostUsageScanner {
 
         // Token maps are also the completion marker for models with no known pricing.
         guard hasStandardTokens || hasPriorityTokens
-            || usage.codexRows?.contains(where: { $0.pricingMode == "ultrafast" }) == true else { return true }
+            || usage.codexRequests?.requiredRows.contains(where: { $0.pricingMode == "ultrafast" }) == true
+        else { return true }
         return (hasStandardCost && !hasStandardTokens) || (hasPriorityCost && !hasPriorityTokens)
     }
 
@@ -162,7 +165,7 @@ extension CostUsageScanner {
         range: CostUsageDayRange,
         priorityTurns: [String: CodexPriorityTurnMetadata]) -> CostUsageFileUsage
     {
-        guard let rows = usage.codexRows, !rows.isEmpty else { return usage }
+        guard let rows = usage.codexRequests?.requiredRows, !rows.isEmpty else { return usage }
         let migratedRows = rows.filter { range.scans($0.day) }
         guard !migratedRows.isEmpty else { return usage }
 
@@ -185,9 +188,7 @@ extension CostUsageScanner {
             modeTokens.priority)
         updated.codexCostCacheComplete = true
         updated.codexTurnIDs = Self.mergeCodexTurnIDs(usage.codexTurnIDs, rows: migratedRows)
-        updated.codexRows = Self.codexRowsWithPricingMetadata(
-            rows,
-            priorityTurns: priorityTurns)
+        updated.codexRequests = .loaded(Self.codexRowsWithPricingMetadata(rows, priorityTurns: priorityTurns))
         return updated.refreshingCodexWorkspaceUsageFingerprint()
     }
 
@@ -284,7 +285,7 @@ extension CostUsageScanner {
     }
 
     static func cachedCodexRowsNeedIdentityRescan(_ usage: CostUsageFileUsage) -> Bool {
-        let rows = usage.codexRows ?? []
+        let rows = usage.codexRequests?.requiredRows ?? []
         return (!usage.days.isEmpty && rows.isEmpty) || rows.contains { $0.eventIndex == nil }
     }
 
@@ -301,7 +302,7 @@ extension CostUsageScanner {
     /// because even out-of-window bare usage can advance ordinals without leaving cached rows.
     static func isCompleteEmptyCodexFragment(_ usage: CostUsageFileUsage) -> Bool {
         usage.days.isEmpty
-            && usage.codexRows?.isEmpty == true
+            && usage.codexRequests?.requiredRows.isEmpty == true
             && usage.codexTokenSnapshots?.isEmpty == true
             && usage.lastTotals == nil
             && usage.lastCountedTotals == nil
@@ -365,7 +366,7 @@ extension CostUsageScanner {
         updated.codexPriorityTokens = Self.mergeMaps(
             Self.mapOutsideScanWindow(usage.codexPriorityTokens, range: context.range), modeTokens.priority)
         updated.codexTurnIDs = Self.codexTurnIDs(rows: rows)
-        updated.codexRows = rows
+        updated.codexRequests = .loaded(rows)
         return updated.refreshingCodexWorkspaceUsageFingerprint()
     }
 
@@ -484,7 +485,7 @@ extension CostUsageScanner {
         cache: inout CostUsageCache,
         state: inout CodexScanState) throws -> Bool
     {
-        guard let cached = input.cached, cached.hasCurrentCodexParser,
+        guard var cached = input.cached, cached.hasCurrentCodexParser,
               !context.sourceRowRecoveryPathKeys.contains(Self.codexPathKey(input.fileURL)) else { return false }
         let parsedBytes = cached.parsedBytes ?? cached.size
         let targetSize = cached.codexScanTargetSize ?? cached.size
@@ -500,10 +501,6 @@ extension CostUsageScanner {
               !Self.cachedCodexFileNeedsPriorityRescan(cached, context: context) else { return false }
 
         let sessionAlreadyContributed = cached.sessionId.map { state.contributingSessionIds.contains($0) } ?? false
-        let cachedRows = cached.codexRows ?? []
-        if Self.cachedCodexRowsNeedIdentityRescan(cached) {
-            return false
-        }
         if let parentSessionId = cached.forkedFromId {
             guard let cachedDependencyKey = cached.forkBaselineDependencyKey else { return false }
             if cachedDependencyKey != Self.codexForkDependencyNotRequiredKey {
@@ -513,6 +510,19 @@ extension CostUsageScanner {
             }
         }
 
+        if sessionAlreadyContributed {
+            try context.resources.scanHistoryHydrator.rememberCopies(
+                for: cached.sessionId,
+                cache: &cache,
+                state: &state)
+        } else if cached.storedAggregates != nil {
+            state.deferredRowPaths.insert(input.metadata.path)
+            Self.rememberScannedCodexFile(input: input, usage: cached, rows: [], context: context, state: &state)
+            return true
+        }
+        cached = cache.files[input.metadata.path] ?? cached
+        guard !Self.cachedCodexRowsNeedIdentityRescan(cached) else { return false }
+        let cachedRows = cached.codexRequests?.requiredRows ?? []
         if sessionAlreadyContributed, !Self.isCompleteEmptyCodexFragment(cached) {
             guard !cachedRows.isEmpty else { return false }
             let uniqueRows = Self.uniqueCodexRows(
@@ -708,7 +718,7 @@ extension CostUsageScanner {
             initialJSONLResumeState: cached.codexJSONLResumeState,
             initialForkAccountingState: resumesResolvedFork ? cached.codexForkAccountingState : nil,
             initialRequestLedgerState: cached.codexRequestLedgerState,
-            initialRequestLedgerRows: cached.codexRows ?? [],
+            initialRequestLedgerRows: cached.codexRequests?.requiredRows ?? [],
             scanTargetSize: resumableTargetSize ?? input.metadata.size,
             maxBytesToRead: maxBytesToRead,
             shouldStopReading: context.scanBudget.map { budget in
@@ -728,9 +738,10 @@ extension CostUsageScanner {
             fileUsage.forkBaselineDependencyKey = migrated.forkBaselineDependencyKey
         }
         let sessionAlreadyContributed = sessionId.map { state.contributingSessionIds.contains($0) } ?? false
-        let cachedRows = (cached.codexRows ?? []).filter {
+        let cachedRows = (cached.codexRequests?.requiredRows ?? []).filter {
             $0.eventIndex.map { !delta.replacedLegacyRowIndices.contains($0) } ?? true
         }
+        try context.resources.scanHistoryHydrator.rememberCopies(for: sessionId, cache: &cache, state: &state)
         let retainedCachedRows: [CodexUsageRow]
         if sessionAlreadyContributed {
             retainedCachedRows = Self.uniqueCodexRows(
@@ -746,7 +757,6 @@ extension CostUsageScanner {
                 state: &state)
             retainedCachedRows = cachedRows
         }
-        context.resources.scanHistoryHydrator.rememberArchivedRows(for: sessionId, cache: cache, state: &state)
         let uniqueRows = Self.uniqueCodexRows(
             rows: delta.rows,
             sessionId: sessionId,
@@ -800,8 +810,9 @@ extension CostUsageScanner {
         fileUsage.codexStandardTokens = Self.mergeMaps(migratedCached.codexStandardTokens, modeTokens.standard)
         fileUsage.codexPriorityTokens = Self.mergeMaps(migratedCached.codexPriorityTokens, modeTokens.priority)
         fileUsage.codexTurnIDs = Self.mergeCodexTurnIDs(migratedCached.codexTurnIDs, rows: uniqueRows)
-        fileUsage.codexRows = Self.mergeCodexRows(
+        fileUsage.codexRequests = Self.mergeCodexRows(
             recoveredCachedRows, rows: classifiedUniqueRows, sessionId: sessionId)
+            .map(CostUsageFileUsage.RequestRows.loaded)
         let replayOnly = isBufferedForkResume && startOffset == input.metadata.size
         let prefix = migratedCached.codexTokenSnapshots ?? []
         fileUsage.codexTokenSnapshots = replayOnly ? prefix : prefix + delta.tokenSnapshots
@@ -892,7 +903,7 @@ extension CostUsageScanner {
             metadata: input.metadata,
             sessionId: sessionId,
             preserveCachedRows: sourcePricing == nil)
-        context.resources.scanHistoryHydrator.rememberArchivedRows(for: sessionId, cache: cache, state: &state)
+        try context.resources.scanHistoryHydrator.rememberCopies(for: sessionId, cache: &cache, state: &state)
         let parsedUniqueRows = Self.uniqueCodexRows(
             rows: parsed.rows,
             sessionId: sessionId,
@@ -926,10 +937,10 @@ extension CostUsageScanner {
         fileUsage.codexPriorityTokens = Self.mergeMaps(
             Self.mapOutsideScanWindow(migratedCached?.codexPriorityTokens, range: context.range), modeTokens.priority)
         fileUsage.codexTurnIDs = Self.mergeCodexTurnIDs(migratedCached?.codexTurnIDs, rows: uniqueRows)
-        fileUsage.codexRows = Self.mergeCodexRows(
-            migratedCached?.codexRows?.filter { !context.range.scans($0.day) },
+        fileUsage.codexRequests = .loaded(Self.mergeCodexRows(
+            migratedCached?.codexRequests?.requiredRows.filter { !context.range.scans($0.day) },
             rows: uniqueRows,
-            sessionId: sessionId) ?? []
+            sessionId: sessionId) ?? [])
         fileUsage.codexTokenSnapshots = parsed.tokenSnapshots
         fileUsage.codexTokenCheckpoints = Self.codexTokenCheckpoints(for: parsed.tokenSnapshots)
         fileUsage.codexTokenTimestampsMonotonic = try Self.codexTokenTimestampsAreMonotonic(

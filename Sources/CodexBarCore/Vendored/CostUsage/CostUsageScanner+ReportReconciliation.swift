@@ -40,7 +40,7 @@ extension CostUsageScanner {
                 }
             }
         }
-        let rows = usage.codexRows ?? []
+        let rows = usage.codexRequests?.requiredRows ?? []
         return CodexCanonicalPricingRows(
             rows: groups.keys.allSatisfy(acceptedGroups.contains) ? rows : rows.filter {
                 acceptedGroups.contains(CodexDayModelKey(day: $0.day, model: $0.model))
@@ -54,7 +54,7 @@ extension CostUsageScanner {
         var groups: [CodexDayModelKey: CodexRowGroup] = [:]
         var current: CodexDayModelKey?
         var group = CodexRowGroup()
-        for row in usage.codexRows ?? [] {
+        for row in usage.codexRequests?.requiredRows ?? [] {
             if row.day != current?.day || row.model != current?.model {
                 if let current { groups[current] = group }
                 let key = CodexDayModelKey(day: row.day, model: row.model)
@@ -122,7 +122,8 @@ extension CostUsageScanner {
                 priorityGroups.insert(CodexDayModelKey(day: day, model: model))
             }
         }
-        for row in usage.codexRows ?? [] where row.pricingMode == "priority" || row.pricingMode == "ultrafast"
+        for row in usage.codexRequests?.requiredRows ?? []
+            where row.pricingMode == "priority" || row.pricingMode == "ultrafast"
             || row.turnID.flatMap({ priorityTurns[$0] }) != nil
         {
             priorityGroups.insert(CodexDayModelKey(day: row.day, model: row.model))
@@ -227,7 +228,7 @@ extension CostUsageScanner.CodexReportPricing {
         var indexes: [CostUsageScanner.CodexDayModelKey: Int] = [:]
         var current: Int?
         var hour: DateInterval?
-        for row in usage.codexRows ?? [] {
+        for row in usage.codexRequests?.requiredRows ?? [] {
             // Consecutive requests nearly always share their day and model.
             if current.map({ groups[$0].key.day != row.day || groups[$0].key.model != row.model }) ?? true {
                 let key = CostUsageScanner.CodexDayModelKey(day: row.day, model: row.model)

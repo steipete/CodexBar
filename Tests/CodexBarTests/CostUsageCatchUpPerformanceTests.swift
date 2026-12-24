@@ -54,10 +54,10 @@ struct CostUsageCatchUpPerformanceTests {
                 parsedBytes: 100,
                 sessionId: "sess-a",
                 codexCostCacheComplete: true,
-                codexRows: [
+                codexRequests: .loaded([
                     CostUsageScanner.CodexUsageRow(
                         day: dayKey, model: "gpt-5.4", turnID: "t1", eventIndex: 0, input: 100, cached: 10, output: 5),
-                ],
+                ]),
                 codexScanComplete: true)
             let firstSave = await store.saveCodexCache(
                 cache,
@@ -70,7 +70,7 @@ struct CostUsageCatchUpPerformanceTests {
             recorder.reset()
             let warmLoad = await store.loadCodexScan(calendar: calendar)
             let warmWork = recorder.snapshot()
-            #expect(warmLoad.cache.files["/session-a.jsonl"]?.codexRows?.count == 1)
+            #expect(warmLoad.cache.files["/session-a.jsonl"]?.storedAggregates?.first?.requestCount == 1)
             #expect(warmWork.usageRows == 0)
             #expect(warmWork.fileDetailsDecodeAttempts == 0)
 
@@ -88,7 +88,7 @@ struct CostUsageCatchUpPerformanceTests {
                     parsedBytes: 200,
                     sessionId: "sess-b",
                     codexCostCacheComplete: true,
-                    codexRows: [
+                    codexRequests: .loaded([
                         CostUsageScanner.CodexUsageRow(
                             day: dayKey,
                             model: "gpt-5.4",
@@ -97,7 +97,7 @@ struct CostUsageCatchUpPerformanceTests {
                             input: 200,
                             cached: 20,
                             output: 10),
-                    ],
+                    ]),
                     codexScanComplete: true)
                 _ = await externalStore.saveCodexCache(
                     externalCache,
@@ -111,7 +111,7 @@ struct CostUsageCatchUpPerformanceTests {
             let reloaded = await store.loadCodexScan(calendar: calendar)
             let reloadWork = recorder.snapshot()
             #expect(reloaded.cache.files.count == 2)
-            #expect(reloadWork.usageRows == 2)
+            #expect(reloadWork.usageRows == 0)
             #expect(reloadWork.fileDetailsDecodeAttempts == 2)
         }
     }

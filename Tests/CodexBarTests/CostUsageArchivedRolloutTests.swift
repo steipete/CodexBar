@@ -413,16 +413,17 @@ struct CostUsageArchivedRolloutTests {
             + #""last_token_usage":{"input_tokens":\#(last),"output_tokens":0}}}}"#
     }
 
-    /// A parent session that used 1,000 tokens.
-    private static func forkParentRollout(env: CostUsageTestEnvironment, id: String, at date: Date) -> String {
+    static func forkParentRollout(
+        env: CostUsageTestEnvironment, id: String, at date: Date, input: Int = 1000) -> String
+    {
         [
             self.forkMetadata(env: env, id: id, parent: nil, at: date),
-            self.forkTokens(env: env, 1000, last: 1000, at: date),
+            self.forkTokens(env: env, input, last: input, at: date),
         ].joined(separator: "\n") + "\n"
     }
 
     /// A fork with known inherited counters and its own suffix.
-    private static func forkChildRollout(
+    static func forkChildRollout(
         env: CostUsageTestEnvironment,
         id: String,
         parent: String,

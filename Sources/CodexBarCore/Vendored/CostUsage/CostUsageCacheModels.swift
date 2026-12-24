@@ -477,7 +477,32 @@ struct CostUsageFileUsage: Codable, Equatable {
     var codexPriorityTokens: [String: [String: Int]]?
     var codexTurnIDs: [String]?
     var codexWorkspaceContentFingerprint: String?
-    var codexRows: [CostUsageScanner.CodexUsageRow]?
+    enum RequestRows: Codable, Equatable {
+        case loaded([CostUsageScanner.CodexUsageRow])
+        case stored([CostUsageStoreDayAggregate], count: Int)
+
+        var requiredRows: [CostUsageScanner.CodexUsageRow] {
+            switch self {
+            case let .loaded(rows): return rows
+            case .stored:
+                CostUsageUnloadedRequests.record()
+                return []
+            }
+        }
+    }
+
+    var codexRequests: RequestRows?
+    var storedAggregates: [CostUsageStoreDayAggregate]? {
+        guard case let .stored(aggregates, _) = self.codexRequests else { return nil }
+        return aggregates
+    }
+
+    mutating func loadRequests(_ rows: [CostUsageScanner.CodexUsageRow]) {
+        guard let aggregates = self.storedAggregates else { return }
+        self.codexRequests = .loaded(rows.isEmpty ? CostUsageStore.aggregateRows(from: aggregates) : rows)
+        if self.codexTurnIDs != nil { self.codexTurnIDs = CostUsageScanner.codexTurnIDs(rows: rows) ?? [] }
+    }
+
     var codexNextUsageRowIndex: Int?
     var codexPendingPricing: [String: CostUsageScanner.CodexPricingEvidence]?
     var codexPendingSourcePricing: [CostUsageScanner.CodexSourcePricingKey: CostUsageScanner.CodexPricingEvidence]?

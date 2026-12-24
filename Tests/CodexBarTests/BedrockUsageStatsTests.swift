@@ -489,19 +489,18 @@ struct BedrockUsageStatsTests {
         #expect(responses.remainingCount == 0)
     }
 
-    @Test
-    func `current month range uses UTC calendar`() throws {
-        let originalTimeZone = NSTimeZone.default
-        NSTimeZone.default = try #require(TimeZone(secondsFromGMT: 14 * 60 * 60))
-        defer {
-            NSTimeZone.default = originalTimeZone
-        }
-
-        let now = try #require(ISO8601DateFormatter().date(from: "2026-05-10T12:00:00Z"))
+    @Test(arguments: [
+        ("2026-05-01T00:30:00Z", "2026-05-02"),
+        ("2026-05-31T23:30:00Z", "2026-06-01"),
+    ])
+    func `current month range uses UTC calendar`(instant: String, end: String) throws {
+        // Any other local time zone puts one of these instants in another month. Changing the time zone of the test
+        // process instead makes tests that run at the same time rescan their history.
+        let now = try #require(ISO8601DateFormatter().date(from: instant))
         let range = BedrockUsageFetcher.currentMonthRange(now: now)
 
         #expect(range.start == "2026-05-01")
-        #expect(range.end == "2026-05-11")
+        #expect(range.end == end)
     }
 
     @Test

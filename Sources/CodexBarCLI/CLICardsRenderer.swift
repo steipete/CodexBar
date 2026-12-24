@@ -14,6 +14,11 @@ struct CLICardMetric: Sendable, Equatable {
     let resetText: String?
     var resetAt: Date?
     var detailText: String?
+
+    var valueText: String {
+        guard let remainingPercent else { return "Unavailable" }
+        return UsageFormatter.usageLine(remaining: remainingPercent, used: 100 - remainingPercent, showUsed: false)
+    }
 }
 
 struct CLICardModel: Sendable, Equatable {
@@ -66,7 +71,7 @@ struct CLICardsRenderer {
     }
 
     static let minCardWidth = 38
-    static let maxCardWidth = 42
+    static let compactCardWidth = 42
     static let cardGap = 2
 
     static func terminalColumnCount() -> Int {
@@ -98,7 +103,28 @@ struct CLICardsRenderer {
     static func cardWidth(terminalWidth: Int, columns: Int) -> Int {
         let totalGaps = (columns - 1) * Self.cardGap
         let availableWidth = max(1, (terminalWidth - totalGaps) / columns)
-        return min(Self.maxCardWidth, availableWidth)
+        return min(Self.compactCardWidth, availableWidth)
+    }
+
+    /// Cards share one width. Long lines get the space that the grid would leave free.
+    private static func cardWidth(_ cards: [CLICardModel], terminalWidth: Int, columns: Int) -> Int {
+        let used = max(1, min(columns, cards.count))
+        let available = (terminalWidth - (used - 1) * Self.cardGap) / used
+        return max(
+            Self.cardWidth(terminalWidth: terminalWidth, columns: columns),
+            min(available, cards.map(Self.detailWidth).max() ?? 0))
+    }
+
+    private static func detailWidth(_ card: CLICardModel) -> Int {
+        var longest = (card.infoLines + card.extraLines).map(Self.visibleLength).max() ?? 0
+        for metric in card.metrics {
+            longest = max(
+                longest,
+                Self.visibleLength(metric.label) + 1 + metric.valueText.count,
+                Self.visibleLength(metric.resetText ?? ""),
+                Self.visibleLength(metric.detailText ?? ""))
+        }
+        return longest + 4
     }
 
     static func makeCard(_ input: CLICardBuildInput, layout: CLICardLayout = .grid) -> CLICardModel {
@@ -207,7 +233,7 @@ struct CLICardsRenderer {
         }
 
         let columns = Self.columnCount(terminalWidth: terminalWidth)
-        let width = Self.cardWidth(terminalWidth: terminalWidth, columns: columns)
+        let width = Self.cardWidth(cards, terminalWidth: terminalWidth, columns: columns)
         let gap = String(repeating: " ", count: Self.cardGap)
         lazy var blank = Self(width: width, useColor: useColor, enhanced: enhanced).sideBorder("")
         var chunks: [String] = []
@@ -273,12 +299,11 @@ struct CLICardsRenderer {
             }
             let label = self.style.readable(metric.label)
             if let remaining = metric.remainingPercent {
-                let text = UsageFormatter.usageLine(remaining: remaining, used: 100 - remaining, showUsed: false)
-                lines.append(self.pair(label, self.style.percent(text, remaining: remaining)))
+                lines.append(self.pair(label, self.style.percent(metric.valueText, remaining: remaining)))
                 let bar = self.style.bar(percent: remaining, width: self.innerWidth - 4, showUsed: false)
                 lines.append(self.sideBorder("[ \(bar) ]"))
             } else {
-                lines.append(self.pair(label, "Unavailable"))
+                lines.append(self.pair(label, metric.valueText))
             }
             if let reset = metric.resetText { lines.append(self.contentLine(reset, subtle: true)) }
             if let detail = metric.detailText { lines.append(self.contentLine(detail, subtle: true)) }

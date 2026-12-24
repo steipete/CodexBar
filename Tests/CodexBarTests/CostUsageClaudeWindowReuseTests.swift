@@ -107,6 +107,25 @@ struct CostUsageClaudeWindowReuseTests {
         try fixture.expectColdOracle(report, days: 30)
     }
 
+    @Test(arguments: [CostUsageReportContext.regular, nil])
+    func `a deleted file leaves the report even if its last append could not be read`(
+        context: CostUsageReportContext?) throws
+    {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let file = try fixture.write(path: "growing.jsonl", day: fixture.day(-2), id: "growing", input: 10)
+        _ = try fixture.write(path: "stable.jsonl", day: fixture.day(-3), id: "stable", input: 20)
+        _ = try fixture.load(context: context, days: 30)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(fixture.event(day: fixture.day(-1), id: "append", input: 5).utf8))
+        try handle.close()
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        #expect(try fixture.load(context: context, days: 30).0.summary?.totalInputTokens == 30)
+        try FileManager.default.removeItem(at: file)
+        #expect(try fixture.load(context: context, days: 30).0.summary?.totalInputTokens == 20)
+    }
+
     @Test
     func `the app does not adopt a shorter report selected from a longer history`() throws {
         let fixture = try Fixture()

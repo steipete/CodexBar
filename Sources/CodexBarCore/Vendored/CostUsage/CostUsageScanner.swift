@@ -544,6 +544,7 @@ enum CostUsageScanner {
 
     struct CodexScanState {
         var contributingSessionIds: Set<String> = []
+        var deferredRowPaths: Set<String> = []
         var seenFileIds: Set<String> = []
         var seenCodexUsageRowKeys: Set<String> = []
         var deferredCachePaths: Set<String> = []
@@ -2006,15 +2007,44 @@ enum CostUsageScanner {
         let emptyReport = CostUsageDailyReport(data: [], summary: nil)
         try checkCancellation?()
 
-        // Provider-specific by design: Codex JSONL and Claude/Vertex transcripts have distinct parsers and caches.
+        // Provider-specific by design: Codex scans publish to SQLite before streaming a daily report.
         switch provider {
         case .codex:
-            return try self.loadCodexDaily(
-                range: range,
-                buildReport: buildCodexReport,
-                now: now,
-                options: options,
-                checkCancellation: checkCancellation)
+            var unsaved: CostUsageCache?
+            do {
+                guard try self.refreshCodexHistory(
+                    range: range,
+                    now: now,
+                    options: options,
+                    unsaved: &unsaved,
+                    checkCancellation: checkCancellation)
+                else { return emptyReport }
+            } catch CostUsageStore.StoreError.invalidData {
+                // Requests could not be loaded. Leave that scan unpublished and read the committed ledger.
+            }
+            guard buildCodexReport else { return emptyReport }
+            let roots = Self.codexSessionsRoots(options: options)
+            let rootsFingerprint = Self.codexRootsFingerprint(roots)
+            var view = CostUsageStoreAccess.reportView(
+                cacheRoot: options.cacheRoot,
+                home: CodexHomeCostStoreScope.key(options: options),
+                request: CodexReportViewRequest(
+                    calendar: range.calendar,
+                    cacheRoot: options.cacheRoot,
+                    roots: roots,
+                    range: range,
+                    rootsFingerprint: rootsFingerprint,
+                    sourceScope: nil,
+                    requireCompleteHistory: false,
+                    includesQuotaSlices: true))
+            // A failed first write has no committed report to stream. Never replace a concurrent publication.
+            if let unsaved, !view.hasHistory, view.lastScanUnixMs == 0 {
+                view = CostUsageStoreReadView(cache: unsaved, purpose: .report)
+            }
+            return view.previousReport(range: range, rootsFingerprint: rootsFingerprint)?.report(in: range)
+                ?? view.reports(range: range, cacheRoot: options.cacheRoot, roots: roots, includeBreakdowns: false)
+                .daily
+        // Provider-specific by design: Claude and Vertex share a transcript parser with separate log filters.
         case .claude, .vertexai:
             var filtered = options
             if provider == .vertexai, filtered.claudeLogProviderFilter == .all {
@@ -2319,7 +2349,7 @@ enum CostUsageScanner {
         return out.isEmpty ? nil : out
     }
 
-    private static func validatedPriorityTurns(
+    static func validatedPriorityTurns(
         cache: CostUsageCache,
         calendar: Calendar) -> [String: CodexPriorityTurnMetadata]
     {
@@ -5517,18 +5547,9 @@ enum CostUsageScanner {
             shouldRefresh: shouldRefresh)
     }
 
-    private static func loadCodexCache(
-        options: Options,
-        range: CostUsageDayRange) -> CostUsageStoreLoad
-    {
-        CostUsageStoreAccess.load(
-            cacheRoot: options.cacheRoot,
-            home: CodexHomeCostStoreScope.key(options: options),
-            calendar: range.calendar)
-    }
-
     final class CodexScanHistoryHydrator {
         private let store: CostUsageStore
+        let cacheRoot: URL?
         private let receipt: CostUsageStore.CodexBaselineReceipt
         private(set) var unloadedTokenPaths: Set<String>
         private var pathsByKey: [String: Set<String>] = [:]
@@ -5536,7 +5557,8 @@ enum CostUsageScanner {
         private var keyByPath: [String: String] = [:]
         private var sessionIDByPath: [String: String] = [:]
 
-        init(load: CostUsageStoreLoad) {
+        init(load: CostUsageStoreLoad, cacheRoot: URL? = nil) {
+            self.cacheRoot = cacheRoot
             self.store = load.store
             self.receipt = load.receipt
             self.unloadedTokenPaths = load.unloadedTokenSnapshotPaths
@@ -5562,12 +5584,24 @@ enum CostUsageScanner {
 
         /// Archived rollouts skip scanCodexFile. Seed only this session's keys before accepting
         /// newly parsed requests, leaving the active file's partial-scan checkpoints intact.
-        func rememberArchivedRows(for sessionID: String?, cache: CostUsageCache, state: inout CodexScanState) {
+        func rememberCopies(for sessionID: String?, cache: inout CostUsageCache, state: inout CodexScanState) throws {
             guard let sessionID, let paths = self.pathsBySessionID[sessionID] else { return }
+            try self.loadRows(paths, cache: &cache)
             for path in paths {
-                guard let usage = cache.files[path], usage.codexArchived == true,
-                      let rows = usage.codexRows else { continue }
+                guard let usage = cache.files[path],
+                      usage.codexArchived == true || state.deferredRowPaths.remove(path) != nil,
+                      let rows = usage.codexRequests?.requiredRows else { continue }
                 CostUsageScanner.rememberCodexRows(rows, sessionId: sessionID, fileIdentity: path, state: &state)
+            }
+        }
+
+        func loadRows(_ paths: Set<String>, cache: inout CostUsageCache) throws {
+            let stored = paths.filter { cache.files[$0]?.storedAggregates != nil }
+            guard !stored.isEmpty else { return }
+            guard let rows = self.store.syncLoadCodexRows(paths: stored, receipt: self.receipt)
+            else { throw CostUsageStore.StoreError.invalidData }
+            for (path, requests) in rows {
+                cache.files[path]?.loadRequests(requests)
             }
         }
 
@@ -5592,7 +5626,8 @@ enum CostUsageScanner {
         }
 
         func isHydrated(for files: [URL], cache: CostUsageCache) -> Bool {
-            self.tokenHistoryPaths(for: files, cache: cache).isDisjoint(with: self.unloadedTokenPaths)
+            files.allSatisfy { cache.files[$0.path]?.storedAggregates == nil }
+                && self.tokenHistoryPaths(for: files, cache: cache).isDisjoint(with: self.unloadedTokenPaths)
                 && self.storedLedgerPaths(for: files, cache: cache).isEmpty
         }
 
@@ -5628,6 +5663,7 @@ enum CostUsageScanner {
 
         @discardableResult
         func hydrate(for files: [URL], cache: inout CostUsageCache) -> Set<String> {
+            do { try self.loadRows(Set(files.map(\.path)), cache: &cache) } catch { return [] }
             let ledgerPaths = self.hydrateLedgers(for: files, cache: &cache)
             guard !self.unloadedTokenPaths.isEmpty else { return ledgerPaths }
             let paths = self.tokenHistoryPaths(for: files, cache: cache).intersection(self.unloadedTokenPaths)
@@ -5674,7 +5710,7 @@ enum CostUsageScanner {
         cache: CostUsageCache,
         range: CostUsageDayRange,
         plan: CodexRefreshPlan,
-        cacheRoot: URL?) -> CostUsageCodexPreviousReport
+        history: CodexScanHistoryHydrator) throws -> CostUsageCodexPreviousReport
     {
         let tokens = Dictionary(previous.data.map { ($0.date, $0.totalTokens ?? 0) }, uniquingKeysWith: max)
         // Skip row pricing on historical passes that did not add any visible usage.
@@ -5691,11 +5727,12 @@ enum CostUsageScanner {
         changes.files = cache.files.filter { _, usage in
             usage.days.keys.contains { changes.days[$0] != nil }
         }
+        try history.loadRows(Set(changes.files.keys), cache: &changes)
         let report = Self.buildCodexReportFromCache(
             cache: changes,
             range: range,
             modelsDevCatalog: plan.modelsDevCatalog,
-            modelsDevCacheRoot: cacheRoot,
+            modelsDevCacheRoot: history.cacheRoot,
             priorityTurns: plan.priorityTurns)
         return previous.advancing(with: report, range: range, updatedAt: cache.lastScanUnixMs)
     }
@@ -5704,7 +5741,7 @@ enum CostUsageScanner {
         cache: CostUsageCache,
         range: CostUsageDayRange,
         plan: CodexRefreshPlan,
-        options: Options) -> (() -> CostUsageCodexPreviousReport?)?
+        history: CodexScanHistoryHydrator) -> (() throws -> CostUsageCodexPreviousReport?)?
     {
         let currentScanIsPending = cache.codexScanCatchUpPending == true
             || Self.hasRunnableCodexScanWork(cache: cache)
@@ -5718,25 +5755,22 @@ enum CostUsageScanner {
         }
 
         // Freeze coverage and pricing before the scan. Only materialize the old window if a bounded
-        // pass or failed save actually needs it, including a settled missing-parent lower bound.
-        guard plan.shouldRefresh,
-              !currentScanIsPending,
+        // pass needs it, including a settled missing-parent lower bound.
+        guard !currentScanIsPending,
               CostUsageStoreReadView(cache: cache, purpose: .report).historyCoverage(
                   range: range, rootsFingerprint: plan.rootsFingerprint) != .unavailable
         else { return nil }
 
-        let priorityTurns = if plan.priorityValidationPending {
-            Self.validatedPriorityTurns(cache: cache, calendar: range.calendar)
-        } else {
-            plan.priorityTurns
-        }
+        let priorityTurns = plan.priorityTurns
         let customPricing = CostUsagePricing.customPricingOverlay()
         return {
+            var cache = cache
+            try history.loadRows(Set(cache.files.keys), cache: &cache)
             let report = self.buildCodexReportFromCache(
                 cache: cache,
                 range: range,
                 modelsDevCatalog: plan.modelsDevCatalog,
-                modelsDevCacheRoot: options.cacheRoot,
+                modelsDevCacheRoot: history.cacheRoot,
                 priorityTurns: priorityTurns,
                 customPricing: customPricing)
             return CostUsageCodexPreviousReport(
@@ -5764,44 +5798,21 @@ enum CostUsageScanner {
         return previous
     }
 
-    // swiftlint:disable:next function_parameter_count
-    private static func saveCodexCache(
-        _ cache: inout CostUsageCache,
-        store: CostUsageStore,
-        receipt: CostUsageStore.CodexBaselineReceipt,
-        range: CostUsageDayRange,
-        history: CodexScanHistoryHydrator,
-        previousReport: (() -> CostUsageCodexPreviousReport?)?)
-    {
-        // The serial scan queue remains the per-process writer boundary. The store actor owns
-        // the sole writable connection; app and CLI readers take independent WAL snapshots.
-        let saveResult = CostUsageStoreAccess.save(
-            store: store,
-            cache: cache,
-            calendar: range.calendar,
-            requestedScanWindow: (sinceKey: range.scanSinceKey, untilKey: range.scanUntilKey),
-            reportWindow: (sinceKey: range.sinceKey, untilKey: range.untilKey),
-            unloadedTokenSnapshotPaths: history.unloadedTokenPaths,
-            skipIdenticalContent: true,
-            receipt: receipt)
-        if saveResult.catchUpRequired {
-            cache.codexScanCatchUpPending = true
-            cache.codexPreviousReport = cache.codexPreviousReport ?? previousReport?()
-        }
-    }
-
     // swiftlint:disable:next cyclomatic_complexity function_body_length
-    private static func loadCodexDaily(
+    private static func refreshCodexHistory(
         range: CostUsageDayRange,
-        buildReport: Bool,
         now: Date,
         options: Options,
-        checkCancellation: CancellationCheck?) throws -> CostUsageDailyReport
+        unsaved: inout CostUsageCache?,
+        checkCancellation: CancellationCheck?) throws -> Bool
     {
-        let loadedCache = Self.loadCodexCache(options: options, range: range)
+        let loadedCache = CostUsageStoreAccess.load(
+            cacheRoot: options.cacheRoot,
+            home: CodexHomeCostStoreScope.key(options: options),
+            calendar: range.calendar)
         defer { loadedCache.release() }
         var cache = loadedCache.cache
-        let history = CodexScanHistoryHydrator(load: loadedCache)
+        let history = CodexScanHistoryHydrator(load: loadedCache, cacheRoot: options.cacheRoot)
         let nowMs = Int64(now.timeIntervalSince1970 * 1000)
         // Timed warm refreshes can become catch-up work too. Keep their actual discovery range
         // compatible with retained coverage, so a wider caller can resume instead of reseeding it.
@@ -5856,29 +5867,41 @@ enum CostUsageScanner {
         } else {
             range
         }
+        let unloadedReads = CostUsageUnloadedRequests.current.count
+        // Pricing and source recovery normally need only the saved day/model sums. A mismatch
+        // (including a pruned group) needs exact rows before choosing which sources to replay.
+        let inspect = Set(cache.files.compactMap { path, usage -> String? in
+            guard case let .stored(groups, count) = usage.codexRequests else { return nil }
+            return usage.codexCostCacheComplete != true || !usage.hasCurrentCodexParser
+                || usage.codexNextUsageRowIndex == nil
+                || CheckedSum.integers(groups.lazy.map { Int($0.requestCount) }) != count
+                || groups.contains(where: \.needsRowInspection) ? path : nil
+        })
+        #if DEBUG
+        let loadsAllRows = unloadedReads > 0 || CostUsageStoreTestHooks.current.loadAllCodexRows
+        #else
+        let loadsAllRows = unloadedReads > 0
+        #endif
+        if loadsAllRows { try history.loadRows(Set(cache.files.keys), cache: &cache) }
+        try history.loadRows(inspect.union(loadedCache.rowMigrationPaths), cache: &cache)
         let plan = Self.makeCodexRefreshPlan(cache: cache, range: scanRange, now: now, nowMs: nowMs, options: options)
-        let previousReport = Self.codexPreviousReportCandidate(
-            cache: cache,
-            range: range,
-            plan: plan,
-            options: options)
-
+        // Which sessions hold a turn that changed its tier is only known from their requests.
+        if options.forceRescan || plan.windowExpanded || plan.rootsChanged
+            || plan.requiresAllFilesForCacheWideMigration || !plan.changedPriorityTurnIDs.isEmpty
+        {
+            try history.loadRows(Set(cache.files.keys), cache: &cache)
+        }
         // A transient trace-database failure must not make this refresh look complete. Keep the
         // last published cache (including its freshness timestamp and durable priority cursor)
         // untouched so the next refresh retries validation against the same baseline.
         if plan.priorityValidationPending {
-            guard buildReport, cache.roots == plan.rootsFingerprint,
-                  cache.timeZoneIdentifier == range.calendar.timeZone.identifier
-            else { return CostUsageDailyReport(data: [], summary: nil) }
-            return previousReport?()?.report(in: range) ?? Self.buildCodexReportFromCache(
-                cache: cache,
-                range: range,
-                modelsDevCatalog: plan.modelsDevCatalog,
-                modelsDevCacheRoot: options.cacheRoot,
-                priorityTurns: Self.validatedPriorityTurns(cache: cache, calendar: range.calendar))
+            return cache.roots == plan.rootsFingerprint
+                && cache.timeZoneIdentifier == range.calendar.timeZone.identifier
         }
 
         if plan.shouldRefresh {
+            let previousReport = Self.codexPreviousReportCandidate(
+                cache: cache, range: range, plan: plan, history: history)
             let range = scanRange
             let archives = CodexArchives(roots: plan.roots, options: options, range: range)
             try checkCancellation?()
@@ -6436,13 +6459,13 @@ enum CostUsageScanner {
             // A search that began earlier can have missed archives which these sources already include.
             cache.codexScannedSources = archives.wasResumed ? nil : options.codexHistorySources?.scanned(range)
             cache.codexArchivesPendingUntil = archives.pendingUntil
-            let retained = catchUpPending ? previousReport?() ?? cache.codexPreviousReport : nil
+            let retained = try catchUpPending ? previousReport?() ?? cache.codexPreviousReport : nil
             cache.codexPreviousReport = nil
             if let retained, retained.roots == plan.rootsFingerprint,
                retained.timeZoneIdentifier == range.calendar.timeZone.identifier
             {
-                var snapshot = Self.advancingCodexReport(
-                    retained, cache: cache, range: range, plan: plan, cacheRoot: options.cacheRoot)
+                var snapshot = try Self.advancingCodexReport(
+                    retained, cache: cache, range: range, plan: plan, history: history)
                 // A rollover can force a bounded replay. Preserve overlapping days until it finishes.
                 if let until = snapshot.scanUntilKey, until < range.untilKey, until >= range.sinceKey {
                     snapshot.scanUntilKey = range.untilKey
@@ -6451,29 +6474,22 @@ enum CostUsageScanner {
                 cache.codexPreviousReport = snapshot
             }
             try checkCancellation?()
-            Self.saveCodexCache(
-                &cache,
+            guard CostUsageUnloadedRequests.current.count == unloadedReads else {
+                throw CostUsageStore.StoreError.invalidData
+            }
+            let saved = CostUsageStoreAccess.save(
                 store: loadedCache.store,
-                receipt: loadedCache.receipt,
-                range: range,
-                history: history,
-                previousReport: previousReport)
+                cache: cache,
+                calendar: range.calendar,
+                requestedScanWindow: (sinceKey: range.scanSinceKey, untilKey: range.scanUntilKey),
+                reportWindow: (sinceKey: range.sinceKey, untilKey: range.untilKey),
+                unloadedTokenSnapshotPaths: history.unloadedTokenPaths,
+                skipIdenticalContent: true,
+                receipt: loadedCache.receipt)
+            if saved.catchUpRequired, loadedCache.cache.files.isEmpty { unsaved = cache }
         }
 
-        guard buildReport else { return CostUsageDailyReport(data: [], summary: nil) }
-        if let previous = Self.codexPreviousReport(
-            cache: cache,
-            range: range,
-            rootsFingerprint: plan.rootsFingerprint)
-        {
-            return previous.report(in: range)
-        }
-        return Self.buildCodexReportFromCache(
-            cache: cache,
-            range: range,
-            modelsDevCatalog: plan.modelsDevCatalog,
-            modelsDevCacheRoot: options.cacheRoot,
-            priorityTurns: plan.priorityTurns)
+        return true
     }
 
     private struct CodexScanProgressUpdateContext {
@@ -6731,7 +6747,7 @@ enum CostUsageScanner {
                 fileURL: fileURL,
                 usage: cache.files[fileURL.path])
         }
-        Self.reconcileCodexRequestMirrors(cache: &cache, context: context)
+        try Self.reconcileCodexRequestMirrors(cache: &cache, context: context)
         return CodexFileScanResult(
             scannedPaths: scannedPaths,
             attemptedPaths: attemptedPaths,
