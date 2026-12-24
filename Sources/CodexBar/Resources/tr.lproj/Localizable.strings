@@ -612,7 +612,7 @@
 "clear_cookie_cache" = "Çerez önbelleğini temizle";
 "clear_cost_cache" = "Maliyet geçmişini temizle";
 "clear_cost_cache_confirmation" = "Tüm hesapların maliyet geçmişi temizlensin mi?";
-"clear_cost_cache_warning" = "Sıkıştırılmış Codex oturumlarının maliyet bilgileri geri yüklenemez.";
+"clear_cost_cache_warning" = "Eksik veya okunamayan Codex oturumlarının ve arşivlerinin maliyetleri kurtarılamaz.";
 "section_notifications" = "Bildirimler";
 "notifications_caption" = "5 saatlik oturum penceresi için test bildirimlerini tetikleyin (tükendi/geri yüklendi).";
 "post_depleted" = "Tükendi bildirimi gönder";

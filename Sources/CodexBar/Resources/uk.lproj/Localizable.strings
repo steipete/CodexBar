@@ -606,7 +606,7 @@
 "clear_cookie_cache" = "Очистити кеш cookie";
 "clear_cost_cache" = "Очистити історію витрат";
 "clear_cost_cache_confirmation" = "Очистити історію витрат усіх облікових записів?";
-"clear_cost_cache_warning" = "Дані про витрати на стиснуті сеанси Codex відновити неможливо.";
+"clear_cost_cache_warning" = "Неможливо відновити витрати з відсутніх або нечитабельних сеансів і архівів Codex.";
 "section_notifications" = "Сповіщення";
 "notifications_caption" = "Надіслати тестові сповіщення для 5-годинного сеансу (вичерпання/відновлення квоти).";
 "post_depleted" = "Сповістити про вичерпання";

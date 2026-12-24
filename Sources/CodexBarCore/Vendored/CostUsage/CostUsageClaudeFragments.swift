@@ -1,7 +1,7 @@
 import Crypto
 import Foundation
 
-/// Immutable project shards; the manifest rename is the only commit point.
+/// Immutable shards; the manifest rename is the only commit point.
 final class CostUsageClaudeFragments: @unchecked Sendable {
     #if DEBUG
     @TaskLocal static var shared = CostUsageClaudeFragments()
@@ -85,8 +85,10 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
         }
     }
 
+    /// Without values, only the header is read and nothing is kept.
     func load<Header: Codable, Value: CostUsageClaudeShardValue>(
         at url: URL,
+        withValues: Bool = true,
         legacy: (Data) throws -> (Header, [String: Value])) throws -> (Header, [String: Value])
     {
         try self.lock.withLock {
@@ -111,6 +113,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
                 }
                 guard 1...Manifest.currentFormat ~= manifest.format else { throw CocoaError(.fileReadCorruptFile) }
                 let header = try decoder.decode(Header.self, from: manifest.header)
+                guard withValues else { return (header, [:]) }
                 let directory = Self.directory(at: url)
                 var values: [String: Value] = [:]
                 for descriptor in manifest.shards.values {
@@ -161,25 +164,22 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
                 let oldValues = current?.values as? [String: Value] ?? [:]
                 var groups: [Data: [String]] = [:]
                 var oldCounts: [Data: Int] = [:]
-                func parent(_ path: String) -> Data {
-                    let end = path.lastIndex(of: "/") ?? path.startIndex
-                    return Data(path[..<end].utf8)
-                }
+                // Group only by the path's text; this must never change source discovery or follow symlinks.
+                func group(_ path: String) -> Data { Value.shardGroup(of: path, count: values.count) }
                 for path in oldValues.keys {
-                    oldCounts[parent(path), default: 0] += 1
+                    oldCounts[group(path), default: 0] += 1
                 }
-                // Group only by lexical parent; this must never change source discovery or follow symlinks.
                 for path in values.keys {
-                    groups[parent(path), default: []].append(path)
+                    groups[group(path), default: []].append(path)
                 }
                 var headerData = try encoder.encode(header)
                 #if DEBUG
                 headerData = Self.encodedHeaderStorageForTesting?(headerData) ?? headerData
                 #endif
                 var manifest = Manifest(header: headerData, shards: [:])
-                for (parent, paths) in groups {
-                    let key = Self.digest(parent)
-                    let same = oldCounts[parent] == paths.count && paths.allSatisfy { path in
+                for (group, paths) in groups {
+                    let key = Self.digest(group)
+                    let same = oldCounts[group] == paths.count && paths.allSatisfy { path in
                         guard let index = oldValues.index(forKey: path) else { return false }
                         return oldValues[index].key.hasSameBytes(as: path)
                             && oldValues[index].value == values[path]
@@ -187,8 +187,8 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
                     if same, let reference = current?.shards[key] {
                         manifest.shards[key] = reference
                     } else {
-                        let group = paths.reduce(into: [String: Value]()) { $0[$1] = values[$1] }
-                        let data = try Value.encodeShard(group, encoder: encoder)
+                        let shard = paths.reduce(into: [String: Value]()) { $0[$1] = values[$1] }
+                        let data = try Value.encodeShard(shard, encoder: encoder)
                         let reference = Self.digest(data)
                         let target = Self.directory(at: url).appendingPathComponent(reference + ".json")
                         let old = (current?.shards[key]).map {

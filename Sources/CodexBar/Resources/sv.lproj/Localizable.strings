@@ -605,7 +605,7 @@
 "clear_cookie_cache" = "Rensa cookiecache";
 "clear_cost_cache" = "Rensa kostnadshistorik";
 "clear_cost_cache_confirmation" = "Rensa kostnadshistoriken för alla konton?";
-"clear_cost_cache_warning" = "Kostnader för komprimerade Codex-sessioner kan inte återställas.";
+"clear_cost_cache_warning" = "Kostnader från Codex-sessioner och arkiv som saknas eller inte går att läsa kan inte återställas.";
 "section_notifications" = "Aviseringar";
 "notifications_caption" = "Skicka testaviseringar för femtimmarsfönstret (slut/återställt).";
 "post_depleted" = "Skicka slut";

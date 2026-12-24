@@ -384,8 +384,6 @@ enum SpendDashboardSource {
                     now: context.now,
                     codexHomePath: context.account.homePath,
                     historyDays: context.historyDays,
-                    includePiSessions: false,
-                    includeProjectAndSessionBreakdowns: true,
                     calendar: context.calendar)
         }) async -> SpendDashboardLoadResult
     {
@@ -555,10 +553,10 @@ enum SpendDashboardSource {
             calendar: request.configuration.bucketCalendar)
     }
 
-    private static func loadCodexSnapshot(
+    static func loadCodexSnapshot(
         _ context: CodexSpendSnapshotLoadContext) async throws -> CostUsageTokenSnapshot
     {
-        try await context.fetcher.loadTokenSnapshot(
+        try await context.fetcher.loadTokenResult(
             provider: .codex,
             environment: CodexHomeScope.scopedEnvironment(base: [:], codexHome: context.account.homePath),
             now: context.now,
@@ -566,7 +564,9 @@ enum SpendDashboardSource {
             codexHomePath: context.account.homePath,
             historyDays: context.historyDays,
             refreshPricingInBackground: context.refreshPricingInBackground,
-            includePiSessions: context.includePiSessions)
+            includePiSessions: context.includePiSessions,
+            bypassScannerDebounce: false,
+            reportContext: .spendDashboard).snapshot
     }
 
     private static func loadCodexActivity(
