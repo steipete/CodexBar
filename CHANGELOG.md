@@ -24,6 +24,7 @@
 - Gemini: the curl retry after a timeout no longer connects directly while a proxy is set in the app (#5876). Thanks @m1qaweb!
 - Plugins: an environment variable that two plugins would read goes to neither of them. A plugin without a saved key then shows an error that names the variable (#5877). Thanks @m1qaweb!
 - CLI: `codexbar cards` shows long lines in full when the terminal has space next to the cards (#5883).
+- Copilot Free: the chat and completions rows show when they reset (#5887, #5888). Thanks @MeloMei!
 - Mistral: "Included API" is translated in the menu, the metric picker and the widget (#5883).
 - Linux: without `XDG_RUNTIME_DIR`, the desktop app uses a temporary directory only if it belongs to you alone (#5878). Thanks @m1qaweb!
 
