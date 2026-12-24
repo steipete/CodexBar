@@ -16,6 +16,8 @@ struct CodexHistoryReuseTests {
         let work = CostUsageScanner.CodexScanWorkRecorder()
         /// Other suites share the process, and only a few stores stay open.
         var store: CostUsageStore
+        /// The command line scans without one, the app with one.
+        var hasTimeLimit = true
 
         init() throws {
             self.env = try CostUsageTestEnvironment()
@@ -32,6 +34,7 @@ struct CodexHistoryReuseTests {
                 cacheRoot: self.env.cacheRoot,
                 codexTraceDatabaseURL: self.trace)
             options.codexScanWorkRecorderForTesting = self.work
+            if !self.hasTimeLimit { options.maxCodexScanDurationPerRefresh = nil }
             return options
         }
 
@@ -311,6 +314,42 @@ struct CodexHistoryReuseTests {
         let (grown, scannedGrowth) = try await fixture.update(at: fixture.day)
         #expect(scannedGrowth)
         #expect(grown.sessionTokens == 510)
+    }
+
+    /// A backup brings sessions back with their old dates, and an update of fewer days does not look at those.
+    @Test(arguments: [false, true], [false, true])
+    func `an update of fewer days does not vouch for a longer history`(
+        afterRestart: Bool, hasTimeLimit: Bool) async throws
+    {
+        var fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        fixture.hasTimeLimit = hasTimeLimit
+        try fixture.write("a")
+        func all(at now: Date) async throws -> (CostUsageTokenSnapshot, scanned: Bool) {
+            try await fixture.update(at: now, historyDays: 90)
+        }
+        let yesterday = fixture.day.addingTimeInterval(-24 * 60 * 60)
+        for offset in 0..<4 {
+            _ = try await all(at: yesterday.addingTimeInterval(Double(offset)))
+        }
+        #expect(try await !all(at: yesterday.addingTimeInterval(10)).scanned)
+
+        let old = fixture.day.addingTimeInterval(-75 * 24 * 60 * 60)
+        let restored = try fixture.env.writeCodexSessionFile(
+            day: old,
+            filename: "rollout-restored.jsonl",
+            contents: fixture.session("restored", input: 200).replacingOccurrences(
+                of: fixture.env.isoString(for: fixture.day), with: fixture.env.isoString(for: old)))
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: restored.path)
+
+        try await fixture.settle(from: fixture.day.addingTimeInterval(-40))
+        if afterRestart { fixture.restart() }
+        for offset in 0..<4 {
+            _ = try await all(at: fixture.day.addingTimeInterval(Double(offset)))
+        }
+        let (long, _) = try await all(at: fixture.day.addingTimeInterval(10))
+        #expect(long.historyCoverageIsEstablished)
+        #expect(long.daily.compactMap(\.totalTokens).reduce(0, +) == 320)
     }
 
     @Test

@@ -2399,7 +2399,10 @@ extension CostUsageStoreTests {
             previousReportPayload: Data([2, 4, 6]),
             priorityTurnStatePayload: Data([1, 3, 5]),
             projectMetadataVersion: 2,
-            scannedSources: CodexHistorySources(window: ["UTC"], sessionFiles: Data([7, 8]), prices: "pricing-v1"))
+            scannedSources: CodexHistorySources(
+                window: .init(.init(since: Date(timeIntervalSince1970: 0), until: Date(timeIntervalSince1970: 1))),
+                sessionFiles: Data([7, 8]),
+                prices: "pricing-v1"))
     }
 }
 

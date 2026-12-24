@@ -6364,7 +6364,7 @@ enum CostUsageScanner {
                 }
             }
             cache.lastScanUnixMs = nowMs
-            cache.codexScannedSources = options.codexHistorySources
+            cache.codexScannedSources = options.codexHistorySources?.scanned(range)
             let retained = catchUpPending ? previousReport?() ?? cache.codexPreviousReport : nil
             cache.codexPreviousReport = nil
             if let retained, retained.roots == plan.rootsFingerprint,

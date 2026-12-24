@@ -60,11 +60,8 @@ struct CostUsageStoreReadView: Sendable {
         !self.cache.days.isEmpty || self.source?.hasRows == true
     }
 
-    /// What the last scan read, for a history that the ledger already holds.
-    func scannedSources(for range: CostUsageScanner.CostUsageDayRange) -> CodexHistorySources? {
-        guard var sources = self.cache.codexScannedSources else { return nil }
-        sources.window = CodexHistorySources.window(range)
-        return sources
+    var scannedSources: CodexHistorySources? {
+        self.cache.codexScannedSources
     }
 
     /// A lookup after a restart continues where the last scan stopped in Codex's log.

@@ -947,14 +947,13 @@ public struct CostUsageFetcher: Sendable {
             ? try CodexHistorySources.read(options: scanner, range: range, checkCancellation: checkCancellation) : nil
         let needsQuotaSlices = options.reportContext != .spendDashboard
         let store = CostUsageStoreAccess.scanStore(options: scanner)
-        var stampBeforeScan: CostUsageStore.DatabaseStamp?
         if let sources {
             let kept = store.syncKeptCodexHistories()
             let answer = kept.first { $0.answers(window: sources.window, needsQuotaSlices: needsQuotaSlices) }
             let current = answer ?? kept.first
             // An update of another window, or before a restart, left the ledger up to date, so it only has to be read.
             let isCurrent = current?.isCurrent(for: sources, options: scanner)
-                ?? (store.syncScannedSources()?.hasSameContent(as: sources) == true)
+                ?? (store.syncScannedSources()?.includes(sources) == true)
             if isCurrent {
                 if let answer { return self.namedCodexReport(answer.report, options: options) }
                 let ledgerStamp = current?.ledgerStamp ?? store.syncDatabaseStamp()
@@ -969,14 +968,13 @@ public struct CostUsageFetcher: Sendable {
                     coverage: coverage,
                     includeQuotaSlices: needsQuotaSlices)
                 if let ledgerStamp, let history = KeptCodexHistory(
-                    report, view: view, sources: sources, ledgerStamp: ledgerStamp, scannedAt: nil, options: scanner)
+                    report, view: view, sources: sources, ledgerStamp: ledgerStamp, options: scanner)
                 {
                     store.syncKeep(history)
                     return self.namedCodexReport(report, options: options)
                 }
             }
             store.syncForgetKeptCodexHistories()
-            stampBeforeScan = store.syncDatabaseStamp()
         }
 
         var scan = scanner
@@ -1018,11 +1016,9 @@ public struct CostUsageFetcher: Sendable {
             options: scanner,
             coverage: coverage,
             includeQuotaSlices: needsQuotaSlices)
-        // A scan soon after the last one is skipped and leaves the ledger as it was, without the newest sessions.
-        let didScan = scanner.refreshMinIntervalSeconds == 0
-            || (stampBeforeScan != nil && stampBeforeScan != ledgerStamp)
-        if let sources, let ledgerStamp, didScan, let history = KeptCodexHistory(
-            report, view: view, sources: sources, ledgerStamp: ledgerStamp, scannedAt: now, options: scanner)
+        // A scan soon after the last one is skipped, and then the ledger does not vouch for the newest sessions.
+        if let sources, let ledgerStamp, let history = KeptCodexHistory(
+            report, view: view, sources: sources, ledgerStamp: ledgerStamp, options: scanner)
         {
             store.syncKeep(history)
         }
@@ -1502,8 +1498,8 @@ public struct CostUsageFetcher: Sendable {
                         environment: environment)
                 }
                 // The first update after a launch can show the same history if no session changed meanwhile.
-                if let ledgerStamp, let sources = cache.scannedSources(for: range), let kept = KeptCodexHistory(
-                    history, view: cache, sources: sources, ledgerStamp: ledgerStamp, scannedAt: nil, options: options)
+                if let ledgerStamp, let sources = cache.scannedSources?.scanned(range), let kept = KeptCodexHistory(
+                    history, view: cache, sources: sources, ledgerStamp: ledgerStamp, options: options)
                 {
                     store.syncKeep(kept)
                 }
