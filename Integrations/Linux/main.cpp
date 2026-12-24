@@ -97,7 +97,9 @@ int main(int argc, char **argv) {
         // Qt returns nothing when XDG_RUNTIME_DIR is unset and its own /tmp fallback fails ownership checks.
         runtime = QDir::tempPath() + "/codexbar-" + QString::number(getuid());
         if (!ensurePrivateDirectory(runtime)) {
-            std::fputs("Cannot create a private runtime directory\n", stderr); return 1;
+            std::fprintf(stderr, "Cannot create a private runtime directory: %s\n"
+                "Remove it if it is not yours, or set XDG_RUNTIME_DIR.\n", qPrintable(runtime));
+            return 1;
         }
     }
     runtime += "/codexbar-linux";
