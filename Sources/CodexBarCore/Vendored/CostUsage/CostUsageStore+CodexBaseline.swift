@@ -1,7 +1,86 @@
 import Foundation
 
+extension CostUsageStoreDayAggregate {
+    var needsRowInspection: Bool {
+        /// Authoritative costs are excluded from the three estimated token buckets. They
+        /// already rule out source recovery, but missing mode evidence may need migration.
+        func exceeds(_ total: Int64, _ standard: Int64, _ priority: Int64, _ fast: Int64) -> Bool {
+            guard let sum = CheckedSum.integers([Int(standard), Int(priority), Int(fast)]) else { return true }
+            return sum > total
+        }
+        return (self.standardTokens == 0 && self.priorityTokens == 0 && self.ultrafastTokens == 0 && self
+            .requestCount > 0)
+            || exceeds(self.inputTokens, self.standardInputTokens, self.priorityInputTokens, self.ultrafastInputTokens)
+            || exceeds(
+                self.cachedTokens,
+                self.standardCachedTokens,
+                self.priorityCachedTokens,
+                self.ultrafastCachedTokens)
+            || exceeds(
+                self.outputTokens,
+                self.standardOutputTokens,
+                self.priorityOutputTokens,
+                self.ultrafastOutputTokens)
+    }
+}
+
 extension CostUsageStore {
+    static func readDecodedCodexUsageRows(
+        _ database: OpaquePointer,
+        home: String,
+        recorder: CostUsageStoreReadWorkRecorder?) throws -> DecodedCodexUsageRows
+    {
+        var decoded = DecodedCodexUsageRows()
+        try self.forEachCodexSession(database, home: home, recorder: recorder) { session, rows in
+            decoded.rowCounts[session.path] = session.storedRowCount
+            if session.isOutdated { decoded.outdatedPaths.insert(session.path) }
+            // The buffer grows for all sessions; each one keeps an exact copy.
+            if !rows.isEmpty { decoded.rowsByPath[session.path] = rows.withUnsafeBufferPointer(Array.init) }
+        }
+        return decoded
+    }
+
+    struct CodexSessionRows {
+        let path: String
+        var storedRowCount = 0
+        var isOutdated = false
+    }
+
+    /// Decodes usage rows as SQLite returns them, so raw payloads never accumulate alongside decoded rows.
+    static func forEachCodexSession(
+        _ database: OpaquePointer,
+        home: String,
+        recorder: CostUsageStoreReadWorkRecorder?,
+        path: String? = nil,
+        strings: CostUsageScanner.CodexUsageRow.Strings = .init(),
+        visit: (_ session: CodexSessionRows, _ rows: [CostUsageScanner.CodexUsageRow]) -> Void) throws
+    {
+        let decoder = JSONDecoder()
+        var strings = strings
+        var decodeAttempts = 0
+        defer { recorder?.recordUsageRowDecodes(count: decodeAttempts) }
+        var rows: [CostUsageScanner.CodexUsageRow] = []
+        var session: CodexSessionRows?
+        try self.forEachUsageRow(
+            database, path: path, home: home, recorder: recorder, nativeOnly: true)
+        { path, _, payload in
+            if session?.path != path {
+                if let session { visit(session, rows) }
+                rows.removeAll(keepingCapacity: true)
+                session = CodexSessionRows(path: path)
+            }
+            session?.storedRowCount += 1
+            decodeAttempts += 1
+            if !CostUsageScanner.CodexUsageRow.isPacked(payload) { session?.isOutdated = true }
+            if let row = try? CostUsageScanner.CodexUsageRow(payload: payload, decoder: decoder, strings: &strings) {
+                rows.append(row)
+            }
+        }
+        if let session { visit(session, rows) }
+    }
+
     struct DecodedCodexUsageRows {
+        var unindexedPaths: Set<String> = []
         var rowsByPath: [String: [CostUsageScanner.CodexUsageRow]] = [:]
         var rowCounts: [String: Int] = [:]
         var outdatedPaths: Set<String> = []
@@ -26,23 +105,9 @@ extension CostUsageStore {
     struct CodexPersistenceState {
         var metadata: CostUsageStoreMetadata
         var files: [CostUsageStoreFile]
-        let dayAggregates: [CostUsageStoreDayAggregate]
+        var dayAggregates: [CostUsageStoreDayAggregate]
         var snapshotCounts: [String: Int]
         var rowCounts: [String: Int]
-
-        init(
-            metadata: CostUsageStoreMetadata,
-            files: [CostUsageStoreFile],
-            dayAggregates: [CostUsageStoreDayAggregate],
-            snapshotCounts: [String: Int],
-            rowCounts: [String: Int])
-        {
-            self.metadata = metadata
-            self.files = files
-            self.dayAggregates = dayAggregates
-            self.snapshotCounts = snapshotCounts
-            self.rowCounts = rowCounts
-        }
 
         init(
             snapshot: CostUsageStoreSnapshot,
@@ -75,7 +140,42 @@ extension CostUsageStore {
         var outdatedPaths: Set<String> = []
         /// Sessions whose request ledger the next save moves out of their details.
         var embeddedLedgerPaths: Set<String> = []
+        var hydratedRows: [String: [CostUsageScanner.CodexUsageRow]] = [:]
         var hydratedTokenSnapshots: [String: [CostUsageCodexTokenSnapshot]] = [:]
+
+        mutating func apply(_ update: PersistedFileUpdate, path: String) {
+            self.decoded.files[path] = update.decodedUsage
+            self.persistence.snapshotCounts[path] = update.snapshotCount
+            self.persistence.rowCounts[path] = update.rowCount
+            if update.hasTokenSnapshots {
+                self.unloadedTokenSnapshotPaths.insert(path)
+            } else {
+                self.unloadedTokenSnapshotPaths.remove(path)
+            }
+        }
+
+        mutating func finishSave(
+            cache: CostUsageCache,
+            files: [String: CostUsageStoreFile],
+            dayAggregates: [CostUsageStoreDayAggregate],
+            metadata: CostUsageStoreMetadata,
+            stamp: DatabaseStamp)
+        {
+            let decodedFiles = self.decoded.files
+            self.decoded = cache
+            self.decoded.files = decodedFiles
+            self.decoded.days = CostUsageStore.days(from: dayAggregates)
+            self.decoded.timeZoneIdentifier = metadata.timeZoneIdentifier
+            self.decoded.codexScanCatchUpPending = metadata.catchUpPending
+            self.persistence.files = files.values.sorted { $0.path < $1.path }
+            self.persistence.dayAggregates = dayAggregates
+            self.persistence.metadata = metadata
+            self.outdatedPaths = []
+            self.embeddedLedgerPaths = []
+            self.hydratedRows = [:]
+            self.hydratedTokenSnapshots = [:]
+            self.stamp = stamp
+        }
     }
 
     struct RetainedCodexBaseline {
@@ -99,138 +199,93 @@ extension CostUsageStore {
         let hasTokenSnapshots: Bool
     }
 
-    struct RetainedSaveAccumulator {
-        var filesByPath: [String: CostUsageStoreFile]
-        var decodedFiles: [String: CostUsageFileUsage]
-        var snapshotCounts: [String: Int]
-        var rowCounts: [String: Int]
-        var unloadedPaths: Set<String>
-        var mutatedFiles: Bool
-
-        init(
-            baseline: CodexDecodedBaseline,
-            previousFilesByPath: [String: CostUsageStoreFile],
-            removedPaths: [String])
-        {
-            self.filesByPath = previousFilesByPath
-            self.decodedFiles = baseline.decoded.files
-            self.snapshotCounts = baseline.persistence.snapshotCounts
-            self.rowCounts = baseline.persistence.rowCounts
-            self.unloadedPaths = baseline.unloadedTokenSnapshotPaths
-            self.mutatedFiles = !removedPaths.isEmpty
-            for path in removedPaths {
-                self.filesByPath.removeValue(forKey: path)
-                self.decodedFiles.removeValue(forKey: path)
-                self.snapshotCounts.removeValue(forKey: path)
-                self.rowCounts.removeValue(forKey: path)
-                self.unloadedPaths.remove(path)
-            }
-        }
-
-        mutating func record(_ update: PersistedFileUpdate, path: String) {
-            self.mutatedFiles = true
-            self.filesByPath[path] = update.file
-            self.decodedFiles[path] = update.decodedUsage
-            self.snapshotCounts[path] = update.snapshotCount
-            self.rowCounts[path] = update.rowCount
-            if update.hasTokenSnapshots {
-                self.unloadedPaths.insert(path)
-            } else {
-                self.unloadedPaths.remove(path)
-            }
-        }
-
-        func makeBaseline(
-            cache: CostUsageCache,
-            previousFiles: [CostUsageStoreFile],
-            metadata: CostUsageStoreMetadata,
-            dayAggregates: [CostUsageStoreDayAggregate],
-            stamp: DatabaseStamp) -> CodexDecodedBaseline
-        {
-            var retainedDecoded = cache
-            retainedDecoded.files = self.decodedFiles
-            retainedDecoded.days = CostUsageStore.days(from: dayAggregates)
-            retainedDecoded.lastScanUnixMs = metadata.lastScanUnixMs
-            retainedDecoded.scanSinceKey = metadata.scanSinceDay
-            retainedDecoded.scanUntilKey = metadata.scanUntilDay
-            retainedDecoded.timeZoneIdentifier = metadata.timeZoneIdentifier
-            retainedDecoded.codexPricingKey = metadata.pricingKey
-            retainedDecoded.codexPriorityMetadataKey = metadata.priorityMetadataKey
-            retainedDecoded.codexScanCatchUpPending = metadata.catchUpPending
-            retainedDecoded.codexScanProcessedBytes = metadata.processedBytes
-            retainedDecoded.codexScanTotalBytes = metadata.totalBytes
-            retainedDecoded.codexScanCompletedFiles = metadata.completedFiles
-            retainedDecoded.codexScanTotalFiles = metadata.totalFiles
-            retainedDecoded.codexScanInventoryPaths = metadata.scanInventoryPaths
-            retainedDecoded.roots = metadata.rootMtimes
-            retainedDecoded.codexProjectMetadataVersion = metadata.projectMetadataVersion
-            let retainedFiles = self.mutatedFiles
-                ? self.filesByPath.values.sorted { $0.path < $1.path }
-                : previousFiles
-            return CodexDecodedBaseline(
-                decoded: retainedDecoded,
-                persistence: CodexPersistenceState(
-                    metadata: metadata,
-                    files: retainedFiles,
-                    dayAggregates: dayAggregates,
-                    snapshotCounts: self.snapshotCounts,
-                    rowCounts: self.rowCounts),
-                stamp: stamp,
-                unloadedTokenSnapshotPaths: self.unloadedPaths,
-                tokenSnapshotsLoaded: false)
-        }
-    }
-
-    struct PersistedFileUpdateInput {
-        let file: CostUsageStoreFile
-        let usage: CostUsageFileUsage
-        let sourceRows: [CostUsageScanner.CodexUsageRow]
-        let fileAggregates: [CostUsageStoreDayAggregate]
-        let snapshotCount: Int
-        let hasRows: Bool
-        let hasTurnIDs: Bool
-        let hasTokenSnapshots: Bool
-        let hasExactUsageRowIndex: Bool
-    }
-
-    static func makePersistedFileUpdate(_ input: PersistedFileUpdateInput) -> PersistedFileUpdate {
-        var strippedFile = input.file
+    static func makePersistedFileUpdate(
+        file: CostUsageStoreFile,
+        usage: CostUsageFileUsage,
+        aggregates: [CostUsageStoreDayAggregate],
+        snapshotCount: Int,
+        hasTokenSnapshots: Bool) -> PersistedFileUpdate
+    {
+        var strippedFile = file
         strippedFile.scanState.resumePayload = nil
         strippedFile.scanState.detailsPayload = nil
-        let restoredRows = input.sourceRows.isEmpty
-            ? Self.aggregateRows(from: input.fileAggregates)
-            : input.sourceRows
-        var decodedUsage = input.usage
+        var decodedUsage = usage
         decodedUsage.codexArchived = nil
         // Match the SQLite decoder's canonical fields.
         decodedUsage.codexPrioritySurchargeNanos = nil
         decodedUsage.codexStandardCostNanos = nil
         decodedUsage.codexPriorityCostNanos = nil
         decodedUsage.claudeRows = nil
-        decodedUsage.days = Self.days(from: input.fileAggregates)
-        decodedUsage.codexCostNanos = Self.authoritativeCosts(from: input.fileAggregates)
-        decodedUsage.codexStandardTokens = Self.modeTokens(from: input.fileAggregates, priority: false)
-        decodedUsage.codexPriorityTokens = Self.modeTokens(from: input.fileAggregates, priority: true)
-        decodedUsage.codexTurnIDs = input.hasTurnIDs
-            ? CostUsageScanner.codexTurnIDs(rows: input.sourceRows) ?? [] : nil
-        decodedUsage.codexRows = input.hasRows ? restoredRows : nil
-        decodedUsage.codexNextUsageRowIndex = input.hasExactUsageRowIndex
-            ? input.file.scanState.nextUsageRowIndex : nil
+        decodedUsage.days = Self.days(from: aggregates)
+        decodedUsage.codexCostNanos = Self.authoritativeCosts(from: aggregates)
+        decodedUsage.codexStandardTokens = Self.modeTokens(from: aggregates, priority: false)
+        decodedUsage.codexPriorityTokens = Self.modeTokens(from: aggregates, priority: true)
+        decodedUsage.codexTurnIDs = usage.codexTurnIDs != nil ? [] : nil
+        if let rows = usage.codexRequests?.requiredRows {
+            decodedUsage.codexRequests = rows.isEmpty
+                ? .loaded(Self.aggregateRows(from: aggregates)) : .stored(aggregates, count: rows.count)
+        }
         decodedUsage.codexTokenSnapshots = nil
         decodedUsage.codexTokenCheckpoints = nil
-        decodedUsage.codexScanComplete = input.file.scanState.isComplete
-        decodedUsage.codexBufferedSubagentLines = (input.usage.codexBufferedSubagentLines?.isEmpty == false)
-            ? input.usage.codexBufferedSubagentLines : nil
-        decodedUsage.codexBufferedUnresolvedForkLines = (input.usage.codexBufferedUnresolvedForkLines?.isEmpty == false)
-            ? input.usage.codexBufferedUnresolvedForkLines : nil
+        decodedUsage.codexScanComplete = file.scanState.isComplete
+        decodedUsage.codexBufferedSubagentLines = (usage.codexBufferedSubagentLines?.isEmpty == false)
+            ? usage.codexBufferedSubagentLines : nil
+        decodedUsage.codexBufferedUnresolvedForkLines = (usage.codexBufferedUnresolvedForkLines?.isEmpty == false)
+            ? usage.codexBufferedUnresolvedForkLines : nil
         decodedUsage.codexReadRetryBufferPresence = nil
         if decodedUsage.codexRequestLedger != nil { decodedUsage.codexRequestLedger = .stored }
         return PersistedFileUpdate(
             file: strippedFile,
             decodedUsage: decodedUsage,
-            snapshotCount: input.snapshotCount,
-            rowCount: input.sourceRows.count,
-            hasTokenSnapshots: input.hasTokenSnapshots)
+            snapshotCount: snapshotCount,
+            rowCount: usage.codexRequests?.requiredRows.count ?? 0,
+            hasTokenSnapshots: hasTokenSnapshots)
+    }
+
+    /// Only changed metadata or a migration can require a rewrite of a still-deferred session.
+    func prepareStoredRows(cache: inout CostUsageCache, baseline: inout CodexDecodedBaseline, canReuse: Bool) -> Bool {
+        self.withDatabase(default: false) { database in
+            for (path, var usage) in cache.files where usage.storedAggregates != nil {
+                guard var old = baseline.decoded.files[path], old.codexRequests == usage.codexRequests else {
+                    return false
+                }
+                old.codexArchived = usage.codexArchived
+                if canReuse, old == usage, !baseline.outdatedPaths.contains(path),
+                   !baseline.embeddedLedgerPaths.contains(path) { continue }
+                try Self.forEachCodexSession(
+                    database, home: self.home, recorder: self.scopedReadWorkRecorderForTesting, path: path)
+                { _, rows in
+                    usage.loadRequests(rows)
+                    baseline.hydratedRows[path] = rows
+                }
+                guard usage.storedAggregates == nil else { return false }
+                cache.files[path] = usage
+            }
+            return true
+        }
+    }
+
+    func loadRowsBeforeEviction(
+        _ database: OpaquePointer,
+        cache: inout CostUsageCache,
+        files: [String: CostUsageStoreFile],
+        window: (sinceKey: String, untilKey: String),
+        committedStamp: DatabaseStamp?) throws
+    {
+        // Eviction can require a previous report from the complete, pre-prune cache.
+        guard let committedStamp,
+              self.currentDatabaseStamp() == committedStamp,
+              cache.files.values.contains(where: { $0.storedAggregates != nil }),
+              files.values.contains(where: { file in
+                  guard let start = file.coverageSinceDay, let end = file.coverageUntilDay else { return true }
+                  return end < window.sinceKey || start > window.untilKey
+              }) else { return }
+        var complete = cache
+        try Self.forEachCodexSession(database, home: self.home, recorder: self.scopedReadWorkRecorderForTesting)
+            { session, rows in
+                complete.files[session.path]?.loadRequests(rows)
+            }
+        if self.currentDatabaseStamp() == committedStamp { cache = complete }
     }
 
     func persistDayAggregates(
@@ -316,7 +371,8 @@ extension CostUsageStore {
             store: self,
             cache: cache,
             receipt: receipt,
-            unloadedTokenSnapshotPaths: compatible ? baseline.unloadedTokenSnapshotPaths : [])
+            unloadedTokenSnapshotPaths: compatible ? baseline.unloadedTokenSnapshotPaths : [],
+            rowMigrationPaths: compatible ? baseline.outdatedPaths : [])
     }
 
     func releaseCodexBaseline(_ receipt: CodexBaselineReceipt) {
@@ -362,7 +418,8 @@ extension CostUsageStore {
                 return nil
             }
             let read = try? Self.inReadTransaction(database) {
-                let read = try self.readDecodedCodexSnapshot(database, loadTokenSnapshots: loadTokenSnapshots)
+                let read = try self.readDecodedCodexSnapshot(
+                    database, loadTokenSnapshots: loadTokenSnapshots, deferRows: !loadTokenSnapshots)
                 #if DEBUG
                 try self.runCodexReadCheckpointForTesting()
                 #endif
@@ -387,7 +444,8 @@ extension CostUsageStore {
 
     func readDecodedCodexSnapshot(
         _ database: OpaquePointer,
-        loadTokenSnapshots: Bool) throws -> (snapshot: CostUsageStoreSnapshot, rows: DecodedCodexUsageRows)
+        loadTokenSnapshots: Bool,
+        deferRows: Bool = false) throws -> (snapshot: CostUsageStoreSnapshot, rows: DecodedCodexUsageRows)
     {
         let recorder = self.scopedReadWorkRecorderForTesting
         let snapshot = try Self.readSnapshot(
@@ -397,10 +455,9 @@ extension CostUsageStore {
             loadUsageRows: false,
             nativeOnly: true,
             recorder: recorder)
-        let rows = try Self.readDecodedCodexUsageRows(
-            database,
-            home: self.home,
-            recorder: recorder)
+        let rows = try deferRows
+            ? Self.codexRowInventory(database, home: self.home)
+            : Self.readDecodedCodexUsageRows(database, home: self.home, recorder: recorder)
         return (snapshot, rows)
     }
 
@@ -421,6 +478,7 @@ extension CostUsageStore {
                 unloadedTokenSnapshotPathRecorder: { unloadedTokenSnapshotPaths.insert($0) },
                 outdatedPathRecorder: { outdatedPaths.insert($0) },
                 embeddedLedgerPathRecorder: { embeddedLedgerPaths.insert($0) },
+                storedRows: tokenSnapshotsLoaded ? nil : usageRows,
                 decodedUsageRows: usageRows.rowsByPath),
             persistence: CodexPersistenceState(
                 snapshot: snapshot,
@@ -453,7 +511,8 @@ extension CostUsageStore {
             guard original == current else { return nil }
             let read = try self.readDecodedCodexSnapshot(
                 database,
-                loadTokenSnapshots: baseline.tokenSnapshotsLoaded)
+                loadTokenSnapshots: baseline.tokenSnapshotsLoaded,
+                deferRows: !baseline.tokenSnapshotsLoaded)
             return self.makeCodexBaseline(
                 snapshot: read.snapshot,
                 usageRows: read.rows,

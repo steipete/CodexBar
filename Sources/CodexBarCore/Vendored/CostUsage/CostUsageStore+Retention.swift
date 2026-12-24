@@ -10,29 +10,6 @@ import CSQLite3
 
 extension CostUsageStore {
     @discardableResult
-    func retainDayWindow(
-        sinceDay: String,
-        untilDay: String,
-        calendar: Calendar = .current) -> CostUsageStoreRetentionResult
-    {
-        guard sinceDay <= untilDay else {
-            return CostUsageStoreRetentionResult(
-                deletedFiles: 0,
-                deletedTokenSnapshots: 0,
-                deletedFileDayAggregates: 0,
-                deletedDayAggregates: 0)
-        }
-        let fallback = CostUsageStoreRetentionResult(
-            deletedFiles: 0,
-            deletedTokenSnapshots: 0,
-            deletedFileDayAggregates: 0,
-            deletedDayAggregates: 0)
-        return self.withDatabase(default: fallback) { database in
-            try Self.prune(database, home: self.home, sinceDay: sinceDay, untilDay: untilDay, calendar: calendar)
-        }
-    }
-
-    @discardableResult
     func deleteFile(path: String) -> Bool {
         self.withDatabase(default: false) { database in
             let statement = try Self.prepare(database, "DELETE FROM files WHERE path = ? AND home = ?")
@@ -44,19 +21,14 @@ extension CostUsageStore {
         }
     }
 
-    private static func prune(
+    static func prune(
         _ database: OpaquePointer,
         home: String,
         sinceDay: String,
         untilDay: String,
-        calendar: Calendar) throws -> CostUsageStoreRetentionResult
+        calendar: Calendar) throws
     {
         try self.inTransaction(database) {
-            let beforeFiles = try self.scalarInt(database, "SELECT COUNT(*) FROM files")
-            let beforeSnapshots = try self.scalarInt(database, "SELECT COUNT(*) FROM token_snapshots")
-            let beforeFileAggregates = try self.scalarInt(database, "SELECT COUNT(*) FROM file_day_aggregates")
-            let beforeAggregates = try self.scalarInt(database, "SELECT COUNT(*) FROM day_aggregates")
-
             let activeWindow = self.activeWindowMs(sinceDay: sinceDay, untilDay: untilDay, calendar: calendar)
             if activeWindow != nil {
                 // Native rows retain their session-level policy. A registered database can
@@ -144,16 +116,6 @@ extension CostUsageStore {
                 metadata.scanUntilDay = untilDay
                 try self.writeSingleton(metadata, database: database, table: "scan_metadata", home: home)
             }
-
-            let afterFiles = try self.scalarInt(database, "SELECT COUNT(*) FROM files")
-            let afterSnapshots = try self.scalarInt(database, "SELECT COUNT(*) FROM token_snapshots")
-            let afterFileAggregates = try self.scalarInt(database, "SELECT COUNT(*) FROM file_day_aggregates")
-            let afterAggregates = try self.scalarInt(database, "SELECT COUNT(*) FROM day_aggregates")
-            return CostUsageStoreRetentionResult(
-                deletedFiles: Int(beforeFiles - afterFiles),
-                deletedTokenSnapshots: Int(beforeSnapshots - afterSnapshots),
-                deletedFileDayAggregates: Int(beforeFileAggregates - afterFileAggregates),
-                deletedDayAggregates: Int(beforeAggregates - afterAggregates))
         }
     }
 
@@ -310,7 +272,8 @@ extension CostUsageStore {
         requestedSinceDay: String? = nil,
         requestedUntilDay: String? = nil,
         calendar: Calendar = .current,
-        forceCheckpoint: Bool = true) -> CostUsageStoreBudgetResult
+        forceCheckpoint: Bool = true,
+        beforePrune: (OpaquePointer) throws -> Void = { _ in }) -> CostUsageStoreBudgetResult
     {
         let fallback = CostUsageStoreBudgetResult(deletedRows: 0, rowCount: 0, fileBytes: 0)
         return self.withDatabase(default: fallback) { database in
@@ -332,9 +295,10 @@ extension CostUsageStore {
             if initialRows > Int64(rowLimit) || initialBytes > byteLimit,
                let sinceDay, let untilDay, sinceDay <= untilDay
             {
+                try beforePrune(database)
                 // Budget eviction cannot reconstruct archived rows outside a smaller report window.
                 if try !Self.hasArchivedRollout(database, home: self.home) {
-                    _ = try Self.prune(
+                    try Self.prune(
                         database,
                         home: self.home,
                         sinceDay: sinceDay,
@@ -400,13 +364,6 @@ extension CostUsageStore {
         }
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
         return false
-    }
-
-    func fileSizeBytes() -> Int64 {
-        self.withDatabase(default: 0) { database in
-            try Self.reclaimFreePages(database)
-            return Self.fileSize(at: self.databaseURL)
-        }
     }
 
     private static func deleteOldestRetainedFile(
@@ -506,7 +463,7 @@ extension CostUsageStore {
         try self.writeSingleton(metadata, database: database, table: "scan_metadata", home: home)
     }
 
-    private static func reclaimFreePages(_ database: OpaquePointer) throws {
+    static func reclaimFreePages(_ database: OpaquePointer) throws {
         try self.execute(database, "PRAGMA incremental_vacuum(1000000)")
         try self.execute(database, "PRAGMA wal_checkpoint(TRUNCATE)")
     }

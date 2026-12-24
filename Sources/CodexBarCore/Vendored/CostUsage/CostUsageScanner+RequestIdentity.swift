@@ -55,18 +55,25 @@ extension CostUsageScanner {
     }
 
     /// Reconcile both scan orders against responses that actually contributed a row.
-    static func reconcileCodexRequestMirrors(cache: inout CostUsageCache, context: CodexFileScanContext) {
+    static func reconcileCodexRequestMirrors(cache: inout CostUsageCache, context: CodexFileScanContext) throws {
+        // Even a bounded pass reconciles before saving. Cancellation never publishes a partial
+        // reconciliation. Include every sibling of a loaded file, even outside this pass's queue.
+        let scopes = Set(cache.files.compactMap { path, file in
+            file.storedAggregates == nil && file.hasCurrentCodexParser ? file.sessionId ?? path : nil
+        })
+        let paths = Set(cache.files.compactMap { path, file in scopes.contains(file.sessionId ?? path) ? path : nil })
+        try context.resources.scanHistoryHydrator.loadRows(paths, cache: &cache)
         // Copies belong to the same session as their response, so other sessions need no lookup at all.
         var respondingScopes: Set<String> = []
-        for (path, file) in cache.files where file.hasCurrentCodexParser
-            && file.codexRows?.contains(where: { $0.responseID != nil }) == true
+        for (path, file) in cache.files where file.hasCurrentCodexParser && paths.contains(path)
+            && file.codexRequests?.requiredRows.contains(where: { $0.responseID != nil }) == true
         {
             respondingScopes.insert(file.sessionId ?? path)
         }
         var copiesByScope: [String: [(path: String, indices: [Int])]] = [:]
         for (path, file) in cache.files where file.hasCurrentCodexParser {
             let scope = file.sessionId ?? path
-            guard respondingScopes.contains(scope), let rows = file.codexRows else { continue }
+            guard respondingScopes.contains(scope), let rows = file.codexRequests?.requiredRows else { continue }
             let indices = rows.indices.filter { index in
                 rows[index].responseID == nil && rows[index].requestMirrorKeys?.isEmpty == false
                     && CostUsageDayRange.isInRange(
@@ -94,20 +101,20 @@ extension CostUsageScanner {
             for path in pathsByMirroredScope[scope] ?? [] {
                 guard let file = cache.files[path] else { continue }
                 responses.merge(ledgers[path]?.mirroredResponses ?? [:]) { _, latest in latest }
-                let rows = file.codexRows ?? []
+                let rows = file.codexRequests?.requiredRows ?? []
                 for index in rows.indices {
                     if let responseID = rows[index].responseID { owned[responseID] = (path, index) }
                 }
             }
             for copy in copies {
-                guard let rows = cache.files[copy.path]?.codexRows else { continue }
+                guard let rows = cache.files[copy.path]?.codexRequests?.requiredRows else { continue }
                 for index in copy.indices {
                     let row = rows[index]
                     guard let match = (row.requestMirrorKeys ?? []).lazy
                         .compactMap({ responses[$0].flatMap { owned[$0] } }).first
                     else { continue }
                     removals[copy.path, default: []].insert(index)
-                    var targets = replacements[match.path] ?? cache.files[match.path]?.codexRows ?? []
+                    var targets = replacements[match.path] ?? cache.files[match.path]?.codexRequests?.requiredRows ?? []
                     let target = targets[match.index]
                     if target.model == row.model, target.knownCostNanos == nil, target.unpricedTokens == nil,
                        row.knownCostNanos != nil || row.unpricedTokens != nil
@@ -125,9 +132,10 @@ extension CostUsageScanner {
         }
         for path in Set(replacements.keys).union(removals.keys) {
             guard let old = cache.files[path] else { continue }
-            let rows = (replacements[path] ?? old.codexRows ?? []).enumerated().compactMap { index, row in
-                removals[path]?.contains(index) == true ? nil : row
-            }
+            let rows = (replacements[path] ?? old.codexRequests?.requiredRows ?? []).enumerated()
+                .compactMap { index, row in
+                    removals[path]?.contains(index) == true ? nil : row
+                }
             let updated = Self.codexFileUsageByFilteringRows(old, rows: rows, context: context)
             Self.applyFileDays(cache: &cache, fileDays: old.days, sign: -1)
             cache.files[path] = updated

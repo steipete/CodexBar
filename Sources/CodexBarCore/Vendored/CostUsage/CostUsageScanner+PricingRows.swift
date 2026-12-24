@@ -121,7 +121,7 @@ extension CostUsageScanner {
     }
 
     static func codexRowsForReadTimePricing(_ usage: CostUsageFileUsage) -> [CodexUsageRow] {
-        if let rows = usage.codexRows, !rows.isEmpty {
+        if let rows = usage.codexRequests?.requiredRows, !rows.isEmpty {
             return rows
         }
         return usage.days.flatMap { day, models in
