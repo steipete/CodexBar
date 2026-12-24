@@ -623,6 +623,7 @@ extension CostUsageScanner {
         var sourceFileIDs: [String: String]
         var sourceDayBounds: [String: CostUsageClaudeDayBounds]
         var sourceProjectPaths: [String: [String: String]]
+        var unreadPaths: Set<String> = []
         let previousWindow: (since: String, until: String)?
         let range: CostUsageDayRange
         let forceFullScan: Bool
@@ -698,6 +699,7 @@ extension CostUsageScanner {
                 state.sourceDayBounds[path] = nil
                 state.sourceProjectPaths[path] = nil
             }
+            state.unreadPaths.insert(path)
             return
         }
         let usage = CostUsageFileUsage(
@@ -821,6 +823,7 @@ extension CostUsageScanner {
             || (priorMemo == nil && (
                 refreshMs == 0 || cache.lastScanUnixMs == 0 || nowMs - cache.lastScanUnixMs > refreshMs))
         let pricingResolver = CostUsagePricing.ClaudeResolver(now: now, cacheRoot: options.cacheRoot)
+        var unreadPaths: Set<String> = []
 
         if shouldMutateCache {
             try checkCancellation?()
@@ -867,6 +870,7 @@ extension CostUsageScanner {
             try checkCancellation?()
 
             cache = scanState.cache
+            unreadPaths = scanState.unreadPaths
             artifact.sourceFileIDs = scanState.sourceFileIDs.filter { sourceInventory[$0.key] != nil }
             artifact.sourceDayBounds = scanState.sourceDayBounds.filter { sourceInventory[$0.key] != nil }
             artifact.sourceProjectPaths = scanState.sourceProjectPaths.filter { sourceInventory[$0.key] != nil }
@@ -943,15 +947,15 @@ extension CostUsageScanner {
             let stored = memo.store(
                 provider: provider,
                 canonicalCachePath: canonicalCachePath,
-                sourceInventory: sourceInventory,
+                // The app tries a file again that a command could not read.
+                sourceInventory: reportContext == nil
+                    ? sourceInventory.filter { !unreadPaths.contains($0.key) } : sourceInventory,
                 reportKey: reportKey,
                 report: report,
                 breakdowns: breakdowns,
                 hasWindowScopedRows: cache.scanSinceKey == range.scanSinceKey
                     && cache.scanUntilKey == range.scanUntilKey
-                    && (hasWindowScopedBaseline || (shouldMutateCache && readsEveryFile))
-                    // The app tries a file again that a command could not read.
-                    && (reportContext != nil || cache.files.count == sourceInventory.count))
+                    && (hasWindowScopedBaseline || (shouldMutateCache && readsEveryFile)))
             return ClaudeReportProjections(daily: stored.report, breakdowns: breakdowns)
         }
         return ClaudeReportProjections(daily: report, breakdowns: breakdowns)

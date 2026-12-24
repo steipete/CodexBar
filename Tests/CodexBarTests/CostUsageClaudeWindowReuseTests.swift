@@ -85,8 +85,8 @@ struct CostUsageClaudeWindowReuseTests {
         try fixture.expectColdOracle(report, days: 30)
     }
 
-    @Test
-    func `an append that could not be read is read by the next scan`() throws {
+    @Test(arguments: [CostUsageReportContext.regular, nil])
+    func `an append that could not be read is read by the next scan`(context: CostUsageReportContext?) throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
         let file = try fixture.write(path: "growing.jsonl", day: fixture.day(-2), id: "recent", input: 10)
@@ -96,11 +96,13 @@ struct CostUsageClaudeWindowReuseTests {
         try handle.write(contentsOf: Data(fixture.event(day: fixture.day(-1), id: "append", input: 5).utf8))
         try handle.close()
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
-        #expect(try fixture.load(context: .regular, days: 30).0.summary?.totalInputTokens == 10)
+        #expect(try fixture.load(context: context, days: 30).0.summary?.totalInputTokens == 10)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        _ = try fixture.write(path: "next.jsonl", day: fixture.now, id: "next", input: 1)
+        if context != nil {
+            _ = try fixture.write(path: "next.jsonl", day: fixture.now, id: "next", input: 1)
+        }
         let (report, work) = try fixture.load(context: .regular, days: 30, cold: true)
-        #expect(report.summary?.totalInputTokens == 16)
+        #expect(report.summary?.totalInputTokens == (context == nil ? 15 : 16))
         #expect(work.incrementalTranscriptParses == 1)
         try fixture.expectColdOracle(report, days: 30)
     }
