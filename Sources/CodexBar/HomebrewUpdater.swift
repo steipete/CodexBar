@@ -1,4 +1,5 @@
 import AppKit
+import CFNetwork
 import CodexBarCore
 import Foundation
 import Sparkle
@@ -263,7 +264,9 @@ extension HomebrewUpdaterController.Dependencies {
         let cask = try HomebrewCask.installed(prefix: prefix)
         let brew = prefix.appendingPathComponent("bin/brew").path
         guard FileManager.default.isExecutableFile(atPath: brew) else { throw HomebrewUpdateError.brewNotFound }
-        var environment = Self.brewEnvironment(brewPath: brew)
+        let systemProxy = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any]
+        var environment = try ProviderNetworkProxy.environment(
+            Self.brewEnvironment(brewPath: brew), forAppSubprocessWith: systemProxy ?? [:])
         var refreshFailure: String?
         do {
             _ = try await SubprocessRunner.runToCompletion(
