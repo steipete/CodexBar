@@ -46,11 +46,10 @@ extension CostUsageStoreReadWorkTests {
                 home: fixture.env.codexStoreHome,
                 calendar: fixture.calendar)
             first.release()
-            _ = CostUsageStoreAccess.readView(
+            _ = CostUsageStoreAccess.readReport(
                 cacheRoot: fixture.env.cacheRoot,
                 home: fixture.env.codexStoreHome,
-                calendar: fixture.calendar,
-                purpose: .report)
+                range: fixture.range)
             recorder.reset()
             let second = CostUsageStoreAccess.load(
                 cacheRoot: fixture.env.cacheRoot,

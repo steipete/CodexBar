@@ -72,11 +72,10 @@ extension CostUsageStoreReadWorkTests {
                 calendar: fixture.calendar,
                 purpose: .activity)
             for _ in 0..<2 {
-                let report = CostUsageStoreAccess.readView(
+                let report = CostUsageStoreAccess.readReport(
                     cacheRoot: fixture.env.cacheRoot,
                     home: fixture.env.codexStoreHome,
-                    calendar: fixture.calendar,
-                    purpose: .report)
+                    range: fixture.range)
                 let daily = report.dailyReport(range: fixture.range, cacheRoot: fixture.env.cacheRoot)
                 let full = fixture.fullReport(fixture.canonical)
                 #expect(daily.data == full.data)

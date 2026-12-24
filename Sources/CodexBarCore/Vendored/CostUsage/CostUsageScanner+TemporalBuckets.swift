@@ -5,7 +5,8 @@ extension CostUsageScanner {
 
     struct TemporalBuckets {
         var hourly: [Date: HourlyBucket] = [:]
-        var quotaSlices: [Date: HourlyBucket] = [:]
+        /// One entry per request, in any order. A year has too many for a dictionary.
+        var quotaSlices: [(timestamp: Date, totals: HourlyBucket)] = []
         var collectsQuotaSlices = true
     }
 
@@ -23,10 +24,22 @@ extension CostUsageScanner {
         }
     }
 
-    static func sortedQuotaSlices(_ buckets: [Date: HourlyBucket]) -> [CostUsageTimedEntry] {
-        buckets.keys.sorted().map { timestamp in
-            (buckets[timestamp] ?? HourlyBucket()).timedEntry(timestamp: timestamp)
+    static func sortedQuotaSlices(_ slices: [(timestamp: Date, totals: HourlyBucket)]) -> [CostUsageTimedEntry] {
+        let slices = slices.sorted { $0.timestamp < $1.timestamp }
+        var entries: [CostUsageTimedEntry] = []
+        entries.reserveCapacity(slices.count)
+        var index = 0
+        while index < slices.count {
+            let timestamp = slices[index].timestamp
+            var totals = slices[index].totals
+            index += 1
+            while index < slices.count, slices[index].timestamp == timestamp {
+                totals.merge(slices[index].totals)
+                index += 1
+            }
+            entries.append(totals.timedEntry(timestamp: timestamp))
         }
+        return entries
     }
 
     static func addClaudeTemporal(
@@ -39,51 +52,35 @@ extension CostUsageScanner {
               let timestamp = self.date(fromUnixMs: row.timestampUnixMs)
         else { return }
         let hour = self.hourStart(for: timestamp, calendar: range.calendar)
-        func add(to bucket: inout HourlyBucket) {
-            for tokens in [row.input, row.cacheRead, row.cacheCreate, row.output] {
-                bucket.addTokens(tokens)
-            }
-            bucket.addCost(costUSD)
+        var totals = HourlyBucket()
+        for tokens in [row.input, row.cacheRead, row.cacheCreate, row.output] {
+            totals.addTokens(tokens)
         }
-        add(to: &buckets.hourly[hour, default: HourlyBucket()])
+        totals.addCost(costUSD)
+        buckets.hourly[hour, default: HourlyBucket()].merge(totals)
         guard buckets.collectsQuotaSlices else { return }
-        add(to: &buckets.quotaSlices[timestamp, default: HourlyBucket()])
+        buckets.quotaSlices.append((timestamp, totals))
     }
 
-    static func addCodexHourly(
-        requests: some Sequence<CodexReportRequest>,
-        pricing: CodexReportDayPricingContext,
-        allowIncluded: Bool,
-        calendar: Calendar,
+    static func addCodexTemporal(
+        _ group: CodexReportGroup,
+        ownerIsClear: Bool,
+        includesPlan: Bool,
         into buckets: inout TemporalBuckets,
         onPricedRow: ((CodexUsageRow, Double?, Bool) -> Void)? = nil)
     {
-        for request in requests {
-            let row = request.row
-            let timestamp = self.date(fromUnixMs: row.timestampUnixMs)
-            guard timestamp != nil || onPricedRow != nil else { continue }
-            let group = CodexDayModelKey(day: row.day, model: row.model)
-            let hasUnpricedTokens = (row.unpricedTokens ?? 0) > 0
-                || (row.isIncludedInPlan == true && !allowIncluded)
-            let hasStablePricing = timestamp != nil && !hasUnpricedTokens
-                && !pricing.modeOwnershipMismatchGroups.contains(group)
-                && (row.eventIndex != nil || (row.input == 0 && row.output == 0))
-            // An authoritative amount (including zero) survives incomplete request evidence.
-            // Estimated prices require a stable request boundary and unambiguous ownership.
-            let cost = row.knownCostNanos != nil || hasStablePricing
-                ? request.cost : nil
-            onPricedRow?(row, cost, !hasUnpricedTokens)
-            guard let timestamp else { continue }
-            let hour = self.hourStart(for: timestamp, calendar: calendar)
-            func add(to bucket: inout HourlyBucket) {
-                for tokens in [row.input, row.output] {
-                    bucket.addTokens(tokens)
-                }
-                bucket.addCost(cost, isComplete: !hasUnpricedTokens)
-            }
-            add(to: &buckets.hourly[hour, default: HourlyBucket()])
-            guard buckets.collectsQuotaSlices else { continue }
-            add(to: &buckets.quotaSlices[timestamp, default: HourlyBucket()])
+        group.addHours(ownerIsClear: ownerIsClear, includesPlan: includesPlan, to: &buckets.hourly)
+        guard buckets.collectsQuotaSlices || onPricedRow != nil else { return }
+        for (index, request) in group.requests.joined().enumerated() {
+            let amount = request.amount(ownerIsClear: ownerIsClear, includesPlan: includesPlan)
+            if let onPricedRow { onPricedRow(group.rows[index], amount.costUSD, amount.isComplete) }
+            guard buckets.collectsQuotaSlices, let timestamp = self.date(fromUnixMs: request.timestampUnixMs)
+            else { continue }
+            var slice = HourlyBucket()
+            slice.addTokens(request.input)
+            slice.addTokens(request.output)
+            slice.addCost(amount.costUSD, isComplete: amount.isComplete)
+            buckets.quotaSlices.append((timestamp, slice))
         }
     }
 }

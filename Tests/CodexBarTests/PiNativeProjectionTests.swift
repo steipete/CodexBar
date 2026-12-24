@@ -267,7 +267,8 @@ struct PiNativeProjectionTests {
                 refreshPricingInBackground: false,
                 includePiSessions: includePi,
                 scannerOptions: self.options,
-                piScannerOptions: self.piOptions)
+                piScannerOptions: self.piOptions,
+                reportContext: .regular)
         }
 
         func writePiHistory() throws {

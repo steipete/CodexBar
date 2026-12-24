@@ -292,6 +292,35 @@ struct CodexHistoryReuseTests {
     }
 
     @Test
+    func `only the command line leaves the request times out`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write("a")
+        try await fixture.settle()
+        #expect(CostUsageScanner.Options().includeQuotaSlices)
+        func snapshot(includeQuotaSlices: Bool) async throws -> CostUsageTokenSnapshot {
+            await fixture.forget()
+            var options = fixture.options
+            options.includeQuotaSlices = includeQuotaSlices
+            var hooks = CostUsageStoreTestHooks.current
+            hooks.scanStoreOverride = fixture.store
+            return try await CostUsageStoreTestHooks.$current.withValue(hooks) {
+                try await CostUsageFetcher(scannerOptions: options).loadTokenSnapshot(
+                    provider: .codex,
+                    environment: [:],
+                    now: fixture.day,
+                    allowPricingRefresh: false,
+                    includePiSessions: false)
+            }
+        }
+        let library = try await snapshot(includeQuotaSlices: true)
+        let commandLine = try await snapshot(includeQuotaSlices: false)
+        #expect(library.quotaSlices.map(\.totalTokens) == [110])
+        #expect(commandLine.quotaSlices.isEmpty)
+        #expect(commandLine == library.droppingQuotaSlices())
+    }
+
+    @Test
     func `the overview asks for its history without the quota events`() async throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
