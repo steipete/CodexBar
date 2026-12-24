@@ -62,6 +62,18 @@ enum ClaudeCLIAuthStatusProbe {
             let status = await Task {
                 let directory = workingDirectory ?? ClaudeStatusProbe.preparedProbeWorkingDirectoryURL()
                 var env = ClaudeCLISession.launchEnvironment(baseEnv: environment)
+                if workingDirectory == nil, !ClaudeStatusProbe.isDedicatedProbeWorkingDirectory(directory) {
+                    let config = ClaudeConfigPaths.configDirectoryEnvironmentKey
+                    if let path = env[config], !path.isEmpty, !path.hasPrefix("/") {
+                        #if os(macOS)
+                        // Claude hashes the literal profile string to select its Keychain service.
+                        let secure = ClaudeConfigPaths.secureStorageDirectoryEnvironmentKey
+                        env[secure] = env[secure] ?? path
+                        #endif
+                        env[config] = ClaudeConfigPaths.configRoot(
+                            environment: env, workingDirectory: ClaudeConfigPaths.fallbackProfileDirectory()).path
+                    }
+                }
                 env["PWD"] = directory.path
                 let result = try? await SubprocessRunner.run(
                     binary: binary,
@@ -85,11 +97,7 @@ enum ClaudeCLIAuthStatusProbe {
     }
 
     static func parseStatus(_ output: String) -> AuthenticationStatus? {
-        guard let data = output.data(using: .utf8),
-              let response = try? JSONDecoder().decode(Response.self, from: data)
-        else {
-            return nil
-        }
+        guard let response = try? JSONDecoder().decode(Response.self, from: Data(output.utf8)) else { return nil }
         return response.loggedIn ? .loggedIn : .loggedOut
     }
 }

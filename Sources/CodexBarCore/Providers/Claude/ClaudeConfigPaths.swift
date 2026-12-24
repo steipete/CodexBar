@@ -13,7 +13,8 @@ public enum ClaudeConfigPaths {
         if let configuredRoot = self.nonemptyLiteral(environment[self.configDirectoryEnvironmentKey]) {
             return self.directoryURL(configuredRoot, workingDirectory: workingDirectory)
         }
-        return self.defaultConfigRoot(environment: environment, workingDirectory: workingDirectory)
+        return self.homeDirectory(environment: environment, workingDirectory: workingDirectory)
+            .appendingPathComponent(".claude", isDirectory: true)
     }
 
     /// Local cost sources only; account credentials and cswap's private metadata are never read.
@@ -88,16 +89,12 @@ public enum ClaudeConfigPaths {
         environment: [String: String],
         workingDirectory: URL? = nil) -> URL
     {
-        let root: URL = if let secureStorageRoot = environment[self.secureStorageDirectoryEnvironmentKey] {
-            if secureStorageRoot.isEmpty {
-                self.defaultConfigRoot(environment: environment, workingDirectory: workingDirectory)
-            } else {
-                self.directoryURL(secureStorageRoot, workingDirectory: workingDirectory)
-            }
-        } else {
-            self.configRoot(environment: environment, workingDirectory: workingDirectory)
+        var profile = environment
+        if let secureRoot = environment[self.secureStorageDirectoryEnvironmentKey] {
+            profile[self.configDirectoryEnvironmentKey] = secureRoot
         }
-        return root.appendingPathComponent(".credentials.json")
+        return self.configRoot(environment: profile, workingDirectory: workingDirectory)
+            .appendingPathComponent(".credentials.json")
     }
 
     public static func homeDirectory(
@@ -110,17 +107,16 @@ public enum ClaudeConfigPaths {
         return FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL
     }
 
-    private static func defaultConfigRoot(
-        environment: [String: String],
-        workingDirectory: URL?) -> URL
-    {
-        self.homeDirectory(environment: environment, workingDirectory: workingDirectory)
-            .appendingPathComponent(".claude", isDirectory: true)
-    }
-
     private static func nonemptyLiteral(_ raw: String?) -> String? {
         guard let raw, !raw.isEmpty else { return nil }
         return raw
+    }
+
+    static func fallbackProfileDirectory(_ temporary: URL = FileManager.default.temporaryDirectory) -> URL {
+        var info = stat()
+        guard lstat(temporary.path, &info) == 0, info.st_uid == geteuid(), info.st_mode & 0o077 == 0
+        else { return .currentDirectory() }
+        return temporary
     }
 
     private static func directoryURL(_ path: String, workingDirectory: URL?) -> URL {
@@ -130,10 +126,10 @@ public enum ClaudeConfigPaths {
             return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
         }
 
-        // Claude resolves literal relative profile roots against its process CWD. All CodexBar-owned Claude
-        // subprocesses run from this dedicated probe directory, so resolve plain-text profile evidence there too.
-        // `appendingPathComponent` intentionally keeps `~` literal instead of applying shell-style expansion.
-        let base = workingDirectory ?? ClaudeStatusProbe.probeWorkingDirectoryURL()
+        // Keep relative profiles anchored to the original root even when auth launches in a private subfolder.
+        // `appendingPathComponent` keeps `~` literal instead of applying shell-style expansion.
+        let base = workingDirectory ?? ClaudeStatusProbe.availableProbeDirectory()
+            ?? self.fallbackProfileDirectory()
         return base.appendingPathComponent(path, isDirectory: true).standardizedFileURL
     }
 }

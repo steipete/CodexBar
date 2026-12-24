@@ -720,7 +720,10 @@ mode. The additive field is omitted after recovery and from shell rows.
   Auto refresh can retry CLI instead of stopping at missing OAuth credentials. They do not establish availability
   for a previously unverified account; the existing Keychain and prompt policies still apply.
 - Probe working directory: `~/Library/Application Support/CodexBar/ClaudeProbe` with local Claude settings that disable
-  deep-link URL handler registration during headless probes.
+  deep-link URL handler registration during headless probes. If that directory is unavailable, auth checks
+  launch in a private folder. Relative `CLAUDE_CONFIG_DIR` paths keep their original temporary root if it is
+  private to the current user. With a shared temporary root, CodexBar resolves them from its original working directory.
+  If creating the private folder fails, the next check retries.
 - After transient probes exit, CodexBar removes Claude Code `.jsonl` session artifacts for that dedicated
   `ClaudeProbe` project directory so background `/usage` polling does not clutter the user's Claude project history.
 - Command flow:

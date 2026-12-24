@@ -4,6 +4,45 @@ import Testing
 
 struct ClaudeCLIAuthStatusProbeTests {
     @Test
+    func `fallback keeps relative credentials and projects outside the private launch directory`() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let binary = root.appendingPathComponent("claude")
+        let script = """
+        #!/bin/sh
+        case "$PWD" in */CodexBar-ClaudeProbe-*) ;; *) exit 1 ;; esac
+        [ "$CLAUDE_SECURESTORAGE_CONFIG_DIR" = "\(root.lastPathComponent)" ] &&
+        [ "$CLAUDE_CONFIG_DIR" = "$EXPECTED_PROFILE" ] &&
+          echo '{"loggedIn":true}'
+        """
+        try script.write(to: binary, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
+        let profile = ClaudeConfigPaths.fallbackProfileDirectory()
+            .appendingPathComponent(root.lastPathComponent, isDirectory: true)
+        let env = ["HOME": root.path, "CLAUDE_CONFIG_DIR": root.lastPathComponent, "EXPECTED_PROFILE": profile.path]
+        await ClaudeStatusProbe.$dedicatedProbeDirectoryOverrideForTesting
+            .withValue(binary.appendingPathComponent("x")) {
+                let credentials = ClaudeConfigPaths.credentialsURL(environment: env)
+                #expect(credentials == profile.appendingPathComponent(".credentials.json"))
+                #expect(ClaudeConfigPaths.costProjectsRoots(environment: env).first?.path == profile.path + "/projects")
+                let status = await ClaudeCLIAuthStatusProbe.authenticationStatus(binary: binary.path, environment: env)
+                #expect(status == .loggedIn)
+            }
+    }
+
+    @Test
+    func `shared temporary directories cannot supply a relative fallback profile`() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+        #expect(ClaudeConfigPaths.fallbackProfileDirectory(root) == root)
+        try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: root.path)
+        #expect(ClaudeConfigPaths.fallbackProfileDirectory(root) == URL.currentDirectory())
+    }
+
+    @Test
     func `parses logged in status`() {
         #expect(ClaudeCLIAuthStatusProbe.parseStatus(#"{"loggedIn":true,"authMethod":"claude.ai"}"#) == .loggedIn)
     }
