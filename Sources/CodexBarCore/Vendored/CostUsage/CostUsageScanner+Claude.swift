@@ -779,8 +779,16 @@ extension CostUsageScanner {
         // Matching bounds alone cannot prove that legacy partial scans retained each file's narrow-window winner.
         let certifiesStoredWindow = artifact.windowScope.map { $0 == reportKey.scanConfiguration }
             ?? (priorMemo?.certifiesStoredWindow(reportKey: reportKey, cache: cache) == true)
+        // A command for a shorter period must not make the app read its longer history again.
+        let scanRange = if reportContext == nil, certifiesStoredWindow, !windowExpanded,
+                           let since = cache.scanSinceKey, let until = cache.scanUntilKey
+        {
+            range.retainingScanWindow(since: since, until: until)
+        } else {
+            range
+        }
         let hasWindowScopedBaseline = certifiesStoredWindow
-            && cache.scanSinceKey == range.scanSinceKey && cache.scanUntilKey == range.scanUntilKey
+            && cache.scanSinceKey == scanRange.scanSinceKey && cache.scanUntilKey == scanRange.scanUntilKey
         let needsWindowScopedRebuild = reportContext != nil && !hasWindowScopedBaseline
         let sourceInventoryChanged = priorMemo.map { $0.sourceInventory != sourceInventory } ?? false
         let cacheArtifactChanged = priorMemo.map {
@@ -832,7 +840,7 @@ extension CostUsageScanner {
                 sourceDayBounds: artifact.sourceDayBounds,
                 sourceProjectPaths: artifact.sourceProjectPaths,
                 previousWindow: previousWindow,
-                range: range,
+                range: scanRange,
                 forceFullScan: forceFullScan,
                 changedPaths: changedPaths,
                 pricingResolver: pricingResolver,
@@ -865,9 +873,9 @@ extension CostUsageScanner {
             scannedRoots: roots)
         if shouldMutateCache {
             Self.rebuildClaudeDays(cache: &cache, rows: rows)
-            Self.pruneDays(cache: &cache, sinceKey: range.scanSinceKey, untilKey: range.scanUntilKey)
-            cache.scanSinceKey = range.scanSinceKey
-            cache.scanUntilKey = range.scanUntilKey
+            Self.pruneDays(cache: &cache, sinceKey: scanRange.scanSinceKey, untilKey: scanRange.scanUntilKey)
+            cache.scanSinceKey = scanRange.scanSinceKey
+            cache.scanUntilKey = scanRange.scanUntilKey
             // A scan timestamp alone must not replace the complete cache and invalidate its report memo.
             if cache != artifact.usage {
                 cache.lastScanUnixMs = nowMs
@@ -925,7 +933,9 @@ extension CostUsageScanner {
                 reportKey: reportKey,
                 report: report,
                 breakdowns: breakdowns,
-                hasWindowScopedRows: hasWindowScopedBaseline || (shouldMutateCache && readsEveryFile))
+                hasWindowScopedRows: cache.scanSinceKey == range.scanSinceKey
+                    && cache.scanUntilKey == range.scanUntilKey
+                    && (hasWindowScopedBaseline || (shouldMutateCache && readsEveryFile)))
             return ClaudeReportProjections(daily: stored.report, breakdowns: breakdowns)
         }
         return ClaudeReportProjections(daily: report, breakdowns: breakdowns)

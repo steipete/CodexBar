@@ -16,6 +16,14 @@ struct CostUsageClaudeReportContextTests {
         _ = try fixture.env.writeClaudeProjectFile(relativePath: "legacy.jsonl", contents: contents)
         _ = fixture.loadLegacy(days: 365)
         if narrowRewrite {
+            // Up to 0.88.3 a command left no certificate, so a shorter one replaced the stored window.
+            var cache = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: fixture.env.cacheRoot)
+            cache.windowScope = nil
+            _ = try CostUsageClaudeCacheIO.save(
+                provider: .claude,
+                cache: cache,
+                cacheRoot: fixture.env.cacheRoot,
+                calendar: fixture.options.calendar)
             _ = try fixture.write(path: "changed.jsonl", day: fixture.now, id: "changed", input: 3)
         }
         _ = fixture.loadLegacy(days: 30)

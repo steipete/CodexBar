@@ -39,6 +39,42 @@ struct CostUsageClaudeWindowReuseTests {
         }
     }
 
+    @Test
+    func `a command for a shorter period leaves the longer history in place`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let recent = try fixture.write(path: "recent.jsonl", day: fixture.day(-2), id: "recent", input: 10)
+        _ = try fixture.write(path: "older.jsonl", day: fixture.day(-20), id: "older", input: 20)
+        _ = try fixture.load(context: .regular, days: 30)
+        let handle = try FileHandle(forWritingTo: recent)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(fixture.event(day: fixture.day(-1), id: "append", input: 5).utf8))
+        try handle.close()
+        let (week, weekWork) = try fixture.load(context: nil, days: 7, cold: true)
+        #expect(week.summary?.totalInputTokens == 15)
+        #expect(weekWork.transcriptParses == 1)
+        #expect(weekWork.incrementalTranscriptParses == 1)
+        try fixture.expectColdOracle(week, days: 7)
+        let (month, monthWork) = try fixture.load(context: .regular, days: 30, cold: true)
+        #expect(month.summary?.totalInputTokens == 35)
+        #expect(monthWork.transcriptParses == 0)
+        try fixture.expectColdOracle(month, days: 30)
+    }
+
+    @Test
+    func `the app does not adopt a shorter report selected from a longer history`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let contents = try fixture.event(day: fixture.day(-2), id: "same", input: 10)
+            + fixture.event(day: fixture.day(-20), id: "same", input: 20)
+        _ = try fixture.env.writeClaudeProjectFile(relativePath: "boundary.jsonl", contents: contents)
+        _ = try fixture.load(context: .regular, days: 30)
+        _ = try fixture.load(context: nil, days: 7)
+        let (week, _) = try fixture.load(context: .regular, days: 7)
+        #expect(week.summary?.totalInputTokens == 10)
+        try fixture.expectColdOracle(week, days: 7)
+    }
+
     @Test(arguments: [CostUsageReportContext.regular, nil])
     func `rollover reparses boundary duplicates and newly included future events`(
         context: CostUsageReportContext?) throws
