@@ -2069,6 +2069,7 @@
 "ZenMux cost history is not exposed by the Management API." = "ZenMux cost history is not exposed by the Management API.";
 "Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported." = "Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported.";
 "ZenMux management key…" = "ZenMux management key…";
+"Included API" = "Included API";
 "Monthly Plan" = "Monthly Plan";
 "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage." = "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage.";
 "sub2api spend is reported by its usage API." = "sub2api spend is reported by its usage API.";

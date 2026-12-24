@@ -2064,6 +2064,7 @@
 "ZenMux cost history is not exposed by the Management API." = "ประวัติต้นทุน ZenMux ไม่ได้รับการเปิดเผยโดยฝ่ายบริหาร API";
 "Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported." = "เก็บไว้ใน ~/.codexbar/config.json ไม่สนับสนุนคีย์การอนุมาน ZenMux มาตรฐาน API";
 "ZenMux management key…" = "คีย์การจัดการ ZenMux...";
+"Included API" = "โควตา API ที่รวมในแพ็กเกจ";
 "Monthly Plan" = "แผนการสมัครสมาชิกรายเดือน";
 "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage." = "อ่านคีย์ โควต้า ขีดจำกัดการสมัครสมาชิก การใช้งาน และยอดคงเหลือในกระเป๋าสตางค์จาก /v1/usage";
 "sub2api spend is reported by its usage API." = "การใช้จ่ายของ sub2api ถูกรายงานตามการใช้งาน API";

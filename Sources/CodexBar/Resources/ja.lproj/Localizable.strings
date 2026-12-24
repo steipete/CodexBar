@@ -2060,6 +2060,7 @@
 "ZenMux cost history is not exposed by the Management API." = "ZenMux のコスト履歴は、管理 API によって公開されません。";
 "Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported." = "~/.codexbar/config.json に保存されます。標準の ZenMux 推論 API キーはサポートされていません。";
 "ZenMux management key…" = "ZenMux 管理キー…";
+"Included API" = "プランに含まれるAPI枠";
 "Monthly Plan" = "月額サブスクリプションプラン";
 "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage." = "/v1/usage からキー クォータ、サブスクリプション制限、使用量、ウォレット残高を読み取ります。";
 "sub2api spend is reported by its usage API." = "sub2api の支出は、使用状況 API によってレポートされます。";

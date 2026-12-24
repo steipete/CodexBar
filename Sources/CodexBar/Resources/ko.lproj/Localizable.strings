@@ -2028,6 +2028,7 @@
 "ZenMux cost history is not exposed by the Management API." = "ZenMux 비용 내역은 관리 API에 의해 공개되지 않습니다.";
 "Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported." = "~/.codexbar/config.json에 저장됩니다. 표준 ZenMux 추론 API 키는 지원되지 않습니다.";
 "ZenMux management key…" = "ZenMux 관리 키…";
+"Included API" = "플랜에 포함된 API 할당량";
 "Monthly Plan" = "월간 구독 요금제";
 "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage." = "/v1/usage에서 키 할당량, 구독 한도, 사용량 및 지갑 잔액을 읽습니다.";
 "sub2api spend is reported by its usage API." = "sub2api 지출은 API 사용량으로 보고됩니다.";
