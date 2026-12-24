@@ -41,20 +41,20 @@ struct ProviderUsageItemDescriptor: Identifiable, Equatable, Sendable {
 extension ProviderUsageItemID {
     @MainActor
     func requiresOptionalUsage(for provider: UsageProvider) -> Bool {
-        // Provider-specific by design: Codex extra limits and Claude Extra usage/Routines follow global gates.
+        // Provider-specific by design: Codex extra limits and Claude Extra usage follow global gates.
         if self == .credits || (provider == .claude && self == .claudeExtraUsage) {
             return true
         }
+        let policy = ProviderDescriptorRegistry.descriptor(for: provider).presentation.optionalDetails
         if let metricID = self.metricID {
             // CodexAdditionalRateLimitMapper assigns the codex- prefix to optional extra limits.
             // A Codex "monthly" metric can be a real 30-day quota (always visible) or the synthetic
             // credit-limit lane (globally gated); usageItemDescriptors resolves that from the window.
             // The ID-level rule stays conservative for hidden placeholders, which lack window data.
             return (provider == .codex && (metricID.hasPrefix("codex-") || metricID == "monthly"))
-                || (provider == .claude && metricID == "claude-routines")
+                || policy.hiddenWindowIDsWithoutOptionalUsage.contains(metricID)
         }
         guard let rawTitle = self.detailSectionTitle else { return false }
-        let policy = ProviderDescriptorRegistry.descriptor(for: provider).presentation.optionalDetails
         return policy.hidesAllWithoutOptionalUsage || policy.hiddenTitlesWithoutOptionalUsage.contains(rawTitle)
     }
 

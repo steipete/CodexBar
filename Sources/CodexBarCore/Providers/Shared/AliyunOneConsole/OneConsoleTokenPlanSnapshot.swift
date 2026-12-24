@@ -5,7 +5,7 @@ extension ProviderMenuCardPresentation {
         showsPrimaryBalanceDescription: true,
         showsSecondaryBalanceDescription: true,
         hidesPrimaryResetWithoutDate: true,
-        extraRateWindowUsesResetDescriptionAsDetail: { $0.id == "monthly" || $0.id == "addon" })
+        extraRateWindowUsesResetDescriptionAsDetail: { $0.id == "monthly" || $0.id == OneConsoleAddOn.windowID })
 }
 
 extension ProviderUsagePresentation {
@@ -28,7 +28,9 @@ extension ProviderUsagePresentation {
             },
             primaryBindingQuotaLanes: [.secondary],
             menuCard: .oneConsoleQuota,
-            optionalDetails: .init(hiddenTitlesWithoutOptionalUsage: [OneConsoleAddOn.detailTitle]))
+            optionalDetails: .init(
+                hiddenTitlesWithoutOptionalUsage: [OneConsoleAddOn.detailTitle],
+                hiddenWindowIDsWithoutOptionalUsage: [OneConsoleAddOn.windowID]))
     }
 
     /// Only the monthly plan can cap rolling windows. Purchased packs are independent.
@@ -41,6 +43,7 @@ struct OneConsoleAddOn: Sendable {
     typealias Request = @Sendable () async throws -> Data
 
     static let api = "zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/addon/summary"
+    static let windowID = "addon"
     static let detailTitle = "Add-on balance"
     static let balanceLabel = "Balance"
 
@@ -159,7 +162,7 @@ extension OneConsoleTokenPlanSnapshot {
                 windowMinutes: nil,
                 resetsAt: nil,
                 resetDescription: Self.detail(used, total: addOn.total, label: "used"))
-            extras.append(NamedRateWindow(id: "addon", title: "Add-on credits", window: window))
+            extras.append(NamedRateWindow(id: OneConsoleAddOn.windowID, title: "Add-on credits", window: window))
             let expiry = addOn.expiresAt.map {
                 // Stored with the snapshot, so it must not name a day relative to the refresh.
                 let date = $0.formatted(

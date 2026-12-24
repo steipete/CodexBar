@@ -104,15 +104,18 @@ public struct ProviderCostPresentation: Sendable, Equatable {
 public struct ProviderOptionalDetailsPresentation: Sendable, Equatable {
     public let hidesAllWithoutOptionalUsage: Bool
     public let hiddenTitlesWithoutOptionalUsage: Set<String>
+    public let hiddenWindowIDsWithoutOptionalUsage: Set<String>
     public let costSummaryTitles: Set<String>
 
     public init(
         hidesAllWithoutOptionalUsage: Bool = false,
         hiddenTitlesWithoutOptionalUsage: Set<String> = [],
+        hiddenWindowIDsWithoutOptionalUsage: Set<String> = [],
         costSummaryTitles: Set<String> = [])
     {
         self.hidesAllWithoutOptionalUsage = hidesAllWithoutOptionalUsage
         self.hiddenTitlesWithoutOptionalUsage = hiddenTitlesWithoutOptionalUsage
+        self.hiddenWindowIDsWithoutOptionalUsage = hiddenWindowIDsWithoutOptionalUsage
         self.costSummaryTitles = costSummaryTitles
     }
 }

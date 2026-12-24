@@ -57,7 +57,16 @@ struct TokenPlanMonthlyWindowTests {
         #expect(MenuBarLayoutBalanceResolver.legacyBalance(provider: .alibabatokenplan, snapshot: usage) == nil)
         #expect(MenuBarLayoutBalanceResolver.balance(
             provider: .alibabatokenplan, snapshot: usage, showsOptionalCredits: false) == nil)
-        #expect(model.usageItemDescriptors.map(\.id.rawValue).contains("detailSection:Add-on balance"))
+        let optional = model.usageItemDescriptors.filter(\.requiresOptionalUsage)
+        #expect(optional.map(\.id.rawValue) == ["metric:addon", "detailSection:Add-on balance"])
+        let hidden = ProviderMenuCardTestFixture.make(
+            provider: .alibabatokenplan,
+            metadata: AlibabaTokenPlanProviderDescriptor.descriptor.metadata,
+            snapshot: usage,
+            showOptionalCreditsAndExtraUsage: false,
+            now: Self.now)
+        #expect(hidden.metrics.map(\.id) == ["primary"])
+        #expect(hidden.providerDetails.isEmpty)
         let text = CLIRenderer.renderText(
             provider: .alibabatokenplan,
             snapshot: usage,
