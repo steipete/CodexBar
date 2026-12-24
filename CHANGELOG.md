@@ -19,7 +19,7 @@
 - Claude: a transcript that cannot be read is tried again at the next cost refresh instead of missing until it changes (#5879).
 - Codex: `chatgpt_base_url` and `model_provider` in `config.toml` count only as root settings, so values inside a profile no longer redirect usage requests or hide the card (#5875). Thanks @m1qaweb!
 - Gemini: the curl retry after a timeout no longer connects directly while a proxy is set in the app (#5876). Thanks @m1qaweb!
-- Plugins: an environment variable that two plugins would read goes to neither of them, and the error names it (#5877). Thanks @m1qaweb!
+- Plugins: an environment variable that two plugins would read goes to neither of them. A plugin without a saved key then shows an error that names the variable (#5877). Thanks @m1qaweb!
 - Linux: without `XDG_RUNTIME_DIR`, the desktop app uses a temporary directory only if it belongs to you alone (#5878). Thanks @m1qaweb!
 
 ## 0.88.3 — 2026-12-24
