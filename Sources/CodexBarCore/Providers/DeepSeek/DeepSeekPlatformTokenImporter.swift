@@ -198,13 +198,15 @@ enum DeepSeekPlatformTokenImporter {
         var validCandidates = candidates.filter { statusByID[$0.id] == true }
         var sessionDataByID = self.sessionDataByID(outcomes: outcomes)
 
-        if let autoSelected = self.selectedCandidate(candidates: validCandidates, selection: selection),
-           sessionDataByID[autoSelected.id] == nil
+        // A lone profile is checked even before it is chosen, so that the picker never offers an expired one.
+        if let candidate = self.selectedCandidate(candidates: validCandidates, selection: selection)
+            ?? (validCandidates.count == 1 ? validCandidates[0] : nil),
+            sessionDataByID[candidate.id] == nil
         {
-            var refresh = await self.validate(candidates: [autoSelected], logger: logger, validate: validate)
+            var refresh = await self.validate(candidates: [candidate], logger: logger, validate: validate)
             if case .invalid? = refresh.first?.outcome {
                 let invalidSiblings = validCandidates
-                    .filter { $0.id != autoSelected.id && $0.token == autoSelected.token }
+                    .filter { $0.id != candidate.id && $0.token == candidate.token }
                     .map { ValidationResult(candidate: $0, outcome: .invalid) }
                 refresh.append(contentsOf: invalidSiblings)
             }

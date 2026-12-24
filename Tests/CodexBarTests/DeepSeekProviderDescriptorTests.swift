@@ -465,7 +465,7 @@ struct DeepSeekProviderDescriptorTests {
                     selectedSummary: nil,
                     detailedUsageState: .profileSelectionRequired)
             })
-        await #expect(throws: DeepSeekUsageError.profileSelectionRequired) {
+        await #expect(throws: DeepSeekProviderDescriptor.profileSelectionRequired) {
             _ = try await DeepSeekProviderDescriptor.loadPlatformUsage(
                 context: Self.makeContext(runtime: .cli, sourceMode: .web),
                 operations: profileRequiredOps)
