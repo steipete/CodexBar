@@ -215,7 +215,7 @@ enum CostUsagePricing {
                 self.optionalPricingFingerprint(pricing.cacheReadInputCostPerTokenAboveThreshold),
                 self.optionalPricingFingerprint(pricing.cacheWriteInputCostPerTokenAboveThreshold),
                 self.optionalPricingFingerprint(self.codexAPIFastMultiplier(model: model)),
-                "fastLongContext=\(self.codexAPIFastAllowsLongContext(model: model))",
+                "fastLongContext=\(self.codexAPIFastAllowsLongContext(normalized: self.normalizeCodexModel(model)))",
             ].joined(separator: "|"))
         }
         return parts.joined(separator: "\n")
@@ -697,17 +697,26 @@ enum CostUsagePricing {
             .map { $0 * multiplier }
     }
 
-    static func codexPriorityMultiplier(model: String, inputTokens: Int) -> Double? {
+    static func codexPriorityMultiplier(
+        model: String,
+        inputTokens: Int,
+        pricingResolver: CodexResolver? = nil) -> Double?
+    {
+        let model = pricingResolver?.normalize(model) ?? self.normalizeCodexModel(model)
         // Keep the established cutoff for models without published long-context Fast rates.
-        guard inputTokens <= self.codexPriorityInputTokenLimit || self.codexAPIFastAllowsLongContext(model: model)
+        guard inputTokens <= self.codexPriorityInputTokenLimit || self.codexAPIFastAllowsLongContext(normalized: model)
         else { return nil }
-        return self.codexAPIFastMultiplier(model: model)
+        return self.codexAPIFastMultiplier(normalized: model)
     }
 
     /// Current public API Fast rates normalized against Standard API pricing. These are deliberately
     /// distinct from ChatGPT/Codex Fast credit multipliers, which do not represent a USD charge.
     static func codexAPIFastMultiplier(model: String) -> Double? {
-        switch self.normalizeCodexModel(model) {
+        self.codexAPIFastMultiplier(normalized: self.normalizeCodexModel(model))
+    }
+
+    private static func codexAPIFastMultiplier(normalized model: String) -> Double? {
+        switch model {
         case "gpt-5.4", "gpt-5.4-mini", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna": 2
         case "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra", "gpt-6.2-sol",
              "gpt-6.3-astra": 2
@@ -717,8 +726,12 @@ enum CostUsagePricing {
     }
 
     /// Published API rates, including the promotion ending at midnight Pacific on March 1, 2027.
-    static func codexAPIUltrafastMultiplier(model: String, date: Date?) -> Double? {
-        switch self.normalizeCodexModel(model) {
+    static func codexAPIUltrafastMultiplier(
+        model: String,
+        date: Date?,
+        pricingResolver: CodexResolver? = nil) -> Double?
+    {
+        switch pricingResolver?.normalize(model) ?? self.normalizeCodexModel(model) {
         case "gpt-6-astra", "gpt-6.1-sol": 6
         case "gpt-6.2-astra", "gpt-6.2-sol":
             date.map { $0.timeIntervalSince1970 < 1_803_888_000 ? 3 : 6 }
@@ -726,8 +739,8 @@ enum CostUsagePricing {
         }
     }
 
-    private static func codexAPIFastAllowsLongContext(model: String) -> Bool {
-        switch self.normalizeCodexModel(model) {
+    private static func codexAPIFastAllowsLongContext(normalized model: String) -> Bool {
+        switch model {
         case "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra", "gpt-6.2-sol",
              "gpt-6.3-astra": true
         default: false

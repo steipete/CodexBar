@@ -23,7 +23,7 @@ extension CostUsageScanner.CodexUsageRow {
     /// Nearly every row repeats the names of the one before it.
     struct Strings {
         /// Only a scan compares requests by their mirror keys.
-        var includesMirrorKeys = true
+        let includesMirrorKeys: Bool
         fileprivate let pool = CostUsageRowStringPool()
         fileprivate var day = ""
         fileprivate var model = ""
@@ -31,6 +31,10 @@ extension CostUsageScanner.CodexUsageRow {
         fileprivate var turnID = ""
         fileprivate var pricingModel = ""
         fileprivate var pricingMode = ""
+
+        init(includesMirrorKeys: Bool = true) {
+            self.includesMirrorKeys = includesMirrorKeys
+        }
     }
 
     static func isPacked(_ payload: UnsafeRawBufferPointer) -> Bool {
