@@ -12,6 +12,7 @@
 - Codex: refreshing a long cost history takes about 40% less CPU time (#5880).
 - Codex: while a session is growing, a cost refresh of a long history needs about 100 MB at its peak instead of 245 MB (#5881).
 - Pi and OMP: opening Usage & Spend or starting a new day no longer reads the whole history again, and the first read takes about a sixth of the CPU time (#5884).
+- Muse Code: reading the local session logs takes about a tenth of the CPU time and no longer needs several times their size in memory (#5885).
 
 ### Fixed
 
