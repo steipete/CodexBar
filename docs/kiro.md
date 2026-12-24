@@ -84,6 +84,8 @@ the chat loop, not browser authentication; the preflight contains offline backgr
   - Omitted, along with numeric plan-credit rows, when a managed report or breakdown summary withholds
     metrics and usable API enrichment is unavailable. The plan name remains visible. Bonus-inclusive API
     totals and zero allowances do not replace the CLI plan metrics or invent a missing plan gauge.
+  - Also omitted for [credit pooling](https://kiro.dev/docs/enterprise/credit-pooling/) without a usage limit. The CLI
+    then prints `Credits (0.22 used)` with no total, and the details show the credits used and the reset date.
   - `usedPercent`: extracted from `███...█ X%` pattern, or `planUsed / planLimit` when the API answered.
   - `resetsAt`: parsed from `resets on MM/DD` (assumes current or next year), or `nextDateReset` from the API.
   - `windowMinutes`: the monthly sentinel when a reset date is known, so the gauge gets calendar-month pace,
