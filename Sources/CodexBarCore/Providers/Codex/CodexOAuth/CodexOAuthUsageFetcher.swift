@@ -522,6 +522,9 @@ public enum CodexOAuthUsageFetcher {
             let line = rawLine.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first
             let trimmed = line?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !trimmed.isEmpty else { continue }
+            // TOML root keys come before the first table. Later keys belong to tables such as
+            // `[profiles.<name>]`, not to the root setting Codex uses by default.
+            if trimmed.hasPrefix("[") { return nil }
             let parts = trimmed.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: true)
             guard parts.count == 2 else { continue }
             let key = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
