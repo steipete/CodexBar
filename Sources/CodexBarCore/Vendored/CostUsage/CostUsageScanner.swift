@@ -2069,6 +2069,8 @@ enum CostUsageScanner {
         let untilKey: String
         private(set) var scanSinceKey: String
         private(set) var scanUntilKey: String
+        /// Quota weeks need exact request times. Hourly sums cover the days before this one.
+        let quotaSlicesSinceKey: String
         let calendar: Calendar
 
         init(since: Date, until: Date, calendar: Calendar = .current) {
@@ -2080,6 +2082,8 @@ enum CostUsageScanner {
             let scanUntil = calendar.date(byAdding: .day, value: 1, to: until) ?? until
             self.scanSinceKey = Self.dayKey(from: scanSince, calendar: calendar)
             self.scanUntilKey = Self.dayKey(from: scanUntil, calendar: calendar)
+            let quotaSince = calendar.date(byAdding: .day, value: -CostUsageTokenSnapshot.quotaWeekReachDays, to: until)
+            self.quotaSlicesSinceKey = Self.dayKey(from: quotaSince ?? since, calendar: calendar)
         }
 
         static func localGregorianCalendar(matching calendar: Calendar = .current) -> Calendar {
