@@ -39,6 +39,39 @@ struct CodexCLIBackendConfigurationTests {
                 "Codex CLI is not signed in. Run `codex login --device-auth`, then refresh.")
     }
 
+    @Test
+    func `profile providers do not replace the root provider`() {
+        let profileOnly = """
+        approval_policy = "on-request"
+
+        [profiles.bedrock]
+        model_provider = "amazon-bedrock"
+        """
+        #expect(CodexCLIBackendRateLimitError.classify(
+            errorDescription: Self.authenticationError,
+            configContents: profileOnly) == nil)
+
+        let rootBedrock = """
+        model_provider = "amazon-bedrock"
+
+        [profiles.chatgpt]
+        model_provider = "openai"
+        """
+        #expect(CodexCLIBackendRateLimitError.classify(
+            errorDescription: Self.authenticationError,
+            configContents: rootBedrock) == .chatGPTRateLimitsUnavailable(.amazonBedrock))
+
+        let afterInstructions = """
+        developer_instructions = \"""
+        [not_a_table]
+        \"""
+        model_provider = "amazon-bedrock"
+        """
+        #expect(CodexCLIBackendRateLimitError.classify(
+            errorDescription: Self.authenticationError,
+            configContents: afterInstructions) == .chatGPTRateLimitsUnavailable(.amazonBedrock))
+    }
+
     private static func fixture(named name: String) throws -> String {
         let url = try #require(Bundle.module.url(
             forResource: name,

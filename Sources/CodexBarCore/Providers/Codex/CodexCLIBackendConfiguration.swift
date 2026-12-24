@@ -59,7 +59,6 @@ private struct CodexCLIBackendConfiguration {
     let backend: CodexCLIBackendRateLimitError.Backend
 
     init?(contents: String) {
-        var activeProviderID: String?
         var currentProviderID: String?
         var providerSettings: [String: ProviderSettings] = [:]
 
@@ -78,11 +77,6 @@ private struct CodexCLIBackendConfiguration {
             let key = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
             let value = String(parts[1])
 
-            if currentProviderID == nil, key == "model_provider" {
-                activeProviderID = Self.tomlString(value)
-                continue
-            }
-
             guard let currentProviderID else { continue }
             switch key {
             case "name":
@@ -95,7 +89,7 @@ private struct CodexCLIBackendConfiguration {
             }
         }
 
-        guard let activeProviderID = activeProviderID?
+        guard let activeProviderID = CodexConfigTOML.rootString("model_provider", in: contents)?
             .trimmingCharacters(in: .whitespacesAndNewlines),
             !activeProviderID.isEmpty
         else { return nil }

@@ -490,11 +490,11 @@ public enum CodexOAuthUsageFetcher {
     }
 
     private static func resolveChatGPTBaseURL(env: [String: String], configContents: String?) -> String {
-        if let configContents, let parsed = self.parseChatGPTBaseURL(from: configContents) {
+        if let configContents, let parsed = CodexConfigTOML.rootString("chatgpt_base_url", in: configContents) {
             return parsed
         }
         if let contents = self.loadConfigContents(env: env),
-           let parsed = self.parseChatGPTBaseURL(from: contents)
+           let parsed = CodexConfigTOML.rootString("chatgpt_base_url", in: contents)
         {
             return parsed
         }
@@ -515,26 +515,6 @@ public enum CodexOAuthUsageFetcher {
             trimmed += "/backend-api"
         }
         return trimmed
-    }
-
-    private static func parseChatGPTBaseURL(from contents: String) -> String? {
-        for rawLine in contents.split(whereSeparator: \.isNewline) {
-            let line = rawLine.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first
-            let trimmed = line?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !trimmed.isEmpty else { continue }
-            let parts = trimmed.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: true)
-            guard parts.count == 2 else { continue }
-            let key = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
-            guard key == "chatgpt_base_url" else { continue }
-            var value = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
-            if value.hasPrefix("\""), value.hasSuffix("\"") {
-                value = String(value.dropFirst().dropLast())
-            } else if value.hasPrefix("'"), value.hasSuffix("'") {
-                value = String(value.dropFirst().dropLast())
-            }
-            return value.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return nil
     }
 
     private static func loadConfigContents(env: [String: String]) -> String? {
