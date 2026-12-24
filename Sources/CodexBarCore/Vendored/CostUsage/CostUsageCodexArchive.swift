@@ -113,16 +113,12 @@ extension CostUsageScanner {
         }
 
         func discover(roots: [URL], cache: CostUsageCache, budget: CodexScanBudget?, check: CancellationCheck?) throws {
-            if !self.enabled, self.paused.state.withLock({ $0?.0 == self.scope }) {
-                self.pending = true
-                return
-            }
-            if self.enabled {
-                self.backfill = self.paused.state.withLock { slot in
-                    defer { slot = nil }
-                    guard let (scope, backfill) = slot, scope == self.scope else { return Backfill() }
-                    return backfill
-                }
+            // A pass that may not read archives continues too. Otherwise it would wait for a listing that
+            // nobody finishes, or for an archive that another process has read by now.
+            self.backfill = self.paused.state.withLock { slot in
+                defer { slot = nil }
+                guard let (scope, backfill) = slot, scope == self.scope else { return Backfill() }
+                return backfill
             }
             let calendar = self.range.calendar
             guard self.backfill.root < roots.count,

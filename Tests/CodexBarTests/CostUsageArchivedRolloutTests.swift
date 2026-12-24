@@ -910,6 +910,39 @@ extension CostUsageArchivedRolloutTests {
         #expect(try await Self.establish(env, day).sessionTokens == 660)
     }
 
+    @Test(arguments: [false, true])
+    func `an update that may not read archives never waits for nothing`(readElsewhere: Bool) throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        _ = try env.writeCodexSessionFile(day: day, filename: "live.jsonl", contents: Self.rollout(env, day))
+        var options = Self.options(env)
+        options.readCodexArchives = false
+        options.codexArchivePause = CostUsageScanner.CodexArchives.Pause()
+        func isPending(_ options: CostUsageScanner.Options) -> Bool? {
+            _ = CostUsageScanner.loadDailyReport(provider: .codex, since: day, until: day, now: day, options: options)
+            return CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome).codexScanCatchUpPending
+        }
+        #expect(isPending(options) == false)
+        if readElsewhere {
+            let url = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-old.jsonl.zst")
+            try Self.frame(Self.rollout(env, day, tokens: 17)).write(to: url)
+            #expect(isPending(options) == true)
+            #expect(isPending(options) == true)
+            var other = Self.options(env)
+            other.codexArchivePause = CostUsageScanner.CodexArchives.Pause()
+            #expect(isPending(other) == false)
+        } else {
+            // The time runs out while the folders are listed.
+            var interrupted = options
+            interrupted.codexScanBudgetForTesting = CostUsageScanner.CodexScanBudget(
+                maxFileBytes: 0, maxBytesPerRefresh: 0, maxDuration: 0.000_000_001)
+            #expect(isPending(interrupted) == true)
+        }
+        options.maxCodexScanDurationPerRefresh = 60
+        #expect((0..<3).contains { _ in isPending(options) == false })
+    }
+
     @Test
     func `plain appends cannot starve a pending archive`() throws {
         let env = try CostUsageTestEnvironment()
