@@ -248,7 +248,9 @@ The host owns the authentication header; plugin request options cannot override 
 HTTPS; authenticated private-network HTTP requires `https-or-private-network-http` plus typed approval. Secure settings
 can be overridden for CLI use with
 `CODEXBAR_PLUGIN_<PLUGIN_ID>_<SETTING_KEY>`, uppercased with non-alphanumeric characters replaced by underscores. For
-example, `acme-usage` and `API_KEY` use `CODEXBAR_PLUGIN_ACME_USAGE_API_KEY`.
+example, `acme-usage` and `API_KEY` use `CODEXBAR_PLUGIN_ACME_USAGE_API_KEY`. When another discovered plugin maps a
+secure setting to the same name, such as `acme` with `USAGE_API_KEY`, neither plugin reads that variable; save the
+secret with `codexbar plugin secret set` instead.
 
 ### Bundled cookie header echo
 

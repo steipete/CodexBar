@@ -196,7 +196,10 @@ public struct UserProviderPlugin: @unchecked Sendable {
         let resolvedSecrets = Self.applyingEnvironmentOverrides(
             secrets: secrets,
             manifest: self.manifest,
-            environment: environment)
+            environment: environment,
+            ambiguousKeys: Self.ambiguousEnvironmentKeys(
+                for: self.manifest,
+                among: UserProviderPluginRegistry.all.map(\.manifest)))
         return try await ProviderFetchDelayedRetry.run {
             let cookies = sourceMode.usesWeb && cookieSource == .auto
                 ? browserDetection.map { UserProviderPluginCookieBroker.resolvers(browserDetection: $0) }
@@ -223,14 +226,33 @@ public struct UserProviderPlugin: @unchecked Sendable {
         return "CODEXBAR_PLUGIN_\(id)_\(String(key))"
     }
 
+    /// Override names that a secure setting of another discovered plugin also produces. For example, `acme` with
+    /// `USAGE_API_KEY` and `acme-usage` with `API_KEY` both read `CODEXBAR_PLUGIN_ACME_USAGE_API_KEY`, so the value
+    /// cannot be attributed to one plugin and neither plugin receives it.
+    static func ambiguousEnvironmentKeys(
+        for manifest: ProviderPluginManifest,
+        among manifests: [ProviderPluginManifest]) -> Set<String>
+    {
+        let others = manifests.filter { $0.id != manifest.id }.flatMap(Self.secureEnvironmentKeys(of:))
+        return Set(Self.secureEnvironmentKeys(of: manifest)).intersection(others)
+    }
+
+    private static func secureEnvironmentKeys(of manifest: ProviderPluginManifest) -> [String] {
+        manifest.settings.filter { $0.kind == .secure }.map { setting in
+            self.environmentKey(instanceID: manifest.id, settingKey: setting.key)
+        }
+    }
+
     private static func applyingEnvironmentOverrides(
         secrets: [String: String],
         manifest: ProviderPluginManifest,
-        environment: [String: String]) -> [String: String]
+        environment: [String: String],
+        ambiguousKeys: Set<String>) -> [String: String]
     {
         var resolved = secrets
         for setting in manifest.settings where setting.kind == .secure {
             let key = self.environmentKey(instanceID: manifest.id, settingKey: setting.key)
+            guard !ambiguousKeys.contains(key) else { continue }
             if let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
                 resolved[setting.key] = value
             }
