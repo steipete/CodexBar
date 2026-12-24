@@ -106,7 +106,8 @@ the chat loop, not browser authentication; the preflight contains offline backgr
 - **Provider cost**: `overageCharges` against `overageCap × overageRate` (API only).
 - **Identity**:
   - `accountEmail`: the CLI-reported account email, when available.
-  - `loginMethod`: the CLI-reported authentication method. The plan remains a provider detail row.
+  - `loginMethod`: the CLI-reported authentication method. The plan remains a provider detail row, which also
+    supplies the `codexbar cards` plan badge and the dashboard `plan`. CLI text lists the method as `Auth`.
 
 ### Monthly pace and history
 

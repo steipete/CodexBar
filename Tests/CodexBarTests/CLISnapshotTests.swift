@@ -28,6 +28,27 @@ struct CLISnapshotTests {
     }
 
     @Test
+    func `Kiro shows its plan and lists the sign-in method as auth`() {
+        let snapshot = KiroUsageSnapshot(
+            planName: "KIRO PRO+",
+            authMethod: "IAM Identity Center",
+            creditsUsed: 25,
+            creditsTotal: 100,
+            creditsPercent: 25,
+            bonusCreditsUsed: nil,
+            bonusCreditsTotal: nil,
+            bonusExpiryDays: nil,
+            resetsAt: nil,
+            updatedAt: Date(timeIntervalSince1970: 0)).toUsageSnapshot()
+
+        let output = Self.render(provider: .kiro, snapshot: snapshot, header: "Kiro (cli)")
+
+        #expect(CLIRenderer.planBadgeText(provider: .kiro, snapshot: snapshot) == "Kiro Pro+")
+        #expect(output.components(separatedBy: "\n").filter { $0.hasPrefix("Plan: ") } == ["Plan: Kiro Pro+"])
+        #expect(output.contains("Auth: IAM Identity Center"))
+    }
+
+    @Test
     func `renders Factory token rate billing with time window labels`() {
         let snap = Self.snapshot(
             primary: .init(usedPercent: 12, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
