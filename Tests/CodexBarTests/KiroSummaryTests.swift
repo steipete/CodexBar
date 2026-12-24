@@ -20,6 +20,24 @@ struct KiroSummaryTests {
         Self.expectPlanOnly(snapshot.toUsageSnapshot())
     }
 
+    @Test(arguments: ["0.22", "0"])
+    func `credit pool shows the credits used without a gauge or total`(used: String) throws {
+        let snapshot = try KiroStatusProbe().parse(output: """
+        Estimated Usage | resets on 2026-12-01 | KIRO CREDIT POOLING
+        Credits (\(used) used)
+        Your plan is managed by your organization's administrator.
+        """)
+        let usage = snapshot.toUsageSnapshot()
+        let rows = usage.details.flatMap(\.rows)
+        #expect(usage.primary == nil)
+        #expect(rows.map(\.label) == ["Plan", "Credits used"])
+        #expect(rows.map(\.value) == ["Kiro Credit Pooling", used])
+        #expect(rows.last?.secondaryValue != nil)
+        let reset = try #require(snapshot.resetsAt)
+        #expect(Calendar.current.dateComponents([.year, .month, .day], from: reset)
+            == DateComponents(year: 2026, month: 12, day: 1))
+    }
+
     @Test(arguments: [
         "Plan: KIRO PRO MAX",
         "Plan: KIRO PRO MAX | usage breakdowns",
@@ -104,6 +122,18 @@ struct KiroSummaryTests {
         #expect(known.creditsUsed == 20)
         #expect(known.creditsTotal == 50)
         #expect(known.toUsageSnapshot().primary?.usedPercent == 40)
+        let pooled = try KiroStatusProbe().parse(output: "Credits (0.22 used)")
+            .withUsageLimits(Self.limits(planLimit: 0)).toUsageSnapshot()
+        #expect(pooled.primary == nil)
+        #expect(pooled.detailRow(label: "Credits used")?.value == "0.22")
+    }
+
+    @Test
+    func `API plan limit replaces the used-only credits`() throws {
+        let usage = try KiroStatusProbe().parse(output: "Credits (0.22 used)")
+            .withUsageLimits(Self.limits()).toUsageSnapshot()
+        #expect(usage.primary != nil)
+        #expect(usage.details.flatMap(\.rows).filter { $0.label == "Credits used" }.map(\.value) == ["282.49"])
     }
 
     private static func expectPlanOnly(_ snapshot: UsageSnapshot) {

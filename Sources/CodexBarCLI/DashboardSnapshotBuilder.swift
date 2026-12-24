@@ -375,7 +375,9 @@ enum DashboardSnapshotBuilder {
         }
 
         let email = self.dashboardEmail(identity.accountEmail, mode: mode)
-        let plan = self.dashboardPlan(identity.loginMethod, provider: provider)
+        // Provider-specific by design: Kiro's login method is how the user signed in; its plan is a detail row.
+        let rawPlan = provider == .kiro ? usage?.detailRow(label: "Plan")?.value : identity.loginMethod
+        let plan = self.dashboardPlan(rawPlan, provider: provider)
         guard email != nil || plan != nil else { return nil }
         return DashboardIdentityPayload(accountEmail: email, plan: plan)
     }

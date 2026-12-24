@@ -453,6 +453,40 @@ struct DeepSeekProviderDescriptorTests {
     }
 
     @Test
+    func `CLI platform fetch surfaces profile selection and missing session errors instead of blank snapshots`() async {
+        let profileRequiredOps = DeepSeekProviderDescriptor.FetchOperations(
+            fetchUsage: { _, _, _ in throw DeepSeekUsageError.missingCredentials },
+            resolveAutomaticSession: { _, _, _, _, _, _ in
+                DeepSeekPlatformTokenImporter.Resolution(
+                    profiles: [
+                        DeepSeekPlatformProfile(id: "chrome:Default", name: "Chrome Default"),
+                        DeepSeekPlatformProfile(id: "chrome:Profile 2", name: "Chrome Work"),
+                    ],
+                    selectedSummary: nil,
+                    detailedUsageState: .profileSelectionRequired)
+            })
+        await #expect(throws: DeepSeekProviderDescriptor.profileSelectionRequired) {
+            _ = try await DeepSeekProviderDescriptor.loadPlatformUsage(
+                context: Self.makeContext(runtime: .cli, sourceMode: .web),
+                operations: profileRequiredOps)
+        }
+
+        let webSessionRequiredOps = DeepSeekProviderDescriptor.FetchOperations(
+            fetchUsage: { _, _, _ in throw DeepSeekUsageError.missingCredentials },
+            resolveAutomaticSession: { _, _, _, _, _, _ in
+                DeepSeekPlatformTokenImporter.Resolution(
+                    profiles: [],
+                    selectedSummary: nil,
+                    detailedUsageState: .webSessionRequired)
+            })
+        await #expect(throws: DeepSeekUsageError.invalidPlatformToken) {
+            _ = try await DeepSeekProviderDescriptor.loadPlatformUsage(
+                context: Self.makeContext(runtime: .cli, sourceMode: .web),
+                operations: webSessionRequiredOps)
+        }
+    }
+
+    @Test
     func `automatic source uses Chrome session when API key is absent`() async {
         let strategies = await DeepSeekProviderDescriptor.descriptor.fetchPlan.pipeline.resolveStrategies(
             Self.makeContext(sourceMode: .auto))
@@ -484,6 +518,7 @@ struct DeepSeekProviderDescriptorTests {
         detailedUsageState: .unavailable)
 
     private static func makeContext(
+        runtime: ProviderRuntime = .app,
         environment: [String: String] = [:],
         selectedTokenAccountID: UUID? = nil,
         sourceMode: ProviderSourceMode = .api,
@@ -491,7 +526,7 @@ struct DeepSeekProviderDescriptorTests {
     {
         let browserDetection = BrowserDetection(cacheTTL: 0)
         return ProviderFetchTestFixture.make(
-            runtime: .app,
+            runtime: runtime,
             sourceMode: sourceMode,
             includeOptionalUsage: includeOptionalUsage,
             webTimeout: 60,
