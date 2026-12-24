@@ -128,22 +128,6 @@ struct PiSessionCostWindowTests {
     }
 
     @Test
-    func `a cache from before is read again once`() throws {
-        let fixture = try Fixture()
-        defer { fixture.env.cleanup() }
-        try fixture.write("spanning", days: [-40, -3])
-        #expect(try fixture.scan(days: 30) == .init(tokens: 10, reads: 1))
-        let url = PiSessionCostCacheIO.cacheFileURL(cacheRoot: fixture.env.cacheRoot)
-        var cache = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        cache["files"] = try #require(cache["files"] as? [String: [String: Any]]).mapValues { file in
-            file.filter { !["replies", "skippedDays"].contains($0.key) }
-        }
-        try JSONSerialization.data(withJSONObject: cache).write(to: url)
-        #expect(try fixture.scan(days: 30) == .init(tokens: 10, reads: 1))
-        #expect(try fixture.scan(days: 30) == .init(tokens: 10, reads: 0))
-    }
-
-    @Test
     func `a copied session and a repeated reply count once`() throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }

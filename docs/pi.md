@@ -55,9 +55,11 @@ Pi sessions have no tool activity, turn timing, or request-level detail.
 
 ## Cache and incomplete history
 
-The cache is `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v10.json` on macOS. It records source scope, coverage, and unsupported-history evidence, and is replaced atomically on macOS and Linux. Version 8 is rebuilt once from transcripts because it did not record sufficient scope and completeness evidence for safe reuse. An unavailable source during this upgrade leaves history unavailable until a valid scan can complete; it does not borrow an old cache's timestamp or totals.
+The cache is `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v11.json` on macOS. It records source scope, coverage, and unsupported-history evidence, and is replaced atomically on macOS and Linux. Earlier versions are rebuilt once from transcripts. Only the session folders of Pi processes that have ended are taken over from the version 10 file, because nothing else records them. An unavailable source during this upgrade leaves history unavailable until a valid scan can complete; it does not borrow an old cache's timestamp or totals.
 
 Version 10 adds each session's `cwd` and title. Existing caches could not supply them for unchanged files, so the first scan after upgrading reparses every transcript in the window once. The version 9 file is left untouched.
+
+Version 11 stores the replies of a session packed, which makes the file several times smaller. It also needs one full read after upgrading. The version 10 file is left untouched, so an older command-line tool next to a newer app keeps its own cache.
 
 The cache keeps the longest period that was asked for, such as the one of Usage & Spend, and moves it along with the date. It also remembers which days it left out of each file. A shorter period or a new day therefore reads only new and changed files, and a longer period additionally reads the files that have something to add. If a file outside the requested period cannot be read, the cache returns to the shorter period.
 

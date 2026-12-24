@@ -2,19 +2,19 @@ import Foundation
 
 enum PiSessionCostCacheIO {
     /// Artifact schema version. Pricing changes are tracked separately by `pricingKey`.
-    /// v10 adds per-session project, title and last-reply metadata, which requires one full reparse.
-    static let artifactVersion = 10
+    /// v11 packs the replies, which requires one full reparse. Releases up to 0.88.3 keep using their v10 file.
+    static let artifactVersion = 11
 
     private static func defaultCacheRoot() -> URL {
         let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
         return root.appendingPathComponent("CodexBar", isDirectory: true)
     }
 
-    static func cacheFileURL(cacheRoot: URL? = nil) -> URL {
+    static func cacheFileURL(cacheRoot: URL? = nil, version: Int = Self.artifactVersion) -> URL {
         let root = cacheRoot ?? self.defaultCacheRoot()
         return root
             .appendingPathComponent("cost-usage", isDirectory: true)
-            .appendingPathComponent("pi-sessions-v\(Self.artifactVersion).json", isDirectory: false)
+            .appendingPathComponent("pi-sessions-v\(version).json", isDirectory: false)
     }
 
     static func load(cacheRoot: URL? = nil) -> PiSessionCostCache {
@@ -23,9 +23,25 @@ enum PiSessionCostCacheIO {
               let decoded = try? JSONDecoder().decode(PiSessionCostCache.self, from: data),
               decoded.version == Self.artifactVersion
         else {
-            return PiSessionCostCache(version: Self.artifactVersion)
+            return self.scopeOfReleasedCache(cacheRoot: cacheRoot)
         }
         return decoded
+    }
+
+    /// Only the last cache still knows the session folders of processes that have ended.
+    private static func scopeOfReleasedCache(cacheRoot: URL?) -> PiSessionCostCache {
+        struct Scope: Decodable {
+            let timeZoneIdentifier: String?
+            let sessionRootsFingerprint: String?
+        }
+        var cache = PiSessionCostCache()
+        if let data = try? Data(contentsOf: self.cacheFileURL(cacheRoot: cacheRoot, version: 10)),
+           let scope = try? JSONDecoder().decode(Scope.self, from: data)
+        {
+            cache.timeZoneIdentifier = scope.timeZoneIdentifier
+            cache.sessionRootsFingerprint = scope.sessionRootsFingerprint
+        }
+        return cache
     }
 
     static func save(
@@ -97,7 +113,7 @@ struct PiSessionFileUsage: Codable {
     var mtimeUnixMs: Int64
     var size: Int64
     var parsedBytes: Int64
-    var fileIdentity: String?
+    var fileIdentity: String
     var sessionID: String?
     var projectPath: String?
     var title: String?
@@ -108,15 +124,10 @@ struct PiSessionFileUsage: Codable {
     var contributions: [String: [String: [String: PiPackedUsage]]] = [:]
     /// The part of it without entry IDs.
     var unkeyedContributions: [String: [String: [String: PiPackedUsage]]] = [:]
-    /// Nil in caches up to 0.88.3, which are read again.
-    var replies: PiSessionReplies? = PiSessionReplies([:])
+    var replies = PiSessionReplies([:])
     var unsupportedAssistantDayKeys: Set<String> = []
     var hasUndatedUnsupportedAssistant = false
-    var skippedDays: PiSkippedDays? = PiSkippedDays()
-
-    var isFromOlderVersion: Bool {
-        self.fileIdentity == nil || self.replies == nil
-    }
+    var skippedDays = PiSkippedDays()
 
     var requiresFullReparseOnChange: Bool {
         self.hasUndatedUnsupportedAssistant || !self.unsupportedAssistantDayKeys.isEmpty ||

@@ -895,7 +895,10 @@ extension CostUsageScanner {
             cache.scanSinceKey = scanRange.scanSinceKey
             cache.scanUntilKey = scanRange.scanUntilKey
             // A scan timestamp alone must not replace the complete cache and invalidate its report memo.
-            if cache != artifact.usage {
+            if hasUnreadFile {
+                // The next scan must not wait for the refresh interval.
+                cache.lastScanUnixMs = 0
+            } else if cache != artifact.usage {
                 cache.lastScanUnixMs = nowMs
             }
         }
