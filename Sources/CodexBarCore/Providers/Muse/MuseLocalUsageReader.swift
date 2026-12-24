@@ -1,5 +1,12 @@
 import CoreFoundation
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 
 /// Reads Muse token usage from the durable session logs the CLI writes locally.
 ///
@@ -149,6 +156,18 @@ enum MuseLocalUsageReader {
         "input_tokens", "output_tokens", "total_tokens", "cache_read_tokens", "cached_input_tokens", "cached_tokens",
         "cache_write_tokens", "reasoning_tokens",
     ].map { Data("\"\($0)\"".utf8) }
+
+    /// The outer record as the CLI writes it, with its header before the payload. Any other spelling is decoded.
+    private static let recordStart = Array(#"{"schema_version":1,"#.utf8)
+    private static let headerMarkers = [
+        #""record_type":"event","#, #""payload_type":"runtime.session","#, #""payload_schema_version":1,"#,
+    ].map { Array($0.utf8) }
+    private static let payloadMarker = Array(#","payload":{"#.utf8)
+    private static let recordEnd = Array("}}}".utf8)
+
+    /// Every token field ends in `_tokens`. An escaped letter or underscore could hide a name.
+    private static let countedMarkers = (["_tokens\""] + Self.countedKinds.map { $0 + "\"" }
+        + [#"\u005"#, #"\u006"#, #"\u007"#]).map { Array($0.utf8) }
 
     static func makeDailyReportWithStatus(
         context: Context,
@@ -421,26 +440,37 @@ enum MuseLocalUsageReader {
             case .unrecognized: parsed.isComplete = false
             }
         }
+        func append(_ bytes: UnsafeRawBufferPointer) {
+            if line.count + bytes.count <= budget.limits.lineBytes {
+                line.append(contentsOf: bytes)
+            } else {
+                oversized = true
+            }
+        }
         while true {
             try budget.check()
-            let chunk: Data
-            do {
-                chunk = try handle.read(upToCount: min(65536, size - consumed + 1)) ?? Data()
-            } catch {
-                return .incomplete
-            }
-            if chunk.isEmpty { break }
-            consumed += chunk.count
-            guard consumed <= size else { return .incomplete }
-            for byte in chunk {
-                if byte == 10 {
-                    try consumeLine()
-                } else if line.count < budget.limits.lineBytes {
-                    line.append(byte)
-                } else {
-                    oversized = true
+            // Reading and decoding leave autoreleased copies; a large log would hold them all until it ends.
+            let count: Int? = try autoreleasepool {
+                guard let chunk = try? handle.read(upToCount: min(262_144, size - consumed + 1)) ?? Data()
+                else { return nil }
+                consumed += chunk.count
+                guard consumed <= size else { return nil }
+                try chunk.withUnsafeBytes { bytes in
+                    var rest = bytes[...]
+                    while let base = UnsafeRawBufferPointer(rebasing: rest).baseAddress,
+                          let newline = memchr(base, 10, rest.count)
+                    {
+                        let end = rest.startIndex + base.distance(to: newline)
+                        append(UnsafeRawBufferPointer(rebasing: rest[..<end]))
+                        try consumeLine()
+                        rest = rest[(end + 1)...]
+                    }
+                    append(UnsafeRawBufferPointer(rebasing: rest))
                 }
+                return chunk.count
             }
+            guard let count else { return .incomplete }
+            if count == 0 { break }
         }
         if !line.isEmpty || oversized { try consumeLine() }
         guard consumed == size else { return .incomplete }
@@ -458,7 +488,33 @@ enum MuseLocalUsageReader {
         case unrecognized
     }
 
+    /// Telemetry and tool output are most of a log. A record with a known header and no token field needs no decoding.
+    private static func hasNothingToCount(_ line: Data) -> Bool {
+        line.withUnsafeBytes { bytes in
+            guard bytes.starts(with: self.recordStart), bytes.suffix(3).elementsEqual(self.recordEnd),
+                  let payload = self.offset(of: self.payloadMarker, in: bytes)
+            else { return false }
+            let header = UnsafeRawBufferPointer(rebasing: bytes[...payload])
+            return self.headerMarkers.allSatisfy { self.offset(of: $0, in: header) != nil }
+                && self.countedMarkers.allSatisfy { self.offset(of: $0, in: bytes) == nil }
+        }
+    }
+
+    private static func offset(of marker: [UInt8], in bytes: UnsafeRawBufferPointer) -> Int? {
+        guard let base = bytes.baseAddress else { return nil }
+        var offset = 0
+        while offset <= bytes.count - marker.count,
+              let found = memchr(base + offset, Int32(marker[0]), bytes.count - marker.count + 1 - offset)
+        {
+            offset = base.distance(to: found)
+            if memcmp(found, marker, marker.count) == 0 { return offset }
+            offset += 1
+        }
+        return nil
+    }
+
     static func parseLine(_ data: Data, calendar: Calendar = .current) -> LineResult {
+        if self.hasNothingToCount(data) { return .ignored }
         // Fail closed on a schema the shapes below were not verified against.
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               self.integer(object["schema_version"]) == 1,

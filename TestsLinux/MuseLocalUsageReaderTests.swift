@@ -252,6 +252,53 @@ struct MuseLocalUsageReaderTests {
         #expect(entry.totalTokens == 35122)
     }
 
+    /// The nested copy of the header must not stand in for the one of the record.
+    @Test(arguments: [
+        "\"schema_version\":",
+        "\"payload_schema_version\":",
+        "\"record_type\":\"",
+        "\"payload_type\":\"",
+    ])
+    func `telemetry with an unknown header still reports incomplete history`(field: String) throws {
+        let copy = #""schema_version":1,"record_type":"event","payload_type":"runtime.session","payload_schema_version":1,"#
+        let sample = Self
+            .record(id: "e2", kind: "resource_usage_sampled", usage: Self.resourceSampleUsage, model: nil)
+            .replacingOccurrences(of: field, with: field + "9")
+            .replacingOccurrences(of: #""event":{"#, with: #""event":{"# + copy)
+        let result = try Self.read(root: Self.makeTree([Self.record(id: "e1"), sample]))
+        #expect(result.coverage == .partial)
+        #expect(result.report.summary?.totalTokens == 35122)
+    }
+
+    @Test
+    func `a turn with escaped names is counted`() throws {
+        let escaped = Self.record(id: "e1").replacingOccurrences(of: "model_completed", with: #"model\u005fcompleted"#)
+            .replacingOccurrences(of: "_tokens", with: #"\u005Ftokens"#)
+        let result = try Self.read(root: Self.makeTree([escaped]))
+        #expect(result.coverage == .complete)
+        #expect(result.report.summary?.totalTokens == 35122)
+    }
+
+    /// Token names inside a tool's output are text, and a line can be longer than one read.
+    @Test
+    func `turns around long tool output are counted`() throws {
+        let output = #"{\"kind\":\"model_completed\",\"input_tokens\":7}\n"#
+        let text = "\"" + String(repeating: output, count: 12000) + "\""
+        let long = Self.record(id: "tool", kind: "tool_completed", usage: "{}", model: text)
+        #expect(long.utf8.count > 600_000)
+        let root = try Self.makeTree([Self.record(id: "e1"), long, Self.record(id: "e2"), "", Self.record(id: "e3")])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let result = try Self.read(root: root)
+        #expect(result.coverage == .complete)
+        #expect(result.report.summary?.totalTokens == 3 * 35122)
+
+        var limits = MuseLocalUsageReader.Limits()
+        limits.lineBytes = 300_000
+        let limited = try Self.read(root: root, limits: limits)
+        #expect(limited.coverage == .partial)
+        #expect(limited.report.summary?.totalTokens == 3 * 35122)
+    }
+
     /// A child workflow's rollup repeats turns that are recorded on their own.
     @Test
     func `child workflow rollups are not counted twice`() throws {
