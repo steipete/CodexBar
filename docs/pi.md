@@ -59,9 +59,13 @@ The cache is `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v10.json` on macO
 
 Version 10 adds each session's `cwd` and title. Existing caches could not supply them for unchanged files, so the first scan after upgrading reparses every transcript in the window once. The version 9 file is left untouched.
 
+The cache keeps the longest period that was asked for, such as the one of Usage & Spend, and moves it along with the date. It also remembers which days it left out of each file. A shorter period or a new day therefore reads only new and changed files, and a longer period additionally reads the files that have something to add. If a file outside the requested period cannot be read, the cache returns to the shorter period.
+
+The replies of each file, needed only when a session has several files or a file grows, are stored in packed form, because every refresh reads the cache. Caches written by CodexBar 0.88.3 or earlier are rebuilt once.
+
 Incomplete refreshes can preserve a previously valid report with its original source scope and scan time. Malformed records, truncated tails, inaccessible roots, and unrepresentable aggregate totals cannot advance cache freshness. Cached and debounced reads check the recorded file inventory and metadata before declaring coverage complete, without reparsing transcripts. Failed root transitions never combine old and new datasets. Missing optional Pi history leaves available native history explicitly incomplete and immediately eligible for another refresh. For Claude, an established native spend subtotal stays visible as a partial estimate in Usage & Spend, Overview, and sharing. CLI totals remain available with incomplete-history metadata; repairing the mirror restores complete coverage. A verified empty source remains distinct from an uninspected source.
 
-Files replaced while being read leave the refresh incomplete. A pricing-catalog change requires a complete reparse before new estimates replace the prior report. An explicit refresh reparses Pi history even when file size and modification time are unchanged, including Pi usage shown under Claude or Codex.
+Files replaced while being read leave the refresh incomplete. A pricing-catalog change requires a complete reparse before new estimates replace the prior report. An explicit refresh reparses the Pi history of its period even when file size and modification time are unchanged, including Pi usage shown under Claude or Codex.
 
 The one-hour counter correction invalidates the Pi pricing key once, including estimates mirrored into Claude or Codex reports. Existing Pi cache rows do not retain the one-hour split, so all Pi sessions in the scan window must be reparsed before publishing corrected prices. The cache schema and native Claude/Codex caches are unchanged; subsequent refreshes resume normal cache reuse.
 
