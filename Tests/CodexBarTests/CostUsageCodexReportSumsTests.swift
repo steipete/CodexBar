@@ -87,6 +87,40 @@ struct CostUsageCodexReportSumsTests {
         #expect(totals.data == fixture.fullReport(cache).data)
     }
 
+    @Test
+    func `requests before the quota weeks count but keep no exact time`() throws {
+        let fixture = try ReadWorkFixture(fileCount: 2, rowsPerFile: 1)
+        defer { fixture.remove() }
+        let calendar = fixture.calendar
+        let reach = CostUsageTokenSnapshot.quotaWeekReachDays
+        var cache = fixture.canonical
+        cache.days = [:]
+        for (path, age) in zip(cache.files.keys.sorted(), [reach, reach + 1]) {
+            let date = try #require(calendar.date(byAdding: .day, value: -age, to: fixture.now))
+            let day = CostUsageLocalDay.key(from: date, calendar: calendar)
+            let row = try #require(cache.files[path]?.codexRows?.first)
+            cache.files[path]?.codexRows = [CostUsageScanner.CodexUsageRow(
+                day: day,
+                model: row.model,
+                turnID: row.turnID,
+                eventIndex: row.eventIndex,
+                timestampUnixMs: Int64(date.timeIntervalSince1970 * 1000),
+                input: row.input,
+                cached: row.cached,
+                output: row.output)]
+            cache.files[path]?.days = [day: [row.model: [row.input, row.cached, row.output]]]
+            cache.days[day] = [row.model: [row.input, row.cached, row.output]]
+        }
+        let since = try #require(calendar.date(byAdding: .day, value: -364, to: fixture.now))
+        let report = CostUsageScanner.buildCodexReportFromCache(
+            cache: cache,
+            range: .init(since: since, until: fixture.now, calendar: calendar),
+            modelsDevCacheRoot: fixture.env.cacheRoot)
+        #expect(report.data.count == 2)
+        #expect(report.hourly.map(\.totalTokens) == [13, 13])
+        #expect(report.quotaSlices.map(\.timestamp) == [calendar.date(byAdding: .day, value: -reach, to: fixture.now)])
+    }
+
     private static func request(using random: inout SeededRandom) -> CostUsageScanner.CodexReportRequest {
         let basis = [CostUsageScanner.CodexRequestBasis.settled, .estimated, .included]
             .randomElement(using: &random) ?? .settled
