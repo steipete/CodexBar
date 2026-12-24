@@ -34,7 +34,7 @@ struct CodexHistoryReuseTests {
                 cacheRoot: self.env.cacheRoot,
                 codexTraceDatabaseURL: self.trace)
             options.codexScanWorkRecorderForTesting = self.work
-            if !self.hasTimeLimit { options.maxCodexScanDurationPerRefresh = nil }
+            if !self.hasTimeLimit { options.maxCodexScanDurationPerRefresh = 0 }
             return options
         }
 
@@ -328,11 +328,12 @@ struct CodexHistoryReuseTests {
         func all(at now: Date) async throws -> (CostUsageTokenSnapshot, scanned: Bool) {
             try await fixture.update(at: now, historyDays: 90)
         }
-        let yesterday = fixture.day.addingTimeInterval(-24 * 60 * 60)
+        // With a time limit, scans keep looking at the longer window until the next day.
+        let before = fixture.day.addingTimeInterval(hasTimeLimit ? -24 * 60 * 60 : -60)
         for offset in 0..<4 {
-            _ = try await all(at: yesterday.addingTimeInterval(Double(offset)))
+            _ = try await all(at: before.addingTimeInterval(Double(offset)))
         }
-        #expect(try await !all(at: yesterday.addingTimeInterval(10)).scanned)
+        #expect(try await !all(at: before.addingTimeInterval(10)).scanned)
 
         let old = fixture.day.addingTimeInterval(-75 * 24 * 60 * 60)
         let restored = try fixture.env.writeCodexSessionFile(
