@@ -152,12 +152,11 @@ public struct CostUsageFetcher: Sendable {
             environment: environment)
     }
 
+    /// The history of one Codex home for the overview, which shows no quota windows.
     package func loadCachedCodexTokenSnapshotForScopedHome(
         now: Date = Date(),
         codexHomePath: String,
         historyDays: Int = 30,
-        includePiSessions: Bool = false,
-        includeProjectAndSessionBreakdowns: Bool = false,
         calendar: Calendar? = nil) async -> CostUsageTokenSnapshot?
     {
         await Self.loadCachedCodexTokenSnapshot(
@@ -165,8 +164,8 @@ public struct CostUsageFetcher: Sendable {
             codexHomePath: codexHomePath,
             historyDays: historyDays,
             allowScopedCodexHome: true,
-            includePiSessions: includePiSessions,
-            includeProjectAndSessionBreakdowns: includeProjectAndSessionBreakdowns,
+            includePiSessions: false,
+            includeQuotaSlices: false,
             scannerOptions: self.scannerOptions(calendar: calendar))
     }
 
@@ -1321,6 +1320,7 @@ public struct CostUsageFetcher: Sendable {
         allowScopedCodexHome: Bool = false,
         includePiSessions: Bool = true,
         includeProjectAndSessionBreakdowns: Bool = true,
+        includeQuotaSlices: Bool = true,
         scannerOptions overrideScannerOptions: CostUsageScanner.Options? = nil,
         piScannerOptions: PiSessionCostScanner.Options? = nil) async -> CostUsageTokenSnapshot?
     {
@@ -1331,6 +1331,7 @@ public struct CostUsageFetcher: Sendable {
             allowScopedCodexHome: allowScopedCodexHome,
             includePiSessions: includePiSessions,
             includeProjectAndSessionBreakdowns: includeProjectAndSessionBreakdowns,
+            includeQuotaSlices: includeQuotaSlices,
             scannerOptions: overrideScannerOptions,
             piScannerOptions: piScannerOptions)?.snapshot
     }
@@ -1408,6 +1409,7 @@ public struct CostUsageFetcher: Sendable {
         allowScopedCodexHome: Bool = false,
         includePiSessions: Bool = true,
         includeProjectAndSessionBreakdowns: Bool = true,
+        includeQuotaSlices: Bool = true,
         requireCompleteHistory: Bool = false,
         allowPartialNativeHistory: Bool = false,
         scannerOptions overrideScannerOptions: CostUsageScanner.Options? = nil,
@@ -1486,7 +1488,8 @@ public struct CostUsageFetcher: Sendable {
                     roots: roots,
                     options: options,
                     coverage: nativeHistoryCoverage,
-                    includeBreakdowns: includeProjectAndSessionBreakdowns)
+                    includeBreakdowns: includeProjectAndSessionBreakdowns,
+                    includeQuotaSlices: includeQuotaSlices)
                 if !history.daily.data.isEmpty {
                     reports.append(history.daily)
                 }

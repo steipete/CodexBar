@@ -384,8 +384,6 @@ enum SpendDashboardSource {
                     now: context.now,
                     codexHomePath: context.account.homePath,
                     historyDays: context.historyDays,
-                    includePiSessions: false,
-                    includeProjectAndSessionBreakdowns: true,
                     calendar: context.calendar)
         }) async -> SpendDashboardLoadResult
     {

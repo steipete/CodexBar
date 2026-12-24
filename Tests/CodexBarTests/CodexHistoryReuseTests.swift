@@ -93,12 +93,16 @@ struct CodexHistoryReuseTests {
         }
 
         /// Returns the history that the app shows before its first update.
-        func preview(at now: Date) async throws -> CostUsageTokenSnapshot {
+        func preview(at now: Date, includeQuotaSlices: Bool = true) async throws -> CostUsageTokenSnapshot {
             var hooks = CostUsageStoreTestHooks.current
             hooks.scanStoreOverride = self.store
             return try #require(await CostUsageStoreTestHooks.$current.withValue(hooks) {
                 await CostUsageFetcher.loadCachedCodexTokenSnapshotResult(
-                    now: now, includePiSessions: false, scannerOptions: self.options, environment: [:])
+                    now: now,
+                    includePiSessions: false,
+                    includeQuotaSlices: includeQuotaSlices,
+                    scannerOptions: self.options,
+                    environment: [:])
             }).snapshot
         }
 
@@ -252,7 +256,7 @@ struct CodexHistoryReuseTests {
 
     @Test
     func `the menu never gets a history without its quota events`() async throws {
-        let fixture = try Fixture()
+        var fixture = try Fixture()
         defer { fixture.env.cleanup() }
         _ = try fixture.write("a")
         try await fixture.settle()
@@ -272,6 +276,12 @@ struct CodexHistoryReuseTests {
         let (again, scannedAgain) = try await fixture.update(at: fixture.day, for: .spendDashboard)
         #expect(!scanned && !scannedAgain)
         #expect(again.droppingQuotaSlices() == overview)
+
+        // The overview's first look at the ledger leaves the events out as well.
+        fixture.restart()
+        let preview = try await fixture.preview(at: fixture.day, includeQuotaSlices: false)
+        #expect(preview.quotaSlices.isEmpty && preview.sessionTokens == 110)
+        #expect(fixture.store.syncKeptCodexHistories().map(\.report.includesQuotaSlices) == [false])
     }
 
     @Test
