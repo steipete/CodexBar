@@ -145,9 +145,9 @@ struct DarwinProcessEnumeratorTests {
     }
 
     @Test
-    func `self command line contains executable basename`() throws {
+    func `self arguments start with the executable`() throws {
         let path = try #require(DarwinProcessEnumerator.executablePath(pid: getpid()))
-        let command = try #require(DarwinProcessEnumerator.commandLine(pid: getpid()))
+        let command = try #require(DarwinProcessEnumerator.arguments(pid: getpid())?.first)
 
         #expect(command.contains(URL(fileURLWithPath: path).lastPathComponent))
     }
@@ -169,14 +169,6 @@ struct DarwinProcessEnumeratorTests {
         let actual = URL(fileURLWithPath: currentDirectory).standardizedFileURL.path
 
         #expect(actual == expected)
-    }
-
-    @Test
-    func `self listening tcp ports include an open loopback listener`() throws {
-        let listener = try Self.openLoopbackListener()
-        defer { close(listener.fileDescriptor) }
-
-        #expect(DarwinProcessEnumerator.listeningTCPPorts(pid: getpid()).contains(listener.port))
     }
 
     @Test

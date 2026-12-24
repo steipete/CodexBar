@@ -40,6 +40,7 @@ enum CodexBarCLI {
         let program = Program(descriptors: Self.commandDescriptors(for: argv.first))
 
         do {
+            HTTPDiskStorage.disable()
             ProviderNetworkProxy.configureCLI(environment: ProcessInfo.processInfo.environment)
             let invocation = try program.resolve(arguments: argv)
             Self.bootstrapLogging(path: invocation.path, values: invocation.parsedValues)

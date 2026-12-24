@@ -25,8 +25,7 @@ public struct AdaptiveRefreshTraceParseError: Error, Sendable, Equatable, Custom
 /// as a whole", not "here are metrics computed from however much of it happened to parse". A
 /// silently-shortened trace would still produce a superficially plausible replay report, which is
 /// worse than a loud failure: it hides exactly the kind of gap that would bias staleness/refresh
-/// counts. Callers that genuinely want best-effort parsing can catch the error and fall back to
-/// `AdaptiveRefreshTraceParser.parseTolerantly`, which skips bad lines and returns what parsed.
+/// counts.
 public enum AdaptiveRefreshTraceParser {
     public static func parse(_ text: String) throws -> [AdaptiveRefreshTraceRecord] {
         let decoder = Self.makeDecoder()
@@ -58,23 +57,6 @@ public enum AdaptiveRefreshTraceParser {
     public static func parse(contentsOf url: URL) throws -> [AdaptiveRefreshTraceRecord] {
         let text = try String(contentsOf: url, encoding: .utf8)
         return try self.parse(text)
-    }
-
-    /// Best-effort variant: skips lines that fail to parse instead of throwing. Not the default —
-    /// see the type-level documentation for why silent skipping is the wrong default for
-    /// acceptance-evidence traces. Exists for callers (future exploratory tooling) that explicitly
-    /// want partial data over none.
-    public static func parseTolerantly(_ text: String) -> [AdaptiveRefreshTraceRecord] {
-        let decoder = Self.makeDecoder()
-        var records: [AdaptiveRefreshTraceRecord] = []
-        for line in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
-            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8) else { continue }
-            if let record = try? decoder.decode(AdaptiveRefreshTraceRecord.self, from: data) {
-                records.append(record)
-            }
-        }
-        return records
     }
 
     private static func makeDecoder() -> JSONDecoder {

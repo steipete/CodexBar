@@ -236,6 +236,36 @@ struct ProviderPluginCookieBrokerTests {
     }
 
     @Test
+    func `a pinned broker ignores other browsers even outside the original fetch task`() throws {
+        try self.isolated {
+            let domain = "cloud.example.test"
+            let descriptor = ManusProviderDescriptor.descriptor
+            let choice = try #require(descriptor.automaticCookieBrowser(id: "brave", source: .auto))
+            CookieHeaderCache.store(provider: .manus, cookieHeader: "session=other", sourceLabel: "Chrome")
+            let chrome = try #require(descriptor.automaticCookieBrowser(id: "chrome", source: .auto))
+            BrowserCookieSelection.$current.withValue(chrome) {
+                CookieHeaderCache.store(provider: .manus, cookieHeader: "session=chrome", sourceLabel: "Chrome")
+            }
+            let broker = BrowserCookieSelection.$current.withValue(choice) {
+                ProviderPluginCookieBroker(
+                    provider: .manus,
+                    domains: [domain],
+                    settings: .init(cookieSource: .auto),
+                    batches: { _, batch in
+                        #expect(BrowserCookieSelection.current?.browserID == "brave")
+                        return batch == 0 ? [("session=chosen", "Brave (Default)")] : nil
+                    })
+            }
+            #expect(try broker.nextSession(domain: domain, cachedOnly: true) == nil)
+            #expect(try broker.cookieHeader(domain: domain) == "session=chosen")
+            #expect(CookieHeaderCache.load(provider: .manus)?.cookieHeader == "session=other")
+            BrowserCookieSelection.$current.withValue(choice) {
+                #expect(CookieHeaderCache.load(provider: .manus)?.sourceLabel == "Brave (Default)")
+            }
+        }
+    }
+
+    @Test
     func `rejected cached cookie advances to browser session`() throws {
         try self.isolated { () throws in
             let domain = "cloud.example.test"

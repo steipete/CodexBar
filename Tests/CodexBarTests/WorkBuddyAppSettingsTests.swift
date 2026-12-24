@@ -1,9 +1,69 @@
 import Testing
 @testable import CodexBar
+@testable import CodexBarCLI
 @testable import CodexBarCore
 
 @MainActor
 struct WorkBuddyAppSettingsTests {
+    @Test
+    func `saved WorkBuddy sessions isolate credentials and results while sharing one user agent`() throws {
+        let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: #function)
+        let settings = fixture.settings
+        let store = fixture.store
+        let descriptor = try #require(ProvidersPane(settings: settings, store: store)
+            .tokenAccountDescriptor(for: .workbuddy))
+        settings.setCookieSource(.manual, provider: .workbuddy)
+        #expect(descriptor.isVisible?() == true)
+        settings.updateProviderConfig(provider: .workbuddy) {
+            $0.workBuddyUserAgent = "Fixture Browser"
+            $0.cookieHeader = "session=other"
+        }
+        for label in ["First", "Second"] {
+            settings.addTokenAccount(provider: .workbuddy, label: label, token: "session=\(label)")
+        }
+        let cli = try TokenAccountCLIContext(
+            selection: .init(label: nil, index: nil, allAccounts: true),
+            config: settings.configSnapshot,
+            verbose: false,
+            baseEnvironment: [:])
+        let accounts = try cli.resolvedAccounts(for: .workbuddy)
+        #expect(accounts.map(\.label) == ["First", "Second"])
+        for account in accounts {
+            let app = ProviderRegistry.makeSettingsSnapshot(
+                provider: .workbuddy, settings: settings, tokenOverride: .init(provider: .workbuddy, account: account))
+            for snapshot in [app, cli.settingsSnapshot(for: .workbuddy, account: account)] {
+                #expect(snapshot?.workbuddy?.cookies.manualCookieHeader == account.token)
+                #expect(snapshot?.workbuddy?.manualUserAgent == "Fixture Browser")
+            }
+        }
+        let first = try #require(accounts.first)
+        let second = try #require(accounts.last)
+        let usage = UsageSnapshot(
+            primary: .init(usedPercent: 30, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
+            secondary: nil,
+            updatedAt: .now)
+        store.cacheTokenAccountSnapshot(provider: .workbuddy, account: first, snapshot: usage, sourceLabel: "web")
+        store.accountSnapshots[.workbuddy, default: []].append(.init(
+            account: second,
+            snapshot: nil,
+            error: "Expired",
+            sourceLabel: nil,
+            cacheKey: store.tokenAccountSnapshotCacheKey(provider: .workbuddy, account: second)))
+        settings.setActiveTokenAccountIndex(1, for: .workbuddy)
+        store.activateCachedTokenAccountSnapshot(provider: .workbuddy, accountID: second.id)
+        #expect(store.snapshots[.workbuddy] == nil)
+        #expect(store.errors[.workbuddy] == "Expired")
+        settings.setActiveTokenAccountIndex(0, for: .workbuddy)
+        store.activateCachedTokenAccountSnapshot(provider: .workbuddy, accountID: first.id)
+        #expect(store.snapshots[.workbuddy]?.primary?.usedPercent == 30)
+        #expect(store.errors[.workbuddy] == nil)
+        settings.setCookieSource(.auto, provider: .workbuddy)
+        #expect(store.tokenAccounts(for: .workbuddy).isEmpty)
+        settings.setCookieSource(.off, provider: .workbuddy)
+        let off = ProviderRegistry.makeSettingsSnapshot(provider: .workbuddy, settings: settings, tokenOverride: nil)
+        #expect(off.workbuddy?.cookies.cookieSource == .off)
+    }
+
     @Test
     func `WorkBuddy user agent is visible only for manual cookies and stays in its config`() throws {
         let fixture = try ProviderSettingsDescriptorTests()

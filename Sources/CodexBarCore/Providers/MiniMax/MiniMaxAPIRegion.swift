@@ -52,13 +52,6 @@ public enum MiniMaxAPIRegion: String, CaseIterable, Sendable {
         return components.url!
     }
 
-    public var codingPlanRefererURL: URL {
-        if self == .chinaMainland { return self.codingPlanURL }
-        var components = URLComponents(string: self.baseURLString)!
-        components.path = "/" + Self.codingPlanPath
-        return components.url!
-    }
-
     public var remainsURL: URL {
         URL(string: self.baseURLString)!.appendingPathComponent(Self.remainsPath)
     }

@@ -323,27 +323,6 @@ struct ProviderStorageFootprintTests {
 
     @Test
     @MainActor
-    func `storage detail view exposes copyable exact paths`() {
-        let root = "/Users/test/.claude"
-        let footprint = ProviderStorageFootprint(
-            provider: .claude,
-            totalBytes: 110,
-            paths: [root],
-            missingPaths: [],
-            unreadablePaths: [],
-            components: [
-                .init(path: "\(root)/projects", totalBytes: 100),
-                .init(path: "\(root)/file-history", totalBytes: 10),
-            ],
-            updatedAt: Date(timeIntervalSince1970: 0))
-        let detailView = StorageBreakdownMenuView(footprint: footprint, width: 310)
-
-        #expect(detailView.copyablePaths.contains("\(root)/projects"))
-        #expect(detailView.copyablePaths.contains("\(root)/file-history"))
-    }
-
-    @Test
-    @MainActor
     func `manual storage refresh updates deleted provider data`() async throws {
         let home = try Self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: home) }

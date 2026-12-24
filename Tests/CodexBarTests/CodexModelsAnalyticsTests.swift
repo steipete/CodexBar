@@ -48,7 +48,11 @@ struct CodexModelsAnalyticsTests {
         #expect(row.totalTokens == 140)
         #expect(row.cachedInputTokens == 80)
         #expect(row.reasoningTokens == 30)
-        #expect(snapshot.invariantViolations().isEmpty)
+        #expect(snapshot.rows.reduce(0) { $0 + $1.totalTokens } == snapshot.totalTokens)
+        #expect(snapshot.rows.reduce(CodexModelsCost.zero) { $0.adding($1.cost) } == snapshot.cost)
+        #expect(snapshot.rows.count == snapshot.activeModelCount)
+        #expect(snapshot.rows.reduce(0) { $0 + $1.sessionReferences } == snapshot.sessionReferenceTotal)
+        #expect(snapshot.daily.reduce(0) { $0 + $1.tokens } == snapshot.totalTokens)
     }
 
     @Test
@@ -368,7 +372,7 @@ struct CodexModelsAnalyticsTests {
                     unpricedTokens: 5,
                     sessionReferences: 1)])))
 
-        #expect(snapshot.diagnostics.isMatched)
+        #expect(snapshot.diagnostics.mismatches.isEmpty)
         #expect(snapshot.rows[0].sessionReferences == 1)
         #expect(snapshot.rows[0].cost.pricedTokens == 0)
         #expect(snapshot.rows[0].cost.unpricedTokens == 10)
@@ -396,7 +400,7 @@ struct CodexModelsAnalyticsTests {
             currentIsComplete: false,
             previousIsComplete: true))
 
-        #expect(snapshot.diagnostics.isMatched)
+        #expect(snapshot.diagnostics.mismatches.isEmpty)
     }
 
     @Test

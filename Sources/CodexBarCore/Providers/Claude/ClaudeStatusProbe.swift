@@ -1000,16 +1000,25 @@ extension ClaudeStatusProbe {
     static func probeWorkingDirectoryURL() -> URL {
         let fm = FileManager.default
         let dir = self.dedicatedProbeWorkingDirectoryURL()
-        guard self.isDedicatedProbeWorkingDirectory(dir) else { return fm.temporaryDirectory }
+        guard self.isDedicatedProbeWorkingDirectory(dir) else { return self.temporaryProbeWorkingDirectory }
         do {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
             return dir
         } catch {
-            return fm.temporaryDirectory
+            return self.temporaryProbeWorkingDirectory
         }
     }
 
-    /// CodexBar's own probe directory. `probeWorkingDirectoryURL()` falls back to the shared temporary directory when
+    /// Claude reads project settings from its working directory, so an existing shared folder is no substitute.
+    private static let temporaryProbeWorkingDirectory: URL = {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CodexBar-ClaudeProbe-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        return directory
+    }()
+
+    /// CodexBar's own probe directory. `probeWorkingDirectoryURL()` falls back to a new temporary directory when
     /// it cannot be created; only this directory may have Claude's workspace trust accepted on the user's behalf.
     static func dedicatedProbeWorkingDirectoryURL() -> URL {
         #if DEBUG

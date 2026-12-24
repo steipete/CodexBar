@@ -148,7 +148,7 @@ struct MenuCardCodexAmbientCostTests {
             #expect(costRows.count == (style.showsCostSubmenu ? 1 : 0))
             #expect(dashboards.count == (style.showsInlineSummary ? 1 : 0))
             if let cost = costRows.first {
-                #expect(cost.title == StatusItemController.costMenuTitle)
+                #expect(cost.title == L("Cost"))
                 #expect(cost.submenu != nil)
             }
         }

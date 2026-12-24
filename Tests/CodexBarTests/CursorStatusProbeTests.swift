@@ -415,7 +415,6 @@ struct CursorStatusProbeTests {
             requestsUsed: 500,
             requestsLimit: 500)
 
-        #expect(snapshot.isLegacyRequestPlan == true)
         #expect(snapshot.requestsUsed == 500)
         #expect(snapshot.requestsLimit == 500)
 
@@ -445,8 +444,6 @@ struct CursorStatusProbeTests {
             rawJSON: nil,
             requestsUsed: 250,
             requestsLimit: 500)
-
-        #expect(snapshot.isLegacyRequestPlan == true)
 
         let usageSnapshot = snapshot.toUsageSnapshot()
 
@@ -502,7 +499,6 @@ struct CursorStatusProbeTests {
             accountName: nil,
             rawJSON: nil)
 
-        #expect(snapshot.isLegacyRequestPlan == false)
         #expect(snapshot.requestsUsed == nil)
         #expect(snapshot.requestsLimit == nil)
 
@@ -645,7 +641,7 @@ extension CursorStatusProbeTests {
         let snapshot = try await CursorStatusProbe(
             baseURL: baseURL,
             browserDetection: BrowserDetection(cacheTTL: 0),
-            urlSession: testSession.urlSession).fetchWithManualCookies("auth=test")
+            urlSession: testSession.urlSession).fetch(cookieHeaderOverride: "auth=test")
 
         #expect(snapshot.planPercentUsed == 30.0)
         #expect(snapshot.accountEmail == nil)
@@ -687,7 +683,7 @@ extension CursorStatusProbeTests {
             _ = try await CursorStatusProbe(
                 baseURL: baseURL,
                 browserDetection: BrowserDetection(cacheTTL: 0),
-                urlSession: testSession.urlSession).fetchWithManualCookies("auth=test")
+                urlSession: testSession.urlSession).fetch(cookieHeaderOverride: "auth=test")
             Issue.record("Expected usage summary failure to be surfaced")
         } catch let error as CursorStatusProbeError {
             guard case let .networkError(message) = error else {

@@ -310,7 +310,6 @@ struct CostUsageDailyReportMergeTests {
         #expect(entry.costUSD == 3)
         #expect(entry.coverageCounts == CostUsageCoverageCounts(priced: 1))
         #expect(entry.coverageCounts.total == 1)
-        #expect(entry.coverageCounts.coverageRatio == 1)
     }
 
     @Test(arguments: [nil, 7] as [Int?])
@@ -326,7 +325,6 @@ struct CostUsageDailyReportMergeTests {
         #expect(entry.costUSD == 1)
         #expect(entry.coverageCounts == CostUsageCoverageCounts(priced: requests ?? 1))
         #expect(entry.coverageCounts.total == requests ?? 1)
-        #expect(entry.coverageCounts.coverageRatio == 1)
     }
 
     @Test

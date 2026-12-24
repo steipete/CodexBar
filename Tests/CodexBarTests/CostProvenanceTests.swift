@@ -4,23 +4,6 @@ import Testing
 
 struct CostProvenanceTests {
     @Test
-    func `cost figures are never billing receipts`() {
-        for provenance in [CostProvenance.listPriceEstimate, .vendorMetered, .mixed, .unknown] {
-            #expect(!provenance.isBillingReceipt)
-        }
-    }
-
-    @Test
-    func `coverage ratio ignores missing categories instead of collapsing them`() {
-        let empty = CostUsageCoverageCounts()
-        #expect(empty.coverageRatio == nil)
-
-        let mixed = CostUsageCoverageCounts(priced: 2, unpriced: 1, unmetered: 1, estimated: 2)
-        #expect(mixed.total == 6)
-        #expect(mixed.coverageRatio == 4.0 / 6.0)
-    }
-
-    @Test
     func `token mix keeps nil distinct from zero`() {
         var mix = CostUsageTokenMix(inputTokens: 10, outputTokens: nil)
         #expect(mix.inputTokens == 10)

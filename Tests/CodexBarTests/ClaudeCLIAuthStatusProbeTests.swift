@@ -5,15 +5,13 @@ import Testing
 struct ClaudeCLIAuthStatusProbeTests {
     @Test
     func `parses logged in status`() {
-        #expect(ClaudeCLIAuthStatusProbe.parseLoggedIn(#"{"loggedIn":true,"authMethod":"claude.ai"}"#))
+        #expect(ClaudeCLIAuthStatusProbe.parseStatus(#"{"loggedIn":true,"authMethod":"claude.ai"}"#) == .loggedIn)
     }
 
     @Test
     func `rejects logged out and malformed status`() {
-        #expect(!ClaudeCLIAuthStatusProbe.parseLoggedIn(#"{"loggedIn":false,"authMethod":"none"}"#))
-        #expect(!ClaudeCLIAuthStatusProbe.parseLoggedIn("not-json"))
-        #expect(!ClaudeCLIAuthStatusProbe.parseLoggedIn(#"{"authMethod":"none"}"#))
-        #expect(ClaudeCLIAuthStatusProbe.parseStatus(#"{"loggedIn":false}"#) == .loggedOut)
+        #expect(ClaudeCLIAuthStatusProbe.parseStatus(#"{"loggedIn":false,"authMethod":"none"}"#) == .loggedOut)
+        #expect(ClaudeCLIAuthStatusProbe.parseStatus(#"{"authMethod":"none"}"#) == nil)
         #expect(ClaudeCLIAuthStatusProbe.parseStatus("not-json") == nil)
     }
 
@@ -42,12 +40,12 @@ struct ClaudeCLIAuthStatusProbeTests {
         try script.write(to: binary, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
 
-        let loggedIn = await ClaudeCLIAuthStatusProbe.isLoggedIn(
+        let status = await ClaudeCLIAuthStatusProbe.authenticationStatus(
             binary: binary.path,
             environment: [ClaudeConfigPaths.configDirectoryEnvironmentKey: "relative-profile"],
             workingDirectory: workingDirectory)
 
-        #expect(loggedIn)
+        #expect(status == .loggedIn)
         #expect(try String(contentsOf: invocationLog, encoding: .utf8) == "\(workingDirectory.path)|yes\n")
     }
 

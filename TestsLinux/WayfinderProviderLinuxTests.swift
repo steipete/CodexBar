@@ -14,7 +14,7 @@ struct WayfinderProviderLinuxTests {
         let name = String(repeating: "a", count: ProviderDetailSection.maximumStringLength + 1)
         let payload = String(decoding: Self.savings30d, as: UTF8.self).replacingOccurrences(of: "local", with: name)
         let snapshot = try Self.makeSnapshot(savingsData: Data(payload.utf8))
-        #expect(snapshot.displayLines.contains("Routed: \(name): 10 · cloud: 4"))
+        #expect(snapshot.routedSummary == "\(name): 10 · cloud: 4")
         let rows = try #require(snapshot.toUsageSnapshot().details.first?.rows)
         let routed = try #require(rows.first { $0.label == "Routed" })
         #expect(routed.value.count == ProviderDetailSection.maximumStringLength)
@@ -39,7 +39,7 @@ struct WayfinderProviderLinuxTests {
         #expect(snapshot.routes.first { $0.name == "cloud" }?.requests == 4)
         #expect(snapshot.statusLabel == "Local gateway")
         #expect(snapshot.gatewaySummary == "ok · 2 models")
-        #expect(snapshot.displayLines == [
+        #expect(snapshot.toUsageSnapshot().details.first?.rows.map { "\($0.label): \($0.value)" } == [
             "Gateway: ok · 2 models",
             "Routed: local: 10 · cloud: 4",
             "Saved: <$0.01 · 61.5% vs highest-cost route",

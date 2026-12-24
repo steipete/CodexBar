@@ -39,6 +39,17 @@ WorkBuddy is off by default. In Settings → Providers → WorkBuddy, enable it 
 The WorkBuddy desktop app calls the same endpoints with its own bearer token, which it stores encrypted under
 `~/.workbuddy/`. CodexBar never reads or decrypts that token.
 
+### Multiple accounts
+
+Choose **Manual** and save a labeled Cookie header for each account under **Session cookies**.
+Switch accounts in the menu or use the stacked account layout to see their balances together.
+The CLI accepts `codexbar usage --provider workbuddy --all-accounts --json` or `--account <label>`.
+Automatic uses Chrome and leaves saved sessions inactive. Off disables billing requests.
+
+All saved sessions share the WorkBuddy **User-Agent** field. Capture them with the same User-Agent,
+for example in separate profiles of the same browser version. If two browsers send different User-Agents,
+only the sessions matching the configured value will work.
+
 ### User-Agent binding
 
 WorkBuddy binds the website session to the browser User-Agent: the same cookies return HTTP 401 with any other

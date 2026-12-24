@@ -16,7 +16,7 @@ private struct CodexCostCatchUpContext {
 extension UsageStore {
     func startCodexCostCatchUpIfNeeded(afterRefreshing provider: UsageProvider) {
         guard provider == .codex else { return }
-        if self.codexCostCatchUpStopRequested || self.codexCostCatchUpActivity?.requiresExplicitResume == true {
+        if self.codexCostCatchUpActivity?.requiresExplicitResume == true {
             guard ProviderInteractionContext.current == .userInitiated,
                   self.codexCostCatchUpTask == nil else { return }
         }
@@ -83,23 +83,9 @@ extension UsageStore {
         self.codexCostCatchUpTask = nil
         self.codexCostCatchUpToken = nil
         self.codexCostCatchUpScopeSignature = nil
-        self.codexCostCatchUpStopRequested = false
         self.codexCostCatchUpPassIsRunning = false
         self.codexCostCatchUpRestartRequested = false
         self.codexCostCatchUpActivity = nil
-    }
-
-    func stopCodexCostCatchUp() {
-        guard self.codexCostCatchUpTask != nil else { return }
-        self.codexCostCatchUpStopRequested = true
-        self.codexCostCatchUpRestartRequested = false
-        guard !self.codexCostCatchUpPassIsRunning else { return }
-        self.codexCostCatchUpActivity?.phase = .paused
-        self.codexCostCatchUpActivity?.pauseReason = .user
-        self.codexCostCatchUpTask?.cancel()
-        self.codexCostCatchUpTask = nil
-        self.codexCostCatchUpToken = nil
-        self.codexCostCatchUpScopeSignature = nil
     }
 
     private func runCodexCostCatchUp(context: CodexCostCatchUpContext) async {
@@ -121,7 +107,7 @@ extension UsageStore {
             var seenProgressKeys: Set<String> = [status.progressKey]
             while status.pending {
                 do {
-                    try self.checkCodexCostCatchUpContinuation(status: status, context: context)
+                    try self.checkCodexCostCatchUpContinuation(context)
 
                     if !publishedCurrentWindow,
                        let publishedStatus = try await self.publishAvailableCodexCostCatchUpSnapshot(
@@ -131,9 +117,7 @@ extension UsageStore {
                         status = publishedStatus
                         guard status.pending else { return }
                     }
-                    try self.checkCodexCostCatchUpContinuation(
-                        status: status,
-                        context: context)
+                    try self.checkCodexCostCatchUpContinuation(context)
                     let decision = self.codexCostCatchUpDecision(
                         mode: self.codexCostCatchUpMode,
                         previousActiveDuration: previousActiveDuration,
@@ -153,9 +137,7 @@ extension UsageStore {
                         try await self.sleepBetweenCodexCostCatchUpPasses(seconds: delay)
                     }
 
-                    try self.checkCodexCostCatchUpContinuation(
-                        status: status,
-                        context: context)
+                    try self.checkCodexCostCatchUpContinuation(context)
 
                     let previousProgressKey = status.progressKey
                     let result = try await self.advanceCodexCostCatchUp(
@@ -166,7 +148,7 @@ extension UsageStore {
                     previousActiveDuration = (previousActiveDuration ?? 0) + result.activeDuration
                     completedPasses += 1
                     didAdvance = true
-                    try self.checkCodexCostCatchUpContinuation(status: nextStatus, context: context)
+                    try self.checkCodexCostCatchUpContinuation(context)
                     publish(nextStatus, nextStatus.pending ? .indexing : .complete)
                     status = nextStatus
                     if status.pending,
@@ -225,15 +207,8 @@ extension UsageStore {
         }
     }
 
-    private func checkCodexCostCatchUpContinuation(
-        status: CostUsageFetcher.CodexScanCatchUpStatus,
-        context: CodexCostCatchUpContext) throws
-    {
+    private func checkCodexCostCatchUpContinuation(_ context: CodexCostCatchUpContext) throws {
         guard self.codexCostCatchUpContextIsCurrent(context) else { throw CancellationError() }
-        if self.codexCostCatchUpStopRequested {
-            self.publishCodexCostCatchUpActivity(status: status, context: context, phase: .paused, pauseReason: .user)
-            throw CancellationError()
-        }
     }
 
     private var partialCodexCostSnapshot: CostUsageTokenSnapshot? {

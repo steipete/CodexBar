@@ -226,7 +226,7 @@ struct SpendDashboardSessionRowTests {
     }
 
     @Test
-    func `session privacy masks thread names and projects but keeps model and date`() throws {
+    func `session privacy masks thread names and projects`() throws {
         let session = Self.session(
             id: "019f79b9-1790-7921-8d6f-258a1e92b191",
             cost: 1,
@@ -236,19 +236,15 @@ struct SpendDashboardSessionRowTests {
             modelName: "gpt-5.4")
         let model = SpendDashboardModel.build(inputs: [Self.sessionInput(sessions: [session])], now: Self.now)
         let row = try #require(model.groups.first?.sessions.first)
-        let date = SpendActivityDateFormatting.mediumDateString(Self.now)
         let masked = L("Session %@", "019f...1e92b191")
 
         let visible = row.displayIdentity(hidePersonalInfo: false)
         #expect(visible.name == "private thread name")
         #expect(visible.path == "/Users/example/Projects/private-project")
-        #expect(row
-            .displaySubtitle(hidePersonalInfo: false, calendar: .current) == "private-project · gpt-5.4 · \(date)")
 
         let hidden = row.displayIdentity(hidePersonalInfo: true)
         #expect(hidden.name == masked)
         #expect(hidden.path == nil)
-        #expect(row.displaySubtitle(hidePersonalInfo: true, calendar: .current) == "gpt-5.4 · \(date)")
     }
 
     @Test
@@ -258,29 +254,6 @@ struct SpendDashboardSessionRowTests {
         let row = try #require(model.groups.first?.sessions.first)
 
         #expect(row.displayIdentity(hidePersonalInfo: false).name == L("Session %@", "019f...1e92b191"))
-        #expect(row.displaySubtitle(hidePersonalInfo: false, calendar: .current)
-            == SpendActivityDateFormatting.mediumDateString(Self.now))
-    }
-
-    @Test
-    func `session subtitles use the dashboard date at the UTC midnight boundary`() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
-        let activity = Self.now.addingTimeInterval(30 * 60)
-        let model = SpendDashboardModel.build(
-            inputs: [Self.sessionInput(sessions: [Self.session(
-                id: "midnight",
-                cost: 1,
-                tokens: 10,
-                lastActivity: activity)])],
-            requestedDays: 90,
-            now: activity,
-            calendar: calendar)
-        let group = try #require(model.groups.first)
-        let row = try #require(group.sessions.first)
-        let expected = SpendActivityDateFormatting.mediumDateString(activity, calendar: group.calendar)
-        #expect(row.displaySubtitle(hidePersonalInfo: false, calendar: group.calendar) == expected)
-        #expect(row.displaySubtitle(hidePersonalInfo: true, calendar: group.calendar) == expected)
     }
 
     @Test(arguments: [false, true])
@@ -297,10 +270,8 @@ struct SpendDashboardSessionRowTests {
         let group = try #require(model.groups.first)
         let row = try #require(group.sessions.first)
         let identity = row.displayIdentity(hidePersonalInfo: hidePersonalInfo)
-        let subtitle = row.displaySubtitle(hidePersonalInfo: hidePersonalInfo, calendar: group.calendar)
         #expect(identity.name == (hidePersonalInfo ? L("Session %@", "fixt...-session") : "Synthetic client work"))
         #expect(identity.path == (hidePersonalInfo ? nil : "/Users/example/Projects/synthetic-client"))
-        #expect(subtitle.contains("synthetic-client") == !hidePersonalInfo)
         #expect(row.totalCost == 2.5)
         #expect(row.totalTokens == 20)
         #expect(row.rank == 1)

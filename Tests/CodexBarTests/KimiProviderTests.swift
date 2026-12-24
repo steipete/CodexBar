@@ -240,7 +240,7 @@ struct KimiSettingsReaderTests {
     @Test
     func `uses default code API base URL when override is absent`() throws {
         let url = try KimiSettingsReader.codeAPIBaseURL(environment: [:])
-        #expect(url == KimiSettingsReader.defaultCodeAPIBaseURL)
+        #expect(url == KimiRegion.china.apiBaseURL)
     }
 
     @Test
