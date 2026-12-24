@@ -436,13 +436,14 @@ struct UsageStoreCodexCostCatchUpPublicationTests {
             cacheRoot: env.cacheRoot,
             codexTraceDatabaseURL: env.root.appendingPathComponent("missing.sqlite"))
         options.refreshMinIntervalSeconds = 0
-        let expected = try await CostUsageFetcher.loadTokenSnapshot(
+        let expected = try await CostUsageFetcher.loadTokenResult(
             provider: .codex,
             environment: [:],
             now: now,
             allowPricingRefresh: false,
             includePiSessions: false,
-            scannerOptions: options)
+            scannerOptions: options,
+            reportContext: .regular).snapshot
         #expect(expected.last30DaysTokens == 100)
         #expect(expected.historyCoverageIsEstablished)
         let piCacheURL = PiSessionCostCacheIO.cacheFileURL(cacheRoot: env.cacheRoot)

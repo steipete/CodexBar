@@ -83,13 +83,11 @@ struct CostUsageDiscoveryRecoveryTests {
         #expect(repaired.filePathBySessionId["parent-first"] == nil)
         #expect(repaired.filePathBySessionId["parent-second"] == nil)
         #expect(cache.codexScanCatchUpPending == false)
-        let view = CostUsageStoreAccess.readView(
-            cacheRoot: env.cacheRoot,
-            home: env.codexStoreHome,
-            calendar: options.calendar,
-            purpose: .report)
+        let range = CostUsageScanner.CostUsageDayRange(since: day, until: day, calendar: options.calendar)
+        let view = CostUsageStoreAccess.readReport(
+            cacheRoot: env.cacheRoot, home: env.codexStoreHome, range: range)
         #expect(view.historyCoverageIsEstablished(
-            range: .init(since: day, until: day, calendar: options.calendar),
+            range: range,
             rootsFingerprint: CostUsageScanner.codexRootsFingerprint(options: options)) == !keepSibling)
         if !keepSibling {
             #expect(cache.codexScanInventoryPaths == [control.path])

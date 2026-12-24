@@ -16,7 +16,10 @@ extension CostUsageStoreReadWorkTests {
         let bytes = try Data(contentsOf: fixture.pendingURL)
         let roots = CostUsageScanner.codexRootsFingerprint(options: fixture.base.options)
         for purpose in [CostUsageStoreReadPurpose.activity, .report] {
-            let view = fixture.base.store.syncLoadCodexReadView(calendar: fixture.base.calendar, purpose: purpose)
+            let view = purpose == .report
+                ? fixture.base.store.syncLoadCodexReport(
+                    range: fixture.base.range, cacheRoot: fixture.base.env.cacheRoot)
+                : fixture.base.store.syncLoadCodexReadView(calendar: fixture.base.calendar, purpose: purpose)
             #expect(!view.historyCoverageIsEstablished(range: fixture.base.range, rootsFingerprint: roots))
         }
         let cached = try #require(await fixture.base.cachedSnapshot())
@@ -242,7 +245,10 @@ extension CostUsageStoreReadWorkTests {
         defer { fixture.base.remove() }
         let roots = CostUsageScanner.codexRootsFingerprint(options: fixture.base.options)
         for purpose in [CostUsageStoreReadPurpose.status, .activity, .report] {
-            let view = fixture.base.store.syncLoadCodexReadView(calendar: fixture.base.calendar, purpose: purpose)
+            let view = purpose == .report
+                ? fixture.base.store.syncLoadCodexReport(
+                    range: fixture.base.range, cacheRoot: fixture.base.env.cacheRoot)
+                : fixture.base.store.syncLoadCodexReadView(calendar: fixture.base.calendar, purpose: purpose)
             #expect(!view.historyCoverageIsEstablished(range: fixture.base.range, rootsFingerprint: roots))
         }
     }

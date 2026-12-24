@@ -160,7 +160,46 @@ extension CostUsageScanner {
     }
 }
 
+extension CodexReportViewRequest {
+    init(range: CostUsageScanner.CostUsageDayRange, cacheRoot: URL?, includesQuotaSlices: Bool = true) {
+        self.init(
+            calendar: range.calendar,
+            cacheRoot: cacheRoot,
+            roots: [],
+            range: range,
+            rootsFingerprint: [:],
+            sourceScope: nil,
+            requireCompleteHistory: false,
+            includesQuotaSlices: includesQuotaSlices)
+    }
+}
+
+extension CostUsageStore {
+    /// The saved history of a window, read past the shortcut for unfinished scans.
+    nonisolated func syncLoadCodexReport(
+        range: CostUsageScanner.CostUsageDayRange, cacheRoot: URL?) -> CostUsageStoreReadView
+    {
+        self.syncLoadCodexReadView(
+            calendar: range.calendar,
+            purpose: .report,
+            report: CodexReportViewRequest(range: range, cacheRoot: cacheRoot))
+    }
+}
+
+extension CostUsageStoreAccess {
+    static func readReport(
+        cacheRoot: URL, home: String, range: CostUsageScanner.CostUsageDayRange) -> CostUsageStoreReadView
+    {
+        self.sharedReadStores.store(cacheRoot: cacheRoot, home: home)
+            .syncLoadCodexReport(range: range, cacheRoot: cacheRoot)
+    }
+}
+
 extension CostUsageStoreReadView {
+    func dailyReport(range: CostUsageScanner.CostUsageDayRange, cacheRoot: URL?) -> CostUsageDailyReport {
+        self.reports(range: range, cacheRoot: cacheRoot, roots: [], includeBreakdowns: false).daily
+    }
+
     func projects(range: CostUsageScanner.CostUsageDayRange, cacheRoot: URL?) -> [CostUsageProjectBreakdown] {
         self.reports(range: range, cacheRoot: cacheRoot, roots: []).projects
     }

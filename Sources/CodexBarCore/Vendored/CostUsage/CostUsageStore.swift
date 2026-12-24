@@ -462,10 +462,11 @@ extension CostUsageStore {
     nonisolated func syncLoadCodexReadView(
         calendar: Calendar,
         purpose: CostUsageStoreReadPurpose,
-        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil) -> CostUsageStoreReadView
+        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil,
+        report: CodexReportViewRequest? = nil) -> CostUsageStoreReadView
     {
         self.syncWithStoreIsolation { store in
-            store.loadCodexReadView(calendar: calendar, purpose: purpose, sourceScope: sourceScope)
+            store.loadCodexReadView(calendar: calendar, purpose: purpose, sourceScope: sourceScope, report: report)
         }
     }
 
