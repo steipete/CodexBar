@@ -3,6 +3,8 @@ import datetime
 import json
 import os
 from pathlib import Path
+import pwd
+import shutil
 import subprocess
 import tempfile
 import time
@@ -105,6 +107,36 @@ else:
         settings = self.root / 'config/codexbar/linux.json'
         self.assertEqual(json.loads(settings.read_text())['refreshSeconds'], 900)
         self.assertEqual(settings.stat().st_mode & 0o077, 0)
+
+    def test_tmp_runtime_fallback_requires_a_private_directory(self):
+        # Without XDG_RUNTIME_DIR, Qt rejects a non-directory runtime-<user> and the client falls back to TMPDIR.
+        shared = self.root / 'shared-tmp'
+        shared.mkdir()
+        (shared / f'runtime-{pwd.getpwuid(os.getuid()).pw_name}').write_text('')
+        environment = {key: value for key, value in self.environment.items() if key != 'XDG_RUNTIME_DIR'}
+        environment['TMPDIR'] = str(shared)
+        fallback = shared / f'codexbar-{os.getuid()}'
+
+        def snapshot():
+            return subprocess.run([str(APP), '--snapshot'], env=environment, capture_output=True, text=True, timeout=5)
+
+        # Earlier releases created this directory with the default umask; its owner keeps it, now owner-only.
+        fallback.mkdir()
+        fallback.chmod(0o755)
+        result = snapshot()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('CodexBar desktop is not running', result.stderr)
+        self.assertEqual(fallback.stat().st_mode & 0o777, 0o700)
+
+        # Another user could plant the fallback name as a symlink into a directory they control.
+        shutil.rmtree(fallback)
+        elsewhere = self.root / 'elsewhere'
+        elsewhere.mkdir(mode=0o700)
+        fallback.symlink_to(elsewhere)
+        result = snapshot()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Cannot create a private runtime directory', result.stderr)
+        self.assertFalse((elsewhere / 'codexbar-linux').exists())
 
     def test_scoped_windows_reach_private_snapshots_without_exporting_identifiers(self):
         usage = {
