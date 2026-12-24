@@ -75,17 +75,14 @@ struct CostUsageOrphanForkTests {
         #expect(cache.codexScanCatchUpPending == false)
         #expect(cache.codexScanCompletedFiles == 4)
         #expect(cache.codexScanTotalFiles == 4)
-        let view = CostUsageStoreAccess.readView(
-            cacheRoot: env.cacheRoot,
-            home: env.codexStoreHome,
-            calendar: calendar,
-            purpose: .report)
+        let fullRange = CostUsageScanner.CostUsageDayRange(since: old, until: now, calendar: calendar)
+        let view = CostUsageStoreAccess.readReport(
+            cacheRoot: env.cacheRoot, home: env.codexStoreHome, range: fullRange)
         let range = CostUsageScanner.CostUsageDayRange(since: now, until: now, calendar: calendar)
         #expect(view.historyCoverageIsEstablished(
             range: range, rootsFingerprint: CostUsageScanner.codexRootsFingerprint(options: options)) == !currentTokens)
         #expect(view.days["2026-09-30"]?.values.first?.first == 20)
         #expect(!view.hasPendingScan)
-        let fullRange = CostUsageScanner.CostUsageDayRange(since: old, until: now, calendar: calendar)
         #expect(!view.historyCoverageIsEstablished(
             range: fullRange, rootsFingerprint: CostUsageScanner.codexRootsFingerprint(options: options)))
         #expect(view.dailyReport(range: fullRange, cacheRoot: env.cacheRoot).data

@@ -75,6 +75,15 @@ struct CostUsageTemporalTotals {
         self.addCost(costUSD, isComplete: costIsComplete)
     }
 
+    mutating func merge(_ other: Self) {
+        self.completeTokens = self.completeTokens && other.completeTokens
+        self.tokensAreValid = self.tokensAreValid && other.tokensAreValid
+        if other.sawTokens { self.addTokens(other.tokens) }
+        self.completeCost = self.completeCost && other.completeCost
+        self.costIsValid = self.costIsValid && other.costIsValid
+        if other.sawCost { self.addCost(other.cost) }
+    }
+
     func hourlyEntry(hour: Date) -> CostUsageHourlyEntry {
         CostUsageHourlyEntry(
             hour: hour,

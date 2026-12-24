@@ -4,6 +4,35 @@ import Testing
 
 struct ClaudeCLIAuthStatusProbeTests {
     @Test
+    func `a missing probe folder never moves a relative profile into another folder`() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let binary = root.appendingPathComponent("claude")
+        let script = """
+        #!/bin/sh
+        case "$PWD" in */CodexBar-ClaudeProbe-*) ;; *) exit 1 ;; esac
+        [ "$CLAUDE_SECURESTORAGE_CONFIG_DIR" = "\(root.lastPathComponent)" ] &&
+        [ "$CLAUDE_CONFIG_DIR" = "$EXPECTED_PROFILE" ] &&
+          echo '{"loggedIn":true}'
+        """
+        try script.write(to: binary, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
+        // A folder below a file cannot be created.
+        let dedicated = binary.appendingPathComponent("x", isDirectory: true)
+        let profile = dedicated.appendingPathComponent(root.lastPathComponent, isDirectory: true)
+        let env = ["HOME": root.path, "CLAUDE_CONFIG_DIR": root.lastPathComponent, "EXPECTED_PROFILE": profile.path]
+        await ClaudeStatusProbe.$dedicatedProbeDirectoryOverrideForTesting
+            .withValue(dedicated) {
+                let credentials = ClaudeConfigPaths.credentialsURL(environment: env)
+                #expect(credentials == profile.appendingPathComponent(".credentials.json"))
+                #expect(ClaudeConfigPaths.costProjectsRoots(environment: env).first?.path == profile.path + "/projects")
+                let status = await ClaudeCLIAuthStatusProbe.authenticationStatus(binary: binary.path, environment: env)
+                #expect(status == .loggedIn)
+            }
+    }
+
+    @Test
     func `parses logged in status`() {
         #expect(ClaudeCLIAuthStatusProbe.parseStatus(#"{"loggedIn":true,"authMethod":"claude.ai"}"#) == .loggedIn)
     }

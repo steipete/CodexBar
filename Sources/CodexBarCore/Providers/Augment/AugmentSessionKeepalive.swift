@@ -34,7 +34,7 @@ public final class AugmentSessionKeepalive {
     private var lastRefreshAttempt: Date?
     private var lastSuccessfulRefresh: Date?
     /// The last browser read stays valid until then; nil reads again on the next tick.
-    private var nextSessionCheck: Date?
+    package var nextSessionCheck: Date?
     var isRefreshing: Bool {
         !self.refreshTasks.isEmpty
     }

@@ -392,16 +392,7 @@ extension CostUsageStore {
         sinceDay: String?,
         untilDay: String) throws -> [CostUsageStoreFileDayAggregate]
     {
-        var sql = """
-        SELECT f.path, a.day, a.model, a.input_tokens, a.cached_tokens, a.output_tokens,
-               a.reasoning_tokens, a.request_count, a.authoritative_cost_nanos,
-               a.standard_input_tokens, a.standard_cached_tokens, a.standard_output_tokens,
-               a.priority_input_tokens, a.priority_cached_tokens, a.priority_output_tokens,
-               a.standard_tokens, a.priority_tokens,
-               a.ultrafast_input_tokens, a.ultrafast_cached_tokens, a.ultrafast_output_tokens, a.ultrafast_tokens
-        FROM files f CROSS JOIN file_day_aggregates a ON f.id = a.file_id
-        WHERE f.path = ? AND a.day <= ?
-        """
+        var sql = self.fileDayAggregatesSQL + " WHERE f.path = ? AND a.day <= ?"
         var boundValues: [String] = [path, untilDay]
         if let sinceDay {
             sql += " AND a.day >= ?"
@@ -413,40 +404,7 @@ extension CostUsageStore {
         for (index, value) in boundValues.enumerated() {
             Self.bind(value, to: statement, at: Int32(index + 1))
         }
-        var values: [CostUsageStoreFileDayAggregate] = []
-        var result = sqlite3_step(statement)
-        while result == SQLITE_ROW {
-            guard let path = Self.columnText(statement, at: 0),
-                  let day = Self.columnText(statement, at: 1),
-                  let model = Self.columnText(statement, at: 2)
-            else { throw StoreError.invalidData }
-            values.append(CostUsageStoreFileDayAggregate(
-                path: path,
-                aggregate: CostUsageStoreDayAggregate(
-                    day: day,
-                    model: model,
-                    inputTokens: sqlite3_column_int64(statement, 3),
-                    cachedTokens: sqlite3_column_int64(statement, 4),
-                    outputTokens: sqlite3_column_int64(statement, 5),
-                    reasoningTokens: sqlite3_column_int64(statement, 6),
-                    requestCount: sqlite3_column_int64(statement, 7),
-                    authoritativeCostNanos: sqlite3_column_int64(statement, 8),
-                    standardInputTokens: sqlite3_column_int64(statement, 9),
-                    standardCachedTokens: sqlite3_column_int64(statement, 10),
-                    standardOutputTokens: sqlite3_column_int64(statement, 11),
-                    priorityInputTokens: sqlite3_column_int64(statement, 12),
-                    priorityCachedTokens: sqlite3_column_int64(statement, 13),
-                    priorityOutputTokens: sqlite3_column_int64(statement, 14),
-                    standardTokens: sqlite3_column_int64(statement, 15),
-                    priorityTokens: sqlite3_column_int64(statement, 16),
-                    ultrafastInputTokens: sqlite3_column_int64(statement, 17),
-                    ultrafastCachedTokens: sqlite3_column_int64(statement, 18),
-                    ultrafastOutputTokens: sqlite3_column_int64(statement, 19),
-                    ultrafastTokens: sqlite3_column_int64(statement, 20))))
-            result = sqlite3_step(statement)
-        }
-        guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
-        return values
+        return try self.fileDayAggregates(from: statement)
     }
 
     /// Point-lookup of usage-row payloads for a replacement swap: the adapter re-evaluates
@@ -506,37 +464,17 @@ extension CostUsageStore {
         return rows
     }
 
-    static func fileDayAggregateQuerySQL(path: String?, home: String?, nativeOnly: Bool) -> String {
-        var sql = """
-        SELECT f.path, a.day, a.model, a.input_tokens, a.cached_tokens, a.output_tokens,
-               a.reasoning_tokens, a.request_count, a.authoritative_cost_nanos,
-               a.standard_input_tokens, a.standard_cached_tokens, a.standard_output_tokens,
-               a.priority_input_tokens, a.priority_cached_tokens, a.priority_output_tokens,
-               a.standard_tokens, a.priority_tokens,
-               a.ultrafast_input_tokens, a.ultrafast_cached_tokens, a.ultrafast_output_tokens, a.ultrafast_tokens
-        FROM files f CROSS JOIN file_day_aggregates a ON f.id = a.file_id
-        """
-        sql += self.fileScopeSQL(path: path, home: home)
-        if nativeOnly {
-            sql += (path == nil && home == nil ? " WHERE " : " AND ")
-                + "COALESCE(json_extract(CAST(f.scan_state AS TEXT), '$.source'), 'nativeCodexSessionLogs')"
-                + " = 'nativeCodexSessionLogs'"
-        }
-        sql += " ORDER BY f.path, a.day, a.model"
-        return sql
-    }
+    private static let fileDayAggregatesSQL = """
+    SELECT f.path, a.day, a.model, a.input_tokens, a.cached_tokens, a.output_tokens,
+           a.reasoning_tokens, a.request_count, a.authoritative_cost_nanos,
+           a.standard_input_tokens, a.standard_cached_tokens, a.standard_output_tokens,
+           a.priority_input_tokens, a.priority_cached_tokens, a.priority_output_tokens,
+           a.standard_tokens, a.priority_tokens,
+           a.ultrafast_input_tokens, a.ultrafast_cached_tokens, a.ultrafast_output_tokens, a.ultrafast_tokens
+    FROM files f CROSS JOIN file_day_aggregates a ON f.id = a.file_id
+    """
 
-    static func readFileDayAggregates(
-        _ database: OpaquePointer,
-        path: String?,
-        home: String? = nil,
-        nativeOnly: Bool = false) throws -> [CostUsageStoreFileDayAggregate]
-    {
-        let statement = try self.prepare(
-            database,
-            self.fileDayAggregateQuerySQL(path: path, home: home, nativeOnly: nativeOnly))
-        defer { sqlite3_finalize(statement) }
-        self.bindFileScope(path: path, home: home, to: statement)
+    private static func fileDayAggregates(from statement: OpaquePointer) throws -> [CostUsageStoreFileDayAggregate] {
         var values: [CostUsageStoreFileDayAggregate] = []
         var result = sqlite3_step(statement)
         while result == SQLITE_ROW {
@@ -571,6 +509,32 @@ extension CostUsageStore {
         }
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
         return values
+    }
+
+    static func fileDayAggregateQuerySQL(path: String?, home: String?, nativeOnly: Bool) -> String {
+        var sql = self.fileDayAggregatesSQL
+        sql += self.fileScopeSQL(path: path, home: home)
+        if nativeOnly {
+            sql += (path == nil && home == nil ? " WHERE " : " AND ")
+                + "COALESCE(json_extract(CAST(f.scan_state AS TEXT), '$.source'), 'nativeCodexSessionLogs')"
+                + " = 'nativeCodexSessionLogs'"
+        }
+        sql += " ORDER BY f.path, a.day, a.model"
+        return sql
+    }
+
+    static func readFileDayAggregates(
+        _ database: OpaquePointer,
+        path: String?,
+        home: String? = nil,
+        nativeOnly: Bool = false) throws -> [CostUsageStoreFileDayAggregate]
+    {
+        let statement = try self.prepare(
+            database,
+            self.fileDayAggregateQuerySQL(path: path, home: home, nativeOnly: nativeOnly))
+        defer { sqlite3_finalize(statement) }
+        self.bindFileScope(path: path, home: home, to: statement)
+        return try self.fileDayAggregates(from: statement)
     }
 }
 

@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "3feb38a3e8e73de7", // Adding up one session at a time leaves the ledger unchanged.
         "8ddc35063ca79d1d", // Archives join the plain sessions; rows read before stay the same.
         "c79d9650918af0b8", // Remembers what the last scan read; its rows are unchanged.
         "9555b053616a03da", // Same prices, one lookup for each request.
@@ -236,6 +237,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "3feb38a3e8e73de7",
             "8ddc35063ca79d1d",
             "c79d9650918af0b8",
             "9555b053616a03da",
@@ -462,10 +464,11 @@ extension CostUsageStore {
     nonisolated func syncLoadCodexReadView(
         calendar: Calendar,
         purpose: CostUsageStoreReadPurpose,
-        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil) -> CostUsageStoreReadView
+        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil,
+        report: CodexReportViewRequest? = nil) -> CostUsageStoreReadView
     {
         self.syncWithStoreIsolation { store in
-            store.loadCodexReadView(calendar: calendar, purpose: purpose, sourceScope: sourceScope)
+            store.loadCodexReadView(calendar: calendar, purpose: purpose, sourceScope: sourceScope, report: report)
         }
     }
 

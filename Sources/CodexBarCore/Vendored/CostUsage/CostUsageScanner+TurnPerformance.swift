@@ -87,27 +87,28 @@ extension CostUsageScanner {
             var firstTimestamp: Int64 = .max
             var lastTimestamp: Int64 = .min
             var valid = true
+
+            mutating func add(_ row: CodexUsageRow) {
+                let sum = self.tokens.addingReportingOverflow(row.output)
+                let inputSum = self.input.addingReportingOverflow(row.input)
+                let cacheSum = self.cached.addingReportingOverflow(row.cached)
+                self.tokens = sum.partialValue
+                self.input = inputSum.partialValue
+                self.cached = cacheSum.partialValue
+                self.validCache = self.validCache && !inputSum.overflow && !cacheSum.overflow
+                    && row.input >= 0 && row.cached >= 0 && row.cached <= row.input
+                self.models.insert(row.rawModel ?? row.model)
+                self.valid = self.valid && !sum.overflow && row.output >= 0 && row.timestampUnixMs != nil
+                if let timestamp = row.timestampUnixMs {
+                    self.firstTimestamp = min(self.firstTimestamp, timestamp)
+                    self.lastTimestamp = max(self.lastTimestamp, timestamp)
+                }
+            }
         }
         var outputs: [String: Output] = [:]
         for row in usage.codexRows ?? [] {
             guard row.responseID != nil, let turnID = row.turnID, states[turnID] != nil else { continue }
-            var output = outputs[turnID] ?? Output()
-            let sum = output.tokens.addingReportingOverflow(row.output)
-            output.tokens = sum.partialValue
-            let inputSum = output.input.addingReportingOverflow(row.input)
-            let cacheSum = output.cached.addingReportingOverflow(row.cached)
-            output.input = inputSum.partialValue
-            output.cached = cacheSum.partialValue
-            output.validCache = output.validCache && !inputSum.overflow && !cacheSum.overflow
-                && row.input >= 0 && row.cached >= 0 && row.cached <= row.input
-            output.models.insert(row.rawModel ?? row.model)
-            output.valid = output.valid && !sum.overflow && row.output >= 0
-                && row.timestampUnixMs != nil
-            if let timestamp = row.timestampUnixMs {
-                output.firstTimestamp = min(output.firstTimestamp, timestamp)
-                output.lastTimestamp = max(output.lastTimestamp, timestamp)
-            }
-            outputs[turnID] = output
+            outputs[turnID, default: Output()].add(row)
         }
         return states.keys.sorted().compactMap { turnID in
             guard let state = states[turnID], state.hasRejectedUsage != true, let completion = state.completion,

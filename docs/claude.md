@@ -161,7 +161,8 @@ before waiting for pending terminal cleanup to finish. Quitting the app can shor
 The CLI waits five seconds for `claude auth status --json`. A slow check can finish in the background for up to
 60 seconds total. One-shot commands wait for that check to exit after printing the result.
 Checks run one at a time within each CodexBar process. A confirmed sign-out after a missing
-browser session directs you to `claude auth login`.
+browser session directs you to `claude auth login`. During interactive CLI login, CodexBar waits for a successful
+process exit before refreshing usage. The login timeout still applies.
 
 `codexbar serve` reuses a response within its configured refresh interval (60 seconds by default). Once it expires,
 a new CLI measurement can launch Claude Code again. Increase `--refresh-interval` to poll less often.
@@ -720,7 +721,9 @@ mode. The additive field is omitted after recovery and from shell rows.
   Auto refresh can retry CLI instead of stopping at missing OAuth credentials. They do not establish availability
   for a previously unverified account; the existing Keychain and prompt policies still apply.
 - Probe working directory: `~/Library/Application Support/CodexBar/ClaudeProbe` with local Claude settings that disable
-  deep-link URL handler registration during headless probes.
+  deep-link URL handler registration during headless probes. If that directory is unavailable, auth checks
+  launch in a private folder, and creating that is retried with the next check. A relative `CLAUDE_CONFIG_DIR` always
+  belongs to the probe directory, so it counts as signed out while that directory is unavailable.
 - After transient probes exit, CodexBar removes Claude Code `.jsonl` session artifacts for that dedicated
   `ClaudeProbe` project directory so background `/usage` polling does not clutter the user's Claude project history.
 - Command flow:
@@ -833,7 +836,7 @@ mode. The additive field is omitted after recovery and from shell rows.
   - GPT usage recorded through Claude Code uses the bundled OpenAI model's long-context boundary (272K for supported models), while retaining catalog rates. Uncached input and cache-read/create tokens all contribute to the prompt length. Saved reports are recalculated after pricing corrections without discarding retained Codex history.
   - Retained Claude/Vertex rows rebuild once to preserve known one-hour writes and the unknown-duration remainder separately. The cache-savings counterfactual uses the one-hour price for that remainder; ordinary cost totals retain their existing pricing fallback.
   - Native provider cache: `~/Library/Caches/CodexBar/cost-usage/claude-v6.json`. This is a small manifest; its sibling `claude-v6.json.fragments` directory holds immutable shards grouped by transcript project/directory, including source identities and empty-file parse offsets. File records are JSON; the response rows behind them are packed in a compact binary form. Message and request identifiers are only compared, so rows keep a 15-character fingerprint of each. JSON shards from 0.88.1 and earlier still load, and the next save after a transcript change packs them without rereading transcripts.
-  - Report memo: `~/Library/Caches/CodexBar/cost-usage/claude-v6.report-memo.json` stores the daily report and references its source stamps, which are spread over up to 32 shards (one for every 256 transcripts), so a launch opens a few dozen files instead of one per project. It is reused only while transcript inventory, cache/pricing artifacts, requested window, and report-semantics revision still match.
+  - Report memo: `~/Library/Caches/CodexBar/cost-usage/claude-v6.report-memo.json` stores the daily report and references its source stamps, which are spread over up to 32 shards depending on the number of transcripts, so a launch opens a few dozen files instead of one per project. It is reused only while transcript inventory, cache/pricing artifacts, requested window, and report-semantics revision still match.
   - Large history refreshes price account, conversation, and project groups by index into the reconciled requests. Reports with more than 4,096 exact quota events store those events as a checksummed binary block inside the JSON memo. Existing event arrays remain readable and switch formats on the next report write. Upgrading does not require a transcript rescan. Older versions may rebuild the report after a downgrade.
   - Exact quota events are kept only for the regular report, whose quota weeks read them. The all-time Usage & Spend report keeps hourly and daily totals. After loading a persisted report, the report memo owns its decoded values; the fragment cache keeps the metadata needed for unchanged saves without retaining a second decoded header.
   - Publishing a report releases its decoded transcript rows from memory. The completed report stays warm for unchanged refreshes; a changed source reloads its disk shards and retains them through the next update before releasing them again.

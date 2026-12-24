@@ -1,6 +1,46 @@
 import Foundation
 
 extension CostUsageScanner {
+    /// Every session of a report, added up one at a time, and the prices they were added up with.
+    struct CodexPreparedSessions {
+        let range: CostUsageDayRange
+        private let priorityTurns: [String: CodexPriorityTurnMetadata]
+        private let modelsDevCatalog: ModelsDevCatalog
+        private let customPricing: CostUsageCustomPricing
+        private(set) var files: [String: CodexReportSums] = [:]
+
+        init(
+            range: CostUsageDayRange,
+            priorityTurns: [String: CodexPriorityTurnMetadata],
+            modelsDevCatalog: ModelsDevCatalog?)
+        {
+            self.range = range
+            self.priorityTurns = priorityTurns
+            self.modelsDevCatalog = modelsDevCatalog ?? ModelsDevCatalog(providers: [:])
+            self.customPricing = CostUsagePricing.customPricingOverlay()
+        }
+
+        func pricing() -> CodexReportPricing {
+            CodexReportPricing(
+                priorityTurns: self.priorityTurns,
+                modelsDevCatalog: self.modelsDevCatalog,
+                modelsDevCacheRoot: nil,
+                customPricing: self.customPricing,
+                pricingResolver: CostUsagePricing.CodexResolver(catalog: self.modelsDevCatalog))
+        }
+
+        mutating func add(
+            _ usage: CostUsageFileUsage,
+            path: String,
+            pricing: CodexReportPricing,
+            keeping detail: CodexReportDetail)
+        {
+            var sums = pricing.sums(usage, range: self.range, keeping: detail)
+            sums.turnPerformance = CostUsageScanner.codexTurnPerformanceSamples(usage: usage, range: self.range)
+            self.files[path] = sums
+        }
+    }
+
     static func codexCache(_ cache: CostUsageCache, scopedTo roots: [URL]) -> CostUsageCache {
         var scoped = cache
         var folders = CodexSessionFolders(roots: roots)
@@ -22,6 +62,7 @@ extension CostUsageScanner {
         includeProjects: Bool = true,
         includeQuotaSlices: Bool = true,
         priorityTurns: [String: CodexPriorityTurnMetadata]? = nil,
+        prepared: CodexPreparedSessions? = nil,
         modelsDevCatalogLoader: (URL?) -> ModelsDevCatalog? = {
             CostUsagePricing.modelsDevCatalog(cacheRoot: $0)
         })
@@ -30,28 +71,25 @@ extension CostUsageScanner {
             projects: [CostUsageProjectBreakdown],
             sessions: [CostUsageSessionBreakdown])
     {
-        let priorityTurns = priorityTurns ?? cache.codexResolvedPriorityTurns ?? [:]
         // One refresh owns the pricing context; file reports feed both session and project projections.
-        let resolvedModelsDevCatalog = modelsDevCatalog
-            ?? modelsDevCatalogLoader(modelsDevCacheRoot)
-            ?? ModelsDevCatalog(providers: [:])
-        let pricingResolver = CostUsagePricing.CodexResolver(catalog: resolvedModelsDevCatalog)
-        let context = CodexReportDayPricingContext(
-            priorityTurns: priorityTurns,
-            modelsDevCatalog: resolvedModelsDevCatalog,
-            modelsDevCacheRoot: nil,
-            customPricing: CostUsagePricing.customPricingOverlay(),
-            pricingResolver: pricingResolver)
-        let prepared = includeBreakdowns ? cache.files.mapValues { context.preparedFile($0, range: range) } : nil
+        var prepared = prepared ?? CodexPreparedSessions(
+            range: range,
+            priorityTurns: priorityTurns ?? cache.codexResolvedPriorityTurns ?? [:],
+            modelsDevCatalog: modelsDevCatalog ?? modelsDevCatalogLoader(modelsDevCacheRoot))
+        let pricing = prepared.pricing()
+        for (path, usage) in cache.files where prepared.files[path] == nil {
+            prepared.add(usage, path: path, pricing: pricing, keeping: includeQuotaSlices ? .timeline : .sums)
+        }
+        let sums = prepared.files
         func report(_ scope: CostUsageCache, includeTemporal: Bool = false) -> CostUsageDailyReport {
             Self.buildCodexReportFromCache(
                 cache: scope,
                 range: range,
-                modelsDevCatalog: resolvedModelsDevCatalog,
-                priorityTurns: priorityTurns,
-                pricingResolver: pricingResolver,
-                customPricing: context.customPricing,
-                preparedFiles: prepared,
+                modelsDevCatalog: pricing.modelsDevCatalog,
+                priorityTurns: pricing.priorityTurns,
+                pricingResolver: pricing.pricingResolver,
+                customPricing: pricing.customPricing,
+                sessions: sums,
                 includeTemporal: includeTemporal,
                 includeQuotaSlices: includeQuotaSlices)
         }
@@ -66,7 +104,7 @@ extension CostUsageScanner {
                 sinceKey: range.scanSinceKey,
                 untilKey: range.scanUntilKey,
                 calendar: range.calendar)
-                || !Self.codexTurnPerformanceSamples(usage: usage, range: range).isEmpty
+                || sums[filePath]?.turnPerformance.isEmpty == false
             else {
                 continue
             }
@@ -137,7 +175,7 @@ extension CostUsageScanner {
         }
         let location = CostUsageStoreLocation(cacheRoot: modelsDevCacheRoot)
         let sessions = latestSessions.compactMap { id, file -> CostUsageSessionBreakdown? in
-            let performanceSamples = Self.codexTurnPerformanceSamples(usage: file.usage, range: range)
+            let performanceSamples = sums[file.path]?.turnPerformance ?? []
             // A turn can complete after midnight with all billed requests on the previous day.
             guard !file.report.data.isEmpty || !performanceSamples.isEmpty else { return nil }
             return Self.codexSessionBreakdown(

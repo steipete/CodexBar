@@ -178,7 +178,7 @@ extension CostUsageScanner {
     }
 }
 
-extension CostUsageScanner.CodexReportDayPricingContext {
+extension CostUsageScanner.CodexReportSums {
     /// Keep file evidence separate. One ambiguous group can affect a project's cost without changing
     /// the price shown for an independently owned session.
     mutating func include(_ file: Self) {
@@ -187,39 +187,32 @@ extension CostUsageScanner.CodexReportDayPricingContext {
         self.requestPricingEvidenceGroups.formUnion(file.requestPricingEvidenceGroups)
         self.incompletePricingEvidenceGroups.formUnion(file.incompletePricingEvidenceGroups)
         self.authoritativeCostEvidenceGroups.formUnion(file.authoritativeCostEvidenceGroups)
-        for (day, models) in file.rowsByDayModel {
-            for (model, batches) in models {
-                self.rowsByDayModel[day, default: [:]][model, default: []].append(contentsOf: batches)
+        for (key, added) in file.groups {
+            if let known = self.groups.index(forKey: key) {
+                self.groups.values[known].merge(added)
+            } else {
+                self.groups[key] = added
             }
         }
     }
+}
 
-    func preparedFile(
+extension CostUsageScanner.CodexReportPricing {
+    /// Adds up one session. The sums, not its rows, go into the reports.
+    func sums(
         _ usage: CostUsageFileUsage,
-        range: CostUsageScanner.CostUsageDayRange) -> Self
+        range: CostUsageScanner.CostUsageDayRange,
+        keeping detail: CostUsageScanner.CodexReportDetail) -> CostUsageScanner.CodexReportSums
     {
         #if DEBUG
         CostUsageStoreTestHooks.current.readWorkRecorder?.recordReportFile()
         #endif
-        var result = self
+        var result = CostUsageScanner.CodexReportSums()
+        result.hasBilledTokens = CostUsageScanner.codexFileHasBilledTokens(usage)
         var usage = usage
         if CostUsageScanner.needsCodexPricingMetadata(usage, range: range) {
             usage = CostUsageScanner.codexFileUsageWithPricingMetadata(
                 usage, range: range, priorityTurns: self.priorityTurns)
-        }
-        // Apply the free Auto-review policy to report copies; never overwrite saved request prices.
-        if usage.codexSession?.hasCreatorAccount == true {
-            for (index, row) in (usage.codexRows ?? []).enumerated() {
-                guard row.knownCostNanos == nil, row.eventIndex != nil, (row.unpricedTokens ?? 0) == 0,
-                      CostUsageScanner.codexAutoReviewIsIncludedInPlan(
-                          model: row.model, timestampUnixMs: row.timestampUnixMs, hasCreatorAccount: true),
-                      self.customPricing.rates(
-                          providerID: CostUsagePricing.codexModelsDevProviderID,
-                          model: CostUsageScanner.codexPricedModel(
-                              for: row, priorityTurns: self.priorityTurns)) == nil
-                else { continue }
-                usage.codexRows?[index].isIncludedInPlan = true
-            }
         }
         let reconciled = CostUsageScanner.codexCanonicalPricingRows(usage)
         result.unresolvedRowGroups = reconciled.unresolvedGroups
@@ -227,40 +220,134 @@ extension CostUsageScanner.CodexReportDayPricingContext {
             usage: usage, reconciledRows: reconciled.rows, range: range, priorityTurns: self.priorityTurns)
         result.modeOwnershipMismatchGroups = mode.mismatchGroups
         result.requestPricingEvidenceGroups = mode.priorityGroups
-        var groups: [CostUsageScanner.CodexDayModelKey: [CostUsageScanner.CodexReportRequest]] = [:]
-        let rows = usage.codexRows ?? []
-        for (index, row) in rows.enumerated() where range.contains(row.day)
-            && OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: row.model)
-        {
-            let group = CostUsageScanner.CodexDayModelKey(day: row.day, model: row.model)
-            if row.knownCostNanos != nil {
-                result.authoritativeCostEvidenceGroups.insert(group)
+
+        var groups: [CodexReportGroupBuilder] = []
+        var indexes: [CostUsageScanner.CodexDayModelKey: Int] = [:]
+        var current: Int?
+        var hour: DateInterval?
+        for row in usage.codexRows ?? [] {
+            // Consecutive requests nearly always share their day and model.
+            if current.map({ groups[$0].key.day != row.day || groups[$0].key.model != row.model }) ?? true {
+                let key = CostUsageScanner.CodexDayModelKey(day: row.day, model: row.model)
+                current = indexes[key]
+                if current == nil {
+                    current = groups.count
+                    indexes[key] = groups.count
+                    groups.append(CodexReportGroupBuilder(
+                        key: key,
+                        isReported: range.contains(row.day)
+                            && OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: row.model),
+                        // Rejected rows still supply the evidence below.
+                        isAccepted: reconciled.acceptedGroups.contains(key),
+                        hasCreatorAccount: usage.codexSession?.hasCreatorAccount == true))
+                }
             }
-            if row.isIncludedInPlan == true || (row.pricingModel != nil && row.pricingModel != row.model) {
-                result.requestPricingEvidenceGroups.insert(group)
+            guard let current, groups[current].isReported else { continue }
+            var start: Date?
+            if let timestamp = CostUsageScanner.date(fromUnixMs: row.timestampUnixMs) {
+                if hour.map({ timestamp < $0.start || timestamp >= $0.end }) ?? true {
+                    hour = range.calendar.dateInterval(of: .hour, for: timestamp)
+                }
+                start = hour?.start ?? timestamp
             }
-            let rates = CostUsageScanner.codexRowRates(
-                for: row,
-                priorityTurns: self.priorityTurns,
-                modelsDevCatalog: self.modelsDevCatalog,
-                modelsDevCacheRoot: self.modelsDevCacheRoot,
-                customPricing: self.customPricing,
-                pricingResolver: self.pricingResolver)
-            let cost = CostUsageScanner.codexResolvedCostUSD(for: row, rates: rates)
-            if (row.unpricedTokens ?? 0) > 0 || (cost == nil && (row.input > 0 || row.cached > 0 || row.output > 0)) {
-                result.incompletePricingEvidenceGroups.insert(group)
-            }
-            // Reconciliation accepts whole groups only. Rejected rows still supply the evidence above.
-            guard reconciled.acceptedGroups.contains(group) else { continue }
-            groups[group, default: []].append(.init(
-                rows: rows,
-                index: index,
-                cost: cost,
-                savings: CostUsageScanner.codexCacheSavings(row: row, rates: rates)))
+            groups[current].add(row, hour: start, pricing: self, keeping: detail)
         }
-        for (group, requests) in groups {
-            result.rowsByDayModel[group.day, default: [:]][group.model] = [requests]
+        for builder in groups where builder.isReported {
+            if builder.hasVendorCost { result.authoritativeCostEvidenceGroups.insert(builder.key) }
+            if builder.hasRequestPricing { result.requestPricingEvidenceGroups.insert(builder.key) }
+            if builder.hasIncompletePricing { result.incompletePricingEvidenceGroups.insert(builder.key) }
+            if builder.isAccepted { result.groups[builder.key] = builder.finished() }
         }
         return result
+    }
+}
+
+/// The requests of one session to one model on one day while they are read.
+private struct CodexReportGroupBuilder {
+    let key: CostUsageScanner.CodexDayModelKey
+    let isReported: Bool
+    let isAccepted: Bool
+    let hasCreatorAccount: Bool
+    private(set) var hasVendorCost = false
+    private(set) var hasRequestPricing = false
+    private(set) var hasIncompletePricing = false
+    private var group = CostUsageScanner.CodexReportGroup()
+    private var requests: [CostUsageScanner.CodexReportRequest] = []
+    private var rows: [CostUsageScanner.CodexUsageRow] = []
+
+    init(key: CostUsageScanner.CodexDayModelKey, isReported: Bool, isAccepted: Bool, hasCreatorAccount: Bool) {
+        self.key = key
+        self.isReported = isReported
+        self.isAccepted = isAccepted
+        // Only one model is ever free, so other sessions need no look at each request.
+        self.hasCreatorAccount = hasCreatorAccount && CostUsageScanner.codexAutoReviewIsIncludedInPlan(
+            model: key.model, timestampUnixMs: .max, hasCreatorAccount: true)
+    }
+
+    mutating func add(
+        _ row: CostUsageScanner.CodexUsageRow,
+        hour: Date?,
+        pricing: CostUsageScanner.CodexReportPricing,
+        keeping detail: CostUsageScanner.CodexReportDetail)
+    {
+        var row = row
+        let isMarkedUnpriced = (row.unpricedTokens ?? 0) > 0
+        // Apply the free Auto-review policy to report copies; never overwrite saved request prices.
+        if self.hasCreatorAccount, row.knownCostNanos == nil, row.eventIndex != nil, !isMarkedUnpriced,
+           CostUsageScanner.codexAutoReviewIsIncludedInPlan(
+               model: row.model, timestampUnixMs: row.timestampUnixMs, hasCreatorAccount: true),
+           pricing.customPricing.rates(
+               providerID: CostUsagePricing.codexModelsDevProviderID,
+               model: CostUsageScanner.codexPricedModel(for: row, priorityTurns: pricing.priorityTurns)) == nil
+        {
+            row.isIncludedInPlan = true
+        }
+        let isIncluded = row.isIncludedInPlan == true
+        self.hasVendorCost = self.hasVendorCost || row.knownCostNanos != nil
+        self.hasRequestPricing = self.hasRequestPricing || isIncluded
+            || (row.pricingModel != nil && row.pricingModel != row.model)
+        let rates = CostUsageScanner.codexRowRates(
+            for: row,
+            priorityTurns: pricing.priorityTurns,
+            modelsDevCatalog: pricing.modelsDevCatalog,
+            modelsDevCacheRoot: pricing.modelsDevCacheRoot,
+            customPricing: pricing.customPricing,
+            pricingResolver: pricing.pricingResolver)
+        let cost = CostUsageScanner.codexResolvedCostUSD(for: row, rates: rates)
+        self.hasIncompletePricing = self.hasIncompletePricing || isMarkedUnpriced
+            || (cost == nil && (row.input > 0 || row.cached > 0 || row.output > 0))
+        // Reconciliation accepts whole groups only.
+        guard self.isAccepted else { return }
+        self.group.add(
+            row,
+            cost: cost,
+            savings: CostUsageScanner.codexCacheSavings(row: row, rates: rates),
+            isPriority: row.pricingMode == "priority" || row.turnID.flatMap { pricing.priorityTurns[$0] } != nil)
+
+        // Estimated prices require a stable request boundary. A vendor amount (including zero) does not.
+        let hasStableBoundary = hour != nil && (row.eventIndex != nil || (row.input == 0 && row.output == 0))
+        let basis: CostUsageScanner.CodexRequestBasis = if row.knownCostNanos != nil || isMarkedUnpriced {
+            .settled
+        } else if isIncluded {
+            .included
+        } else {
+            hasStableBoundary ? .estimated : .settled
+        }
+        let request = CostUsageScanner.CodexReportRequest(
+            timestampUnixMs: row.timestampUnixMs,
+            input: row.input,
+            output: row.output,
+            cost: row.knownCostNanos != nil || basis != .settled ? cost : nil,
+            basis: basis,
+            isComplete: !isMarkedUnpriced)
+        if let hour { self.group.add(request, hour: hour) }
+        if detail != .sums { self.requests.append(request) }
+        if detail == .rows { self.rows.append(row) }
+    }
+
+    func finished() -> CostUsageScanner.CodexReportGroup {
+        var group = self.group
+        group.keep(self.requests, rows: self.rows)
+        return group
     }
 }

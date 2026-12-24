@@ -78,7 +78,8 @@ extension CostUsageStoreReadWorkTests {
             #expect(!CostUsageStoreReadPurpose.activity.includes(.report))
             recorder.reset()
             let roots = CostUsageScanner.codexSessionsRoots(options: fixture.options)
-            let report = reader.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .report).scoped(to: roots)
+            let report = reader.syncLoadCodexReport(
+                range: fixture.range, cacheRoot: fixture.env.cacheRoot).scoped(to: roots)
             let reportWork = recorder.snapshot()
             #expect(reportWork.requestLedgerRows == 0)
             let projections = report.reports(range: fixture.range, cacheRoot: fixture.env.cacheRoot, roots: roots)

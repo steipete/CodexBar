@@ -127,6 +127,8 @@ enum CostUsageScanner {
         var cacheRoot: URL?
         var codexTraceDatabaseURL: URL?
         var readCodexArchives = false
+        /// Request times for quota windows. Building them holds every request in memory.
+        var includeQuotaSlices = true
         var codexArchivePause = CodexArchives.Pause.shared
         var codexScanBudgetForTesting: CodexScanBudget?
         var calendar: Calendar

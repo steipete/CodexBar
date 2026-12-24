@@ -989,26 +989,34 @@ extension ClaudeStatusProbe {
             || TTYCommandRunner.which(binaryPathOrName) != nil
     }
 
+    private static let fallbackDirectory = CostUsageScanExecutor.LockedState<URL?>(nil)
+
     static func probeWorkingDirectoryURL() -> URL {
-        let fm = FileManager.default
-        let dir = self.dedicatedProbeWorkingDirectoryURL()
-        guard self.isDedicatedProbeWorkingDirectory(dir) else { return self.temporaryProbeWorkingDirectory }
-        do {
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            return dir
-        } catch {
-            return self.temporaryProbeWorkingDirectory
+        let directory = self.dedicatedProbeWorkingDirectoryURL()
+        if self.isDedicatedProbeWorkingDirectory(directory),
+           (try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)) != nil
+        {
+            return directory
+        }
+        // Claude reads project settings from its working directory, so a shared folder is no substitute.
+        return self.fallbackDirectory.withLock { cached in
+            self.privateProbeDirectory(in: FileManager.default.temporaryDirectory, cached: &cached)
         }
     }
 
-    /// Claude reads project settings from its working directory, so an existing shared folder is no substitute.
-    private static let temporaryProbeWorkingDirectory: URL = {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("CodexBar-ClaudeProbe-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(
-            at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    static func privateProbeDirectory(in root: URL, cached: inout URL?) -> URL {
+        let fm = FileManager.default
+        if let cached, fm.fileExists(atPath: cached.path) { return cached }
+        let directory = root.appendingPathComponent("CodexBar-ClaudeProbe-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try fm.createDirectory(
+                at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            cached = directory
+        } catch {
+            Self.log.warning("Could not create private Claude probe directory")
+        }
         return directory
-    }()
+    }
 
     /// CodexBar's own probe directory. `probeWorkingDirectoryURL()` falls back to a new temporary directory when
     /// it cannot be created; only this directory may have Claude's workspace trust accepted on the user's behalf.
@@ -1045,29 +1053,16 @@ extension ClaudeStatusProbe {
     }
 
     static func prepareProbeWorkingDirectory(at directory: URL, fileManager fm: FileManager = .default) throws {
-        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let claudeDirectory = directory.appendingPathComponent(".claude", isDirectory: true)
         try fm.createDirectory(at: claudeDirectory, withIntermediateDirectories: true)
 
         let settingsURL = claudeDirectory.appendingPathComponent("settings.local.json")
-        var settings = (try? self.readSettingsObject(from: settingsURL, fileManager: fm)) ?? [:]
+        var settings = (try? JSONSerialization.jsonObject(with: Data(contentsOf: settingsURL)) as? [String: Any]) ?? [:]
         settings["disableDeepLinkRegistration"] = "disable"
         let data = try JSONSerialization.data(
             withJSONObject: settings,
             options: [.prettyPrinted, .sortedKeys])
         try data.write(to: settingsURL, options: .atomic)
-    }
-
-    private static func readSettingsObject(from url: URL, fileManager fm: FileManager) throws -> [String: Any] {
-        guard fm.fileExists(atPath: url.path) else {
-            return [:]
-        }
-        let data = try Data(contentsOf: url)
-        guard !data.isEmpty else {
-            return [:]
-        }
-        let object = try JSONSerialization.jsonObject(with: data)
-        return object as? [String: Any] ?? [:]
     }
 
     /// Run claude CLI inside a PTY so we can respond to interactive permission prompts.

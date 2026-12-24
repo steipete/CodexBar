@@ -45,7 +45,9 @@ Choose **Manual** and save a labeled Cookie header for each account under **Sess
 Switch accounts in the menu or use the stacked account layout to see their balances together.
 The CLI accepts `codexbar usage --provider workbuddy --all-accounts --json` or `--account <label>`.
 Automatic uses Chrome and leaves saved sessions inactive. Off disables billing requests and stays off
-when you add, rename, or select a saved session. Choose Manual to use that session.
+when you add, rename, or select a saved session. Choose Manual to use that session. If it expires,
+choose **Edit** on the selected session and replace its Cookie header. The standalone header only updates
+the fallback.
 
 All saved sessions share the WorkBuddy **User-Agent** field. Capture them with the same User-Agent,
 for example in separate profiles of the same browser version. If two browsers send different User-Agents,

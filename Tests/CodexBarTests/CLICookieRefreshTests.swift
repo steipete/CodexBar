@@ -10,6 +10,18 @@ import SweetCookieKit
 @Suite(.serialized, ProviderTransportRegressionFixtures(), BrowserCookiePromptFixtures())
 struct CLICookieRefreshTests {
     @Test
+    func `invalid SiliconFlow origin keeps the safe configuration hint`() {
+        do {
+            try SiliconFlowSettingsReader.validate(environment: ["SILICONFLOW_BASE_URL": "https://invalid.example"])
+            Issue.record("Expected invalid origin")
+        } catch {
+            let result = CodexBarCLI.cookieRefreshFailure(provider: .siliconflow, error: error)
+            #expect(result.status == .failed)
+            #expect(result.message == SiliconFlowSettingsReader.invalidOriginMessage)
+        }
+    }
+
+    @Test
     func `cookie refresh parses explicit keychain acknowledgement`() throws {
         let parser = CommandParser(signature: CommandSignature.describe(CookieOptions()))
         let parsed = try parser.parse(arguments: [

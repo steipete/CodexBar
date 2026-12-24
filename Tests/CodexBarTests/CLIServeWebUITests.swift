@@ -293,6 +293,25 @@ struct CLIServeWebUITests {
         #expect(context.evaluateScript("state.costHistories.claude[1].incompleteRequestCount")?.toInt32() == 1)
     }
 
+    @Test
+    func `returning to an overdue tab refreshes before its throttled timer runs`() throws {
+        let context = try self.recordingContext()
+        context.evaluateScript("""
+        const polls = [];
+        fetch = url => { polls.push(url); return new Promise(() => {}); };
+        let now = Date.now();
+        Date.now = () => now;
+        scheduleRefresh();
+        document.hidden = true;
+        document.onvisibilitychange();
+        now += state.refreshSeconds * 1000;
+        document.hidden = false;
+        document.onvisibilitychange();
+        """)
+        #expect(context.exception == nil)
+        #expect(context.evaluateScript("polls")?.toArray() as? [String] == ["/dashboard/v1/snapshot", "/cost"])
+    }
+
     @Test(arguments: [true, false])
     func `background polls wait for visibility unless the pane has always been hidden`(
         alwaysHidden: Bool) throws

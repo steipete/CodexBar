@@ -199,7 +199,8 @@ extension CostUsageStoreReadWorkTests {
                 defer { loaded.release() }
                 #expect(loaded.cache.files.values.reduce(0) { $0 + ($1.codexRows?.count ?? 0) } == fixture.rowCount)
             } else {
-                let view = fixture.store.syncLoadCodexReadView(calendar: fixture.calendar, purpose: .report)
+                let view = fixture.store.syncLoadCodexReport(
+                    range: fixture.range, cacheRoot: fixture.env.cacheRoot)
                 #expect(view.dailyReport(range: fixture.range, cacheRoot: fixture.env.cacheRoot).data
                     == fixture.fullReport(fixture.canonical).data)
             }

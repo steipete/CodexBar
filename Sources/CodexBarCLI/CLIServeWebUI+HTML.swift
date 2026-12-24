@@ -574,7 +574,7 @@ extension CLIServeWebUI {
           snapshot: null,
           usageDisplay: storedUsageDisplay(),
           timer: null,
-          refreshDue: false,
+          refreshAt: Infinity,
           fetching: false,
           fillPromise: null,
           fillGeneration: 0,
@@ -1041,7 +1041,7 @@ extension CLIServeWebUI {
 
         function showTokenForm() {
           state.fillGeneration += 1;
-          state.refreshDue = false;
+          state.refreshAt = Infinity;
           state.snapshot = null;
           elements.providers.replaceChildren();
           elements.error.classList.remove("visible");
@@ -1062,10 +1062,12 @@ extension CLIServeWebUI {
         function scheduleRefresh() {
           clearTimeout(state.timer);
           if (elements.auth.classList.contains("visible")) return;
+          const delay = state.refreshSeconds * 1000;
+          state.refreshAt = Date.now() + delay;
           state.timer = setTimeout(() => {
-            if (hasBeenVisible && document.hidden) state.refreshDue = true;
+            if (hasBeenVisible && document.hidden) state.refreshAt = 0;
             else refresh();
-          }, state.refreshSeconds * 1000);
+          }, delay);
         }
 
         function requestHeaders(overrideToken) {
@@ -1206,7 +1208,7 @@ extension CLIServeWebUI {
         async function refresh(overrideToken) {
           if (state.fetching) return;
           state.fetching = true;
-          state.refreshDue = false;
+          state.refreshAt = Infinity;
           clearTimeout(state.timer);
           try {
             const headers = requestHeaders(overrideToken);
@@ -1271,7 +1273,7 @@ extension CLIServeWebUI {
           hasBeenVisible = true;
           updateFreshness();
           freshnessTimer = setInterval(updateFreshness, 1000);
-          if (state.refreshDue) refresh();
+          if (Date.now() >= state.refreshAt) refresh();
         };
         const cached = storedSnapshot();
         if (cached) renderSnapshot(cached, true);

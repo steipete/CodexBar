@@ -607,11 +607,8 @@ struct CostUsageScannerCodexPriorityCursorTests {
             == (replacementPriority ? ["outside", "turn-a"] : ["outside"]))
         #expect(correctedCache.files.filter { $0.value.days[outsideKey] != nil } == initialOutside)
         let historicalRange = CostUsageScanner.CostUsageDayRange(since: historicalDay, until: historicalDay)
-        let view = CostUsageStoreAccess.readView(
-            cacheRoot: env.cacheRoot,
-            home: env.codexStoreHome,
-            calendar: .current,
-            purpose: .report)
+        let view = CostUsageStoreAccess.readReport(
+            cacheRoot: env.cacheRoot, home: env.codexStoreHome, range: historicalRange)
         #expect(view.dailyReport(range: historicalRange, cacheRoot: env.cacheRoot).summary == correctedReport.summary)
         #expect(view.projects(range: historicalRange, cacheRoot: env.cacheRoot).first?.totalCostUSD
             == correctedReport.summary?.totalCostUSD)

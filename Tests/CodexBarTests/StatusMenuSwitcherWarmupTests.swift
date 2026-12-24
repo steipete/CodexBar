@@ -39,6 +39,23 @@ final class StatusMenuSwitcherWarmupTests: XCTestCase {
         return (controller, menu)
     }
 
+    func test_preparedMergedMenuWarmsSiblingsWhenTrackingStarts() {
+        let (controller, initial) = self.makeController()
+        controller.menuDidClose(initial)
+        let menu = controller.makeMenu()
+        controller.mergedMenu = menu
+        controller.menuRefreshEnabledOverrideForTesting = true
+        defer {
+            controller.menuDidClose(menu)
+            controller.releaseStatusItemsForTesting()
+        }
+        controller.menuNeedsUpdate(menu)
+        XCTAssertFalse(controller.menuNeedsRefresh(menu))
+        XCTAssertNil(controller.mergedSwitcherWarmupTimer)
+        controller.menuWillOpen(menu)
+        XCTAssertTrue(controller.mergedSwitcherWarmupTimer?.isValid == true)
+    }
+
     func test_warmupCachesSiblingSelections() {
         let (controller, menu) = self.makeController()
         defer { controller.releaseStatusItemsForTesting() }

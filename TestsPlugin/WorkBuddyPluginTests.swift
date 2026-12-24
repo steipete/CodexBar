@@ -660,13 +660,19 @@ struct WorkBuddyPluginTests {
                 sessions.request(request.value(forHTTPHeaderField: "Cookie") ?? "")
                 return try BundledPluginTestSupport.response(request, body: "{}", status: 401)
             })
-        await Self.expectFailure(source == .off ? .missingCredential : .authenticationExpired) {
+        do {
             _ = try await runtime.fetchUsage(
                 now: Self.now,
                 cookieSource: source,
                 cookieSessionResolver: { _, _ in sessions.next() },
                 cookieSessionInvalidator: { _, id in sessions.reject(id) },
                 cookieSessionValidator: { _, _ in })
+            Issue.record("Expected session failure")
+        } catch let error as ProviderFetchClassifiedError {
+            #expect(error.kind == (source == .off ? .missingCredential : .authenticationExpired))
+            if source == .manual {
+                #expect(error.message.contains("Edit") && error.message.contains("saved session"))
+            }
         }
         #expect(sessions.consumed == (source == .off ? 0 : 1))
         #expect(sessions.requested.count == (source == .off ? 0 : 1))

@@ -167,7 +167,8 @@ struct KimiTokenAccountTests {
         do {
             _ = try await strategy.fetch(self.context(environment: environment, settings: settings))
             Issue.record("Expected saved credential failure")
-        } catch KimiAPIError.missingToken {
+        } catch let error as ProviderFetchClassifiedError {
+            #expect(error.kind == .missingCredential)
             #expect(token == "Cookie: unrelated=value")
         } catch KimiAPIError.invalidToken {
             #expect(token == "kimi-auth=expired")
