@@ -718,21 +718,63 @@ extension CostUsageArchivedRolloutTests {
 
 extension CostUsageArchivedRolloutTests {
     @Test
-    func `the gap between unlink and compression retains the last completed rollout`() throws {
+    func `a deleted session leaves the report in the same scan`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
-        let file = try env.writeCodexSessionFile(
-            day: day, filename: "rollout-2026-08-30.jsonl", contents: Self.rollout(env, day))
-        func scan() -> Int? {
-            CostUsageScanner.loadDailyReport(
-                provider: .codex, since: day, until: day, now: day, options: Self.options(env)).summary?.totalTokens
+        let kept = try env.writeCodexSessionFile(
+            day: day, filename: "rollout-kept.jsonl", contents: Self.rollout(env, day))
+        let deleted = try env.writeCodexSessionFile(
+            day: day, filename: "rollout-deleted.jsonl", contents: Self.rollout(env, day, tokens: 70))
+        #expect(Self.scan(env, day) == 400)
+        try FileManager.default.removeItem(at: deleted)
+        #expect(Self.scan(env, day) == 330)
+        let cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+        #expect(cache.files.keys.map { URL(fileURLWithPath: $0).lastPathComponent } == [kept.lastPathComponent])
+        #expect(cache.codexScanCatchUpPending != true)
+        #expect(cache.codexPreviousReport == nil)
+    }
+
+    @Test(arguments: [true, false], [true, false])
+    func `a session compressed or moved at any moment of a scan keeps its usage`(
+        compresses: Bool, indexed: Bool) throws
+    {
+        var moment = 0
+        var reached = true
+        while reached {
+            let env = try CostUsageTestEnvironment()
+            defer { env.cleanup() }
+            let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+            let text = Self.rollout(env, day)
+            let file = try env.writeCodexSessionFile(day: day, filename: "rollout-2026-08-30.jsonl", contents: text)
+            if indexed { #expect(Self.scan(env, day) == 330) }
+            var checks = 0
+            let report = try CostUsageScanner.loadDailyReportCancellable(
+                provider: .codex, since: day, until: day, now: day, options: Self.options(env))
+            {
+                defer { checks += 1 }
+                guard checks == moment else { return }
+                if compresses {
+                    try Self.frame(text).write(to: file.appendingPathExtension("zst"))
+                    try FileManager.default.removeItem(at: file)
+                } else {
+                    try FileManager.default.createDirectory(
+                        at: env.codexArchivedSessionsRoot, withIntermediateDirectories: true)
+                    try FileManager.default.moveItem(
+                        at: file, to: env.codexArchivedSessionsRoot.appendingPathComponent(file.lastPathComponent))
+                }
+            }
+            reached = checks > moment
+            if indexed { #expect(report.summary?.totalTokens == 330, "during the scan, at check \(moment)") }
+            #expect(Self.scan(env, day) == 330, "after the scan, at check \(moment)")
+            moment += 1
         }
-        #expect(scan() == 330)
-        try FileManager.default.removeItem(at: file)
-        #expect(scan() == 330)
-        try Data("already indexed".utf8).write(to: file.appendingPathExtension("zst"))
-        #expect(scan() == 330)
+        #expect(moment > 3)
+    }
+
+    private static func scan(_ env: CostUsageTestEnvironment, _ day: Date) -> Int? {
+        CostUsageScanner.loadDailyReport(
+            provider: .codex, since: day, until: day, now: day, options: self.options(env)).summary?.totalTokens
     }
 
     @Test

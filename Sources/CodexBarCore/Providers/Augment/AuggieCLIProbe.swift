@@ -11,7 +11,7 @@ public struct AuggieCLIProbe: Sendable {
     public func fetch() async throws -> AugmentStatusSnapshot {
         let env = ProcessInfo.processInfo.environment
         let loginPATH = LoginShellPathCache.shared.current
-        let executable = BinaryLocator.resolveAuggieBinary(env: env, loginPATH: loginPATH) ?? "auggie"
+        let executable = BinaryLocator.resolve(.auggie, env: env, loginPATH: loginPATH) ?? "auggie"
 
         var pathEnv = env
         pathEnv["PATH"] = PathBuilder.effectivePATH(

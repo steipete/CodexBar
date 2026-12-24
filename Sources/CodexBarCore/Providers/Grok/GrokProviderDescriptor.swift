@@ -241,7 +241,7 @@ struct GrokCLIFetchStrategy: ProviderFetchStrategy {
     }
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        BinaryLocator.resolveGrokBinary(env: context.env) != nil
+        BinaryLocator.resolve(.grokCLI, env: context.env) != nil
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {

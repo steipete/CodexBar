@@ -13,7 +13,7 @@ public enum ClaudeProviderDescriptor {
 
     private static let cli = ProviderCLIConfig(
         name: "claude",
-        binaryLocator: { BinaryLocator.resolveClaudeBinary(env: $0) },
+        binaryLocator: { BinaryLocator.resolve(.claudeCLI, env: $0) },
         versionDetector: { browserDetection in
             ClaudeUsageFetcher(browserDetection: browserDetection).detectVersion()
         },
@@ -221,6 +221,7 @@ public enum ClaudeProviderDescriptor {
                         ClaudeCloudCreditsSnapshot.detailTitle,
                         ClaudeDuetCreditSnapshot.detailTitle,
                     ],
+                    hiddenWindowIDsWithoutOptionalUsage: ["claude-routines"],
                     costSummaryTitles: ["Usage summary", "Cost items"])),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .api, .web, .cli, .oauth],
