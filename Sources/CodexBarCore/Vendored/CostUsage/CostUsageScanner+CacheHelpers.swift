@@ -416,7 +416,7 @@ extension CostUsageScanner {
 
     // MARK: - File scan orchestration
 
-    struct CodexFileMetadata {
+    struct CodexFileMetadata: Equatable {
         let path: String
         let mtimeUnixMs: Int64
         let size: Int64
@@ -468,7 +468,11 @@ extension CostUsageScanner {
         state: inout CodexScanState)
     {
         if let sessionId = usage.sessionId {
-            context.resources.fileIndex.remember(fileURL: input.fileURL, sessionId: sessionId)
+            if usage.codexArchived == true {
+                context.resources.fileIndex.rememberArchive(path: input.metadata.path, sessionId: sessionId)
+            } else {
+                context.resources.fileIndex.remember(fileURL: input.fileURL, sessionId: sessionId)
+            }
             if !usage.days.isEmpty {
                 state.contributingSessionIds.insert(sessionId)
             }
@@ -848,6 +852,7 @@ extension CostUsageScanner {
         context: CodexFileScanContext,
         cache: inout CostUsageCache,
         state: inout CodexScanState,
+        archiveResult: CodexParseResult? = nil,
         maxBytesToRead: Int64? = nil) throws
     {
         try context.checkCancellation?()
@@ -867,7 +872,7 @@ extension CostUsageScanner {
         }
         var usageDays = Self.fileDaysOutsideScanWindow(migratedCached?.days ?? [:], range: context.range)
 
-        let parsed = try Self.parseCodexRescan(
+        let parsed = try archiveResult ?? Self.parseCodexRescan(
             input: input,
             context: context,
             sourcePricingBoundary: sourcePricing?.isEmpty == false ? sourceAnchor?.indexedBytes : nil,
@@ -936,14 +941,28 @@ extension CostUsageScanner {
             parsed.tokenSnapshots,
             checkCancellation: context.checkCancellation,
             workRecorder: context.workRecorder)
-        fileUsage.codexTokenIndexAnchor = Self.codexTokenIndexAnchor(
-            fileURL: input.fileURL, indexedBytes: parsed.parsedBytes)
+        if archiveResult == nil {
+            fileUsage.codexTokenIndexAnchor = Self.codexTokenIndexAnchor(
+                fileURL: input.fileURL, indexedBytes: parsed.parsedBytes)
+        } else {
+            fileUsage.codexArchived = true
+            if fileUsage.codexScanComplete == true, !fileUsage.hasBufferedCodexForkRetryLines {
+                // A restored plain sibling has a different identity and reparses from byte zero.
+                // Cross-file mirror ownership and turn timing still belong to the archive.
+                fileUsage.seenRawTotals = nil
+                if let ledger = fileUsage.codexRequestLedgerState {
+                    fileUsage.codexRequestLedgerState = CodexRequestLedgerState(
+                        mirroredResponses: ledger.mirroredResponses,
+                        turnPerformance: ledger.turnPerformance)
+                }
+            }
+        }
         fileUsage = fileUsage.refreshingCodexWorkspaceUsageFingerprint()
         fileUsage.codexNextUsageRowIndex = parsed.nextUsageRowIndex
         Self.retainCodexSourcePricing(&fileUsage, pricing: sourcePricing, anchor: sourceAnchor)
         fileUsage.codexPendingPricing = pendingPricing.isEmpty
             || (fileUsage.codexScanComplete == true && !fileUsage.hasBufferedCodexForkRetryLines) ? nil : pendingPricing
-        if duplicateWithoutUniqueUsage,
+        if archiveResult == nil, duplicateWithoutUniqueUsage,
            !parsed.rows.isEmpty || !Self.isCompleteEmptyCodexFragment(fileUsage)
         {
             cache.files.removeValue(forKey: input.metadata.path)

@@ -612,7 +612,7 @@
 "clear_cookie_cache" = "ล้างแคชคุกกี้";
 "clear_cost_cache" = "ล้างประวัติค่าใช้จ่าย";
 "clear_cost_cache_confirmation" = "ล้างประวัติค่าใช้จ่ายของทุกบัญชีหรือไม่";
-"clear_cost_cache_warning" = "ไม่สามารถกู้คืนข้อมูลค่าใช้จ่ายของเซสชัน Codex ที่บีบอัดไว้ได้";
+"clear_cost_cache_warning" = "ไม่สามารถกู้คืนค่าใช้จ่ายจากเซสชันและไฟล์บีบอัดของ Codex ที่หายไปหรืออ่านไม่ได้";
 "section_notifications" = "การแจ้งเตือน";
 "notifications_caption" = "ทริกเกอร์การแจ้งเตือนการทดสอบสําหรับกรอบเวลาเซสชัน 5 ชั่วโมง (หมด /restored)";
 "post_depleted" = "โพสต์หมด";

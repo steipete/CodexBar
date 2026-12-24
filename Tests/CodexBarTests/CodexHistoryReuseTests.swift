@@ -18,6 +18,7 @@ struct CodexHistoryReuseTests {
         var store: CostUsageStore
         /// The command line scans without one, the app with one.
         var hasTimeLimit = true
+        let pause = CostUsageScanner.CodexArchives.Pause()
 
         init() throws {
             self.env = try CostUsageTestEnvironment()
@@ -35,6 +36,8 @@ struct CodexHistoryReuseTests {
                 codexTraceDatabaseURL: self.trace)
             options.codexScanWorkRecorderForTesting = self.work
             if !self.hasTimeLimit { options.maxCodexScanDurationPerRefresh = 0 }
+            options.readCodexArchives = true
+            options.codexArchivePause = self.pause
             return options
         }
 
@@ -316,20 +319,28 @@ struct CodexHistoryReuseTests {
         #expect(grown.sessionTokens == 510)
     }
 
+    enum ShortUpdate: CaseIterable {
+        case commandLine, sameDay, nextDay, nextDayBeforeRestart
+
+        var isNextDay: Bool {
+            self == .nextDay || self == .nextDayBeforeRestart
+        }
+    }
+
     /// A backup brings sessions back with their old dates, and an update of fewer days does not look at those.
-    @Test(arguments: [false, true], [false, true])
+    @Test(arguments: ShortUpdate.allCases, [false, true])
     func `an update of fewer days does not vouch for a longer history`(
-        afterRestart: Bool, hasTimeLimit: Bool) async throws
+        _ update: ShortUpdate, isCompressed: Bool) async throws
     {
         var fixture = try Fixture()
         defer { fixture.env.cleanup() }
-        fixture.hasTimeLimit = hasTimeLimit
+        fixture.hasTimeLimit = update != .commandLine
         try fixture.write("a")
         func all(at now: Date) async throws -> (CostUsageTokenSnapshot, scanned: Bool) {
             try await fixture.update(at: now, historyDays: 90)
         }
         // With a time limit, scans keep looking at the longer window until the next day.
-        let before = fixture.day.addingTimeInterval(hasTimeLimit ? -24 * 60 * 60 : -60)
+        let before = fixture.day.addingTimeInterval(update.isNextDay ? -24 * 60 * 60 : -60)
         for offset in 0..<4 {
             _ = try await all(at: before.addingTimeInterval(Double(offset)))
         }
@@ -341,10 +352,17 @@ struct CodexHistoryReuseTests {
             filename: "rollout-restored.jsonl",
             contents: fixture.session("restored", input: 200).replacingOccurrences(
                 of: fixture.env.isoString(for: fixture.day), with: fixture.env.isoString(for: old)))
-        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: restored.path)
+        if isCompressed {
+            let archive = restored.appendingPathExtension("zst")
+            try CostUsageArchivedRolloutTests.frame(String(contentsOf: restored, encoding: .utf8)).write(to: archive)
+            try FileManager.default.removeItem(at: restored)
+            try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: archive.path)
+        } else {
+            try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: restored.path)
+        }
 
         try await fixture.settle(from: fixture.day.addingTimeInterval(-40))
-        if afterRestart { fixture.restart() }
+        if update != .nextDay { fixture.restart() }
         for offset in 0..<4 {
             _ = try await all(at: fixture.day.addingTimeInterval(Double(offset)))
         }

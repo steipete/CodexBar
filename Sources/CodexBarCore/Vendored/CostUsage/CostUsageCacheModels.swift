@@ -26,6 +26,8 @@ struct CostUsageCache: Codable, Equatable, @unchecked Sendable {
     var codexSessionDiscovery: CostUsageCodexSessionDiscovery?
     var codexActiveLookbackState: CostUsageCodexActiveLookbackState?
     var codexScannedSources: CodexHistorySources?
+    /// The last day that archives nobody has read yet can add usage to.
+    var codexArchivesPendingUntil: String?
     var files: [String: CostUsageFileUsage] = [:]
     var days: [String: [String: [Int]]] = [:]
     var roots: [String: Int64]?
@@ -540,7 +542,8 @@ struct CostUsageFileUsage: Codable, Equatable {
     }
 
     var hasPendingCodexScanWork: Bool {
-        self.codexScanComplete == false || self.hasPendingCodexForkRetry
+        // The active lookback owns archive catch-up. A paused frame outside it must not block coverage.
+        (self.codexScanComplete == false && self.codexArchived != true) || self.hasPendingCodexForkRetry
     }
 }
 

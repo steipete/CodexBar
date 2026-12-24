@@ -415,23 +415,8 @@ extension CostUsageStore {
         var validatedCurrentSnapshot = false
     }
 
-    static func decodeCodexCache(
-        from snapshot: CostUsageStoreSnapshot,
-        recorder: CostUsageStoreReadWorkRecorder?,
-        retryPresence: [String: CostUsageCodexRetryBufferPresence]? = nil,
-        tokenSnapshotsLoaded: Bool = true,
-        unloadedTokenSnapshotPathRecorder: ((String) -> Void)? = nil,
-        outdatedPathRecorder: ((String) -> Void)? = nil,
-        embeddedLedgerPathRecorder: ((String) -> Void)? = nil,
-        decodedUsageRows: [String: [CostUsageScanner.CodexUsageRow]]? = nil,
-        makeDecoder: () -> JSONDecoder = JSONDecoder.init) -> CostUsageCache
-    {
-        recorder?.recordCacheConversion()
-        let decoder = makeDecoder()
-        let rowStrings = CostUsageRowStringPool()
+    private static func emptyCodexCache(_ metadata: CostUsageStoreMetadata) -> CostUsageCache {
         var cache = CostUsageCache()
-        cache.files.reserveCapacity(snapshot.files.count)
-        let metadata = snapshot.metadata
         cache.lastScanUnixMs = metadata.lastScanUnixMs
         cache.scanSinceKey = metadata.scanSinceDay
         cache.scanUntilKey = metadata.scanUntilDay
@@ -447,6 +432,27 @@ extension CostUsageStore {
         cache.roots = metadata.rootMtimes
         cache.codexProjectMetadataVersion = metadata.projectMetadataVersion
         cache.codexScannedSources = metadata.scannedSources
+        cache.codexArchivesPendingUntil = metadata.archivesPendingUntil
+        return cache
+    }
+
+    static func decodeCodexCache(
+        from snapshot: CostUsageStoreSnapshot,
+        recorder: CostUsageStoreReadWorkRecorder?,
+        retryPresence: [String: CostUsageCodexRetryBufferPresence]? = nil,
+        tokenSnapshotsLoaded: Bool = true,
+        unloadedTokenSnapshotPathRecorder: ((String) -> Void)? = nil,
+        outdatedPathRecorder: ((String) -> Void)? = nil,
+        embeddedLedgerPathRecorder: ((String) -> Void)? = nil,
+        decodedUsageRows: [String: [CostUsageScanner.CodexUsageRow]]? = nil,
+        makeDecoder: () -> JSONDecoder = JSONDecoder.init) -> CostUsageCache
+    {
+        recorder?.recordCacheConversion()
+        let decoder = makeDecoder()
+        let rowStrings = CostUsageRowStringPool()
+        let metadata = snapshot.metadata
+        var cache = Self.emptyCodexCache(metadata)
+        cache.files.reserveCapacity(snapshot.files.count)
         cache.codexPreviousReport = metadata.previousReportPayload.flatMap {
             try? decoder.decode(CostUsageCodexPreviousReport.self, from: $0)
         }
@@ -1064,7 +1070,8 @@ extension CostUsageStore {
             previousReportPayload: cache.codexPreviousReport.flatMap { try? JSONEncoder().encode($0) },
             priorityTurnStatePayload: self.priorityTurnStatePayload(cache: cache),
             projectMetadataVersion: cache.codexProjectMetadataVersion,
-            scannedSources: cache.codexScannedSources)
+            scannedSources: cache.codexScannedSources,
+            archivesPendingUntil: cache.codexArchivesPendingUntil)
     }
 
     private static func priorityTurnStatePayload(cache: CostUsageCache) -> Data? {

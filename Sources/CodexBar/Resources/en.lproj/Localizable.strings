@@ -601,7 +601,7 @@
 "clear_cookie_cache" = "Clear cookie cache";
 "clear_cost_cache" = "Clear cost history";
 "clear_cost_cache_confirmation" = "Clear cost history for all accounts?";
-"clear_cost_cache_warning" = "Costs for compressed Codex sessions can’t be recovered.";
+"clear_cost_cache_warning" = "Costs from missing or unreadable Codex sessions and archives can’t be recovered.";
 "section_notifications" = "Notifications";
 "notifications_caption" = "Trigger test notifications for the 5-hour session window (depleted/restored).";
 "post_depleted" = "Post depleted";
