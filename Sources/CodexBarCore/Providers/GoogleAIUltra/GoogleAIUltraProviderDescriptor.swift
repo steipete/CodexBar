@@ -141,17 +141,11 @@ enum GoogleAIUltraCLIFetchStrategy: String, ProviderFetchStrategy {
             return BinaryLocator.find(
                 name, in: paths.filter { $0 == home || $0.hasPrefix(home + "/") }, fileManager: .default)
         }
-        let paths = ["\(home)/.local/bin/\(name)", "/opt/homebrew/bin/\(name)", "/usr/local/bin/\(name)"]
-        return BinaryLocator.resolveBinary(
-            name: name,
-            overrideKey: key,
-            env: environment,
-            loginPATH: LoginShellPathCache.shared.current,
-            commandV: ShellCommandLocator.commandV,
-            aliasResolver: ShellCommandLocator.resolveAlias,
-            wellKnownPaths: self == .omp ? ["\(home)/.bun/bin/omp"] + paths : paths,
-            fileManager: .default,
-            home: home)
+        let installer = CLITool(name: name, overrideKey: key)
+        let tool = self == .omp ? CLITool(name: name, overrideKey: key) { home in
+            ["\(home)/.bun/bin/omp"] + installer.wellKnownPaths(home)
+        } : installer
+        return BinaryLocator.resolve(tool, env: environment, home: home)
     }
 
     private static let missing = ProviderFetchClassifiedError(

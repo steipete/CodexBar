@@ -457,7 +457,7 @@ public struct DoubaoUsageFetcher: Sendable {
         environment: [String: String],
         loginPATH: [String]? = LoginShellPathCache.shared.current) async throws -> Data
     {
-        guard let arkcliPath = BinaryLocator.resolveArkcliBinary(env: environment, loginPATH: loginPATH) else {
+        guard let arkcliPath = BinaryLocator.resolve(.arkcli, env: environment, loginPATH: loginPATH) else {
             throw DoubaoUsageError.arkcliNotFound
         }
 

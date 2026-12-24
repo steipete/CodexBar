@@ -50,7 +50,7 @@ extension SettingsStore {
         guard !self.providerDetectionCompleted else { return }
         // Provider-specific by design: detection reads each provider's installed app, CLI, or credential artifact.
         let codexCLIInstalled = BinaryLocator.resolveCodexBinary() != nil
-        let claudeCLIInstalled = BinaryLocator.resolveClaudeBinary() != nil
+        let claudeCLIInstalled = BinaryLocator.resolve(.claude) != nil
         let claudeDesktopInstalled = NSWorkspace.shared.urlForApplication(
             withBundleIdentifier: "com.anthropic.claudefordesktop") != nil
         let geminiCLIInstalled = BinaryLocator.resolveGeminiBinary() != nil

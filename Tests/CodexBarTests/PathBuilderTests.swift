@@ -133,9 +133,8 @@ struct PathBuilderTests {
             let executables = Set(paths.dropFirst(index == 0 ? 0 : 1))
             var checked: [String] = []
             var probes: [String] = []
-            let resolved = BinaryLocator.resolveBinary(
-                name: "tool",
-                overrideKey: "TOOL_PATH",
+            let resolved = BinaryLocator.resolve(
+                CLITool(name: "tool", overrideKey: "TOOL_PATH") { _ in ["/known/tool"] },
                 env: ["TOOL_PATH": "/override", "PATH": ":.:/env"],
                 loginPATH: ["relative", "/login/"],
                 commandV: { _, _, _, _ in
@@ -146,7 +145,6 @@ struct PathBuilderTests {
                     probes.append("alias")
                     return "/alias/tool"
                 },
-                wellKnownPaths: ["/known/tool"],
                 launchCandidateFilter: { path, _ in
                     checked.append(path)
                     return path == expected
@@ -650,7 +648,8 @@ struct PathBuilderTests {
             return "/shell/bin/claude"
         }
 
-        let resolved = BinaryLocator.resolveClaudeBinary(
+        let resolved = BinaryLocator.resolve(
+            .claude,
             env: ["SHELL": "/bin/zsh"],
             loginPATH: nil,
             commandV: commandV,
@@ -682,7 +681,8 @@ struct PathBuilderTests {
     @Test
     func `resolves claude from login path`() {
         let fm = MockFileManager(executables: ["/login/bin/claude"])
-        let resolved = BinaryLocator.resolveClaudeBinary(
+        let resolved = BinaryLocator.resolve(
+            .claude,
             env: ["PATH": "/env/bin"],
             loginPATH: ["/login/bin"],
             fileManager: fm,
@@ -708,7 +708,8 @@ struct PathBuilderTests {
             nil
         }
 
-        let resolved = BinaryLocator.resolveClaudeBinary(
+        let resolved = BinaryLocator.resolve(
+            .claude,
             env: ["SHELL": "/bin/zsh"],
             loginPATH: nil,
             commandV: commandV,
@@ -763,7 +764,8 @@ struct PathBuilderTests {
         let commandV: (String, String?, TimeInterval, FileManager) -> String? = { _, _, _, _ in nil }
         let aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String? = { _, _, _, _, _ in nil }
 
-        let resolved = BinaryLocator.resolveClaudeBinary(
+        let resolved = BinaryLocator.resolve(
+            .claude,
             env: ["SHELL": "/bin/zsh"],
             loginPATH: nil,
             commandV: commandV,
@@ -784,7 +786,8 @@ struct PathBuilderTests {
             return shellPath
         }
 
-        let resolved = BinaryLocator.resolveClaudeBinary(
+        let resolved = BinaryLocator.resolve(
+            .claude,
             env: ["SHELL": "/bin/zsh"],
             loginPATH: nil,
             commandV: commandV,
@@ -807,7 +810,8 @@ struct PathBuilderTests {
             path
         }
 
-        let resolved = BinaryLocator.resolveClaudeBinary(
+        let resolved = BinaryLocator.resolve(
+            .claude,
             env: ["SHELL": "/bin/zsh"],
             loginPATH: nil,
             commandV: commandV,

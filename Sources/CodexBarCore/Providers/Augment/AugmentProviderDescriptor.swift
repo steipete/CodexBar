@@ -67,7 +67,7 @@ struct AugmentCLIFetchStrategy: ProviderFetchStrategy {
         // Check if auggie CLI is installed
         let env = ProcessInfo.processInfo.environment
         let loginPATH = LoginShellPathCache.shared.current
-        return BinaryLocator.resolveAuggieBinary(env: env, loginPATH: loginPATH) != nil
+        return BinaryLocator.resolve(.auggie, env: env, loginPATH: loginPATH) != nil
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
