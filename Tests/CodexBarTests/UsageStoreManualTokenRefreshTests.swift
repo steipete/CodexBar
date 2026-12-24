@@ -83,6 +83,9 @@ struct UsageStoreManualTokenRefreshTests {
         #expect(!store.sharedSpendDashboardObservationStarted)
         #expect(await recorder.calls.isEmpty)
         let wait = try #require(store.launchHistoriesTask)
+        await store.widgetSnapshotPersistTask?.value
+        var widgetSaves = 0
+        store._test_widgetSnapshotSaveOverride = { _ in widgetSaves += 1 }
 
         if menuOpens {
             store.noteMenuOpened()
@@ -97,6 +100,9 @@ struct UsageStoreManualTokenRefreshTests {
         await store.tokenRefreshSequenceTask?.value
         #expect(await recorder.calls.map(\.provider) == [.codex])
         #expect(store.launchHistories == .read)
+        // A history that turns out to be empty publishes nothing, so the widget would keep the cost of the last launch.
+        await store.widgetSnapshotPersistTask?.value
+        #expect(widgetSaves == 1)
     }
 
     @Test

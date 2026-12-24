@@ -105,6 +105,8 @@ struct UsageStoreCodexCostCatchUpPublicationTests {
         #expect(published.historyCoverageIsEstablished)
         #expect(!published.historyScanIsPartial)
         #expect(store.codexCostCatchUpActivity?.phase == .complete)
+        // The last pass decodes the ledger once more. Without automatic refreshes nothing else releases it.
+        #expect(store.memoryPressureReliefTask != nil)
     }
 
     @Test

@@ -193,6 +193,8 @@ struct CodexCostCatchUpRecoveryTests {
         store.synchronizeSpendDashboardCodexCostCatchUp(accounts: accounts)
         await store.spendDashboardCodexCostCatchUpCompletionCheckTask?.value
         #expect(store.spendDashboardCodexCostCatchUpActivity?.phase == .complete)
+        // The last pass decodes the ledger once more. Without automatic refreshes nothing else releases it.
+        #expect(store.memoryPressureReliefTask != nil)
         #expect(advances == 1)
     }
 
