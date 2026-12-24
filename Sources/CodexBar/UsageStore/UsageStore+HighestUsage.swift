@@ -138,7 +138,8 @@ extension UsageStore {
             return primary.usedPercent >= 100 && secondary.usedPercent >= 100
         }
         func allWindowsExhausted() -> Bool {
-            [snapshot.primary, snapshot.secondary, snapshot.tertiary]
+            let quotas = ProviderDescriptorRegistry.descriptor(for: provider).presentation.quotaSnapshot(snapshot)
+            return [quotas.primary, quotas.secondary, quotas.tertiary]
                 .compactMap(\.self).allSatisfy { $0.usedPercent >= 100 }
         }
         if provider == .cursor,

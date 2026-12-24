@@ -71,6 +71,25 @@ struct UsageStoreHighestUsageTests {
     }
 
     @Test
+    func `highest usage keeps Doubao until all personal Agent Plan quotas are exhausted`() {
+        let store = self.makeStore(suite: #function, providers: [.doubao])
+        store.settings.setMenuBarMetricPreference(.automatic, for: .doubao)
+        func update(weekly: Double) {
+            let snapshot = DoubaoCodingPlanUsage(status: nil, updateTime: nil, quotas: [
+                .init(level: "agent_5h", percent: 100, resetTime: nil),
+                .init(level: "agent_weekly", percent: weekly, resetTime: nil),
+                .init(level: "agent_team_5h", percent: 10, resetTime: nil),
+            ]).toUsageSnapshot(updatedAt: Date())
+            store._setSnapshotForTesting(snapshot, provider: .doubao)
+        }
+
+        update(weekly: 20)
+        #expect(store.providerWithHighestUsage()?.provider == .doubao)
+        update(weekly: 100)
+        #expect(store.providerWithHighestUsage() == nil)
+    }
+
+    @Test
     func `skips fully used providers`() {
         let store = self.makeStore(suite: "UsageStoreHighestUsageTests-skips", providers: [.codex, .claude])
 

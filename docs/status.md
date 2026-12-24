@@ -8,6 +8,7 @@ read_when:
 # Status checks
 
 ## Sources
+- Codex and OpenAI API share one status feed per app refresh.
 - OpenAI + Claude + Cursor + Factory + Copilot: Statuspage.io `api/v2/status.json`.
 - Gemini + Antigravity: Google Workspace incidents feed for the Gemini product.
 
@@ -15,6 +16,7 @@ read_when:
 - Component groups rotate their disclosure chevron when expanded or collapsed; child rows and the native menu height update immediately.
 - Toggle: Settings → General → Refreshing → “Check provider status”.
 - `UsageStore` polls status and stores `ProviderStatus` for indicator/description.
+- Cancelled checks cannot publish incidents or trigger hooks. A shared request stops when its last waiter cancels.
 - Overlapping requests keep the newest successfully published status for each provider. Older completions cannot replace its status or components, emit recovery hooks, or schedule a redundant retry. A failed newer request still permits an older success to supply status.
 - App and CLI share Core's status-feed decoder and transport-injected fetcher. The app requests component summaries and Workspace
   incidents; CLI `--status` retains its lightweight Statuspage request and existing JSON fields.

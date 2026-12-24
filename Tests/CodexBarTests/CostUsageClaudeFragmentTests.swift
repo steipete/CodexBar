@@ -274,6 +274,102 @@ extension CostUsageClaudeFragmentTests {
         #expect(try Data(contentsOf: url) == before)
     }
 
+    /// A file list as saved up to 0.88.2, with a shard per folder.
+    private struct FolderStamp: CostUsageClaudeShardValue {
+        let fileID: String
+        let size: Int64
+        let modifiedSeconds: Int64
+        let modifiedNanoseconds: Int64
+    }
+
+    @Test
+    func `file lists of many folders take few files`() throws {
+        try FileManager.default.createDirectory(at: self.directory.url, withIntermediateDirectories: true)
+        let url = self.directory.url.appendingPathComponent("list.json").standardizedFileURL.resolvingSymlinksInPath()
+        func stamp(_ size: Int) -> CostUsageClaudeFileStamp {
+            CostUsageClaudeFileStamp(fileID: "1", size: Int64(size), modifiedSeconds: 1, modifiedNanoseconds: 0)
+        }
+        func shards() throws -> Set<String> {
+            try Set(FileManager.default.contentsOfDirectory(atPath: url.path + ".fragments")).subtracting(["lock"])
+        }
+        func stored() throws -> [String: CostUsageClaudeFileStamp] {
+            let loaded: (String, [String: CostUsageClaudeFileStamp]) = try CostUsageClaudeFragments()
+                .load(at: url) { _ in throw CocoaError(.fileReadCorruptFile) }
+            return loaded.1
+        }
+        var list = Dictionary(uniqueKeysWithValues: (0..<200).map { ("/p/\($0)/a.jsonl", stamp($0)) })
+        let old = list.mapValues { _ in
+            FolderStamp(fileID: "1", size: 7, modifiedSeconds: 1, modifiedNanoseconds: 0)
+        }
+        _ = try CostUsageClaudeFragments().save(header: "", values: old, at: url)
+        #expect(try shards().count == 200)
+        #expect(try stored() == list.mapValues { _ in stamp(7) })
+
+        let fragments = CostUsageClaudeFragments()
+        let _: (String, [String: CostUsageClaudeFileStamp]) = try fragments
+            .load(at: url) { _ in throw CocoaError(.fileReadCorruptFile) }
+        _ = try fragments.save(header: "", values: list, at: url)
+        #expect(try shards().count == 1)
+        #expect(try stored() == list)
+
+        for number in 200..<3000 {
+            list["/p/\(number)/a.jsonl"] = stamp(number)
+        }
+        _ = try fragments.save(header: "", values: list, at: url)
+        let before = try shards()
+        #expect(before.count == 16)
+        #expect(try stored() == list)
+
+        list["/p/5/a.jsonl"] = stamp(-1)
+        _ = try fragments.save(header: "", values: list, at: url)
+        #expect(try shards().subtracting(before).count == 1)
+        #expect(try stored() == list)
+    }
+
+    @Test
+    func `a stored report reads just the newest file list`() throws {
+        try FileManager.default.createDirectory(at: self.directory.url, withIntermediateDirectories: true)
+        let path = self.directory.url.appendingPathComponent("claude.json").standardizedFileURL
+            .resolvingSymlinksInPath().path
+        let key = CostUsageClaudeReportMemoKey(
+            provider: .claude,
+            providerFilter: "",
+            sinceKey: "",
+            untilKey: "",
+            scanSinceKey: "",
+            scanUntilKey: "",
+            timeZoneIdentifier: "",
+            roots: [],
+            pricingArtifactStamp: nil)
+        func store(_ size: Int64, _ memo: CostUsageClaudeReportMemo) {
+            memo.store(
+                provider: .claude,
+                canonicalCachePath: path,
+                sourceInventory: ["/p/a.jsonl": CostUsageClaudeFileStamp(
+                    fileID: "1", size: size, modifiedSeconds: 1, modifiedNanoseconds: 0)],
+                reportKey: key,
+                report: CostUsageDailyReport(data: [], summary: nil))
+        }
+        func load() throws -> (size: Int64?, reads: Int) {
+            let work = CostUsageScanner.ClaudeScanWorkRecorder()
+            let entry = CostUsageClaudeFragments.$shared.withValue(CostUsageClaudeFragments()) {
+                CostUsageScanner.withClaudeScanWorkRecorderForTesting(work) {
+                    CostUsageClaudeReportMemo().entry(provider: .claude, canonicalCachePath: path)
+                }
+            }
+            return try (#require(entry).sourceInventory["/p/a.jsonl"]?.size, work.persistenceSnapshot().reads)
+        }
+        let memo = CostUsageClaudeReportMemo()
+        store(1, memo)
+        #expect(try load() == (1, 2))
+        store(2, memo)
+        #expect(try load() == (2, 3))
+        // A record of another report does not count.
+        try FileManager.default.removeItem(atPath: path.replacing(".json", with: ".report-memo.json"))
+        store(3, CostUsageClaudeReportMemo())
+        #expect(try load().size == 3)
+    }
+
     private final class HeaderStorage: @unchecked Sendable {
         private let lock = NSLock()
         private var allocated = 0

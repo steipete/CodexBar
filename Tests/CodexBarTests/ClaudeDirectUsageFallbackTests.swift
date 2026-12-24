@@ -172,6 +172,9 @@ struct ClaudeDirectUsageFallbackTests {
             // Cancellation must replace the earlier PTY failure and stop retrying.
         }
 
+        // Claude may be renewing its sign-in, and a new login that is not saved signs the user out.
+        await TTYCommandRunner.waitForPendingExits()
+        #expect(fixture.log.contents().contains("direct-saved"))
         try fixture.expectProbeInvocations()
     }
 

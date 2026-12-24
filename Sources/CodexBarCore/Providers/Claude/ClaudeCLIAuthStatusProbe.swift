@@ -45,7 +45,9 @@ enum ClaudeCLIAuthStatusProbe {
             return resultOverrideForTesting ? .loggedIn : .loggedOut
         }
         let id = UUID()
+        TTYCommandRunner.pendingExits.enter()
         let probe = Task<AuthenticationStatus, Error> {
+            defer { TTYCommandRunner.pendingExits.leave() }
             let acquired = await withTaskCancellationHandler {
                 await self.gate.acquire(id: id)
             } onCancel: {

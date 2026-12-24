@@ -310,7 +310,9 @@ struct CostUsageCodexSymlinkTests {
             #expect(report.summary?.totalTokens == 42)
         }
         let home = CodexHomeCostStoreScope.key(options: options)
-        let files = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: home).files
+        let cache = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: home)
+        #expect(cache.codexScanCatchUpPending != true)
+        let files = cache.files
         #expect(files.keys.allSatisfy { !$0.contains("external-disk") })
         #expect(files.count == 3)
     }

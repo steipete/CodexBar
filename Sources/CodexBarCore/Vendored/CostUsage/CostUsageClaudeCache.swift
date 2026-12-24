@@ -392,52 +392,51 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
 
     private static func loadPersisted(canonicalCachePath: String) -> Entry? {
         let url = Self.reportMemoFileURL(cacheFileURL: URL(fileURLWithPath: canonicalCachePath))
-        let stamp = CostUsageClaudeFileStamp.read(at: url)
-        guard let loaded = try? CostUsageClaudeFragments.shared.load(at: url, legacy: { data in
-            var envelope = try JSONDecoder().decode(PersistedEnvelope.self, from: data)
-            let inventory = envelope.sourceInventory
-            envelope.sourceInventory = [:]
-            return (envelope, inventory)
-        }) else { return nil }
+        guard let stamp = CostUsageClaudeFileStamp.read(at: url) else { return nil }
+        // A current refresh record replaces the source list next to the report, so read just one of them.
+        let refresh = Self.loadMetadata(reportStamp: stamp, at: url.appendingPathExtension("metadata"))
+        guard let loaded = try? CostUsageClaudeFragments.shared.load(
+            at: url,
+            withValues: refresh == nil,
+            legacy: { data in
+                var envelope = try JSONDecoder().decode(PersistedEnvelope.self, from: data)
+                let inventory = envelope.sourceInventory
+                envelope.sourceInventory = [:]
+                return (envelope, inventory)
+            })
+        else { return nil }
         defer { CostUsageClaudeFragments.shared.discardDecodedHeader(at: url) }
-        var envelope: PersistedEnvelope = loaded.0
-        envelope.sourceInventory = loaded.1
+        let envelope: PersistedEnvelope = loaded.0
         guard envelope.version == Self.persistedVersion,
               envelope.reportSemanticsVersion == Self.reportSemanticsVersion,
               Self.hasValidIncompleteCounts(envelope.report),
               stamp == CostUsageClaudeFileStamp.read(at: url)
         else { return nil }
-        var entry = Entry(
-            sourceInventory: envelope.sourceInventory,
-            reportKey: envelope.reportKey,
+        return Entry(
+            sourceInventory: refresh?.inventory ?? loaded.1,
+            reportKey: refresh?.metadata.reportKey ?? envelope.reportKey,
             report: CostUsageDailyReport(
                 data: envelope.report.data,
                 summary: envelope.report.summary,
                 hourly: (envelope.hourly ?? []).map(\.hourlyValue),
                 quotaSlices: envelope.quotaSlices?.values ?? []),
             breakdowns: envelope.breakdowns,
-            hasWindowScopedRows: envelope.hasWindowScopedRows == true,
-            persistedStamp: stamp)
-        let metadataURL = url.appendingPathExtension("metadata")
-        if let stamp, let metadataStamp = CostUsageClaudeFileStamp.read(at: metadataURL),
-           let loaded: (RefreshMetadata, [String: CostUsageClaudeFileStamp]) = try? CostUsageClaudeFragments.shared
-               .load(
-                   at: metadataURL,
-                   legacy: { _ in throw CocoaError(.fileReadCorruptFile) }),
-               loaded.0.version == 1, loaded.0.reportStamp == stamp,
-               metadataStamp == CostUsageClaudeFileStamp.read(at: metadataURL),
-               stamp == CostUsageClaudeFileStamp.read(at: url)
-        {
-            entry = Entry(
-                sourceInventory: loaded.1,
-                reportKey: loaded.0.reportKey,
-                report: entry.report,
-                breakdowns: entry.breakdowns,
-                hasWindowScopedRows: loaded.0.hasWindowScopedRows,
-                persistedStamp: stamp,
-                metadataStamp: metadataStamp)
-        }
-        return entry
+            hasWindowScopedRows: refresh?.metadata.hasWindowScopedRows ?? (envelope.hasWindowScopedRows == true),
+            persistedStamp: stamp,
+            metadataStamp: refresh?.stamp)
+    }
+
+    private static func loadMetadata(reportStamp: CostUsageClaudeFileStamp, at url: URL)
+        -> (metadata: RefreshMetadata, inventory: [String: CostUsageClaudeFileStamp], stamp: CostUsageClaudeFileStamp)?
+    {
+        guard let stamp = CostUsageClaudeFileStamp.read(at: url) else { return nil }
+        let loaded: (RefreshMetadata, [String: CostUsageClaudeFileStamp])? = try? CostUsageClaudeFragments.shared
+            .load(at: url, legacy: { _ in throw CocoaError(.fileReadCorruptFile) })
+        guard let (metadata, inventory) = loaded,
+              metadata.version == 1, metadata.reportStamp == reportStamp,
+              stamp == CostUsageClaudeFileStamp.read(at: url)
+        else { return nil }
+        return (metadata, inventory, stamp)
     }
 
     private static func sameQuotaSlices(_ lhs: [CostUsageTimedEntry], _ rhs: [CostUsageTimedEntry]) -> Bool {

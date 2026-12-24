@@ -5,6 +5,7 @@ import Foundation
 struct CostUsageStoreReadView: Sendable {
     enum HistoryCoverage {
         case unavailable
+        /// Everything readable was read, but the parent of a fork is missing or an archive cannot be decoded.
         case settledMissingParent
         case established
     }
@@ -60,6 +61,17 @@ struct CostUsageStoreReadView: Sendable {
         !self.cache.days.isEmpty || self.source?.hasRows == true
     }
 
+    var scannedSources: CodexHistorySources? {
+        self.cache.codexScannedSources
+    }
+
+    /// A lookup after a restart continues where the last scan stopped in Codex's log.
+    func seedPriorityTurns(options: CostUsageScanner.Options) {
+        CostUsageScanner.seedCodexPriorityTurnsMemoIfEmpty(
+            self.cache.codexPriorityTurnsCursor,
+            databaseURL: CostUsageScanner.resolvedCodexPriorityDatabaseURL(options.codexTraceDatabaseURL))
+    }
+
     /// Whether the report charges each of these turns at the tier recorded for it.
     func hasPriced(_ turns: [String: CostUsageScanner.CodexPriorityTurnMetadata]) -> Bool {
         turns.allSatisfy { self.cache.codexResolvedPriorityTurns?[$0.key] == $0.value }
@@ -110,6 +122,9 @@ struct CostUsageStoreReadView: Sendable {
             guard usage.forkBaselineDependencyKey != nil else { return .unavailable }
             hasSettledMissingParent = true
         }
+        hasSettledMissingParent = hasSettledMissingParent || scoped.cache.files.contains { path, usage in
+            CostUsageScanner.CodexArchives.hidesUsage(path: path, usage: usage, range: range)
+        }
         let hasPendingScan = scoped.hasPendingScan
         if !hasPendingScan, !hasSettledMissingParent { return .established }
 
@@ -121,6 +136,7 @@ struct CostUsageStoreReadView: Sendable {
         // Once discovery finishes and no other work can reach this window, the other reads support a lower bound.
         let provenCoverage: HistoryCoverage = hasSettledMissingParent ? .settledMissingParent : .established
         if !hasPendingScan { return provenCoverage }
+        if let day = self.cache.codexArchivesPendingUntil, day >= range.sinceKey { return .unavailable }
 
         // Omitted day maps and unfinished or unowned work cannot prove absence from this window.
         guard scoped.purpose != .status,
@@ -210,7 +226,8 @@ struct CostUsageStoreReadView: Sendable {
         cacheRoot: URL?,
         roots: [URL],
         includeBreakdowns: Bool = true,
-        includeProjects: Bool = true)
+        includeProjects: Bool = true,
+        includeQuotaSlices: Bool = true)
         -> (daily: CostUsageDailyReport, projects: [CostUsageProjectBreakdown], sessions: [CostUsageSessionBreakdown])
     {
         let result = CostUsageScanner.buildCodexReportProjectionsFromCache(
@@ -219,7 +236,8 @@ struct CostUsageStoreReadView: Sendable {
             modelsDevCacheRoot: cacheRoot,
             sessionRoots: roots,
             includeBreakdowns: includeBreakdowns,
-            includeProjects: includeProjects)
+            includeProjects: includeProjects,
+            includeQuotaSlices: includeQuotaSlices)
         return (self.mergingSource(into: result.daily, range: range), result.projects, result.sessions)
     }
 

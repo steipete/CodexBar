@@ -20,18 +20,48 @@ struct CodexHistoryReport: Sendable {
     let projectSessionIDs: [String: Set<String>]
     let coverage: CostUsageStoreReadView.HistoryCoverage
     let hasCurrentProjects: Bool
+    /// Only the menu reads them, and they are the largest part of a long history.
+    let includesQuotaSlices: Bool
 }
 
 /// Everything a scan reads besides its ledger and the priority turns, which are compared separately.
-struct CodexHistorySources: Equatable, Sendable {
-    let window: [String]
+/// The ledger remembers those of its last scan, so a restart alone does not call for another one.
+struct CodexHistorySources: Codable, Equatable, Sendable {
+    struct Window: Codable, Equatable, Sendable {
+        let since: String
+        let until: String
+        let scanSince: String
+        let scanUntil: String
+        let timeZone: String
+
+        init(_ range: CostUsageScanner.CostUsageDayRange) {
+            self.since = range.sinceKey
+            self.until = range.untilKey
+            self.scanSince = range.scanSinceKey
+            self.scanUntil = range.scanUntilKey
+            self.timeZone = range.calendar.timeZone.identifier
+        }
+    }
+
+    var window: Window
     let sessionFiles: Data
     /// The scan's own key, so prices of other providers do not count as a change.
     let prices: String
+    /// A new version can read more from the same sessions.
+    var parser = CodexParserHash.value
 
-    /// A ledger that is up to date for one is up to date for the other. Its days follow the time zone.
-    func hasSameContent(as other: Self) -> Bool {
-        self.sessionFiles == other.sessionFiles && self.prices == other.prices && self.window.last == other.window.last
+    /// Whether a scan of these sources leaves nothing to scan for `other`. A scan passes over sessions from outside
+    /// its window, so it says nothing about a longer one. The ledger's days follow the time zone.
+    func includes(_ other: Self) -> Bool {
+        self.sessionFiles == other.sessionFiles && self.prices == other.prices && self.parser == other.parser
+            && self.window.timeZone == other.window.timeZone
+            && self.window.scanSince <= other.window.scanSince && other.window.scanUntil <= self.window.scanUntil
+    }
+
+    func scanned(_ range: CostUsageScanner.CostUsageDayRange) -> Self {
+        var scanned = self
+        scanned.window = Window(range)
+        return scanned
     }
 
     /// Returns nil for folders that cannot be read or are links. What those mean is up to the scan.
@@ -47,10 +77,7 @@ struct CodexHistorySources: Equatable, Sendable {
             else { return nil }
         }
         return Self(
-            window: [
-                range.sinceKey, range.untilKey, range.scanSinceKey, range.scanUntilKey,
-                range.calendar.timeZone.identifier,
-            ],
+            window: Window(range),
             sessionFiles: Data(digest.finalize()),
             prices: CostUsageScanner.codexPricingKey(
                 modelsDevArtifact: ModelsDevCache.load(cacheRoot: options.cacheRoot).artifact))
@@ -113,48 +140,54 @@ struct CodexHistorySources: Equatable, Sendable {
 /// report again was most of what the app did while idle.
 struct KeptCodexHistory: Sendable {
     let sources: CodexHistorySources
+    /// What the last scan read, whose window can be longer.
+    let scanned: CodexHistorySources
     let priorityTurns: [String: CostUsageScanner.CodexPriorityTurnMetadata]
     let ledgerStamp: CostUsageStore.DatabaseStamp
     let report: CodexHistoryReport
 
     /// `sources` were read before the scan, so a session that grew meanwhile differs at the next update.
-    /// Without a scan, the ledger must already be known to be up to date for them.
     init?(
         _ report: CodexHistoryReport,
         view: CostUsageStoreReadView,
         sources: CodexHistorySources,
         ledgerStamp: CostUsageStore.DatabaseStamp,
-        scannedAt now: Date?,
         options: CostUsageScanner.Options)
     {
-        // A scan that was postponed or could not save leaves an older scan time behind.
-        guard !view.hasPendingScan, report.coverage != .unavailable, report.hasCurrentProjects,
-              now.map({ view.lastScanUnixMs == Int64($0.timeIntervalSince1970 * 1000) }) != false,
+        view.seedPriorityTurns(options: options)
+        // A scan that was postponed or could not save leaves the sources of an older one behind.
+        guard let scanned = view.scannedSources, scanned.includes(sources),
+              !view.hasPendingScan, report.coverage != .unavailable, report.hasCurrentProjects,
               let turns = Self.priorityTurns(window: sources.window, options: options),
               view.hasPriced(turns)
         else { return nil }
         self.sources = sources
+        self.scanned = scanned
         self.priorityTurns = turns
         self.ledgerStamp = ledgerStamp
         self.report = report
     }
 
+    func answers(window: CodexHistorySources.Window, needsQuotaSlices: Bool) -> Bool {
+        self.sources.window == window && (self.report.includesQuotaSlices || !needsQuotaSlices)
+    }
+
     /// Whether the ledger still holds everything in `sources`, whose window can be another one.
     func isCurrent(for sources: CodexHistorySources, options: CostUsageScanner.Options) -> Bool {
-        self.sources.hasSameContent(as: sources)
+        self.scanned.includes(sources)
             && Self.priorityTurns(window: self.sources.window, options: options) == self.priorityTurns
     }
 
     /// Codex records the service tier of a turn in its own database, sometimes after the turn's usage. The database
     /// also holds unrelated logs, so its change time says nothing. A lookup reads only what was added since the last.
     private static func priorityTurns(
-        window: [String],
+        window: CodexHistorySources.Window,
         options: CostUsageScanner.Options) -> [String: CostUsageScanner.CodexPriorityTurnMetadata]?
     {
         let resolution = CostUsageScanner.resolveCodexPriorityTurns(
             databaseURL: options.codexTraceDatabaseURL,
-            sinceDayKey: window[2],
-            untilDayKey: window[3])
+            sinceDayKey: window.scanSince,
+            untilDayKey: window.scanUntil)
         return resolution.validationPending ? nil : resolution.turns
     }
 }

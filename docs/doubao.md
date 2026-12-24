@@ -43,7 +43,8 @@ windows; valid keys without reliable request-limit headers still show limits as 
 - CLI mode uses only `arkcli`; API mode uses only configured AK/SK or Ark API-key credentials.
 - `arkcli` output provides distinct personal and team Coding Plan and Agent Plan 5-hour, weekly, and monthly windows when those subscriptions are present.
 - When no personal Coding Plan windows are present, menu bar percentages, saved quota lanes and Burn Down
-  widgets use personal Agent Plan windows. Team quotas stay separate.
+  widgets use personal Agent Plan windows. Highest usage keeps Doubao eligible until all those windows
+  are exhausted. Team quotas stay separate.
 - The menu bar icon uses personal Agent Plan 5-hour and weekly quotas when the corresponding Coding Plan lanes are absent. Coding Plan lanes keep priority; named Agent Plan windows remain separate in the card.
 - Volcengine AK/SK mode checks Coding Plan and Agent Plan independently, so accounts subscribed to both show both sets of windows. When a configured pair fails, CodexBar reports that error without trying an Ark API key from the environment.
 - Ark API-key endpoint: `POST https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions`

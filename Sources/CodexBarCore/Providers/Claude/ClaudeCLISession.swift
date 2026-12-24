@@ -112,9 +112,11 @@ actor ClaudeCLISession {
         stopOnSubstrings: [String] = [],
         stopWhenNormalized: (@Sendable (String) -> Bool)? = nil,
         settleAfterStop: TimeInterval = 0.25,
-        sendEnterEvery: TimeInterval? = nil) async throws -> String
+        sendEnterEvery: TimeInterval? = nil,
+        waitForExit: Bool = false) async throws -> String
     {
         let operationID = try await self.acquireOperation()
+        let result: Result<String, Error>
         do {
             try Task.checkCancellation()
             let output = try await self.captureExclusive(request: CaptureRequest(
@@ -128,12 +130,16 @@ actor ClaudeCLISession {
                 stopWhenNormalized: stopWhenNormalized,
                 settleAfterStop: settleAfterStop,
                 sendEnterEvery: sendEnterEvery))
-            await self.operationGate.release(id: operationID)
-            return output
+            result = .success(output)
         } catch {
-            await self.operationGate.release(id: operationID)
-            throw error
+            result = .failure(error)
         }
+        if waitForExit {
+            self.cleanup()
+            await self.pendingExit?.value
+        }
+        await self.operationGate.release(id: operationID)
+        return try result.get()
     }
 
     private func acquireOperation() async throws -> UUID {

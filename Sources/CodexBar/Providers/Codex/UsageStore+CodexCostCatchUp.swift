@@ -63,6 +63,7 @@ extension UsageStore {
         self.codexCostCatchUpTask = Task(priority: priority) { @MainActor [weak self] in
             guard let self else { return }
             defer {
+                self.scheduleMemoryPressureRelief()
                 if self.codexCostCatchUpToken == token {
                     self.codexCostCatchUpTask = nil
                     self.codexCostCatchUpToken = nil

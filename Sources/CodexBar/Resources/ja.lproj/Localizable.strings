@@ -603,7 +603,7 @@
 "clear_cookie_cache" = "Cookie キャッシュを消去";
 "clear_cost_cache" = "コスト履歴を消去";
 "clear_cost_cache_confirmation" = "すべてのアカウントのコスト履歴を消去しますか？";
-"clear_cost_cache_warning" = "圧縮された Codex セッションのコスト情報は復元できません。";
+"clear_cost_cache_warning" = "見つからない、または読み取れない Codex のセッションやアーカイブの費用は復元できません。";
 "section_notifications" = "通知";
 "notifications_caption" = "5時間セッション枠（枯渇/回復）のテスト通知を発行します。";
 "post_depleted" = "枯渇通知を送信";

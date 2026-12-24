@@ -8,7 +8,7 @@ extension UsageStore {
     }
 
     func refreshProviderStatus(_ provider: UsageProvider, refresh: ProviderStatusRefresh = .init()) async {
-        guard self.settings.statusChecksEnabled else { return }
+        guard !Task.isCancelled, self.settings.statusChecksEnabled else { return }
         // Provider-specific by design: Antigravity statusLine reads suppress public status polling.
         if provider == .antigravity, self.settings.antigravityUsageDataSource == .statusline {
             self.clearProviderStatus(provider.instanceID)
@@ -26,7 +26,7 @@ extension UsageStore {
                 status = try await override(provider)
             } else {
                 guard let request = refresh.request(for: meta) else { return }
-                (status, components) = try await request.value
+                (status, components) = try await refresh.value(for: request)
             }
             guard self.statusRefreshPublicationIsCurrent(
                 publicationRevision, requestGeneration: requestGeneration, for: provider) else { return }
@@ -59,7 +59,7 @@ extension UsageStore {
         requestGeneration: UInt64,
         for provider: UsageProvider) -> Bool
     {
-        self.providerPublicationRevisionIsCurrent(publicationRevision, for: provider) &&
+        !Task.isCancelled && self.providerPublicationRevisionIsCurrent(publicationRevision, for: provider) &&
             requestGeneration >= self.providerStatusPublishedGenerations[provider.instanceID, default: 0] &&
             self.settings.statusChecksEnabled &&
             // Provider-specific by design: an older Antigravity status request cannot publish in statusLine mode.
@@ -74,25 +74,53 @@ extension UsageStore {
 @MainActor
 final class ProviderStatusRefresh {
     typealias Request = Task<(status: ProviderStatus, components: [ProviderStatusComponent]?), Error>
-    private var requests: [String: Request] = [:]
+    private enum Feed: Hashable {
+        case page(URL)
+        case workspace(String)
+    }
+
+    private var requests: [Feed: Request] = [:]
+
+    private var waiters: [Request: Set<UUID>] = [:]
+
+    func value(for request: Request) async throws -> (status: ProviderStatus, components: [ProviderStatusComponent]?) {
+        let id = UUID()
+        self.waiters[request, default: []].insert(id)
+        defer { self.waiters[request]?.remove(id) }
+        return try await withTaskCancellationHandler {
+            try await request.value
+        } onCancel: {
+            Task { @MainActor in
+                // A sibling may still need the same status page.
+                if self.waiters[request]?.remove(id) != nil, self.waiters[request]?.isEmpty == true {
+                    request.cancel()
+                }
+            }
+        }
+    }
 
     func request(
         for metadata: ProviderMetadata,
         transport: any ProviderHTTPTransport = ProviderHTTPClient.shared) -> Request?
     {
-        guard let key = metadata.statusPageURL ?? metadata.statusWorkspaceProductID else { return nil }
-        if let request = self.requests[key] { return request }
-        let request: Request
+        let key: Feed
         if let page = metadata.statusPageURL, let url = URL(string: page) {
-            request = Task { try await ProviderStatusFetcher.fetchStatusSummary(from: url, transport: transport) }
+            key = .page(url.appendingPathComponent(""))
         } else if let id = metadata.statusWorkspaceProductID {
-            request = Task {
+            key = .workspace(id)
+        } else {
+            return nil
+        }
+        if let request = self.requests[key], !request.isCancelled { return request }
+        let request: Request = switch key {
+        case let .page(url):
+            Task { try await ProviderStatusFetcher.fetchStatusSummary(from: url, transport: transport) }
+        case let .workspace(id):
+            Task {
                 try await (
                     status: ProviderStatusFetcher.fetchWorkspaceStatus(productID: id, transport: transport),
                     components: nil)
             }
-        } else {
-            return nil
         }
         self.requests[key] = request
         return request

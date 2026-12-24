@@ -5,6 +5,18 @@ import Testing
 
 extension ProviderSettingsDescriptorTests {
     @Test(ProviderTransportRegressionFixtures())
+    func `switching browsers discards the saved Notion session before returning to automatic`() throws {
+        let fixture = try self.makeSettingsFixture(suite: #function)
+        let picker = fixture.settingsContext(provider: .notion).browserPicker(browsers: ["brave"], automatic: true)
+        let url = ProviderSessionStoreFile.url(for: "notion-session.json")
+        try CredentialFileWriter.writePrivate(Data(#"{"tokenV2":"fixture"}"#.utf8), to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        picker.binding.wrappedValue = "brave"
+        picker.binding.wrappedValue = ""
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
+    @Test(ProviderTransportRegressionFixtures())
     func `automatic browser choice follows store availability and retains missing selections`() throws {
         let browsers = BrowserDetection(
             homeDirectory: "/fixtures/browser",

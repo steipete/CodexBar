@@ -52,7 +52,8 @@ The import requires the `token_v2` session cookie; a browser profile that has No
 confirms existing access; they never request a new permission. Use an explicit Refresh to authorize cookie
 decryption when needed, or use Manual mode. An explicit refresh permits at most one browser permission retry.
 
-Validated sessions remain in the shared cookie cache. Background refreshes first reuse the existing owner-only
+Changing **Browser** in Settings clears both the shared cache and the saved Notion session.
+With **Browser** set to **Automatic**, background refreshes first reuse the existing owner-only
 `notion-session.json` token file, then the shared cache. If neither succeeds, browser reads remain subject to the shared
 access gate: background reads require existing prompt-free authorization, while explicit CLI cookie refreshes retain
 their acknowledged retry scope. A successful allowance fetch updates both stores; a 401 conditionally clears the rejected session without erasing a newer one. An interactive

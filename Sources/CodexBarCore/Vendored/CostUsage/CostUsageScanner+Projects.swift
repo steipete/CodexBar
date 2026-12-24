@@ -20,6 +20,7 @@ extension CostUsageScanner {
         sessionRoots: [URL]? = nil,
         includeBreakdowns: Bool = true,
         includeProjects: Bool = true,
+        includeQuotaSlices: Bool = true,
         priorityTurns: [String: CodexPriorityTurnMetadata]? = nil,
         modelsDevCatalogLoader: (URL?) -> ModelsDevCatalog? = {
             CostUsagePricing.modelsDevCatalog(cacheRoot: $0)
@@ -51,7 +52,8 @@ extension CostUsageScanner {
                 pricingResolver: pricingResolver,
                 customPricing: context.customPricing,
                 preparedFiles: prepared,
-                includeTemporal: includeTemporal)
+                includeTemporal: includeTemporal,
+                includeQuotaSlices: includeQuotaSlices)
         }
         let daily = report(cache, includeTemporal: true)
         guard includeBreakdowns else { return (daily, [], []) }
