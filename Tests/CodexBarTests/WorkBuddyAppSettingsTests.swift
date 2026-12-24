@@ -6,6 +6,19 @@ import Testing
 @MainActor
 struct WorkBuddyAppSettingsTests {
     @Test
+    func `maintaining saved WorkBuddy sessions preserves Off`() throws {
+        let settings = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: #function).settings
+        settings.addTokenAccount(provider: .workbuddy, label: "Team", token: "session=team")
+        let account = try #require(settings.selectedTokenAccount(for: .workbuddy))
+        settings.setCookieSource(.off, provider: .workbuddy)
+        settings.updateTokenAccount(provider: .workbuddy, accountID: account.id, label: "Work")
+        #expect(settings.providerConfig(for: .workbuddy)?.cookieSource == .off)
+        settings.addTokenAccount(provider: .workbuddy, label: "Other", token: "session=other")
+        settings.setActiveTokenAccountIndex(0, for: .workbuddy)
+        #expect(settings.providerConfig(for: .workbuddy)?.cookieSource == .off)
+    }
+
+    @Test
     func `saved WorkBuddy sessions isolate credentials and results while sharing one user agent`() throws {
         let fixture = try ProviderSettingsDescriptorTests().makeSettingsFixture(suite: #function)
         let settings = fixture.settings
