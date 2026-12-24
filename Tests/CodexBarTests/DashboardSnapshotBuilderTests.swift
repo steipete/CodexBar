@@ -786,6 +786,27 @@ struct DashboardSnapshotBuilderTests {
 }
 
 extension DashboardSnapshotBuilderTests {
+    @Test
+    func `Kiro identity carries the plan instead of the sign-in method`() throws {
+        let usage = KiroUsageSnapshot(
+            planName: "KIRO PRO+",
+            authMethod: "IAM Identity Center",
+            creditsUsed: 25,
+            creditsTotal: 100,
+            creditsPercent: 25,
+            bonusCreditsUsed: nil,
+            bonusCreditsTotal: nil,
+            bonusExpiryDays: nil,
+            resetsAt: nil,
+            updatedAt: Date(timeIntervalSince1970: 0)).toUsageSnapshot()
+        let snapshot = Self.snapshot(
+            usagePayloads: [Self.usagePayload(provider: .kiro, source: "cli", usage: usage)],
+            config: CodexBarConfig(providers: [ProviderConfig(id: .kiro, enabled: true)]),
+            generatedAt: Date(timeIntervalSince1970: 0))
+        let provider = try #require((self.jsonObject(snapshot)["providers"] as? [[String: Any]])?.first)
+        #expect((provider["identity"] as? [String: Any])?["plan"] as? String == "Kiro Pro+")
+    }
+
     @Test(arguments: [DashboardIdentityMode.full, .redacted, .none])
     func `partial model warning never exports provider notice text`(identityMode: DashboardIdentityMode) throws {
         let privateNotice = "rate limited for private@example.test in /Users/private/workspace"

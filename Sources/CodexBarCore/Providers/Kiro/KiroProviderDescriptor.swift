@@ -37,6 +37,16 @@ public enum KiroProviderDescriptor {
                 noDataMessage: { "Kiro cost summary is not supported." }),
             pace: .calendarMonthResetWindow,
             presentation: ProviderUsagePresentation(
+                identityPresenter: { provider, snapshot in
+                    // Kiro's login method is how the user signed in. Its plan is already a detail row.
+                    let auth = snapshot.loginMethod(for: provider).map {
+                        ProviderIdentityPresentation.Detail(label: "Auth", value: $0)
+                    }
+                    return ProviderIdentityPresentation(
+                        badge: snapshot.detailRow(label: "Plan")?.value,
+                        plan: nil,
+                        details: [auth].compactMap(\.self))
+                },
                 menuBarWindowResolver: { context in
                     guard context.metric == .automatic else { return .unhandled }
                     return .resolved(
