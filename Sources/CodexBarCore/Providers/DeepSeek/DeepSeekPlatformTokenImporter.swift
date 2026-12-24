@@ -198,9 +198,16 @@ enum DeepSeekPlatformTokenImporter {
         var validCandidates = candidates.filter { statusByID[$0.id] == true }
         var sessionDataByID = self.sessionDataByID(outcomes: outcomes)
 
-        if validCandidates.count == 1, sessionDataByID[validCandidates[0].id] == nil {
-            let candidate = validCandidates[0]
-            let refresh = await self.validate(candidates: [candidate], logger: logger, validate: validate)
+        if let autoSelected = self.selectedCandidate(candidates: validCandidates, selection: selection),
+           sessionDataByID[autoSelected.id] == nil
+        {
+            var refresh = await self.validate(candidates: [autoSelected], logger: logger, validate: validate)
+            if case .invalid? = refresh.first?.outcome {
+                let invalidSiblings = validCandidates
+                    .filter { $0.id != autoSelected.id && $0.token == autoSelected.token }
+                    .map { ValidationResult(candidate: $0, outcome: .invalid) }
+                refresh.append(contentsOf: invalidSiblings)
+            }
             await self.record(outcomes: refresh, cache: cache, now: now)
             outcomes.append(contentsOf: refresh)
             statusByID = self.resolvedStatuses(lookups: lookups, outcomes: outcomes)
@@ -267,7 +274,8 @@ enum DeepSeekPlatformTokenImporter {
         if let selectedProfileID = selection.profileID {
             return candidates.first(where: { $0.id == selectedProfileID })
         }
-        return candidates.count == 1 ? candidates[0] : nil
+        guard let first = candidates.first else { return nil }
+        return candidates.allSatisfy { $0.token == first.token } ? first : nil
     }
 
     private static func selectedTransportError(

@@ -346,6 +346,63 @@ struct DeepSeekPlatformTokenImporterTests {
         #expect(resolution.detailedUsageState == .unavailable)
     }
 
+    @Test
+    func `multiple profiles sharing the identical token auto select and refresh cleanly`() async {
+        let candidates = [
+            Self.candidate(id: "chrome:Default", token: "shared-token"),
+            Self.candidate(id: "egoLite:Profile 1", token: "shared-token"),
+        ]
+        let cache = DeepSeekPlatformValidationCache(validityTTL: 30 * 60)
+
+        let first = await DeepSeekPlatformTokenImporter.resolve(
+            candidates: candidates,
+            cache: cache,
+            validate: { _ in Self.summary(marker: 7) })
+        #expect(first.profiles.map(\.id) == ["chrome:Default", "egoLite:Profile 1"])
+        #expect(first.selectedSummary?.todayTokens == 7)
+        #expect(first.detailedUsageState == .available)
+
+        let second = await DeepSeekPlatformTokenImporter.resolve(
+            candidates: candidates,
+            cache: cache,
+            validate: { _ in Self.summary(marker: 9) })
+        #expect(second.profiles.map(\.id) == ["chrome:Default", "egoLite:Profile 1"])
+        #expect(second.selectedSummary?.todayTokens == 9)
+        #expect(second.detailedUsageState == .available)
+
+        let expired = await DeepSeekPlatformTokenImporter.resolve(
+            candidates: candidates,
+            cache: cache,
+            validate: { _ in throw DeepSeekUsageError.invalidPlatformToken })
+        #expect(expired.profiles.isEmpty)
+        #expect(expired.selectedSummary == nil)
+        #expect(expired.detailedUsageState == .webSessionRequired)
+    }
+
+    @Test
+    func `identical tokens still respect explicit selection requirement and saved profile ID`() async {
+        let candidates = [
+            Self.candidate(id: "chrome:Default", token: "shared-token"),
+            Self.candidate(id: "egoLite:Profile 1", token: "shared-token"),
+        ]
+
+        let explicit = await DeepSeekPlatformTokenImporter.resolve(
+            candidates: candidates,
+            requiresExplicitSelection: true,
+            cache: .init(validityTTL: 0),
+            validate: { _ in Self.summary(marker: 1) })
+        #expect(explicit.selectedSummary == nil)
+        #expect(explicit.detailedUsageState == .profileSelectionRequired)
+
+        let missingSaved = await DeepSeekPlatformTokenImporter.resolve(
+            candidates: candidates,
+            selectedProfileID: "chrome:Profile 9",
+            cache: .init(validityTTL: 0),
+            validate: { _ in Self.summary(marker: 1) })
+        #expect(missingSaved.selectedSummary == nil)
+        #expect(missingSaved.detailedUsageState == .profileSelectionRequired)
+    }
+
     private static func candidate(id: String, token: String) -> DeepSeekPlatformTokenImporter.TokenInfo {
         DeepSeekPlatformTokenImporter.TokenInfo(id: id, token: token, sourceLabel: "Chrome \(id)")
     }

@@ -290,6 +290,16 @@ public enum DeepSeekProviderDescriptor {
             if let error = resolution.selectedTransportError { throw error }
             throw DeepSeekUsageError.networkError("Browser session resolution unavailable")
         }
+        if context.runtime == .cli, resolution.selectedBalance == nil {
+            switch resolution.detailedUsageState {
+            case .profileSelectionRequired:
+                throw DeepSeekUsageError.profileSelectionRequired
+            case .webSessionRequired:
+                throw DeepSeekUsageError.invalidPlatformToken
+            case .notRequested, .available, .unavailable:
+                break
+            }
+        }
         let balance = resolution.selectedBalance ?? DeepSeekUsageSnapshot(
             hasBalance: false,
             isAvailable: false,
