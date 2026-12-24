@@ -2,6 +2,26 @@
 
 ## 0.88.4 — Unreleased
 
+### Added
+
+- Alibaba Token Plan and Qwen Cloud: show purchased add-on credits as a separate bar, with the balance and the next expiry (#5866). Thanks @cho-minsung for the request!
+
+### Changed
+
+- Claude: the first `codexbar cost` on a new day no longer reads the whole history again, and a shorter period keeps the longer history (#5879).
+- Codex: refreshing a long cost history takes about 40% less CPU time (#5880).
+
+### Fixed
+
+- Claude: with the web source, the Sonnet or Opus weekly limit shows its own reset time instead of the one for all models (#5869, #5870). Thanks @MeloMei!
+- Codex: a deleted session leaves the cost totals at the next refresh instead of the one after it, and without rebuilding the whole report (#5874).
+- Codex: a session that is moved or compressed at the exact moment it is read no longer goes missing from the cost totals (#5874).
+- Claude: a transcript that cannot be read is tried again at the next cost refresh instead of missing until it changes (#5879).
+- Codex: `chatgpt_base_url` and `model_provider` in `config.toml` count only as root settings, so values inside a profile no longer redirect usage requests or hide the card (#5875). Thanks @m1qaweb!
+- Gemini: the curl retry after a timeout no longer connects directly while a proxy is set in the app (#5876). Thanks @m1qaweb!
+- Plugins: an environment variable that two plugins would read goes to neither of them, and the error names it (#5877). Thanks @m1qaweb!
+- Linux: without `XDG_RUNTIME_DIR`, the desktop app uses a temporary directory only if it belongs to you alone (#5878). Thanks @m1qaweb!
+
 ## 0.88.3 — 2026-12-24
 
 **Highlights:** CodexBar is much quieter with a long history: it reads local cost data only when something changed and only after the app has started, so a launch and the half hour after it take about a quarter of the CPU time of 0.88.2. Compressed Codex sessions count towards your costs again. WorkBuddy keeps several accounts, most cookie providers let you pick the browser, Google AI Ultra also works through the OMP CLI, and the app speaks Czech. Many sign-in and balance fixes come from @LeoLin990405.
