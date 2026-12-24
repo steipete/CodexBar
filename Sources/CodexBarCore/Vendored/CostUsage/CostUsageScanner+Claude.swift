@@ -112,6 +112,7 @@ extension CostUsageScanner {
         startOffset: Int64 = 0,
         pricingResolver: CostUsagePricing.ClaudeResolver,
         recordDay: ((String) -> Void)? = nil,
+        recordReadFailure: (() -> Void)? = nil,
         projectPaths: ClaudeSessionProjectPaths? = nil,
         checkCancellation: CancellationCheck? = nil) throws -> ClaudeParseResult
     {
@@ -254,6 +255,7 @@ extension CostUsageScanner {
             throw CancellationError()
         } catch {
             parsedBytes = startOffset
+            recordReadFailure?()
         }
 
         var rows = Self.orderedClaudeRows(keyed: keyedRows, unkeyed: unkeyedRows)
@@ -672,6 +674,7 @@ extension CostUsageScanner {
         #if DEBUG
         Self.recordClaudeScanWork(.transcriptParse(startOffset: startOffset))
         #endif
+        var readFailed = false
         var dayBounds = startOffset > 0 ? state.sourceDayBounds[path] : CostUsageClaudeDayBounds()
         // An append keeps each session's first cwd; a full parse recomputes them.
         let projectPaths = ClaudeSessionProjectPaths(startOffset > 0 ? state.sourceProjectPaths[path] ?? [:] : [:])
@@ -684,8 +687,19 @@ extension CostUsageScanner {
             startOffset: startOffset,
             pricingResolver: state.pricingResolver,
             recordDay: { dayBounds?.include($0) },
+            recordReadFailure: { readFailed = true },
             projectPaths: projectPaths,
             checkCancellation: state.checkCancellation)
+        if readFailed {
+            // Recording the file as read would hide its usage until it changes. The next scan tries again.
+            if startOffset == 0 {
+                state.cache.files[path] = nil
+                state.sourceFileIDs[path] = nil
+                state.sourceDayBounds[path] = nil
+                state.sourceProjectPaths[path] = nil
+            }
+            return
+        }
         let usage = CostUsageFileUsage(
             mtimeUnixMs: stamp.mtimeUnixMs,
             size: stamp.size,
@@ -801,7 +815,7 @@ extension CostUsageScanner {
         let forceFullScan = options
             .forceRescan || windowExpanded || scanConfigurationChanged || needsWindowScopedRebuild
         // A first scan reads every file from its start as well.
-        var readsEveryFile = forceFullScan || cache.files.isEmpty
+        let readsEveryFile = forceFullScan || cache.files.isEmpty
         let shouldMutateCache = forceFullScan || sourceIdentitiesChanged || sourceInventoryChanged ||
             cacheArtifactChanged
             || (priorMemo == nil && (
@@ -853,10 +867,6 @@ extension CostUsageScanner {
             try checkCancellation?()
 
             cache = scanState.cache
-            if !forceFullScan, cache.files.values.contains(where: { $0.size > 0 && $0.parsedBytes == 0 }) {
-                // A file could not be read. Without a certificate the app reads it again.
-                readsEveryFile = false
-            }
             artifact.sourceFileIDs = scanState.sourceFileIDs.filter { sourceInventory[$0.key] != nil }
             artifact.sourceDayBounds = scanState.sourceDayBounds.filter { sourceInventory[$0.key] != nil }
             artifact.sourceProjectPaths = scanState.sourceProjectPaths.filter { sourceInventory[$0.key] != nil }
@@ -939,7 +949,9 @@ extension CostUsageScanner {
                 breakdowns: breakdowns,
                 hasWindowScopedRows: cache.scanSinceKey == range.scanSinceKey
                     && cache.scanUntilKey == range.scanUntilKey
-                    && (hasWindowScopedBaseline || (shouldMutateCache && readsEveryFile)))
+                    && (hasWindowScopedBaseline || (shouldMutateCache && readsEveryFile))
+                    // The app tries a file again that a command could not read.
+                    && (reportContext != nil || cache.files.count == sourceInventory.count))
             return ClaudeReportProjections(daily: stored.report, breakdowns: breakdowns)
         }
         return ClaudeReportProjections(daily: report, breakdowns: breakdowns)

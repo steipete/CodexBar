@@ -61,17 +61,47 @@ struct CostUsageClaudeWindowReuseTests {
         try fixture.expectColdOracle(month, days: 30)
     }
 
-    @Test
-    func `the app reads a file again that a first command could not read`() throws {
+    /// Whoever scans first cannot read one file. The app then has to find it, whatever was stored.
+    @Test(arguments: [(CostUsageReportContext?.none, 30), (.none, 7), (.regular, 30)], [false, true])
+    func `the app reads a file again that could not be read before`(
+        first: (context: CostUsageReportContext?, days: Int),
+        hasHistory: Bool) throws
+    {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
         _ = try fixture.write(path: "recent.jsonl", day: fixture.day(-2), id: "recent", input: 10)
+        if hasHistory { _ = try fixture.load(context: .regular, days: 30) }
         let locked = try fixture.write(path: "locked.jsonl", day: fixture.day(-1), id: "locked", input: 20)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
-        #expect(try fixture.load(context: nil, days: 30).0.summary?.totalInputTokens == 10)
+        #expect(try fixture.load(context: first.context, days: first.days).0.summary?.totalInputTokens == 10)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: locked.path)
-        let (report, _) = try fixture.load(context: .regular, days: 30, cold: true)
-        #expect(report.summary?.totalInputTokens == 30)
+        if first.context != nil {
+            // The app keeps its report until something changes.
+            _ = try fixture.write(path: "next.jsonl", day: fixture.now, id: "next", input: 5)
+        }
+        let (report, work) = try fixture.load(context: .regular, days: 30, cold: true)
+        #expect(report.summary?.totalInputTokens == (first.context == nil ? 30 : 35))
+        #expect(work.transcriptParses == (first.context == nil ? 1 : 2))
+        try fixture.expectColdOracle(report, days: 30)
+    }
+
+    @Test
+    func `an append that could not be read is read by the next scan`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let file = try fixture.write(path: "growing.jsonl", day: fixture.day(-2), id: "recent", input: 10)
+        _ = try fixture.load(context: .regular, days: 30)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(fixture.event(day: fixture.day(-1), id: "append", input: 5).utf8))
+        try handle.close()
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        #expect(try fixture.load(context: .regular, days: 30).0.summary?.totalInputTokens == 10)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        _ = try fixture.write(path: "next.jsonl", day: fixture.now, id: "next", input: 1)
+        let (report, work) = try fixture.load(context: .regular, days: 30, cold: true)
+        #expect(report.summary?.totalInputTokens == 16)
+        #expect(work.incrementalTranscriptParses == 1)
         try fixture.expectColdOracle(report, days: 30)
     }
 
