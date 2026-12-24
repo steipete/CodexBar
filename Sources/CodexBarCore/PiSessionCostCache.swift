@@ -10,11 +10,11 @@ enum PiSessionCostCacheIO {
         return root.appendingPathComponent("CodexBar", isDirectory: true)
     }
 
-    static func cacheFileURL(cacheRoot: URL? = nil) -> URL {
+    static func cacheFileURL(cacheRoot: URL? = nil, version: Int = Self.artifactVersion) -> URL {
         let root = cacheRoot ?? self.defaultCacheRoot()
         return root
             .appendingPathComponent("cost-usage", isDirectory: true)
-            .appendingPathComponent("pi-sessions-v\(Self.artifactVersion).json", isDirectory: false)
+            .appendingPathComponent("pi-sessions-v\(version).json", isDirectory: false)
     }
 
     static func load(cacheRoot: URL? = nil) -> PiSessionCostCache {
@@ -23,9 +23,25 @@ enum PiSessionCostCacheIO {
               let decoded = try? JSONDecoder().decode(PiSessionCostCache.self, from: data),
               decoded.version == Self.artifactVersion
         else {
-            return PiSessionCostCache(version: Self.artifactVersion)
+            return self.scopeOfReleasedCache(cacheRoot: cacheRoot)
         }
         return decoded
+    }
+
+    /// Only the last cache still knows the session folders of processes that have ended.
+    private static func scopeOfReleasedCache(cacheRoot: URL?) -> PiSessionCostCache {
+        struct Scope: Decodable {
+            let timeZoneIdentifier: String?
+            let sessionRootsFingerprint: String?
+        }
+        var cache = PiSessionCostCache()
+        if let data = try? Data(contentsOf: self.cacheFileURL(cacheRoot: cacheRoot, version: 10)),
+           let scope = try? JSONDecoder().decode(Scope.self, from: data)
+        {
+            cache.timeZoneIdentifier = scope.timeZoneIdentifier
+            cache.sessionRootsFingerprint = scope.sessionRootsFingerprint
+        }
+        return cache
     }
 
     static func save(
