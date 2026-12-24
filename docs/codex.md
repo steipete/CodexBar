@@ -401,6 +401,10 @@ Each Codex home keeps its scan progress, discovery, coverage, and daily totals i
 Catch-up passes reuse validated decoded rows after saves, avoiding repeated full-history reads. External writes
 invalidate this state. The Linux server releases idle decoded rows during heap maintenance while preserving active
 scan receipts; the next scan reloads from SQLite.
+The store also remembers which session files, days, prices and parser version its last scan read. If the files, prices
+and parser are still the same and the days include the requested ones, an update, a launch or a CLI run, also with
+`--refresh`, only reads the store and does not scan.
+
 If the cache directory is deleted during a scan, the failed save is rolled back and the next access recreates the store without restarting CodexBar.
 Switching homes does not reset another home's completed history or pending work, and retention only prunes the
 selected home's rows. Existing singleton state is migrated in place to its recorded home (or the default home when

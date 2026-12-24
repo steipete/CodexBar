@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "c79d9650918af0b8", // Remembers what the last scan read; its rows are unchanged.
         "9555b053616a03da", // Same prices, one lookup for each request.
         "e7d635ac726c3ccd", // Compares model names faster; reports are unchanged.
         "50aa29fde120323d", // Asking for a changed price list leaves the ledger unchanged.
@@ -234,6 +235,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "c79d9650918af0b8",
             "9555b053616a03da",
             "e7d635ac726c3ccd",
             "50aa29fde120323d",
@@ -499,6 +501,11 @@ extension CostUsageStore {
 
     nonisolated func syncDatabaseStamp() -> DatabaseStamp? {
         self.syncWithStoreIsolation { $0.currentDatabaseStamp() }
+    }
+
+    /// Opens the ledger, so a stamp taken afterwards describes what is read next.
+    nonisolated func syncScannedSources() -> CodexHistorySources? {
+        self.syncWithStoreIsolation { $0.fetchMetadata().scannedSources }
     }
 
     nonisolated func syncKeptCodexHistories() -> [KeptCodexHistory] {

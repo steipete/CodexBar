@@ -15,7 +15,9 @@ struct CodexHistoryReuseTests {
         let trace: URL
         let work = CostUsageScanner.CodexScanWorkRecorder()
         /// Other suites share the process, and only a few stores stay open.
-        let store: CostUsageStore
+        var store: CostUsageStore
+        /// The command line scans without one, the app with one.
+        var hasTimeLimit = true
 
         init() throws {
             self.env = try CostUsageTestEnvironment()
@@ -32,6 +34,7 @@ struct CodexHistoryReuseTests {
                 cacheRoot: self.env.cacheRoot,
                 codexTraceDatabaseURL: self.trace)
             options.codexScanWorkRecorderForTesting = self.work
+            if !self.hasTimeLimit { options.maxCodexScanDurationPerRefresh = 0 }
             return options
         }
 
@@ -71,7 +74,8 @@ struct CodexHistoryReuseTests {
         func update(
             at now: Date,
             bypassDebounce: Bool = true,
-            historyDays: Int = 30) async throws -> (CostUsageTokenSnapshot, scanned: Bool)
+            historyDays: Int = 30,
+            for context: CostUsageReportContext = .regular) async throws -> (CostUsageTokenSnapshot, scanned: Bool)
         {
             let before = self.work.snapshot()
             var hooks = CostUsageStoreTestHooks.current
@@ -85,9 +89,29 @@ struct CodexHistoryReuseTests {
                     allowPricingRefresh: false,
                     includePiSessions: false,
                     bypassScannerDebounce: bypassDebounce,
-                    scannerOptions: self.options)
+                    scannerOptions: self.options,
+                    reportContext: context)
             }
             return (result.snapshot, self.work.snapshot() != before)
+        }
+
+        /// Returns the history that the app shows before its first update.
+        func preview(at now: Date, includeQuotaSlices: Bool = true) async throws -> CostUsageTokenSnapshot {
+            var hooks = CostUsageStoreTestHooks.current
+            hooks.scanStoreOverride = self.store
+            return try #require(await CostUsageStoreTestHooks.$current.withValue(hooks) {
+                await CostUsageFetcher.loadCachedCodexTokenSnapshotResult(
+                    now: now,
+                    includePiSessions: false,
+                    includeQuotaSlices: includeQuotaSlices,
+                    scannerOptions: self.options,
+                    environment: [:])
+            }).snapshot
+        }
+
+        mutating func restart() {
+            self.store = CostUsageStore(cacheRoot: self.env.cacheRoot, home: self.env.codexStoreHome)
+            CostUsageScanner.dropCodexPriorityTurnsMemo(databaseURL: self.trace)
         }
 
         /// A first scan can leave work for the next one, and only a finished history is kept.
@@ -110,8 +134,18 @@ struct CodexHistoryReuseTests {
             #expect(ModelsDevCache.save(catalog: catalog, cacheRoot: self.env.cacheRoot))
         }
 
-        func forget() {
+        func removeLedger() {
+            for suffix in ["", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(
+                    atPath: CostUsageStore.databaseURL(cacheRoot: self.env.cacheRoot).path + suffix)
+            }
+        }
+
+        func forget() async {
             self.store.syncForgetKeptCodexHistories()
+            var metadata = await self.store.fetchMetadata()
+            metadata.scannedSources = nil
+            await self.store.setMetadata(metadata)
         }
     }
 
@@ -121,6 +155,15 @@ struct CodexHistoryReuseTests {
         #if canImport(SQLite3)
         case lateServiceTier, removedServiceTier, foreignLedgerWrite
         #endif
+
+        /// A ledger that still holds everything in the sessions is only read again.
+        func needsScan(afterRestart: Bool) -> Bool {
+            #if canImport(SQLite3)
+            return self != .foreignLedgerWrite && !(self == .removedServiceTier && afterRestart)
+            #else
+            return true
+            #endif
+        }
     }
 
     @Test
@@ -157,7 +200,7 @@ struct CodexHistoryReuseTests {
         let (second, scanned) = try await fixture.update(at: later)
         #expect(!scanned)
         #expect(second.updatedAt == later)
-        fixture.forget()
+        await fixture.forget()
         let (fresh, scannedAgain) = try await fixture.update(at: later)
         #expect(scannedAgain)
         #expect(second == fresh)
@@ -177,7 +220,7 @@ struct CodexHistoryReuseTests {
             contents: fixture.session("old", input: 200)
                 .replacingOccurrences(of: day, with: fixture.env.isoString(for: old)))
         func overview(at now: Date) async throws -> (CostUsageTokenSnapshot, scanned: Bool) {
-            try await fixture.update(at: now, bypassDebounce: false, historyDays: 3650)
+            try await fixture.update(at: now, bypassDebounce: false, historyDays: 3650, for: .spendDashboard)
         }
         // A ledger that only holds the menu's days is not enough for the overview, which has to scan the rest.
         try await fixture.settle()
@@ -194,6 +237,8 @@ struct CodexHistoryReuseTests {
             let (all, allScanned) = try await overview(at: clock.addingTimeInterval(1))
             #expect(!menuScanned && !allScanned, "round \(round)")
             #expect(menu.last30DaysTokens == 110)
+            #expect(menu.quotaSlices.map(\.totalTokens) == [110])
+            #expect(all.quotaSlices.isEmpty && all.hourly.count == 2)
             #expect(all.daily.compactMap(\.totalTokens).reduce(0, +) == 320)
             #expect(fixture.store.syncKeptCodexHistories().count == 2)
         }
@@ -208,14 +253,127 @@ struct CodexHistoryReuseTests {
         clock.addTimeInterval(60)
         let (menu, _) = try await fixture.update(at: clock)
         #expect(menu.last30DaysTokens == 510)
-        fixture.forget()
+        await fixture.forget()
         #expect(try await fixture.update(at: clock).0 == menu)
     }
 
-    @Test(arguments: Change.allCases)
-    func `every kind of change is noticed`(_ change: Change) async throws {
-        let fixture = try Fixture()
+    @Test
+    func `the menu never gets a history without its quota events`() async throws {
+        var fixture = try Fixture()
         defer { fixture.env.cleanup() }
+        _ = try fixture.write("a")
+        try await fixture.settle()
+        await fixture.forget()
+        let overview = try await fixture.update(at: fixture.day, for: .spendDashboard).0
+        #expect(overview.quotaSlices.isEmpty)
+        let (menu, scanned) = try await fixture.update(at: fixture.day)
+        #expect(menu.quotaSlices.map(\.totalTokens) == [110])
+        let kept = try #require(fixture.store.syncKeptCodexHistories().last).report.daily.quotaSlices
+        #expect(menu.quotaSlices.withUnsafeBufferPointer(\.baseAddress) == kept
+            .withUnsafeBufferPointer(\.baseAddress))
+        let shown = try await fixture.preview(at: fixture.day).quotaSlices
+        let keptAgain = try #require(fixture.store.syncKeptCodexHistories().last).report.daily.quotaSlices
+        #expect(shown.withUnsafeBufferPointer(\.baseAddress) == keptAgain.withUnsafeBufferPointer(\.baseAddress))
+        // The same days with the events also answer the overview, so one history is enough.
+        #expect(fixture.store.syncKeptCodexHistories().map(\.report.includesQuotaSlices) == [true])
+        let (again, scannedAgain) = try await fixture.update(at: fixture.day, for: .spendDashboard)
+        #expect(!scanned && !scannedAgain)
+        #expect(again.droppingQuotaSlices() == overview)
+
+        // The overview's first look at the ledger leaves the events out as well.
+        fixture.restart()
+        let preview = try await fixture.preview(at: fixture.day, includeQuotaSlices: false)
+        #expect(preview.quotaSlices.isEmpty && preview.sessionTokens == 110)
+        #expect(fixture.store.syncKeptCodexHistories().map(\.report.includesQuotaSlices) == [false])
+    }
+
+    @Test
+    func `a restart alone does not scan again`() async throws {
+        var fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let session = try fixture.write("a")
+        try await fixture.settle()
+        fixture.restart()
+        let (first, scanned) = try await fixture.update(at: fixture.day)
+        #expect(!scanned)
+        #expect(first.historyCoverageIsEstablished)
+        #expect(first.sessionTokens == 110)
+
+        // The history shown first is already the one that the first update would read.
+        fixture.restart()
+        #expect(try await fixture.preview(at: fixture.day).sessionTokens == 110)
+        let kept = try #require(fixture.store.syncKeptCodexHistories().first)
+        let (second, scannedAgain) = try await fixture.update(at: fixture.day)
+        #expect(!scannedAgain)
+        #expect(second == first)
+        #expect(fixture.store.syncKeptCodexHistories().first?.ledgerStamp == kept.ledgerStamp)
+
+        fixture.restart()
+        try fixture.append(fixture.usage(500), to: session)
+        #expect(try await fixture.preview(at: fixture.day).sessionTokens == 110)
+        let (grown, scannedGrowth) = try await fixture.update(at: fixture.day)
+        #expect(scannedGrowth)
+        #expect(grown.sessionTokens == 510)
+    }
+
+    /// A backup brings sessions back with their old dates, and an update of fewer days does not look at those.
+    @Test(arguments: [false, true], [false, true])
+    func `an update of fewer days does not vouch for a longer history`(
+        afterRestart: Bool, hasTimeLimit: Bool) async throws
+    {
+        var fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        fixture.hasTimeLimit = hasTimeLimit
+        try fixture.write("a")
+        func all(at now: Date) async throws -> (CostUsageTokenSnapshot, scanned: Bool) {
+            try await fixture.update(at: now, historyDays: 90)
+        }
+        // With a time limit, scans keep looking at the longer window until the next day.
+        let before = fixture.day.addingTimeInterval(hasTimeLimit ? -24 * 60 * 60 : -60)
+        for offset in 0..<4 {
+            _ = try await all(at: before.addingTimeInterval(Double(offset)))
+        }
+        #expect(try await !all(at: before.addingTimeInterval(10)).scanned)
+
+        let old = fixture.day.addingTimeInterval(-75 * 24 * 60 * 60)
+        let restored = try fixture.env.writeCodexSessionFile(
+            day: old,
+            filename: "rollout-restored.jsonl",
+            contents: fixture.session("restored", input: 200).replacingOccurrences(
+                of: fixture.env.isoString(for: fixture.day), with: fixture.env.isoString(for: old)))
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: restored.path)
+
+        try await fixture.settle(from: fixture.day.addingTimeInterval(-40))
+        if afterRestart { fixture.restart() }
+        for offset in 0..<4 {
+            _ = try await all(at: fixture.day.addingTimeInterval(Double(offset)))
+        }
+        let (long, _) = try await all(at: fixture.day.addingTimeInterval(10))
+        #expect(long.historyCoverageIsEstablished)
+        #expect(long.daily.compactMap(\.totalTokens).reduce(0, +) == 320)
+    }
+
+    @Test
+    func `another version scans after a restart`() async throws {
+        var fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        try fixture.write("a")
+        try await fixture.settle()
+        var metadata = await fixture.store.fetchMetadata()
+        #expect(metadata.scannedSources?.parser == CodexParserHash.value)
+        metadata.scannedSources?.parser = "earlier"
+        await fixture.store.setMetadata(metadata)
+        fixture.restart()
+        #expect(try await fixture.update(at: fixture.day).scanned)
+    }
+
+    @Test(arguments: Change.allCases, [false, true])
+    func `every kind of change is noticed`(_ change: Change, afterRestart: Bool) async throws {
+        var fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        // A token costs a power of two, so the sum does not depend on the order of the sessions.
+        let price = 1_000_000 / Double(1 << 20)
+        try fixture.setPrices(codex: price, elsewhere: 1)
         let files = FileManager.default
         let first = try fixture.write("a")
         let second = try fixture.write("b", input: 200)
@@ -252,13 +410,9 @@ struct CodexHistoryReuseTests {
             try files.moveItem(
                 at: second,
                 to: fixture.env.codexArchivedSessionsRoot.appendingPathComponent(second.lastPathComponent))
-        case .removedLedger:
-            for suffix in ["", "-wal", "-shm"] {
-                try? files.removeItem(
-                    atPath: CostUsageStore.databaseURL(cacheRoot: fixture.env.cacheRoot).path + suffix)
-            }
+        case .removedLedger: fixture.removeLedger()
         case .changedPrices:
-            try fixture.setPrices(codex: 7, elsewhere: 1)
+            try fixture.setPrices(codex: price * 2, elsewhere: 1)
         #if canImport(SQLite3)
         case .lateServiceTier: try fixture.recordTier(turn: "turn-a")
         case .removedServiceTier:
@@ -267,13 +421,14 @@ struct CodexHistoryReuseTests {
         #endif
         }
 
+        if afterRestart { fixture.restart() }
         clock.addTimeInterval(1)
-        #expect(try await fixture.update(at: clock).scanned)
+        #expect(try await fixture.update(at: clock).scanned == change.needsScan(afterRestart: afterRestart))
         try await fixture.settle(from: clock.addingTimeInterval(1))
         clock.addTimeInterval(60)
         let (after, scanned) = try await fixture.update(at: clock)
         #expect(!scanned)
-        fixture.forget()
+        await fixture.forget()
         let (fresh, _) = try await fixture.update(at: clock)
         #expect(after == fresh)
         switch change {

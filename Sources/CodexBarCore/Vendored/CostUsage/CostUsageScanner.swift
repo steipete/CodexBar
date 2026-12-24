@@ -143,6 +143,8 @@ enum CostUsageScanner {
         var maxCodexScanDurationPerRefresh: TimeInterval?
         /// Prefer newest session files first so recent usage lands before catch-up work.
         var preferNewestCodexSessionsFirst: Bool = true
+        /// What this scan is about to read, for the ledger to remember.
+        var codexHistorySources: CodexHistorySources?
         var codexScanWorkRecorderForTesting: CodexScanWorkRecorder?
         var codexScanDidYieldBeforeFileAttempt: (@Sendable (Bool) -> Void)?
 
@@ -6362,6 +6364,7 @@ enum CostUsageScanner {
                 }
             }
             cache.lastScanUnixMs = nowMs
+            cache.codexScannedSources = options.codexHistorySources?.scanned(range)
             let retained = catchUpPending ? previousReport?() ?? cache.codexPreviousReport : nil
             cache.codexPreviousReport = nil
             if let retained, retained.roots == plan.rootsFingerprint,

@@ -60,6 +60,17 @@ struct CostUsageStoreReadView: Sendable {
         !self.cache.days.isEmpty || self.source?.hasRows == true
     }
 
+    var scannedSources: CodexHistorySources? {
+        self.cache.codexScannedSources
+    }
+
+    /// A lookup after a restart continues where the last scan stopped in Codex's log.
+    func seedPriorityTurns(options: CostUsageScanner.Options) {
+        CostUsageScanner.seedCodexPriorityTurnsMemoIfEmpty(
+            self.cache.codexPriorityTurnsCursor,
+            databaseURL: CostUsageScanner.resolvedCodexPriorityDatabaseURL(options.codexTraceDatabaseURL))
+    }
+
     /// Whether the report charges each of these turns at the tier recorded for it.
     func hasPriced(_ turns: [String: CostUsageScanner.CodexPriorityTurnMetadata]) -> Bool {
         turns.allSatisfy { self.cache.codexResolvedPriorityTurns?[$0.key] == $0.value }
@@ -210,7 +221,8 @@ struct CostUsageStoreReadView: Sendable {
         cacheRoot: URL?,
         roots: [URL],
         includeBreakdowns: Bool = true,
-        includeProjects: Bool = true)
+        includeProjects: Bool = true,
+        includeQuotaSlices: Bool = true)
         -> (daily: CostUsageDailyReport, projects: [CostUsageProjectBreakdown], sessions: [CostUsageSessionBreakdown])
     {
         let result = CostUsageScanner.buildCodexReportProjectionsFromCache(
@@ -219,7 +231,8 @@ struct CostUsageStoreReadView: Sendable {
             modelsDevCacheRoot: cacheRoot,
             sessionRoots: roots,
             includeBreakdowns: includeBreakdowns,
-            includeProjects: includeProjects)
+            includeProjects: includeProjects,
+            includeQuotaSlices: includeQuotaSlices)
         return (self.mergingSource(into: result.daily, range: range), result.projects, result.sessions)
     }
 

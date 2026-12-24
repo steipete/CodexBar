@@ -977,6 +977,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "c79d9650918af0b8",
         "9555b053616a03da",
         "e7d635ac726c3ccd",
         "50aa29fde120323d",
@@ -1157,6 +1158,7 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "c79d9650918af0b8",
             "9555b053616a03da",
             "e7d635ac726c3ccd",
             "50aa29fde120323d",
@@ -2396,7 +2398,11 @@ extension CostUsageStoreTests {
             rootMtimes: ["/root": 123],
             previousReportPayload: Data([2, 4, 6]),
             priorityTurnStatePayload: Data([1, 3, 5]),
-            projectMetadataVersion: 2)
+            projectMetadataVersion: 2,
+            scannedSources: CodexHistorySources(
+                window: .init(.init(since: Date(timeIntervalSince1970: 0), until: Date(timeIntervalSince1970: 1))),
+                sessionFiles: Data([7, 8]),
+                prices: "pricing-v1"))
     }
 }
 

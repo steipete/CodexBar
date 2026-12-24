@@ -282,6 +282,7 @@ extension CostUsageStore {
         // persistence-derived spelling: metadata(cache:calendar:) always writes the caller's
         // calendar identifier.
         restored.lastScanUnixMs = cache.lastScanUnixMs
+        restored.codexScannedSources = cache.codexScannedSources
         restored.timeZoneIdentifier = calendar.timeZone.identifier
         restored.codexScanCatchUpPending = cache.codexScanCatchUpPending
         var incoming = cache
@@ -318,12 +319,14 @@ extension CostUsageStore {
         if !metadata.catchUpPending {
             metadata.lastScanUnixMs = max(metadata.lastScanUnixMs, cache.lastScanUnixMs)
         }
+        metadata.scannedSources = cache.codexScannedSources
         if metadata != previous.persistence.metadata {
             guard self.setMetadata(metadata) else { return nil }
             retained.stamp.totalChanges += 1
         }
         guard self.codexBaselineIsCurrent(retained) else { return nil }
         retained.decoded.lastScanUnixMs = metadata.lastScanUnixMs
+        retained.decoded.codexScannedSources = metadata.scannedSources
         retained.decoded.codexPriorityTurnsCursor = cache.codexPriorityTurnsCursor
         retained.persistence.metadata = metadata
         retained.hydratedTokenSnapshots = [:]
@@ -443,6 +446,7 @@ extension CostUsageStore {
         cache.codexScanInventoryPaths = metadata.scanInventoryPaths
         cache.roots = metadata.rootMtimes
         cache.codexProjectMetadataVersion = metadata.projectMetadataVersion
+        cache.codexScannedSources = metadata.scannedSources
         cache.codexPreviousReport = metadata.previousReportPayload.flatMap {
             try? decoder.decode(CostUsageCodexPreviousReport.self, from: $0)
         }
@@ -1059,7 +1063,8 @@ extension CostUsageStore {
             rootMtimes: cache.roots,
             previousReportPayload: cache.codexPreviousReport.flatMap { try? JSONEncoder().encode($0) },
             priorityTurnStatePayload: self.priorityTurnStatePayload(cache: cache),
-            projectMetadataVersion: cache.codexProjectMetadataVersion)
+            projectMetadataVersion: cache.codexProjectMetadataVersion,
+            scannedSources: cache.codexScannedSources)
     }
 
     private static func priorityTurnStatePayload(cache: CostUsageCache) -> Data? {
@@ -1528,10 +1533,11 @@ package enum CostUsageStoreAccess {
             .syncLoadCodexReportView(request)
     }
 
-    /// The store that scans this history, once a scan has opened it.
-    static func scanStore(options: CostUsageScanner.Options) -> CostUsageStore? {
+    /// The store that scans this history.
+    static func scanStore(options: CostUsageScanner.Options) -> CostUsageStore {
         let home = CodexHomeCostStoreScope.key(options: options)
         return self.scanStores(cacheRoot: options.cacheRoot).first { $0.home == home }
+            ?? self.sharedScanStores.store(cacheRoot: options.cacheRoot, home: home)
     }
 
     /// The scanner's shared store actor, for sibling writers that must commit through the

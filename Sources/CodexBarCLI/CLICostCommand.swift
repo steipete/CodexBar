@@ -964,7 +964,7 @@ struct CostOptions: CommanderParsable {
     @Flag(name: .long("no-color"), help: "Disable ANSI colors in text output")
     var noColor: Bool = false
 
-    @Flag(name: .long("refresh"), help: "Force refresh by ignoring cached scans")
+    @Flag(name: .long("refresh"), help: "Check the logs again, even right after another scan")
     var refresh: Bool = false
 
     @Flag(name: .long("breakdown"), help: "Show daily and model breakdowns in Claude text output")
