@@ -112,7 +112,8 @@ require a billing web session.
 
 **Auto** tries the web session first. If it fails or cookies are off, Auto uses a configured key unless a
 saved cookie account is selected. Cancelling a refresh stops both paths. If both sources fail, CodexBar
-keeps the web recovery instructions unless Mistral rejected the key (HTTP 401 or 403).
+keeps the web recovery instructions unless Mistral rejected the key (HTTP 401 or 403). On Linux,
+Auto skips automatic browser import when a key is available and reports any billing request failure.
 
 **Web** uses only the session. **API** uses only the key and cannot be combined with a saved cookie account.
 

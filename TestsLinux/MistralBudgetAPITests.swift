@@ -27,6 +27,8 @@ struct MistralBudgetAPITests {
     func `Auto without browser import reaches the key on Linux`() async throws {
         let outcome = await Self.auto(Self.context(mode: .auto, cookieSource: .auto))
         #expect(try outcome.result.get().sourceLabel == "api")
+        let failed = await Self.auto(Self.context(mode: .auto, cookieSource: .auto), keyStatus: 500)
+        #expect(throws: MistralBudgetError.http(500)) { try failed.result.get() }
     }
     #endif
 
