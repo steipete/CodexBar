@@ -54,19 +54,21 @@ struct CostUsageWarmScannerPassDecodeTests {
             hooks.scanStoreOverride = store
             // Space passes like background refreshes so interval-gated work is due each time.
             let now = day.addingTimeInterval(Double(pass * max(refreshMinIntervalSeconds, 1) + pass))
-            CostUsageStoreTestHooks.$current.withValue(hooks) {
+            try CostUsageStoreTestHooks.$current.withValue(hooks) {
                 env.evictSharedScanStores(except: store, calendar: options.calendar)
-                _ = CostUsageScanner.loadDailyReport(
+                _ = try CostUsageScanner.loadDailyReportCancellable(
                     provider: .codex,
                     since: day,
                     until: day,
                     now: now,
-                    options: options)
+                    options: options,
+                    buildCodexReport: false,
+                    checkCancellation: nil)
             }
             warmDecodes.append(recorder.snapshot().usageRowDecodeAttempts)
         }
         print("[warm-scanner-pass] refreshMin=\(refreshMinIntervalSeconds)s warm_pass_decodes=\(warmDecodes)")
-        #expect(warmDecodes.dropFirst().allSatisfy { $0 == 0 })
+        #expect(warmDecodes.allSatisfy { $0 == 0 })
     }
 }
 
@@ -88,7 +90,8 @@ extension CostUsageWarmScannerPassDecodeTests {
                     try writer.execute("DELETE FROM usage_rows WHERE rowid = (SELECT MIN(rowid) FROM usage_rows)")
                 } else if externalWrite == "metadata" {
                     try writer.execute("""
-                    UPDATE scan_metadata SET payload = json_set(CAST(payload AS TEXT), '$.lastScanUnixMs', 12345)
+                    UPDATE scan_metadata
+                            SET payload = json_set(CAST(payload AS TEXT), '$.lastScanUnixMs', 12345)
                     """)
                 }
             } catch { Issue.record(error) }
@@ -104,12 +107,10 @@ extension CostUsageWarmScannerPassDecodeTests {
         }
         defer { fresh.release() }
         let work = recorder.snapshot()
-        #expect(work
-            .usageRowDecodeAttempts ==
-            (externalWrite == "none" ? 0 : fixture.rowCount - (externalWrite == "rows" ? 1 : 0)))
+        #expect(work.usageRowDecodeAttempts == 0)
         #expect(fresh.cache.lastScanUnixMs == (externalWrite == "metadata" ? 12345 : incoming.lastScanUnixMs))
         #expect(fresh.cache.codexPriorityTurnsCursor == incoming.codexPriorityTurnsCursor)
-        #expect(fresh.cache.files.values.reduce(0) { $0 + ($1.codexRows?.count ?? 0) }
+        #expect(try fresh.loadingRows().files.values.reduce(0) { $0 + ($1.codexRows?.count ?? 0) }
             == fixture.rowCount - (externalWrite == "rows" ? 1 : 0))
     }
 }
@@ -175,7 +176,7 @@ extension CostUsageWarmScannerPassDecodeTests {
             fixture.store.syncLoadCodexScan(calendar: fixture.calendar)
         }
         defer { fresh.release() }
-        #expect(recorder.snapshot().usageRowDecodeAttempts == fixture.rowCount)
+        #expect(recorder.snapshot().usageRowDecodeAttempts == 0)
         #expect(fresh.cache.lastScanUnixMs == loaded.cache.lastScanUnixMs)
         #expect(await fixture.store.readSnapshot().usageRows.count == fixture.rowCount)
         #expect(await fixture.store.rebuildCount == 0)

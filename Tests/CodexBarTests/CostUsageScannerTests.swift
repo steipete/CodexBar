@@ -1,11 +1,11 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
 #endif
-import Testing
-@testable import CodexBarCore
 
 // swiftlint:disable:next type_body_length
 struct CostUsageScannerTests {
@@ -698,7 +698,7 @@ struct CostUsageScannerTests {
             parsedBytes: Int64(dependencyData.utf8.count),
             sessionId: "empty-dependency",
             codexCostCacheComplete: true,
-            codexRows: [],
+            codexRequests: .loaded([]),
             codexScanComplete: true)
         for path in cache.files.keys {
             cache.files[path]?.codexParserRevision = 15

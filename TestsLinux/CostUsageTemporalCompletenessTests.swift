@@ -203,7 +203,7 @@ struct CostUsageTemporalCompletenessTests {
             parsedBytes: 1,
             sessionId: "s",
             codexCostCacheComplete: true,
-            codexRows: [row, unknown],
+            codexRequests: .loaded([row, unknown]),
             codexScanComplete: true)]
         cache.days = [row.day: [model: [300, 0, 0]]]
         let range = CostUsageScanner.CostUsageDayRange(since: timestamp, until: timestamp, calendar: Self.calendar)
@@ -266,7 +266,7 @@ struct CostUsageTemporalCompletenessTests {
                 parsedBytes: 1,
                 sessionId: "overflow",
                 codexCostCacheComplete: true,
-                codexRows: [row],
+                codexRequests: .loaded([row]),
                 codexScanComplete: true)]
             // A later valid zero day must not revive an overflowed summary counter.
             let nextDay = "2026-07-18"

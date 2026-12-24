@@ -9,52 +9,10 @@ import CSQLite3
 // MARK: - Typed reads
 
 extension CostUsageStore {
-    func fetchDiscoveryState() -> CostUsageStoreDiscoveryState? {
-        self.readSingleton(CostUsageStoreDiscoveryState.self, table: "discovery_state")
-    }
-
-    func fetchLookbackState() -> CostUsageStoreLookbackState? {
-        self.readSingleton(CostUsageStoreLookbackState.self, table: "lookback_state")
-    }
-
     func fetchMetadata() -> CostUsageStoreMetadata {
-        self.readSingleton(CostUsageStoreMetadata.self, table: "scan_metadata") ?? .empty
-    }
-
-    func readSnapshot(loadTokenSnapshots: Bool = true) -> CostUsageStoreSnapshot {
-        self.withDatabase(default: Self.emptySnapshot) { database in
-            try Self.inReadTransaction(database) {
-                let snapshot = try Self.readSnapshot(
-                    database,
-                    home: self.home,
-                    loadTokenSnapshots: loadTokenSnapshots,
-                    recorder: self.scopedReadWorkRecorderForTesting)
-                #if DEBUG
-                if let checkpoint = CostUsageStoreTestHooks.current.codexCacheReadCheckpoint,
-                   checkpoint.databaseURL == self.databaseURL
-                {
-                    try checkpoint.checkpoint()
-                }
-                #endif
-                return snapshot
-            }
-        }
-    }
-
-    func configuration() -> CostUsageStoreConfiguration? {
-        self.withDatabase(default: nil) { database in
-            try CostUsageStoreConfiguration(
-                journalMode: Self.scalarText(database, "PRAGMA journal_mode") ?? "",
-                busyTimeoutMilliseconds: Int(Self.scalarInt(database, "PRAGMA busy_timeout")),
-                foreignKeysEnabled: Self.scalarInt(database, "PRAGMA foreign_keys") == 1,
-                autoVacuumMode: Int(Self.scalarInt(database, "PRAGMA auto_vacuum")),
-                userVersion: Int(Self.scalarInt(database, "PRAGMA user_version")))
-        }
-    }
-
-    private func readSingleton<Value: Decodable>(_ type: Value.Type, table: String) -> Value? {
-        self.withDatabase(default: nil) { database in
-            try Self.readSingleton(type, database: database, table: table, home: self.home)
+        self.withDatabase(default: .empty) { database in
+            try Self.readSingleton(
+                CostUsageStoreMetadata.self, database: database, table: "scan_metadata", home: self.home) ?? .empty
         }
     }
 }
@@ -62,21 +20,6 @@ extension CostUsageStore {
 // MARK: - Read implementations
 
 extension CostUsageStore {
-    private static var emptySnapshot: CostUsageStoreSnapshot {
-        CostUsageStoreSnapshot(
-            metadata: .empty,
-            files: [],
-            tokenSnapshots: [],
-            usageRows: [],
-            fileDayAggregates: [],
-            dayAggregates: [],
-            forkLineage: [],
-            bufferedLines: [],
-            discoveryState: nil,
-            lookbackState: nil,
-            accumulators: [])
-    }
-
     static func readSnapshot(
         _ database: OpaquePointer,
         home: String,
@@ -261,6 +204,39 @@ extension CostUsageStore {
         }
         guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
         return payloads
+    }
+
+    /// The writer replaces a whole session when changing formats. Probe its first header and count
+    /// the index entries, including malformed rows, without materializing the payloads.
+    static func codexRowInventory(_ database: OpaquePointer, home: String) throws -> DecodedCodexUsageRows {
+        let statement = try self.prepare(database, """
+        SELECT f.path, (SELECT COUNT(*) FROM usage_rows WHERE file_id = f.id),
+               (SELECT substr(payload, 1, 11) FROM usage_rows WHERE file_id = f.id ORDER BY row_index LIMIT 1)
+        FROM files f WHERE f.home = ?
+          AND COALESCE(json_extract(CAST(f.scan_state AS TEXT), '$.source'), 'nativeCodexSessionLogs')
+              = 'nativeCodexSessionLogs'
+        """)
+        defer { sqlite3_finalize(statement) }
+        self.bind(home, to: statement, at: 1)
+        var inventory = DecodedCodexUsageRows()
+        var result = sqlite3_step(statement)
+        while result == SQLITE_ROW {
+            guard let path = self.columnText(statement, at: 0) else { throw StoreError.invalidData }
+            let count = Int(sqlite3_column_int64(statement, 1))
+            if count > 0 {
+                inventory.rowCounts[path] = count
+                let header = self.columnData(statement, at: 2)
+                if header?.withUnsafeBytes(CostUsageScanner.CodexUsageRow.isPacked) != true {
+                    inventory.outdatedPaths.insert(path)
+                } else if header?.withUnsafeBytes(CostUsageScanner.CodexUsageRow.hasPackedEventIndex) != true {
+                    // Older aggregate fallbacks replaced the whole prefix with unindexed rows.
+                    inventory.unindexedPaths.insert(path)
+                }
+            }
+            result = sqlite3_step(statement)
+        }
+        guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
+        return inventory
     }
 
     static func readUsageRows(

@@ -51,7 +51,9 @@ extension CostUsageScanner {
     }
 
     static func codexFileHasBilledTokens(_ usage: CostUsageFileUsage) -> Bool {
-        if (usage.codexRows ?? []).contains(where: { $0.input > 0 || $0.cached > 0 || $0.output > 0 }) {
+        if (usage.codexRequests?.requiredRows ?? [])
+            .contains(where: { $0.input > 0 || $0.cached > 0 || $0.output > 0 })
+        {
             return true
         }
         return usage.days.values.contains { models in

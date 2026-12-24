@@ -91,7 +91,7 @@ extension CostUsageStoreReadWorkTests {
             #expect(await fixture.store.persistenceWriteMetricsForTesting().rows - before.rows == 1)
             #expect(recorder.snapshot().fullSnapshotReads == 0)
             #expect(recorder.snapshot().scannerSnapshotReads == 1)
-            #expect(recorder.snapshot().usageRowDecodeAttempts == fixture.rowCount)
+            #expect(recorder.snapshot().usageRowDecodeAttempts == 0)
             #expect(recorder.snapshot().aggregateGroupingRowVisits == 0)
             let persisted = fixture.store.syncLoadCodexCache(calendar: fixture.calendar)
             #expect(persisted.lastScanUnixMs == incoming.lastScanUnixMs)
@@ -101,7 +101,7 @@ extension CostUsageStoreReadWorkTests {
     }
 
     @Test
-    func `native scanner bridge reuses decoded baseline across an unchanged scan`() throws {
+    func `unchanged scanner reuses metadata and streams the report once`() throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
         let day = try env.makeLocalNoon(year: 2026, month: 8, day: 1)
@@ -136,8 +136,8 @@ extension CostUsageStoreReadWorkTests {
             #expect(unchanged.summary == original.summary)
             #expect(recorder.snapshot().fullSnapshotReads == 0)
             #expect(recorder.snapshot().scannerSnapshotReads == 0)
-            #expect(recorder.snapshot().cacheConversions == 0)
-            #expect(recorder.snapshot().usageRowDecodeAttempts == 0)
+            #expect(recorder.snapshot().cacheConversions == 1)
+            #expect(recorder.snapshot().usageRowDecodeAttempts == 1)
             #expect(recorder.snapshot().aggregateGroupingRowVisits == 0)
         }
     }

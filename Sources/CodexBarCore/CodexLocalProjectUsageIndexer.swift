@@ -62,6 +62,7 @@ enum CodexLocalProjectUsageIndexer {
             until: until,
             now: now,
             options: scannerOptions,
+            buildCodexReport: false,
             checkCancellation: checkCancellation)
         try checkCancellation?()
 
@@ -381,7 +382,7 @@ extension CodexLocalProjectUsageIndexer {
 
             // One aggregate-only file forces the entire session onto the daily fallback.
             if self.hasCompleteEventRows, CodexWorkspaceUsageSidecar.hasCompleteEventDetail(usage) {
-                for row in usage.codexRows ?? [] where CostUsageScanner.CostUsageDayRange.isInRange(
+                for row in usage.codexRequests?.requiredRows ?? [] where CostUsageScanner.CostUsageDayRange.isInRange(
                     dayKey: row.day, since: range.sinceKey, until: range.untilKey)
                 {
                     self.usageRows.append(row)

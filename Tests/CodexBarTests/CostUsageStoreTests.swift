@@ -977,6 +977,7 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "000d57e92ab78515",
         "3c556c3058ee3a4d",
         "51b6e86bcd8ce341",
         "3feb38a3e8e73de7",
@@ -1162,6 +1163,7 @@ extension CostUsageStoreTests {
         let after = await current.readSnapshot()
         var expected = before
         let retainedReportHashes = [
+            "000d57e92ab78515",
             "3c556c3058ee3a4d",
             "51b6e86bcd8ce341",
             "3feb38a3e8e73de7",

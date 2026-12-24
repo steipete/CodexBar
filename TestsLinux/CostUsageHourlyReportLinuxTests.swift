@@ -41,7 +41,7 @@ struct CostUsageHourlyReportLinuxTests {
             parsedBytes: 1,
             sessionId: "session",
             codexCostCacheComplete: true,
-            codexRows: [beforeRow, afterRow],
+            codexRequests: .loaded([beforeRow, afterRow]),
             codexScanComplete: true)
         var cache = CostUsageCache()
         cache.files = ["/session.jsonl": usage]
@@ -121,7 +121,7 @@ struct CostUsageHourlyReportLinuxTests {
             parsedBytes: 1,
             sessionId: "half-hour-session",
             codexCostCacheComplete: true,
-            codexRows: [beforeRow, afterRow],
+            codexRequests: .loaded([beforeRow, afterRow]),
             codexScanComplete: true)
         var cache = CostUsageCache()
         cache.files = ["/half-hour-session.jsonl": usage]
