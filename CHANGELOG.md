@@ -9,7 +9,7 @@
 ### Changed
 
 - Claude: the first `codexbar cost` on a new day no longer reads the whole history again, and a shorter period keeps the longer history (#5879).
-- Claude: the menu and Usage & Spend no longer each read the whole history on a first start, so it takes about half the CPU time (#5887).
+- Claude: the menu and Usage & Spend no longer each read the whole history on a first start, so it takes about half the CPU time (#5889).
 - Codex: refreshing a long cost history takes about 40% less CPU time (#5880).
 - Codex: while a session is growing, a cost refresh of a long history needs about 100 MB at its peak instead of 245 MB (#5881).
 - Pi and OMP: opening Usage & Spend or starting a new day no longer reads the whole history again, and the first read takes about a sixth of the CPU time (#5884).
