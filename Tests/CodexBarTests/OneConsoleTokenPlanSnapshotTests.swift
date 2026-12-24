@@ -3,6 +3,41 @@ import Testing
 @testable import CodexBarCore
 
 struct OneConsoleTokenPlanSnapshotTests {
+    @Test
+    func `active packs require complete consistent numeric credits`() throws {
+        let valid = ["activeCount": 1, "totalCredits": 100, "remainingCredits": 0]
+        let depleted = try #require(OneConsoleAddOn(data: JSONSerialization.data(withJSONObject: valid)))
+        #expect(depleted.remaining == 0)
+        #expect(depleted.expiresAt == nil)
+        for key in valid.keys {
+            var summary: [String: Any] = valid
+            summary[key] = nil
+            #expect(try OneConsoleAddOn(data: JSONSerialization.data(withJSONObject: summary)) == nil)
+            summary[key] = true
+            #expect(try OneConsoleAddOn(data: JSONSerialization.data(withJSONObject: summary)) == nil)
+        }
+        for change in [["activeCount": 0], ["totalCredits": 0], ["remainingCredits": -1], ["remainingCredits": 101]] {
+            let data = try JSONSerialization.data(withJSONObject: valid.merging(change) { _, new in new })
+            #expect(OneConsoleAddOn(data: data) == nil)
+        }
+        let failed = try JSONSerialization.data(withJSONObject: ["successResponse": false, "data": valid])
+        #expect(OneConsoleAddOn(data: failed) == nil)
+    }
+
+    @Test
+    func `add-on deadline cancels a slow request without dropping monthly usage`() async throws {
+        let plan = try AlibabaTokenPlanCLIUsageParser.parse(Data(#"{"per1MonthPercentage":1}"#.utf8))
+        let deadline: @Sendable (TimeInterval) async throws -> Void = { seconds in #expect(seconds == 1) }
+        let result = try await RPCRequestTimeout.$sleep.withValue(deadline) {
+            try await plan.fetchingAddOn {
+                try await Task.sleep(for: .seconds(30))
+                return Data()
+            }
+        }
+        #expect(result.toUsageSnapshot().primary?.usedPercent == 100)
+        #expect(result.toUsageSnapshot().extraRateWindows == nil)
+    }
+
     @Test(arguments: ["lite", "standard", "pro", "max", "custom"])
     func `personal parsers share tier quotas without sharing provider identity`(plan: String) throws {
         let usage = Data(#"{"per5HourPercentage":0.25,"per1WeekPercentage":0.5,"per5HourResetTime":1700003600000}"#

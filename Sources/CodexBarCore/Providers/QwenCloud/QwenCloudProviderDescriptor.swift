@@ -41,7 +41,7 @@ public enum QwenCloudProviderDescriptor {
             tokenCost: ProviderTokenCostConfig(
                 supportsTokenCost: false,
                 noDataMessage: { "Qwen Cloud cost summary is not supported." }),
-            presentation: ProviderUsagePresentation(
+            presentation: .oneConsoleTokenPlan(
                 rateWindowLabeler: { metadata, snapshot, _ in
                     let primary = snapshot.primary?.title ??
                         (snapshot.primary?.windowMinutes == 30 * 24 * 60 ? "Monthly" : metadata.sessionLabel)
@@ -50,10 +50,7 @@ public enum QwenCloudProviderDescriptor {
                         secondary: metadata.weeklyLabel,
                         tertiary: metadata.opusLabel ?? "Sonnet",
                         showsTertiary: metadata.supportsOpus)
-                },
-                extraRateWindowSelector: { $0.extraRateWindows ?? [] },
-                primaryBindingQuotaLanes: [.secondary],
-                menuCard: .oneConsoleQuota),
+                }),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .web],
                 pipeline: ProviderFetchPipeline(

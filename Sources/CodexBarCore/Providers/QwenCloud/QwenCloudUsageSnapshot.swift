@@ -13,6 +13,7 @@ public struct QwenCloudUsageSnapshot: Sendable, OneConsoleTokenPlanSnapshot {
     public let weeklyTotalQuota: Double?
     public let weeklyResetsAt: Date?
     public let monthlyWindow: RateWindow?
+    var addOn: OneConsoleAddOn?
     public let updatedAt: Date
 
     public init(

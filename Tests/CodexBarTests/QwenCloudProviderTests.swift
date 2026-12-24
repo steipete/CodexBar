@@ -343,6 +343,7 @@ struct QwenCloudFetchTests {
         let usageAPI = "zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/usage"
         let subscriptionAPI = "zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/subscription"
         let quotaConfigAPI = "zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/quota-config"
+        let addOnAPI = "zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/addon/summary"
         var requestedAPIs: [String] = []
         QwenCloudStubURLProtocol.handler = { request in
             guard let url = request.url else { throw URLError(.badURL) }
@@ -389,6 +390,9 @@ struct QwenCloudFetchTests {
                 case subscriptionAPI:
                     #expect(data["commodityCode"] as? String == "sfm_tokenplansolo_public_intl")
                     json = #"{"data":{"specCode":"standard","status":"VALID"}}"#
+                case addOnAPI:
+                    #expect(data["commodityCode"] as? String == "sfm_tokenplansoloaddon_public_intl")
+                    json = #"{"data":{"activeCount":1,"totalCredits":200,"remainingCredits":50}}"#
                 case quotaConfigAPI:
                     json = """
                     {
@@ -421,7 +425,8 @@ struct QwenCloudFetchTests {
             environment: [QwenCloudSettingsReader.hostKey: "https://qwen-cloud.test"],
             transport: transport)
 
-        #expect(requestedAPIs == [usageAPI, subscriptionAPI, quotaConfigAPI])
+        #expect(requestedAPIs == [usageAPI, subscriptionAPI, quotaConfigAPI, addOnAPI])
+        #expect(snapshot.toUsageSnapshot().extraRateWindows?.last?.window.usedPercent == 75)
         #expect(snapshot.planName == "Standard")
         #expect(snapshot.toUsageSnapshot().primary?.usedPercent == 3)
         #expect(snapshot.toUsageSnapshot().primary?.resetDescription == "150 / 5,000 credits used")
@@ -589,7 +594,7 @@ struct QwenCloudFetchTests {
         }
     }
 
-    @Test(arguments: [1, 2, 3, 4])
+    @Test(arguments: [1, 2, 3, 4, 6])
     func `cancellation stops dashboard user info usage and optional requests`(cancelAt: Int) async {
         let calls = LockIsolated(0)
         let transport = ProviderHTTPTransportStub { request in
@@ -612,9 +617,12 @@ struct QwenCloudFetchTests {
         #expect(calls.value == cancelAt)
     }
 
-    @Test
-    func `non cancelled optional metadata failure still returns parsed usage snapshot`() async throws {
-        let usageBody = #"{"data":{"per5HourPercentage":0.2}}"#
+    @Test(arguments: [false, true])
+    func `optional failure keeps Individual usage and Team skips packs`(team: Bool) async throws {
+        let usageBody = try team
+            ? #require(String(data: qwenCloudFixture("flat_subscription_summary"), encoding: .utf8))
+            : #"{"data":{"per5HourPercentage":0.2}}"#
+        let addOnCalls = LockIsolated(0)
         let transport = ProviderHTTPTransportStub { request in
             let url = try #require(request.url)
             if url.path == "/billing/subscription/token-plan-individual" {
@@ -628,6 +636,10 @@ struct QwenCloudFetchTests {
             if api == QwenCloudUsageFetcher.usageAPI {
                 return Self.makeTransportResponse(url: url, body: usageBody, statusCode: 200)
             }
+            if api == OneConsoleAddOn.api {
+                addOnCalls.setValue(addOnCalls.value + 1)
+                return Self.makeTransportResponse(url: url, body: "Forbidden", statusCode: 403)
+            }
             return Self.makeTransportResponse(url: url, body: "Unavailable", statusCode: 503)
         }
 
@@ -636,7 +648,9 @@ struct QwenCloudFetchTests {
             dashboardCookieHeader: "login_aliyunid_ticket=ticket",
             environment: [QwenCloudSettingsReader.hostKey: "https://qwen-cloud.test"],
             transport: transport)
-        #expect(snapshot.toUsageSnapshot().primary?.usedPercent == 20)
+        #expect(snapshot.toUsageSnapshot().primary?.usedPercent == (team ? 25 : 20))
+        #expect(addOnCalls.value == (team ? 0 : 1))
+        #expect(snapshot.toUsageSnapshot().extraRateWindows == nil)
     }
 
     @Test

@@ -14,6 +14,10 @@ The Alibaba Token Plan provider tracks Team credits and Personal/Solo rolling-wi
 
 - **Token-plan usage display**: Shows used, total, and remaining token-plan credits when Bailian returns quota totals.
 - **Personal/Solo windows**: Shows reported 5-hour, 7-day, and monthly usage, reset times, and tier-specific quota totals. A monthly-only plan uses the primary usage bar; alongside rolling windows, monthly usage appears as a separate Monthly row.
+- **Add-on credits**: Active Personal/Solo packs share a separate bar showing credits used out of the purchased total.
+  The balance shows remaining credits and the next pack expiry when available. Choose **Balance** in **Settings → Menu Bar**
+  to display the remaining amount. An exhausted month still shows in Auto and on the icon. Pack expiry and
+  depletion do not trigger plan resets or quota warnings.
 - **Bailian CLI auth**: Reuses a configured `bl` executable without importing browser cookies. Team requires
   read-only AccessKey credentials; Personal/Solo uses a console login.
 - **Cookie-based auth**: Uses the shared supported-browser order and access gate, or a pasted `Cookie:` header.
@@ -84,6 +88,8 @@ replace the pasted header with one from a fresh quota request.
   console and parses the credit pool without probing Personal endpoints.
 - Personal/Solo variants fetch `usage`, `subscription`, and `quota-config` from the rolling-window API. International
   uses `bailian-singapore-cs.alibabacloud.com`; mainland uses `bailian-cs.console.aliyun.com`.
+- After Personal/Solo usage succeeds, both sources reuse the same login for one regional `addon/summary` request.
+  No active packs or an unavailable summary leaves the bar and balance absent. Team skips this request.
 - Refreshes reuse one base HTTP session; an explicit network proxy uses routed sessions. The session keeps no shared
   cookies or credentials. Redirects to another origin, including a different port, allow only credential-free
   GET or HEAD requests without a body.

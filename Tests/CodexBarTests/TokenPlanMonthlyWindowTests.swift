@@ -24,6 +24,46 @@ struct TokenPlanMonthlyWindowTests {
     }
 
     @Test
+    func `active packs show remaining balance and nearest expiry outside the monthly reset`() throws {
+        let summary = #"""
+        {"totalCredits":20000,"remainingCredits":18766,"activeCount":2,"nearestExpireTime":1791043200000}
+        """#
+        let data = try JSONSerialization.data(withJSONObject: ["data": ["DataV2": ["data": summary]]])
+        var plan = try AlibabaTokenPlanCLIUsageParser.parse(Data(#"{"per1MonthPercentage":1}"#.utf8), now: Self.now)
+        plan.addOn = try #require(OneConsoleAddOn(data: data))
+        let usage = plan.toUsageSnapshot()
+        #expect(usage.primary?.usedPercent == 100)
+        let addOn = try #require(usage.extraRateWindows?.first)
+        #expect(addOn.id == "addon")
+        #expect(addOn.window.usedPercent == 6.17)
+        #expect(addOn.window.windowMinutes == nil)
+        #expect(addOn.window.resetsAt == nil)
+        let model = ProviderMenuCardTestFixture.make(
+            provider: .alibabatokenplan,
+            metadata: AlibabaTokenPlanProviderDescriptor.descriptor.metadata,
+            snapshot: usage,
+            usageBarsShowUsed: true,
+            now: Self.now)
+        let metric = try #require(model.metrics.first { $0.id == "addon" })
+        #expect(metric.title == "Add-on credits")
+        #expect(metric.detailText == "1,234 / 20,000 credits used")
+        #expect(metric.resetText == nil)
+        #expect(metric.pacePercent == nil)
+        let expiry = UsageFormatter.resetDescription(from: Date(timeIntervalSince1970: 1_791_043_200), now: Self.now)
+        #expect(model.providerDetails.first?.rows.first?.secondaryValue == "Next pack expires \(expiry)")
+        #expect(MenuBarLayoutBalanceResolver.balance(provider: .alibabatokenplan, snapshot: usage) == "18,766 credits")
+        #expect(MenuBarLayoutBalanceResolver.legacyBalance(provider: .alibabatokenplan, snapshot: usage) == nil)
+        let text = CLIRenderer.renderText(
+            provider: .alibabatokenplan,
+            snapshot: usage,
+            credits: nil,
+            context: RenderContext(header: "Quota", status: nil, useColor: false, resetStyle: .countdown),
+            now: Self.now)
+        #expect(text.contains("Next pack expires \(expiry)"))
+        #expect(!text.contains("Resets"))
+    }
+
+    @Test
     func `monthly usage retains rolling windows`() throws {
         let usage = try AlibabaTokenPlanCLIUsageParser.parse(Data(#"""
         {"per5HourPercentage":0.1,"per1WeekPercentage":0.2,"per1MonthPercentage":0.3}
