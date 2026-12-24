@@ -429,10 +429,10 @@ final class CostUsageClaudeReportMemo: @unchecked Sendable {
     private static func loadMetadata(reportStamp: CostUsageClaudeFileStamp, at url: URL)
         -> (metadata: RefreshMetadata, inventory: [String: CostUsageClaudeFileStamp], stamp: CostUsageClaudeFileStamp)?
     {
-        let stamp = CostUsageClaudeFileStamp.read(at: url)
+        guard let stamp = CostUsageClaudeFileStamp.read(at: url) else { return nil }
         let loaded: (RefreshMetadata, [String: CostUsageClaudeFileStamp])? = try? CostUsageClaudeFragments.shared
             .load(at: url, legacy: { _ in throw CocoaError(.fileReadCorruptFile) })
-        guard let stamp, let (metadata, inventory) = loaded,
+        guard let (metadata, inventory) = loaded,
               metadata.version == 1, metadata.reportStamp == reportStamp,
               stamp == CostUsageClaudeFileStamp.read(at: url)
         else { return nil }
