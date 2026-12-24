@@ -2,11 +2,18 @@ import Foundation
 
 /// Storage format of one `CostUsageClaudeFragments` shard. JSON unless a value packs itself.
 protocol CostUsageClaudeShardValue: Codable, Equatable {
+    /// Names the shard that holds the path when `count` paths are stored.
+    static func shardGroup(of path: String, count: Int) -> Data
     static func encodeShard(_ values: [String: Self], encoder: JSONEncoder) throws -> Data
     static func decodeShard(_ data: Data, decoder: JSONDecoder) throws -> [String: Self]
 }
 
 extension CostUsageClaudeShardValue {
+    static func shardGroup(of path: String, count _: Int) -> Data {
+        let end = path.lastIndex(of: "/") ?? path.startIndex
+        return Data(path[..<end].utf8)
+    }
+
     static func encodeShard(_ values: [String: Self], encoder: JSONEncoder) throws -> Data {
         try encoder.encode(values)
     }
@@ -16,7 +23,17 @@ extension CostUsageClaudeShardValue {
     }
 }
 
-extension CostUsageClaudeFileStamp: CostUsageClaudeShardValue {}
+extension CostUsageClaudeFileStamp: CostUsageClaudeShardValue {
+    /// A shard per project would mean thousands of tiny files to open at launch.
+    static func shardGroup(of path: String, count: Int) -> Data {
+        var shards = 1
+        while shards < 32, shards * 256 < count {
+            shards *= 2
+        }
+        let hash = path.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
+        return Data([UInt8(shards), UInt8(hash % UInt32(shards))])
+    }
+}
 
 /// Responses are nearly all of a transcript shard, and every refresh after a transcript change reads all of them.
 /// Keep the small per-file records as JSON and pack the rows behind them:
