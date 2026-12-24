@@ -792,6 +792,8 @@ extension CostUsageScanner {
         let sourceIdentitiesChanged = artifact.sourceFileIDs != sourceInventory.mapValues(\.fileID)
         let forceFullScan = options
             .forceRescan || windowExpanded || scanConfigurationChanged || needsWindowScopedRebuild
+        // A first scan reads every file from its start as well.
+        let readsEveryFile = forceFullScan || cache.files.isEmpty
         let shouldMutateCache = forceFullScan || sourceIdentitiesChanged || sourceInventoryChanged ||
             cacheArtifactChanged
             || (priorMemo == nil && (
@@ -816,8 +818,7 @@ extension CostUsageScanner {
             } else {
                 []
             }
-            let previousWindow: (since: String, until: String)? = if reportContext != nil, !options.forceRescan,
-                                                                     certifiesStoredWindow,
+            let previousWindow: (since: String, until: String)? = if !options.forceRescan, certifiesStoredWindow,
                                                                      let since = cache.scanSinceKey,
                                                                      let until = cache.scanUntilKey
             {
@@ -847,7 +848,7 @@ extension CostUsageScanner {
             artifact.sourceFileIDs = scanState.sourceFileIDs.filter { sourceInventory[$0.key] != nil }
             artifact.sourceDayBounds = scanState.sourceDayBounds.filter { sourceInventory[$0.key] != nil }
             artifact.sourceProjectPaths = scanState.sourceProjectPaths.filter { sourceInventory[$0.key] != nil }
-            artifact.windowScope = hasWindowScopedBaseline || forceFullScan ? reportKey.scanConfiguration : nil
+            artifact.windowScope = hasWindowScopedBaseline || readsEveryFile ? reportKey.scanConfiguration : nil
             cache.roots = nil
 
             for key in cache.files.keys where sourceInventory[key] == nil {
@@ -924,7 +925,7 @@ extension CostUsageScanner {
                 reportKey: reportKey,
                 report: report,
                 breakdowns: breakdowns,
-                hasWindowScopedRows: hasWindowScopedBaseline || (shouldMutateCache && forceFullScan))
+                hasWindowScopedRows: hasWindowScopedBaseline || (shouldMutateCache && readsEveryFile))
             return ClaudeReportProjections(daily: stored.report, breakdowns: breakdowns)
         }
         return ClaudeReportProjections(daily: report, breakdowns: breakdowns)

@@ -351,8 +351,9 @@ struct CostUsageClaudeReportContextTests {
             self.options.calendar.date(byAdding: .day, value: offset, to: self.now)!
         }
 
+        /// The command line has no context.
         func load(
-            context: CostUsageReportContext,
+            context: CostUsageReportContext?,
             days: Int,
             until: Date? = nil,
             cold: Bool = false,
@@ -362,7 +363,7 @@ struct CostUsageClaudeReportContextTests {
                 CostUsageScanner.evictClaudeReportMemoForTesting(
                     provider: .claude,
                     cacheRoot: self.env.cacheRoot,
-                    reportContext: context)
+                    reportContext: context ?? .regular)
             }
             var options = self.options
             if let cacheRoot { options.cacheRoot = cacheRoot }
@@ -409,7 +410,7 @@ struct CostUsageClaudeReportContextTests {
 
         func expectColdOracle(
             _ report: CostUsageDailyReport,
-            context: CostUsageReportContext = .regular,
+            context: CostUsageReportContext? = .regular,
             days: Int,
             until: Date? = nil) throws
         {
