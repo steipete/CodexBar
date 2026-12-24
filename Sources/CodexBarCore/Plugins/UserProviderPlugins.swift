@@ -160,6 +160,9 @@ public struct UserProviderPlugin: @unchecked Sendable {
     public let transpiledCacheURL: URL?
     public let transpileCacheHit: Bool
     public let runtime: ProviderPluginRuntime
+    /// Override names that another plugin of the same discovery reads too. For example, `acme` with `USAGE_API_KEY`
+    /// and `acme-usage` with `API_KEY` both read `CODEXBAR_PLUGIN_ACME_USAGE_API_KEY`, so neither receives its value.
+    var sharedEnvironmentKeys: Set<String> = []
 
     public var manifest: ProviderPluginManifest {
         self.runtime.manifest
@@ -193,13 +196,7 @@ public struct UserProviderPlugin: @unchecked Sendable {
         guard approvalStore.isApproved(binding) else {
             throw UserProviderPluginError.approvalRequired(binding)
         }
-        let resolvedSecrets = Self.applyingEnvironmentOverrides(
-            secrets: secrets,
-            manifest: self.manifest,
-            environment: environment,
-            ambiguousKeys: Self.ambiguousEnvironmentKeys(
-                for: self.manifest,
-                among: UserProviderPluginRegistry.all.map(\.manifest)))
+        let resolvedSecrets = try self.applyingEnvironmentOverrides(secrets: secrets, environment: environment)
         return try await ProviderFetchDelayedRetry.run {
             let cookies = sourceMode.usesWeb && cookieSource == .auto
                 ? browserDetection.map { UserProviderPluginCookieBroker.resolvers(browserDetection: $0) }
@@ -226,35 +223,26 @@ public struct UserProviderPlugin: @unchecked Sendable {
         return "CODEXBAR_PLUGIN_\(id)_\(String(key))"
     }
 
-    /// Override names that a secure setting of another discovered plugin also produces. For example, `acme` with
-    /// `USAGE_API_KEY` and `acme-usage` with `API_KEY` both read `CODEXBAR_PLUGIN_ACME_USAGE_API_KEY`, so the value
-    /// cannot be attributed to one plugin and neither plugin receives it.
-    static func ambiguousEnvironmentKeys(
-        for manifest: ProviderPluginManifest,
-        among manifests: [ProviderPluginManifest]) -> Set<String>
-    {
-        let others = manifests.filter { $0.id != manifest.id }.flatMap(Self.secureEnvironmentKeys(of:))
-        return Set(Self.secureEnvironmentKeys(of: manifest)).intersection(others)
+    var environmentKeys: Set<String> {
+        Set(self.manifest.settings.filter { $0.kind == .secure }.map { setting in
+            Self.environmentKey(instanceID: self.manifest.id, settingKey: setting.key)
+        })
     }
 
-    private static func secureEnvironmentKeys(of manifest: ProviderPluginManifest) -> [String] {
-        manifest.settings.filter { $0.kind == .secure }.map { setting in
-            self.environmentKey(instanceID: manifest.id, settingKey: setting.key)
-        }
-    }
-
-    private static func applyingEnvironmentOverrides(
+    private func applyingEnvironmentOverrides(
         secrets: [String: String],
-        manifest: ProviderPluginManifest,
-        environment: [String: String],
-        ambiguousKeys: Set<String>) -> [String: String]
+        environment: [String: String]) throws -> [String: String]
     {
         var resolved = secrets
-        for setting in manifest.settings where setting.kind == .secure {
-            let key = self.environmentKey(instanceID: manifest.id, settingKey: setting.key)
-            guard !ambiguousKeys.contains(key) else { continue }
-            if let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
+        for setting in self.manifest.settings where setting.kind == .secure {
+            let key = Self.environmentKey(instanceID: self.manifest.id, settingKey: setting.key)
+            guard let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty
+            else { continue }
+            if !self.sharedEnvironmentKeys.contains(key) {
                 resolved[setting.key] = value
+            } else if secrets[setting.key]?.isEmpty ?? true {
+                throw ProviderPluginError.secretAccess(
+                    "more than one plugin reads \(key); save the secret '\(setting.key)' for each plugin instead")
             }
         }
         return resolved
@@ -348,7 +336,7 @@ public final class UserProviderPluginLoader: @unchecked Sendable {
         }
 
         var seen = Set(UsageProvider.allCases.map(\.instanceID))
-        return urls.map { url in
+        let results = urls.map { url in
             do {
                 let plugin = try self.load(fileURL: url)
                 guard seen.insert(plugin.manifest.id).inserted else {
@@ -359,6 +347,13 @@ public final class UserProviderPluginLoader: @unchecked Sendable {
             } catch {
                 return UserProviderPluginLoadResult(fileURL: url, plugin: nil, error: error.localizedDescription)
             }
+        }
+        let readers = results.compactMap(\.plugin).flatMap(\.environmentKeys)
+            .reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
+        return results.map { result in
+            guard var plugin = result.plugin else { return result }
+            plugin.sharedEnvironmentKeys = plugin.environmentKeys.filter { readers[$0, default: 0] > 1 }
+            return UserProviderPluginLoadResult(fileURL: result.fileURL, plugin: plugin, error: nil)
         }
     }
 

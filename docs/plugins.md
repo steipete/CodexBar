@@ -249,8 +249,8 @@ HTTPS; authenticated private-network HTTP requires `https-or-private-network-htt
 can be overridden for CLI use with
 `CODEXBAR_PLUGIN_<PLUGIN_ID>_<SETTING_KEY>`, uppercased with non-alphanumeric characters replaced by underscores. For
 example, `acme-usage` and `API_KEY` use `CODEXBAR_PLUGIN_ACME_USAGE_API_KEY`. When another discovered plugin maps a
-secure setting to the same name, such as `acme` with `USAGE_API_KEY`, neither plugin reads that variable; save the
-secret with `codexbar plugin secret set` instead.
+secure setting to the same name, such as `acme` with `USAGE_API_KEY`, neither plugin receives the value and a fetch
+without a saved secret names the variable in its error; save the secret with `codexbar plugin secret set` instead.
 
 ### Bundled cookie header echo
 
@@ -653,7 +653,7 @@ Both commands support `--json` without exposing the value and refuse unsupported
 They replace only a losslessly decoded plugin record, preserving every unrelated byte, including future fields and duplicate unrelated provider records. They use the app's private `config.json` store and
 reject concurrent config changes with `config changed, retry`. The app reloads on its next config-file event and
 rejects stale pending saves, including termination saves. Retry local edits after reloading a conflict.
-CLI environment overrides continue to take precedence over saved secrets.
+CLI environment overrides continue to take precedence over saved secrets, unless two plugins read the same variable.
 
 ## Install, approve, run, and delete
 

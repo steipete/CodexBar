@@ -647,65 +647,6 @@ struct UserProviderPluginTests {
         #expect(transport.requestCount == 0)
     }
 
-    @Test
-    func `environment overrides shared by two plugins reach neither plugin`() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-        func source(id: String, secret: String) -> String {
-            """
-            defineProvider({
-              id: "\(id)",
-              name: "Environment Fixture",
-              endpoints: ["https://api.acme.test"],
-              auth: { type: "bearer", secret: "\(secret)" },
-              settings: [{ key: "\(secret)", title: "API key", type: "secure" }],
-              async fetchUsage(ctx) {
-                const response = await ctx.http.getJSON("https://api.acme.test/usage");
-                return { primary: { usedPercent: response.json.used } };
-              },
-            });
-            """
-        }
-        let environment = ["CODEXBAR_PLUGIN_ACME_USAGE_API_KEY": "fixture-secret"]
-        let transport = RecordingTransport(responseJSON: #"{"used":42}"#)
-
-        _ = try fixture.write(name: "acme.js", source: source(id: "acme", secret: "USAGE_API_KEY"))
-        let acme = try #require(UserProviderPluginRegistry.refresh(
-            loader: fixture.loader(transport: transport)).first?.plugin)
-        try fixture.approvals.record(acme.approvalBinding(settings: [:]))
-        let snapshot = try await acme.fetchUsage(
-            settings: [:], secrets: [:], environment: environment, approvalStore: fixture.approvals)
-        #expect(snapshot.primary?.usedPercent == 42)
-        #expect(transport.lastRequest?.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-secret")
-
-        // `acme-usage` with `API_KEY` maps to the same variable, so it no longer identifies one plugin.
-        _ = try fixture.write(name: "acme-usage.js", source: source(id: "acme-usage", secret: "API_KEY"))
-        let plugins = UserProviderPluginRegistry.refresh(loader: fixture.loader(transport: transport))
-            .compactMap(\.plugin)
-        #expect(Set(plugins.map(\.manifest.id.rawValue)) == ["acme", "acme-usage"])
-        for plugin in plugins {
-            try fixture.approvals.record(plugin.approvalBinding(settings: [:]))
-            await #expect(throws: (any Error).self) {
-                _ = try await plugin.fetchUsage(
-                    settings: [:], secrets: [:], environment: environment, approvalStore: fixture.approvals)
-            }
-        }
-        #expect(transport.requestCount == 1)
-        #expect(UserProviderPlugin.ambiguousEnvironmentKeys(
-            for: acme.manifest,
-            among: plugins.map(\.manifest)) == ["CODEXBAR_PLUGIN_ACME_USAGE_API_KEY"])
-
-        // Saved secrets are unaffected.
-        let saved = try #require(plugins.first { $0.manifest.id.rawValue == "acme" })
-        let savedSnapshot = try await saved.fetchUsage(
-            settings: [:],
-            secrets: ["USAGE_API_KEY": "saved-secret"],
-            environment: environment,
-            approvalStore: fixture.approvals)
-        #expect(savedSnapshot.primary?.usedPercent == 42)
-        #expect(transport.lastRequest?.value(forHTTPHeaderField: "Authorization") == "Bearer saved-secret")
-    }
-
     @MainActor
     @Test
     func `missing endpoint guidance follows the app language`() {
@@ -931,6 +872,63 @@ struct UserProviderPluginTests {
           },
         });
         """
+    }
+}
+
+extension UserProviderPluginTests {
+    @Test
+    func `environment overrides shared by two plugins reach neither plugin`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        func source(id: String, secret: String) -> String {
+            """
+            defineProvider({
+              id: "\(id)",
+              name: "Environment Fixture",
+              endpoints: ["https://api.acme.test"],
+              auth: { type: "bearer", secret: "\(secret)" },
+              settings: [{ key: "\(secret)", title: "API key", type: "secure" }],
+              async fetchUsage(ctx) {
+                const response = await ctx.http.getJSON("https://api.acme.test/usage");
+                return { primary: { usedPercent: response.json.used } };
+              },
+            });
+            """
+        }
+        let environment = ["CODEXBAR_PLUGIN_ACME_USAGE_API_KEY": "fixture-secret"]
+        let transport = RecordingTransport(responseJSON: #"{"used":42}"#)
+
+        _ = try fixture.write(name: "acme.js", source: source(id: "acme", secret: "USAGE_API_KEY"))
+        let acme = try #require(fixture.loader(transport: transport).discover().first?.plugin)
+        try fixture.approvals.record(acme.approvalBinding(settings: [:]))
+        let snapshot = try await acme.fetchUsage(
+            settings: [:], secrets: [:], environment: environment, approvalStore: fixture.approvals)
+        #expect(snapshot.primary?.usedPercent == 42)
+        #expect(transport.lastRequest?.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-secret")
+
+        // `acme-usage` with `API_KEY` maps to the same variable, so it no longer identifies one plugin.
+        _ = try fixture.write(name: "acme-usage.js", source: source(id: "acme-usage", secret: "API_KEY"))
+        let plugins = fixture.loader(transport: transport).discover().compactMap(\.plugin)
+        #expect(Set(plugins.map(\.manifest.id.rawValue)) == ["acme", "acme-usage"])
+        for plugin in plugins {
+            try fixture.approvals.record(plugin.approvalBinding(settings: [:]))
+            let error = await #expect(throws: ProviderPluginError.self) {
+                _ = try await plugin.fetchUsage(
+                    settings: [:], secrets: [:], environment: environment, approvalStore: fixture.approvals)
+            }
+            #expect(error?.localizedDescription.contains("CODEXBAR_PLUGIN_ACME_USAGE_API_KEY") == true)
+        }
+        #expect(transport.requestCount == 1)
+
+        // Saved secrets are unaffected.
+        let saved = try #require(plugins.first { $0.manifest.id.rawValue == "acme" })
+        let savedSnapshot = try await saved.fetchUsage(
+            settings: [:],
+            secrets: ["USAGE_API_KEY": "saved-secret"],
+            environment: environment,
+            approvalStore: fixture.approvals)
+        #expect(savedSnapshot.primary?.usedPercent == 42)
+        #expect(transport.lastRequest?.value(forHTTPHeaderField: "Authorization") == "Bearer saved-secret")
     }
 }
 
