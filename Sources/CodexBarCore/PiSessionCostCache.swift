@@ -102,48 +102,20 @@ struct PiSessionFileUsage: Codable {
     var projectPath: String?
     var title: String?
     var lastModelContext: PiModelContext?
-    /// Newest assistant reply in the scan window; nil in early v10 artifacts or when no reply has a timestamp.
+    /// Newest assistant reply in the scan window; nil when no reply has a timestamp.
     var lastAssistantUnixMs: Int64?
-    var contributions: [String: [String: [String: PiPackedUsage]]]
-    var unkeyedContributions: [String: [String: [String: PiPackedUsage]]]
-    var entryUsages: [String: PiSessionEntryUsage]
-    var unsupportedAssistantDayKeys: Set<String>
-    var hasUndatedUnsupportedAssistant: Bool
-    /// Nil in caches up to 0.88.3, which cannot tell whether a longer period would find more in the file.
-    var skippedDays: PiSkippedDays?
+    /// What the file adds as the only one of its session.
+    var contributions: [String: [String: [String: PiPackedUsage]]] = [:]
+    /// The part of it without entry IDs.
+    var unkeyedContributions: [String: [String: [String: PiPackedUsage]]] = [:]
+    /// Nil in caches up to 0.88.3, which are read again.
+    var replies: PiSessionReplies? = PiSessionReplies([:])
+    var unsupportedAssistantDayKeys: Set<String> = []
+    var hasUndatedUnsupportedAssistant = false
+    var skippedDays: PiSkippedDays? = PiSkippedDays()
 
-    init(
-        mtimeUnixMs: Int64,
-        size: Int64,
-        parsedBytes: Int64,
-        fileIdentity: String? = nil,
-        sessionID: String? = nil,
-        projectPath: String? = nil,
-        title: String? = nil,
-        lastModelContext: PiModelContext?,
-        lastAssistantUnixMs: Int64? = nil,
-        contributions: [String: [String: [String: PiPackedUsage]]],
-        unkeyedContributions: [String: [String: [String: PiPackedUsage]]] = [:],
-        entryUsages: [String: PiSessionEntryUsage] = [:],
-        unsupportedAssistantDayKeys: Set<String> = [],
-        hasUndatedUnsupportedAssistant: Bool = false,
-        skippedDays: PiSkippedDays? = PiSkippedDays())
-    {
-        self.mtimeUnixMs = mtimeUnixMs
-        self.size = size
-        self.parsedBytes = parsedBytes
-        self.fileIdentity = fileIdentity
-        self.sessionID = sessionID
-        self.projectPath = projectPath
-        self.title = title
-        self.lastModelContext = lastModelContext
-        self.lastAssistantUnixMs = lastAssistantUnixMs
-        self.contributions = contributions
-        self.unkeyedContributions = unkeyedContributions
-        self.entryUsages = entryUsages
-        self.unsupportedAssistantDayKeys = unsupportedAssistantDayKeys
-        self.hasUndatedUnsupportedAssistant = hasUndatedUnsupportedAssistant
-        self.skippedDays = skippedDays
+    var isFromOlderVersion: Bool {
+        self.fileIdentity == nil || self.replies == nil
     }
 
     var requiresFullReparseOnChange: Bool {
@@ -154,13 +126,6 @@ struct PiSessionFileUsage: Codable {
                 }
             }
     }
-}
-
-struct PiSessionEntryUsage: Codable, Equatable {
-    var providerRawValue: String
-    var dayKey: String
-    var modelName: String
-    var usage: PiPackedUsage
 }
 
 struct PiModelContext: Codable, Equatable {

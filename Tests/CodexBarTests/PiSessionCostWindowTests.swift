@@ -73,6 +73,18 @@ struct PiSessionCostWindowTests {
     }
 
     @Test
+    func `an old reply without a model holds up only the periods that contain it`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let file = try fixture.write("spanning", days: [-3])
+        var reply = fixture.reply(-40)
+        reply["message"] = ["role": "assistant", "usage": ["input": 10]] as [String: Any]
+        try fixture.append(to: file, line: fixture.env.jsonl([reply]), modified: -3)
+        #expect(try fixture.scan(days: 30) == .init(tokens: 10, reads: 1))
+        _ = try fixture.scan(days: 60, isComplete: false)
+    }
+
+    @Test
     func `an old reply without a date leaves a shorter period complete`() throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
@@ -87,7 +99,7 @@ struct PiSessionCostWindowTests {
     }
 
     @Test
-    func `a cache from before is read again when the period grows`() throws {
+    func `a cache from before is read again once`() throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
         try fixture.write("spanning", days: [-40, -3])
@@ -95,11 +107,37 @@ struct PiSessionCostWindowTests {
         let url = PiSessionCostCacheIO.cacheFileURL(cacheRoot: fixture.env.cacheRoot)
         var cache = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         cache["files"] = try #require(cache["files"] as? [String: [String: Any]]).mapValues { file in
-            file.filter { $0.key != "skippedDays" }
+            file.filter { !["replies", "skippedDays"].contains($0.key) }
         }
         try JSONSerialization.data(withJSONObject: cache).write(to: url)
+        #expect(try fixture.scan(days: 30) == .init(tokens: 10, reads: 1))
         #expect(try fixture.scan(days: 30) == .init(tokens: 10, reads: 0))
-        #expect(try fixture.scan(days: 60) == .init(tokens: 20, reads: 1))
+    }
+
+    @Test
+    func `a copied session and a repeated reply count once`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let header = #"{"type":"session","id":"shared"}"# + "\n"
+        func reply(_ id: String, _ tokens: Int) throws -> String {
+            var reply = fixture.reply(-1)
+            reply["id"] = id
+            reply["message"] = [
+                "role": "assistant", "provider": "openai-codex", "model": "gpt-5.4",
+                "usage": ["input": tokens, "totalTokens": tokens],
+            ] as [String: Any]
+            return try fixture.env.jsonl([reply])
+        }
+        let first = try fixture.write("first", days: [])
+        try fixture.append(to: first, line: header + reply("a", 1) + reply("b", 2) + reply("a", 4), modified: -1)
+        #expect(try fixture.scan(days: 30) == .init(tokens: 6, reads: 1))
+        try fixture.append(to: first, line: reply("b", 8), modified: -1)
+        #expect(try fixture.scan(days: 30) == .init(tokens: 12, reads: 1))
+        let second = try fixture.write("second", days: [])
+        try fixture.append(to: second, line: header + reply("a", 4) + reply("c", 16), modified: -1)
+        #expect(try fixture.scan(days: 30) == .init(tokens: 28, reads: 1))
+        try FileManager.default.removeItem(at: second)
+        #expect(try fixture.scan(days: 30) == .init(tokens: 12, reads: 0))
     }
 
     private struct Scan: Equatable {
@@ -124,7 +162,7 @@ struct PiSessionCostWindowTests {
         func write(_ name: String, days: [Int]) throws -> URL {
             let url = try self.env.writePiSessionFile(
                 relativePath: "\(name).jsonl", contents: self.env.jsonl(days.map(self.reply)))
-            try self.setModified(url, days.max()!)
+            try self.setModified(url, days.max() ?? 0)
             return url
         }
 
@@ -164,7 +202,7 @@ struct PiSessionCostWindowTests {
             return Scan(tokens: result.report.summary?.totalTokens ?? 0, reads: counter.value)
         }
 
-        private func reply(_ day: Int) -> [String: Any] {
+        func reply(_ day: Int) -> [String: Any] {
             [
                 "type": "message",
                 "timestamp": self.env.isoString(for: self.day(day)),

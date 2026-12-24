@@ -92,7 +92,6 @@ enum PiSessionCostScanner {
     private struct ScanContext {
         let range: CostUsageScanner.CostUsageDayRange
         let forceRescan: Bool
-        let windowExpanded: Bool
         let keepsPartialScan: Bool
         let pricingContext: ModelsDevPricingContext
         let checkCancellation: CostUsageScanner.CancellationCheck?
@@ -189,7 +188,7 @@ enum PiSessionCostScanner {
         let sessionRootsChanged = cache.sessionRootsFingerprint != sessionRootsFingerprint
         // Reuse validated reports on a debounced read. A forced reparse replaces them anyway.
         let forceRescan = options.forceRescan || pricingChanged
-            || cache.files.values.contains { $0.fileIdentity == nil }
+            || cache.files.values.contains(where: \.isFromOlderVersion)
         let cachedReports = forceRescan ? nil : self.checkedReports(cache: cache, range: range)
         var reports = windowExpanded ? nil : cachedReports
         let cacheBeforeScan = cache
@@ -208,7 +207,6 @@ enum PiSessionCostScanner {
                 return try self.scan(roots: roots, cache: &cache, context: ScanContext(
                     range: scanRange,
                     forceRescan: cachedReports == nil,
-                    windowExpanded: windowExpanded,
                     // Never mix roots or catalog versions after a failure.
                     keepsPartialScan: !sessionRootsChanged && !pricingChanged,
                     pricingContext: pricingContext,
@@ -695,12 +693,11 @@ enum PiSessionCostScanner {
         let path = fileURL.path
         guard let metadata = self.sessionFileMetadata(at: fileURL) else { return false }
         var cached = context.forceRescan ? nil : cache.files[path]
-        if let usage = cached, usage.skippedDays?.isReached(by: context.range) ?? context.windowExpanded {
-            cached = nil
-        }
+        if cached?.skippedDays?.isReached(by: context.range) == true { cached = nil }
         if let cached, metadata.matches(cached) { return true }
 
-        let previous = cached.flatMap { usage -> PiSessionFileUsage? in
+        let unread = PiSessionFileUsage(mtimeUnixMs: metadata.mtimeUnixMs, size: metadata.size, parsedBytes: 0)
+        let growing = cached.flatMap { usage -> PiSessionFileUsage? in
             guard usage.fileIdentity == metadata.fileIdentity,
                   !usage.requiresFullReparseOnChange,
                   metadata.size > usage.size,
@@ -708,23 +705,10 @@ enum PiSessionCostScanner {
             else { return nil }
             return usage
         }
-        guard var parsed = try self.parsePiSessionFile(
-            fileURL: fileURL, fileMetadata: metadata, previous: previous, context: context),
+        guard let parsed = try self.parsePiSessionFile(
+            fileURL: fileURL, fileMetadata: metadata, continuing: growing ?? unread, context: context),
             self.sessionFileMetadata(at: fileURL) == metadata
         else { return false }
-
-        // requiresFullReparseOnChange excludes prior unsupported-history markers from tail reads.
-        if let previous {
-            guard let merged = self.mergedContributions(existing: previous.contributions, delta: parsed.contributions),
-                  let unkeyed = self.mergedContributions(
-                      existing: previous.unkeyedContributions, delta: parsed.unkeyedContributions)
-            else { return false }
-            parsed.contributions = merged
-            parsed.unkeyedContributions = unkeyed
-            parsed.entryUsages = previous.entryUsages.merging(parsed.entryUsages) { _, appended in appended }
-            parsed.lastAssistantUnixMs = [previous.lastAssistantUnixMs, parsed.lastAssistantUnixMs]
-                .compactMap(\.self).max()
-        }
         cache.files[path] = parsed
         return true
     }
@@ -732,23 +716,18 @@ enum PiSessionCostScanner {
     private static func parsePiSessionFile(
         fileURL: URL,
         fileMetadata: SessionFileMetadata,
-        previous: PiSessionFileUsage?,
+        continuing start: PiSessionFileUsage,
         context: ScanContext) throws -> PiSessionFileUsage?
     {
         self.sessionParseObserverForTesting?()
         let range = context.range
+        var file = start
+        file.mtimeUnixMs = fileMetadata.mtimeUnixMs
+        file.size = fileMetadata.size
+        file.fileIdentity = fileMetadata.fileIdentity
+        guard var replies = start.replies?.byEntryID() else { return nil }
         var metadata = SessionMetadata(
-            sessionID: previous?.sessionID,
-            projectPath: previous?.projectPath,
-            title: previous?.title)
-        var currentModelContext = previous?.lastModelContext
-        var contributions: [String: [String: [String: PiPackedUsage]]] = [:]
-        var unkeyedContributions: [String: [String: [String: PiPackedUsage]]] = [:]
-        var entryUsages: [String: PiSessionEntryUsage] = [:]
-        var unsupportedAssistantDayKeys: Set<String> = []
-        var hasUndatedUnsupportedAssistant = false
-        var skippedDays = previous.map(\.skippedDays) ?? PiSkippedDays()
-        var lastAssistantDate: Date?
+            sessionID: start.sessionID, projectPath: start.projectPath, title: start.title)
         var isComplete = true
 
         func add(
@@ -761,27 +740,26 @@ enum PiSessionCostScanner {
             guard !usage.isZero else { return }
             let providerKey = provider.rawValue
             let delta = [providerKey: [dayKey: [modelName: usage]]]
-            guard self.applyContributions(daysByProvider: &contributions, contributions: delta) else {
+            guard self.applyContributions(daysByProvider: &file.contributions, contributions: delta) else {
                 isComplete = false
                 return
             }
 
             if let entryID {
-                entryUsages[entryID] = PiSessionEntryUsage(
+                replies[entryID] = PiSessionReply(
                     providerRawValue: providerKey,
                     dayKey: dayKey,
                     modelName: modelName,
                     usage: usage)
-            } else if !self.applyContributions(daysByProvider: &unkeyedContributions, contributions: delta) {
+            } else if !self.applyContributions(daysByProvider: &file.unkeyedContributions, contributions: delta) {
                 isComplete = false
             }
         }
 
-        let parsedBytes: Int64
         do {
-            parsedBytes = try CostUsageJsonl.scan(
+            file.parsedBytes = try CostUsageJsonl.scan(
                 fileURL: fileURL,
-                offset: previous?.parsedBytes ?? 0,
+                offset: start.parsedBytes,
                 maxLineBytes: Self.maxLineBytes,
                 prefixBytes: Self.maxLineBytes,
                 checkCancellation: context.checkCancellation,
@@ -807,7 +785,7 @@ enum PiSessionCostScanner {
                         if metadata.apply(type: type, object: object) { return }
 
                         if type == "model_change" {
-                            currentModelContext = self.modelContext(from: object)
+                            file.lastModelContext = self.modelContext(from: object)
                             return
                         }
 
@@ -817,57 +795,48 @@ enum PiSessionCostScanner {
                         let identity = self.resolveAssistantIdentity(
                             entry: object,
                             message: message,
-                            fallback: currentModelContext)
+                            fallback: file.lastModelContext)
                         let date = self.parseTimestampValue(message["timestamp"])
                             ?? self.parseTimestampValue(object["timestamp"])
-                        if let identity, let date {
-                            let dayKey = CostUsageScanner.CostUsageDayRange.dayKey(
-                                from: date,
-                                calendar: range.calendar)
-                            guard range.scans(dayKey) else {
-                                skippedDays?.skip(dayKey, outside: range)
-                                return
-                            }
-                            lastAssistantDate = max(lastAssistantDate ?? date, date)
-                            if let usage = self.extractUsage(
-                                identity: identity,
-                                message: message,
-                                pricingDate: date,
-                                pricingContext: context.pricingContext)
-                            {
-                                add(
-                                    provider: identity.provider,
-                                    dayKey: dayKey,
-                                    modelName: identity.modelName,
-                                    usage: usage,
-                                    entryID: self.identifier(object["id"] as? String))
-                                return
-                            }
+                        let day = date.map {
+                            CostUsageScanner.CostUsageDayRange.dayKey(from: $0, calendar: range.calendar)
+                        }
+                        if let day, !range.scans(day) {
+                            file.skippedDays?.skip(day, outside: range)
+                            return
+                        }
+                        if let date {
+                            let unixMs = Int64(date.timeIntervalSince1970 * 1000)
+                            file.lastAssistantUnixMs = max(file.lastAssistantUnixMs ?? unixMs, unixMs)
+                        }
+                        if let identity, let date, let day,
+                           let usage = self.extractUsage(
+                               identity: identity,
+                               message: message,
+                               pricingDate: date,
+                               pricingContext: context.pricingContext)
+                        {
+                            add(
+                                provider: identity.provider,
+                                dayKey: day,
+                                modelName: identity.modelName,
+                                usage: usage,
+                                entryID: self.identifier(object["id"] as? String))
+                            return
                         }
 
                         // Incomplete unsupported rows affect only standalone history; native failures
                         // must prevent cache advancement even when their date or model is unknown.
-                        let unsupported = if let identity {
-                            identity.pricingProvider == nil
-                        } else if let explicit = self.extractProviderText(entry: object, message: message) {
-                            self.mappedProvider(fromPiProvider: explicit) == nil
-                        } else {
-                            currentModelContext?.isUnsupportedBackend == true
-                        }
-                        guard unsupported else {
+                        guard self.isUnsupportedBackend(
+                            identity: identity, entry: object, message: message, fallback: file.lastModelContext)
+                        else {
                             isComplete = false
                             return
                         }
-                        if let date {
-                            let day = CostUsageScanner.CostUsageDayRange.dayKey(from: date, calendar: range.calendar)
-                            if range.scans(day) {
-                                unsupportedAssistantDayKeys.insert(day)
-                                lastAssistantDate = max(lastAssistantDate ?? date, date)
-                            } else {
-                                skippedDays?.skip(day, outside: range)
-                            }
+                        if let day {
+                            file.unsupportedAssistantDayKeys.insert(day)
                         } else {
-                            hasUndatedUnsupportedAssistant = true
+                            file.hasUndatedUnsupportedAssistant = true
                         }
                     }
                 })
@@ -875,7 +844,7 @@ enum PiSessionCostScanner {
             // partial JSON object at EOF. The committed offset then trails the file size, so
             // keep the cache incomplete and retry the tail on a later refresh.
             // The caller rechecks the full identity and size after parsing.
-            guard fileMetadata.size == parsedBytes else { return nil }
+            guard file.size == file.parsedBytes else { return nil }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -883,22 +852,16 @@ enum PiSessionCostScanner {
         }
 
         guard isComplete else { return nil }
-        return PiSessionFileUsage(
-            mtimeUnixMs: fileMetadata.mtimeUnixMs,
-            size: fileMetadata.size,
-            parsedBytes: parsedBytes,
-            fileIdentity: fileMetadata.fileIdentity,
-            sessionID: metadata.sessionID,
-            projectPath: metadata.projectPath,
-            title: metadata.title,
-            lastModelContext: currentModelContext,
-            lastAssistantUnixMs: lastAssistantDate.map { Int64($0.timeIntervalSince1970 * 1000) },
-            contributions: contributions,
-            unkeyedContributions: unkeyedContributions,
-            entryUsages: entryUsages,
-            unsupportedAssistantDayKeys: unsupportedAssistantDayKeys,
-            hasUndatedUnsupportedAssistant: hasUndatedUnsupportedAssistant,
-            skippedDays: skippedDays)
+        if metadata.sessionID != nil {
+            // Within a session, the last reply with an entry ID replaces the earlier ones.
+            file.contributions = file.unkeyedContributions
+            guard replies.values.allSatisfy({ self.add($0, to: &file.contributions) }) else { return nil }
+        }
+        file.replies = PiSessionReplies(replies)
+        file.sessionID = metadata.sessionID
+        file.projectPath = metadata.projectPath
+        file.title = metadata.title
+        return file
     }
 
     private static func sessionIdentifier(from object: [String: Any]) -> String? {
@@ -916,6 +879,8 @@ enum PiSessionCostScanner {
         files: [URL],
         checkCancellation: CostUsageScanner.CancellationCheck?) throws -> Bool
     {
+        let filesPerSession = Dictionary(
+            files.compactMap { cache.files[$0.path]?.sessionID }.map { ($0, 1) }, uniquingKeysWith: +)
         var seenEntriesBySessionID: [String: Set<String>] = [:]
         var days: [String: [String: [String: PiPackedUsage]]] = [:]
         var sessions: [String: PiSessionUsage] = [:]
@@ -948,19 +913,16 @@ enum PiSessionCostScanner {
                     && self.applyContributions(daysByProvider: &session.contributions, contributions: contributions)
             }
             defer { sessions[sessionKey] = session }
-            guard let sessionID = usage.sessionID else {
+            guard let sessionID = usage.sessionID, filesPerSession[sessionID] != 1 else {
                 guard apply(usage.contributions) else { return false }
                 continue
             }
 
-            guard apply(usage.unkeyedContributions) else { return false }
+            guard let replies = usage.replies?.byEntryID(), apply(usage.unkeyedContributions) else { return false }
 
             var seenEntries = seenEntriesBySessionID[sessionID] ?? []
-            for entryID in usage.entryUsages.keys.sorted() where seenEntries.insert(entryID).inserted {
-                guard let entryUsage = usage.entryUsages[entryID] else { continue }
-                guard apply([
-                    entryUsage.providerRawValue: [entryUsage.dayKey: [entryUsage.modelName: entryUsage.usage]],
-                ]) else { return false }
+            for (entryID, reply) in replies where seenEntries.insert(entryID).inserted {
+                guard self.add(reply, to: &days), self.add(reply, to: &session.contributions) else { return false }
             }
             seenEntriesBySessionID[sessionID] = seenEntries
         }
@@ -1008,6 +970,21 @@ enum PiSessionCostScanner {
               let model = self.normalizeModelName(rawModel, provider: provider)
         else { return nil }
         return AssistantIdentity(provider: provider, modelName: model, pricingProvider: provider)
+    }
+
+    private static func isUnsupportedBackend(
+        identity: AssistantIdentity?,
+        entry: [String: Any],
+        message: [String: Any],
+        fallback: PiModelContext?) -> Bool
+    {
+        if let identity {
+            identity.pricingProvider == nil
+        } else if let explicit = self.extractProviderText(entry: entry, message: message) {
+            self.mappedProvider(fromPiProvider: explicit) == nil
+        } else {
+            fallback?.isUnsupportedBackend == true
+        }
     }
 
     private static func extractProviderText(entry: [String: Any], message: [String: Any]) -> String? {

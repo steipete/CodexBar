@@ -759,7 +759,7 @@ extension PiSessionCostScannerTests {
         let cache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
         #expect(cache.files.values.count == 2)
         #expect(cache.files.values.allSatisfy { $0.sessionID == "shared-session" })
-        #expect(cache.files.values.flatMap(\.entryUsages.keys).count == 4)
+        #expect(cache.files.values.compactMap { $0.replies?.byEntryID()?.count } == [2, 2])
     }
 
     @Test(arguments: ["codex-current", "codex-historical", "claude", "vendor"])
