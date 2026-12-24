@@ -221,6 +221,7 @@ public enum ClaudeProviderDescriptor {
                         ClaudeCloudCreditsSnapshot.detailTitle,
                         ClaudeDuetCreditSnapshot.detailTitle,
                     ],
+                    hiddenWindowIDsWithoutOptionalUsage: ["claude-routines"],
                     costSummaryTitles: ["Usage summary", "Cost items"])),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .api, .web, .cli, .oauth],

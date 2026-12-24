@@ -1,4 +1,3 @@
-import CoreFoundation
 import Foundation
 
 enum AlibabaTokenPlanCLIUsageError: LocalizedError, Sendable, Equatable, ProviderAuthenticationFailure {
@@ -145,7 +144,7 @@ enum AlibabaTokenPlanCLIUsageParser {
                   defaultPlanName: "Token Plan",
                   now: now,
                   ratio: self.ratio,
-                  resetDate: self.resetDate,
+                  resetDate: OneConsoleJSON.epochMilliseconds,
                   requiresUsageForReset: true)
         else {
             throw AlibabaTokenPlanCLIUsageError.invalidOutput
@@ -155,20 +154,8 @@ enum AlibabaTokenPlanCLIUsageParser {
     }
 
     private static func ratio(_ value: Any?) -> Double? {
-        guard let number = value as? NSNumber,
-              CFGetTypeID(number) != CFBooleanGetTypeID()
-        else { return nil }
-        let ratio = number.doubleValue
-        return ratio.isFinite && (0...1).contains(ratio) ? ratio : nil
-    }
-
-    private static func resetDate(_ value: Any?) -> Date? {
-        guard let number = value as? NSNumber,
-              CFGetTypeID(number) != CFBooleanGetTypeID()
-        else { return nil }
-        let milliseconds = number.doubleValue
-        guard milliseconds.isFinite, milliseconds > 0 else { return nil }
-        return Date(timeIntervalSince1970: milliseconds / 1000)
+        guard let ratio = OneConsoleJSON.finiteNumber(value), (0...1).contains(ratio) else { return nil }
+        return ratio
     }
 }
 
@@ -204,8 +191,13 @@ enum AlibabaTokenPlanCLIUsageFetcher {
                 "--page-size", String(self.teamPageSize), "--output", "json",
             ]
         }
-        return [
-            "console", "call", "--api", "zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/usage", "--data", "{}",
+        return self.consoleArguments(
+            region: region, api: "zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/usage", data: "{}")
+    }
+
+    private static func consoleArguments(region: AlibabaTokenPlanAPIRegion, api: String, data: String) -> [String] {
+        [
+            "console", "call", "--api", api, "--data", data,
             "--console-region", region.currentRegionID,
             "--console-site", region.cliConsoleSite,
             "--output", "json",
@@ -238,14 +230,25 @@ enum AlibabaTokenPlanCLIUsageFetcher {
                 return try await self.fetchTeam(
                     binary: binary, region: region, environment: processEnvironment, now: now)
             }
-            let result = try await SubprocessRunner.run(
-                binary: binary,
-                arguments: self.arguments(region: region),
-                environment: processEnvironment,
-                timeout: self.timeout,
-                maxOutputBytes: self.maxOutputBytes,
-                label: "bailian-token-plan-usage")
-            return try AlibabaTokenPlanCLIUsageParser.parse(Data(result.stdout.utf8), now: now)
+            let consoleEnvironment = processEnvironment
+            @Sendable func call(_ arguments: [String]) async throws -> Data {
+                let result = try await SubprocessRunner.run(
+                    binary: binary,
+                    arguments: arguments,
+                    environment: consoleEnvironment,
+                    timeout: self.timeout,
+                    maxOutputBytes: self.maxOutputBytes,
+                    label: "bailian-token-plan-usage")
+                return Data(result.stdout.utf8)
+            }
+            let usage = try await call(self.arguments(region: region))
+            let snapshot = try AlibabaTokenPlanCLIUsageParser.parse(usage, now: now)
+            return snapshot.offeringAddOn {
+                try await call(self.consoleArguments(
+                    region: region,
+                    api: OneConsoleAddOn.api,
+                    data: #"{"commodityCode":"\#(region.addOnCommodityCode)"}"#))
+            }
         } catch let error as AlibabaTokenPlanCLIUsageError {
             throw error
         } catch let error as SubprocessRunnerError {

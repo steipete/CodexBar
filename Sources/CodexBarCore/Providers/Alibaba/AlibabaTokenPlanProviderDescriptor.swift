@@ -66,7 +66,8 @@ public enum AlibabaTokenPlanProviderDescriptor {
                 statusPageURL: nil,
                 statusLinkURL: "https://status.aliyun.com"),
             branding: ProviderBranding(
-                iconStyle: .init(provider: .alibaba),
+                // Provider-specific by design: Token Plan shares Coding Plan artwork but has its own monthly cap.
+                iconStyle: .init(provider: .alibabatokenplan),
                 iconResourceName: "ProviderIcon-alibaba",
                 color: ProviderColor(red: 1.0, green: 106 / 255, blue: 0),
                 confettiPalette: [
@@ -78,10 +79,7 @@ public enum AlibabaTokenPlanProviderDescriptor {
                 supportsTokenCost: false,
                 noDataMessage: { "Alibaba Token Plan cost summary is not supported." }),
             pace: .calendarMonthResetWindow,
-            presentation: ProviderUsagePresentation(
-                extraRateWindowSelector: { $0.extraRateWindows ?? [] },
-                primaryBindingQuotaLanes: [.secondary],
-                menuCard: .oneConsoleQuota),
+            presentation: .oneConsoleTokenPlan(),
             fetchPlan: ProviderFetchPlan(
                 sourceModes: [.auto, .cli, .web],
                 hasDirectWebSource: { AlibabaTokenPlanWebFetchStrategy.explicitCookie($0) != nil },
@@ -128,7 +126,7 @@ struct AlibabaTokenPlanCLIFetchStrategy: ProviderFetchStrategy {
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let region = context.settings?.alibabaTokenPlan?.apiRegion ?? .international
-        let usage = try await self.fetchUsage(region, context.env)
+        let usage = try await self.fetchUsage(region, context.env).fetchingAddOn(for: context)
         return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "cli")
     }
 
@@ -186,7 +184,7 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
             resolve: { try Self.resolveCookieHeaders(context: context, allowCached: $0, region: region) },
             fetch: { headers in
                 try await self.fetchUsage(headers, region, context.env)
-            })
+            }).fetchingAddOn(for: context)
         return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
     }
 

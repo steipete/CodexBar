@@ -65,6 +65,10 @@ public enum AlibabaTokenPlanAPIRegion: String, CaseIterable, Sendable {
         }
     }
 
+    var addOnCommodityCode: String {
+        OneConsoleAddOn.commodityCode(mainland: self.gateway == .chinaMainland)
+    }
+
     public var usesPersonalTokenPlanAPI: Bool {
         switch self {
         case .international, .chinaMainland:

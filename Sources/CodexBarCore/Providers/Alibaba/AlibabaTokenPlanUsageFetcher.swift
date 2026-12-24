@@ -281,11 +281,17 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
                     api: self.personalUsageAPI,
                     dataParameters: [:],
                     context: context)
-                return try AlibabaTokenPlanPersonalUsageParser.parse(
+                let snapshot = try AlibabaTokenPlanPersonalUsageParser.parse(
                     from: usageData,
                     subscriptionData: subscriptionData,
                     quotaConfigData: quotaConfigData,
                     now: context.now)
+                return snapshot.offeringAddOn {
+                    try await self.fetchPersonalAPI(
+                        api: OneConsoleAddOn.api,
+                        dataParameters: ["commodityCode": context.region.addOnCommodityCode],
+                        context: context)
+                }
             } catch AlibabaTokenPlanUsageError.usageWindowsUnavailable {
                 Self.log.info(
                     "Alibaba Token Plan Personal usage returned no windows; retrying",
