@@ -54,7 +54,7 @@ public struct CostUsageFetcher: Sendable {
 
     package struct CodexScanCatchUpStatus: Sendable, Equatable {
         package let pending: Bool
-        package let progressKey: String
+        package var progressKey: String
         package let processedBytes: Int64
         package let totalBytes: Int64
         package let completedFiles: Int
@@ -95,6 +95,20 @@ public struct CostUsageFetcher: Sendable {
     public init(cacheRoot: URL? = nil, calendar: Calendar? = nil) {
         self.scannerOptions = cacheRoot == nil && calendar == nil
             ? nil : CostUsageScanner.Options(cacheRoot: cacheRoot, calendar: calendar ?? .current)
+    }
+
+    package init(calendar: Calendar, refreshCodexArchives: Bool) {
+        var options = CostUsageScanner.Options(calendar: calendar)
+        if refreshCodexArchives {
+            options.readCodexArchives = true
+            options.maxCodexSessionFileBytes = 0
+            options.maxCodexScanBytesPerRefresh = 0
+        }
+        self.init(scannerOptions: options)
+    }
+
+    package static func discardPausedCodexArchive() {
+        CostUsageScanner.CodexArchives.Pause.shared.discard()
     }
 
     init(scannerOptions: CostUsageScanner.Options) {
@@ -369,6 +383,7 @@ public struct CostUsageFetcher: Sendable {
             provider: .codex, // Provider-specific by design: this catch-up operation is owned by Codex's ledger.
             codexHomePath: codexHomePath)
         options.forceRescan = false
+        options.readCodexArchives = true
         options.refreshMinIntervalSeconds = 0
         let clampedHistoryDays = max(1, historyDays)
         options.maxCodexScanDurationPerRefresh =
@@ -428,7 +443,11 @@ public struct CostUsageFetcher: Sendable {
             calendar: options.calendar,
             purpose: .status,
             sourceScope: sourceScope)
-        return view.catchUpStatus(roots: roots, rootsFingerprint: rootsFingerprint, requiredRange: requiredRange)
+        var status = view.catchUpStatus(roots: roots, rootsFingerprint: rootsFingerprint, requiredRange: requiredRange)
+        if status.pending, let search = options.codexArchivePause.progress(roots: roots, cacheRoot: options.cacheRoot) {
+            status.progressKey += ":" + search
+        }
+        return status
     }
 
     private static let emptyDailyReport = CostUsageDailyReport(data: [], summary: nil)

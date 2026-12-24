@@ -606,7 +606,7 @@
 "clear_cookie_cache" = "Cookie-cache wissen";
 "clear_cost_cache" = "Kostengeschiedenis wissen";
 "clear_cost_cache_confirmation" = "Kostengeschiedenis van alle accounts wissen?";
-"clear_cost_cache_warning" = "De kosten van gecomprimeerde Codex-sessies kunnen niet worden hersteld.";
+"clear_cost_cache_warning" = "Kosten van ontbrekende of onleesbare Codex-sessies en -archieven kunnen niet worden hersteld.";
 "section_notifications" = "Meldingen";
 "notifications_caption" = "Activeer testmeldingen voor het sessievenster van 5 uur (opgebruikt/hersteld).";
 "post_depleted" = "Post uitgeput";

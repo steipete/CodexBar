@@ -571,7 +571,7 @@
 "clear_cookie_cache" = "清除 Cookie 缓存";
 "clear_cost_cache" = "清除费用历史";
 "clear_cost_cache_confirmation" = "清除所有账号的费用历史？";
-"clear_cost_cache_warning" = "清除后，无法恢复已压缩 Codex 会话的费用记录。";
+"clear_cost_cache_warning" = "无法恢复缺失或无法读取的 Codex 会话和归档文件中的费用记录。";
 "section_notifications" = "通知";
 "notifications_caption" = "触发 5 小时会话窗口的测试通知（耗尽/恢复）。";
 "post_depleted" = "发布耗尽通知";

@@ -122,6 +122,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "8ddc35063ca79d1d", // Archives join the plain sessions; rows read before stay the same.
         "c79d9650918af0b8", // Remembers what the last scan read; its rows are unchanged.
         "9555b053616a03da", // Same prices, one lookup for each request.
         "e7d635ac726c3ccd", // Compares model names faster; reports are unchanged.
@@ -235,6 +236,7 @@ actor CostUsageStore {
     /// Keep corrected report totals; earlier predecessors still need Fast repricing.
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
+            "8ddc35063ca79d1d",
             "c79d9650918af0b8",
             "9555b053616a03da",
             "e7d635ac726c3ccd",

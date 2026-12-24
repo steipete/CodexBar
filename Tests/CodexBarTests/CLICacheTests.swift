@@ -26,7 +26,7 @@ struct CLICacheTests {
     func `cache help documents provider as cookie scoped`() {
         let help = CodexBarCLI.cacheHelp(version: "0.0.0")
 
-        #expect(help.contains("permanently removes usage retained only for compressed Codex sessions"))
+        #expect(help.contains("Only readable Codex sessions can be reindexed, including compressed rollouts."))
         #expect(help.contains("--provider with --cookies"))
         #expect(help.contains("codexbar cache clear --cookies --provider claude"))
     }

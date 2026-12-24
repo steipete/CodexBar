@@ -602,7 +602,7 @@
 "clear_cookie_cache" = "Xóa bộ nhớ đệm cookie";
 "clear_cost_cache" = "Xóa lịch sử chi phí";
 "clear_cost_cache_confirmation" = "Xóa lịch sử chi phí của tất cả tài khoản?";
-"clear_cost_cache_warning" = "Không thể khôi phục dữ liệu chi phí của các phiên Codex đã nén.";
+"clear_cost_cache_warning" = "Không thể khôi phục chi phí từ các phiên và tệp lưu trữ Codex bị thiếu hoặc không đọc được.";
 "section_notifications" = "Thông báo";
 "notifications_caption" = "Kích hoạt thông báo kiểm tra cho khoảng thời gian phiên 5 giờ (đã cạn/được khôi phục).";
 "post_depleted" = "Đã hết bài đăng";

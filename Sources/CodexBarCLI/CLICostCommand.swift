@@ -80,7 +80,7 @@ extension CodexBarCLI {
             }
         }
 
-        let fetcher = CostUsageFetcher(calendar: bucketCalendar)
+        let fetcher = CostUsageFetcher(calendar: bucketCalendar, refreshCodexArchives: forceRefresh)
         let outputProviders = Self.costProviders(providers, groupBy: groupBy, format: format)
         let piSessionProcessContexts = await Self.piSessionProcessContextsForCost(
             providers: outputProviders,

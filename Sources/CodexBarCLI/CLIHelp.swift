@@ -153,6 +153,7 @@ extension CodexBarCLI {
 
         Description:
           Print local token cost usage from Claude/Codex native logs plus supported pi and OMP sessions.
+          Use --refresh to include compressed Codex sessions. Add --period all for the full history.
           Grok estimates API costs from local Grok CLI token counts at public rates.
           Antigravity and Muse Code read local token history and estimate spend for models with known rates.
           Local readers need no web or provider CLI access; Cursor uses its authenticated dashboard API.
@@ -397,7 +398,7 @@ extension CodexBarCLI {
         Description:
           Clear cached data. Use --cookies to clear browser cookie caches (stored in Keychain),
           --cost to clear cost caches and stored usage history, or --all for both.
-          Clearing costs permanently removes usage retained only for compressed Codex sessions.
+          Only readable Codex sessions can be reindexed, including compressed rollouts.
           For linked databases, clearing removes the link and leaves external targets in place.
           Optionally specify --provider with --cookies to clear cookies for a single provider only.
 
