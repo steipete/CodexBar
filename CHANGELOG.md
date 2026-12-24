@@ -29,6 +29,7 @@
 - Copilot Free: the chat and completions rows show when they reset (#5887, #5888). Thanks @MeloMei!
 - Mistral: "Included API" is translated in the menu, the metric picker and the widget (#5883).
 - French, Russian and Swedish: the age of the last update no longer reads as a negative number, such as "-5 h" (#5891). Thanks @karthikodes!
+- Settings: the cost status shows times and periods in the app language instead of English (#5894).
 - Updates: an update through Homebrew uses the proxy set in the app or in macOS instead of hanging where only the proxy reaches GitHub (#5892). Thanks @LiXDQAQ!
 - Linux: without `XDG_RUNTIME_DIR`, the desktop app uses a temporary directory only if it belongs to you alone (#5878). Thanks @m1qaweb!
 
