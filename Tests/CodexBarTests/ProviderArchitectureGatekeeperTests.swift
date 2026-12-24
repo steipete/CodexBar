@@ -157,9 +157,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Proton Lumo extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 15_388_638_396_435_547_294)
-        #expect(burnDownFingerprint == 8_810_502_854_486_254_897)
+        // Hetzner extends the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 6_526_670_228_860_083_353)
+        #expect(burnDownFingerprint == 5_613_416_757_217_741_393)
     }
 
     @Test

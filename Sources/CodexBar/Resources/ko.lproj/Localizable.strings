@@ -2633,3 +2633,8 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ 청구 · %2$d회 요청 (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code에서 로그아웃되었습니다. `claude auth login`을 실행하세요.";
+"Hetzner reports current-month spending for listed inference tokens." = "Hetzner는 목록에 있는 추론 토큰의 이번 달 지출을 보고합니다.";
+"Project API token" = "프로젝트 API 토큰";
+"Use a read-only token from your Hetzner project's Security settings." = "Hetzner 프로젝트의 보안 설정에서 발급한 읽기 전용 토큰을 사용하세요.";
+"Paste project API token…" = "프로젝트 API 토큰 붙여넣기…";
+"This month (UTC, excl. VAT)" = "이번 달(UTC, 부가세 제외)";

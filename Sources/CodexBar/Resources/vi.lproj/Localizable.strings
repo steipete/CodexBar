@@ -2666,3 +2666,8 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ đã tính phí · %2$d yêu cầu (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Bạn đã đăng xuất khỏi Claude Code. Hãy chạy `claude auth login`.";
+"Hetzner reports current-month spending for listed inference tokens." = "Hetzner hiển thị chi phí tháng hiện tại cho các token suy luận trong danh sách.";
+"Project API token" = "Token API của dự án";
+"Use a read-only token from your Hetzner project's Security settings." = "Dùng token chỉ đọc từ phần cài đặt Bảo mật của dự án Hetzner.";
+"Paste project API token…" = "Dán token API của dự án…";
+"This month (UTC, excl. VAT)" = "Tháng này (UTC, chưa gồm VAT)";

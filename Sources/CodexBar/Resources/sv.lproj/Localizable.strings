@@ -2664,3 +2664,8 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ debiterat · %2$d begäran (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ debiterat · %2$d förfrågningar (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "Du är utloggad från Claude Code. Kör `claude auth login`.";
+"Hetzner reports current-month spending for listed inference tokens." = "Hetzner visar den aktuella månadens kostnader för de listade inferenstoken.";
+"Project API token" = "Projektets API-token";
+"Use a read-only token from your Hetzner project's Security settings." = "Använd en skrivskyddad token från säkerhetsinställningarna för ditt Hetzner-projekt.";
+"Paste project API token…" = "Klistra in projektets API-token…";
+"This month (UTC, excl. VAT)" = "Den här månaden (UTC, exkl. moms)";

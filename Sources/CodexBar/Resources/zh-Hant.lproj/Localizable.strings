@@ -2641,3 +2641,8 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot：%1$@ 已計費 · %2$d 次請求（%3$@）";
 "Claude Code is signed out. Run `claude auth login`." = "Claude Code 已登出。請執行 `claude auth login`。";
+"Hetzner reports current-month spending for listed inference tokens." = "Hetzner 會回報清單中各推論權杖當月的支出。";
+"Project API token" = "專案 API 權杖";
+"Use a read-only token from your Hetzner project's Security settings." = "請使用在 Hetzner 專案安全性設定中建立的唯讀權杖。";
+"Paste project API token…" = "貼上專案 API 權杖…";
+"This month (UTC, excl. VAT)" = "本月（UTC，未含加值稅）";

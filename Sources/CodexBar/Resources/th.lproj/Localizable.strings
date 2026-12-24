@@ -2667,3 +2667,8 @@
 "Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
 "Claude Code is signed out. Run `claude auth login`." = "คุณออกจากระบบ Claude Code แล้ว เรียกใช้ `claude auth login`";
+"Hetzner reports current-month spending for listed inference tokens." = "Hetzner แสดงค่าใช้จ่ายของเดือนปัจจุบันสำหรับโทเค็นการอนุมานในรายการ";
+"Project API token" = "โทเค็น API ของโปรเจ็กต์";
+"Use a read-only token from your Hetzner project's Security settings." = "ใช้โทเค็นแบบอ่านอย่างเดียวจากการตั้งค่าความปลอดภัยของโปรเจ็กต์ Hetzner";
+"Paste project API token…" = "วางโทเค็น API ของโปรเจ็กต์…";
+"This month (UTC, excl. VAT)" = "เดือนนี้ (UTC ไม่รวม VAT)";
