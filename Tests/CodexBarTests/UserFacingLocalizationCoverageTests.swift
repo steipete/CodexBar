@@ -37,8 +37,13 @@ struct UserFacingLocalizationCoverageTests {
             startupBehavior: .testing)
         let section = CostSummarySettingsSection(settings: settings, store: store)
         store.lastTokenFetchAt[.codex] = Date().addingTimeInterval(-5 * 60)
-        CodexBarLocalizationOverride.$appLanguage.withValue("de") {
-            #expect(section.costStatusLine(provider: .codex) == "Codex: letzter Versuch vor 5 Minuten")
+        // Without a Hungarian translation, the whole line is English.
+        for (language, text) in [
+            ("de", "Codex: letzter Versuch vor 5 Minuten"), ("hu", "Codex: last attempt 5 minutes ago"),
+        ] {
+            CodexBarLocalizationOverride.$appLanguage.withValue(language) {
+                #expect(section.costStatusLine(provider: .codex) == text)
+            }
         }
         for (days, label, period) in [(1, nil, "Heute"), (30, nil, "30d"), (30, "Today", "Heute")] {
             store._setTokenSnapshotForTesting(
