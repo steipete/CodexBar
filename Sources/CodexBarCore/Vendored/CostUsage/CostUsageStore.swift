@@ -123,6 +123,7 @@ actor CostUsageStore {
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
         "000d57e92ab78515", // Loads stored requests only when a scan needs them; the ledger stays the same.
+        "1365854c5b67ffb9", // Reports keep exact request times only for quota weeks; the ledger stays the same.
         "3c556c3058ee3a4d", // Reads the same rows with fewer copies.
         "51b6e86bcd8ce341", // 0.88.3: deleted sessions leave in one scan; stored rows stay the same.
         "3feb38a3e8e73de7", // Adding up one session at a time leaves the ledger unchanged.
@@ -241,6 +242,7 @@ actor CostUsageStore {
     static let incompatibleRetainedReportPredecessorParserHashes = CostUsageStore.compatiblePredecessorParserHashes
         .subtracting([
             "000d57e92ab78515",
+            "1365854c5b67ffb9",
             "3c556c3058ee3a4d",
             "51b6e86bcd8ce341",
             "3feb38a3e8e73de7",
