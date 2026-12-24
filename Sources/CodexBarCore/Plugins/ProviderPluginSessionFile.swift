@@ -1,13 +1,23 @@
 import Foundation
 
 /// Reads the native token-file shape without granting scripts filesystem or credential access.
-final class ProviderPluginSessionFile: @unchecked Sendable {
+package final class ProviderPluginSessionFile: @unchecked Sendable {
     private static let lock = NSLock()
     private let url: URL
     private let policy: ProviderPluginCookiePolicy.SessionFile
 
+    private static func sessionURL(for provider: UsageProvider) -> URL {
+        ProviderSessionStoreFile.url(for: provider.rawValue + "-session.json")
+    }
+
+    package static func clearForBrowserChange(provider: UsageProvider) {
+        // Provider-specific by design: only Notion declares a plugin session file.
+        guard provider == .notion else { return }
+        self.lock.withLock { try? FileManager.default.removeItem(at: self.sessionURL(for: provider)) }
+    }
+
     init(provider: UsageProvider, policy: ProviderPluginCookiePolicy.SessionFile, url: URL? = nil) {
-        self.url = url ?? ProviderSessionStoreFile.url(for: provider.rawValue + "-session.json")
+        self.url = url ?? Self.sessionURL(for: provider)
         self.policy = policy
     }
 

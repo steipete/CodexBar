@@ -49,8 +49,8 @@ struct ClaudeCLIAuthStatusProbeTests {
         #expect(try String(contentsOf: invocationLog, encoding: .utf8) == "\(workingDirectory.path)|yes\n")
     }
 
-    @Test
-    func `timed out auth can finish without overlapping a subsequent probe`() async throws {
+    @Test(.serialized, arguments: [false, true])
+    func `timed out auth finishes before the next probe or shutdown`(shutdown: Bool) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -70,6 +70,10 @@ struct ClaudeCLIAuthStatusProbeTests {
         let first = await ClaudeCLIAuthStatusProbe.authenticationStatus(
             binary: binary.path, environment: [:], workingDirectory: root, timeout: 0.5)
         #expect(first == .unavailable)
+        if shutdown {
+            await TTYCommandRunner.waitForPendingExits()
+            #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("saved").path))
+        }
         let second = await ClaudeCLIAuthStatusProbe.authenticationStatus(
             binary: binary.path, environment: [:], workingDirectory: root)
         #expect(second == .loggedIn)

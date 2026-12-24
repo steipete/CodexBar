@@ -7,6 +7,17 @@ import Testing
 @MainActor
 struct GoogleWorkspaceStatusNetworkTests {
     @Test
+    func `Codex and OpenAI API reuse the same status feed`() throws {
+        let refresh = ProviderStatusRefresh()
+        let transport = ProviderHTTPTransportStub { _ in throw URLError(.cancelled) }
+        let codex = try #require(ProviderDefaults.metadata[.codex])
+        let api = try #require(ProviderDefaults.metadata[.openai])
+        let first = try #require(refresh.request(for: codex, transport: transport))
+        let second = try #require(refresh.request(for: api, transport: transport))
+        #expect(first == second)
+    }
+
+    @Test
     func `Workspace providers share one request even when the first waiter cancels`() async throws {
         let transport = ProviderHTTPTransportStub { request in
             try Task.checkCancellation()

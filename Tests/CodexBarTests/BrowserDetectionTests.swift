@@ -929,6 +929,18 @@ struct BrowserDetectionTests {
 }
 
 extension BrowserDetectionTests {
+    @Test
+    func `Safari needs a real cookie store and may have only a WebKit profile`() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let profile = home.appendingPathComponent("Library/WebKit/WebsiteDataStore/Personal/Cookies")
+        try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let detection = BrowserDetection(homeDirectory: home.path, cacheTTL: 0)
+        #expect(!detection.hasInstalledCookieStore(.safari))
+        try Data().write(to: profile.appendingPathComponent("Cookies.binarycookies"))
+        #expect(detection.hasInstalledCookieStore(.safari))
+    }
+
     @Test(arguments: [Browser.firefox, .zen])
     func `Gecko requires a visible profile with a cookie store regardless of its name`(browser: Browser) throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

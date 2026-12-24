@@ -328,7 +328,9 @@ public enum CookieHeaderCache {
             log?.debug("Cookie cache miss", metadata: ["provider": provider.rawValue])
         }
 
-        guard scope == nil else { return .authoritative(nil, loadedFromLegacy: false) }
+        guard key == .cookie(provider: provider.instanceID) else {
+            return .authoritative(nil, loadedFromLegacy: false)
+        }
         switch legacy {
         case .migrate:
             return .authoritative(self.migrateLegacyEntryIfNeeded(provider: provider), loadedFromLegacy: false)
@@ -350,7 +352,8 @@ public enum CookieHeaderCache {
     }
 
     private static func migrateLegacyEntryIfNeededLocked(provider: UsageProvider) -> Entry? {
-        let key = self.key(for: provider, scope: nil)
+        guard BrowserCookieSelection.current?.provider != provider else { return nil }
+        let key = KeychainCacheStore.Key.cookie(provider: provider.instanceID)
         switch KeychainCacheStore.load(key: key, as: Entry.self) {
         case let .found(entry):
             _ = self.removeLegacyEntry(for: provider)
@@ -419,12 +422,12 @@ public enum CookieHeaderCache {
     {
         self.withLegacyMutationLock("Cookie cache conditional clear lock failed", failure: false) {
             guard self.currentEntryMatches(expected, provider: provider, scope: scope) else { return false }
-            if self.stageRefreshMutation(.clear, key: self.key(for: provider, scope: scope)) { return true }
+            let key = self.key(for: provider, scope: scope)
+            if self.stageRefreshMutation(.clear, key: key) { return true }
             // Keep the expected Keychain row intact when legacy cleanup fails so fallback can replace it.
-            if scope == nil, self.removeLegacyEntry(for: provider) == .failed {
+            if key == .cookie(provider: provider.instanceID), self.removeLegacyEntry(for: provider) == .failed {
                 return false
             }
-            let key = self.key(for: provider, scope: scope)
             let result = KeychainCacheStore.clearResult(key: key)
             guard result != .failed else { return false }
             self.updateDisplaySnapshot(key: key, entry: nil)
@@ -447,7 +450,8 @@ public enum CookieHeaderCache {
             if self.stageRefreshMutation(.clear, key: key) {
                 return ClearSummary(clearedCount: 1, failedCount: 0)
             }
-            let summary = self.clearKeys([key], legacyProviders: scope == nil ? [provider] : [])
+            let legacy = key == .cookie(provider: provider.instanceID)
+            let summary = self.clearKeys([key], legacyProviders: legacy ? [provider] : [])
             self.log.debug("Cookie cache cleared", metadata: ["provider": provider.rawValue])
             return summary
         }
@@ -678,7 +682,7 @@ extension CookieHeaderCache {
             || !self.hasPinnedEntry(provider: provider, scope: scope),
             KeychainCacheStore.storeResult(key: key, entry: entry) else { return false }
         self.updateDisplaySnapshot(key: key, entry: entry)
-        if scope == nil {
+        if key == .cookie(provider: provider.instanceID) {
             _ = self.removeLegacyEntry(for: provider)
         }
         onCommit?()
@@ -736,7 +740,7 @@ extension CookieHeaderCache {
                 return CookieRefreshCommitSummary(stagedCount: 1, committedCount: 0, failedCount: 1)
             }
             self.updateDisplaySnapshot(key: key, entry: entry)
-            if key == self.key(for: state.provider, scope: nil) {
+            if key == .cookie(provider: state.provider.instanceID) {
                 _ = self.removeLegacyEntry(for: state.provider)
             }
             onCommit?()

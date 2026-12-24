@@ -6,6 +6,30 @@ import Testing
 struct CookieHeaderCacheConditionalMutationTests {
     #if os(macOS)
     @Test
+    func `pinned browser writes and rejections preserve the automatic legacy session`() throws {
+        let choice = try #require(OpenCodeProviderDescriptor.descriptor.automaticCookieBrowser(
+            id: "brave",
+            source: .auto))
+        self.withIsolatedCookieCache {
+            let legacy = CookieHeaderCache.Entry(
+                cookieHeader: "session=automatic", storedAt: Date(timeIntervalSince1970: 1), sourceLabel: "Chrome")
+            let url = CookieHeaderCache.legacyURL(for: .opencode)
+            CookieHeaderCache.store(legacy, to: url)
+            BrowserCookieSelection.$current.withValue(choice) {
+                CookieHeaderCache.store(provider: .opencode, cookieHeader: "session=pinned", sourceLabel: "Brave")
+            }
+            #expect(CookieHeaderCache.loadLegacyEntry(for: .opencode) == legacy)
+            CookieHeaderCache.store(legacy, to: url)
+            BrowserCookieSelection.$current.withValue(choice) {
+                let pinned = CookieHeaderCache.load(provider: .opencode)
+                #expect(pinned?.cookieHeader == "session=pinned")
+                #expect(CookieHeaderCache.clearIfCurrent(provider: .opencode, expected: pinned))
+            }
+            #expect(CookieHeaderCache.load(provider: .opencode) == legacy)
+        }
+    }
+
+    @Test
     func `temporary keychain read permits fresh replacement when legacy state is unchanged`() {
         self.withIsolatedCookieCache {
             let legacy = CookieHeaderCache.Entry(
