@@ -25,8 +25,8 @@ extension GeminiStatusProbe {
                 guard Self.isURLSessionTimeout(error) else {
                     throw error
                 }
-                // curl cannot apply CodexBar's proxy setting, so retrying there would reach the network directly.
-                guard !ProviderNetworkProxy.routesThroughProxy(request) else {
+                // curl does not know the app's proxy setting, so retrying there would reach the network directly.
+                guard !ProviderNetworkProxy.appSettingCarries(request) else {
                     throw error
                 }
                 CodexBarLog.logger(LogCategories.provider(.gemini, scope: "probe"))
