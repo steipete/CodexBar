@@ -127,6 +127,25 @@ struct CostUsageClaudeWindowReuseTests {
     }
 
     @Test
+    func `a command reads a file again at once that it could not read before`() throws {
+        var fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        fixture.options.refreshMinIntervalSeconds = 60
+        let file = try fixture.write(path: "growing.jsonl", day: fixture.day(-2), id: "growing", input: 10)
+        _ = try fixture.load(context: nil, days: 30)
+        try fixture.removeReport(context: .regular)
+        _ = try fixture.write(path: "new.jsonl", day: fixture.day(-3), id: "new", input: 20)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(fixture.event(day: fixture.day(-1), id: "append", input: 5).utf8))
+        try handle.close()
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        #expect(try fixture.load(context: nil, days: 30, cold: true).0.summary?.totalInputTokens == 30)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(try fixture.load(context: nil, days: 30, cold: true).0.summary?.totalInputTokens == 35)
+    }
+
+    @Test
     func `the app does not adopt a shorter report selected from a longer history`() throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
