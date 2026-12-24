@@ -8,6 +8,35 @@ import Testing
 @MainActor
 struct ProviderStatusRefreshPublicationTests {
     @Test
+    func `the last cancelled waiter stops the shared request and neither publishes late status`() async throws {
+        let store = Self.makeStore(providers: [.gemini, .antigravity])
+        store.settings.antigravityUsageDataSource = .auto
+        let gate = TestGate()
+        let transport = ProviderHTTPTransportStub { request in
+            await gate.wait()
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (Data("[]".utf8), response)
+        }
+        let refresh = ProviderStatusRefresh()
+        let metadata = try #require(ProviderDefaults.metadata[.gemini])
+        let request = try #require(refresh.request(for: metadata, transport: transport))
+        let first = Task { await store.refreshProviderStatus(.gemini, refresh: refresh) }
+        let second = Task { await store.refreshProviderStatus(.antigravity, refresh: refresh) }
+        await gate.waitForArrival()
+        await expectEventually { store.providerStatusRequestGeneration == 2 }
+        first.cancel()
+        await yieldForPendingTasks(5)
+        #expect(!request.isCancelled)
+        second.cancel()
+        await expectEventually(timeout: .seconds(3)) { request.isCancelled }
+        gate.open()
+        await first.value
+        await second.value
+        #expect(store.statuses.isEmpty)
+    }
+
+    @Test
     func `unchanged status refresh skips redundant publications`() async {
         let providers = UsageProvider.allCases.filter { $0 != .antigravity }.prefix(30)
         let store = Self.makeStore(providers: Set(providers))
