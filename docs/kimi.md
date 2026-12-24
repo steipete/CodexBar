@@ -162,6 +162,7 @@ For advanced users or when automatic import fails:
 6. Copy the `kimi-auth` cookie value (JWT token). On kimi.ai, copy `access_token` from **Local Storage** instead.
 7. Paste it into the "Auth Token" field in CodexBar
 
+Explicit Web requests identify **Cookie source** when it is Off or the Manual header is unusable.
 Manual mode never imports Desktop or browser credentials, including when the token field is empty or invalid.
 An explicit cookie environment variable can supply the web token only when the Manual field is blank.
 An unreadable nonempty entry stops the web request so another account cannot take its place.

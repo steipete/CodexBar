@@ -338,7 +338,7 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         if Self.hasDirectCredential(context) { return true }
-        guard KimiBrowserImportPolicy.allowsImport(context) else { return false }
+        guard KimiBrowserImportPolicy.allowsImport(context) else { return context.sourceMode == .web }
         let region = context.settings?.kimi?.region ?? .china
         return self.desktopCredential(region) != nil || !self.browserTokens(region).isEmpty
     }
@@ -351,12 +351,17 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
             snapshot = try await self.fetchUsage(KimiWebCredential(token: override.token), region)
         } else {
             let automatic = KimiBrowserImportPolicy.allowsImport(context)
+            let token = KimiCookieHeader.fallbackToken(settings: context.settings?.kimi, environment: context.env)
+            if !automatic, token == nil, context.sourceMode == .web {
+                let message = context.settings?.kimi?.cookieSource == .off
+                    ? "Kimi Cookie source is Off. Choose Automatic or Manual to use Web."
+                    : "Kimi Cookie source is Manual. Paste a valid kimi-auth token or Cookie header."
+                throw ProviderFetchClassifiedError(kind: .missingCredential, message: message)
+            }
             snapshot = try await Self.fetchWithFallback(
                 desktopCredential: automatic ? self.desktopCredential(region) : nil,
                 browserTokens: { automatic ? self.browserTokens(region) : [] },
-                environmentToken: KimiCookieHeader.fallbackToken(
-                    settings: context.settings?.kimi,
-                    environment: context.env),
+                environmentToken: token,
                 fetchUsage: { try await self.fetchUsage($0, region) })
         }
         return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "Kimi web cookie")
