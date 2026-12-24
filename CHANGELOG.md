@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.88.4 — Unreleased
+
 ## 0.88.3 — 2026-12-24
 
 **Highlights:** CodexBar is much quieter with a long history: it reads local cost data only when something changed and only after the app has started, so a launch and the half hour after it take about a quarter of the CPU time of 0.88.2. Compressed Codex sessions count towards your costs again. WorkBuddy keeps several accounts, most cookie providers let you pick the browser, Google AI Ultra also works through the OMP CLI, and the app speaks Czech. Many sign-in and balance fixes come from @LeoLin990405.
