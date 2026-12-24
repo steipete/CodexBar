@@ -75,7 +75,7 @@ extension CostUsageScanner {
             codexStandardTokens: codexStandardTokens,
             codexPriorityTokens: codexPriorityTokens,
             codexTurnIDs: codexTurnIDs,
-            codexRows: codexRows,
+            codexRequests: codexRows.map(CostUsageFileUsage.RequestRows.loaded),
             codexTokenSnapshots: codexTokenSnapshots,
             codexTokenCheckpoints: codexTokenCheckpoints,
             codexTokenTimestampsMonotonic: codexTokenTimestampsMonotonic,
@@ -302,5 +302,20 @@ extension CostUsageStore {
 extension CostUsageTestEnvironment {
     var codexStoreHome: String {
         CodexHomeCostStoreScope.key(sessionsRoot: self.codexSessionsRoot)
+    }
+}
+
+extension CostUsageFileUsage {
+    var codexRows: [CostUsageScanner.CodexUsageRow]? {
+        get { self.codexRequests?.requiredRows }
+        set { self.codexRequests = newValue.map(RequestRows.loaded) }
+    }
+}
+
+extension CostUsageStoreLoad {
+    func loadingRows() throws -> CostUsageCache {
+        var cache = self.cache
+        try CostUsageScanner.CodexScanHistoryHydrator(load: self).loadRows(Set(cache.files.keys), cache: &cache)
+        return cache
     }
 }

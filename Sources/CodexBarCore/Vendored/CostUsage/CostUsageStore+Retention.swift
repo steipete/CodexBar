@@ -310,7 +310,8 @@ extension CostUsageStore {
         requestedSinceDay: String? = nil,
         requestedUntilDay: String? = nil,
         calendar: Calendar = .current,
-        forceCheckpoint: Bool = true) -> CostUsageStoreBudgetResult
+        forceCheckpoint: Bool = true,
+        beforePrune: (OpaquePointer) throws -> Void = { _ in }) -> CostUsageStoreBudgetResult
     {
         let fallback = CostUsageStoreBudgetResult(deletedRows: 0, rowCount: 0, fileBytes: 0)
         return self.withDatabase(default: fallback) { database in
@@ -332,6 +333,7 @@ extension CostUsageStore {
             if initialRows > Int64(rowLimit) || initialBytes > byteLimit,
                let sinceDay, let untilDay, sinceDay <= untilDay
             {
+                try beforePrune(database)
                 // Budget eviction cannot reconstruct archived rows outside a smaller report window.
                 if try !Self.hasArchivedRollout(database, home: self.home) {
                     _ = try Self.prune(

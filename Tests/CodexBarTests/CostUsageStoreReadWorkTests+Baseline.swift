@@ -22,7 +22,7 @@ extension CostUsageStoreReadWorkTests {
             defer { loaded.release() }
             #expect(loaded.unloadedTokenSnapshotPaths.count == fileCount)
             #expect(loaded.cache.files.values.allSatisfy { $0.codexTokenSnapshots == nil })
-            #expect(loaded.cache.files.values.allSatisfy { $0.codexRows != nil })
+            #expect(loaded.cache.files.values.allSatisfy { $0.storedAggregates != nil })
             #expect(await fixture.store.retainedCodexBaselineCountForTesting == 1)
             var refreshed = loaded.cache
             refreshed.lastScanUnixMs += 1000
@@ -33,8 +33,8 @@ extension CostUsageStoreReadWorkTests {
             #expect(work.fullSnapshotReads == 0)
             #expect(work.scannerSnapshotReads == 1)
             #expect(work.cacheConversions == 1)
-            #expect(work.usageRowDecodeAttempts == fixture.rowCount)
-            #expect(work.usageRows == fixture.rowCount)
+            #expect(work.usageRowDecodeAttempts == 0)
+            #expect(work.usageRows == 0)
             #expect(work.aggregateGroupingRowVisits == 0)
             #expect(after.rows - before.rows == 1)
             #expect(await fixture.store.retainedCodexBaselineCountForTesting == 0)

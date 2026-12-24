@@ -34,8 +34,8 @@ struct CodexWorkspaceUsageFingerprintPayload: Encodable {
         self.costNanos = usage.codexCostNanos
         self.standardTokens = usage.codexStandardTokens
         self.priorityTokens = usage.codexPriorityTokens
-        self.rowCount = usage.codexRows?.count
-        self.lastRowIndex = usage.codexRows?.compactMap(\.eventIndex).max()
+        self.rowCount = usage.codexRequests?.requiredRows.count
+        self.lastRowIndex = usage.codexRequests?.requiredRows.compactMap(\.eventIndex).max()
         self.tokenIndexAnchor = usage.codexTokenIndexAnchor
     }
 }

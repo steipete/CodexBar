@@ -263,6 +263,39 @@ extension CostUsageStore {
         return payloads
     }
 
+    /// The writer replaces a whole session when changing formats. Probe its first header and count
+    /// the index entries, including malformed rows, without materializing the payloads.
+    static func codexRowInventory(_ database: OpaquePointer, home: String) throws -> DecodedCodexUsageRows {
+        let statement = try self.prepare(database, """
+        SELECT f.path, (SELECT COUNT(*) FROM usage_rows WHERE file_id = f.id),
+               (SELECT substr(payload, 1, 11) FROM usage_rows WHERE file_id = f.id ORDER BY row_index LIMIT 1)
+        FROM files f WHERE f.home = ?
+          AND COALESCE(json_extract(CAST(f.scan_state AS TEXT), '$.source'), 'nativeCodexSessionLogs')
+              = 'nativeCodexSessionLogs'
+        """)
+        defer { sqlite3_finalize(statement) }
+        self.bind(home, to: statement, at: 1)
+        var inventory = DecodedCodexUsageRows()
+        var result = sqlite3_step(statement)
+        while result == SQLITE_ROW {
+            guard let path = self.columnText(statement, at: 0) else { throw StoreError.invalidData }
+            let count = Int(sqlite3_column_int64(statement, 1))
+            if count > 0 {
+                inventory.rowCounts[path] = count
+                let header = self.columnData(statement, at: 2)
+                if header?.withUnsafeBytes(CostUsageScanner.CodexUsageRow.isPacked) != true {
+                    inventory.outdatedPaths.insert(path)
+                } else if header?.withUnsafeBytes(CostUsageScanner.CodexUsageRow.hasPackedEventIndex) != true {
+                    // Older aggregate fallbacks replaced the whole prefix with unindexed rows.
+                    inventory.unindexedPaths.insert(path)
+                }
+            }
+            result = sqlite3_step(statement)
+        }
+        guard result == SQLITE_DONE else { throw StoreError.sqlite(result) }
+        return inventory
+    }
+
     static func readUsageRows(
         _ database: OpaquePointer,
         path: String?,

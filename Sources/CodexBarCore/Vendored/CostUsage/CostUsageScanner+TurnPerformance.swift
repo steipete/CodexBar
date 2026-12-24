@@ -111,7 +111,7 @@ extension CostUsageScanner {
         var outputs: [String: Output] = [:]
         // Consecutive requests nearly always belong to the same turn.
         var current: (turnID: String, output: Output)?
-        for row in usage.codexRows ?? [] {
+        for row in usage.codexRequests?.requiredRows ?? [] {
             guard row.responseID != nil, let turnID = row.turnID else { continue }
             if current?.turnID != turnID {
                 if let current { outputs[current.turnID] = current.output }
