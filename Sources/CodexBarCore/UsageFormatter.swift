@@ -202,7 +202,13 @@ public enum UsageFormatter {
             let rel = RelativeDateTimeFormatter()
             rel.locale = self.currentLocale()
             rel.unitsStyle = .abbreviated
-            return self.localized("Updated relative %@", rel.localizedString(for: date, relativeTo: now))
+            var elapsed = rel.localizedString(for: date, relativeTo: now)
+            // French, Russian and Swedish abbreviate the past to a signed number, such as "-5 h".
+            if elapsed.hasPrefix("-") || elapsed.hasPrefix("\u{2212}") {
+                rel.unitsStyle = .short
+                elapsed = rel.localizedString(for: date, relativeTo: now)
+            }
+            return self.localized("Updated relative %@", elapsed)
             #else
             let seconds = max(0, elapsedSeconds)
             if seconds < 3600 {
