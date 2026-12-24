@@ -401,6 +401,8 @@ Each Codex home keeps its scan progress, discovery, coverage, and daily totals i
 Catch-up passes reuse validated decoded rows after saves, avoiding repeated full-history reads. External writes
 invalidate this state. The Linux server releases idle decoded rows during heap maintenance while preserving active
 scan receipts; the next scan reloads from SQLite.
+Cost reports read the saved requests one session at a time and keep only their sums by day, model and hour. The menu
+also keeps the time and cost of single requests to compare quota windows; `codexbar cost` and `codexbar serve` do not.
 The store also remembers which session files, days, prices and parser version its last scan read. If the files, prices
 and parser are still the same and the days include the requested ones, an update, a launch or a CLI run, also with
 `--refresh`, only reads the store and does not scan.
