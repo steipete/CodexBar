@@ -66,6 +66,26 @@ struct ClaudeCLISessionTests {
         #expect(try String(contentsOf: log, encoding: .utf8).hasSuffix("exit\nsaved\n"))
     }
 
+    @Test
+    func `delegated OAuth waits for the status child to finish saving credentials`() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let log = directory.appendingPathComponent("events")
+        let cli = try Self.makeEnvironmentEchoingClaudeCLI(in: directory, logURL: log)
+        let probe = directory.appendingPathComponent("ClaudeProbe")
+        try await ClaudeStatusProbe.$dedicatedProbeDirectoryOverrideForTesting.withValue(probe) {
+            try await ClaudeCLISession.withIsolatedSessionForTesting {
+                try await ClaudeStatusProbe.touchOAuthAuthPath(timeout: 1, environment: [
+                    "HOME": directory.path, "CLAUDE_CONFIG_DIR": directory.path, "CLAUDE_CLI_PATH": cli.path,
+                    "CODEXBAR_DISABLE_CLAUDE_WATCHDOG": "1",
+                ])
+            }
+        }
+        #expect(try String(contentsOf: log, encoding: .utf8).hasSuffix("exit\nsaved\n"))
+        await TTYCommandRunner.waitForPendingExits()
+    }
+
     @Test(arguments: [0.0, 0.5])
     func `profile environment launches and identifies the reusable session`(responseDelay: TimeInterval) async throws {
         let directory = FileManager.default.temporaryDirectory

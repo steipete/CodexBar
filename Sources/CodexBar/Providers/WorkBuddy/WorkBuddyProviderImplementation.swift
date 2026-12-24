@@ -27,6 +27,7 @@ struct WorkBuddyProviderImplementation: ProviderImplementation {
 
     @MainActor
     func applyTokenAccountCookieSource(settings: SettingsStore) {
+        guard settings.resolvedCookieSource(provider: self.id, fallback: .auto) != .off else { return }
         self.plugin.applyTokenAccountCookieSource(settings: settings)
     }
 

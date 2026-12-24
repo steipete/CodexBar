@@ -46,7 +46,10 @@ extension ProviderSettingsContext {
                     guard browsers.contains(value) || (automatic && value.isEmpty),
                           value != selectedID() else { return }
                     self.store.clearProviderState(self.provider)
-                    if automatic { _ = CookieHeaderCache.clearAllScopesDetailed(provider: self.provider) }
+                    if automatic {
+                        _ = CookieHeaderCache.clearAllScopesDetailed(provider: self.provider)
+                        ProviderPluginSessionFile.clearForBrowserChange(provider: self.provider)
+                    }
                     self.settings.updateProviderConfig(provider: self.provider) {
                         $0.browserID = value.isEmpty ? nil : value
                         $0.browserProfileID = nil
@@ -58,8 +61,8 @@ extension ProviderSettingsContext {
     }
 }
 
+@MainActor
 extension PluginCookieProviderImplementation {
-    @MainActor
     func browserProfilePicker(
         browser: String,
         context: ProviderSettingsContext,

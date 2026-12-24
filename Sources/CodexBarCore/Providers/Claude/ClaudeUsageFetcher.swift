@@ -1057,6 +1057,7 @@ extension ClaudeUsageFetcher {
                 currentDirectoryURL: workingDirectory,
                 label: "claude-direct-usage")
         }
+        // Only the waiting ends early, also when the caller cancels: the command may be saving a renewed sign-in.
         let waiter = Task { try await command.value }
         let result: SubprocessResult
         switch await BoundedTaskJoin(sourceTask: waiter).value(joinGrace: .seconds(timeout)) {
