@@ -177,7 +177,7 @@ struct CostSummarySettingsSection: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(L("cost_auto_refresh_info"))
                         ForEach(Self.costStatusProviders, id: \.self) { provider in
-                            self.costStatusLine(provider: provider)
+                            Text(self.costStatusLine(provider: provider))
                         }
                         Text(Self.costDataExplanation())
                     }
@@ -199,11 +199,11 @@ struct CostSummarySettingsSection: View {
         .map(\.0)
     }
 
-    private func costStatusLine(provider: UsageProvider) -> Text {
+    func costStatusLine(provider: UsageProvider) -> String {
         let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
         let name = descriptor.metadata.displayName
         guard descriptor.tokenCost.supportsTokenCost else {
-            return Text(String(format: L("cost_status_unsupported"), name))
+            return L("cost_status_unsupported", name)
         }
 
         if self.store.isTokenRefreshInFlight(for: provider) {
@@ -215,27 +215,24 @@ struct CostSummarySettingsSection: View {
                 formatter.unitsStyle = .abbreviated
                 return formatter.string(from: seconds).map { " (\($0))" } ?? ""
             }()
-            return Text(String(format: L("cost_status_fetching"), name, elapsed))
+            return L("cost_status_fetching", name, elapsed)
         }
         if let snapshot = self.store.tokenSnapshot(for: provider) {
             let updated = UsageFormatter.updatedString(from: snapshot.updatedAt)
             let cost = snapshot.last30DaysCostUSD
                 .map { UsageFormatter.currencyString($0, currencyCode: snapshot.currencyCode) } ?? "—"
-            let window = snapshot.historyLabel ?? (snapshot.historyDays == 1 ? "today" : "\(snapshot.historyDays)d")
-            return Text(String(format: L("cost_status_snapshot"), name, updated, window, cost))
+            let window = snapshot.historyLabel.map { L($0) }
+                ?? (snapshot.historyDays == 1 ? L("today") : L("%dd", snapshot.historyDays))
+            return L("cost_status_snapshot", name, updated, window, cost)
         }
         if let error = self.store.tokenError(for: provider), !error.isEmpty {
             let truncated = UsageFormatter.truncatedSingleLine(error, max: 120)
-            return Text(String(format: L("cost_status_error"), name, truncated))
+            return L("cost_status_error", name, truncated)
         }
         if let lastAttempt = self.store.tokenLastAttemptAt(for: provider) {
-            let rel = RelativeDateTimeFormatter()
-            rel.locale = Locale(identifier: "en_US")
-            rel.unitsStyle = .abbreviated
-            let when = rel.localizedString(for: lastAttempt, relativeTo: Date())
-            return Text(String(format: L("cost_status_last_attempt"), name, when))
+            return L("cost_status_last_attempt", name, lastAttempt.relativeDescription())
         }
-        return Text(String(format: L("cost_status_no_data"), name))
+        return L("cost_status_no_data", name)
     }
 }
 

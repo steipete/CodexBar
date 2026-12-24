@@ -600,7 +600,7 @@ extension UsageMenuCardView.Model {
         let title: String
 
         if style == .clawRouter {
-            title = "Monthly budget"
+            title = L("Monthly budget")
             used = formatCost(cost.used)
             limit = formatCost(cost.limit)
         } else if cost.currencyCode == "Quota" {

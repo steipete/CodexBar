@@ -23,6 +23,42 @@ struct UserFacingLocalizationCoverageTests {
         }
     }
 
+    @MainActor
+    @Test
+    func `the cost status in the settings follows the app language`() {
+        let settings = testSettingsStore(
+            suiteName: "CostStatusLocalization",
+            userDefaults: InMemoryUserDefaults(),
+            config: CodexBarConfig(providers: []))
+        let store = UsageStore(
+            fetcher: UsageFetcher(environment: [:]),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings,
+            startupBehavior: .testing)
+        let section = CostSummarySettingsSection(settings: settings, store: store)
+        store.lastTokenFetchAt[.codex] = Date().addingTimeInterval(-5 * 60)
+        CodexBarLocalizationOverride.$appLanguage.withValue("de") {
+            #expect(section.costStatusLine(provider: .codex) == "Codex: letzter Versuch vor 5 Minuten")
+        }
+        for (days, label, period) in [(1, nil, "Heute"), (30, nil, "30d"), (30, "Today", "Heute")] {
+            store._setTokenSnapshotForTesting(
+                CostUsageTokenSnapshot(
+                    sessionTokens: nil,
+                    sessionCostUSD: nil,
+                    last30DaysTokens: 1,
+                    last30DaysCostUSD: 2,
+                    historyDays: days,
+                    historyLabel: label,
+                    daily: [],
+                    updatedAt: Date()),
+                provider: .codex)
+            CodexBarLocalizationOverride.$appLanguage.withValue("de") {
+                let status = section.costStatusLine(provider: .codex)
+                #expect(status.contains(" · \(period) "), "\(status)")
+            }
+        }
+    }
+
     @Test
     func `OpenAI credential scope captions are translated and preserve the account label`() throws {
         let root = URL(fileURLWithPath: #filePath)
