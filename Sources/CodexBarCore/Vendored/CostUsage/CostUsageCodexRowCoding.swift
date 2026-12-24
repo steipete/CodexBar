@@ -20,6 +20,23 @@ extension CostUsageScanner.CodexUsageRow {
         static let pricingMode = Self(rawValue: 1 << 10)
     }
 
+    /// Nearly every row repeats the names of the one before it.
+    struct Strings {
+        /// Only a scan compares requests by their mirror keys.
+        let includesMirrorKeys: Bool
+        fileprivate let pool = CostUsageRowStringPool()
+        fileprivate var day = ""
+        fileprivate var model = ""
+        fileprivate var rawModel = ""
+        fileprivate var turnID = ""
+        fileprivate var pricingModel = ""
+        fileprivate var pricingMode = ""
+
+        init(includesMirrorKeys: Bool = true) {
+            self.includesMirrorKeys = includesMirrorKeys
+        }
+    }
+
     static func isPacked(_ payload: UnsafeRawBufferPointer) -> Bool {
         payload.first == self.packedFormat
     }
@@ -62,46 +79,52 @@ extension CostUsageScanner.CodexUsageRow {
         return Data([Self.packedFormat] + header.bytes + writer.bytes)
     }
 
-    init(payload: UnsafeRawBufferPointer, decoder: JSONDecoder, strings: CostUsageRowStringPool) throws {
+    init(payload: UnsafeRawBufferPointer, decoder: JSONDecoder, strings: inout Strings) throws {
         if Self.isPacked(payload) {
-            try self.init(packed: UnsafeRawBufferPointer(rebasing: payload.dropFirst()), strings: strings)
+            try self.init(packed: UnsafeRawBufferPointer(rebasing: payload.dropFirst()), strings: &strings)
             return
         }
         self = try decoder.decode(Self.self, from: Data(payload))
-        self.turnID = self.turnID.map(strings.intern)
+        self.turnID = self.turnID.map(strings.pool.intern)
         self.responseID = self.responseID.map(CostUsageIdentity.compact)
         self.requestMirrorKeys = self.requestMirrorKeys?.map(CostUsageIdentity.compact)
     }
 
-    private init(packed bytes: UnsafeRawBufferPointer, strings: CostUsageRowStringPool) throws {
+    private init(packed bytes: UnsafeRawBufferPointer, strings: inout Strings) throws {
         var reader = CostUsagePackedReader(bytes: bytes)
         let fields = try Fields(rawValue: reader.integer())
-        func string(_ field: Fields) throws -> String? {
-            try fields.contains(field) ? reader.string() : nil
+        func string(_ field: Fields, repeating last: inout String) throws -> String? {
+            try fields.contains(field) ? reader.string(repeating: &last, sharedIn: strings.pool) : nil
         }
         func integer(_ field: Fields) throws -> Int? {
             try fields.contains(field) ? reader.integer() : nil
         }
-        self.day = try reader.string()
-        self.model = try strings.intern(reader.string())
+        self.day = try reader.string(repeating: &strings.day, sharedIn: strings.pool)
+        self.model = try reader.string(repeating: &strings.model, sharedIn: strings.pool)
         self.input = try reader.integer()
         self.cached = try reader.integer()
         self.output = try reader.integer()
-        self.rawModel = try string(.rawModel).map(strings.intern)
-        self.turnID = try string(.turnID).map(strings.intern)
+        self.rawModel = try string(.rawModel, repeating: &strings.rawModel)
+        self.turnID = try string(.turnID, repeating: &strings.turnID)
         self.eventIndex = try integer(.eventIndex)
         self.timestampUnixMs = try integer(.timestamp).map(Int64.init)
         self.reasoning = try integer(.reasoning)
-        self.responseID = try string(.responseID)
+        self.responseID = try fields.contains(.responseID) ? reader.string() : nil
         if let count = try integer(.mirrorKeys) {
             // A corrupt count cannot ask for more keys than the record has bytes.
             guard count >= 0, count <= reader.remaining else { throw CocoaError(.fileReadCorruptFile) }
-            self.requestMirrorKeys = try (0..<count).map { _ in try reader.string() }
+            if strings.includesMirrorKeys {
+                self.requestMirrorKeys = try (0..<count).map { _ in try reader.string() }
+            } else {
+                for _ in 0..<count {
+                    try reader.skipString()
+                }
+            }
         }
         self.knownCostNanos = try integer(.knownCost).map(Int64.init)
         self.unpricedTokens = try integer(.unpricedTokens)
-        self.pricingModel = try string(.pricingModel).map(strings.intern)
-        self.pricingMode = try string(.pricingMode)
+        self.pricingModel = try string(.pricingModel, repeating: &strings.pricingModel)
+        self.pricingMode = try string(.pricingMode, repeating: &strings.pricingMode)
         guard reader.remaining == 0 else { throw CocoaError(.fileReadCorruptFile) }
     }
 }
