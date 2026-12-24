@@ -58,7 +58,7 @@ extension CostUsageScanner {
         }
         totals.addCost(costUSD)
         buckets.hourly[hour, default: HourlyBucket()].merge(totals)
-        guard buckets.collectsQuotaSlices else { return }
+        guard buckets.collectsQuotaSlices, row.dayKey >= range.quotaSlicesSinceKey else { return }
         buckets.quotaSlices.append((timestamp, totals))
     }
 

@@ -234,6 +234,7 @@ extension CostUsageScanner.CodexReportPricing {
                 let key = CostUsageScanner.CodexDayModelKey(day: row.day, model: row.model)
                 current = indexes[key]
                 if current == nil {
+                    let needsTimeline = detail != .timeline || row.day >= range.quotaSlicesSinceKey
                     current = groups.count
                     indexes[key] = groups.count
                     groups.append(CodexReportGroupBuilder(
@@ -242,6 +243,7 @@ extension CostUsageScanner.CodexReportPricing {
                             && OpenCodexRouteDispatcher.countsTowardCodexSubscription(modelName: row.model),
                         // Rejected rows still supply the evidence below.
                         isAccepted: reconciled.acceptedGroups.contains(key),
+                        detail: needsTimeline ? detail : .sums,
                         hasCreatorAccount: usage.codexSession?.hasCreatorAccount == true))
                 }
             }
@@ -253,7 +255,7 @@ extension CostUsageScanner.CodexReportPricing {
                 }
                 start = hour?.start ?? timestamp
             }
-            groups[current].add(row, hour: start, pricing: self, keeping: detail)
+            groups[current].add(row, hour: start, pricing: self)
         }
         for builder in groups where builder.isReported {
             if builder.hasVendorCost { result.authoritativeCostEvidenceGroups.insert(builder.key) }
@@ -270,6 +272,7 @@ private struct CodexReportGroupBuilder {
     let key: CostUsageScanner.CodexDayModelKey
     let isReported: Bool
     let isAccepted: Bool
+    let detail: CostUsageScanner.CodexReportDetail
     let hasCreatorAccount: Bool
     private(set) var hasVendorCost = false
     private(set) var hasRequestPricing = false
@@ -278,10 +281,17 @@ private struct CodexReportGroupBuilder {
     private var requests: [CostUsageScanner.CodexReportRequest] = []
     private var rows: [CostUsageScanner.CodexUsageRow] = []
 
-    init(key: CostUsageScanner.CodexDayModelKey, isReported: Bool, isAccepted: Bool, hasCreatorAccount: Bool) {
+    init(
+        key: CostUsageScanner.CodexDayModelKey,
+        isReported: Bool,
+        isAccepted: Bool,
+        detail: CostUsageScanner.CodexReportDetail,
+        hasCreatorAccount: Bool)
+    {
         self.key = key
         self.isReported = isReported
         self.isAccepted = isAccepted
+        self.detail = detail
         // Only one model is ever free, so other sessions need no look at each request.
         self.hasCreatorAccount = hasCreatorAccount && CostUsageScanner.codexAutoReviewIsIncludedInPlan(
             model: key.model, timestampUnixMs: .max, hasCreatorAccount: true)
@@ -290,8 +300,7 @@ private struct CodexReportGroupBuilder {
     mutating func add(
         _ row: CostUsageScanner.CodexUsageRow,
         hour: Date?,
-        pricing: CostUsageScanner.CodexReportPricing,
-        keeping detail: CostUsageScanner.CodexReportDetail)
+        pricing: CostUsageScanner.CodexReportPricing)
     {
         var row = row
         let isMarkedUnpriced = (row.unpricedTokens ?? 0) > 0
@@ -344,8 +353,8 @@ private struct CodexReportGroupBuilder {
             basis: basis,
             isComplete: !isMarkedUnpriced)
         if let hour { self.group.add(request, hour: hour) }
-        if detail != .sums { self.requests.append(request) }
-        if detail == .rows { self.rows.append(row) }
+        if self.detail != .sums { self.requests.append(request) }
+        if self.detail == .rows { self.rows.append(row) }
     }
 
     func finished() -> CostUsageScanner.CodexReportGroup {

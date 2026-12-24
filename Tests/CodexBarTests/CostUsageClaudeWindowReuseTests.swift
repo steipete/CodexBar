@@ -40,6 +40,27 @@ struct CostUsageClaudeWindowReuseTests {
     }
 
     @Test
+    func `a year keeps exact times as far back as quota weeks reach`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let reach = CostUsageTokenSnapshot.quotaWeekReachDays
+        for age in [1, reach, reach + 1, 200] {
+            _ = try fixture.write(path: "\(age).jsonl", day: fixture.day(-age), id: "\(age)", input: 10)
+        }
+        let report = try fixture.load(context: .regular, days: 365).0
+        #expect(report.data.count == 4)
+        #expect(report.hourly.count == 4)
+        #expect(report.quotaSlices.count == 2)
+
+        // The longest weeks the menu can show, right after a reset.
+        let weeks = CostUsageFetcher.tokenSnapshot(from: report, now: fixture.now, historyDays: 365)
+            .quotaWeekSummaries(
+                resetAt: fixture.now.addingTimeInterval(1), windowMinutes: 8 * 24 * 60, weekCount: .max)
+        #expect(weeks.count == 8)
+        #expect(try #require(weeks.last).start > fixture.day(-reach))
+    }
+
+    @Test
     func `a command for a shorter period leaves the longer history in place`() throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
