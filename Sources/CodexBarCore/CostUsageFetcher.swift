@@ -54,7 +54,7 @@ public struct CostUsageFetcher: Sendable {
 
     package struct CodexScanCatchUpStatus: Sendable, Equatable {
         package let pending: Bool
-        package let progressKey: String
+        package var progressKey: String
         package let processedBytes: Int64
         package let totalBytes: Int64
         package let completedFiles: Int

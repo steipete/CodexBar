@@ -5877,8 +5877,8 @@ enum CostUsageScanner {
         }
 
         if plan.shouldRefresh {
-            let archives = CodexArchives(roots: plan.roots, options: options, range: range)
             let range = scanRange
+            let archives = CodexArchives(roots: plan.roots, options: options, range: range)
             try checkCancellation?()
             if options.forceRescan {
                 let archived = cache.files.filter { $0.value.codexArchived == true }
