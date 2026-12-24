@@ -175,7 +175,7 @@ public enum ProviderVersionDetector {
         #endif
         return allowCommandExecution ? ClaudeCLIResolver.resolvedBinaryPath(environment: environment)
             : BinaryLocator.resolve(
-                .claude,
+                .claudeCLI,
                 env: environment,
                 commandV: { _, _, _, _ in nil },
                 aliasResolver: { _, _, _, _, _ in nil })

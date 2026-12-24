@@ -9,7 +9,7 @@ struct KiroBinaryLocatorTests {
         let fileManager = KiroMockFileManager(executables: [overridePath])
 
         let resolved = BinaryLocator.resolve(
-            .kiro,
+            .kiroCLI,
             env: ["KIRO_CLI_PATH": overridePath],
             loginPATH: nil,
             fileManager: fileManager,
@@ -26,7 +26,7 @@ struct KiroBinaryLocatorTests {
         let aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String? = { _, _, _, _, _ in nil }
 
         let resolved = BinaryLocator.resolve(
-            .kiro,
+            .kiroCLI,
             env: ["SHELL": "/bin/zsh"],
             loginPATH: nil,
             commandV: commandV,

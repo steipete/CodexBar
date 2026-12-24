@@ -147,7 +147,7 @@ public enum ClaudeCLIResolver {
         }
 
         return BinaryLocator.resolve(
-            .claude,
+            .claudeCLI,
             env: normalizedEnvironment,
             loginPATH: loginPATH)
     }

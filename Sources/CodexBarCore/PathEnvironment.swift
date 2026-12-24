@@ -64,8 +64,8 @@ public struct CLITool: Sendable {
         }
     }
 
-    /// Provider-specific by design: these are the actual names, variables and install locations of the CLIs.
-    public static let claude = Self(name: "claude", overrideKey: "CLAUDE_CLI_PATH") { home in [
+    /// Provider-specific by design: name, variable and install locations of Anthropic's CLI.
+    public static let claudeCLI = Self(name: "claude", overrideKey: "CLAUDE_CLI_PATH") { home in [
         "\(home)/.local/bin/claude",
         "\(home)/.claude/local/claude", // claude migrate-installer
         "\(home)/.claude/bin/claude",
@@ -73,29 +73,32 @@ public struct CLITool: Sendable {
         "/usr/local/bin/claude",
         "/Applications/cmux.app/Contents/Resources/bin/claude",
     ] }
-    public static let grok = Self(name: "grok", overrideKey: "GROK_CLI_PATH") { home in [
+    /// Provider-specific by design: name, variable and install locations of xAI's CLI.
+    public static let grokCLI = Self(name: "grok", overrideKey: "GROK_CLI_PATH") { home in [
         "\(home)/.grok/bin/grok",
         "\(home)/.local/bin/grok",
         "/usr/local/bin/grok",
         "/opt/homebrew/bin/grok",
     ] }
-    public static let amp = Self(name: "amp", overrideKey: "AMP_CLI_PATH") { home in [
+    /// Provider-specific by design: name, variable and install locations of Sourcegraph's CLI.
+    public static let ampCLI = Self(name: "amp", overrideKey: "AMP_CLI_PATH") { home in [
         "\(home)/.local/bin/amp",
         "\(home)/.amp/bin/amp",
         "/opt/homebrew/bin/amp",
         "/usr/local/bin/amp",
     ] }
-    public static let aws = Self(name: "aws", overrideKey: "AWS_CLI_PATH") { home in [
+    public static let awsCLI = Self(name: "aws", overrideKey: "AWS_CLI_PATH") { home in [
         "/opt/homebrew/bin/aws",
         "/usr/local/bin/aws",
         "\(home)/.local/bin/aws",
     ] }
     public static let arkcli = Self(name: "arkcli", overrideKey: "ARKCLI_PATH")
     public static let auggie = Self(name: "auggie", overrideKey: "AUGGIE_CLI_PATH") { _ in [] }
-    public static let kiro = Self(name: "kiro-cli", overrideKey: "KIRO_CLI_PATH")
-    static let antigravity = Self(name: "agy", overrideKey: "ANTIGRAVITY_CLI_PATH")
-    static let codex = Self(name: "codex", overrideKey: "CODEX_CLI_PATH", wellKnownPaths: codexWellKnownPaths)
-    static let gemini = Self(name: "gemini", overrideKey: "GEMINI_CLI_PATH") { _ in [] }
+    public static let kiroCLI = Self(name: "kiro-cli", overrideKey: "KIRO_CLI_PATH")
+    static let antigravityCLI = Self(name: "agy", overrideKey: "ANTIGRAVITY_CLI_PATH")
+    // Provider-specific by design: names and variables of the OpenAI and Google CLIs.
+    static let codexCLI = Self(name: "codex", overrideKey: "CODEX_CLI_PATH", wellKnownPaths: codexWellKnownPaths)
+    static let geminiCLI = Self(name: "gemini", overrideKey: "GEMINI_CLI_PATH") { _ in [] }
 
     /// Well-known installation paths for the signed Codex CLI bundled with current and legacy desktop apps.
     /// Keep these after PATH lookups, but use them as a safe fallback when a PATH shim is blocked.
@@ -140,7 +143,7 @@ public enum BinaryLocator {
             "\(home)/Applications/Gemini.app/Contents/Helpers/agy",
         ]
         return self.resolve(
-            .antigravity,
+            .antigravityCLI,
             env: env,
             loginPATH: loginPATH,
             commandV: commandV,
@@ -163,7 +166,7 @@ public enum BinaryLocator {
         var launchEnvironment = env
         launchEnvironment["PATH"] = PathBuilder.effectivePATH(purposes: [.nodeTooling], env: env, loginPATH: loginPATH)
         return self.resolve(
-            .codex,
+            .codexCLI,
             env: env,
             loginPATH: loginPATH,
             commandV: commandV,
@@ -191,7 +194,7 @@ public enum BinaryLocator {
             return override
         }
         return self.resolve(
-            .gemini,
+            .geminiCLI,
             env: env,
             loginPATH: loginPATH,
             commandV: commandV,
@@ -892,7 +895,7 @@ public enum PathBuilder {
         let effective = self.effectivePATH(purposes: purposes, env: env, loginPATH: login, home: home)
         return PathDebugSnapshot(
             codexBinary: BinaryLocator.resolveCodexBinary(env: env, loginPATH: login, home: home),
-            claudeBinary: BinaryLocator.resolve(.claude, env: env, loginPATH: login, home: home),
+            claudeBinary: BinaryLocator.resolve(.claudeCLI, env: env, loginPATH: login, home: home),
             geminiBinary: BinaryLocator.resolveGeminiBinary(env: env, loginPATH: login, home: home),
             effectivePATH: effective,
             loginShellPATH: login?.joined(separator: ":"))

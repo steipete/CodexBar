@@ -24,7 +24,7 @@ final class GrokRPCClient: @unchecked Sendable {
     {
         self.initializeTimeoutSeconds = initializeTimeoutSeconds
         self.requestTimeoutSeconds = requestTimeoutSeconds
-        let resolvedExec = BinaryLocator.resolve(.grok, env: environment)
+        let resolvedExec = BinaryLocator.resolve(.grokCLI, env: environment)
             ?? TTYCommandRunner.which(executable)
 
         guard let resolvedExec else {

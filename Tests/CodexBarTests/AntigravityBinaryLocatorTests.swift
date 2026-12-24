@@ -116,7 +116,7 @@ struct AntigravityBinaryLocatorTests {
     func `other providers retain unusable override fallback`() {
         let ambient = "/ambient/bin/claude"
         let resolved = BinaryLocator.resolve(
-            .claude,
+            .claudeCLI,
             env: ["CLAUDE_CLI_PATH": "/missing/claude", "PATH": "/ambient/bin"],
             loginPATH: nil,
             commandV: { _, _, _, _ in nil },

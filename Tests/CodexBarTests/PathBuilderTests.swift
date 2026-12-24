@@ -649,7 +649,7 @@ struct PathBuilderTests {
         }
 
         let resolved = BinaryLocator.resolve(
-            .claude,
+            .claudeCLI,
             env: ["SHELL": "/bin/zsh"],
             loginPATH: nil,
             commandV: commandV,
@@ -682,7 +682,7 @@ struct PathBuilderTests {
     func `resolves claude from login path`() {
         let fm = MockFileManager(executables: ["/login/bin/claude"])
         let resolved = BinaryLocator.resolve(
-            .claude,
+            .claudeCLI,
             env: ["PATH": "/env/bin"],
             loginPATH: ["/login/bin"],
             fileManager: fm,
@@ -709,7 +709,7 @@ struct PathBuilderTests {
         }
 
         let resolved = BinaryLocator.resolve(
-            .claude,
+            .claudeCLI,
             env: ["SHELL": "/bin/zsh"],
             loginPATH: nil,
             commandV: commandV,
@@ -765,7 +765,7 @@ struct PathBuilderTests {
         let aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String? = { _, _, _, _, _ in nil }
 
         let resolved = BinaryLocator.resolve(
-            .claude,
+            .claudeCLI,
             env: ["SHELL": "/bin/zsh"],
             loginPATH: nil,
             commandV: commandV,
@@ -787,7 +787,7 @@ struct PathBuilderTests {
         }
 
         let resolved = BinaryLocator.resolve(
-            .claude,
+            .claudeCLI,
             env: ["SHELL": "/bin/zsh"],
             loginPATH: nil,
             commandV: commandV,
@@ -811,7 +811,7 @@ struct PathBuilderTests {
         }
 
         let resolved = BinaryLocator.resolve(
-            .claude,
+            .claudeCLI,
             env: ["SHELL": "/bin/zsh"],
             loginPATH: nil,
             commandV: commandV,

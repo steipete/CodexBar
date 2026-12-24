@@ -13,7 +13,7 @@ enum BedrockCredentialResolver {
 
     static func resolve(
         environment: [String: String],
-        resolveAWSBinary: ([String: String]) -> String? = { BinaryLocator.resolve(.aws, env: $0) },
+        resolveAWSBinary: ([String: String]) -> String? = { BinaryLocator.resolve(.awsCLI, env: $0) },
         makeProvider: (String) -> BedrockProfileCredentialProvider = {
             BedrockProfileCredentialProvider.live(awsBinaryPath: $0)
         }) async throws -> Resolved

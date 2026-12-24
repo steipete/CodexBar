@@ -108,7 +108,7 @@ public struct GrokStatusProbe: Sendable {
     public static func detectVersion(env: [String: String] = ProcessInfo.processInfo.environment)
         -> String?
     {
-        guard let binary = BinaryLocator.resolve(.grok, env: env),
+        guard let binary = BinaryLocator.resolve(.grokCLI, env: env),
               let output = ProviderVersionDetector.run(
                   path: binary,
                   args: ["--version"],
@@ -247,7 +247,7 @@ public struct GrokStatusProbe: Sendable {
     /// A weekly period is explicit, so the window is 10080 minutes rather than inferred from the reset.
     /// Unknown periods keep only a reported reset; invalid or partial output preserves the RPC error.
     static func usageCommandSnapshot(env: [String: String]) async throws -> GrokWebBillingSnapshot? {
-        guard let binary = BinaryLocator.resolve(.grok, env: env) else { return nil }
+        guard let binary = BinaryLocator.resolve(.grokCLI, env: env) else { return nil }
         let result = try? await SubprocessRunner.run(
             binary: binary,
             arguments: ["usage", "--json"],
