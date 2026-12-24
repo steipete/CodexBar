@@ -296,7 +296,7 @@ extension StatusMenuViewportRestoreTests {
 
         var restoredMenus: [ObjectIdentifier] = []
         var rebuildCount = 0
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         controller._test_menuViewportRestoreObserver = { restoredMenus.append(ObjectIdentifier($0)) }
         controller._test_openMenuRebuildObserver = { rebuiltMenu in
             if rebuiltMenu === menu {
@@ -310,7 +310,7 @@ extension StatusMenuViewportRestoreTests {
         #expect(try controller.handleMenuTrackingShortcutEvent(self.keyEvent("r", keyCode: 15), menu: menu))
         await expectEventually { controller.manualRefreshTasks[.provider(.codex)] != nil }
         let task = try #require(controller.manualRefreshTasks[.provider(.codex)])
-        gate.resume()
+        gate.open()
         await task.value
 
         #expect(controller.menuNeedsRefresh(menu))
@@ -367,7 +367,7 @@ extension StatusMenuViewportRestoreTests {
         controller.menuWillOpen(menu)
         #expect(StatusItemController.attachedMenuScrollView(in: menu) == nil)
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         var scheduled: [@MainActor () -> Void] = []
         var restoreCount = 0
         controller._test_menuViewportRestoreScheduler = { scheduled.append($0) }
@@ -381,7 +381,7 @@ extension StatusMenuViewportRestoreTests {
         let task = try #require(controller.manualRefreshTasks[.provider(.codex)])
         _ = self.attachScrollableViewport(to: menu)
 
-        gate.resume()
+        gate.open()
         await task.value
 
         #expect(scheduled.count == 1)
@@ -443,7 +443,7 @@ extension StatusMenuViewportRestoreTests {
         controller.menuWillOpen(menu)
         defer { controller.menuDidClose(menu) }
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         var scheduledCount = 0
         var restoreCount = 0
         controller._test_menuViewportRestoreScheduler = { _ in scheduledCount += 1 }
@@ -461,7 +461,7 @@ extension StatusMenuViewportRestoreTests {
         controller.menuWillOpen(menu)
         #expect(controller.menuSession.pendingViewportRestores.isEmpty)
 
-        gate.resume()
+        gate.open()
         await task.value
 
         #expect(scheduledCount == 0)
@@ -792,7 +792,7 @@ extension StatusMenuViewportRestoreTests {
 
         var scheduled: [@MainActor () -> Void] = []
         var restoreCount = 0
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         controller._test_menuViewportRestoreScheduler = { scheduled.append($0) }
         controller._test_menuViewportRestoreObserver = { _ in restoreCount += 1 }
         controller._test_manualRefreshOperation = {
@@ -806,7 +806,7 @@ extension StatusMenuViewportRestoreTests {
         #expect(controller.highlightedMenuItems[ObjectIdentifier(menu)] == nil)
         #expect(!refreshItem.isEnabled)
 
-        gate.resume()
+        gate.open()
         await task.value
         #expect(refreshItem.isEnabled)
         #expect(scheduled.count == 1)
@@ -829,7 +829,7 @@ extension StatusMenuViewportRestoreTests {
         controller.menuWillOpen(menu)
         let scrollView = self.attachScrollableViewport(to: menu)
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         var scheduledCount = 0
         controller._test_menuViewportRestoreScheduler = { _ in scheduledCount += 1 }
         controller._test_manualRefreshOperation = {
@@ -841,7 +841,7 @@ extension StatusMenuViewportRestoreTests {
         let task = try #require(controller.manualRefreshTasks[.provider(.codex)])
 
         scrollView.contentView.scroll(to: NSPoint(x: 0, y: 120))
-        gate.resume()
+        gate.open()
         await task.value
         self.runLoop(mode: CFRunLoopMode(RunLoop.Mode.eventTracking.rawValue as CFString))
 
@@ -861,7 +861,7 @@ extension StatusMenuViewportRestoreTests {
         let menu = controller.makeMenu(for: .codex)
         controller.menuWillOpen(menu)
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         var scheduledCount = 0
         controller._test_menuViewportRestoreScheduler = { _ in scheduledCount += 1 }
         controller._test_manualRefreshOperation = {
@@ -878,7 +878,7 @@ extension StatusMenuViewportRestoreTests {
         #expect(!controller.handleMenuTrackingShortcutEvent(scroll, menu: menu))
         #expect(controller.menuSession.menuInteractionGeneration(for: ObjectIdentifier(menu)) == initialGeneration + 1)
 
-        gate.resume()
+        gate.open()
         await task.value
 
         #expect(scheduledCount == 0)
@@ -991,7 +991,7 @@ extension StatusMenuViewportRestoreTests {
 
         var scheduledCount = 0
         var restoreCount = 0
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         controller._test_menuViewportRestoreScheduler = { _ in scheduledCount += 1 }
         controller._test_menuViewportRestoreObserver = { _ in restoreCount += 1 }
         controller._test_manualRefreshOperation = {
@@ -1004,7 +1004,7 @@ extension StatusMenuViewportRestoreTests {
         controller.menuWillOpen(codexMenu)
         await expectEventually { controller.manualRefreshTasks[.provider(.claude)] != nil }
         let task = try #require(controller.manualRefreshTasks[.provider(.claude)])
-        gate.resume()
+        gate.open()
         await task.value
 
         #expect(scheduledCount == 0)
@@ -1026,7 +1026,7 @@ extension StatusMenuViewportRestoreTests {
         controller.menuWillOpen(menu)
         let closedSession = try #require(menu.menuInteractionGeneration)
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         var scheduledCount = 0
         var restoreCount = 0
         controller._test_menuViewportRestoreScheduler = { _ in scheduledCount += 1 }
@@ -1047,7 +1047,7 @@ extension StatusMenuViewportRestoreTests {
         let task = try #require(controller.manualRefreshTasks[.provider(.codex)])
         #expect(controller.menuSession.pendingViewportRestores.isEmpty)
 
-        gate.resume()
+        gate.open()
         await task.value
 
         #expect(scheduledCount == 0)
@@ -1109,7 +1109,7 @@ extension StatusMenuViewportRestoreTests {
         defer { controller.menuDidClose(rootMenu) }
         let rootID = ObjectIdentifier(rootMenu)
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         var scheduledCount = 0
         var restoreCount = 0
         controller._test_menuViewportRestoreScheduler = { _ in scheduledCount += 1 }
@@ -1131,7 +1131,7 @@ extension StatusMenuViewportRestoreTests {
         #expect(controller.menuSession.menuInteractionGeneration(for: rootID) != refreshInteraction)
         controller.menuDidClose(submenu)
 
-        gate.resume()
+        gate.open()
         await task.value
 
         #expect(scheduledCount == 0)
@@ -1193,7 +1193,7 @@ extension StatusMenuViewportRestoreTests {
         controller.mergedMenu = menu
         controller.menuWillOpen(menu)
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         var scheduledCount = 0
         controller._test_menuViewportRestoreScheduler = { _ in scheduledCount += 1 }
         controller._test_manualRefreshOperation = {
@@ -1205,7 +1205,7 @@ extension StatusMenuViewportRestoreTests {
         let task = try #require(controller.manualRefreshTasks[.provider(.claude)])
 
         settings.selectedMenuProvider = .codex
-        gate.resume()
+        gate.open()
         await task.value
 
         #expect(scheduledCount == 0)
@@ -1231,7 +1231,7 @@ extension StatusMenuViewportRestoreTests {
         controller.menuWillOpen(menu)
         defer { controller.menuDidClose(menu) }
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         var scheduled: [@MainActor () -> Void] = []
         var restoreCount = 0
         controller._test_menuViewportRestoreScheduler = { scheduled.append($0) }
@@ -1244,7 +1244,7 @@ extension StatusMenuViewportRestoreTests {
         await expectEventually { controller.manualRefreshTasks[.provider(.claude)] != nil }
         let task = try #require(controller.manualRefreshTasks[.provider(.claude)])
 
-        gate.resume()
+        gate.open()
         await task.value
         #expect(scheduled.count == 1)
 
@@ -1280,7 +1280,7 @@ extension StatusMenuViewportRestoreTests {
         controller.menuWillOpen(menu)
         defer { controller.menuDidClose(menu) }
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         var scheduledCount = 0
         controller._test_menuViewportRestoreScheduler = { _ in scheduledCount += 1 }
         controller._test_manualRefreshOperation = {
@@ -1299,7 +1299,7 @@ extension StatusMenuViewportRestoreTests {
         let task = try #require(controller.manualRefreshTasks[.provider(.claude)])
         #expect(controller.menuSession.pendingViewportRestores.isEmpty)
 
-        gate.resume()
+        gate.open()
         await task.value
 
         #expect(scheduledCount == 0)
@@ -1327,7 +1327,7 @@ extension StatusMenuViewportRestoreTests {
         defer { controller.menuDidClose(menu) }
         let switcher = try #require(menu.items.compactMap { $0.view as? TokenAccountSwitcherView }.first)
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         var scheduledCount = 0
         controller._test_menuViewportRestoreScheduler = { _ in scheduledCount += 1 }
         controller._test_manualRefreshOperation = {
@@ -1347,7 +1347,7 @@ extension StatusMenuViewportRestoreTests {
         #expect(settings.tokenAccountsData(for: .copilot)?.clampedActiveIndex() == 0)
         #expect(controller.menuSession.menuInteractionGeneration(for: ObjectIdentifier(menu)) == initialGeneration + 2)
 
-        gate.resume()
+        gate.open()
         await task.value
 
         #expect(scheduledCount == 0)
@@ -1366,7 +1366,7 @@ extension StatusMenuViewportRestoreTests {
         let menu = controller.makeMenu(for: .codex)
         controller.menuWillOpen(menu)
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         var scheduledCount = 0
         controller._test_menuViewportRestoreScheduler = { _ in scheduledCount += 1 }
         controller._test_manualRefreshOperation = { await gate.wait() }
@@ -1376,7 +1376,7 @@ extension StatusMenuViewportRestoreTests {
         #expect(!controller.menuSession.pendingViewportRestores.isEmpty)
 
         task.cancel()
-        gate.resume()
+        gate.open()
         await task.value
 
         #expect(scheduledCount == 0)

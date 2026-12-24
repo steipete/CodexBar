@@ -72,7 +72,7 @@ struct StatusMenuCodexSwitcherTests {
         }
     }
 
-    private func installBlockingCodexProvider(on store: UsageStore, blocker: BlockingStatusMenuCodexFetchStrategy) {
+    private func installBlockingCodexProvider(on store: UsageStore, blocker: BlockingCodexFetchStrategy) {
         let baseSpec = store.providerSpecs[.codex]!
         store.providerSpecs[.codex] = Self.makeCodexProviderSpec(baseSpec: baseSpec) {
             try await blocker.awaitResult()
@@ -698,7 +698,7 @@ struct StatusMenuCodexSwitcherTests {
         store.lastCodexAccountScopedRefreshGuard = store
             .currentCodexAccountScopedRefreshGuard(preferCurrentSnapshot: false)
 
-        let blocker = BlockingStatusMenuCodexFetchStrategy()
+        let blocker = BlockingCodexFetchStrategy()
         self.installBlockingCodexProvider(on: store, blocker: blocker)
 
         let refreshTask = try #require(
@@ -743,7 +743,7 @@ struct StatusMenuCodexSwitcherTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let runner = BlockingManagedCodexLoginRunnerForStatusMenuTests()
+        let runner = BlockingManagedCodexLoginRunner()
         let service = ManagedCodexAccountService(
             store: InMemoryManagedCodexAccountStoreForStatusMenuTests(),
             homeFactory: TestManagedCodexHomeFactoryForStatusMenuTests(root: root),
@@ -752,7 +752,7 @@ struct StatusMenuCodexSwitcherTests {
             workspaceResolver: StubManagedCodexWorkspaceResolverForStatusMenuTests())
         let coordinator = ManagedCodexAccountCoordinator(service: service)
         let authTask = Task { try await coordinator.authenticateManagedAccount() }
-        await runner.waitUntilStarted()
+        await runner.gate.waitForArrival()
 
         let fetcher = UsageFetcher()
         let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
@@ -766,7 +766,7 @@ struct StatusMenuCodexSwitcherTests {
         #expect(state.isAuthenticatingManagedAccount)
         #expect(state.addAccountTitle == "Adding Account…")
 
-        await runner.resume()
+        runner.gate.open()
         _ = try await authTask.value
     }
 
@@ -1015,7 +1015,7 @@ extension StatusMenuCodexSwitcherTests {
         store._setSnapshotForTesting(self.snapshot(email: "live@example.com", percent: 11), provider: .codex)
         store.lastCodexAccountScopedRefreshGuard = store.currentCodexAccountScopedRefreshGuard(
             preferCurrentSnapshot: false)
-        let blocker = BlockingStatusMenuCodexFetchStrategy()
+        let blocker = BlockingCodexFetchStrategy()
         self.installBlockingCodexProvider(on: store, blocker: blocker)
         let controller = StatusItemController(
             store: store,
@@ -1090,7 +1090,7 @@ extension StatusMenuCodexSwitcherTests {
         store._setSnapshotForTesting(self.snapshot(email: "live@example.com", percent: 11), provider: .codex)
         store.lastCodexAccountScopedRefreshGuard = store.currentCodexAccountScopedRefreshGuard(
             preferCurrentSnapshot: false)
-        let blocker = BlockingStatusMenuCodexFetchStrategy()
+        let blocker = BlockingCodexFetchStrategy()
         self.installBlockingCodexProvider(on: store, blocker: blocker)
 
         var controller: StatusItemController? = StatusItemController(
@@ -1250,71 +1250,6 @@ private struct StatusMenuTestCodexFetchStrategy: ProviderFetchStrategy {
 
     func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
         false
-    }
-}
-
-private actor BlockingStatusMenuCodexFetchStrategy {
-    private var waiters: [CheckedContinuation<Result<UsageSnapshot, Error>, Never>] = []
-    private var startedWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
-    private var startCount = 0
-
-    func awaitResult() async throws -> UsageSnapshot {
-        let result = await withCheckedContinuation { continuation in
-            self.waiters.append(continuation)
-            self.startCount += 1
-            self.resumeStartedWaitersIfReady()
-        }
-        return try result.get()
-    }
-
-    func waitUntilStarted() async {
-        await self.waitForStartCount(1)
-    }
-
-    func waitForStartCount(_ count: Int) async {
-        if self.startCount >= count { return }
-        await withCheckedContinuation { continuation in
-            self.startedWaiters.append((count, continuation))
-        }
-    }
-
-    func resume(with result: Result<UsageSnapshot, Error>) {
-        self.waiters.forEach { $0.resume(returning: result) }
-        self.waiters.removeAll()
-    }
-
-    private func resumeStartedWaitersIfReady() {
-        let readyWaiters = self.startedWaiters.filter { self.startCount >= $0.count }
-        self.startedWaiters.removeAll { self.startCount >= $0.count }
-        readyWaiters.forEach { $0.continuation.resume() }
-    }
-}
-
-private actor BlockingManagedCodexLoginRunnerForStatusMenuTests: ManagedCodexLoginRunning {
-    private var waiters: [CheckedContinuation<CLILoginRunner.Result, Never>] = []
-    private var startedWaiters: [CheckedContinuation<Void, Never>] = []
-    private var didStart = false
-
-    func run(homePath _: String, timeout _: TimeInterval) async -> CLILoginRunner.Result {
-        await withCheckedContinuation { continuation in
-            self.waiters.append(continuation)
-            self.didStart = true
-            self.startedWaiters.forEach { $0.resume() }
-            self.startedWaiters.removeAll()
-        }
-    }
-
-    func waitUntilStarted() async {
-        if self.didStart { return }
-        await withCheckedContinuation { continuation in
-            self.startedWaiters.append(continuation)
-        }
-    }
-
-    func resume() {
-        let result = CLILoginRunner.Result(outcome: .success, output: "ok")
-        self.waiters.forEach { $0.resume(returning: result) }
-        self.waiters.removeAll()
     }
 }
 

@@ -43,17 +43,17 @@ struct SpendDashboardOpenCodexSourceTests {
     }
 
     @Test
-    func `OpenCodex-only configuration still starts a dashboard load`() async {
-        let gate = SpendDashboardLoaderGate()
+    func `OpenCodex-only configuration still starts a dashboard load`() async throws {
+        let gate = SpendDashboardResultBatchGate()
         let controller = SpendDashboardControllerTests.controller(gate: gate)
         controller.update(configuration: SpendDashboardConfiguration(
             costUsageEnabled: true,
             providerIDs: [UsageProvider.codex.rawValue],
             codexAccountIdentities: [],
             openCodexUsageLogsEnabled: true))
-        await expectEventually { await gate.pendingCount == 1 }
+        try await gate.waitForPendingCount(1)
         #expect(controller.isRefreshing)
-        await gate.resume(at: 0, result: .init(inputs: [
+        gate.resume(at: 0, result: .init(inputs: [
             SpendDashboardModel.ProviderInput(
                 provider: .codex,
                 displayName: "Codex",

@@ -211,9 +211,8 @@ struct DashboardMultiAccountTests {
     func `account collector preserves finished siblings at deadline for every joined waiter`(
         expanded: Bool) async throws
     {
-        let timer = DashboardAccountTestGate()
-        let slowStarted = DashboardAccountTestGate()
-        let slowRelease = DashboardAccountTestGate()
+        let timer = TestGate()
+        let slowRelease = TestGate()
         let now = ContinuousClock().now
         let operations = CLIServeOperationCoordinator<UsageCommandOutput>(
             now: { now },
@@ -235,7 +234,6 @@ struct DashboardMultiAccountTests {
                     publishPartial: expanded ? publish : nil)
                 { index in
                     if index == 1 {
-                        await slowStarted.open()
                         // Deliberately ignores cancellation, like an in-flight provider transport.
                         await slowRelease.wait()
                     }
@@ -243,7 +241,7 @@ struct DashboardMultiAccountTests {
                 }
             }
         }
-        await slowStarted.wait()
+        await slowRelease.waitForArrival()
         let follower = Task {
             await CodexBarCLI.serveCollectUsageOutputs(
                 providers: [.codex],
@@ -255,12 +253,8 @@ struct DashboardMultiAccountTests {
                 return UsageCommandOutput()
             }
         }
-        for _ in 0..<10000 {
-            if await operations.snapshot().waiterCount == 2 { break }
-            await Task.yield()
-        }
-        #expect(await operations.snapshot().waiterCount == 2)
-        await timer.open()
+        await expectEventually { await operations.snapshot().waiterCount == 2 }
+        timer.open()
         let outputs = await [leader.value, follower.value]
         #expect(await operations.snapshot().operationCount == 1)
         let changedConfig = await CodexBarCLI.serveCollectUsageOutputs(
@@ -276,12 +270,8 @@ struct DashboardMultiAccountTests {
         #expect(changedConfig.payload.first?.dashboardAccount == nil)
         #expect(changedConfig.payload.first?.usage == nil)
         // Drain owned source work before assertions that can throw.
-        await slowRelease.open()
-        for _ in 0..<10000 {
-            if await operations.snapshot().operationCount == 0 { break }
-            await Task.yield()
-        }
-        #expect(await operations.snapshot().operationCount == 0)
+        slowRelease.open()
+        await expectEventually { await operations.snapshot().operationCount == 0 }
         for output in outputs {
             if expanded {
                 #expect(output.payload.count == 2)
@@ -378,24 +368,5 @@ struct DashboardMultiAccountTests {
         token: String = "synthetic") -> ProviderTokenAccount
     {
         ProviderTokenAccount(id: id, label: label, token: token, addedAt: 0, lastUsed: nil)
-    }
-}
-
-private actor DashboardAccountTestGate {
-    private var isOpen = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        guard !self.isOpen else { return }
-        await withCheckedContinuation { self.waiters.append($0) }
-    }
-
-    func open() {
-        self.isOpen = true
-        let waiters = self.waiters
-        self.waiters.removeAll()
-        for waiter in waiters {
-            waiter.resume()
-        }
     }
 }

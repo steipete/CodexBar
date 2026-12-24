@@ -27,19 +27,19 @@ struct ClaudeSwapMenuProgressSchedulingTests {
             #expect(fixture.rebuildPhases == [.activating])
 
             try fixture.releaseSubprocess()
-            await fixture.gate.waitUntilEntered(unlessFinished: task)
-            try #require(fixture.gate.entered)
+            await fixture.gate.waitForArrival()
+            try #require(fixture.gate.isWaiting)
             Self.drainTracking()
             #expect(fixture.rebuildPhases == [.activating, .reconciling])
             #expect(fixture.store.claudeSwapTransientState.task != nil)
             #expect(fixture.store.claudeSwapAccountSnapshots.first(where: \.isActive)?.id == fixture.active.id)
 
-            fixture.gate.release()
+            fixture.gate.open()
             await task.value
             Self.drainTracking()
             #expect(fixture.rebuildPhases == [.activating, .reconciling, nil])
             #expect(fixture.store.claudeSwapTransientState.task == nil)
-            #expect(fixture.gate.callCount == 1)
+            #expect(fixture.gate.arrivals == 1)
             #expect(try String(contentsOf: fixture.callsURL, encoding: .utf8) == "--switch-to\n2\n--json\n")
         }
     }
@@ -69,18 +69,18 @@ struct ClaudeSwapMenuProgressSchedulingTests {
 
             try fixture.releaseSubprocess()
             if invalidation != .configuration {
-                await fixture.gate.waitUntilEntered(unlessFinished: task)
-                try #require(fixture.gate.entered)
+                await fixture.gate.waitForArrival()
+                try #require(fixture.gate.isWaiting)
                 Self.drainTracking()
                 #expect(fixture.rebuildPhases.isEmpty)
             }
-            fixture.gate.release()
+            fixture.gate.open()
             await task.value
             Self.drainTracking()
             #expect(fixture.rebuildPhases.isEmpty)
             #expect(fixture.store.claudeSwapTransientState.task == nil)
             #expect(fixture.store.claudeSwapTransientState.switchPhase == nil)
-            #expect(fixture.gate.callCount == (invalidation == .configuration ? 0 : 1))
+            #expect(fixture.gate.arrivals == (invalidation == .configuration ? 0 : 1))
         }
     }
 
@@ -122,7 +122,7 @@ private final class ClaudeSwapMenuProgressFixture {
     let menu: NSMenu
     let executable: URL
     let releaseHandle: FileHandle
-    let gate: ClaudeSwapMenuProgressGate
+    let gate: TestGate
     let active: ProviderAccountUsageSnapshot
     let target: ProviderAccountUsageSnapshot
     var rebuildPhases: [ClaudeSwapSwitchPhase?] = []
@@ -149,7 +149,7 @@ private final class ClaudeSwapMenuProgressFixture {
         let target = Self.account(slot: "2", active: false)
         self.active = active
         self.target = target
-        let gate = ClaudeSwapMenuProgressGate()
+        let gate = TestGate()
         self.gate = gate
         let script = #"""
         #!/bin/sh
@@ -199,7 +199,7 @@ private final class ClaudeSwapMenuProgressFixture {
 
     func cleanup() async {
         try? self.releaseSubprocess()
-        self.gate.release()
+        self.gate.open()
         await self.store.claudeSwapTransientState.task?.value
         try? self.releaseHandle.close()
         self.controller._test_openMenuRebuildObserver = nil
@@ -219,44 +219,5 @@ private final class ClaudeSwapMenuProgressFixture {
             snapshot: nil,
             error: nil,
             sourceLabel: ClaudeSwapAccountProjection.sourceLabel)
-    }
-}
-
-@MainActor
-private final class ClaudeSwapMenuProgressGate {
-    private(set) var entered = false
-    private(set) var callCount = 0
-    private var released = false
-    private var continuations: [CheckedContinuation<Void, Never>] = []
-    private var entryWaiter: CheckedContinuation<Void, Never>?
-
-    func waitUntilEntered(unlessFinished task: Task<Void, Never>) async {
-        guard !self.entered else { return }
-        Task {
-            await task.value
-            self.resumeEntryWaiter()
-        }
-        await withCheckedContinuation { self.entryWaiter = $0 }
-    }
-
-    private func resumeEntryWaiter() {
-        self.entryWaiter?.resume()
-        self.entryWaiter = nil
-    }
-
-    func wait() async {
-        self.entered = true
-        self.resumeEntryWaiter()
-        self.callCount += 1
-        guard !self.released else { return }
-        await withCheckedContinuation { self.continuations.append($0) }
-    }
-
-    func release() {
-        self.released = true
-        for continuation in self.continuations {
-            continuation.resume()
-        }
-        self.continuations.removeAll()
     }
 }

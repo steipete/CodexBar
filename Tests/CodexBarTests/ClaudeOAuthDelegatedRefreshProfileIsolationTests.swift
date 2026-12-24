@@ -83,54 +83,6 @@ struct ClaudeOAuthDelegatedRefreshProfileIsolationTests {
 
     @Test
     func `overlapping manual profiles refresh independently of each other's cooldown`() async throws {
-        actor Gate {
-            private var startedContinuation: CheckedContinuation<Void, Never>?
-            private var joinedContinuation: CheckedContinuation<Void, Never>?
-            private var releaseContinuation: CheckedContinuation<Void, Never>?
-            private var started = false
-            private var joined = false
-            private var released = false
-
-            func markStarted() {
-                self.started = true
-                self.startedContinuation?.resume()
-                self.startedContinuation = nil
-            }
-
-            func waitStarted() async {
-                if self.started {
-                    return
-                }
-                await withCheckedContinuation { self.startedContinuation = $0 }
-            }
-
-            func markJoined() {
-                self.joined = true
-                self.joinedContinuation?.resume()
-                self.joinedContinuation = nil
-            }
-
-            func waitJoined() async {
-                if self.joined {
-                    return
-                }
-                await withCheckedContinuation { self.joinedContinuation = $0 }
-            }
-
-            func release() {
-                self.released = true
-                self.releaseContinuation?.resume()
-                self.releaseContinuation = nil
-            }
-
-            func waitRelease() async {
-                if self.released {
-                    return
-                }
-                await withCheckedContinuation { self.releaseContinuation = $0 }
-            }
-        }
-
         final class State: @unchecked Sendable {
             private let lock = NSLock()
             private var environments: [[String: String]] = []
@@ -162,15 +114,15 @@ struct ClaudeOAuthDelegatedRefreshProfileIsolationTests {
             }
         }
 
-        let gate = Gate()
+        let gate = TestGate()
+        let joined = TestGate()
         let state = State()
         let profileA = ["CLAUDE_CONFIG_DIR": "/tmp/codexbar-profile-a"]
         let profileB = ["CLAUDE_CONFIG_DIR": "/tmp/codexbar-profile-b"]
         let touchAuthPath: @Sendable (TimeInterval, [String: String]) async throws -> Void = { _, environment in
             let attempt = state.record(environment)
             if attempt == 1 {
-                await gate.markStarted()
-                await gate.waitRelease()
+                await gate.wait()
             }
             state.advanceFingerprint(for: attempt)
         }
@@ -191,7 +143,7 @@ struct ClaudeOAuthDelegatedRefreshProfileIsolationTests {
                                             {
                                                 await ClaudeOAuthDelegatedRefreshCoordinator
                                                     .withDifferentProfileJoinObserverForTesting {
-                                                        Task { await gate.markJoined() }
+                                                        joined.open()
                                                     } operation: {
                                                         let first = Task {
                                                             await ProviderInteractionContext.$current
@@ -203,7 +155,7 @@ struct ClaudeOAuthDelegatedRefreshProfileIsolationTests {
                                                                             environment: profileA)
                                                                 }
                                                         }
-                                                        await gate.waitStarted()
+                                                        await gate.waitForArrival()
                                                         let second = Task {
                                                             await ProviderInteractionContext.$current
                                                                 .withValue(.userInitiated) {
@@ -214,8 +166,8 @@ struct ClaudeOAuthDelegatedRefreshProfileIsolationTests {
                                                                             environment: profileB)
                                                                 }
                                                         }
-                                                        await gate.waitJoined()
-                                                        await gate.release()
+                                                        await joined.waitForOpen()
+                                                        gate.open()
                                                         return await (first.value, second.value)
                                                     }
                                             }

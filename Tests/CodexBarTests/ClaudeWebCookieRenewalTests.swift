@@ -507,14 +507,9 @@ struct ClaudeWebCookieRenewalTests {
 private actor ClaudePrepaidRequestProbe {
     private var started = false
     private(set) var cancelled = false
-    private var startedWaiters: [CheckedContinuation<Void, Never>] = []
 
     func stallUntilCancelled() async throws {
         self.started = true
-        for waiter in self.startedWaiters {
-            waiter.resume()
-        }
-        self.startedWaiters.removeAll()
 
         do {
             try await Task.sleep(for: .seconds(10))
@@ -525,11 +520,8 @@ private actor ClaudePrepaidRequestProbe {
         throw CancellationError()
     }
 
-    func waitUntilStarted() async {
-        if self.started { return }
-        await withCheckedContinuation { continuation in
-            self.startedWaiters.append(continuation)
-        }
+    func waitUntilStarted(sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) { self.started }
     }
 }
 
@@ -552,9 +544,7 @@ private final class RequestHeaderLog: @unchecked Sendable {
 
 private actor ConcurrentClaudeFetchProbe {
     private var requestCookies: [String?] = []
-    private var organizationCountWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
-    private var firstRequestReleased = false
-    private var firstRequestReleaseWaiters: [CheckedContinuation<Void, Never>] = []
+    private let first = TestGate()
 
     var organizationRequestCount: Int {
         self.requestCookies.count
@@ -567,29 +557,16 @@ private actor ConcurrentClaudeFetchProbe {
     func organizationSessionCookie(requestCookie: String?) async -> String {
         self.requestCookies.append(requestCookie)
         let ordinal = self.requestCookies.count
-        let readyWaiters = self.organizationCountWaiters.filter { $0.0 <= ordinal }
-        self.organizationCountWaiters.removeAll { $0.0 <= ordinal }
-        readyWaiters.forEach { $0.1.resume() }
-        if ordinal == 1, !self.firstRequestReleased {
-            await withCheckedContinuation { continuation in
-                self.firstRequestReleaseWaiters.append(continuation)
-            }
-        }
+        if ordinal == 1 { await self.first.wait() }
         let value = ordinal == 1 ? "sk-ant-first-rotation" : "sk-ant-second-rotation"
         return "sessionKey=\(value); Path=/; HttpOnly"
     }
 
-    func waitForOrganizationCount(_ count: Int) async {
-        if self.requestCookies.count >= count { return }
-        await withCheckedContinuation { continuation in
-            self.organizationCountWaiters.append((count, continuation))
+    func waitForOrganizationCount(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) {
+            self.requestCookies.count >= count
         }
     }
 
-    func releaseFirstRequest() {
-        self.firstRequestReleased = true
-        let waiters = self.firstRequestReleaseWaiters
-        self.firstRequestReleaseWaiters.removeAll()
-        waiters.forEach { $0.resume() }
-    }
+    func releaseFirstRequest() { self.first.open() }
 }

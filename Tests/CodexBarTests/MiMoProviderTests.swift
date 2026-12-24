@@ -557,17 +557,17 @@ struct MiMoProviderTests {
 
     @Test(.timeLimit(.minutes(1)))
     func `required balance failure cancels optional mimo requests`() async throws {
-        let optionalStarted = MiMoOptionalRequestGate()
+        let optionalStarted = TestGate()
         let cancellations = AsyncStream<Void>.makeStream()
         defer { cancellations.continuation.finish() }
         let transport = ProviderHTTPTransportStub { request in
             let path = try #require(request.url?.path)
             if path.hasSuffix("/balance") {
-                await optionalStarted.wait()
+                await optionalStarted.waitForOpen()
                 throw URLError(.userAuthenticationRequired)
             }
 
-            await optionalStarted.open()
+            optionalStarted.open()
             do {
                 try await Task.sleep(for: .seconds(60))
                 Issue.record("Optional request reached its hang guard without cancellation")
@@ -627,27 +627,6 @@ struct MiMoProviderTests {
         } catch let error as MiMoUsageError {
             guard case .parseFailed = error else { throw error }
             #expect(!MiMoWebFetchStrategy.shouldFallbackToLocal(error: error))
-        }
-    }
-}
-
-private actor MiMoOptionalRequestGate {
-    private var isOpen = false
-    private var continuations: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        guard !self.isOpen else { return }
-        await withCheckedContinuation { continuation in
-            self.continuations.append(continuation)
-        }
-    }
-
-    func open() {
-        self.isOpen = true
-        let continuations = self.continuations
-        self.continuations.removeAll()
-        for continuation in continuations {
-            continuation.resume()
         }
     }
 }

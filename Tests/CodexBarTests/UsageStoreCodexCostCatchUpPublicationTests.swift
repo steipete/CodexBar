@@ -491,9 +491,9 @@ struct UsageStoreCodexCostCatchUpPublicationTests {
         returnsToOriginalRoot: Bool) async throws
     {
         let store = try Self.makeStore(suite: "pi-root-change-\(returnsToOriginalRoot)")
-        let gate = PiCatchUpCachedReadGate()
+        let gate = TestGate()
         defer {
-            gate.release()
+            gate.open()
             store.cancelCodexCostCatchUp()
         }
         let piMetadata = try #require(ProviderRegistry.shared.metadata[.pi])
@@ -512,13 +512,13 @@ struct UsageStoreCodexCostCatchUpPublicationTests {
         store._test_tokenUsageRefreshOverride = { _, _ in }
         store._test_widgetSnapshotSaveOverride = { _ in }
         store._test_cachedCodexTokenSnapshotLoaderOverride = { _, _, _ in
-            await gate.enter()
+            await gate.wait()
             return (Self.snapshot(tokens: 200, now: oldTime), oldTime, nil)
         }
 
         store.startCodexCostCatchUpIfNeeded(mode: .accelerated)
         let catchUp = try #require(store.codexCostCatchUpTask)
-        await gate.waitForStart()
+        await gate.waitForArrival()
         await root.set("root-B")
         #expect(await store.refreshPiHistoryScope(for: .codex))
         if returnsToOriginalRoot {
@@ -529,7 +529,7 @@ struct UsageStoreCodexCostCatchUpPublicationTests {
         #expect(store.tokenSnapshotPublicationRevision(for: .codex) == originalPublicationRevision)
         #expect(store.tokenSnapshotPublicationForCurrentProviderConfig(for: .codex) == nil)
         store.tokenErrors[.codex] = "Error belonging to the current Pi scope"
-        gate.release()
+        gate.open()
         await catchUp.value
 
         #expect(store.piHistoryScopeFingerprint == (returnsToOriginalRoot ? "root-A" : "root-B"))
@@ -674,35 +674,6 @@ private actor PiCatchUpScopeValue {
 
     func set(_ value: String) {
         self.value = value
-    }
-}
-
-@MainActor
-private final class PiCatchUpCachedReadGate {
-    private var started = false
-    private var released = false
-    private var startWaiters: [CheckedContinuation<Void, Never>] = []
-    private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
-
-    func enter() async {
-        self.started = true
-        let waiters = self.startWaiters
-        self.startWaiters.removeAll()
-        waiters.forEach { $0.resume() }
-        guard !self.released else { return }
-        await withCheckedContinuation { self.releaseWaiters.append($0) }
-    }
-
-    func waitForStart() async {
-        guard !self.started else { return }
-        await withCheckedContinuation { self.startWaiters.append($0) }
-    }
-
-    func release() {
-        self.released = true
-        let waiters = self.releaseWaiters
-        self.releaseWaiters.removeAll()
-        waiters.forEach { $0.resume() }
     }
 }
 

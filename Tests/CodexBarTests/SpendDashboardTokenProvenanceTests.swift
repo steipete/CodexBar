@@ -399,37 +399,18 @@ struct SpendDashboardTokenProvenanceTests {
 
 private actor SpendDashboardProvenanceGate {
     private var callCount = 0
-    private var firstReleased = false
-    private var releaseContinuations: [CheckedContinuation<Void, Never>] = []
-    private var callWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    private let first = TestGate()
 
     func enter() async -> Int {
         self.callCount += 1
         let call = self.callCount
-        let ready = self.callWaiters.filter { self.callCount >= $0.count }
-        self.callWaiters.removeAll { self.callCount >= $0.count }
-        ready.forEach { $0.continuation.resume() }
-        if call == 1, !self.firstReleased {
-            await withCheckedContinuation { continuation in
-                self.releaseContinuations.append(continuation)
-            }
-        }
+        if call == 1 { await self.first.wait() }
         return call
     }
 
-    func waitForCalls(_ count: Int) async {
-        if self.callCount >= count {
-            return
-        }
-        await withCheckedContinuation { continuation in
-            self.callWaiters.append((count, continuation))
-        }
+    func waitForCalls(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) { self.callCount >= count }
     }
 
-    func releaseFirst() {
-        self.firstReleased = true
-        let continuations = self.releaseContinuations
-        self.releaseContinuations.removeAll()
-        continuations.forEach { $0.resume() }
-    }
+    func releaseFirst() { self.first.open() }
 }

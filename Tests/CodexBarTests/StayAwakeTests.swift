@@ -127,43 +127,46 @@ struct StayAwakeTests {
     }
 
     @Test
-    func `old scan cannot acquire after disabling and reenabling`() async throws {
+    func `old scan cannot acquire after disabling and reenabling`() async {
         let settings = testSettingsStore(suiteName: "awake-stale")
         settings.stayAwakeEnabled = true
         let assertions = Assertions()
         let scan = DeferredScan()
+        let session = Self.session(pid: 42)
         let store = AgentSessionsStore(
             settings: settings,
-            localScan: { _, _ in await .init(sessions: scan.scan()) },
+            localScan: { _, _ in
+                await scan.scan()
+                return .init(sessions: [session])
+            },
             remoteHostDiscovery: { [] },
             remoteFetch: { _ in [] },
             powerAssertion: assertions.api)
         store.start()
-        try await requireEventually(timeout: .seconds(30)) { await scan.count == 1 }
+        await scan.first.waitForArrival()
+        #expect(await scan.count == 1)
         settings.stayAwakeEnabled = false
         store.settingsDidChange(remoteConfigurationChanged: false)
         settings.stayAwakeEnabled = true
         store.settingsDidChange(remoteConfigurationChanged: false)
-        await scan.release([Self.session(pid: 42)])
-        try await requireEventually(timeout: .seconds(30)) { await scan.count == 2 }
+        scan.first.open()
+        await scan.second.waitForArrival()
+        #expect(await scan.count == 2)
         #expect(assertions.counts.0 == 0)
         store.stop()
-        await scan.release([Self.session(pid: 42)])
+        scan.second.open()
         await store.refreshLocal()
         #expect(assertions.counts.0 == 0)
     }
 
     private actor DeferredScan {
-        var count = 0
-        var continuation: CheckedContinuation<[AgentSession], Never>?
-        func scan() async -> [AgentSession] {
-            self.count += 1
-            return await withCheckedContinuation { self.continuation = $0 }
-        }
+        let first = TestGate()
+        let second = TestGate()
+        private(set) var count = 0
 
-        func release(_ sessions: [AgentSession]) {
-            self.continuation?.resume(returning: sessions)
-            self.continuation = nil
+        func scan() async {
+            self.count += 1
+            await (self.count == 1 ? self.first : self.second).wait()
         }
     }
 

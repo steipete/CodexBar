@@ -718,8 +718,8 @@ actor RefreshCompletionProbe {
 actor BlockingManagedOpenAIDashboardLoader {
     private typealias ResultContinuation = CheckedContinuation<Result<OpenAIDashboardSnapshot, Error>, Never>
 
+    private var earlyResults: [Result<OpenAIDashboardSnapshot, Error>] = []
     private var continuations: [(id: UUID, continuation: ResultContinuation)] = []
-    private var startWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
     private var started: Int = 0
     private var cancelledIDs: Set<UUID> = []
     private var rejectsNewCalls = false
@@ -730,10 +730,12 @@ actor BlockingManagedOpenAIDashboardLoader {
             await withCheckedContinuation { (continuation: ResultContinuation) in
                 if self.rejectsNewCalls || Task.isCancelled {
                     continuation.resume(returning: .failure(CancellationError()))
+                } else if !self.earlyResults.isEmpty {
+                    self.started += 1
+                    continuation.resume(returning: self.earlyResults.removeFirst())
                 } else {
                     self.continuations.append((id: id, continuation: continuation))
                     self.started += 1
-                    self.resumeReadyStartWaiters()
                 }
             }
         } onCancel: {
@@ -742,13 +744,8 @@ actor BlockingManagedOpenAIDashboardLoader {
         return try result.get()
     }
 
-    func waitUntilStarted(count: Int = 1) async {
-        if self.started >= count {
-            return
-        }
-        await withCheckedContinuation { continuation in
-            self.startWaiters.append((count: count, continuation: continuation))
-        }
+    func waitUntilStarted(count: Int = 1, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) { self.started >= count }
     }
 
     func waitUntilStartedWithin(count: Int = 1, timeout: Duration = testWaitTimeout) async -> Bool {
@@ -760,7 +757,10 @@ actor BlockingManagedOpenAIDashboardLoader {
     }
 
     func resumeNext(with result: Result<OpenAIDashboardSnapshot, Error>) {
-        guard !self.continuations.isEmpty else { return }
+        guard !self.continuations.isEmpty else {
+            self.earlyResults.append(result)
+            return
+        }
         let record = self.continuations.removeFirst()
         self.cancelledIDs.remove(record.id)
         record.continuation.resume(returning: result)
@@ -774,18 +774,6 @@ actor BlockingManagedOpenAIDashboardLoader {
         continuations.forEach { $0.continuation.resume(returning: .failure(CancellationError())) }
     }
 
-    private func resumeReadyStartWaiters() {
-        var remaining: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
-        for waiter in self.startWaiters {
-            if self.started >= waiter.count {
-                waiter.continuation.resume()
-            } else {
-                remaining.append(waiter)
-            }
-        }
-        self.startWaiters = remaining
-    }
-
     private func cancel(id: UUID) {
         guard self.continuations.contains(where: { $0.id == id }) else { return }
         _ = self.cancelledIDs.insert(id)
@@ -795,8 +783,8 @@ actor BlockingManagedOpenAIDashboardLoader {
 actor BlockingCreditsLoader {
     private typealias ResultContinuation = CheckedContinuation<Result<CreditsSnapshot, Error>, Never>
 
+    private var earlyResults: [Result<CreditsSnapshot, Error>] = []
     private var continuations: [(id: UUID, continuation: ResultContinuation)] = []
-    private var startWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
     private var started = 0
     private var cancellations = 0
     private var cancelledIDs: Set<UUID> = []
@@ -808,10 +796,12 @@ actor BlockingCreditsLoader {
             await withCheckedContinuation { (continuation: ResultContinuation) in
                 if self.rejectsNewCalls || Task.isCancelled {
                     continuation.resume(returning: .failure(CancellationError()))
+                } else if !self.earlyResults.isEmpty {
+                    self.started += 1
+                    continuation.resume(returning: self.earlyResults.removeFirst())
                 } else {
                     self.continuations.append((id: id, continuation: continuation))
                     self.started += 1
-                    self.resumeReadyStartWaiters()
                 }
             }
         } onCancel: {
@@ -820,13 +810,8 @@ actor BlockingCreditsLoader {
         return try result.get()
     }
 
-    func waitUntilStarted(count: Int = 1) async {
-        if self.started >= count {
-            return
-        }
-        await withCheckedContinuation { continuation in
-            self.startWaiters.append((count: count, continuation: continuation))
-        }
+    func waitUntilStarted(count: Int = 1, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) { self.started >= count }
     }
 
     func waitUntilStartedWithin(count: Int = 1, timeout: Duration = testWaitTimeout) async -> Bool {
@@ -846,14 +831,20 @@ actor BlockingCreditsLoader {
     }
 
     func resumeNext(with result: Result<CreditsSnapshot, Error>) {
-        guard !self.continuations.isEmpty else { return }
+        guard !self.continuations.isEmpty else {
+            self.earlyResults.append(result)
+            return
+        }
         let record = self.continuations.removeFirst()
         self.cancelledIDs.remove(record.id)
         record.continuation.resume(returning: result)
     }
 
     func resumeLast(with result: Result<CreditsSnapshot, Error>) {
-        guard !self.continuations.isEmpty else { return }
+        guard !self.continuations.isEmpty else {
+            self.earlyResults.append(result)
+            return
+        }
         let record = self.continuations.removeLast()
         self.cancelledIDs.remove(record.id)
         record.continuation.resume(returning: result)
@@ -867,18 +858,6 @@ actor BlockingCreditsLoader {
         continuations.forEach { $0.continuation.resume(returning: .failure(CancellationError())) }
     }
 
-    private func resumeReadyStartWaiters() {
-        var remaining: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
-        for waiter in self.startWaiters {
-            if self.started >= waiter.count {
-                waiter.continuation.resume()
-            } else {
-                remaining.append(waiter)
-            }
-        }
-        self.startWaiters = remaining
-    }
-
     private func cancel(id: UUID) {
         guard self.continuations.contains(where: { $0.id == id }), self.cancelledIDs.insert(id).inserted else { return }
         self.cancellations += 1
@@ -886,37 +865,16 @@ actor BlockingCreditsLoader {
 }
 
 private actor OpenAIDashboardImportCallTracker {
-    private var calls: Int = 0
-    private var waiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    private var calls = 0
 
     func recordCall() -> Int {
         self.calls += 1
-        self.resumeReadyWaiters()
         return self.calls
     }
 
-    func waitUntilCalls(count: Int) async {
-        if self.calls >= count {
-            return
-        }
-        await withCheckedContinuation { continuation in
-            self.waiters.append((count: count, continuation: continuation))
-        }
+    func waitUntilCalls(count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) { self.calls >= count }
     }
 
-    func callCount() -> Int {
-        self.calls
-    }
-
-    private func resumeReadyWaiters() {
-        var remaining: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
-        for waiter in self.waiters {
-            if self.calls >= waiter.count {
-                waiter.continuation.resume()
-            } else {
-                remaining.append(waiter)
-            }
-        }
-        self.waiters = remaining
-    }
+    func callCount() -> Int { self.calls }
 }

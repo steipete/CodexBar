@@ -226,28 +226,19 @@ final class ClaudeSwapReconciliationFixture {
 
 @MainActor
 final class ClaudeSwapReconciliationAmbientGate {
-    private(set) var entered = false
-    private(set) var callCount = 0
+    private let gate = TestGate()
     private(set) var requestedUnexpectedProvider = false
-    private var released = false
-    private var continuations: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        self.entered = true
-        self.callCount += 1
-        guard !self.released else { return }
-        await withCheckedContinuation { self.continuations.append($0) }
+    var entered: Bool {
+        self.gate.isWaiting
     }
 
+    var callCount: Int {
+        self.gate.arrivals
+    }
+
+    func wait() async { await self.gate.wait() }
     func rejectUnexpectedProvider() { self.requestedUnexpectedProvider = true }
-
-    func release() {
-        self.released = true
-        for continuation in self.continuations {
-            continuation.resume()
-        }
-        self.continuations.removeAll()
-    }
+    func release() { self.gate.open() }
 }
 
 private struct ClaudeSwapReconciliationAmbientStrategy: ProviderFetchStrategy {

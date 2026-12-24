@@ -1106,14 +1106,8 @@ private struct CancellationAfterCredentialSwapFetchStrategy: ProviderFetchStrate
 }
 
 private actor CredentialSwapCancellationSequence {
-    private struct StartWaiter {
-        let count: Int
-        let continuation: CheckedContinuation<Void, Never>
-    }
-
     private let credentialsFileURL: URL
     private var starts = 0
-    private var startWaiters: [StartWaiter] = []
 
     init(credentialsFileURL: URL) {
         self.credentialsFileURL = credentialsFileURL
@@ -1122,7 +1116,6 @@ private actor CredentialSwapCancellationSequence {
     func fetch() async throws -> ProviderFetchResult {
         self.starts += 1
         let call = self.starts
-        self.resumeReadyStartWaiters()
         if call == 1 {
             try Data("{\"updated\":true}".utf8).write(to: self.credentialsFileURL)
             try await Task.sleep(for: .seconds(60))
@@ -1130,17 +1123,8 @@ private actor CredentialSwapCancellationSequence {
         throw CancellationError()
     }
 
-    func waitUntilStarted(count: Int) async {
-        guard self.starts < count else { return }
-        await withCheckedContinuation { continuation in
-            self.startWaiters.append(StartWaiter(count: count, continuation: continuation))
-        }
-    }
-
-    private func resumeReadyStartWaiters() {
-        let ready = self.startWaiters.filter { $0.count <= self.starts }
-        self.startWaiters.removeAll { $0.count <= self.starts }
-        ready.forEach { $0.continuation.resume() }
+    func waitUntilStarted(count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) { self.starts >= count }
     }
 }
 

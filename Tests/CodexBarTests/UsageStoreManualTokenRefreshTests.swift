@@ -4,54 +4,22 @@ import Testing
 @testable import CodexBar
 
 private actor TokenRefreshGate {
-    private var didStart = false
-    private var didFinish = false
-    private var released = false
-    private var startWaiters: [CheckedContinuation<Void, Never>] = []
-    private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
-    private var finishWaiters: [CheckedContinuation<Void, Never>] = []
+    private let gate = TestGate()
+    let finished = TestGate()
     private(set) var calls: [(provider: UsageProvider, force: Bool)] = []
 
     func run(provider: UsageProvider, force: Bool) async {
-        self.didStart = true
         self.calls.append((provider, force))
-        let started = self.startWaiters
-        self.startWaiters.removeAll()
-        started.forEach { $0.resume() }
-        if !self.released {
-            await withCheckedContinuation { continuation in
-                self.releaseWaiters.append(continuation)
-            }
-        }
-        self.didFinish = true
-        let finished = self.finishWaiters
-        self.finishWaiters.removeAll()
-        finished.forEach { $0.resume() }
+        await self.gate.wait()
+        self.finished.open()
     }
 
-    func waitForStart() async {
-        if self.didStart { return }
-        await withCheckedContinuation { continuation in
-            self.startWaiters.append(continuation)
-        }
+    func waitForStart(sourceLocation: SourceLocation = #_sourceLocation) async {
+        await self.gate.waitForArrival(sourceLocation: sourceLocation)
     }
 
     func release() {
-        self.released = true
-        let waiters = self.releaseWaiters
-        self.releaseWaiters.removeAll()
-        waiters.forEach { $0.resume() }
-    }
-
-    func hasFinished() -> Bool {
-        self.didFinish
-    }
-
-    func waitForFinish() async {
-        if self.didFinish { return }
-        await withCheckedContinuation { continuation in
-            self.finishWaiters.append(continuation)
-        }
+        self.gate.open()
     }
 }
 
@@ -172,13 +140,13 @@ struct UsageStoreManualTokenRefreshTests {
 
         await gate.waitForStart()
         #expect(await completion.isCompleted() == false)
-        #expect(await gate.hasFinished() == false)
+        #expect(gate.finished.isOpen == false)
 
         await gate.release()
         await task.value
 
         #expect(await completion.isCompleted())
-        #expect(await gate.hasFinished())
+        #expect(gate.finished.isOpen)
         #expect(await gate.calls.map(\.provider) == [.codex])
         #expect(await gate.calls.map(\.force) == [true])
     }
@@ -223,8 +191,8 @@ struct UsageStoreManualTokenRefreshTests {
         await task.value
 
         #expect(await completion.isCompleted())
-        #expect(await scheduledGate.hasFinished())
-        #expect(await forcedGate.hasFinished())
+        #expect(scheduledGate.finished.isOpen)
+        #expect(forcedGate.finished.isOpen)
         #expect(await recorder.calls.map(\.provider) == [.codex, .codex])
         #expect(await recorder.calls.map(\.force) == [false, true])
     }
@@ -255,7 +223,7 @@ struct UsageStoreManualTokenRefreshTests {
         }
 
         await forcedGate.waitForStart()
-        #expect(await scheduledGate.hasFinished() == false)
+        #expect(scheduledGate.finished.isOpen == false)
         #expect(await completion.isCompleted() == false)
         #expect(await recorder.calls.map(\.provider) == [.codex, .claude])
         #expect(await recorder.calls.map(\.force) == [false, true])
@@ -263,10 +231,10 @@ struct UsageStoreManualTokenRefreshTests {
         await forcedGate.release()
         await task.value
         #expect(await completion.isCompleted())
-        #expect(await scheduledGate.hasFinished() == false)
+        #expect(scheduledGate.finished.isOpen == false)
 
         await scheduledGate.release()
-        await scheduledGate.waitForFinish()
+        await scheduledGate.finished.waitForOpen()
     }
 
     @Test
@@ -303,10 +271,10 @@ struct UsageStoreManualTokenRefreshTests {
 
         await store.refresh(forceTokenUsage: false)
         await gate.waitForStart()
-        #expect(await gate.hasFinished() == false)
+        #expect(gate.finished.isOpen == false)
 
         await gate.release()
-        await gate.waitForFinish()
+        await gate.finished.waitForOpen()
         let calls = await gate.calls
         #expect(calls.map(\.provider) == [.codex])
         #expect(calls.map(\.force) == [false])

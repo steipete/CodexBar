@@ -5,23 +5,15 @@ import Testing
 struct KimiSubscriptionEnrichmentTests {
     @Test(.timeLimit(.minutes(1)))
     func `slow plan metadata cannot discard completed subscription quotas`() async throws {
-        let plan = KimiEnrichmentLatch()
-        let hangGuard = plan.hangGuard()
-        defer { hangGuard.cancel() }
+        let plan = TestGate()
+        defer { plan.open() }
         let transport = Self.transport(plan: plan)
-        let snapshot: KimiUsageSnapshot
-        do {
-            snapshot = try await KimiUsageFetcher.fetchUsage(
-                authToken: "fixture-web-token",
-                transport: transport,
-                subscriptionGrace: .milliseconds(100))
-        } catch {
-            await plan.release()
-            throw error
-        }
-        let planWasRequested = await plan.started
-        #expect(await !plan.released)
-        await plan.release()
+        let snapshot = try await KimiUsageFetcher.fetchUsage(
+            authToken: "fixture-web-token",
+            transport: transport,
+            subscriptionGrace: .milliseconds(100))
+        let planWasRequested = plan.isWaiting
+        #expect(!plan.isOpen)
 
         #expect(planWasRequested)
         #expect(snapshot.weekly?.used == "25")
@@ -35,21 +27,13 @@ struct KimiSubscriptionEnrichmentTests {
 
     @Test(.timeLimit(.minutes(1)))
     func `API usage retains completed monthly quota while plan enrichment times out`() async throws {
-        let plan = KimiEnrichmentLatch()
-        let hangGuard = plan.hangGuard()
-        defer { hangGuard.cancel() }
-        let snapshot: KimiUsageSnapshot
-        do {
-            snapshot = try await KimiUsageFetcher.fetchCodeAPIUsage(
-                apiKey: "fixture-api-key",
-                webAuthToken: "fixture-web-token",
-                transport: Self.transport(plan: plan))
-        } catch {
-            await plan.release()
-            throw error
-        }
-        #expect(await !plan.released)
-        await plan.release()
+        let plan = TestGate()
+        defer { plan.open() }
+        let snapshot = try await KimiUsageFetcher.fetchCodeAPIUsage(
+            apiKey: "fixture-api-key",
+            webAuthToken: "fixture-web-token",
+            transport: Self.transport(plan: plan))
+        #expect(!plan.isOpen)
         #expect(snapshot.weekly?.used == "25")
         #expect(snapshot.subscriptionBalance?.amountUsedRatio == 0.42)
         #expect(snapshot.subscriptionCodeWeeklyLimit?.ratio == 0.17)
@@ -58,21 +42,13 @@ struct KimiSubscriptionEnrichmentTests {
 
     @Test
     func `plan can complete independently of stalled statistics`() async throws {
-        let stats = KimiEnrichmentLatch()
-        let hangGuard = stats.hangGuard()
-        defer { hangGuard.cancel() }
-        let snapshot: KimiUsageSnapshot
-        do {
-            snapshot = try await KimiUsageFetcher.fetchUsage(
-                authToken: "fixture-web-token",
-                transport: Self.transport(plan: stats, stalledPath: "/GetSubscriptionStats"),
-                subscriptionGrace: .milliseconds(100))
-        } catch {
-            await stats.release()
-            throw error
-        }
-        #expect(await !stats.released)
-        await stats.release()
+        let stats = TestGate()
+        defer { stats.open() }
+        let snapshot = try await KimiUsageFetcher.fetchUsage(
+            authToken: "fixture-web-token",
+            transport: Self.transport(plan: stats, stalledPath: "/GetSubscriptionStats"),
+            subscriptionGrace: .milliseconds(100))
+        #expect(!stats.isOpen)
         #expect(snapshot.weekly?.used == "25")
         #expect(snapshot.subscriptionBalance == nil)
         #expect(snapshot.planName == "Allegro")
@@ -80,16 +56,15 @@ struct KimiSubscriptionEnrichmentTests {
 
     @Test(.timeLimit(.minutes(1)))
     func `cancelled enrichment returns before a cancellation ignoring plan request`() async throws {
-        let plan = KimiEnrichmentLatch()
-        let hangGuard = plan.hangGuard()
-        defer { hangGuard.cancel() }
+        let plan = TestGate()
+        defer { plan.open() }
         let task = Task {
             try await KimiUsageFetcher.fetchUsage(
                 authToken: "fixture-web-token",
                 transport: Self.transport(plan: plan),
                 subscriptionGrace: .seconds(30))
         }
-        await plan.waitUntilStarted()
+        await plan.waitForArrival()
         task.cancel()
         do {
             _ = try await task.value
@@ -97,19 +72,18 @@ struct KimiSubscriptionEnrichmentTests {
         } catch {
             #expect(error is CancellationError)
         }
-        #expect(await !plan.released)
-        await plan.release()
+        #expect(!plan.isOpen)
     }
 
     private static func transport(
-        plan: KimiEnrichmentLatch,
+        plan: TestGate,
         stalledPath: String = "/GetSubscription") -> ProviderHTTPTransportHandler
     {
         ProviderHTTPTransportHandler { request in
             let url = try #require(request.url)
             let json: String
             if url.path.hasSuffix(stalledPath) {
-                await plan.hold()
+                await plan.waitWithTimeout()
             }
             if url.path.hasSuffix("/GetSubscription") {
                 json = Self.planJSON
@@ -138,44 +112,4 @@ struct KimiSubscriptionEnrichmentTests {
     {"subscription":{"active":true,"status":"SUBSCRIPTION_STATUS_ACTIVE",
     "goods":{"title":"Allegro"}}}
     """
-}
-
-actor KimiEnrichmentLatch {
-    private(set) var started = false
-    private var startedWaiters: [CheckedContinuation<Void, Never>] = []
-    private(set) var released = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    nonisolated func hangGuard() -> Task<Void, Never> {
-        Task {
-            do { try await Task.sleep(for: .seconds(60)) } catch { return }
-            Issue.record("Enrichment did not finish before the fixture hang guard")
-            await self.release()
-        }
-    }
-
-    func hold() async {
-        self.started = true
-        self.startedWaiters.forEach { $0.resume() }
-        self.startedWaiters.removeAll()
-        if self.released {
-            return
-        }
-        await withCheckedContinuation { self.waiters.append($0) }
-    }
-
-    func waitUntilStarted() async {
-        if self.started || self.released {
-            return
-        }
-        await withCheckedContinuation { self.startedWaiters.append($0) }
-    }
-
-    func release() {
-        self.released = true
-        self.startedWaiters.forEach { $0.resume() }
-        self.startedWaiters.removeAll()
-        self.waiters.forEach { $0.resume() }
-        self.waiters.removeAll()
-    }
 }

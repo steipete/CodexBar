@@ -15,7 +15,7 @@ struct GrokRemainingResetsRoutingTests {
             email: "account-a@example.com",
             to: grokHome)
 
-        let billingGate = GrokBillingGate()
+        let billingGate = TestGate()
         let tierAccount = LockIsolated<String?>(nil)
         let resetAccount = LockIsolated<String?>(nil)
         let resetCookie = LockIsolated<String?>(nil)
@@ -29,7 +29,7 @@ struct GrokRemainingResetsRoutingTests {
                 Self.webContext(includeOptionalUsage: true, grokHome: grokHome),
                 webBilling: { capturedCredentials in
                     let credentials = try capturedCredentials.get()
-                    await billingGate.waitUntilReleased()
+                    await billingGate.wait()
                     return GrokWebBillingResult(
                         snapshot: GrokWebBillingSnapshot(
                             usedPercent: 29,
@@ -50,14 +50,14 @@ struct GrokRemainingResetsRoutingTests {
                 })
         }
 
-        await billingGate.waitUntilStarted()
+        await billingGate.waitForArrival()
         try Self.writeAuth(
             accessToken: "token-b",
             email: "account-b@example.com",
             to: grokHome)
         let credentialsB = try GrokCredentialsStore.load(env: ["GROK_HOME": grokHome.path])
         #expect(credentialsB.email == "account-b@example.com")
-        await billingGate.release()
+        billingGate.open()
 
         let result = try await fetchTask.value
         #expect(result.usage.primary?.usedPercent == 29)
@@ -253,39 +253,5 @@ struct GrokRemainingResetsRoutingTests {
         try Data(auth.utf8).write(
             to: grokHome.appendingPathComponent("auth.json"),
             options: .atomic)
-    }
-}
-
-private actor GrokBillingGate {
-    private var started = false
-    private var released = false
-    private var startWaiters: [CheckedContinuation<Void, Never>] = []
-    private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
-
-    func waitUntilReleased() async {
-        if !self.started {
-            self.started = true
-            let waiters = self.startWaiters
-            self.startWaiters.removeAll()
-            waiters.forEach { $0.resume() }
-        }
-        guard !self.released else { return }
-        await withCheckedContinuation { continuation in
-            self.releaseWaiters.append(continuation)
-        }
-    }
-
-    func waitUntilStarted() async {
-        guard !self.started else { return }
-        await withCheckedContinuation { continuation in
-            self.startWaiters.append(continuation)
-        }
-    }
-
-    func release() {
-        self.released = true
-        let waiters = self.releaseWaiters
-        self.releaseWaiters.removeAll()
-        waiters.forEach { $0.resume() }
     }
 }

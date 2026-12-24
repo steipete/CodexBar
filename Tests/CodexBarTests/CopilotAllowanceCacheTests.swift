@@ -22,7 +22,7 @@ struct CopilotAllowanceCacheTests {
             secondary: nil,
             details: old.details,
             updatedAt: old.updatedAt.addingTimeInterval(60))
-        let gate = CopilotAllowanceResponseGate()
+        let gate = TestGate()
         fixture.store._test_providerFetchOutcomeOverride = { _ in
             await gate.wait()
             return ProviderFetchOutcome(
@@ -36,7 +36,7 @@ struct CopilotAllowanceCacheTests {
                 attempts: [])
         }
         let refresh = Task { await fixture.store.refreshProvider(.copilot, allowDisabled: true) }
-        await expectEventually { gate.started }
+        await gate.waitForArrival()
         if accountOverride {
             fixture.store.setCopilotSeatCreditEntitlement(clear ? "" : "7000")
         } else if clear {
@@ -45,7 +45,7 @@ struct CopilotAllowanceCacheTests {
             fixture.settings.copilotSeatCreditEntitlementRaw = "7000"
             fixture.store.updateCopilotSeatCreditEntitlement(7000)
         }
-        gate.resume()
+        gate.open()
         await refresh.value
         fixture.store._test_providerFetchOutcomeOverride = { _ in
             ProviderFetchOutcome(result: .failure(URLError(.notConnectedToInternet)), attempts: [])
@@ -190,24 +190,6 @@ struct CopilotAllowanceCacheTests {
         #expect(fixture.store.snapshots[.copilot] == nil)
         #expect(fixture.store.lastKnownResetSnapshots[.copilot] == nil)
         #expect(fixture.store.accountSnapshots[.copilot]?.contains { $0.id == account.id } != true)
-    }
-}
-
-@MainActor
-final class CopilotAllowanceResponseGate {
-    var started = false
-    private var continuation: CheckedContinuation<Void, Never>?
-
-    func wait() async {
-        await withCheckedContinuation { continuation in
-            self.continuation = continuation
-            self.started = true
-        }
-    }
-
-    func resume() {
-        self.continuation?.resume()
-        self.continuation = nil
     }
 }
 

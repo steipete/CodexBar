@@ -398,32 +398,53 @@ struct ThrowingTestCodexFetchStrategy: ProviderFetchStrategy {
     }
 }
 
-actor BlockingCodexFetchStrategy {
-    private var waiters: [CheckedContinuation<Result<UsageSnapshot, Error>, Never>] = []
-    private var startedWaiters: [CheckedContinuation<Void, Never>] = []
-    private var didStart = false
-
-    func awaitResult() async throws -> UsageSnapshot {
-        self.didStart = true
-        self.startedWaiters.forEach { $0.resume() }
-        self.startedWaiters.removeAll()
-        let result = await withCheckedContinuation { continuation in
-            self.waiters.append(continuation)
+extension CodexAccountScopedRefreshTests {
+    @Test
+    func `early snapshot releases keep their results in order`() async throws {
+        let loader = BlockingCodexFetchStrategy()
+        await loader.resume(with: .success(self.codexSnapshot(email: "alpha@example.com", usedPercent: 10)))
+        await loader.resume(with: .success(self.codexSnapshot(email: "alpha@example.com", usedPercent: 20)))
+        let finished = TestGate()
+        let reads = Task {
+            defer { finished.open() }
+            let first = try await loader.awaitResult()
+            let second = try await loader.awaitResult()
+            #expect(first.primary?.usedPercent == 10)
+            #expect(second.primary?.usedPercent == 20)
         }
-        return try result.get()
+        await finished.waitForOpen()
+        if !finished.isOpen { await loader.resume(with: .failure(CancellationError())) }
+        try await reads.value
+    }
+}
+
+typealias BlockingCodexFetchStrategy = BlockingSnapshotLoader<UsageSnapshot>
+typealias BlockingOpenAIDashboardLoader = BlockingSnapshotLoader<OpenAIDashboardSnapshot>
+
+/// Each release completes the current batch. An early result belongs to the next request.
+actor BlockingSnapshotLoader<Snapshot: Sendable> {
+    private var waiters: [CheckedContinuation<Snapshot, any Error>] = []
+    private var earlyResults: [Result<Snapshot, any Error>] = []
+
+    func awaitResult() async throws -> Snapshot {
+        if !self.earlyResults.isEmpty { return try self.earlyResults.removeFirst().get() }
+        return try await withCheckedThrowingContinuation { self.waiters.append($0) }
     }
 
-    func waitUntilStarted() async {
-        if self.didStart {
+    func waitUntilStarted(sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) {
+            !self.waiters.isEmpty
+        }
+    }
+
+    func resume(with result: Result<Snapshot, any Error>) {
+        if self.waiters.isEmpty {
+            self.earlyResults.append(result)
             return
         }
-        await withCheckedContinuation { continuation in
-            self.startedWaiters.append(continuation)
+        for waiter in self.waiters {
+            waiter.resume(with: result)
         }
-    }
-
-    func resume(with result: Result<UsageSnapshot, Error>) {
-        self.waiters.forEach { $0.resume(returning: result) }
         self.waiters.removeAll()
     }
 }
@@ -445,11 +466,11 @@ actor SequencedCodexSnapshotLoader {
     private let steps: [SequencedCodexSnapshotLoadStep]
     private var completedCallCount = 0
     private var startedCallCount = 0
-    private var releasedCalls: Set<Int> = []
-    private var gateWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+    private let gates: [TestGate]
 
     init(steps: [SequencedCodexSnapshotLoadStep]) {
         self.steps = steps
+        self.gates = steps.map { _ in TestGate() }
     }
 
     var callCount: Int {
@@ -464,11 +485,7 @@ actor SequencedCodexSnapshotLoader {
             throw TestRefreshError(message: "Unexpected Codex fetch call \(call)")
         }
         let step = self.steps[call - 1]
-        if step.isGated, !self.releasedCalls.contains(call) {
-            await withCheckedContinuation { continuation in
-                self.gateWaiters[call] = continuation
-            }
-        }
+        if step.isGated { await self.gates[call - 1].wait() }
         self.completedCallCount += 1
         return try step.result.get()
     }
@@ -479,8 +496,11 @@ actor SequencedCodexSnapshotLoader {
     }
 
     func release(call: Int) {
-        self.releasedCalls.insert(call)
-        self.gateWaiters.removeValue(forKey: call)?.resume()
+        guard self.gates.indices.contains(call - 1) else {
+            Issue.record("No gate for Codex snapshot call \(call)")
+            return
+        }
+        self.gates[call - 1].open()
     }
 
     @discardableResult
@@ -601,76 +621,36 @@ extension CodexAccountScopedRefreshTests {
     }
 }
 
-actor BlockingOpenAIDashboardLoader {
-    private var waiters: [CheckedContinuation<Result<OpenAIDashboardSnapshot, Error>, Never>] = []
-    private var startedWaiters: [CheckedContinuation<Void, Never>] = []
-    private var didStart = false
-
-    func awaitResult() async throws -> OpenAIDashboardSnapshot {
-        self.didStart = true
-        self.startedWaiters.forEach { $0.resume() }
-        self.startedWaiters.removeAll()
-        let result = await withCheckedContinuation { continuation in
-            self.waiters.append(continuation)
-        }
-        return try result.get()
-    }
-
-    func waitUntilStarted() async {
-        if self.didStart {
-            return
-        }
-        await withCheckedContinuation { continuation in
-            self.startedWaiters.append(continuation)
-        }
-    }
-
-    func resume(with result: Result<OpenAIDashboardSnapshot, Error>) {
-        self.waiters.forEach { $0.resume(returning: result) }
-        self.waiters.removeAll()
-    }
-}
-
 actor BlockingWidgetSnapshotSaver {
     private var snapshots: [WidgetSnapshot] = []
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-    private var startedWaiters: [CheckedContinuation<Void, Never>] = []
+    private var gates: [TestGate] = []
+    private var released = 0
 
     func save(_ snapshot: WidgetSnapshot) async {
         self.snapshots.append(snapshot)
-        self.startedWaiters.forEach { $0.resume() }
-        self.startedWaiters.removeAll()
-        await withCheckedContinuation { continuation in
-            self.waiters.append(continuation)
+        let gate = TestGate()
+        self.gates.append(gate)
+        if self.gates.count > self.released { await gate.wait() }
+    }
+
+    func waitUntilStarted(count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) {
+            self.snapshots.count >= count
         }
     }
 
-    func waitUntilStarted(count: Int) async {
-        if self.snapshots.count >= count {
-            return
-        }
-        await withCheckedContinuation { continuation in
-            self.startedWaiters.append(continuation)
-        }
-    }
-
-    func waitUntilStartedWithin(count: Int, timeout: Duration = testWaitTimeout) async -> Bool {
+    func waitUntilStartedWithin(count: Int, timeout: Duration = .seconds(10)) async -> Bool {
         await pollUntil(timeout: timeout) { self.snapshots.count >= count }
     }
 
-    func startedCount() -> Int {
-        self.snapshots.count
-    }
+    func startedCount() -> Int { self.snapshots.count }
 
     func resumeNext() {
-        guard !self.waiters.isEmpty else { return }
-        let waiter = self.waiters.removeFirst()
-        waiter.resume()
+        if self.released < self.gates.count { self.gates[self.released].open() }
+        self.released += 1
     }
 
-    func savedSnapshots() -> [WidgetSnapshot] {
-        self.snapshots
-    }
+    func savedSnapshots() -> [WidgetSnapshot] { self.snapshots }
 }
 
 actor RecordingWidgetSnapshotSaver {

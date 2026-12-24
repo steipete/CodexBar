@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct CodexAccountMenuPhaseFixture {
     let navigation: CodexWorkspacesNavigationFixture
-    let gate = CodexAccountMenuPhaseGate()
+    let gate = TestGate()
     let managedID = UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-111111111111")!
 
     var settings: SettingsStore {
@@ -86,7 +86,6 @@ struct CodexAccountMenuPhaseFixture {
         store._test_codexCreditsLoaderOverride = {
             CreditsSnapshot(remaining: 12, events: [], updatedAt: Date())
         }
-        store._test_codexAccountScopedRefreshDidComplete = { gate.completed = true }
     }
 
     func managedVisibleAccount() throws -> CodexVisibleAccount {
@@ -100,10 +99,9 @@ struct CodexAccountMenuPhaseFixture {
     }
 
     func cleanup() {
-        self.gate.release()
+        self.gate.open()
         self.store._test_providerRefreshOverride = nil
         self.store._test_codexCreditsLoaderOverride = nil
-        self.store._test_codexAccountScopedRefreshDidComplete = nil
         self.settings._test_managedCodexAccountStoreURL = nil
         self.settings._test_liveSystemCodexAccount = nil
         self.navigation.cleanup()
@@ -130,34 +128,9 @@ struct CodexAccountMenuPhaseFixture {
     }
 }
 
-@MainActor
-final class CodexAccountMenuPhaseGate {
-    private(set) var entered = false
-    private(set) var startCount = 0
-    var completed = false
-    var requestedUnexpectedProvider = false
-    private var released = false
-    private var continuations: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        self.entered = true
-        self.startCount += 1
-        guard !self.released else { return }
-        await withCheckedContinuation { self.continuations.append($0) }
-    }
-
-    func release() {
-        self.released = true
-        for continuation in self.continuations {
-            continuation.resume()
-        }
-        self.continuations.removeAll()
-    }
-}
-
 private struct CodexAccountMenuPhaseStrategy: ProviderFetchStrategy {
     let provider: UsageProvider
-    let gate: CodexAccountMenuPhaseGate
+    let gate: TestGate
 
     var id: String {
         "synthetic-account-menu"
@@ -171,7 +144,6 @@ private struct CodexAccountMenuPhaseStrategy: ProviderFetchStrategy {
 
     func fetch(_: ProviderFetchContext) async throws -> ProviderFetchResult {
         guard self.provider == .codex else {
-            await MainActor.run { self.gate.requestedUnexpectedProvider = true }
             throw URLError(.unsupportedURL)
         }
         await self.gate.wait()

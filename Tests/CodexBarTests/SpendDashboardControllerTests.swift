@@ -129,30 +129,30 @@ struct SpendDashboardControllerTests {
     }
 
     @Test
-    func `replacement generation rejects stale completion`() async {
-        let gate = SpendDashboardLoaderGate()
+    func `replacement generation rejects stale completion`() async throws {
+        let gate = SpendDashboardResultBatchGate()
         let controller = Self.controller(gate: gate)
         let firstConfiguration = Self.configuration(account: "first")
         let secondConfiguration = Self.configuration(account: "second")
 
         controller.update(configuration: firstConfiguration)
-        await expectEventually { await gate.pendingCount == 1 }
+        try await gate.waitForPendingCount(1)
         controller.update(configuration: secondConfiguration)
-        await expectEventually { await gate.pendingCount == 2 }
+        try await gate.waitForPendingCount(2)
 
-        await gate.resume(at: 1, result: .init(inputs: [Self.input(cost: 2)], failedSourceIDs: []))
+        gate.resume(at: 1, result: .init(inputs: [Self.input(cost: 2)], failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 2)
         #expect(controller.generation == 2)
 
-        await gate.resume(at: 0, result: .init(inputs: [Self.input(cost: 1)], failedSourceIDs: []))
+        gate.resume(at: 0, result: .init(inputs: [Self.input(cost: 1)], failedSourceIDs: []))
         await Task.yield()
         #expect(controller.model.groups.first?.totalCost == 2)
     }
 
     @Test(arguments: [false, true])
-    func `refresh retains failed sources and drops omitted sources`(omittedSource: Bool) async {
-        let gate = SpendDashboardLoaderGate()
+    func `refresh retains failed sources and drops omitted sources`(omittedSource: Bool) async throws {
+        let gate = SpendDashboardResultBatchGate()
         let controller = Self.controller(gate: gate)
         let configuration = Self.configuration(account: "same")
         var inputs = [
@@ -162,14 +162,14 @@ struct SpendDashboardControllerTests {
         if omittedSource { inputs.append(Self.input(id: "openai", provider: .openai, cost: 2)) }
 
         controller.update(configuration: configuration)
-        await expectEventually { await gate.pendingCount == 1 }
-        await gate.resume(at: 0, result: .init(inputs: inputs, failedSourceIDs: []))
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(inputs: inputs, failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == (omittedSource ? 12 : 10))
 
         controller.refresh()
-        await expectEventually { await gate.pendingCount == 1 }
-        await gate.resume(at: 0, result: .init(inputs: [Self.input(cost: 8)], failedSourceIDs: ["claude"]))
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(inputs: [Self.input(cost: 8)], failedSourceIDs: ["claude"]))
         await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 11)
         #expect(controller.model.groups.first?.providers.count == 2)
@@ -178,13 +178,13 @@ struct SpendDashboardControllerTests {
     }
 
     @Test
-    func `changed data revision retains failed source with same ownership`() async {
-        let gate = SpendDashboardLoaderGate()
+    func `changed data revision retains failed source with same ownership`() async throws {
+        let gate = SpendDashboardResultBatchGate()
         let controller = Self.controller(gate: gate)
 
         controller.update(configuration: Self.configuration(account: "same", revision: "first"))
-        await expectEventually { await gate.pendingCount == 1 }
-        await gate.resume(at: 0, result: .init(
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(
             inputs: [
                 Self.input(cost: 7),
                 Self.input(id: "claude", provider: .claude, cost: 3),
@@ -194,11 +194,11 @@ struct SpendDashboardControllerTests {
         #expect(controller.failedSourceCount == 1)
 
         controller.update(configuration: Self.configuration(account: "same", revision: "second"))
-        await expectEventually { await gate.pendingCount == 1 }
+        try await gate.waitForPendingCount(1)
         #expect(controller.isRefreshing)
         #expect(controller.model.groups.first?.totalCost == 10)
         #expect(controller.failedSourceCount == 1)
-        await gate.resume(at: 0, result: .init(
+        gate.resume(at: 0, result: .init(
             inputs: [Self.input(cost: 8)],
             failedSourceIDs: ["claude"]))
         await expectEventually { !controller.isRefreshing }
@@ -208,8 +208,8 @@ struct SpendDashboardControllerTests {
     }
 
     @Test
-    func `snapshot spend replacement with unchanged metadata triggers reload`() async {
-        let gate = SpendDashboardLoaderGate()
+    func `snapshot spend replacement with unchanged metadata triggers reload`() async throws {
+        let gate = SpendDashboardResultBatchGate()
         let controller = Self.controller(gate: gate)
         let firstInput = Self.input(provider: .claude, cost: 3)
         let replacementInput = Self.input(provider: .claude, cost: 8)
@@ -230,14 +230,14 @@ struct SpendDashboardControllerTests {
         #expect(firstConfiguration.sourceRevisions != replacementConfiguration.sourceRevisions)
 
         controller.update(configuration: firstConfiguration)
-        await expectEventually { await gate.pendingCount == 1 }
-        await gate.resume(at: 0, result: .init(inputs: [firstInput], failedSourceIDs: []))
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(inputs: [firstInput], failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
         #expect(controller.model.groups.first?.totalCost == 3)
 
         controller.update(configuration: replacementConfiguration)
-        await expectEventually { await gate.pendingCount == 1 }
-        await gate.resume(at: 0, result: .init(inputs: [replacementInput], failedSourceIDs: []))
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(inputs: [replacementInput], failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
 
         #expect(controller.generation == 2)
@@ -300,8 +300,8 @@ struct SpendDashboardControllerTests {
     }
 
     @Test
-    func `changed provider ownership drops only stale source and retains unchanged failures`() async {
-        let gate = SpendDashboardLoaderGate()
+    func `changed provider ownership drops only stale source and retains unchanged failures`() async throws {
+        let gate = SpendDashboardResultBatchGate()
         let controller = Self.controller(gate: gate)
         let firstConfiguration = SpendDashboardConfiguration(
             costUsageEnabled: true,
@@ -317,8 +317,8 @@ struct SpendDashboardControllerTests {
             sourceRevisions: ["second"])
 
         controller.update(configuration: firstConfiguration)
-        await expectEventually { await gate.pendingCount == 1 }
-        await gate.resume(at: 0, result: .init(
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(
             inputs: [
                 Self.input(cost: 7),
                 Self.input(id: "claude", provider: .claude, cost: 3),
@@ -328,12 +328,12 @@ struct SpendDashboardControllerTests {
         await expectEventually { !controller.isRefreshing }
 
         controller.update(configuration: replacementConfiguration)
-        await expectEventually { await gate.pendingCount == 1 }
+        try await gate.waitForPendingCount(1)
         #expect(controller.isRefreshing)
         #expect(controller.model.groups.first?.totalCost == 9)
         #expect(Set(controller.model.groups.flatMap(\.providers).map(\.id)) == ["codex", "openai"])
         #expect(controller.failedSourceCount == 0)
-        await gate.resume(at: 0, result: .init(
+        gate.resume(at: 0, result: .init(
             inputs: [Self.input(cost: 8)],
             failedSourceIDs: ["claude", "openai"]))
         await expectEventually { !controller.isRefreshing }
@@ -585,8 +585,8 @@ struct SpendDashboardControllerTests {
     }
 
     @Test
-    func `force refresh reconciles loader drift through capture barrier without second loader`() async {
-        let gate = SpendDashboardLoaderGate()
+    func `force refresh reconciles loader drift through capture barrier without second loader`() async throws {
+        let gate = SpendDashboardResultBatchGate()
         let forceRecorder = SpendDashboardForceRecorder()
         let initialConfiguration = Self.configuration(account: "same", revision: "initial")
         let latestConfiguration = Self.configuration(account: "same", revision: "latest")
@@ -607,24 +607,24 @@ struct SpendDashboardControllerTests {
             loader: { request in await gate.load(request) })
 
         controller.update(configuration: initialConfiguration, force: true)
-        await expectEventually { await gate.pendingCount == 1 }
+        try await gate.waitForPendingCount(1)
         controller.update(configuration: latestConfiguration)
-        await gate.resume(at: 0, result: .init(inputs: [Self.input(cost: 1)], failedSourceIDs: []))
+        gate.resume(at: 0, result: .init(inputs: [Self.input(cost: 1)], failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
 
         #expect(controller.configuration == latestConfiguration)
         #expect(controller.generation == 2)
         #expect(controller.model.groups.first?.totalCost == 2)
         #expect(await forceRecorder.values == [.forceRefresh, .captureOnly])
-        #expect(await gate.pendingCount == 0)
+        #expect(gate.pendingCount == 0)
     }
 
     @Test
-    func `disablement cancels pending work and clears safely`() async {
-        let gate = SpendDashboardLoaderGate()
+    func `disablement cancels pending work and clears safely`() async throws {
+        let gate = SpendDashboardResultBatchGate()
         let controller = Self.controller(gate: gate)
         controller.update(configuration: Self.configuration(account: "enabled"))
-        await expectEventually { await gate.pendingCount == 1 }
+        try await gate.waitForPendingCount(1)
 
         controller.update(configuration: SpendDashboardConfiguration(
             costUsageEnabled: false,
@@ -633,7 +633,7 @@ struct SpendDashboardControllerTests {
         #expect(!controller.isRefreshing)
         #expect(controller.model.groups.isEmpty)
 
-        await gate.resume(at: 0, result: .init(inputs: [Self.input(cost: 99)], failedSourceIDs: []))
+        gate.resume(at: 0, result: .init(inputs: [Self.input(cost: 99)], failedSourceIDs: []))
         await Task.yield()
         #expect(controller.model.groups.isEmpty)
     }
@@ -679,7 +679,7 @@ struct SpendDashboardControllerTests {
             nowProvider: { Self.fixtureNow })
     }
 
-    static func controller(gate: SpendDashboardLoaderGate) -> SpendDashboardController {
+    static func controller(gate: SpendDashboardResultBatchGate) -> SpendDashboardController {
         let controllerBox = SpendDashboardControllerBox()
         let captureStore = SpendDashboardCapturedInputStore()
         let controller = SpendDashboardController(
@@ -950,7 +950,7 @@ struct SpendDashboardControllerRevisionTests {
     }
 
     @Test
-    func `same timestamp completeness mutations reload with metric specific validity`() async {
+    func `same timestamp completeness mutations reload with metric specific validity`() async throws {
         let mutations: [CompletenessReloadCase] = [
             .init(
                 name: "last 30 day aggregates",
@@ -984,7 +984,7 @@ struct SpendDashboardControllerRevisionTests {
                 snapshot: mutation.snapshot,
                 settings: settings,
                 store: store)
-            let gate = SpendDashboardLoaderGate()
+            let gate = SpendDashboardResultBatchGate()
             let controller = Self.controller(gate: gate)
 
             #expect(
@@ -992,8 +992,8 @@ struct SpendDashboardControllerRevisionTests {
                 "\(mutation.name) must invalidate the dashboard request")
 
             controller.update(configuration: baselineConfiguration)
-            await expectEventually { await gate.pendingCount == 1 }
-            await gate.resume(at: 0, result: .init(
+            try await gate.waitForPendingCount(1)
+            gate.resume(at: 0, result: .init(
                 inputs: [Self.input(provider: .claude, snapshot: baseline)],
                 failedSourceIDs: []))
             await expectEventually { !controller.isRefreshing }
@@ -1001,8 +1001,8 @@ struct SpendDashboardControllerRevisionTests {
             #expect(controller.model.groups.first?.modelHistoryCompleteness == .complete)
 
             controller.update(configuration: replacementConfiguration)
-            await expectEventually { await gate.pendingCount == 1 }
-            await gate.resume(at: 0, result: .init(
+            try await gate.waitForPendingCount(1)
+            gate.resume(at: 0, result: .init(
                 inputs: [Self.input(provider: .claude, snapshot: mutation.snapshot)],
                 failedSourceIDs: []))
             await expectEventually { !controller.isRefreshing }
@@ -1027,7 +1027,7 @@ struct SpendDashboardControllerRevisionTests {
         let baselineConfiguration = Self.configuration(snapshot: baseline, settings: settings, store: store)
         let baselineRevision = store.tokenSnapshotPublicationRevision(for: .claude)
         let replacementConfiguration = Self.configuration(snapshot: replacement, settings: settings, store: store)
-        let gate = SpendDashboardLoaderGate()
+        let gate = SpendDashboardResultBatchGate()
         let controller = Self.controller(gate: gate)
 
         #expect(store.tokenSnapshotPublicationRevision(for: .claude) == baselineRevision)
@@ -1035,8 +1035,8 @@ struct SpendDashboardControllerRevisionTests {
         #expect(baselineConfiguration.sourceRevisions != replacementConfiguration.sourceRevisions)
 
         controller.update(configuration: baselineConfiguration)
-        await expectEventually { await gate.pendingCount == 1 }
-        await gate.resume(at: 0, result: .init(
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(
             inputs: [Self.input(provider: .claude, snapshot: baseline)],
             failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
@@ -1044,8 +1044,8 @@ struct SpendDashboardControllerRevisionTests {
         #expect(baselineGroup.dailySummaries.contains { $0.requestCount == 3 })
 
         controller.update(configuration: replacementConfiguration)
-        await expectEventually { await gate.pendingCount == 1 }
-        await gate.resume(at: 0, result: .init(
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(
             inputs: [Self.input(provider: .claude, snapshot: replacement)],
             failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
@@ -1055,7 +1055,7 @@ struct SpendDashboardControllerRevisionTests {
         #expect(replacementGroup.dailySummaries.allSatisfy { $0.requestCount == nil })
     }
 
-    private static func controller(gate: SpendDashboardLoaderGate) -> SpendDashboardController {
+    private static func controller(gate: SpendDashboardResultBatchGate) -> SpendDashboardController {
         let controllerBox = SpendDashboardControllerBox()
         let controller = SpendDashboardController(
             requestBuilder: { mode in
@@ -1201,24 +1201,5 @@ private actor SpendDashboardLoadResultRecorder {
 
     func record(_ result: SpendDashboardLoadResult) {
         self.results.append(result)
-    }
-}
-
-actor SpendDashboardLoaderGate {
-    private var continuations: [CheckedContinuation<SpendDashboardLoadResult, Never>] = []
-
-    var pendingCount: Int {
-        self.continuations.count
-    }
-
-    func load(_ request: SpendDashboardLoadRequest) async -> SpendDashboardLoadResult {
-        _ = request
-        return await withCheckedContinuation { continuation in
-            self.continuations.append(continuation)
-        }
-    }
-
-    func resume(at index: Int, result: SpendDashboardLoadResult) {
-        self.continuations.remove(at: index).resume(returning: result)
     }
 }

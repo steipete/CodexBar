@@ -1236,17 +1236,19 @@ extension UsageStoreCoverageTests {
         }
         defer { store._test_providerStatusFetchOverride = nil }
 
-        let sleepGate = StartupConnectivityRetrySleepGate()
+        let sleepGate = TestGate()
+        defer { sleepGate.open() }
         store._test_startupConnectivityRetrySleepOverride = { delay in
-            try await sleepGate.sleep(delay)
+            #expect(delay == 15)
+            await sleepGate.wait()
         }
         defer { store._test_startupConnectivityRetrySleepOverride = nil }
 
         await store.refresh()
-        await sleepGate.waitUntilSleeping()
+        await sleepGate.waitForArrival()
         let retryTask = try #require(store.startupConnectivityRetryTask)
 
-        await sleepGate.resume()
+        sleepGate.open()
         await retryTask.value
 
         #expect(statusAttempts == 2)
@@ -1386,41 +1388,6 @@ extension UsageStoreCoverageTests {
                 provider: provider,
                 metadata: #require(metadata[provider]),
                 enabled: provider == enabledProvider)
-        }
-    }
-}
-
-private actor StartupConnectivityRetrySleepGate {
-    private var continuation: CheckedContinuation<Void, Error>?
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func sleep(_ delay: TimeInterval) async throws {
-        #expect(delay == 15)
-        try await withCheckedThrowingContinuation { continuation in
-            self.continuation = continuation
-            self.resumeWaiters()
-        }
-    }
-
-    func waitUntilSleeping() async {
-        if self.continuation != nil {
-            return
-        }
-        await withCheckedContinuation { continuation in
-            self.waiters.append(continuation)
-        }
-    }
-
-    func resume() {
-        self.continuation?.resume()
-        self.continuation = nil
-    }
-
-    private func resumeWaiters() {
-        let waiters = self.waiters
-        self.waiters.removeAll()
-        for waiter in waiters {
-            waiter.resume()
         }
     }
 }

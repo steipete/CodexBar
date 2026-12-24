@@ -6,34 +6,14 @@ struct DeepSeekUsageFetcherTests {
     private struct TimeoutError: Error {}
 
     private actor SummaryCancellationProbe {
-        private let started = HeldRequestGate()
-        private let cancelled = HeldRequestGate()
+        private let started = TestGate()
+        private let cancelled = TestGate()
 
-        func markStarted() async { await self.started.open() }
-        func waitUntilStarted() async { await self.started.wait() }
-        func markCancelled() async { await self.cancelled.open() }
-        func waitUntilCancelled() async { await self.cancelled.wait() }
-        func wasCancelled() async -> Bool { await self.cancelled.isOpen }
-    }
-
-    private actor ConcurrentFetchGate {
-        private var arrivalCount = 0
-        private var waiters: [CheckedContinuation<Void, Never>] = []
-
-        func arriveAndWait() async {
-            self.arrivalCount += 1
-            if self.arrivalCount == 2 {
-                for waiter in self.waiters {
-                    waiter.resume()
-                }
-                self.waiters.removeAll()
-                return
-            }
-
-            await withCheckedContinuation { continuation in
-                self.waiters.append(continuation)
-            }
-        }
+        func markStarted() { self.started.open() }
+        func waitUntilStarted() async { await self.started.waitForOpen() }
+        func markCancelled() { self.cancelled.open() }
+        func waitUntilCancelled() async { await self.cancelled.waitForOpen() }
+        func wasCancelled() -> Bool { self.cancelled.isOpen }
     }
 
     private actor SummaryCallCounter {
@@ -441,17 +421,20 @@ struct DeepSeekUsageFetcherTests {
 
     @Test
     func `usage amount and cost fetch concurrently`() async throws {
-        let gate = ConcurrentFetchGate()
-        let payloads = try await Self.withTimeout(.seconds(60)) {
-            try await DeepSeekUsageFetcher.fetchUsagePayloads(
+        let gate = TestGate()
+        let payloads = try await Self.withTimeout(testWaitTimeout) {
+            async let fetch = DeepSeekUsageFetcher.fetchUsagePayloads(
                 fetchAmount: {
-                    await gate.arriveAndWait()
+                    await gate.wait()
                     return Data("amount".utf8)
                 },
                 fetchCost: {
-                    await gate.arriveAndWait()
+                    await gate.wait()
                     return Data("cost".utf8)
                 })
+            await gate.waitForArrival(2)
+            gate.open()
+            return try await fetch
         }
 
         #expect(String(bytes: payloads.amount, encoding: .utf8) == "amount")
@@ -489,31 +472,31 @@ struct DeepSeekUsageFetcherTests {
 
     @Test
     func `balance grace does not wait for optional summary that ignores cancellation`() async throws {
-        let summaryStarted = HeldRequestGate()
-        let releaseSummary = HeldRequestGate()
-        let summaryFinished = HeldRequestGate()
-        defer { Task { await releaseSummary.open() } }
+        let summaryStarted = TestGate()
+        let releaseSummary = TestGate()
+        let summaryFinished = TestGate()
+        defer { releaseSummary.open() }
         let snapshot = try await DeepSeekUsageFetcher.fetchUsage(
             apiKey: "test-key",
             platformToken: "platform-token",
             includeOptionalUsage: true,
             optionalSummaryJoinGrace: .milliseconds(20),
             fetchBalanceData: { _ in
-                await summaryStarted.wait()
+                await summaryStarted.waitForOpen()
                 return Data(Self.sampleBalanceJSON.utf8)
             },
             fetchSummary: { _ in
-                await summaryStarted.open()
-                await releaseSummary.wait()
-                await summaryFinished.open()
+                summaryStarted.open()
+                await releaseSummary.waitWithTimeout()
+                summaryFinished.open()
                 return Self.sampleSummary()
             })
 
         #expect(snapshot.totalBalance == 50.0)
         #expect(snapshot.usageSummary == nil)
-        #expect(await releaseSummary.isOpen == false)
-        await releaseSummary.open()
-        await summaryFinished.wait()
+        #expect(releaseSummary.isOpen == false)
+        releaseSummary.open()
+        await summaryFinished.waitForOpen()
     }
 
     @Test
@@ -681,9 +664,9 @@ struct DeepSeekUsageFetcherTests {
 
     @Test
     func `parent cancellation stops summary while balance transport ignores cancellation`() async {
-        let balanceStarted = HeldRequestGate()
-        let releaseBalance = HeldRequestGate()
-        defer { Task { await releaseBalance.open() } }
+        let balanceStarted = TestGate()
+        let releaseBalance = TestGate()
+        defer { releaseBalance.open() }
         let probe = SummaryCancellationProbe()
         let task = Task {
             try await DeepSeekUsageFetcher.fetchUsage(
@@ -692,8 +675,8 @@ struct DeepSeekUsageFetcherTests {
                 includeOptionalUsage: true,
                 optionalSummaryJoinGrace: .seconds(30),
                 fetchBalanceData: { _ in
-                    await balanceStarted.open()
-                    await releaseBalance.wait()
+                    balanceStarted.open()
+                    await releaseBalance.waitWithTimeout()
                     return Data(Self.sampleBalanceJSON.utf8)
                 },
                 fetchSummary: { _ in
@@ -708,13 +691,13 @@ struct DeepSeekUsageFetcherTests {
                 })
         }
 
-        await balanceStarted.wait()
+        await balanceStarted.waitForOpen()
         await probe.waitUntilStarted()
         task.cancel()
 
         await probe.waitUntilCancelled()
-        #expect(await releaseBalance.isOpen == false)
-        await releaseBalance.open()
+        #expect(releaseBalance.isOpen == false)
+        releaseBalance.open()
         await #expect(throws: CancellationError.self) {
             try await task.value
         }

@@ -93,14 +93,14 @@ struct CodebuffUsageFetcherTests {
 
     @Test
     func `subscription grace does not wait for transport that ignores cancellation`() async throws {
-        let subscriptionStarted = HeldRequestGate()
-        let releaseSubscription = HeldRequestGate()
-        let subscriptionFinished = HeldRequestGate()
-        defer { Task { await releaseSubscription.open() } }
+        let subscriptionStarted = TestGate()
+        let releaseSubscription = TestGate()
+        let subscriptionFinished = TestGate()
+        defer { releaseSubscription.open() }
         let transport = ProviderHTTPTransportStub { request in
             let url = try #require(request.url)
             if url.path == "/api/v1/usage" {
-                await subscriptionStarted.wait()
+                await subscriptionStarted.waitForOpen()
                 let response = try Self.makeResponse(
                     url: url,
                     body: #"{"usage":25,"quota":100,"remainingBalance":75}"#)
@@ -109,9 +109,9 @@ struct CodebuffUsageFetcherTests {
             let response = try Self.makeResponse(
                 url: url,
                 body: #"{"subscription":{"displayName":"Pro","status":"active"}}"#)
-            await subscriptionStarted.open()
-            await releaseSubscription.wait()
-            await subscriptionFinished.open()
+            subscriptionStarted.open()
+            await releaseSubscription.waitWithTimeout()
+            subscriptionFinished.open()
             return (response.1, response.0)
         }
 
@@ -124,34 +124,34 @@ struct CodebuffUsageFetcherTests {
 
         #expect(snapshot.creditsUsed == 25)
         #expect(snapshot.tier == nil)
-        #expect(await releaseSubscription.isOpen == false)
-        await releaseSubscription.open()
-        await subscriptionFinished.wait()
+        #expect(releaseSubscription.isOpen == false)
+        releaseSubscription.open()
+        await subscriptionFinished.waitForOpen()
     }
 
     @Test
     func `cancellation stops subscription while usage transport ignores cancellation`() async throws {
-        let releaseUsage = HeldRequestGate()
-        defer { Task { await releaseUsage.open() } }
-        let usageStarted = HeldRequestGate()
-        let subscriptionStarted = HeldRequestGate()
-        let subscriptionCancelled = HeldRequestGate()
+        let releaseUsage = TestGate()
+        defer { releaseUsage.open() }
+        let usageStarted = TestGate()
+        let subscriptionStarted = TestGate()
+        let subscriptionCancelled = TestGate()
         let transport = ProviderHTTPTransportStub { request in
             let url = try #require(request.url)
             if url.path == "/api/v1/usage" {
-                await usageStarted.open()
+                usageStarted.open()
                 let response = try Self.makeResponse(
                     url: url,
                     body: #"{"usage":25,"quota":100,"remainingBalance":75}"#)
-                await releaseUsage.wait()
+                await releaseUsage.waitWithTimeout()
                 return (response.1, response.0)
             }
 
-            await subscriptionStarted.open()
+            subscriptionStarted.open()
             do {
                 try await Task.sleep(for: .seconds(60))
             } catch {
-                await subscriptionCancelled.open()
+                subscriptionCancelled.open()
                 throw error
             }
             let response = try Self.makeResponse(
@@ -165,13 +165,13 @@ struct CodebuffUsageFetcherTests {
                 session: transport)
         }
 
-        await usageStarted.wait()
-        await subscriptionStarted.wait()
+        await usageStarted.waitForOpen()
+        await subscriptionStarted.waitForOpen()
         task.cancel()
 
-        await subscriptionCancelled.wait()
-        #expect(await releaseUsage.isOpen == false)
-        await releaseUsage.open()
+        await subscriptionCancelled.waitForOpen()
+        #expect(releaseUsage.isOpen == false)
+        releaseUsage.open()
         await #expect(throws: CancellationError.self) {
             try await task.value
         }
@@ -428,34 +428,6 @@ struct CodebuffUsageFetcherTests {
 }
 
 /// A cancellation-ignoring fixture held until the test releases it; the deadline only detects hangs.
-actor HeldRequestGate {
-    private(set) var isOpen = false
-    private var continuations: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        guard !self.isOpen else { return }
-        let hangGuard = Task {
-            do { try await Task.sleep(for: .seconds(60)) } catch { return }
-            guard !self.isOpen else { return }
-            Issue.record("Held request was not released before the hang guard")
-            self.open()
-        }
-        defer { hangGuard.cancel() }
-        await withCheckedContinuation { continuation in
-            self.continuations.append(continuation)
-        }
-    }
-
-    func open() {
-        self.isOpen = true
-        let continuations = self.continuations
-        self.continuations.removeAll()
-        for continuation in continuations {
-            continuation.resume()
-        }
-    }
-}
-
 final class CodebuffStubURLProtocol: URLProtocol {
     private static let _handlerBox = LockIsolated<((URLRequest) throws -> (HTTPURLResponse, Data))?>(nil)
     static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))? {

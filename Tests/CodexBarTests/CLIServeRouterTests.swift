@@ -305,17 +305,20 @@ struct CLIServeRouterTests {
     @Test(.timeLimit(.minutes(1)))
     func `serve usage collection bounds a hung provider without blocking others`() async {
         let providers: [UsageProvider] = [.codex, .claude, .gemini]
-        let releaseProvider = HeldRequestGate()
-        let providerStarted = HeldRequestGate()
-        let providerFinished = HeldRequestGate()
-        let fastProvidersReturned = HeldRequestGate()
+        let releaseProvider = TestGate()
+        let providerStarted = TestGate()
+        let providerFinished = TestGate()
+        let fastProvidersReturned = TestGate()
         let fastCount = ServeTestCounter()
-        let deadline = HeldRequestGate()
-        defer { Task { await releaseProvider.open(); await deadline.open() } }
+        let deadline = TestGate()
+        defer {
+            releaseProvider.open()
+            deadline.open()
+        }
         let now = ContinuousClock.now
         let operations = CLIServeOperationCoordinator<UsageCommandOutput>(
             now: { now },
-            sleepUntil: { _ in await deadline.wait() })
+            sleepUntil: { _ in await deadline.waitWithTimeout() })
         let collection = Task {
             await CodexBarCLI.serveCollectUsageOutputs(
                 providers: providers,
@@ -324,25 +327,25 @@ struct CLIServeRouterTests {
                 operations: operations)
             { provider, _ in
                 if provider == .claude {
-                    await providerStarted.open()
-                    await releaseProvider.wait()
-                    await providerFinished.open()
+                    providerStarted.open()
+                    await releaseProvider.waitWithTimeout()
+                    providerFinished.open()
                     return UsageCommandOutput(sections: ["late:\(provider.rawValue)"])
                 }
-                if await fastCount.increment() == 2 { await fastProvidersReturned.open() }
+                if await fastCount.increment() == 2 { fastProvidersReturned.open() }
                 return UsageCommandOutput(sections: ["ok:\(provider.rawValue)"])
             }
         }
-        await providerStarted.wait()
-        await fastProvidersReturned.wait()
+        await providerStarted.waitForOpen()
+        await fastProvidersReturned.waitForOpen()
         // Wait for both fast results to be accepted before expiring only the held operation.
         await expectEventually { await operations.snapshot().operationCount == 1 }
-        await deadline.open()
+        deadline.open()
         let output = await collection.value
         // Collection completes while the slow provider still cannot return.
-        #expect(await releaseProvider.isOpen == false)
-        await releaseProvider.open()
-        await providerFinished.wait()
+        #expect(releaseProvider.isOpen == false)
+        releaseProvider.open()
+        await providerFinished.waitForOpen()
         // Fast providers render in caller order; the hung one yields no section.
         #expect(output.sections == ["ok:codex", "ok:gemini"])
         // The hung provider degrades to a single provider error row.
@@ -607,11 +610,11 @@ struct CLIServeRouterTests {
     @Test
     func `cost refresh timeout serves the last good payload`() async throws {
         let wallClock = ServeTestWallClock()
-        let deadline = ServeListeningSignal()
-        let releaseSource = ServeListeningSignal()
-        defer { releaseSource.signal() }
+        let deadline = TestGate()
+        let releaseSource = TestGate()
+        defer { releaseSource.open() }
         let operations = CLIServeOperationCoordinator<CLIServeCoordinatedResponse>(
-            sleepUntil: { _ in await deadline.wait() })
+            sleepUntil: { _ in await deadline.waitWithTimeout() })
         let cache = CLIServeResponseCache(operations: operations, wallClock: wallClock.now)
         let counter = ServeTestCounter()
 
@@ -621,17 +624,17 @@ struct CLIServeRouterTests {
         }
         wallClock.advance(by: 0.01)
 
-        let sourceEntered = ServeListeningSignal()
+        let sourceEntered = TestGate()
         let request = Task {
             await Self.cachedResponse(cache, key: "cost:", refreshInterval: 0.01, requestTimeout: 30) {
                 let call = await counter.increment()
-                sourceEntered.signal()
-                await releaseSource.wait()
+                sourceEntered.open()
+                await releaseSource.waitWithTimeout()
                 return Self.response("[{\"provider\":\"codex\",\"call\":\(call)}]")
             }
         }
-        await sourceEntered.wait()
-        deadline.signal()
+        await sourceEntered.waitForOpen()
+        deadline.open()
         let timedOut = await request.value
 
         #expect(timedOut.status == .ok)
@@ -643,7 +646,7 @@ struct CLIServeRouterTests {
         #expect(timedOutRows.first?["call"] as? Int == 1)
         #expect(await counter.current() == 2)
 
-        releaseSource.signal()
+        releaseSource.open()
         await expectEventually { await operations.snapshot().operationCount == 0 }
     }
 
@@ -1183,17 +1186,17 @@ struct CLIServeRouterTests {
 
     @Test
     func `local HTTP server stops its accept loop`() async throws {
-        let listening = ServeListeningSignal()
+        let listening = TestGate()
         let server = CLILocalHTTPServer(host: "127.0.0.1", port: 0) { _ in
             Self.response(#"{"status":"ok"}"#)
         }
         let task = Task {
             try await server.run {
-                listening.signal()
+                listening.open()
             }
         }
 
-        await listening.wait()
+        await listening.waitForOpen()
         server.stop()
         try await task.value
     }

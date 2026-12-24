@@ -81,8 +81,8 @@ struct SpendDashboardCachedPresentationTests {
     }
 
     @Test
-    func `retained Codex totals render during refresh and clear only after convergence`() async {
-        let gate = SpendDashboardCachedLoaderGate()
+    func `retained Codex totals render during refresh and clear only after convergence`() async throws {
+        let gate = SpendDashboardResultBatchGate()
         let configuration = Self.configuration(account: "account|cache")
         let controller = SpendDashboardController(
             requestBuilder: { mode in
@@ -96,21 +96,21 @@ struct SpendDashboardCachedPresentationTests {
             loader: { request in await gate.load(request) })
 
         controller.update(configuration: configuration)
-        await expectEventually { await gate.pendingCount == 1 }
+        try await gate.waitForPendingCount(1)
 
         #expect(controller.isRefreshing)
         #expect(controller.model.groups.first?.totalCost == 3)
         #expect(Set(controller.model.groups.flatMap(\.providers).map(\.id)) == ["codex:account"])
 
-        await gate.resume(at: 0, result: .init(inputs: [], failedSourceIDs: []))
+        gate.resume(at: 0, result: .init(inputs: [], failedSourceIDs: []))
         await expectEventually { !controller.isRefreshing }
 
         #expect(controller.model.groups.isEmpty)
     }
 
     @Test(arguments: [30, SpendDashboardSource.scanDays])
-    func `incomplete Codex refresh retains only a matching history window`(refreshedDays: Int) async {
-        let gate = SpendDashboardCachedLoaderGate()
+    func `incomplete Codex refresh retains only a matching history window`(refreshedDays: Int) async throws {
+        let gate = SpendDashboardResultBatchGate()
         let configuration = Self.configuration(account: "account|cache")
         let controller = SpendDashboardController(
             requestBuilder: { mode in
@@ -124,9 +124,9 @@ struct SpendDashboardCachedPresentationTests {
             loader: { request in await gate.load(request) })
 
         controller.update(configuration: configuration)
-        await expectEventually { await gate.pendingCount == 1 }
+        try await gate.waitForPendingCount(1)
         #expect(controller.model.groups.first?.totalCost == 3)
-        await gate.resume(at: 0, result: .init(
+        gate.resume(at: 0, result: .init(
             inputs: [Self.input(
                 id: "codex:account",
                 cost: 9,
@@ -145,8 +145,8 @@ struct SpendDashboardCachedPresentationTests {
     }
 
     @Test
-    func `incomplete Codex refresh rejects a retained total from another bucket time zone`() async {
-        let gate = SpendDashboardCachedLoaderGate()
+    func `incomplete Codex refresh rejects a retained total from another bucket time zone`() async throws {
+        let gate = SpendDashboardResultBatchGate()
         let utc = Self.configuration(account: "account|cache", bucketTimeZoneIdentifier: "UTC")
         let pacific = Self.configuration(
             account: "account|cache",
@@ -166,14 +166,14 @@ struct SpendDashboardCachedPresentationTests {
             loader: { request in await gate.load(request) })
 
         controller.update(configuration: utc)
-        await expectEventually { await gate.pendingCount == 1 }
+        try await gate.waitForPendingCount(1)
         #expect(controller.model.groups.first?.totalCost == 3)
 
         activeConfiguration.withLock { $0 = pacific }
         controller.update(configuration: pacific)
-        await gate.resume(at: 0, result: .init(inputs: [], failedSourceIDs: []))
-        await expectEventually { await gate.pendingCount == 1 }
-        await gate.resume(at: 0, result: .init(
+        gate.resume(at: 0, result: .init(inputs: [], failedSourceIDs: []))
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(
             inputs: [Self.input(
                 id: "codex:account",
                 cost: 9,
@@ -324,31 +324,11 @@ struct SpendDashboardCachedPresentationTests {
     }
 }
 
-private actor SpendDashboardCachedLoaderGate {
-    private var continuations: [CheckedContinuation<SpendDashboardLoadResult, Never>] = []
-
-    var pendingCount: Int {
-        self.continuations.count
-    }
-
-    func load(_ request: SpendDashboardLoadRequest) async -> SpendDashboardLoadResult {
-        _ = request
-        return await withCheckedContinuation { continuation in
-            self.continuations.append(continuation)
-        }
-    }
-
-    func resume(at index: Int, result: SpendDashboardLoadResult) {
-        self.continuations.remove(at: index).resume(returning: result)
-    }
-}
-
 @MainActor
 struct SpendDashboardLazyModelTests {
     @Test
     func `background publications defer dashboard projection and keep overview current`() async throws {
-        let publications = AsyncStream<SpendDashboardPublication>.makeStream(
-            bufferingPolicy: .bufferingNewest(1))
+        var publication: SpendDashboardPublication?
         let fixture = Fixture()
         let now = Fixture.now
         let controller = SpendDashboardController(
@@ -358,19 +338,13 @@ struct SpendDashboardLazyModelTests {
                 SpendDashboardLoadResult(inputs: request.capturedInputs, failedSourceIDs: [])
             },
             nowProvider: { now },
-            publicationHandler: { _ = publications.continuation.yield($0) })
-        defer {
-            controller.stop()
-            publications.continuation.finish()
-        }
-        var iterator = publications.stream.makeAsyncIterator()
+            publicationHandler: { publication = $0 })
+        defer { controller.stop() }
 
         controller.update(configuration: fixture.configuration)
         let initialGeneration = controller.generation
-        while true {
-            let next = await iterator.next()
-            let publication = try #require(next)
-            if publication.generation == initialGeneration, !publication.isRefreshing { break }
+        try await requireEventually {
+            publication?.generation == initialGeneration && publication?.isRefreshing == false
         }
         #expect(controller._test_modelBuildCount == 0)
         #expect(Self.overviewCost(controller.publication) == 2)
@@ -395,10 +369,8 @@ struct SpendDashboardLazyModelTests {
         fixture.cost = 3
         controller.update(configuration: fixture.configuration)
         let nextGeneration = controller.generation
-        while true {
-            let next = await iterator.next()
-            let publication = try #require(next)
-            if publication.generation == nextGeneration, !publication.isRefreshing { break }
+        try await requireEventually {
+            publication?.generation == nextGeneration && publication?.isRefreshing == false
         }
         #expect(changed.value)
         #expect(firstReadChanged.value)

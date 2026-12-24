@@ -779,37 +779,30 @@ extension StatusMenuTests {
             rebuildCount += 1
         }
         defer { controller._test_openMenuRebuildObserver = nil }
+        let first = TestGate()
+        let second = TestGate()
         var refreshGateEntries = 0
-        var pendingRefreshGates: [CheckedContinuation<Void, Never>] = []
-        func resumePendingRefreshGates() {
-            let gates = pendingRefreshGates
-            pendingRefreshGates.removeAll(keepingCapacity: true)
-            for gate in gates {
-                gate.resume()
-            }
-        }
         controller._test_openMenuRefreshYieldOverride = {
             refreshGateEntries += 1
-            await withCheckedContinuation { continuation in
-                pendingRefreshGates.append(continuation)
-            }
+            await (refreshGateEntries == 1 ? first : second).wait()
         }
         defer {
-            resumePendingRefreshGates()
+            first.open()
+            second.open()
             controller._test_openMenuRefreshYieldOverride = nil
         }
 
         controller.deferSwitcherMenuRebuildIfStillVisible(menu, provider: .codex)
-        await expectEventually { refreshGateEntries != 0 }
+        await first.waitForArrival()
         #expect(refreshGateEntries == 1)
         #expect(rebuildCount == 0)
 
         controller.deferSwitcherMenuRebuildIfStillVisible(menu, provider: .codex)
-        resumePendingRefreshGates()
-        await expectEventually { refreshGateEntries >= 2 }
+        first.open()
+        await second.waitForArrival()
         #expect(refreshGateEntries == 2)
         #expect(rebuildCount == 0)
-        resumePendingRefreshGates()
+        second.open()
 
         await expectEventually { rebuildCount != 0 }
 
@@ -1000,10 +993,10 @@ extension StatusMenuTests {
         store._setSnapshotForTesting(nil, provider: .codex)
         store.openAIDashboard = nil
         store.lastOpenAIDashboardSnapshot = nil
-        let providerBlocker = BlockingStatusMenuProviderRefresh()
+        let providerBlocker = TestGate()
         store._test_providerRefreshOverride = { provider in
             guard provider == .codex else { return }
-            await providerBlocker.awaitRelease()
+            await providerBlocker.wait()
         }
         defer { store._test_providerRefreshOverride = nil }
         let dashboardBlocker = BlockingManagedOpenAIDashboardLoader()
@@ -1029,10 +1022,10 @@ extension StatusMenuTests {
         controller.menuWillOpen(menu)
         controller.menuDidClose(menu)
 
-        await providerBlocker.waitUntilStarted()
+        await providerBlocker.waitForArrival()
         #expect(await dashboardBlocker.startedCount() == 0)
 
-        await providerBlocker.resumeNext()
+        providerBlocker.open()
         await dashboardBlocker.waitUntilStarted(count: 1)
         #expect(await dashboardBlocker.startedCount() == 1)
 
@@ -1059,10 +1052,10 @@ extension StatusMenuTests {
         store._setSnapshotForTesting(nil, provider: .codex)
         store.openAIDashboard = nil
         store.lastOpenAIDashboardSnapshot = nil
-        let providerBlocker = BlockingStatusMenuProviderRefresh()
+        let providerBlocker = TestGate()
         store._test_providerRefreshOverride = { provider in
             guard provider == .codex else { return }
-            await providerBlocker.awaitRelease()
+            await providerBlocker.wait()
         }
         defer { store._test_providerRefreshOverride = nil }
         let dashboardBlocker = BlockingManagedOpenAIDashboardLoader()
@@ -1087,11 +1080,11 @@ extension StatusMenuTests {
         let menu = controller.makeMenu()
         controller.menuWillOpen(menu)
         controller.menuDidClose(menu)
-        await providerBlocker.waitUntilStarted()
+        await providerBlocker.waitForArrival()
 
         let reopenedMenu = controller.makeMenu()
         controller.menuWillOpen(reopenedMenu)
-        await providerBlocker.resumeNext()
+        providerBlocker.open()
         try? await Task.sleep(for: .milliseconds(50))
         #expect(await dashboardBlocker.startedCount() == 0)
         #expect(controller.deferredOpenAIDashboardRefreshReason != nil)
@@ -1622,39 +1615,5 @@ extension StatusMenuTests {
         controller.menuWillOpen(menu)
 
         #expect(store.lastMenuOpenAt != nil)
-    }
-}
-
-private actor BlockingStatusMenuProviderRefresh {
-    private var continuations: [CheckedContinuation<Void, Never>] = []
-    private var startWaiters: [CheckedContinuation<Void, Never>] = []
-    private var started = 0
-
-    func awaitRelease() async {
-        self.started += 1
-        self.resumeStartWaiters()
-        await withCheckedContinuation { continuation in
-            self.continuations.append(continuation)
-        }
-    }
-
-    func waitUntilStarted() async {
-        if self.started > 0 { return }
-        await withCheckedContinuation { continuation in
-            self.startWaiters.append(continuation)
-        }
-    }
-
-    func resumeNext() {
-        guard !self.continuations.isEmpty else { return }
-        self.continuations.removeFirst().resume()
-    }
-
-    private func resumeStartWaiters() {
-        let waiters = self.startWaiters
-        self.startWaiters = []
-        for waiter in waiters {
-            waiter.resume()
-        }
     }
 }

@@ -27,7 +27,7 @@ enum CopilotStackedAllowanceProof {
         #expect(fixture.settings.copilotSeatCreditEntitlementRaw == "3000")
         #expect(before.first?.snapshot?.details.flatMap(\.rows).first?.progress?.total == 3000)
         #expect(before.first?.account.sanitizedSeatCreditEntitlement == nil)
-        let gate = CopilotStackedResponseGate()
+        let gate = TestGate()
         let snapshots = Dictionary(uniqueKeysWithValues: before.compactMap { entry in
             entry.snapshot.map { (entry.account.token, $0) }
         })
@@ -47,10 +47,10 @@ enum CopilotStackedAllowanceProof {
             makeFetchContext: spec.makeFetchContext)
         let accounts = fixture.settings.tokenAccounts(for: .copilot)
         let refresh = Task { await fixture.store.refreshTokenAccounts(provider: .copilot, accounts: accounts) }
-        await expectEventually { await gate.started }
+        await gate.waitForArrival()
         let action = try #require(fixture.field?.actions.first { $0.id == "copilot-clear-default-allowance" })
         await action.perform()
-        await gate.release()
+        gate.open()
         await refresh.value
         let cached = try #require(fixture.store.accountSnapshots[.copilot])
         var receipt: [String: Bool] = ["bothAccountsRetained": cached.count == 2]
@@ -73,27 +73,10 @@ enum CopilotStackedAllowanceProof {
     }
 }
 
-private actor CopilotStackedResponseGate {
-    var started = false
-    private var released = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-    func wait() async {
-        self.started = true
-        guard !self.released else { return }
-        await withCheckedContinuation { self.waiters.append($0) }
-    }
-
-    func release() {
-        self.released = true
-        self.waiters.forEach { $0.resume() }
-        self.waiters.removeAll()
-    }
-}
-
 private struct CopilotStackedResponseStrategy: ProviderFetchStrategy {
     let id = "copilot-stacked-fixture"
     let kind: ProviderFetchKind = .apiToken
-    let gate: CopilotStackedResponseGate
+    let gate: TestGate
     let snapshots: [String: UsageSnapshot]
     let succeed: Bool
 

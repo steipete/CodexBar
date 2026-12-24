@@ -11,130 +11,90 @@ private actor AgentSessionScanHarness {
 
     private var calls: [Call] = []
     private var continuations: [Int: CheckedContinuation<[AgentSession], Never>] = [:]
-    private var callWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    private var earlyResults: [Int: [AgentSession]] = [:]
 
     func scan(includeFileOnlySessions: Bool, includeRolloutActivity: Bool) async -> [AgentSession] {
         let index = self.calls.count
         self.calls.append(Call(
             includeFileOnlySessions: includeFileOnlySessions, includeRolloutActivity: includeRolloutActivity))
-        self.resumeSatisfiedWaiters()
+        if let result = self.earlyResults.removeValue(forKey: index) { return result }
         return await withCheckedContinuation { continuation in
             self.continuations[index] = continuation
         }
     }
 
-    func waitForCallCount(_ count: Int) async {
-        guard self.calls.count < count else { return }
-        await withCheckedContinuation { continuation in
-            self.callWaiters.append((count, continuation))
-        }
+    func waitForCallCount(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) { self.calls.count >= count }
     }
 
     func releaseCall(_ index: Int, returning sessions: [AgentSession]) {
-        self.continuations.removeValue(forKey: index)?.resume(returning: sessions)
+        if let waiter = self.continuations.removeValue(forKey: index) {
+            waiter.resume(returning: sessions)
+        } else {
+            self.earlyResults[index] = sessions
+        }
     }
 
     func recordedCalls() -> [Call] {
         self.calls
-    }
-
-    private func resumeSatisfiedWaiters() {
-        var remaining: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
-        for waiter in self.callWaiters {
-            if self.calls.count >= waiter.count {
-                waiter.continuation.resume()
-            } else {
-                remaining.append(waiter)
-            }
-        }
-        self.callWaiters = remaining
     }
 }
 
 private actor AgentSessionRemoteFetchHarness {
     private var calls: [[String]] = []
     private var continuations: [Int: CheckedContinuation<[RemoteSessionHostResult], Never>] = [:]
-    private var callWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    private var earlyResults: [Int: [RemoteSessionHostResult]] = [:]
 
     func fetch(hosts: [String]) async -> [RemoteSessionHostResult] {
         let index = self.calls.count
         self.calls.append(hosts)
-        self.resumeSatisfiedWaiters()
+        if let result = self.earlyResults.removeValue(forKey: index) { return result }
         return await withCheckedContinuation { continuation in
             self.continuations[index] = continuation
         }
     }
 
-    func waitForCallCount(_ count: Int) async {
-        guard self.calls.count < count else { return }
-        await withCheckedContinuation { continuation in
-            self.callWaiters.append((count, continuation))
-        }
+    func waitForCallCount(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) { self.calls.count >= count }
     }
 
     func releaseCall(_ index: Int, returning results: [RemoteSessionHostResult]) {
-        self.continuations.removeValue(forKey: index)?.resume(returning: results)
+        if let waiter = self.continuations.removeValue(forKey: index) {
+            waiter.resume(returning: results)
+        } else {
+            self.earlyResults[index] = results
+        }
     }
 
     func recordedCalls() -> [[String]] {
         self.calls
-    }
-
-    private func resumeSatisfiedWaiters() {
-        var remaining: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
-        for waiter in self.callWaiters {
-            if self.calls.count >= waiter.count {
-                waiter.continuation.resume()
-            } else {
-                remaining.append(waiter)
-            }
-        }
-        self.callWaiters = remaining
     }
 }
 
 private actor AgentSessionRefreshSpy {
     private(set) var localCalls: [Bool] = []
     private(set) var remoteCalls: [[String]] = []
-    private var localWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
-    private var remoteWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
     func scan(includeFileOnlySessions: Bool) -> [AgentSession] {
         self.localCalls.append(includeFileOnlySessions)
-        self.resumeLocalWaiters()
         return []
     }
 
     func fetch(hosts: [String]) -> [RemoteSessionHostResult] {
         self.remoteCalls.append(hosts)
-        self.resumeRemoteWaiters()
         return []
     }
 
-    func waitForLocalCallCount(_ count: Int) async {
-        guard self.localCalls.count < count else { return }
-        await withCheckedContinuation { continuation in
-            self.localWaiters.append((count, continuation))
+    func waitForLocalCallCount(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) {
+            self.localCalls.count >= count
         }
     }
 
-    func waitForRemoteCallCount(_ count: Int) async {
-        guard self.remoteCalls.count < count else { return }
-        await withCheckedContinuation { continuation in
-            self.remoteWaiters.append((count, continuation))
+    func waitForRemoteCallCount(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) {
+            self.remoteCalls.count >= count
         }
-    }
-
-    private func resumeLocalWaiters() {
-        let ready = self.localWaiters.filter { self.localCalls.count >= $0.count }
-        self.localWaiters.removeAll { self.localCalls.count >= $0.count }
-        ready.forEach { $0.continuation.resume() }
-    }
-
-    private func resumeRemoteWaiters() {
-        let ready = self.remoteWaiters.filter { self.remoteCalls.count >= $0.count }
-        self.remoteWaiters.removeAll { self.remoteCalls.count >= $0.count }
-        ready.forEach { $0.continuation.resume() }
     }
 }
 

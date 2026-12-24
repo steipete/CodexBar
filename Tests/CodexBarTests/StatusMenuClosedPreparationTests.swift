@@ -154,10 +154,10 @@ extension StatusMenuTests {
         let key = ObjectIdentifier(menu)
         let initialVersion = controller.menuVersions[key]
 
-        let gate = ManualRefreshGate()
+        let gate = TestGate()
         controller._test_manualRefreshOperation = { await gate.wait() }
         defer {
-            gate.resume()
+            gate.open()
             controller._test_manualRefreshOperation = nil
         }
         controller.refreshNow()
@@ -168,7 +168,7 @@ extension StatusMenuTests {
 
         #expect(controller.menuVersions[key] == initialVersion)
 
-        gate.resume()
+        gate.open()
         await task.value
         await expectEventually { controller.menuVersions[key] != initialVersion }
 

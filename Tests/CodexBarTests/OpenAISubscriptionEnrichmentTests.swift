@@ -272,7 +272,7 @@ struct OpenAISubscriptionEnrichmentTests {
         #expect(store.presentationSnapshot(for: .codex)?.primary?.usedPercent == 18)
         #expect(store.presentationSnapshot(for: .codex)?.subscriptionRenewsAt == nil)
         let task = try #require(store.openAISubscriptionMetadataEnrichmentTask)
-        await blocker.waitUntilStarted()
+        await blocker.gate.waitForArrival()
         await blocker.resume(.success(.init(expiresAt: nil, renewsAt: self.renewal)))
         await task.value
         await store.widgetSnapshotPersistTask?.value
@@ -290,7 +290,7 @@ struct OpenAISubscriptionEnrichmentTests {
         store.scheduleOpenAISubscriptionMetadataEnrichment(
             dashboard: dashboard, targetEmail: "managed@example.com", expectedGuard: nil)
         let task = try #require(store.openAISubscriptionMetadataEnrichmentTask)
-        await blocker.waitUntilStarted()
+        await blocker.gate.waitForArrival()
         return task
     }
 
@@ -349,26 +349,16 @@ struct OpenAISubscriptionEnrichmentTests {
 }
 
 private actor BlockingSubscriptionMetadataLoader {
-    private var continuation: CheckedContinuation<OpenAISubscriptionFetchResult, Never>?
-    private var startedWaiters: [CheckedContinuation<Void, Never>] = []
+    let gate = TestGate()
+    private var value: OpenAISubscriptionFetchResult = .unavailable
 
     func result() async -> OpenAISubscriptionFetchResult {
-        await withCheckedContinuation { continuation in
-            self.continuation = continuation
-            self.startedWaiters.forEach { $0.resume() }
-            self.startedWaiters.removeAll()
-        }
-    }
-
-    func waitUntilStarted() async {
-        if self.continuation != nil {
-            return
-        }
-        await withCheckedContinuation { self.startedWaiters.append($0) }
+        await self.gate.wait()
+        return self.value
     }
 
     func resume(_ result: OpenAISubscriptionFetchResult) {
-        self.continuation?.resume(returning: result)
-        self.continuation = nil
+        self.value = result
+        self.gate.open()
     }
 }

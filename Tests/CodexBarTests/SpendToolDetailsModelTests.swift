@@ -22,13 +22,18 @@ struct SpendToolDetailsModelTests {
     @Test
     func `late completion cannot replace a newer result or produce an error`() async {
         let model = SpendToolDetailsModel()
-        let gate = Gate()
+        let gate = TestGate()
         let old = Self.key(fileNumber: 1)
         let new = Self.key(fileNumber: 2)
-        let pending = Task { await model.load(key: old) { try await gate.wait() } }
-        await gate.arrived()
+        let pending = Task {
+            await model.load(key: old) {
+                await gate.wait()
+                throw SessionToolActivityError.sourceChanged
+            }
+        }
+        await gate.waitForArrival()
         await model.load(key: new) { Self.details("new") }
-        gate.release(throwing: SessionToolActivityError.sourceChanged)
+        gate.open()
         await pending.value
         #expect(model.details(for: new)?.output == "new")
         #expect(!model.failed(for: new))
@@ -40,16 +45,21 @@ struct SpendToolDetailsModelTests {
         for hidden in [false, true] {
             let model = SpendToolDetailsModel()
             let key = Self.key(fileNumber: 1)
-            let gate = Gate()
-            let pending = Task { await model.load(key: key) { try await gate.wait() } }
-            await gate.arrived()
+            let gate = TestGate()
+            let pending = Task {
+                await model.load(key: key) {
+                    await gate.wait()
+                    return Self.details("old")
+                }
+            }
+            await gate.waitForArrival()
             let inactive = Self.key(fileNumber: 1, expanded: hidden, hidden: hidden)
             #expect(model.details(for: inactive) == nil)
             await model.load(key: inactive) {
                 Issue.record("Inactive detail must not read the body")
                 return Self.details("unexpected")
             }
-            gate.release(returning: Self.details("old"))
+            gate.open()
             await pending.value
             #expect(model.details(for: key) == nil)
             #expect(!model.failed(for: key))
@@ -62,11 +72,16 @@ struct SpendToolDetailsModelTests {
     func `cancelled loads do not publish results or changed file warnings`() async {
         let model = SpendToolDetailsModel()
         let key = Self.key(fileNumber: 1)
-        let gate = Gate()
-        let pending = Task { await model.load(key: key) { try await gate.wait() } }
-        await gate.arrived()
+        let gate = TestGate()
+        let pending = Task {
+            await model.load(key: key) {
+                await gate.wait()
+                return Self.details("cancelled")
+            }
+        }
+        await gate.waitForArrival()
         pending.cancel()
-        gate.release(returning: Self.details("cancelled"))
+        gate.open()
         await pending.value
         #expect(model.details(for: key) == nil)
         #expect(!model.failed(for: key))
@@ -112,34 +127,5 @@ struct SpendToolDetailsModelTests {
 
     private static func details(_ output: String) -> SessionToolOperationDetails {
         SessionToolOperationDetails(input: "example", output: output, isTruncated: false)
-    }
-
-    @MainActor
-    private final class Gate {
-        private var continuation: CheckedContinuation<SessionToolOperationDetails, any Error>?
-        private var arrival: CheckedContinuation<Void, Never>?
-
-        func wait() async throws -> SessionToolOperationDetails {
-            try await withCheckedThrowingContinuation { continuation in
-                self.continuation = continuation
-                self.arrival?.resume()
-                self.arrival = nil
-            }
-        }
-
-        func arrived() async {
-            if self.continuation != nil { return }
-            await withCheckedContinuation { self.arrival = $0 }
-        }
-
-        func release(returning details: SessionToolOperationDetails) {
-            self.continuation?.resume(returning: details)
-            self.continuation = nil
-        }
-
-        func release(throwing error: any Error) {
-            self.continuation?.resume(throwing: error)
-            self.continuation = nil
-        }
     }
 }

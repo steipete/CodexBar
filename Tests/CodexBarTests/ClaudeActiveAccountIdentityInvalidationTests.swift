@@ -689,7 +689,7 @@ struct ClaudeActiveAccountIdentityInvalidationTests {
     }
 
     private func waitForReplacementStart(_ outcomes: ClaudeReplacementFetchSequence) async -> Bool {
-        await pollUntil { await outcomes.replacementStarted() }
+        await pollUntil { outcomes.gate.isWaiting }
     }
 
     private func waitForSnapshot(_ updatedAt: Date, in store: UsageStore) async -> Bool {
@@ -1092,8 +1092,7 @@ private actor ClaudeReplacementFetchSequence {
     private let first: ProviderFetchOutcome
     private let replacement: ProviderFetchOutcome
     private var invocationCount = 0
-    private var replacementIsReleased = false
-    private var releaseContinuations: [CheckedContinuation<Void, Never>] = []
+    let gate = TestGate()
 
     init(first: ProviderFetchOutcome, replacement: ProviderFetchOutcome) {
         self.first = first
@@ -1103,25 +1102,16 @@ private actor ClaudeReplacementFetchSequence {
     func next() async -> ProviderFetchOutcome {
         self.invocationCount += 1
         guard self.invocationCount > 1 else { return self.first }
-        if !self.replacementIsReleased {
-            await withCheckedContinuation { continuation in
-                self.releaseContinuations.append(continuation)
-            }
-        }
+        await self.gate.wait()
         return self.replacement
     }
 
     func replacementStarted() -> Bool {
-        self.invocationCount > 1
+        self.gate.arrivals > 0
     }
 
     func releaseReplacement() {
-        self.replacementIsReleased = true
-        let continuations = self.releaseContinuations
-        self.releaseContinuations.removeAll()
-        for continuation in continuations {
-            continuation.resume()
-        }
+        self.gate.open()
     }
 }
 

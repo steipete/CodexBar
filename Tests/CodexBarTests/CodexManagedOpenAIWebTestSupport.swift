@@ -150,26 +150,21 @@ extension CodexManagedOpenAIWebTests {
 }
 
 actor CoalescingManagedOpenAIDashboardLoader {
+    private var earlyResults: [Result<OpenAIDashboardSnapshot, Error>] = []
     private var continuations: [CheckedContinuation<Result<OpenAIDashboardSnapshot, Error>, Never>] = []
-    private var startWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
     private var started: Int = 0
 
     func awaitResult() async throws -> OpenAIDashboardSnapshot {
         self.started += 1
-        self.resumeReadyStartWaiters()
+        if !self.earlyResults.isEmpty { return try self.earlyResults.removeFirst().get() }
         let result = await withCheckedContinuation { continuation in
             self.continuations.append(continuation)
         }
         return try result.get()
     }
 
-    func waitUntilStarted(count: Int = 1) async {
-        if self.started >= count {
-            return
-        }
-        await withCheckedContinuation { continuation in
-            self.startWaiters.append((count: count, continuation: continuation))
-        }
+    func waitUntilStarted(count: Int = 1, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await expectEventually(sourceLocation: sourceLocation) { self.started >= count }
     }
 
     func startedCount() -> Int {
@@ -181,20 +176,11 @@ actor CoalescingManagedOpenAIDashboardLoader {
     }
 
     func resumeNext(with result: Result<OpenAIDashboardSnapshot, Error>) {
-        guard !self.continuations.isEmpty else { return }
+        guard !self.continuations.isEmpty else {
+            self.earlyResults.append(result)
+            return
+        }
         let continuation = self.continuations.removeFirst()
         continuation.resume(returning: result)
-    }
-
-    private func resumeReadyStartWaiters() {
-        var remaining: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
-        for waiter in self.startWaiters {
-            if self.started >= waiter.count {
-                waiter.continuation.resume()
-            } else {
-                remaining.append(waiter)
-            }
-        }
-        self.startWaiters = remaining
     }
 }

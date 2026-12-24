@@ -1276,6 +1276,7 @@ actor BlockingForcedTokenRefresh {
     }
 
     private var calls: [Call] = []
+    private var earlyReleases = 0
     private var continuations: [(id: UUID, continuation: CheckedContinuation<Void, Never>)] = []
 
     func run(
@@ -1296,6 +1297,9 @@ actor BlockingForcedTokenRefresh {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 if Task.isCancelled {
                     continuation.resume()
+                } else if self.earlyReleases > 0 {
+                    self.earlyReleases -= 1
+                    continuation.resume()
                 } else {
                     self.continuations.append((id: id, continuation: continuation))
                 }
@@ -1311,7 +1315,10 @@ actor BlockingForcedTokenRefresh {
     }
 
     func resumeNext() {
-        guard !self.continuations.isEmpty else { return }
+        guard !self.continuations.isEmpty else {
+            self.earlyReleases += 1
+            return
+        }
         self.continuations.removeFirst().continuation.resume()
     }
 
@@ -1358,6 +1365,7 @@ private actor LoginThenSuccessDashboardLoader {
 private actor ForcedRefreshRetrySleepGate {
     private var continuation: CheckedContinuation<Void, Error>?
     private var cancelled = false
+    private var released = false
 
     func sleep(_ delay: TimeInterval) async throws {
         #expect(delay == 15)
@@ -1365,6 +1373,8 @@ private actor ForcedRefreshRetrySleepGate {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 if self.cancelled || Task.isCancelled {
                     continuation.resume(throwing: CancellationError())
+                } else if self.released {
+                    continuation.resume()
                 } else {
                     self.continuation = continuation
                 }
@@ -1380,6 +1390,7 @@ private actor ForcedRefreshRetrySleepGate {
     }
 
     func resume() {
+        self.released = true
         self.continuation?.resume()
         self.continuation = nil
     }
@@ -1486,6 +1497,7 @@ private actor BlockingOpenAIDashboardCookieImport {
     private typealias ImportResult = OpenAIDashboardBrowserCookieImporter.ImportResult
     private typealias ResultContinuation = CheckedContinuation<Result<ImportResult, Error>, Never>
 
+    private var earlyResults: [Result<ImportResult, Error>] = []
     private var continuations: [(id: UUID, continuation: ResultContinuation)] = []
     private var started = 0
     private var cancellations = 0
@@ -1498,6 +1510,9 @@ private actor BlockingOpenAIDashboardCookieImport {
             await withCheckedContinuation { (continuation: ResultContinuation) in
                 if self.rejectsNewCalls || Task.isCancelled {
                     continuation.resume(returning: .failure(CancellationError()))
+                } else if !self.earlyResults.isEmpty {
+                    self.started += 1
+                    continuation.resume(returning: self.earlyResults.removeFirst())
                 } else {
                     self.continuations.append((id: id, continuation: continuation))
                     self.started += 1
@@ -1518,7 +1533,10 @@ private actor BlockingOpenAIDashboardCookieImport {
     }
 
     func resumeNext(with result: Result<OpenAIDashboardBrowserCookieImporter.ImportResult, Error>) {
-        guard !self.continuations.isEmpty else { return }
+        guard !self.continuations.isEmpty else {
+            self.earlyResults.append(result)
+            return
+        }
         let record = self.continuations.removeFirst()
         self.cancelledIDs.remove(record.id)
         record.continuation.resume(returning: result)

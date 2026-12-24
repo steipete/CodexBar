@@ -156,11 +156,12 @@ struct CodexProfileHomeAccountTests {
         fixture.store._setTokenSnapshotForTesting(profileASnapshot, provider: .codex)
         fixture.store.lastCodexAccountScopedRefreshGuard = fixture.store
             .currentCodexAccountScopedRefreshGuard(preferCurrentSnapshot: false)
-        let gate = CodexProfileHomeCostScanGate()
+        let gate = TestGate()
         fixture.store._test_tokenUsageSnapshotLoaderOverride = { provider, _, _, homePath, _ in
             #expect(provider == .codex)
             #expect(homePath == fixture.secondHome.path)
-            return await gate.load()
+            await gate.wait()
+            return profileBSnapshot
         }
 
         fixture.settings.selectDisplayedCodexVisibleAccount(fixture.secondAccount)
@@ -168,7 +169,7 @@ struct CodexProfileHomeAccountTests {
         let refresh = Task { @MainActor in
             await fixture.store.refreshTokenUsageNow(for: .codex, force: true)
         }
-        await gate.waitUntilStarted()
+        await gate.waitForArrival()
 
         let loadingModel = ProvidersPane(settings: fixture.settings, store: fixture.store)
             .store.menuCardModel(for: .codex, context: .settings)
@@ -176,7 +177,7 @@ struct CodexProfileHomeAccountTests {
         #expect(loadingModel.tokenUsage == nil)
         #expect(loadingModel.inlineUsageDashboard == nil)
 
-        await gate.complete(with: profileBSnapshot)
+        gate.open()
         await refresh.value
 
         let completedModel = ProvidersPane(settings: fixture.settings, store: fixture.store)
@@ -632,32 +633,5 @@ struct CodexProfileHomeAccountTests {
         }
 
         return "\(base64URL(header)).\(base64URL(payload))."
-    }
-}
-
-private actor CodexProfileHomeCostScanGate {
-    private var started = false
-    private var startedContinuation: CheckedContinuation<Void, Never>?
-    private var snapshotContinuation: CheckedContinuation<CostUsageTokenSnapshot, Never>?
-
-    func load() async -> CostUsageTokenSnapshot {
-        self.started = true
-        self.startedContinuation?.resume()
-        self.startedContinuation = nil
-        return await withCheckedContinuation { continuation in
-            self.snapshotContinuation = continuation
-        }
-    }
-
-    func waitUntilStarted() async {
-        guard !self.started else { return }
-        await withCheckedContinuation { continuation in
-            self.startedContinuation = continuation
-        }
-    }
-
-    func complete(with snapshot: CostUsageTokenSnapshot) {
-        self.snapshotContinuation?.resume(returning: snapshot)
-        self.snapshotContinuation = nil
     }
 }

@@ -48,7 +48,7 @@ struct ClaudeWebFetchDeadlineTests {
     @Test
     func `CLI auto descriptor defers browser probe and falls back after web deadline`() async throws {
         let planningProbe = ClaudeWebPlanningAvailabilityProbe()
-        let webProbe = ClaudeWebDeadlineProbe()
+        let webProbe = TestGate()
         let cliPath = try Self.makeLoggedInClaudeCLI()
         defer { try? FileManager.default.removeItem(atPath: cliPath) }
         let context = Self.makeContext(
@@ -60,7 +60,7 @@ struct ClaudeWebFetchDeadlineTests {
             planningProbe.stallAndReportUnavailable()
         }
         let usageLoader: ClaudeWebFetchStrategy.UsageLoader = { _ in
-            await webProbe.waitUntilReleased()
+            await webProbe.wait()
             return Self.makeClaudeUsage()
         }
         let cliFetchOverride: @Sendable (String, TimeInterval, Bool) async throws -> ClaudeStatusSnapshot =
@@ -77,7 +77,7 @@ struct ClaudeWebFetchDeadlineTests {
                 }
             }
         }
-        await webProbe.release()
+        webProbe.open()
         let result = try outcome.result.get()
 
         #expect(!planningProbe.wasInvoked)
@@ -193,8 +193,8 @@ struct ClaudeWebFetchDeadlineTests {
     @Test(.timeLimit(.minutes(1)), arguments: [Duration.milliseconds(119_990), .seconds(120), .seconds(240)])
     func `app auto availability and fetch share one web deadline`(availabilityDuration: Duration) async {
         let deadlineClock = ClaudeWebDeadlineClock()
-        let releaseUsage = HeldRequestGate()
-        defer { Task { await releaseUsage.open() } }
+        let releaseUsage = TestGate()
+        defer { releaseUsage.open() }
         let context = Self.makeContext(
             runtime: .app,
             sourceMode: .auto,
@@ -210,7 +210,7 @@ struct ClaudeWebFetchDeadlineTests {
                 if availabilityDuration >= .seconds(120) {
                     Issue.record("An exhausted shared deadline must not start a usage load")
                 }
-                await releaseUsage.wait()
+                await releaseUsage.waitWithTimeout()
                 return Self.makeClaudeUsage()
             },
             deadlineNow: { deadlineClock.now() })
@@ -230,18 +230,18 @@ struct ClaudeWebFetchDeadlineTests {
         } catch {
             Issue.record("Unexpected error: \(error)")
         }
-        #expect(await releaseUsage.isOpen == false)
+        #expect(releaseUsage.isOpen == false)
     }
 
     @Test
     func `CLI auto timeout cancels web and falls back to CLI`() async throws {
-        let probe = ClaudeWebDeadlineProbe()
+        let probe = TestGate()
         let web = Self.makeTimedOutWebStrategy(probe: probe)
         let pipeline = ProviderFetchPipeline { _ in [web, ClaudeWebDeadlineCLIStrategy()] }
         let context = Self.makeContext(sourceMode: .auto, webTimeout: 0.01)
 
         let outcome = await pipeline.fetch(context: context, provider: .claude)
-        await probe.release()
+        probe.open()
         let result = try outcome.result.get()
 
         #expect(result.strategyID == "claude.cli")
@@ -251,13 +251,13 @@ struct ClaudeWebFetchDeadlineTests {
 
     @Test
     func `explicit web timeout surfaces without CLI fallback`() async {
-        let probe = ClaudeWebDeadlineProbe()
+        let probe = TestGate()
         let web = Self.makeTimedOutWebStrategy(probe: probe)
         let pipeline = ProviderFetchPipeline { _ in [web, ClaudeWebDeadlineCLIStrategy()] }
         let context = Self.makeContext(sourceMode: .web, webTimeout: 0.01)
 
         let outcome = await pipeline.fetch(context: context, provider: .claude)
-        await probe.release()
+        probe.open()
 
         switch outcome.result {
         case .success:
@@ -270,7 +270,7 @@ struct ClaudeWebFetchDeadlineTests {
 
     @Test
     func `caller cancellation does not fall back to CLI`() async {
-        let probe = ClaudeWebDeadlineProbe()
+        let probe = TestGate()
         let web = Self.makeTimedOutWebStrategy(probe: probe)
         let pipeline = ProviderFetchPipeline { _ in [web, ClaudeWebDeadlineCLIStrategy()] }
         let context = Self.makeContext(sourceMode: .auto, webTimeout: 60)
@@ -278,10 +278,10 @@ struct ClaudeWebFetchDeadlineTests {
             await pipeline.fetch(context: context, provider: .claude)
         }
 
-        await probe.waitUntilStarted()
+        await probe.waitForArrival()
         fetchTask.cancel()
         let outcome = await fetchTask.value
-        await probe.release()
+        probe.open()
 
         switch outcome.result {
         case .success:
@@ -313,11 +313,11 @@ struct ClaudeWebFetchDeadlineTests {
         }
     }
 
-    private static func makeTimedOutWebStrategy(probe: ClaudeWebDeadlineProbe) -> ClaudeWebFetchStrategy {
+    private static func makeTimedOutWebStrategy(probe: TestGate) -> ClaudeWebFetchStrategy {
         ClaudeWebFetchStrategy(
             browserDetection: BrowserDetection(cacheTTL: 0),
             usageLoader: { _ in
-                await probe.waitUntilReleased()
+                await probe.wait()
                 return self.makeClaudeUsage()
             })
     }
@@ -437,38 +437,6 @@ private final class ClaudeWebDeadlineClock: @unchecked Sendable {
         self.lock.lock()
         self.instant = self.instant.advanced(by: duration)
         self.lock.unlock()
-    }
-}
-
-private actor ClaudeWebDeadlineProbe {
-    private var started = false
-    private var released = false
-    private var startWaiter: CheckedContinuation<Void, Never>?
-    private var releaseWaiter: CheckedContinuation<Void, Never>?
-
-    func waitUntilReleased() async {
-        if !self.started {
-            self.started = true
-            self.startWaiter?.resume()
-            self.startWaiter = nil
-        }
-        guard !self.released else { return }
-        await withCheckedContinuation { continuation in
-            self.releaseWaiter = continuation
-        }
-    }
-
-    func waitUntilStarted() async {
-        guard !self.started else { return }
-        await withCheckedContinuation { continuation in
-            self.startWaiter = continuation
-        }
-    }
-
-    func release() {
-        self.released = true
-        self.releaseWaiter?.resume()
-        self.releaseWaiter = nil
     }
 }
 

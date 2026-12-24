@@ -2,21 +2,6 @@ import Foundation
 import Testing
 @testable import CodexBarCore
 
-private actor DisplayIntervalOverrideBarrier {
-    private var continuations: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        await withCheckedContinuation { continuation in
-            self.continuations.append(continuation)
-            guard self.continuations.count == 2 else { return }
-
-            let continuations = self.continuations
-            self.continuations.removeAll()
-            continuations.forEach { $0.resume() }
-        }
-    }
-}
-
 private struct ObservedDisplayIntervals: Hashable {
     let staleness: TimeInterval
     let unavailableRetry: TimeInterval
@@ -29,7 +14,7 @@ struct DisplayIntervalOverrideConcurrencyTests {
             ObservedDisplayIntervals(staleness: 0.1, unavailableRetry: 0.2),
             ObservedDisplayIntervals(staleness: 0.3, unavailableRetry: 0.4),
         ]
-        let barrier = DisplayIntervalOverrideBarrier()
+        let barrier = TestGate()
 
         let observed = await withTaskGroup(
             of: ObservedDisplayIntervals.self,
@@ -52,6 +37,8 @@ struct DisplayIntervalOverrideConcurrencyTests {
                 }
             }
 
+            await barrier.waitForArrival(2)
+            barrier.open()
             var values: Set<ObservedDisplayIntervals> = []
             for await value in group {
                 values.insert(value)

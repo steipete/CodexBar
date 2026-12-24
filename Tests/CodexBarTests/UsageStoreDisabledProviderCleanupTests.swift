@@ -42,19 +42,19 @@ struct UsageStoreDisabledProviderCleanupTests {
         settings.statusChecksEnabled = false
         enableTestProviders([.amp], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
-        let gate = CleanupAsyncGate()
+        let gate = TestGate()
         let stale = Self.usageSnapshot(usedPercent: 71)
         store._test_providerFetchOutcomeOverride = { _ in
-            await gate.suspend()
+            await gate.wait()
             return Self.providerOutcome(snapshot: stale)
         }
 
         let staleTask = Task { await store.refreshProvider(.amp) }
-        await gate.waitUntilStarted()
+        await gate.waitForArrival()
         try Self.setProvider(.amp, enabled: false, settings: settings)
         store.clearDisabledProviderState(enabledProviders: [])
         try Self.setProvider(.amp, enabled: true, settings: settings)
-        await gate.resume()
+        gate.open()
         await staleTask.value
 
         #expect(store.snapshot(for: .amp) == nil)
@@ -71,17 +71,17 @@ struct UsageStoreDisabledProviderCleanupTests {
         settings.statusChecksEnabled = false
         enableTestProviders([.amp], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
-        let gate = CleanupAsyncGate()
+        let gate = TestGate()
         store._test_providerFetchOutcomeOverride = { _ in
-            await gate.suspend()
+            await gate.wait()
             return Self.providerOutcome(snapshot: Self.usageSnapshot(usedPercent: 71))
         }
 
         let staleTask = Task { await store.refreshProvider(.amp) }
-        await gate.waitUntilStarted()
+        await gate.waitForArrival()
         try Self.setProvider(.amp, enabled: false, settings: settings)
         try Self.setProvider(.amp, enabled: true, settings: settings)
-        await gate.resume()
+        gate.open()
         await staleTask.value
 
         #expect(store.snapshot(for: .amp) == nil)
@@ -93,16 +93,16 @@ struct UsageStoreDisabledProviderCleanupTests {
         settings.statusChecksEnabled = false
         enableTestProviders([.amp], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
-        let gate = CleanupAsyncGate()
+        let gate = TestGate()
         store._test_providerFetchOutcomeOverride = { _ in
-            await gate.suspend()
+            await gate.wait()
             return Self.providerOutcome(snapshot: Self.usageSnapshot(usedPercent: 43))
         }
 
         let refreshTask = Task { await store.refreshProvider(.amp) }
-        await gate.waitUntilStarted()
+        await gate.waitForArrival()
         settings.setProviderOrder(Array(settings.orderedProviders().reversed()))
-        await gate.resume()
+        gate.open()
         await refreshTask.value
 
         #expect(store.snapshot(for: .amp)?.primary?.usedPercent == 43)
@@ -115,17 +115,17 @@ struct UsageStoreDisabledProviderCleanupTests {
         enableTestProviders([.amp], settings: settings)
         settings.updateProviderConfig(provider: .amp) { $0.source = .auto }
         let store = Self.makeUsageStore(settings: settings)
-        let gate = CleanupAsyncGate()
+        let gate = TestGate()
         store._test_providerFetchOutcomeOverride = { _ in
-            await gate.suspend()
+            await gate.wait()
             return Self.providerOutcome(snapshot: Self.usageSnapshot(usedPercent: 71))
         }
 
         let staleTask = Task { await store.refreshProvider(.amp) }
-        await gate.waitUntilStarted()
+        await gate.waitForArrival()
         settings.updateProviderConfig(provider: .amp) { $0.source = .api }
         settings.updateProviderConfig(provider: .amp) { $0.source = .auto }
-        await gate.resume()
+        gate.open()
         await staleTask.value
 
         #expect(store.snapshot(for: .amp) == nil)
@@ -141,18 +141,18 @@ struct UsageStoreDisabledProviderCleanupTests {
         }
         settings.addTokenAccount(provider: .sub2api, label: "Primary", token: "k1")
         let store = Self.makeUsageStore(settings: settings)
-        let gate = CleanupAsyncGate()
+        let gate = TestGate()
         store._test_providerFetchOutcomeOverride = { _ in
-            await gate.suspend()
+            await gate.wait()
             return Self.providerOutcome(snapshot: Self.usageSnapshot(usedPercent: 71))
         }
 
         let staleTask = Task { await store.refreshProvider(.sub2api) }
-        await gate.waitUntilStarted()
+        await gate.waitForArrival()
         settings.updateProviderConfig(provider: .sub2api) { config in
             config.enterpriseHost = "https://second.example.test"
         }
-        await gate.resume()
+        gate.open()
         await staleTask.value
 
         #expect(store.snapshot(for: .sub2api) == nil)
@@ -165,16 +165,16 @@ struct UsageStoreDisabledProviderCleanupTests {
         settings.statusChecksEnabled = false
         enableTestProviders([], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
-        let gate = CleanupAsyncGate()
+        let gate = TestGate()
         store._test_providerFetchOutcomeOverride = { _ in
-            await gate.suspend()
+            await gate.wait()
             return Self.providerOutcome(snapshot: Self.usageSnapshot(usedPercent: 27))
         }
 
         let refreshTask = Task { await store.refreshProvider(.amp, allowDisabled: true) }
-        await gate.waitUntilStarted()
+        await gate.waitForArrival()
         store.clearDisabledProviderState(enabledProviders: [])
-        await gate.resume()
+        gate.open()
         await refreshTask.value
 
         #expect(store.snapshot(for: .amp)?.primary?.usedPercent == 27)
@@ -189,17 +189,17 @@ struct UsageStoreDisabledProviderCleanupTests {
         settings.statusChecksEnabled = true
         enableTestProviders([.codex], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
-        let gate = CleanupAsyncGate()
+        let gate = TestGate()
         store._test_providerStatusFetchOverride = { _ in
-            await gate.suspend()
+            await gate.wait()
             return ProviderStatus(indicator: .major, description: "stale", updatedAt: Date())
         }
 
         let staleTask = Task { await store.refreshProviderStatus(.codex) }
-        await gate.waitUntilStarted()
+        await gate.waitForArrival()
         try Self.setProvider(.codex, enabled: false, settings: settings)
         try Self.setProvider(.codex, enabled: true, settings: settings)
-        await gate.resume()
+        gate.open()
         await staleTask.value
 
         #expect(store.statuses[.codex] == nil)
@@ -217,18 +217,18 @@ struct UsageStoreDisabledProviderCleanupTests {
         settings.statusChecksEnabled = true
         enableTestProviders([.codex], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
-        let gate = CleanupAsyncGate()
+        let gate = TestGate()
         store._test_providerStatusFetchOverride = { _ in
-            await gate.suspend()
+            await gate.wait()
             throw CleanupTestError.failed
         }
 
         let staleTask = Task { await store.refreshProviderStatus(.codex) }
-        await gate.waitUntilStarted()
+        await gate.waitForArrival()
         try Self.setProvider(.codex, enabled: false, settings: settings)
         store.clearDisabledProviderState(enabledProviders: [])
         try Self.setProvider(.codex, enabled: true, settings: settings)
-        await gate.resume()
+        gate.open()
         await staleTask.value
 
         #expect(store.statuses[.codex] == nil)
@@ -241,12 +241,12 @@ struct UsageStoreDisabledProviderCleanupTests {
         settings.costUsageEnabled = true
         enableTestProviders([.codex], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
-        let gate = CleanupAsyncGate()
+        let gate = TestGate()
         var loadCount = 0
         store._test_tokenUsageSnapshotLoaderOverride = { _, _, _, _, historyDays in
             loadCount += 1
             if loadCount == 1 {
-                await gate.suspend()
+                await gate.wait()
                 if fails { throw CleanupTestError.failed }
                 return Self.tokenSnapshot(tokens: 710, historyDays: historyDays)
             }
@@ -254,11 +254,11 @@ struct UsageStoreDisabledProviderCleanupTests {
         }
 
         let staleTask = Task { await store.refreshTokenUsage(.codex, force: true) }
-        await gate.waitUntilStarted()
+        await gate.waitForArrival()
         try Self.setProvider(.codex, enabled: false, settings: settings)
         store.clearDisabledProviderState(enabledProviders: [])
         try Self.setProvider(.codex, enabled: true, settings: settings)
-        await gate.resume()
+        gate.open()
         await staleTask.value
         await expectEventually { store.tokenSnapshot(for: .codex) != nil }
 
@@ -275,8 +275,8 @@ struct UsageStoreDisabledProviderCleanupTests {
         enableTestProviders([.codex], settings: settings)
         try Self.setProvider(.claude, enabled: true, settings: settings)
         let store = Self.makeUsageStore(settings: settings)
-        let codexGate = CleanupAsyncGate()
-        let claudeGate = CleanupAsyncGate()
+        let codexGate = TestGate()
+        let claudeGate = TestGate()
         var codexLoads = 0
         var claudeLoads = 0
         store._test_tokenUsageSnapshotLoaderOverride = { provider, _, _, _, historyDays in
@@ -284,14 +284,14 @@ struct UsageStoreDisabledProviderCleanupTests {
             case .codex:
                 codexLoads += 1
                 if codexLoads == 1 {
-                    await codexGate.suspend()
+                    await codexGate.wait()
                     return Self.tokenSnapshot(tokens: 710, historyDays: historyDays)
                 }
                 return Self.tokenSnapshot(tokens: 190, historyDays: historyDays)
             case .claude:
                 claudeLoads += 1
                 if claudeLoads == 1 {
-                    await claudeGate.suspend()
+                    await claudeGate.wait()
                 }
                 return Self.tokenSnapshot(tokens: 50, historyDays: historyDays)
             default:
@@ -301,15 +301,15 @@ struct UsageStoreDisabledProviderCleanupTests {
 
         store.scheduleTokenRefresh()
         let originalSequence = try #require(store.tokenRefreshSequenceTask)
-        await codexGate.waitUntilStarted()
+        await codexGate.waitForArrival()
         try Self.setProvider(.codex, enabled: false, settings: settings)
         store.clearDisabledProviderState(enabledProviders: [.claude])
-        await codexGate.resume()
+        codexGate.open()
 
-        await claudeGate.waitUntilStarted()
+        await claudeGate.waitForArrival()
         try Self.setProvider(.codex, enabled: true, settings: settings)
         store.scheduleTokenRefresh()
-        await claudeGate.resume()
+        claudeGate.open()
         await originalSequence.value
         await store.tokenRefreshSequenceTask?.value
 
@@ -327,21 +327,21 @@ struct UsageStoreDisabledProviderCleanupTests {
         settings.costUsageHistoryDays = 30
         enableTestProviders([.codex], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
-        let gate = CleanupAsyncGate()
+        let gate = TestGate()
         var loadCount = 0
         store._test_tokenUsageSnapshotLoaderOverride = { _, _, _, _, historyDays in
             loadCount += 1
             if loadCount == 1 {
-                await gate.suspend()
+                await gate.wait()
                 return Self.tokenSnapshot(tokens: 710, historyDays: historyDays)
             }
             return Self.tokenSnapshot(tokens: 190, historyDays: historyDays)
         }
 
         let staleTask = Task { await store.refreshTokenUsage(.codex, force: true) }
-        await gate.waitUntilStarted()
+        await gate.waitForArrival()
         settings.costUsageHistoryDays = 7
-        await gate.resume()
+        gate.open()
         await staleTask.value
         await expectEventually { store.tokenSnapshot(for: .codex) != nil }
 
@@ -356,9 +356,9 @@ struct UsageStoreDisabledProviderCleanupTests {
         settings.costUsageEnabled = true
         enableTestProviders([.codex], settings: settings)
         let store = Self.makeUsageStore(settings: settings)
-        let gate = CleanupAsyncGate()
+        let gate = TestGate()
         store._test_cachedCodexTokenSnapshotLoaderOverride = { now, _, historyDays in
-            await gate.suspend()
+            await gate.wait()
             return (
                 snapshot: Self.tokenSnapshot(tokens: 710, historyDays: historyDays, updatedAt: now),
                 lastRefreshAt: now,
@@ -366,10 +366,10 @@ struct UsageStoreDisabledProviderCleanupTests {
         }
 
         store.hydrateCachedTokenSnapshots()
-        await gate.waitUntilStarted()
+        await gate.waitForArrival()
         try Self.setProvider(.codex, enabled: false, settings: settings)
         try Self.setProvider(.codex, enabled: true, settings: settings)
-        await gate.resume()
+        gate.open()
         await yieldForPendingTasks(10)
 
         #expect(store.tokenSnapshot(for: .codex) == nil)
@@ -701,34 +701,5 @@ private enum CleanupTestError: LocalizedError {
 
     var errorDescription: String? {
         "fixture failure"
-    }
-}
-
-private actor CleanupAsyncGate {
-    private var started = false
-    private var startWaiters: [CheckedContinuation<Void, Never>] = []
-    private var releaseContinuation: CheckedContinuation<Void, Never>?
-
-    func suspend() async {
-        self.started = true
-        for waiter in self.startWaiters {
-            waiter.resume()
-        }
-        self.startWaiters.removeAll()
-        await withCheckedContinuation { continuation in
-            self.releaseContinuation = continuation
-        }
-    }
-
-    func waitUntilStarted() async {
-        guard !self.started else { return }
-        await withCheckedContinuation { continuation in
-            self.startWaiters.append(continuation)
-        }
-    }
-
-    func resume() {
-        self.releaseContinuation?.resume()
-        self.releaseContinuation = nil
     }
 }

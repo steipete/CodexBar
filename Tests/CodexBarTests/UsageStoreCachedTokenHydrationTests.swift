@@ -210,17 +210,17 @@ struct UsageStoreCachedTokenHydrationTests {
     func `confirmed empty publication wins over in flight cached codex hydration`() async {
         let settings = Self.makeCodexOnlySettings(historyDays: 1)
         let store = Self.makeStore(settings: settings)
-        let gate = CachedTokenHydrationGate()
+        let gate = TestGate()
         store._test_cachedCodexTokenSnapshotLoaderOverride = { _, _, _ in
-            await gate.enter()
+            await gate.wait()
             return (Self.cachedTokenSnapshot(), Date(), nil)
         }
 
         let hydration = store.hydrateCachedTokenSnapshots()
-        await gate.waitForStart()
+        await gate.waitForArrival()
         store.publishTokenSnapshot(nil, for: .codex)
         let confirmedEmptyRevision = store.tokenSnapshotPublicationRevision(for: .codex)
-        await gate.release()
+        gate.open()
         await hydration?.value
 
         let publication = store.tokenSnapshotPublicationForCurrentProviderConfig(for: .codex)
@@ -327,37 +327,5 @@ struct UsageStoreCachedTokenHydrationTests {
                 modelsUsed: nil,
                 modelBreakdowns: nil)],
             updatedAt: now)
-    }
-}
-
-private actor CachedTokenHydrationGate {
-    private var started = false
-    private var released = false
-    private var startWaiters: [CheckedContinuation<Void, Never>] = []
-    private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
-
-    func enter() async {
-        self.started = true
-        let waiters = self.startWaiters
-        self.startWaiters.removeAll()
-        waiters.forEach { $0.resume() }
-        guard !self.released else { return }
-        await withCheckedContinuation { continuation in
-            self.releaseWaiters.append(continuation)
-        }
-    }
-
-    func waitForStart() async {
-        guard !self.started else { return }
-        await withCheckedContinuation { continuation in
-            self.startWaiters.append(continuation)
-        }
-    }
-
-    func release() {
-        self.released = true
-        let waiters = self.releaseWaiters
-        self.releaseWaiters.removeAll()
-        waiters.forEach { $0.resume() }
     }
 }

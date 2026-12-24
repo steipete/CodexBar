@@ -1213,7 +1213,7 @@ final class SpendDashboardResultBatchGate {
     }
 
     func waitForPendingCount(_ count: Int) async throws {
-        try await self.pending.waitForPendingCount(count)
+        try await self.pending.waitForPendingCount(count, timeout: testWaitTimeout)
     }
 
     func resume(at index: Int = 0, result: SpendDashboardLoadResult) {

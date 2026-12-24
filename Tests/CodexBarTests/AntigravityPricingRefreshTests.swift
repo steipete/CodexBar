@@ -34,38 +34,33 @@ struct AntigravityPricingRefreshTests {
                 model: scenario == "known" ? "claude-sonnet-4-6" : "gemini-fixture-priced")]
             try fixture.database(blobs: blobs)
         }
-        let gate = AntigravityPricingGate()
+        let gate = TestGate()
         let client = ModelsDevClient(transport: AntigravityPricingTransport {
-            await gate.startAndWait()
+            await gate.wait()
         })
         let task = Task { try await Self.fetch(fixture, client: client) }
         // The transport stays blocked until the local read completes. This join is only a
         // deadlock watchdog; it releases the fixture even if the foreground path regresses.
         let outcome = await BoundedTaskJoin(sourceTask: task).value(joinGrace: .seconds(60))
-        await gate.release()
+        gate.open()
         let snapshot = try await task.value
         guard case .value = outcome else {
             Issue.record("Local read did not complete while the pricing transport was blocked")
             return
         }
         if scenario == "absent" || scenario == "empty" {
-            #expect(await gate.requestCount == 0)
+            #expect(gate.arrivals == 0)
             #expect(snapshot.daily.isEmpty)
         } else {
             #expect(snapshot.last30DaysTokens == 187)
             #expect((snapshot.last30DaysCostUSD != nil) == (scenario == "known"))
-            let started = Task<Bool, Error> { await gate.waitUntilStarted() }
-            let startOutcome = await BoundedTaskJoin(sourceTask: started).value(joinGrace: .seconds(60))
-            guard case .value(true) = startOutcome else {
-                Issue.record("Local usage did not start its background pricing refresh")
-                return
-            }
+            await gate.waitForArrival()
             // Join the already-started refresh before removing its cache directory.
             await ModelsDevPricingPipeline.refreshIfNeeded(
                 now: Fixture.now,
                 cacheRoot: fixture.root.appendingPathComponent("scanner-cache"),
                 client: client)
-            #expect(await gate.requestCount == 1)
+            #expect(gate.arrivals == 1)
             #expect(ModelsDevPricingPipeline.lookup(
                 providerID: "google",
                 modelID: "gemini-fixture-priced",
@@ -173,34 +168,5 @@ struct AntigravityPricingRefreshTests {
                 url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil))
             return (AntigravityPricingRefreshTests.catalog, response)
         }
-    }
-}
-
-private actor AntigravityPricingGate {
-    private(set) var requestCount = 0
-    private let started = AsyncStream<Void>.makeStream()
-    private var released = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func startAndWait() async {
-        self.requestCount += 1
-        self.started.continuation.yield(())
-        self.started.continuation.finish()
-        guard !self.released else { return }
-        await withCheckedContinuation { self.waiters.append($0) }
-    }
-
-    func waitUntilStarted() async -> Bool {
-        for await _ in self.started.stream {
-            return true
-        }
-        return false
-    }
-
-    func release() {
-        self.released = true
-        let waiters = self.waiters
-        self.waiters.removeAll()
-        waiters.forEach { $0.resume() }
     }
 }
