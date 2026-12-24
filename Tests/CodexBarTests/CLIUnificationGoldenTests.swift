@@ -208,7 +208,7 @@ struct CLIUnificationGoldenTests {
     }
 
     @Test
-    func `cards use free columns for long token counts`() {
+    func `long token counts use the space next to the cards`() {
         let detail = "Total tokens this billing period: 123,456,789"
         let card = CLICardModel(
             provider: .codex,

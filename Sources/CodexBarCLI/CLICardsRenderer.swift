@@ -106,7 +106,7 @@ struct CLICardsRenderer {
         return min(Self.compactCardWidth, availableWidth)
     }
 
-    /// Cards share one width. A grid with free columns gives them to long lines.
+    /// Cards share one width. Long lines get the space that the grid would leave free.
     private static func cardWidth(_ cards: [CLICardModel], terminalWidth: Int, columns: Int) -> Int {
         let used = max(1, min(columns, cards.count))
         let available = (terminalWidth - (used - 1) * Self.cardGap) / used
