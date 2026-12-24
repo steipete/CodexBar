@@ -2,6 +2,65 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <item>
+      <title>0.88.3</title>
+      <pubDate>Thu, 24 Dec 2026 09:52:37 +0000</pubDate>
+      <sparkle:version>184</sparkle:version>
+      <sparkle:shortVersionString>0.88.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown">## CodexBar 0.88.3
+
+**Highlights:** CodexBar is much quieter with a long history: it reads local cost data only when something changed and only after the app has started, so a launch and the half hour after it take about a quarter of the CPU time of 0.88.2. Compressed Codex sessions count towards your costs again. WorkBuddy keeps several accounts, most cookie providers let you pick the browser, Google AI Ultra also works through the OMP CLI, and the app speaks Czech. Many sign-in and balance fixes come from [@LeoLin990405](https://github.com/LeoLin990405).
+
+### Added
+
+- Czech in the app, widgets and website ([#5801](https://github.com/steipete/CodexBar/issues/5801)). Thanks [@karelmatusiak](https://github.com/karelmatusiak)!
+- Google AI Ultra: show the shared monthly allowance and reset through the signed-in OMP CLI as an alternative to Hermes Agent ([#5834](https://github.com/steipete/CodexBar/issues/5834)). Thanks [@nud3l](https://github.com/nud3l)!
+- Vercel AI Gateway: show how much of the monthly Token Pass credit is used ([#5835](https://github.com/steipete/CodexBar/issues/5835)). Thanks [@karimqpn](https://github.com/karimqpn)!
+- WorkBuddy: save several accounts in Manual mode, then switch between them or stack them ([#5842](https://github.com/steipete/CodexBar/issues/5842), [#5860](https://github.com/steipete/CodexBar/issues/5860)). Thanks [@Psychopurple](https://github.com/Psychopurple)!
+- Choose which browser supplies automatic cookies for Gemini and most other cookie providers, so another browser's account cannot take over ([#5844](https://github.com/steipete/CodexBar/issues/5844), [#5838](https://github.com/steipete/CodexBar/issues/5838), [#5860](https://github.com/steipete/CodexBar/issues/5860)). Thanks [@Psychopurple](https://github.com/Psychopurple)!
+- Codex: recover the cost history of compressed sessions, in the background or at once with `codexbar cost --refresh` ([#5851](https://github.com/steipete/CodexBar/issues/5851)). Thanks [@BananaIIya](https://github.com/BananaIIya) for the retention work and [@kcharlan](https://github.com/kcharlan), [@anon5376](https://github.com/anon5376) and [@RaSteaks](https://github.com/RaSteaks) for the reports!
+
+### Changed
+
+- Codex: cost updates that find nothing new reuse the last result for the menu and the spend overview instead of reading the whole history twice every 15 minutes ([#5833](https://github.com/steipete/CodexBar/issues/5833)).
+- Codex: `codexbar cost` takes about half the time and a third less memory with a long history, and the stored history is about a fifth smaller ([#5837](https://github.com/steipete/CodexBar/issues/5837)).
+- Codex: the price list is downloaded only when it changed, and new prices of other providers no longer make the app read the whole history again ([#5837](https://github.com/steipete/CodexBar/issues/5837)).
+- Status: providers on the same status page, such as Gemini and Antigravity, share one request per refresh ([#5836](https://github.com/steipete/CodexBar/issues/5836), [#5860](https://github.com/steipete/CodexBar/issues/5860)).
+- Claude: reading a large session history takes about a third less time ([#5841](https://github.com/steipete/CodexBar/issues/5841)).
+- Launch: the local cost histories are read only once the app has fully started, or when the menu opens. With a long history the first ten seconds take about a tenth of the CPU time of 0.88.2 ([#5843](https://github.com/steipete/CodexBar/issues/5843)).
+- Cost reports look up model prices with less work ([#5845](https://github.com/steipete/CodexBar/issues/5845), [#5853](https://github.com/steipete/CodexBar/issues/5853)).
+- Codex: starting the app or running `codexbar cost` no longer scans all sessions when none has changed. A settled `codexbar cost` takes about a third less time ([#5856](https://github.com/steipete/CodexBar/issues/5856)).
+- Codex: the spend overview no longer keeps quota events it never shows, which saves memory and work at launch ([#5857](https://github.com/steipete/CodexBar/issues/5857)).
+- Claude: starting the app opens a few dozen small files instead of thousands when there are many projects, and uses less memory afterwards ([#5858](https://github.com/steipete/CodexBar/issues/5858)).
+- Codex: cost reports read one session at a time. With a very long history, `codexbar cost` needs about a quarter of the memory and 40% less time ([#5862](https://github.com/steipete/CodexBar/issues/5862)).
+
+### Fixed
+
+- Mistral: Auto uses a saved API key for allowances when browser billing is unavailable or cookies are off ([#5803](https://github.com/steipete/CodexBar/issues/5803), [#5804](https://github.com/steipete/CodexBar/issues/5804)). Thanks [@marcus7989](https://github.com/marcus7989)!
+- Menu, settings, CLI: "Updated" shows the date when the numbers are older than a day ([#5831](https://github.com/steipete/CodexBar/issues/5831)). Thanks [@karthikodes](https://github.com/karthikodes)!
+- Alibaba and Qwen Cloud: stop cancelled refreshes, recover expired sessions, save only validated cookies, let Coding Plan users turn cookies off, and show credit totals separately from reset times ([#5805](https://github.com/steipete/CodexBar/issues/5805), [#5809](https://github.com/steipete/CodexBar/issues/5809), [#5813](https://github.com/steipete/CodexBar/issues/5813), [#5815](https://github.com/steipete/CodexBar/issues/5815), [#5821](https://github.com/steipete/CodexBar/issues/5821), [#5827](https://github.com/steipete/CodexBar/issues/5827), [#5828](https://github.com/steipete/CodexBar/issues/5828)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- Providers: SiliconFlow flags invalid Web origins, ZenMux and Manus distinguish throttling from outages, and Manus and MiMo recover from login pages. Manus also supports direct CLI credentials and clearer balances, and Sub2API respects cancellation and displays limits and negative balances correctly ([#5811](https://github.com/steipete/CodexBar/issues/5811), [#5817](https://github.com/steipete/CodexBar/issues/5817), [#5819](https://github.com/steipete/CodexBar/issues/5819), [#5823](https://github.com/steipete/CodexBar/issues/5823), [#5825](https://github.com/steipete/CodexBar/issues/5825), [#5829](https://github.com/steipete/CodexBar/issues/5829), [#5830](https://github.com/steipete/CodexBar/issues/5830)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- DeepSeek: browser profile selections survive refresh when a saved API key includes quotes ([#5807](https://github.com/steipete/CodexBar/issues/5807), [#5808](https://github.com/steipete/CodexBar/issues/5808)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- CLI: `cookie refresh --all` skips LongCat and MiniMax before checking Keychain access and explains how to use them when requested directly ([#5806](https://github.com/steipete/CodexBar/issues/5806), [#5832](https://github.com/steipete/CodexBar/issues/5832)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- Codex: an empty session file no longer keeps the usage history unfinished and rebuilt on every update ([#5833](https://github.com/steipete/CodexBar/issues/5833)).
+- Provider requests no longer pick up a session left by an earlier response, and responses are no longer kept in a cache file. Files from earlier versions are removed at start ([#5846](https://github.com/steipete/CodexBar/issues/5846)).
+- Provider plugins keep the endpoints and settings they were loaded with when they restart after a timeout ([#5847](https://github.com/steipete/CodexBar/issues/5847)).
+- Pasting an incomplete cURL command no longer slows down CodexBar ([#5848](https://github.com/steipete/CodexBar/issues/5848)).
+- Claude: usage checks use a new folder of their own when the usual one cannot be created ([#5849](https://github.com/steipete/CodexBar/issues/5849)).
+- Antigravity: show the cost of Claude models at every effort level, including Claude 5.6 ([#5850](https://github.com/steipete/CodexBar/issues/5850), [#5860](https://github.com/steipete/CodexBar/issues/5860)).
+- Codex: a session restored from a backup with its old date no longer stays missing from longer histories after a shorter report has looked for changes ([#5856](https://github.com/steipete/CodexBar/issues/5856)).
+- Claude: cancelling a refresh also stops the usage command behind it, and a renewed sign-in is saved completely before it is used ([#5860](https://github.com/steipete/CodexBar/issues/5860)).
+- Doubao: the personal Agent Plan counts when the menu bar shows the highest usage ([#5860](https://github.com/steipete/CodexBar/issues/5860)).
+- DeepSeek: the same session in several browser profiles no longer asks you to choose a profile, and the CLI reports a missing choice or session as an error instead of printing nothing ([#5863](https://github.com/steipete/CodexBar/issues/5863), [#5864](https://github.com/steipete/CodexBar/issues/5864)). Thanks [@LeoLin990405](https://github.com/LeoLin990405)!
+- Kiro: members of an organization's credit pool see the credits used and the reset date instead of a parse error ([#5865](https://github.com/steipete/CodexBar/issues/5865)). Thanks [@kiranmagic7](https://github.com/kiranmagic7)!
+- Claude: signing in from CodexBar waits until Claude Code has saved the login before refreshing ([#5868](https://github.com/steipete/CodexBar/issues/5868)).
+- Error messages name the setting or account to change for WorkBuddy, Kimi, SiliconFlow, Google AI Ultra through OMP, and Mistral on Linux ([#5868](https://github.com/steipete/CodexBar/issues/5868)).
+- `codexbar serve`: the page refreshes as soon as an overdue tab becomes visible again ([#5868](https://github.com/steipete/CodexBar/issues/5868)).
+- Kiro: `codexbar usage`, `codexbar cards` and the dashboard show your plan instead of how you signed in ([#5867](https://github.com/steipete/CodexBar/issues/5867)). Thanks [@kiranmagic7](https://github.com/kiranmagic7)!
+</description>
+      <enclosure url="https://github.com/steipete/CodexBar/releases/download/v0.88.3/CodexBar-macos-universal-0.88.3.zip" length="89724896" type="application/octet-stream" sparkle:edSignature="/DdOBdLpbrZhg1ABWlTvSt11kDeFp/wU71knr3WLkZt1BmIgzcyw5W/Qs0Sb3U4qDQO9jMWQbIpHZg8MFBwrAw==" />
+    </item>
+    <item>
       <title>0.88.2</title>
       <pubDate>Wed, 23 Dec 2026 19:40:48 +0000</pubDate>
       <sparkle:version>183</sparkle:version>

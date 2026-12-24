@@ -32,6 +32,82 @@ struct ClaudeWebUsageExtraWindowTests {
     }
 
     @Test
+    func `web model window keeps its own reset without a shared weekly window`() throws {
+        let json = """
+        {
+          "seven_day_sonnet": { "utilization": 6, "resets_at": "2025-12-30T23:00:00Z" }
+        }
+        """
+        let webData = try ClaudeWebAPIFetcher.parseUsageResponse(Data(json.utf8))
+        let window = try #require(ClaudeUsageFetcher.webModelWindow(from: webData))
+
+        #expect(window.usedPercent == 6)
+        #expect(window.windowMinutes == 7 * 24 * 60)
+        #expect(window.resetsAt == ISO8601DateFormatter().date(from: "2025-12-30T23:00:00Z"))
+    }
+
+    @Test(arguments: ["seven_day_sonnet", "seven_day_opus"])
+    func `web model window prefers its own reset over the shared weekly reset`(modelKey: String) throws {
+        let json = """
+        {
+          "seven_day": { "utilization": 42, "resets_at": "2025-12-29T23:00:00Z" },
+          "\(modelKey)": { "utilization": 6, "resets_at": "2025-12-30T23:00:00Z" }
+        }
+        """
+        let webData = try ClaudeWebAPIFetcher.parseUsageResponse(Data(json.utf8))
+        let window = try #require(ClaudeUsageFetcher.webModelWindow(from: webData))
+
+        #expect(window.usedPercent == 6)
+        #expect(window.resetsAt == ISO8601DateFormatter().date(from: "2025-12-30T23:00:00Z"))
+    }
+
+    @Test
+    func `web model window falls back to the shared weekly reset when its own is missing`() throws {
+        let json = """
+        {
+          "seven_day": { "utilization": 42, "resets_at": "2025-12-29T23:00:00Z" },
+          "seven_day_sonnet": { "utilization": 6 }
+        }
+        """
+        let webData = try ClaudeWebAPIFetcher.parseUsageResponse(Data(json.utf8))
+        let window = try #require(ClaudeUsageFetcher.webModelWindow(from: webData))
+
+        #expect(window.usedPercent == 6)
+        #expect(window.resetsAt == ISO8601DateFormatter().date(from: "2025-12-29T23:00:00Z"))
+    }
+
+    @Test(arguments: ["2025-12-29T23:00:00Z", nil])
+    func `web fetch publishes the model window with its own weekly reset`(sharedReset: String?) async throws {
+        let shared = sharedReset.map { #""seven_day": { "utilization": 42, "resets_at": "\#($0)" },"# } ?? ""
+        let usageBody = """
+        {
+          \(shared)
+          "seven_day_sonnet": { "utilization": 6, "resets_at": "2025-12-30T23:00:00Z" }
+        }
+        """
+        let fetcher = ClaudeUsageFetcher(
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            environment: [:],
+            dataSource: .web,
+            manualCookieHeader: "sessionKey=sk-ant-fixture-token",
+            includePrepaidBalance: false)
+        let usage = try await ClaudeWebTestFixture.withClaudeWebStub(handler: { request in
+            let url = try #require(request.url)
+            guard url.path == "/api/organizations/org-123/usage" else {
+                return try ClaudeWebTestFixture.response(for: request, setCookie: nil)
+            }
+            return ClaudeWebTestFixture.jsonResponse(url: url, body: usageBody, setCookie: nil)
+        }, operation: {
+            try await fetcher.loadLatestUsage()
+        })
+        let snapshot = ClaudeOAuthFetchStrategy.snapshot(from: usage)
+
+        #expect(snapshot.tertiary?.usedPercent == 6)
+        #expect(snapshot.tertiary?.resetsAt == ISO8601DateFormatter().date(from: "2025-12-30T23:00:00Z"))
+        #expect(snapshot.secondary?.resetsAt == sharedReset.flatMap { ISO8601DateFormatter().date(from: $0) })
+    }
+
+    @Test
     func `parses Claude prepaid credits in minor units`() throws {
         let data = Data(#"{"amount":10000,"currency":"usd"}"#.utf8)
         let cost = try #require(ClaudeWebAPIFetcher._parsePrepaidCreditsForTesting(data))
