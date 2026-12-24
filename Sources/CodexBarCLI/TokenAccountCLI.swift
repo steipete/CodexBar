@@ -139,7 +139,7 @@ struct TokenAccountCLIContext {
             .settingsSection
             .credentialContribution(context: ProviderCredentialSettingsContext(config: config, account: account))
         else { return nil }
-        return ProviderSettingsSnapshot(contributions: [contribution])
+        return ProviderSettingsSnapshot(browserID: config?.browserID, contributions: [contribution])
     }
 
     private func makeCodexSettingsSnapshot(

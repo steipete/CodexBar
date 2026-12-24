@@ -1889,6 +1889,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "프롬프트";
 "Session cookies" = "세션 cookies";
+"All saved sessions use the same User-Agent." = "저장된 모든 세션은 동일한 User-Agent를 사용합니다.";
 "Store multiple TypeSafe Cookie headers." = "여러 개의 TypeSafe Cookie 헤더를 저장합니다.";
 "Base" = "베이스";
 "T3 Chat cost summary is not supported." = "T3 Chat 비용 요약은 지원되지 않습니다.";

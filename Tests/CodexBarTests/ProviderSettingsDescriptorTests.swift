@@ -1614,7 +1614,8 @@ extension ProviderSettingsDescriptorTests {
     func makeSettingsFixture(
         suite: String,
         resetConfig: Bool = true,
-        environmentBase: [String: String] = [:]) throws -> ProviderSettingsFixture
+        environmentBase: [String: String] = [:],
+        browserDetection: BrowserDetection = BrowserDetection(cacheTTL: 0)) throws -> ProviderSettingsFixture
     {
         let defaults = InMemoryUserDefaults()
         let settings = SettingsStore(
@@ -1637,7 +1638,7 @@ extension ProviderSettingsDescriptorTests {
             keychainAccessPolicy: .init(setDisabled: { _ in }, isExplicitlyDisabled: { false }))
         let store = UsageStore(
             fetcher: UsageFetcher(environment: [:]),
-            browserDetection: BrowserDetection(cacheTTL: 0),
+            browserDetection: browserDetection,
             settings: settings,
             environmentBase: environmentBase)
         return ProviderSettingsFixture(settings: settings, store: store)

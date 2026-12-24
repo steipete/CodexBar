@@ -195,6 +195,10 @@ public final class ProviderHTTPClient: ProviderHTTPTransport, @unchecked Sendabl
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 90
+        // Every request brings its own session. Stored cookies would add the previous account to one that has none.
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
         #if !os(Linux)
         configuration.waitsForConnectivity = false
         #endif
@@ -223,6 +227,38 @@ public final class ProviderHTTPClient: ProviderHTTPTransport, @unchecked Sendabl
 
     public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         try await self.session.proxyData(for: request)
+    }
+}
+
+/// By default URLSession writes requests, responses and cookies to disk. Nothing here needs them back.
+public enum HTTPDiskStorage {
+    /// Call before the first request, so sessions with a default configuration also skip the cache file.
+    public static func disable() {
+        #if canImport(FoundationNetworking)
+        URLCache.shared = URLCache(memoryCapacity: 0, diskCapacity: 0, diskPath: nil)
+        #else
+        URLCache.shared = URLCache(memoryCapacity: 0, diskCapacity: 0)
+        #endif
+        let files = FileManager.default
+        guard let caches = files.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+        self.removeFiles(
+            caches: caches,
+            library: files.urls(for: .libraryDirectory, in: .userDomainMask).first,
+            bundleIdentifier: Bundle.main.bundleIdentifier)
+    }
+
+    /// Earlier versions wrote these per process name. The cache folders also hold the cost history, which stays.
+    /// On Linux, other programs can share the cookie file, so it stays too.
+    static func removeFiles(caches: URL, library: URL?, bundleIdentifier: String?) {
+        for name in Set(["com.steipete.codexbar", "codexbar", "CodexBarCLI"] + [bundleIdentifier].compactMap(\.self)) {
+            let files = ["Cache.db", "Cache.db-wal", "Cache.db-shm", "fsCachedData"]
+                .map { caches.appendingPathComponent("\(name)/\($0)") }
+                + [caches.appendingPathComponent("org.swift.foundation.URLCache/\(name)")]
+                + [library?.appendingPathComponent("HTTPStorages/\(name).binarycookies")].compactMap(\.self)
+            for file in files {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
     }
 }
 

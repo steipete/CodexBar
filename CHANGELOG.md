@@ -7,6 +7,8 @@
 - Czech in the app, widgets and website (#5801). Thanks @karelmatusiak!
 - Google AI Ultra: show the shared monthly allowance and reset through the signed-in OMP CLI as an alternative to Hermes Agent (#5834). Thanks @nud3l!
 - Vercel AI Gateway: show how much of the monthly Token Pass credit is used (#5835). Thanks @karimqpn!
+- WorkBuddy: save several accounts in Manual mode, then switch between them or stack them (#5842). Thanks @Psychopurple!
+- Choose which browser supplies automatic cookies for Gemini and most other cookie providers, so another browser's account cannot take over (#5844, #5838). Thanks @Psychopurple!
 
 ### Changed
 
@@ -14,6 +16,9 @@
 - Codex: `codexbar cost` takes about half the time and a third less memory with a long history, and the stored history is about a fifth smaller (#5837).
 - Codex: the price list is downloaded only when it changed, and new prices of other providers no longer make the app read the whole history again (#5837).
 - Status: providers on the same status page, such as Gemini and Antigravity, share one request per refresh (#5836).
+- Claude: reading a large session history takes about a third less time (#5841).
+- Launch: the local cost histories are read only once the app has fully started, or when the menu opens. With a long history the first ten seconds take about a tenth of the CPU time of 0.88.2 (#5843).
+- Cost reports look up model prices with less work (#5845).
 
 ### Fixed
 
@@ -24,6 +29,10 @@
 - DeepSeek: browser profile selections survive refresh when a saved API key includes quotes (#5807, #5808). Thanks @LeoLin990405!
 - CLI: `cookie refresh --all` skips LongCat and MiniMax before checking Keychain access and explains how to use them when requested directly (#5806, #5832). Thanks @LeoLin990405!
 - Codex: an empty session file no longer keeps the usage history unfinished and rebuilt on every update (#5833).
+- Provider requests no longer pick up a session left by an earlier response, and responses are no longer kept in a cache file. Files from earlier versions are removed at start (#5846).
+- Provider plugins keep the endpoints and settings they were loaded with when they restart after a timeout (#5847).
+- Pasting an incomplete cURL command no longer slows down CodexBar (#5848).
+- Claude: usage checks use a new folder of their own when the usual one cannot be created (#5849).
 
 ## 0.88.2 — 2026-12-23
 

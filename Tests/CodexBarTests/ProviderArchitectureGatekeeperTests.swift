@@ -2669,8 +2669,8 @@ struct ProviderArchitectureGatekeeperTests {
                 "codex@10",
                 "codex@11",
                 "codex@16",
-                "codex@25",
-                "codex@26",
+                "codex@27",
+                "codex@28",
             ],
             reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
         AllowedProviderConstruct(

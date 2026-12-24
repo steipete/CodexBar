@@ -186,6 +186,20 @@ All provider fields are optional unless noted.
 - `claudeSwapShowSingleAccount`: prefer a claude-swap card when exactly one account is available. Defaults to
   `false`; multiple claude-swap accounts retain their existing precedence.
 
+## Automatic cookies
+
+For providers using the shared browser order, choose **Auto** as the cookie source. When two or more
+supported browsers have cookie stores, **Browser** lets you choose just one. **Automatic** keeps the usual
+order and stops at the first working session. A specific browser never falls back to another browser.
+If it disappears, choose another browser or switch back to **Automatic**.
+
+The app, background refresh, CLI usage and `codexbar cookie refresh` read the same provider setting.
+For example, add `"cookieSource": "auto", "browserID": "brave"` to the provider entry to use Brave.
+If the chosen browser becomes the only supported store, the picker hides and the choice stays active.
+Remove `browserID` to restore the default order while the picker is hidden. Changing browsers in Settings
+clears the provider’s cached cookies and previous usage. A browser choice does not select a particular
+profile or account.
+
 ## Manual cookies
 Use manual cookies when automatic browser import is unavailable, disabled, or too noisy for your setup.
 The app and CLI both read the same resolved config file, so a manual cookie saved in the UI is also used by

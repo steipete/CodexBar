@@ -9,7 +9,11 @@ struct WorkBuddySettingsTests {
         #expect(!descriptor.metadata.defaultEnabled)
         #expect(descriptor.fetchPlan.sourceModes == [.auto, .web])
         #expect(descriptor.metadata.usesDetailBackedWindow)
-        #expect(descriptor.credentials?.tokenAccountSupport == nil)
+        #expect(descriptor.credentials?.tokenAccountSupport?.requiresManualCookieSource == true)
+        let disabled = try #require(descriptor.settingsSection.credentialContribution(context: .init(
+            config: .init(id: .workbuddy, cookieSource: .off),
+            account: .init(id: UUID(), label: "Saved", token: "session=fixture", addedAt: 0, lastUsed: nil))))
+        #expect(ProviderSettingsSnapshot(contributions: [disabled]).workbuddy?.cookies.cookieSource == .off)
         #if os(macOS)
         #expect(descriptor.metadata.browserCookieOrder == [.chrome])
         #endif

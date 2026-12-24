@@ -18,7 +18,8 @@ quota display. Antigravity remains a separate provider.
   path; they never fall back to a browser account. API-key and Vertex AI auth types are unsupported here.
 - **Gemini app** is an explicit `web` source for the 5-hour and weekly limits shown at
   [gemini.google.com/usage](https://gemini.google.com/usage). Select Automatic cookies to use the shared browser
-  order, or Manual to paste a Cookie header. Login opens that usage page. The app source does not require Gemini CLI.
+  order or [choose a single browser](configuration.md#automatic-cookies), such as Brave. Manual accepts a Cookie
+  header. Login opens that usage page. The app source does not require Gemini CLI.
   With `--source web`, a zero `--web-timeout` uses the default plugin timeout of 20 seconds.
 - **Legacy CLI parsing** remains available to parser callers through `GeminiStatusProbe.parse(text:)`; the fetch
   pipeline does not scrape `/stats`.

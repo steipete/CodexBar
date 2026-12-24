@@ -821,8 +821,8 @@ struct BrowserCookiePromptContractTests {
     }
 }
 
-/// Cooldown resets in this suite must not erase another suite's denial state.
-private struct BrowserCookiePromptFixtures: TestTrait, SuiteTrait, TestScoping {
+/// Cooldown resets in one suite must not erase another suite's denial state.
+struct BrowserCookiePromptFixtures: TestTrait, SuiteTrait, TestScoping {
     var isRecursive: Bool {
         true
     }

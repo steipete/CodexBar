@@ -181,7 +181,7 @@ final class CostUsageClaudeFragments: @unchecked Sendable {
                     let key = Self.digest(parent)
                     let same = oldCounts[parent] == paths.count && paths.allSatisfy { path in
                         guard let index = oldValues.index(forKey: path) else { return false }
-                        return oldValues[index].key.utf8.elementsEqual(path.utf8)
+                        return oldValues[index].key.hasSameBytes(as: path)
                             && oldValues[index].value == values[path]
                     }
                     if same, let reference = current?.shards[key] {
