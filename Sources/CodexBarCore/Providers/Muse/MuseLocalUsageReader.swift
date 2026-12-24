@@ -157,16 +157,13 @@ enum MuseLocalUsageReader {
         "cache_write_tokens", "reasoning_tokens",
     ].map { Data("\"\($0)\"".utf8) }
 
-    /// The outer record as the CLI writes it, with its header before the payload. Any other spelling is decoded.
-    private static let recordStart = Array(#"{"schema_version":1,"#.utf8)
-    private static let headerMarkers = [
-        #""record_type":"event","#, #""payload_type":"runtime.session","#, #""payload_schema_version":1,"#,
-    ].map { Array($0.utf8) }
-    private static let payloadMarker = Array(#","payload":{"#.utf8)
+    /// Where the event starts and how a record ends when the CLI writes it. Any other spelling is decoded in full.
+    private static let eventStart = Array(#""event":{"#.utf8)
     private static let recordEnd = Array("}}}".utf8)
 
-    /// Every token field ends in `_tokens`. An escaped letter or underscore could hide a name.
-    private static let countedMarkers = (["_tokens\""] + Self.countedKinds.map { $0 + "\"" }
+    /// Every token field ends in `_tokens`. An escaped letter or underscore could hide a name, a lost line break a
+    /// record.
+    private static let fullDecodeMarkers = (["_tokens\"", "}{"] + Self.countedKinds.map { $0 + "\"" }
         + [#"\u005"#, #"\u006"#, #"\u007"#]).map { Array($0.utf8) }
 
     static func makeDailyReportWithStatus(
@@ -488,16 +485,17 @@ enum MuseLocalUsageReader {
         case unrecognized
     }
 
-    /// Telemetry and tool output are most of a log. A record with a known header and no token field needs no decoding.
+    /// Telemetry and tool output are most of a log. Without a token field, only what surrounds the event needs
+    /// decoding.
     private static func hasNothingToCount(_ line: Data) -> Bool {
-        line.withUnsafeBytes { bytes in
-            guard bytes.starts(with: self.recordStart), bytes.suffix(3).elementsEqual(self.recordEnd),
-                  let payload = self.offset(of: self.payloadMarker, in: bytes)
-            else { return false }
-            let header = UnsafeRawBufferPointer(rebasing: bytes[...payload])
-            return self.headerMarkers.allSatisfy { self.offset(of: $0, in: header) != nil }
-                && self.countedMarkers.allSatisfy { self.offset(of: $0, in: bytes) == nil }
+        let start: Int? = line.withUnsafeBytes { bytes in
+            guard bytes.suffix(3).elementsEqual(self.recordEnd),
+                  self.fullDecodeMarkers.allSatisfy({ self.offset(of: $0, in: bytes) == nil })
+            else { return nil }
+            return self.offset(of: self.eventStart, in: bytes)
         }
+        guard let start else { return false }
+        return self.decode(line.prefix(start + self.eventStart.count) + self.recordEnd) != nil
     }
 
     private static func offset(of marker: [UInt8], in bytes: UnsafeRawBufferPointer) -> Int? {
@@ -513,19 +511,22 @@ enum MuseLocalUsageReader {
         return nil
     }
 
+    /// Fails closed on a schema the shapes in `parseLine` were not verified against.
+    private static func decode(_ data: Data) -> (record: [String: Any], event: [String: Any])? {
+        guard let record = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              self.integer(record["schema_version"]) == 1,
+              record["record_type"] as? String == "event",
+              record["payload_type"] as? String == "runtime.session",
+              self.integer(record["payload_schema_version"]) == 1,
+              let payload = record["payload"] as? [String: Any],
+              let event = payload["event"] as? [String: Any]
+        else { return nil }
+        return (record, event)
+    }
+
     static func parseLine(_ data: Data, calendar: Calendar = .current) -> LineResult {
         if self.hasNothingToCount(data) { return .ignored }
-        // Fail closed on a schema the shapes below were not verified against.
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              self.integer(object["schema_version"]) == 1,
-              object["record_type"] as? String == "event",
-              object["payload_type"] as? String == "runtime.session",
-              self.integer(object["payload_schema_version"]) == 1,
-              let payload = object["payload"] as? [String: Any],
-              let event = payload["event"] as? [String: Any]
-        else {
-            return .unrecognized
-        }
+        guard let (object, event) = self.decode(data) else { return .unrecognized }
 
         let kind = event["kind"] as? String ?? ""
         if self.ignoredKinds.contains(kind) { return .ignored }

@@ -258,14 +258,23 @@ struct MuseLocalUsageReaderTests {
         "\"payload_schema_version\":",
         "\"record_type\":\"",
         "\"payload_type\":\"",
-    ])
-    func `telemetry with an unknown header still reports incomplete history`(field: String) throws {
+        "\"event\":{\"",
+    ], ["\"event\":{", "\"stream\":{", "\"payload\":{"])
+    func `telemetry with an unknown header still reports incomplete history`(field: String, object: String) throws {
         let copy = #""schema_version":1,"record_type":"event","payload_type":"runtime.session","payload_schema_version":1,"#
         let sample = Self
             .record(id: "e2", kind: "resource_usage_sampled", usage: Self.resourceSampleUsage, model: nil)
-            .replacingOccurrences(of: field, with: field + "9")
-            .replacingOccurrences(of: #""event":{"#, with: #""event":{"# + copy)
+            .replacingOccurrences(of: field, with: field == #""event":{""# ? #""details":{""# : field + "9")
+            .replacingOccurrences(of: object, with: object + copy)
         let result = try Self.read(root: Self.makeTree([Self.record(id: "e1"), sample]))
+        #expect(result.coverage == .partial)
+        #expect(result.report.summary?.totalTokens == 35122)
+    }
+
+    @Test
+    func `a lost line break after telemetry reports incomplete history`() throws {
+        let sample = Self.record(id: "e2", kind: "resource_usage_sampled", usage: Self.resourceSampleUsage, model: nil)
+        let result = try Self.read(root: Self.makeTree([Self.record(id: "e1"), sample + sample]))
         #expect(result.coverage == .partial)
         #expect(result.report.summary?.totalTokens == 35122)
     }
