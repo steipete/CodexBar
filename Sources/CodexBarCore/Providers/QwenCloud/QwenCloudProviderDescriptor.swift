@@ -119,16 +119,16 @@ struct QwenCloudWebFetchStrategy: ProviderFetchStrategy {
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        try await OneConsoleSession.validated(
+        let usage = try await OneConsoleSession.validated(
             provider: .qwencloud,
             resolve: { try await self.cookieResolver(context, $0) },
             fetch: { headers in
-                let usage = try await QwenCloudUsageFetcher.fetchUsage(
+                try await QwenCloudUsageFetcher.fetchUsage(
                     apiCookieHeader: headers.apiCookieHeader,
                     dashboardCookieHeader: headers.dashboardCookieHeader,
                     environment: context.env)
-                return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
-            })
+            }).fetchingAddOn(for: context)
+        return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
     }
 
     func diagnostic(forPriorFailure error: Error) -> String? {

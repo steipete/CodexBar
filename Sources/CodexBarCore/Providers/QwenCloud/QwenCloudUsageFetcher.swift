@@ -192,7 +192,7 @@ public struct QwenCloudUsageFetcher: Sendable {
                 subscriptionData: subscriptionData,
                 quotaConfigData: quotaConfigData,
                 now: now)
-            return try await snapshot.fetchingAddOn {
+            return snapshot.offeringAddOn {
                 try await client.fetch(
                     api: OneConsoleAddOn.api,
                     dataParameters: ["commodityCode": OneConsoleAddOn.commodityCode(mainland: false)])

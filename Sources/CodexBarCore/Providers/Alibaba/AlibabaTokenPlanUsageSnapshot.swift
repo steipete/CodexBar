@@ -14,6 +14,7 @@ public struct AlibabaTokenPlanUsageSnapshot: Sendable, OneConsoleTokenPlanSnapsh
     public let weeklyResetsAt: Date?
     public let monthlyWindow: RateWindow?
     var addOn: OneConsoleAddOn?
+    var addOnRequest: OneConsoleAddOn.Request?
     public let updatedAt: Date
 
     public init(

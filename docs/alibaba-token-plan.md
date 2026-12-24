@@ -89,7 +89,8 @@ replace the pasted header with one from a fresh quota request.
 - Personal/Solo variants fetch `usage`, `subscription`, and `quota-config` from the rolling-window API. International
   uses `bailian-singapore-cs.alibabacloud.com`; mainland uses `bailian-cs.console.aliyun.com`.
 - After Personal/Solo usage succeeds, both sources reuse the same login for one regional `addon/summary` request.
-  No active packs or an unavailable summary leaves the bar and balance absent. Team skips this request.
+  No active packs or an unavailable summary leaves the bar and balance absent. Team skips this request, and so do
+  `codexbar guard`, `codexbar diagnose`, and the app when **Show optional credits, spending & billing details** is off.
 - Refreshes reuse one base HTTP session; an explicit network proxy uses routed sessions. The session keeps no shared
   cookies or credentials. Redirects to another origin, including a different port, allow only credential-free
   GET or HEAD requests without a body.

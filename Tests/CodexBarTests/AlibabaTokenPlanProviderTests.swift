@@ -623,7 +623,7 @@ struct AlibabaTokenPlanUsageParsingTests {
             dashboardCookieHeader: "dashboard_only=dashboard",
             region: .chinaMainlandPersonal,
             environment: [:],
-            session: session)
+            session: session).fetchingAddOn()
 
         #expect(snapshot.planName == "Pro")
         #expect(snapshot.toUsageSnapshot().primary != nil)
@@ -673,7 +673,7 @@ struct AlibabaTokenPlanUsageParsingTests {
             dashboardCookieHeader: "dashboard_only=dashboard",
             region: .chinaMainlandPersonal,
             environment: [:],
-            session: session)
+            session: session).fetchingAddOn()
 
         #expect(snapshot.fiveHourUsedPercent != nil)
         #expect(snapshot.weeklyUsedPercent != nil)
@@ -1215,7 +1215,7 @@ extension AlibabaTokenPlanUsageParsingTests {
                 dashboardCookieHeader: "a=b",
                 region: .chinaMainlandPersonal,
                 environment: [:],
-                session: Self.stubSession())
+                session: Self.stubSession()).fetchingAddOn()
         } throws: { ($0 as? URLError)?.code == .cancelled }
         #expect(calls.value == cancelAt)
     }

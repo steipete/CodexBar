@@ -126,7 +126,7 @@ struct AlibabaTokenPlanCLIFetchStrategy: ProviderFetchStrategy {
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let region = context.settings?.alibabaTokenPlan?.apiRegion ?? .international
-        let usage = try await self.fetchUsage(region, context.env)
+        let usage = try await self.fetchUsage(region, context.env).fetchingAddOn(for: context)
         return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "cli")
     }
 
@@ -184,7 +184,7 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
             resolve: { try Self.resolveCookieHeaders(context: context, allowCached: $0, region: region) },
             fetch: { headers in
                 try await self.fetchUsage(headers, region, context.env)
-            })
+            }).fetchingAddOn(for: context)
         return self.makeResult(usage: usage.toUsageSnapshot(), sourceLabel: "web")
     }
 

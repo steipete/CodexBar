@@ -29,13 +29,42 @@ struct OneConsoleTokenPlanSnapshotTests {
         let plan = try AlibabaTokenPlanCLIUsageParser.parse(Data(#"{"per1MonthPercentage":1}"#.utf8))
         let deadline: @Sendable (TimeInterval) async throws -> Void = { seconds in #expect(seconds == 5) }
         let result = try await RPCRequestTimeout.$sleep.withValue(deadline) {
-            try await plan.fetchingAddOn {
+            try await plan.offeringAddOn {
                 try await Task.sleep(for: .seconds(30))
                 return Data()
-            }
+            }.fetchingAddOn()
         }
         #expect(result.toUsageSnapshot().primary?.usedPercent == 100)
         #expect(result.toUsageSnapshot().extraRateWindows == nil)
+    }
+
+    @Test(arguments: [
+        (ProviderRuntime.app, true, false, 1),
+        (.app, false, false, 0),
+        (.cli, true, true, 1),
+        (.cli, true, false, 0),
+        (.cli, false, true, 0),
+    ])
+    func `packs are read for the app and usage reads but never against a guard deadline`(
+        runtime: ProviderRuntime, optional: Bool, complete: Bool, expected: Int) async throws
+    {
+        let calls = LockIsolated(0)
+        let plan = try AlibabaTokenPlanCLIUsageParser.parse(Data(#"{"per1MonthPercentage":1}"#.utf8))
+        let strategy = AlibabaTokenPlanCLIFetchStrategy { _, _ in
+            plan.offeringAddOn {
+                calls.setValue(calls.value + 1)
+                return Data(#"{"activeCount":1,"totalCredits":100,"remainingCredits":30}"#.utf8)
+            }
+        }
+        let result = try await strategy.fetch(ProviderFetchTestFixture.make(
+            runtime: runtime,
+            sourceMode: .cli,
+            includeOptionalUsage: optional,
+            requiresOptionalUsageCompleteness: complete))
+        #expect(calls.value == expected)
+        #expect(result.usage.primary?.usedPercent == 100)
+        #expect(result.usage.extraRateWindows?.map(\.id) == (expected == 1 ? ["addon"] : nil))
+        #expect(result.usage.details.isEmpty == (expected == 0))
     }
 
     @Test(arguments: ["lite", "standard", "pro", "max", "custom"])

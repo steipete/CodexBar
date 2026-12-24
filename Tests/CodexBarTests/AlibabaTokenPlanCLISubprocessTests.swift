@@ -28,7 +28,7 @@ struct AlibabaTokenPlanCLISubprocessTests {
         let snapshot = try await AlibabaTokenPlanCLIUsageFetcher.fetch(
             region: .internationalPersonal,
             environment: ["PATH": directory.path],
-            now: now)
+            now: now).fetchingAddOn()
         let arguments = try String(contentsOf: argumentsPath, encoding: .utf8)
             .split(separator: "\n")
             .map(String.init)
@@ -69,7 +69,8 @@ struct AlibabaTokenPlanCLISubprocessTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary.path)
         @Sendable func fetch() async throws -> UsageSnapshot {
             try await AlibabaTokenPlanCLIUsageFetcher.fetch(
-                region: .chinaMainlandPersonal, environment: ["PATH": directory.path]).toUsageSnapshot()
+                region: .chinaMainlandPersonal, environment: ["PATH": directory.path])
+                .fetchingAddOn().toUsageSnapshot()
         }
         let snapshot = try await fetch()
         #expect(snapshot.primary?.usedPercent == 100)

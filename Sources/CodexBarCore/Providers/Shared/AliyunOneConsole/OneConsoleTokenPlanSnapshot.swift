@@ -27,7 +27,8 @@ extension ProviderUsagePresentation {
                 return .resolved(month)
             },
             primaryBindingQuotaLanes: [.secondary],
-            menuCard: .oneConsoleQuota)
+            menuCard: .oneConsoleQuota,
+            optionalDetails: .init(hiddenTitlesWithoutOptionalUsage: [OneConsoleAddOn.detailTitle]))
     }
 
     /// Only the monthly plan can cap rolling windows. Purchased packs are independent.
@@ -37,8 +38,11 @@ extension ProviderUsagePresentation {
 }
 
 struct OneConsoleAddOn: Sendable {
+    typealias Request = @Sendable () async throws -> Data
+
     static let api = "zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/addon/summary"
-    static let balanceLabel = "Add-on balance"
+    static let detailTitle = "Add-on balance"
+    static let balanceLabel = "Balance"
 
     static func commodityCode(mainland: Bool) -> String {
         mainland ? "sfm_tokenplansoloaddon_public_cn" : "sfm_tokenplansoloaddon_public_intl"
@@ -78,6 +82,7 @@ protocol OneConsoleTokenPlanSnapshot {
     var weeklyResetsAt: Date? { get }
     var monthlyWindow: RateWindow? { get }
     var addOn: OneConsoleAddOn? { get set }
+    var addOnRequest: OneConsoleAddOn.Request? { get set }
     var updatedAt: Date { get }
 
     init(
@@ -97,15 +102,29 @@ protocol OneConsoleTokenPlanSnapshot {
 }
 
 extension OneConsoleTokenPlanSnapshot {
-    func fetchingAddOn(_ request: @escaping @Sendable () async throws -> Data) async throws -> Self {
+    func offeringAddOn(_ request: @escaping OneConsoleAddOn.Request) -> Self {
         // Qwen's legacy Team response can also arrive through the Individual endpoint.
         guard self.fiveHourUsedPercent != nil || self.weeklyUsedPercent != nil || self.monthlyWindow != nil
         else { return self }
+        var snapshot = self
+        snapshot.addOnRequest = request
+        return snapshot
+    }
+
+    func fetchingAddOn(for context: ProviderFetchContext) async throws -> Self {
+        // Guard and diagnostic commands run against a deadline and judge the plan's own limits.
+        guard context.includeOptionalUsage, context.runtime == .app || context.requiresOptionalUsageCompleteness
+        else { return self }
+        return try await self.fetchingAddOn()
+    }
+
+    func fetchingAddOn() async throws -> Self {
+        guard let addOnRequest else { return self }
         try Task.checkCancellation()
         do {
             // Long enough for `bl`, a Node program, to start and reach the console.
             let data = try await RPCRequestTimeout.run(
-                seconds: 5, timeoutError: URLError(.timedOut), onTimeout: {}, operation: request)
+                seconds: 5, timeoutError: URLError(.timedOut), onTimeout: {}, operation: addOnRequest)
             try Task.checkCancellation()
             var snapshot = self
             snapshot.addOn = OneConsoleAddOn(data: data)
@@ -142,10 +161,12 @@ extension OneConsoleTokenPlanSnapshot {
                 resetDescription: Self.detail(used, total: addOn.total, label: "used"))
             extras.append(NamedRateWindow(id: "addon", title: "Add-on credits", window: window))
             let expiry = addOn.expiresAt.map {
-                let date = UsageFormatter.resetDescription(from: $0, now: self.updatedAt)
+                // Stored with the snapshot, so it must not name a day relative to the refresh.
+                let date = $0.formatted(
+                    .dateTime.month(.abbreviated).day().hour().minute().locale(UsageFormatter.currentLocale()))
                 return addOn.count > 1 ? "Next pack expires \(date)" : "Expires \(date)"
             }
-            details.append(.makeSection(rows: [
+            details.append(.makeSection(title: OneConsoleAddOn.detailTitle, rows: [
                 .makeRow(
                     label: OneConsoleAddOn.balanceLabel,
                     value: "\(Self.format(addOn.remaining)) credits",

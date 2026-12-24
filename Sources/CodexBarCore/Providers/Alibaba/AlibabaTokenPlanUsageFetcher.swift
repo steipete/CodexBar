@@ -286,7 +286,7 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
                     subscriptionData: subscriptionData,
                     quotaConfigData: quotaConfigData,
                     now: context.now)
-                return try await snapshot.fetchingAddOn {
+                return snapshot.offeringAddOn {
                     try await self.fetchPersonalAPI(
                         api: OneConsoleAddOn.api,
                         dataParameters: ["commodityCode": context.region.addOnCommodityCode],

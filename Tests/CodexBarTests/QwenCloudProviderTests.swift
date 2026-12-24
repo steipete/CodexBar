@@ -423,7 +423,7 @@ struct QwenCloudFetchTests {
             apiCookieHeader: apiCookieHeader,
             dashboardCookieHeader: "login_aliyunid_ticket=ticket",
             environment: [QwenCloudSettingsReader.hostKey: "https://qwen-cloud.test"],
-            transport: transport)
+            transport: transport).fetchingAddOn()
 
         #expect(requestedAPIs == [usageAPI, subscriptionAPI, quotaConfigAPI, addOnAPI])
         #expect(snapshot.toUsageSnapshot().extraRateWindows?.last?.window.usedPercent == 75)
@@ -612,7 +612,7 @@ struct QwenCloudFetchTests {
                 apiCookieHeader: "session=fixture",
                 dashboardCookieHeader: cancelAt == 1 ? "sec_token=fixture" : "session=fixture",
                 environment: [:],
-                transport: transport)
+                transport: transport).fetchingAddOn()
         } throws: { cancelAt.isMultiple(of: 2) ? ($0 as? URLError)?.code == .cancelled : $0 is CancellationError }
         #expect(calls.value == cancelAt)
     }
@@ -647,7 +647,7 @@ struct QwenCloudFetchTests {
             apiCookieHeader: "login_aliyunid_ticket=ticket",
             dashboardCookieHeader: "login_aliyunid_ticket=ticket",
             environment: [QwenCloudSettingsReader.hostKey: "https://qwen-cloud.test"],
-            transport: transport)
+            transport: transport).fetchingAddOn()
         #expect(snapshot.toUsageSnapshot().primary?.usedPercent == (team ? 25 : 20))
         #expect(addOnCalls.value == (team ? 0 : 1))
         #expect(snapshot.toUsageSnapshot().extraRateWindows == nil)

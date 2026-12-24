@@ -73,7 +73,8 @@ For Team accounts, use the same procedure from `https://home.qwencloud.com/analy
 - Calls Qwen Cloud's current individual Token Plan APIs through the `sfm_bailian` console gateway:
   `personal/api/v2/usage`, `personal/api/v2/subscription`, and `personal/api/v2/quota-config`.
 - Successful Individual usage also requests `personal/api/v2/addon/summary` with the same session. If no packs are
-  active or the summary is unavailable, the bar and balance stay absent. Team skips this request.
+  active or the summary is unavailable, the bar and balance stay absent. Team skips this request, and so do
+  `codexbar guard`, `codexbar diagnose`, and the app when **Show optional credits, spending & billing details** is off.
 - The usage response supplies the 5-hour, weekly, and monthly consumed ratios and reset times. The subscription response
   identifies the active tier, and quota configuration supplies that tier's numeric credit limits.
 - Sends form-encoded fields for `product=sfm_bailian`, `action=IntlBroadScopeAspnGateway`,

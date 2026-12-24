@@ -23,6 +23,7 @@ struct TokenPlanMonthlyWindowTests {
         #expect(usage.updatedAt == Self.now)
     }
 
+    @MainActor
     @Test
     func `active packs show remaining balance and nearest expiry outside the monthly reset`() throws {
         let summary = #"""
@@ -49,10 +50,14 @@ struct TokenPlanMonthlyWindowTests {
         #expect(metric.detailText == "1,234 / 20,000 credits used")
         #expect(metric.resetText == nil)
         #expect(metric.pacePercent == nil)
-        let expiry = UsageFormatter.resetDescription(from: Date(timeIntervalSince1970: 1_791_043_200), now: Self.now)
+        let expiry = Date(timeIntervalSince1970: 1_791_043_200).formatted(
+            .dateTime.month(.abbreviated).day().hour().minute().locale(UsageFormatter.currentLocale()))
         #expect(model.providerDetails.first?.rows.first?.secondaryValue == "Next pack expires \(expiry)")
         #expect(MenuBarLayoutBalanceResolver.balance(provider: .alibabatokenplan, snapshot: usage) == "18,766 credits")
         #expect(MenuBarLayoutBalanceResolver.legacyBalance(provider: .alibabatokenplan, snapshot: usage) == nil)
+        #expect(MenuBarLayoutBalanceResolver.balance(
+            provider: .alibabatokenplan, snapshot: usage, showsOptionalCredits: false) == nil)
+        #expect(model.usageItemDescriptors.map(\.id.rawValue).contains("detailSection:Add-on balance"))
         let text = CLIRenderer.renderText(
             provider: .alibabatokenplan,
             snapshot: usage,

@@ -243,7 +243,7 @@ enum AlibabaTokenPlanCLIUsageFetcher {
             }
             let usage = try await call(self.arguments(region: region))
             let snapshot = try AlibabaTokenPlanCLIUsageParser.parse(usage, now: now)
-            return try await snapshot.fetchingAddOn {
+            return snapshot.offeringAddOn {
                 try await call(self.consoleArguments(
                     region: region,
                     api: OneConsoleAddOn.api,
