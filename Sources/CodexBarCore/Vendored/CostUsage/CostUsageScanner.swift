@@ -5885,7 +5885,9 @@ enum CostUsageScanner {
         if loadsAllRows { try history.loadRows(Set(cache.files.keys), cache: &cache) }
         try history.loadRows(inspect.union(loadedCache.rowMigrationPaths), cache: &cache)
         let plan = Self.makeCodexRefreshPlan(cache: cache, range: scanRange, now: now, nowMs: nowMs, options: options)
-        if options.forceRescan || plan.windowExpanded || plan.rootsChanged || plan.requiresAllFilesForCacheWideMigration
+        // Which sessions hold a turn that changed its tier is only known from their requests.
+        if options.forceRescan || plan.windowExpanded || plan.rootsChanged
+            || plan.requiresAllFilesForCacheWideMigration || !plan.changedPriorityTurnIDs.isEmpty
         {
             try history.loadRows(Set(cache.files.keys), cache: &cache)
         }
