@@ -64,10 +64,11 @@ extension CostUsageStore {
         _ database: OpaquePointer,
         home: String,
         recorder: CostUsageStoreReadWorkRecorder?,
+        includesMirrorKeys: Bool = true,
         visit: (_ session: CodexSessionRows, _ rows: [CostUsageScanner.CodexUsageRow]) -> Void) throws
     {
         let decoder = JSONDecoder()
-        let strings = CostUsageRowStringPool()
+        var strings = CostUsageScanner.CodexUsageRow.Strings(includesMirrorKeys: includesMirrorKeys)
         var decodeAttempts = 0
         defer { recorder?.recordUsageRowDecodes(count: decodeAttempts) }
         var rows: [CostUsageScanner.CodexUsageRow] = []
@@ -83,7 +84,7 @@ extension CostUsageStore {
             session?.storedRowCount += 1
             decodeAttempts += 1
             if !CostUsageScanner.CodexUsageRow.isPacked(payload) { session?.isOutdated = true }
-            if let row = try? CostUsageScanner.CodexUsageRow(payload: payload, decoder: decoder, strings: strings) {
+            if let row = try? CostUsageScanner.CodexUsageRow(payload: payload, decoder: decoder, strings: &strings) {
                 rows.append(row)
             }
         }
@@ -93,11 +94,11 @@ extension CostUsageStore {
     private static func decodeUsageRows(
         _ rows: [CostUsageStoreUsageRow],
         decoder: JSONDecoder,
-        strings: CostUsageRowStringPool) -> [CostUsageScanner.CodexUsageRow]
+        strings: inout CostUsageScanner.CodexUsageRow.Strings) -> [CostUsageScanner.CodexUsageRow]
     {
         rows.compactMap { row in
             row.payload.withUnsafeBytes {
-                try? CostUsageScanner.CodexUsageRow(payload: $0, decoder: decoder, strings: strings)
+                try? CostUsageScanner.CodexUsageRow(payload: $0, decoder: decoder, strings: &strings)
             }
         }
     }
@@ -462,7 +463,7 @@ extension CostUsageStore {
     {
         recorder?.recordCacheConversion()
         let decoder = makeDecoder()
-        let rowStrings = CostUsageRowStringPool()
+        var rowStrings = CostUsageScanner.CodexUsageRow.Strings()
         let metadata = snapshot.metadata
         var cache = Self.emptyCodexCache(metadata)
         cache.files.reserveCapacity(snapshot.files.count)
@@ -504,7 +505,7 @@ extension CostUsageStore {
                 rows = decodedUsageRows[file.path] ?? []
             } else {
                 recorder?.recordUsageRowDecodes(count: rowsByPath[file.path]?.count ?? 0)
-                rows = Self.decodeUsageRows(rowsByPath[file.path] ?? [], decoder: decoder, strings: rowStrings)
+                rows = Self.decodeUsageRows(rowsByPath[file.path] ?? [], decoder: decoder, strings: &rowStrings)
             }
             let embeddedLedger = details.requestLedgerState
             if embeddedLedger != nil { embeddedLedgerPathRecorder?(file.path) }

@@ -608,6 +608,10 @@ struct AlibabaTokenPlanUsageParsingTests {
                 return Self.makeResponse(url: url, body: subscriptionBody, statusCode: 200)
             case "zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/quota-config":
                 return Self.makeResponse(url: url, body: quotaBody, statusCode: 200)
+            case "zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/addon/summary":
+                #expect(data["commodityCode"] as? String == "sfm_tokenplansoloaddon_public_cn")
+                return Self.makeResponse(
+                    url: url, body: #"{"activeCount":1,"totalCredits":100,"remainingCredits":30}"#, statusCode: 200)
             default:
                 throw URLError(.unsupportedURL)
             }
@@ -619,15 +623,17 @@ struct AlibabaTokenPlanUsageParsingTests {
             dashboardCookieHeader: "dashboard_only=dashboard",
             region: .chinaMainlandPersonal,
             environment: [:],
-            session: session)
+            session: session).fetchingAddOn()
 
         #expect(snapshot.planName == "Pro")
         #expect(snapshot.toUsageSnapshot().primary != nil)
         #expect(snapshot.toUsageSnapshot().secondary != nil)
+        #expect(snapshot.toUsageSnapshot().extraRateWindows?.last?.window.usedPercent == 70)
     }
 
     @Test
-    func `Personal fetch continues without SEC token when preflight cannot resolve one`() async throws {
+    func `Personal usage survives missing SEC token and rejected add-on permission`() async throws {
+        let addOnCalls = LockIsolated(0)
         defer {
             AlibabaTokenPlanStubURLProtocol.handler = nil
         }
@@ -650,6 +656,9 @@ struct AlibabaTokenPlanUsageParsingTests {
             switch api {
             case "zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/usage":
                 return Self.makeResponse(url: url, body: usageBody, statusCode: 200)
+            case OneConsoleAddOn.api:
+                addOnCalls.setValue(addOnCalls.value + 1)
+                return Self.makeResponse(url: url, body: "Forbidden", statusCode: 403)
             default:
                 return Self.makeResponse(
                     url: url,
@@ -664,10 +673,12 @@ struct AlibabaTokenPlanUsageParsingTests {
             dashboardCookieHeader: "dashboard_only=dashboard",
             region: .chinaMainlandPersonal,
             environment: [:],
-            session: session)
+            session: session).fetchingAddOn()
 
         #expect(snapshot.fiveHourUsedPercent != nil)
         #expect(snapshot.weeklyUsedPercent != nil)
+        #expect(addOnCalls.value == 1)
+        #expect(snapshot.toUsageSnapshot().extraRateWindows == nil)
     }
 
     @Test
@@ -764,6 +775,7 @@ struct AlibabaTokenPlanUsageParsingTests {
                 let body = Self.requestBodyString(from: request)
                 #expect(body.contains("sec_token=user-info-token"))
                 #expect(body.contains("GetSubscriptionSummary"))
+                #expect(!body.contains("addon"))
                 #expect(body.contains("BssOpenAPI-V3"))
                 #expect(body.contains("ProductCode"))
                 #expect(body.contains("sfm_tokenplanteams_dp_intl"))
@@ -1187,14 +1199,15 @@ extension AlibabaTokenPlanUsageParsingTests {
         }
     }
 
-    @Test(arguments: [1, 2, 3, 5])
+    @Test(arguments: [1, 2, 3, 5, 6])
     func `cancelled requests stop before any fallback or further metadata`(cancelAt: Int) async {
         defer { AlibabaTokenPlanStubURLProtocol.handler = nil }
         let calls = LockIsolated(0)
         AlibabaTokenPlanStubURLProtocol.handler = { request in
             calls.setValue(calls.value + 1)
             if calls.value == cancelAt { throw URLError(.cancelled) }
-            return try Self.makeResponse(url: #require(request.url), body: "{}", statusCode: 200)
+            let body = calls.value == 5 ? #"{"per1MonthPercentage":1}"# : "{}"
+            return try Self.makeResponse(url: #require(request.url), body: body, statusCode: 200)
         }
         await #expect {
             try await AlibabaTokenPlanUsageFetcher.fetchUsage(
@@ -1202,7 +1215,7 @@ extension AlibabaTokenPlanUsageParsingTests {
                 dashboardCookieHeader: "a=b",
                 region: .chinaMainlandPersonal,
                 environment: [:],
-                session: Self.stubSession())
+                session: Self.stubSession()).fetchingAddOn()
         } throws: { ($0 as? URLError)?.code == .cancelled }
         #expect(calls.value == cancelAt)
     }

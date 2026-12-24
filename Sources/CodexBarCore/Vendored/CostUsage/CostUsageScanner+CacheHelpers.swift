@@ -868,7 +868,11 @@ extension CostUsageScanner {
             context: context,
             sourcePricingBoundary: sourcePricing?.isEmpty == false ? sourceAnchor?.indexedBytes : nil,
             maxBytesToRead: maxBytesToRead)
-        if sourcePricing != nil, !FileManager.default.isReadableFile(atPath: input.metadata.path) {
+        // Codex can move or compress a file before it is opened. Keep what is known; the next scan finds it.
+        if archiveResult == nil, sourcePricing == nil
+            ? !FileManager.default.fileExists(atPath: input.metadata.path)
+            : !FileManager.default.isReadableFile(atPath: input.metadata.path)
+        {
             state.deferredCachePaths.insert(input.metadata.path)
             return
         }

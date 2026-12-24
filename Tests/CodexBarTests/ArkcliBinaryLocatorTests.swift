@@ -13,7 +13,8 @@ struct ArkcliBinaryLocatorTests {
             return "/untrusted/arkcli"
         }
 
-        let resolved = BinaryLocator.resolveArkcliBinary(
+        let resolved = BinaryLocator.resolve(
+            .arkcli,
             env: ["ARKCLI_PATH": path],
             loginPATH: nil,
             commandV: commandV,
@@ -27,7 +28,8 @@ struct ArkcliBinaryLocatorTests {
     @Test
     func `path lookup accepts only the arkcli executable name`() {
         let fileManager = ArkcliFileManager(executables: ["/tools/bin/not-arkcli"])
-        let resolved = BinaryLocator.resolveArkcliBinary(
+        let resolved = BinaryLocator.resolve(
+            .arkcli,
             env: ["PATH": "/tools/bin"],
             loginPATH: nil,
             commandV: { _, _, _, _ in nil },

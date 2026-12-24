@@ -199,6 +199,7 @@ public enum ClaudeWebAPIFetcher {
         public let weeklyPercentUsed: Double?
         public let weeklyResetsAt: Date?
         public let opusPercentUsed: Double?
+        public fileprivate(set) var opusResetsAt: Date?
         public let extraRateWindows: [NamedRateWindow]
         public fileprivate(set) var extraUsageCost: ProviderCostSnapshot?
         public let resetCredits: ClaudeRateLimitResetCreditsSnapshot?
@@ -749,7 +750,7 @@ extension ClaudeWebAPIFetcher {
         let extraUsageCost = ClaudeWebExtraUsageCost.parse(from: json["extra_usage"])
         let resetCredits = Self.parseResetCredits(from: json["cedar_ember"])
 
-        return WebUsageData(
+        var usage = WebUsageData(
             sessionPercentUsed: Self.numericValue(from: session?["utilization"]),
             sessionResetsAt: ISO8601DateParser.parse(session?["resets_at"] as? String),
             weeklyPercentUsed: Self.numericValue(from: weekly?["utilization"]),
@@ -764,6 +765,8 @@ extension ClaudeWebAPIFetcher {
             cloudCredits: ClaudeCloudCreditsSnapshot.parse(json["iguana_necktie"]),
             duetCredit: ClaudeDuetCreditSnapshot.parse(json["maple_sundial"]),
             weeklyProductBreakdown: ClaudeWeeklyProductBreakdown.parse(json["seven_day_breakdown"]))
+        usage.opusResetsAt = ISO8601DateParser.parse(model?["resets_at"] as? String)
+        return usage
     }
 
     /// Reuse the typed decoders for optional blocks without failing the surrounding usage response.

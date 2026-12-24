@@ -70,9 +70,11 @@ extension CostUsageScanner {
                 pricingResolver: pricingResolver).map { .list($0) } ?? .unknown
         }
         let tier: CodexRowRates.Tier = if row.pricingMode == "ultrafast" {
-            .ultrafast(CostUsagePricing.codexAPIUltrafastMultiplier(model: model, date: date))
+            .ultrafast(CostUsagePricing.codexAPIUltrafastMultiplier(
+                model: model, date: date, pricingResolver: pricingResolver))
         } else if row.pricingMode == "priority" || row.turnID.flatMap({ priorityTurns[$0] }) != nil {
-            .priority(CostUsagePricing.codexPriorityMultiplier(model: model, inputTokens: row.input))
+            .priority(CostUsagePricing.codexPriorityMultiplier(
+                model: model, inputTokens: row.input, pricingResolver: pricingResolver))
         } else {
             .standard
         }

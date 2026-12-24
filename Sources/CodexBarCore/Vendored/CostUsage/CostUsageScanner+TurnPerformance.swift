@@ -83,7 +83,8 @@ extension CostUsageScanner {
             var input = 0
             var cached = 0
             var validCache = true
-            var models: Set<String> = []
+            var model: String?
+            var hasSeveralModels = false
             var firstTimestamp: Int64 = .max
             var lastTimestamp: Int64 = .min
             var valid = true
@@ -97,7 +98,9 @@ extension CostUsageScanner {
                 self.cached = cacheSum.partialValue
                 self.validCache = self.validCache && !inputSum.overflow && !cacheSum.overflow
                     && row.input >= 0 && row.cached >= 0 && row.cached <= row.input
-                self.models.insert(row.rawModel ?? row.model)
+                let model = row.rawModel ?? row.model
+                self.hasSeveralModels = self.hasSeveralModels || (self.model != nil && self.model != model)
+                self.model = model
                 self.valid = self.valid && !sum.overflow && row.output >= 0 && row.timestampUnixMs != nil
                 if let timestamp = row.timestampUnixMs {
                     self.firstTimestamp = min(self.firstTimestamp, timestamp)
@@ -106,10 +109,17 @@ extension CostUsageScanner {
             }
         }
         var outputs: [String: Output] = [:]
+        // Consecutive requests nearly always belong to the same turn.
+        var current: (turnID: String, output: Output)?
         for row in usage.codexRows ?? [] {
-            guard row.responseID != nil, let turnID = row.turnID, states[turnID] != nil else { continue }
-            outputs[turnID, default: Output()].add(row)
+            guard row.responseID != nil, let turnID = row.turnID else { continue }
+            if current?.turnID != turnID {
+                if let current { outputs[current.turnID] = current.output }
+                current = states[turnID] == nil ? nil : (turnID, outputs[turnID] ?? Output())
+            }
+            current?.output.add(row)
         }
+        if let current { outputs[current.turnID] = current.output }
         return states.keys.sorted().compactMap { turnID in
             guard let state = states[turnID], state.hasRejectedUsage != true, let completion = state.completion,
                   let duration = completion.durationMilliseconds,
@@ -133,8 +143,8 @@ extension CostUsageScanner {
                 outputTokens: output.tokens,
                 durationMilliseconds: duration,
                 firstTokenMilliseconds: completion.firstTokenMilliseconds,
-                model: output.models.count == 1 && output.models.first != CostUsagePricing.codexUnattributedModel
-                    ? output.models.first : nil,
+                model: output.hasSeveralModels || output.model == CostUsagePricing.codexUnattributedModel
+                    ? nil : output.model,
                 reasoningEffort: state.hasConflictingEffort == true ? nil : state.reasoningEffort,
                 inputTokens: output.validCache ? output.input : nil,
                 cachedInputTokens: output.validCache ? output.cached : nil)

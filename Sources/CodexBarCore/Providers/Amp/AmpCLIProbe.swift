@@ -17,7 +17,7 @@ public struct AmpCLIProbe: Sendable {
         now: Date = Date()) async throws -> AmpUsageSnapshot
     {
         let loginPATH = LoginShellPathCache.shared.current
-        guard let executable = BinaryLocator.resolveAmpBinary(env: environment, loginPATH: loginPATH) else {
+        guard let executable = BinaryLocator.resolve(.ampCLI, env: environment, loginPATH: loginPATH) else {
             throw SubprocessRunnerError.binaryNotFound("amp")
         }
 
