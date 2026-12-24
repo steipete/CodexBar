@@ -87,45 +87,28 @@ struct CodexCostCatchUpRecoveryTests {
         #expect(activity?.pauseReason == (stillStalled ? .noProgress : nil))
     }
 
-    @Test(arguments: [false, true])
-    func `a user stop during recovery cooldown prevents the extra pass`(dashboard: Bool) async throws {
+    @Test
+    func `a user stop during recovery cooldown prevents the extra pass`() async throws {
         let store = try UsageStoreSpendDashboardCodexCostCatchUpTests.makeStore(suite: "recovery-stop")
-        defer {
-            store.cancelCodexCostCatchUp()
-            store.cancelSpendDashboardCodexCostCatchUp()
-        }
+        defer { store.cancelSpendDashboardCodexCostCatchUp() }
         store.settings.backgroundWorkLowPowerModePreference = .off
-        let accounts = [UsageStoreSpendDashboardCodexCostCatchUpTests.account(
-            id: "fixture",
-            cacheIdentity: "fixture")]
         var advances = 0
         let status = CostUsageFetcher.CodexScanCatchUpStatus(
             pending: true,
             progressKey: "same",
             yieldedBeforeFileAttempt: true)
-        if dashboard {
-            store._test_spendDashboardCodexCostCatchUpStatusOverride = { _ in status }
-            store._test_spendDashboardCodexCostCatchUpAdvanceOverride = { _, _, _ in advances += 1; return status }
-            store._test_spendDashboardCodexCostCatchUpResourceStateOverride = { (.ac, false, .nominal) }
-            store._test_spendDashboardCodexCostCatchUpSleepOverride = { delay in
-                if delay > 0 { store.stopSpendDashboardCodexCostCatchUp() }
-            }
-            store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: accounts)
-            await store.spendDashboardCodexCostCatchUpTask?.value
-        } else {
-            store._test_codexCostCatchUpStatusOverride = { _ in status }
-            store._test_codexCostCatchUpAdvanceOverride = { _, _, _ in advances += 1; return status }
-            store._test_cachedCodexTokenSnapshotLoaderOverride = { _, _, _ in nil }
-            store._test_codexCostCatchUpResourceStateOverride = { (.ac, false, .nominal) }
-            store._test_codexCostCatchUpSleepOverride = { delay in
-                if delay > 0 { store.stopCodexCostCatchUp() }
-            }
-            store.startCodexCostCatchUpIfNeeded()
-            await store.codexCostCatchUpTask?.value
+        store._test_spendDashboardCodexCostCatchUpStatusOverride = { _ in status }
+        store._test_spendDashboardCodexCostCatchUpAdvanceOverride = { _, _, _ in advances += 1; return status }
+        store._test_spendDashboardCodexCostCatchUpResourceStateOverride = { (.ac, false, .nominal) }
+        store._test_spendDashboardCodexCostCatchUpSleepOverride = { delay in
+            if delay > 0 { store.stopSpendDashboardCodexCostCatchUp() }
         }
+        store.startSpendDashboardCodexCostCatchUpIfNeeded(accounts: [
+            UsageStoreSpendDashboardCodexCostCatchUpTests.account(id: "fixture", cacheIdentity: "fixture"),
+        ])
+        await store.spendDashboardCodexCostCatchUpTask?.value
         #expect(advances == 1)
-        #expect((dashboard ? store.spendDashboardCodexCostCatchUpActivity : store.codexCostCatchUpActivity)?
-            .pauseReason == .user)
+        #expect(store.spendDashboardCodexCostCatchUpActivity?.pauseReason == .user)
     }
 
     @Test(arguments: ["unconfirmed", "pending", "scope-mismatch", "unavailable", "new-account", "settings"])

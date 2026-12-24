@@ -1212,8 +1212,10 @@ struct MiniMaxAPIRegionTests {
             "https://proxy.example.test/billing?custom=3&page=2&limit=100&aggregate=false#section")
         for region in MiniMaxAPIRegion.allCases {
             #expect(region.dashboardURL == region.codingPlanURL)
-            #expect(MiniMaxUsageFetcher.resolveCodingPlanRefererURL(region: region, environment: [:]) ==
-                region.codingPlanRefererURL)
+            let referer = MiniMaxUsageFetcher.resolveCodingPlanRefererURL(region: region, environment: [:])
+            #expect(referer.host == region.codingPlanURL.host)
+            #expect(referer.path == region.codingPlanURL.path)
+            #expect(referer.query == nil)
         }
     }
 

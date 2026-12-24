@@ -40,7 +40,6 @@ struct DeepSeekCostProjectionTests {
             #expect(selected.last30DaysCostUSD == selectedCost)
             #expect(days.last?.date == day)
             #expect(selected.summary(forLastDays: 1, calendar: viewer).totalCostUSD == todayCost)
-            #expect(selected.currentDayEntry(calendar: viewer)?.date == day)
         }
     }
 

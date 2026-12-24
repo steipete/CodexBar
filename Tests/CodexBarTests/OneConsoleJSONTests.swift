@@ -66,23 +66,6 @@ struct OneConsoleJSONTests {
     }
 
     @Test
-    func `array lookup preserves key priority and skips invalid values`() {
-        let value: [String: Any] = [
-            "fallback": [1],
-            "preferred": "not-an-array",
-            "data": [
-                "preferred": [2, 3],
-            ],
-        ]
-
-        let result = OneConsoleJSON.findFirstArray(
-            forKeys: ["preferred", "fallback"],
-            in: value) as? [Int]
-
-        #expect(result == [2, 3])
-    }
-
-    @Test
     func `date only string round trips`() throws {
         let date = try #require(OneConsoleJSON.date("2026-07-28"))
         let formatter = DateFormatter()

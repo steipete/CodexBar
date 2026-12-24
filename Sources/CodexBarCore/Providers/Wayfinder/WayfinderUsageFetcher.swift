@@ -119,10 +119,6 @@ public struct WayfinderUsageSnapshot: Codable, Sendable, Equatable {
         return summary
     }
 
-    public var displayLines: [String] {
-        self.summaries.map { "\($0): \($1)" }
-    }
-
     private var summaries: [(String, String)] {
         [
             ("Gateway", self.gatewaySummary),

@@ -72,7 +72,7 @@ struct CodexModelsAnalyticsParityTests {
         #expect(row.cost.knownAmount == currentKnownCost)
         #expect(row.cost.pricedTokens == 10)
         #expect(row.cost.unpricedTokens == 0)
-        #expect(snapshot.diagnostics.isMatched)
+        #expect(snapshot.diagnostics.mismatches.isEmpty)
     }
 
     private func fragment(

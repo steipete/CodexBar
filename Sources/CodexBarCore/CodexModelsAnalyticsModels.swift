@@ -32,16 +32,6 @@ public enum CodexModelsComparison: Codable, Equatable, Sendable {
         let value = (current - previous) / previous
         return value == 0 ? .unchanged : .percent(value)
     }
-
-    public var sortableValue: Double {
-        switch self {
-        case .unavailable: -.infinity
-        case .new: .infinity
-        case .ended: -1
-        case .unchanged: 0
-        case let .percent(value): value
-        }
-    }
 }
 
 public struct CodexModelsCost: Codable, Equatable, Sendable {
@@ -177,10 +167,6 @@ public struct CodexModelsDailyBucket: Codable, Equatable, Identifiable, Sendable
             sessionReferenceIDs: container.decodeIfPresent([String].self, forKey: .sessionReferenceIDs),
             cost: container.decode(CodexModelsCost.self, forKey: .cost))
     }
-
-    public var effectiveInterval: DateInterval {
-        self.interval ?? DateInterval(start: self.day, duration: 24 * 60 * 60)
-    }
 }
 
 public struct CodexModelsRow: Codable, Equatable, Identifiable, Sendable {
@@ -298,10 +284,6 @@ public struct CodexModelsRolloutDiagnostics: Codable, Equatable, Sendable {
         self.mismatches = mismatches
         self.mismatchDimensions = mismatchDimensions
     }
-
-    public var isMatched: Bool {
-        self.mismatches.isEmpty
-    }
 }
 
 public struct CodexModelsAnalyticsSnapshot: Codable, Equatable, Sendable {
@@ -349,23 +331,6 @@ public struct CodexModelsAnalyticsSnapshot: Codable, Equatable, Sendable {
         case .knownCost: self.costComparison
         case .sessionReferences: self.sessionReferenceComparison ?? .unavailable
         }
-    }
-
-    public func invariantViolations() -> [String] {
-        var failures: [String] = []
-        if self.rows.reduce(Int64.zero, { $0 + $1.totalTokens }) != self.totalTokens {
-            failures.append("summary_tokens")
-        }
-        let rowCost = self.rows.reduce(CodexModelsCost.zero) { $0.adding($1.cost) }
-        if rowCost != self.cost { failures.append("cost_coverage") }
-        if self.rows.count != self.activeModelCount { failures.append("active_models") }
-        if self.rows.reduce(0, { $0 + $1.sessionReferences }) != self.sessionReferenceTotal {
-            failures.append("session_references")
-        }
-        if self.daily.reduce(Int64.zero, { $0 + $1.tokens }) != self.totalTokens {
-            failures.append("timeline_tokens")
-        }
-        return failures
     }
 }
 

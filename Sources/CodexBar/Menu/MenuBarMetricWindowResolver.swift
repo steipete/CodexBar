@@ -83,21 +83,6 @@ enum MenuBarMetricWindowResolver {
     }
 
     private static let antigravityQuotaSummaryWindowIDPrefix = "antigravity-quota-summary-"
-    /// Picks the binding supported quota-summary lane for the exhausted-first opt-in.
-    static func antigravityQuotaSummaryRankingWindow(
-        snapshot: UsageSnapshot,
-        now: Date)
-        -> RateWindow?
-    {
-        self.rateWindow(
-            preference: .automatic,
-            provider: .antigravity,
-            snapshot: snapshot,
-            supportsAverage: false,
-            antigravityPrioritizeExhaustedQuotas: true,
-            now: now)
-    }
-
     /// True only when every fully understood quota family has an exhausted binding lane.
     /// Any incomplete or unfamiliar summary row fails open so automatic provider rotation
     /// does not hide quota that CodexBar cannot classify safely.

@@ -33,6 +33,7 @@
 - Provider plugins keep the endpoints and settings they were loaded with when they restart after a timeout (#5847).
 - Pasting an incomplete cURL command no longer slows down CodexBar (#5848).
 - Claude: usage checks use a new folder of their own when the usual one cannot be created (#5849).
+- Antigravity: show the cost of Claude models at every effort level, including Claude 5.6 (#5850).
 
 ## 0.88.2 — 2026-12-23
 

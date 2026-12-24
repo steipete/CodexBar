@@ -11,34 +11,6 @@ struct ClaudeOAuthCredentialsStoreTests {
     }
 
     @Test
-    func `persistent reference hash stays stable across keychain metadata refresh`() {
-        let first = ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-            modifiedAt: 1,
-            createdAt: 1,
-            persistentRefHash: "opaque-ref")
-        let refreshed = ClaudeOAuthCredentialsStore.ClaudeKeychainFingerprint(
-            modifiedAt: 2,
-            createdAt: 1,
-            persistentRefHash: "opaque-ref")
-
-        let firstHash = ClaudeOAuthCredentialsStore.withClaudeKeychainOverridesForTesting(
-            data: nil,
-            fingerprint: first)
-        {
-            ClaudeOAuthCredentialsStore.claudeKeychainPersistentRefHashWithoutPrompt()
-        }
-        let refreshedHash = ClaudeOAuthCredentialsStore.withClaudeKeychainOverridesForTesting(
-            data: nil,
-            fingerprint: refreshed)
-        {
-            ClaudeOAuthCredentialsStore.claudeKeychainPersistentRefHashWithoutPrompt()
-        }
-
-        #expect(firstHash == "opaque-ref")
-        #expect(refreshedHash == firstHash)
-    }
-
-    @Test
     func `safety isolates the default Claude credentials file`() {
         guard ProcessInfo.processInfo.environment[KeychainTestSafety.allowAccessEnvironmentKey] != "1" else {
             return
@@ -363,7 +335,7 @@ struct ClaudeOAuthCredentialsStoreTests {
                             owner: .claudeCLI))
 
                     do {
-                        _ = try await ClaudeOAuthCredentialsStore.loadWithAutoRefresh(
+                        _ = try await ClaudeOAuthCredentialsStore.loadRecordWithAutoRefresh(
                             environment: [:],
                             allowKeychainPrompt: false,
                             respectKeychainPromptCooldown: true)
@@ -419,7 +391,7 @@ struct ClaudeOAuthCredentialsStoreTests {
 
                     await ClaudeOAuthRefreshFailureGate.$shouldAttemptOverride.withValue(false) {
                         do {
-                            _ = try await ClaudeOAuthCredentialsStore.loadWithAutoRefresh(
+                            _ = try await ClaudeOAuthCredentialsStore.loadRecordWithAutoRefresh(
                                 environment: environment,
                                 allowKeychainPrompt: false,
                                 respectKeychainPromptCooldown: true)

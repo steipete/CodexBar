@@ -70,12 +70,12 @@ struct PiSessionCostCompatibilityTests {
                 Set(CostUsagePricing.claudeFirstPartyModelsDevProviderIDs)),
             customPricingFingerprint: CostUsageCustomPricing.empty.fingerprint)
         PiSessionCostCacheIO.save(cache: predecessor, cacheRoot: env.cacheRoot)
-        let cached = PiSessionCostScanner.loadCachedDailyReport(
+        let cached = PiSessionCostScanner.loadCachedDailyReportResult(
             provider: .codex,
             since: day,
             until: day,
             now: day,
-            cacheRoot: env.cacheRoot)
+            cacheRoot: env.cacheRoot)?.report
         #expect(cached == nil)
         let counter = PiSessionParseCounter()
         let observer: @Sendable () -> Void = { counter.increment() }
@@ -116,7 +116,7 @@ struct PiSessionCostCompatibilityTests {
                         Set(CostUsagePricing.claudeFirstPartyModelsDevProviderIDs)),
                     customPricingFingerprint: fingerprint)
                 PiSessionCostCacheIO.save(cache: changedPricing, cacheRoot: env.cacheRoot)
-                #expect(PiSessionCostScanner.loadCachedDailyReport(
+                #expect(PiSessionCostScanner.loadCachedDailyReportResult(
                     provider: .codex, since: day, until: day, now: day, cacheRoot: env.cacheRoot) == nil)
                 let parsesBefore = counter.value
                 _ = try PiSessionCostScanner.loadDailyReportCancellable(
@@ -137,7 +137,7 @@ struct PiSessionCostCompatibilityTests {
                     Set(CostUsagePricing.claudeFirstPartyModelsDevProviderIDs)),
                 customPricingFingerprint: CostUsageCustomPricing.empty.fingerprint)
             PiSessionCostCacheIO.save(cache: unrelated, cacheRoot: env.cacheRoot)
-            #expect(PiSessionCostScanner.loadCachedDailyReport(
+            #expect(PiSessionCostScanner.loadCachedDailyReportResult(
                 provider: .codex, since: day, until: day, now: day, cacheRoot: env.cacheRoot) == nil)
             let parsesBeforeUnrelated = counter.value
             _ = try PiSessionCostScanner.loadDailyReportCancellable(
@@ -154,7 +154,7 @@ struct PiSessionCostCompatibilityTests {
                 catalog: Self.modelsDevCatalog(inputCostPerMillion: 8),
                 fetchedAt: day,
                 cacheRoot: env.cacheRoot))
-            #expect(PiSessionCostScanner.loadCachedDailyReport(
+            #expect(PiSessionCostScanner.loadCachedDailyReportResult(
                 provider: .codex,
                 since: day,
                 until: day,
@@ -213,7 +213,7 @@ struct PiSessionCostCompatibilityTests {
                 Set(CostUsagePricing.claudeFirstPartyModelsDevProviderIDs)),
             customPricingFingerprint: CostUsageCustomPricing.empty.fingerprint)
         PiSessionCostCacheIO.save(cache: predecessor, cacheRoot: env.cacheRoot)
-        #expect(PiSessionCostScanner.loadCachedDailyReport(
+        #expect(PiSessionCostScanner.loadCachedDailyReportResult(
             provider: .claude, since: day, until: day, now: day, cacheRoot: env.cacheRoot) == nil)
         let counter = PiSessionParseCounter()
         let observer: @Sendable () -> Void = { counter.increment() }

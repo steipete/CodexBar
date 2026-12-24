@@ -299,23 +299,6 @@ enum PiSessionCostScanner {
 
     typealias CachedDailyReportResult = DailyReportResult
 
-    static func loadCachedDailyReport(
-        provider: UsageProvider,
-        since: Date,
-        until: Date,
-        now: Date = Date(),
-        cacheRoot: URL? = nil,
-        calendar: Calendar = .current) -> CostUsageDailyReport?
-    {
-        self.loadCachedDailyReportResult(
-            provider: provider,
-            since: since,
-            until: until,
-            now: now,
-            cacheRoot: cacheRoot,
-            calendar: calendar)?.report
-    }
-
     static func loadCachedDailyReportResult(
         provider: UsageProvider,
         since: Date,

@@ -54,11 +54,6 @@ struct StorageBreakdownMenuView: View {
         self.footprint.cleanupRecommendations
     }
 
-    var copyablePaths: [String] {
-        let recommendationPaths = self.cleanupRecommendations.map(\.path)
-        return self.footprint.components.map(\.path) + recommendationPaths
-    }
-
     /// Visible components mapped to colored segments, with any tail beyond `maxRows` folded into a
     /// single "Other" entry so the bar and legend never exceed the row budget.
     private var segments: [Segment] {

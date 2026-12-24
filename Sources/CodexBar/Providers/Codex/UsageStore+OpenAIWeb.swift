@@ -657,17 +657,6 @@ extension UsageStore {
         "\(email.lowercased())|\(scope?.isolationIdentifier ?? "live")"
     }
 
-    func importOpenAIDashboardBrowserCookiesNow() async {
-        self.resetOpenAIWebDebugLog(context: "manual import")
-        let targetEmail = self.codexAccountScopedRefreshEmail(allowLastKnownLiveFallback: false)
-        _ = await self.importOpenAIDashboardCookiesIfNeeded(targetEmail: targetEmail)
-        let expectedGuard = self.freshCodexOpenAIWebRefreshGuard()
-        await self.refreshOpenAIDashboardIfNeeded(
-            force: true,
-            expectedGuard: expectedGuard,
-            bypassCoalescing: true)
-    }
-
     private func openAIDashboardTargetEmail(for expectedGuard: CodexAccountScopedRefreshGuard?) -> String? {
         let unresolved = expectedGuard?.identity == .unresolved
         return self.codexAccountScopedRefreshEmail(

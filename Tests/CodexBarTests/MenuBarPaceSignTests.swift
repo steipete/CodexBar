@@ -52,8 +52,8 @@ struct MenuBarPaceSignTests {
             let text = store.menuBarLayoutPaceText(
                 provider: .claude, window: window, dataConfidence: .unknown, now: now)
             #expect(text == self.expected(delta: delta, reservePositive: reservePositive))
-            #expect(store.menuBarLayoutPaceDelta(
-                provider: .claude, window: window, dataConfidence: .unknown, now: now) == delta.rounded())
+            let pace = store.weeklyPace(provider: .claude, window: window, dataConfidence: .unknown, now: now)
+            #expect(pace?.deltaPercent.rounded() == delta.rounded())
         }
         #expect(store.menuBarLayoutPaceText(
             provider: .claude, window: nil, dataConfidence: .unknown, now: now) == nil)

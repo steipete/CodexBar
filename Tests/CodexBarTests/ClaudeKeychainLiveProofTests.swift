@@ -45,13 +45,13 @@ struct ClaudeKeychainLiveProofTests {
         guard Self.isEnabled else { return }
         let binary = try #require(TTYCommandRunner.which("claude"))
 
-        let isLoggedIn = await ProviderInteractionContext.$current.withValue(.userInitiated) {
-            await ClaudeCLIAuthStatusProbe.isLoggedIn(
+        let authentication = await ProviderInteractionContext.$current.withValue(.userInitiated) {
+            await ClaudeCLIAuthStatusProbe.authenticationStatus(
                 binary: binary,
                 environment: ProcessInfo.processInfo.environment,
                 timeout: 8)
         }
 
-        #expect(isLoggedIn)
+        #expect(authentication == .loggedIn)
     }
 }

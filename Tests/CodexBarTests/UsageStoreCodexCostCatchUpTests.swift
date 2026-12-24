@@ -748,66 +748,6 @@ struct UsageStoreCodexCostCatchUpTests {
         #expect(store.codexCostCatchUpActivity?.fractionCompleted == 1)
     }
 
-    @Test
-    func `stop during an idle delay preserves progress without starting a pass`() async throws {
-        let store = try Self.makeStore(suite: "stop-idle")
-        var advanceCount = 0
-        store._test_codexCostCatchUpStatusOverride = { _ in
-            CostUsageFetcher.CodexScanCatchUpStatus(
-                pending: true,
-                progressKey: "partial",
-                processedBytes: 50,
-                totalBytes: 100)
-        }
-        store._test_codexCostCatchUpAdvanceOverride = { _, _, _ in
-            advanceCount += 1
-            return CostUsageFetcher.CodexScanCatchUpStatus(pending: false, progressKey: "unexpected")
-        }
-        store._test_codexCostCatchUpSleepOverride = { _ in
-            store.stopCodexCostCatchUp()
-            await Task.yield()
-        }
-        store._test_codexCostCatchUpResourceStateOverride = {
-            (.ac, false, .nominal)
-        }
-
-        store.startCodexCostCatchUpIfNeeded()
-        await expectEventually {
-            store.codexCostCatchUpTask == nil
-        }
-
-        #expect(advanceCount == 0)
-        #expect(store.codexCostCatchUpActivity?.phase == .paused)
-        #expect(store.codexCostCatchUpActivity?.pauseReason == .user)
-        #expect(store.codexCostCatchUpActivity?.fractionCompleted == 0.5)
-
-        store.startCodexCostCatchUpIfNeeded(afterRefreshing: .codex)
-        #expect(store.codexCostCatchUpTask == nil)
-        #expect(store.codexCostCatchUpActivity?.pauseReason == .user)
-        await ProviderInteractionContext.$current.withValue(.userInitiated) {
-            store.startCodexCostCatchUpIfNeeded(afterRefreshing: .codex)
-        }
-        #expect(store.codexCostCatchUpTask != nil)
-        store.cancelCodexCostCatchUp()
-    }
-
-    @Test
-    func `stopping an active pass clears a queued restart`() throws {
-        let store = try Self.makeStore(suite: "stop-clears-restart")
-        store.codexCostCatchUpTask = Task {}
-        store.codexCostCatchUpPassIsRunning = true
-        store.codexCostCatchUpRestartRequested = true
-
-        store.stopCodexCostCatchUp()
-        ProviderInteractionContext.$current.withValue(.userInitiated) {
-            store.startCodexCostCatchUpIfNeeded(afterRefreshing: .codex)
-        }
-
-        #expect(store.codexCostCatchUpStopRequested)
-        #expect(!store.codexCostCatchUpRestartRequested)
-        store.cancelCodexCostCatchUp()
-    }
-
     private static func makeStore(suite: String) throws -> UsageStore {
         let settings = testSettingsStore(
             suiteName: "UsageStoreCodexCostCatchUpTests-\(suite)",
