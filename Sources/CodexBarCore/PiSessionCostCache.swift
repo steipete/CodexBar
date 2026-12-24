@@ -72,6 +72,27 @@ struct PiSessionUsage: Codable, Equatable {
     var contributions: [String: [String: [String: PiPackedUsage]]]
 }
 
+/// The replies of a file that a scan left out, as the days closest to its period. A later scan has to read the file
+/// again only if its period reaches one of them.
+struct PiSkippedDays: Codable, Equatable {
+    var lastBefore: String?
+    var firstAfter: String?
+
+    mutating func skip(_ day: String, outside range: CostUsageScanner.CostUsageDayRange) {
+        if day < range.scanSinceKey {
+            self.lastBefore = max(self.lastBefore ?? day, day)
+        } else {
+            self.firstAfter = min(self.firstAfter ?? day, day)
+        }
+    }
+
+    func isReached(by range: CostUsageScanner.CostUsageDayRange) -> Bool {
+        if let lastBefore, lastBefore >= range.scanSinceKey { return true }
+        if let firstAfter, firstAfter <= range.scanUntilKey { return true }
+        return false
+    }
+}
+
 struct PiSessionFileUsage: Codable {
     var mtimeUnixMs: Int64
     var size: Int64
@@ -88,6 +109,8 @@ struct PiSessionFileUsage: Codable {
     var entryUsages: [String: PiSessionEntryUsage]
     var unsupportedAssistantDayKeys: Set<String>
     var hasUndatedUnsupportedAssistant: Bool
+    /// Nil in caches up to 0.88.3, which cannot tell whether a longer period would find more in the file.
+    var skippedDays: PiSkippedDays?
 
     init(
         mtimeUnixMs: Int64,
@@ -103,7 +126,8 @@ struct PiSessionFileUsage: Codable {
         unkeyedContributions: [String: [String: [String: PiPackedUsage]]] = [:],
         entryUsages: [String: PiSessionEntryUsage] = [:],
         unsupportedAssistantDayKeys: Set<String> = [],
-        hasUndatedUnsupportedAssistant: Bool = false)
+        hasUndatedUnsupportedAssistant: Bool = false,
+        skippedDays: PiSkippedDays? = PiSkippedDays())
     {
         self.mtimeUnixMs = mtimeUnixMs
         self.size = size
@@ -119,6 +143,7 @@ struct PiSessionFileUsage: Codable {
         self.entryUsages = entryUsages
         self.unsupportedAssistantDayKeys = unsupportedAssistantDayKeys
         self.hasUndatedUnsupportedAssistant = hasUndatedUnsupportedAssistant
+        self.skippedDays = skippedDays
     }
 
     var requiresFullReparseOnChange: Bool {

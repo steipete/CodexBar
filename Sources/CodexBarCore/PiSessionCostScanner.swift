@@ -92,6 +92,8 @@ enum PiSessionCostScanner {
     private struct ScanContext {
         let range: CostUsageScanner.CostUsageDayRange
         let forceRescan: Bool
+        let windowExpanded: Bool
+        let keepsPartialScan: Bool
         let pricingContext: ModelsDevPricingContext
         let checkCancellation: CostUsageScanner.CancellationCheck?
     }
@@ -186,9 +188,10 @@ enum PiSessionCostScanner {
         let pricingChanged = cache.pricingKey != pricingContext.pricingKey
         let sessionRootsChanged = cache.sessionRootsFingerprint != sessionRootsFingerprint
         // Reuse validated reports on a debounced read. A forced reparse replaces them anyway.
-        let forceRescan = options.forceRescan || windowExpanded || pricingChanged
+        let forceRescan = options.forceRescan || pricingChanged
             || cache.files.values.contains { $0.fileIdentity == nil }
-        var reports = forceRescan ? nil : self.checkedReports(cache: cache, range: range)
+        let cachedReports = forceRescan ? nil : self.checkedReports(cache: cache, range: range)
+        var reports = windowExpanded ? nil : cachedReports
         let cacheBeforeScan = cache
         let shouldRefresh = reports == nil
             || sessionRootsChanged
@@ -197,50 +200,26 @@ enum PiSessionCostScanner {
             || nowMs - cache.lastScanUnixMs > refreshMs
         var scanIsComplete = roots.allSatisfy(\.resolutionIsComplete)
 
-        if shouldRefresh {
-            try checkCancellation?()
-            let context = ScanContext(
-                range: range,
-                forceRescan: reports == nil,
-                pricingContext: pricingContext,
-                checkCancellation: checkCancellation)
-            reports = nil
-            let startCutoff = CostUsageLocalDay.date(fromKey: range.scanSinceKey, calendar: range.calendar) ?? since
-            var files: [URL] = []
-            var seenFilePaths = Set<String>()
-            // Deduplicate in root order and sort canonical paths within each root.
-            for root in roots where root.resolutionIsComplete {
-                let result = self.listPiSessionFiles(
-                    root: root,
-                    startCutoffLocal: startCutoff,
-                    calendar: range.calendar)
-                scanIsComplete = scanIsComplete && result.isComplete
-                let candidates = result.files.map(self.canonicalSessionFileURL)
-                    .filter { seenFilePaths.insert($0.path).inserted }
-                files.append(contentsOf: candidates.sorted { $0.path < $1.path })
-            }
-            for file in files {
-                let complete = try self.scanPiSessionFile(fileURL: file, cache: &cache, context: context)
-                scanIsComplete = scanIsComplete && complete
-            }
-            try checkCancellation?()
+        var scanRange = options.forceRescan ? range : self.keepingLongestPeriod(range, cache: cache)
 
-            if !scanIsComplete, sessionRootsChanged || pricingChanged {
-                // Never mix roots or catalog versions after a failure.
+        if shouldRefresh {
+            func refreshCache() throws -> Bool {
                 cache = cacheBeforeScan
-            } else {
-                for path in cache.files.keys where !seenFilePaths.contains(path) {
-                    if scanIsComplete {
-                        cache.files.removeValue(forKey: path)
-                    } else {
-                        // Inaccessible roots retain their usage after visible files in deduplication order.
-                        files.append(URL(fileURLWithPath: path))
-                    }
-                }
-                if try !self.rebuildDailyUsage(cache: &cache, files: files, checkCancellation: checkCancellation) {
-                    cache = cacheBeforeScan
-                    scanIsComplete = false
-                }
+                return try self.scan(roots: roots, cache: &cache, context: ScanContext(
+                    range: scanRange,
+                    forceRescan: cachedReports == nil,
+                    windowExpanded: windowExpanded,
+                    // Never mix roots or catalog versions after a failure.
+                    keepsPartialScan: !sessionRootsChanged && !pricingChanged,
+                    pricingContext: pricingContext,
+                    checkCancellation: checkCancellation))
+            }
+            let rootsAreComplete = scanIsComplete
+            scanIsComplete = try refreshCache()
+            if !scanIsComplete, rootsAreComplete, scanRange.scanSinceKey < range.scanSinceKey {
+                // A damaged older file must not hold up a shorter period.
+                scanRange = range
+                scanIsComplete = try refreshCache()
             }
             reports = self.checkedReports(cache: cache, range: range)
         } else {
@@ -261,8 +240,8 @@ enum PiSessionCostScanner {
         }
         // Validate all model/day/range sums before committing the candidate or advancing its age.
         if shouldRefresh, scanIsComplete {
-            cache.scanSinceKey = range.scanSinceKey
-            cache.scanUntilKey = range.scanUntilKey
+            cache.scanSinceKey = scanRange.scanSinceKey
+            cache.scanUntilKey = scanRange.scanUntilKey
             cache.pricingKey = pricingContext.pricingKey
             cache.sessionRootsFingerprint = sessionRootsFingerprint
             cache.lastScanUnixMs = nowMs
@@ -295,6 +274,73 @@ enum PiSessionCostScanner {
             isComplete: scanIsComplete,
             lastScanAt: lastScanAt,
             scopeFingerprint: cache.sessionRootsFingerprint)
+    }
+
+    /// The menu asks for a shorter period than the spend overview, and both move on every day. The one cache they
+    /// share keeps the longest period, or each would undo the other's scan.
+    private static func keepingLongestPeriod(
+        _ range: CostUsageScanner.CostUsageDayRange,
+        cache: PiSessionCostCache) -> CostUsageScanner.CostUsageDayRange
+    {
+        func date(_ key: String) -> Date? {
+            CostUsageLocalDay.date(fromKey: key, calendar: range.calendar)
+        }
+        guard let since = cache.scanSinceKey, let until = cache.scanUntilKey,
+              let start = date(since), let end = date(until), let newEnd = date(max(until, range.scanUntilKey)),
+              let days = range.calendar.dateComponents([.day], from: end, to: newEnd).day,
+              let newStart = range.calendar.date(byAdding: .day, value: days, to: start)
+        else { return range }
+        return range.retainingScanWindow(
+            since: CostUsageLocalDay.key(from: newStart, calendar: range.calendar), until: until)
+    }
+
+    /// Returns whether every file of the period was read.
+    private static func scan(
+        roots: [SessionRoot],
+        cache: inout PiSessionCostCache,
+        context: ScanContext) throws -> Bool
+    {
+        try context.checkCancellation?()
+        let cacheBeforeScan = cache
+        var isComplete = roots.allSatisfy(\.resolutionIsComplete)
+        let calendar = context.range.calendar
+        let startCutoff = CostUsageLocalDay.date(fromKey: context.range.scanSinceKey, calendar: calendar)
+            ?? .distantPast
+        var files: [URL] = []
+        var seenFilePaths = Set<String>()
+        // Deduplicate in root order and sort canonical paths within each root.
+        for root in roots where root.resolutionIsComplete {
+            let result = self.listPiSessionFiles(root: root, startCutoffLocal: startCutoff, calendar: calendar)
+            isComplete = isComplete && result.isComplete
+            let candidates = result.files.map(self.canonicalSessionFileURL)
+                .filter { seenFilePaths.insert($0.path).inserted }
+            files.append(contentsOf: candidates.sorted { $0.path < $1.path })
+        }
+        for file in files {
+            let wasRead = try self.scanPiSessionFile(fileURL: file, cache: &cache, context: context)
+            isComplete = isComplete && wasRead
+        }
+        try context.checkCancellation?()
+
+        guard isComplete || context.keepsPartialScan else {
+            cache = cacheBeforeScan
+            return false
+        }
+        for path in cache.files.keys where !seenFilePaths.contains(path) {
+            if isComplete {
+                cache.files.removeValue(forKey: path)
+            } else {
+                // Inaccessible roots retain their usage after visible files in deduplication order.
+                files.append(URL(fileURLWithPath: path))
+            }
+        }
+        guard try self.rebuildDailyUsage(
+            cache: &cache, files: files, checkCancellation: context.checkCancellation)
+        else {
+            cache = cacheBeforeScan
+            return false
+        }
+        return isComplete
     }
 
     typealias CachedDailyReportResult = DailyReportResult
@@ -356,10 +402,14 @@ enum PiSessionCostScanner {
         cache: PiSessionCostCache,
         range: CostUsageScanner.CostUsageDayRange) -> Bool
     {
-        cache.files.values.contains { file in
-            file.hasUndatedUnsupportedAssistant || file.unsupportedAssistantDayKeys.contains {
-                CostUsageScanner.CostUsageDayRange.isInRange(dayKey: $0, since: range.sinceKey, until: range.untilKey)
-            }
+        let cutoff = CostUsageLocalDay.date(fromKey: range.scanSinceKey, calendar: range.calendar) ?? .distantPast
+        return cache.files.contains { path, file in
+            file.unsupportedAssistantDayKeys.contains(where: range.contains)
+                || (file.hasUndatedUnsupportedAssistant && self.mayHoldReplies(
+                    since: cutoff,
+                    filename: URL(fileURLWithPath: path).lastPathComponent,
+                    modifiedAt: Date(timeIntervalSince1970: TimeInterval(file.mtimeUnixMs) / 1000),
+                    calendar: range.calendar))
         }
     }
 
@@ -611,18 +661,28 @@ enum PiSessionCostScanner {
             }
             guard values.isRegularFile == true else { continue }
 
-            func inWindow(_ date: Date?) -> Bool {
-                guard let date else { return false }
-                return self.localMidnight(date, calendar: calendar) >= startCutoffLocal
-            }
-            if inWindow(values.contentModificationDate) ||
-                inWindow(self.parseSessionStartFromFilename(item.lastPathComponent))
+            if self.mayHoldReplies(
+                since: startCutoffLocal,
+                filename: item.lastPathComponent,
+                modifiedAt: values.contentModificationDate,
+                calendar: calendar)
             {
                 output.append(item)
             }
         }
         // The scanner sorts canonical paths after deduplication. Cache validation only needs membership.
         return SessionFileListResult(files: output, isComplete: isComplete)
+    }
+
+    private static func mayHoldReplies(
+        since cutoff: Date,
+        filename: String,
+        modifiedAt: Date?,
+        calendar: Calendar) -> Bool
+    {
+        [modifiedAt, self.parseSessionStartFromFilename(filename)].contains { date in
+            date.map { self.localMidnight($0, calendar: calendar) >= cutoff } == true
+        }
     }
 
     private static func scanPiSessionFile(
@@ -634,7 +694,10 @@ enum PiSessionCostScanner {
         try context.checkCancellation?()
         let path = fileURL.path
         guard let metadata = self.sessionFileMetadata(at: fileURL) else { return false }
-        let cached = context.forceRescan ? nil : cache.files[path]
+        var cached = context.forceRescan ? nil : cache.files[path]
+        if let usage = cached, usage.skippedDays?.isReached(by: context.range) ?? context.windowExpanded {
+            cached = nil
+        }
         if let cached, metadata.matches(cached) { return true }
 
         let previous = cached.flatMap { usage -> PiSessionFileUsage? in
@@ -684,6 +747,7 @@ enum PiSessionCostScanner {
         var entryUsages: [String: PiSessionEntryUsage] = [:]
         var unsupportedAssistantDayKeys: Set<String> = []
         var hasUndatedUnsupportedAssistant = false
+        var skippedDays = previous.map(\.skippedDays) ?? PiSkippedDays()
         var lastAssistantDate: Date?
         var isComplete = true
 
@@ -760,9 +824,10 @@ enum PiSessionCostScanner {
                             let dayKey = CostUsageScanner.CostUsageDayRange.dayKey(
                                 from: date,
                                 calendar: range.calendar)
-                            guard CostUsageScanner.CostUsageDayRange.isInRange(
-                                dayKey: dayKey, since: range.scanSinceKey, until: range.scanUntilKey)
-                            else { return }
+                            guard range.scans(dayKey) else {
+                                skippedDays?.skip(dayKey, outside: range)
+                                return
+                            }
                             lastAssistantDate = max(lastAssistantDate ?? date, date)
                             if let usage = self.extractUsage(
                                 identity: identity,
@@ -795,11 +860,11 @@ enum PiSessionCostScanner {
                         }
                         if let date {
                             let day = CostUsageScanner.CostUsageDayRange.dayKey(from: date, calendar: range.calendar)
-                            if CostUsageScanner.CostUsageDayRange.isInRange(
-                                dayKey: day, since: range.scanSinceKey, until: range.scanUntilKey)
-                            {
+                            if range.scans(day) {
                                 unsupportedAssistantDayKeys.insert(day)
                                 lastAssistantDate = max(lastAssistantDate ?? date, date)
+                            } else {
+                                skippedDays?.skip(day, outside: range)
                             }
                         } else {
                             hasUndatedUnsupportedAssistant = true
@@ -832,7 +897,8 @@ enum PiSessionCostScanner {
             unkeyedContributions: unkeyedContributions,
             entryUsages: entryUsages,
             unsupportedAssistantDayKeys: unsupportedAssistantDayKeys,
-            hasUndatedUnsupportedAssistant: hasUndatedUnsupportedAssistant)
+            hasUndatedUnsupportedAssistant: hasUndatedUnsupportedAssistant,
+            skippedDays: skippedDays)
     }
 
     private static func sessionIdentifier(from object: [String: Any]) -> String? {
