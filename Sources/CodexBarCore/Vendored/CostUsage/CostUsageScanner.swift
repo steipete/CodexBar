@@ -6344,9 +6344,11 @@ enum CostUsageScanner {
                     }
                     if !options.forceRescan, !plan.rootsChanged, !old.days.isEmpty,
                        old.codexScanFileId?.hasPrefix("zstd") != true,
-                       URL(fileURLWithPath: key, isDirectory: false).lastPathComponent.hasPrefix("rollout-")
+                       URL(fileURLWithPath: key, isDirectory: false).lastPathComponent.hasPrefix("rollout-"),
+                       listed || FileManager.default.fileExists(atPath: key + ".zst")
                     {
-                        // A queued plain file can disappear one pass before its compressed sibling appears.
+                        // Moved or compressed during this scan: the next one finds it. Codex publishes the
+                        // compressed file before it removes the plain one, so otherwise it was deleted.
                         cache.files[key]?.codexScanFileId = "zstd:missing"
                         awaitingCompression = true
                         continue

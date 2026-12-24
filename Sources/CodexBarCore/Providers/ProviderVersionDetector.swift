@@ -174,8 +174,11 @@ public enum ProviderVersionDetector {
         }
         #endif
         return allowCommandExecution ? ClaudeCLIResolver.resolvedBinaryPath(environment: environment)
-            : BinaryLocator.resolveClaudeBinary(
-                env: environment, commandV: { _, _, _, _ in nil }, aliasResolver: { _, _, _, _, _ in nil })
+            : BinaryLocator.resolve(
+                .claudeCLI,
+                env: environment,
+                commandV: { _, _, _, _ in nil },
+                aliasResolver: { _, _, _, _, _ in nil })
     }
 
     public static func claudeVersion(

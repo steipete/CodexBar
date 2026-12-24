@@ -299,6 +299,45 @@ struct ProviderNetworkProxyTests {
     }
 
     @Test
+    func `Gemini curl fallback never bypasses the app proxy`() async throws {
+        let request = try URLRequest(url: #require(URL(
+            string: "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota")))
+        let fallbackCalls = LockIsolated(0)
+        let loader = GeminiStatusProbe.dataLoaderWithCurlFallback(
+            primary: { _ in throw URLError(.timedOut) },
+            fallback: { request in
+                fallbackCalls.setValue(fallbackCalls.value + 1)
+                guard let url = request.url,
+                      let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+                else { throw URLError(.badServerResponse) }
+                return (Data(), response)
+            })
+
+        for proxy in ["http://127.0.0.1:8080", "socks5://127.0.0.1:1080", "invalid://unused"] {
+            await ProviderNetworkProxy.$selectionForTesting.withValue(.app(proxy)) {
+                #expect(ProviderNetworkProxy.appSettingCarries(request))
+                await #expect(throws: URLError.self) { try await loader(request) }
+            }
+        }
+        #expect(fallbackCalls.value == 0)
+
+        // Direct routes keep the curl fallback for URLSession timeouts. So does a proxy from the environment,
+        // because curl reads the same variables.
+        for selection: ProviderNetworkProxy.Selection in [
+            .system,
+            .app(""),
+            .cli(["ALL_PROXY": "http://127.0.0.1:8080"]),
+            .cli(["ALL_PROXY": "http://127.0.0.1:8080", "NO_PROXY": "googleapis.com"]),
+        ] {
+            try await ProviderNetworkProxy.$selectionForTesting.withValue(selection) {
+                #expect(!ProviderNetworkProxy.appSettingCarries(request))
+                _ = try await loader(request)
+            }
+        }
+        #expect(fallbackCalls.value == 4)
+    }
+
+    @Test
     func `WebKit rejects CLI routes it cannot enforce`() {
         for environment in [
             ["NO_PROXY": "chatgpt.com"],

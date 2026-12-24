@@ -276,12 +276,33 @@ struct CostUsagePackedReader {
     }
 
     mutating func string() throws -> String {
+        try Self.string(self.stringBytes())
+    }
+
+    /// Creates a string only if it differs from `last`.
+    mutating func string(repeating last: inout String, sharedIn pool: CostUsageRowStringPool) throws -> String {
+        let bytes = try self.stringBytes()
+        let isRepeated = last.utf8.withContiguousStorageIfAvailable {
+            $0.count == bytes.count && (bytes.isEmpty || memcmp($0.baseAddress!, bytes.baseAddress!, bytes.count) == 0)
+        }
+        if isRepeated != true { last = try pool.intern(Self.string(bytes)) }
+        return last
+    }
+
+    mutating func skipString() throws {
+        _ = try self.stringBytes()
+    }
+
+    private mutating func stringBytes() throws -> UnsafeRawBufferPointer {
         let count = try self.integer()
         guard count >= 0, count <= self.remaining else { throw CocoaError(.fileReadCorruptFile) }
-        guard let value = String(bytes: self.bytes[self.offset..<self.offset + count], encoding: .utf8) else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        self.offset += count
+        defer { self.offset += count }
+        // Foundation takes a much slower path for a slice.
+        return UnsafeRawBufferPointer(rebasing: self.bytes[self.offset..<self.offset + count])
+    }
+
+    private static func string(_ bytes: UnsafeRawBufferPointer) throws -> String {
+        guard let value = String(bytes: bytes, encoding: .utf8) else { throw CocoaError(.fileReadCorruptFile) }
         return value
     }
 }

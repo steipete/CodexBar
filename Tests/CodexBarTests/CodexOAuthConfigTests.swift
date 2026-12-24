@@ -24,6 +24,45 @@ struct CodexOAuthConfigTests {
         #expect(url.absoluteString == "https://proxy.example/backend-api/wham/usage")
     }
 
+    @Test
+    func `uses only the root chat GPT base URL`() {
+        let home = CodexCredentialFixtures.root.appendingPathComponent("table-base-url-\(UUID().uuidString)")
+        let profileOnly = """
+        model_provider = "openai"
+
+        [profiles.proxy]
+        chatgpt_base_url = "https://proxy.example/backend-api/"
+        """
+        let profileURL = CodexOAuthUsageFetcher.resolveUsageURL(
+            env: ["CODEX_HOME": home.path],
+            configContents: profileOnly)
+        #expect(profileURL.absoluteString == "https://chatgpt.com/backend-api/wham/usage")
+
+        let rootAndProfile = """
+        chatgpt_base_url = "https://proxy.example/backend-api/"
+
+        [profiles.local]
+        chatgpt_base_url = "http://127.0.0.1:8788/backend-api/"
+        """
+        let rootURL = CodexOAuthUsageFetcher.resolveUsageURL(
+            env: ["CODEX_HOME": home.path],
+            configContents: rootAndProfile)
+        #expect(rootURL.absoluteString == "https://proxy.example/backend-api/wham/usage")
+    }
+
+    @Test
+    func `reads the base URL after instructions that look like a table`() {
+        let config = """
+        developer_instructions = \"""
+        [not_a_table]
+        chatgpt_base_url = "http://127.0.0.1:8788/backend-api/"
+        \"""
+        chatgpt_base_url = "https://proxy.example/backend-api/"
+        """
+        let url = CodexOAuthUsageFetcher.resolveUsageURL(configContents: config)
+        #expect(url.absoluteString == "https://proxy.example/backend-api/wham/usage")
+    }
+
     @Test(arguments: [false, true])
     func `loads only active base URL overrides from config file`(hasOverride: Bool) throws {
         let home = CodexCredentialFixtures.root

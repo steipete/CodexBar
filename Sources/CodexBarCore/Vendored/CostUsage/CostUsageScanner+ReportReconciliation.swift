@@ -18,52 +18,53 @@ extension CostUsageScanner {
     }
 
     static func codexExcessPricingRowGroups(_ usage: CostUsageFileUsage) -> Set<CodexDayModelKey> {
-        let grouped = Dictionary(grouping: usage.codexRows ?? []) {
-            CodexDayModelKey(day: $0.day, model: $0.model)
-        }
-        return Set(grouped.compactMap { key, rows in
-            let packed = usage.days[key.day]?[key.model] ?? []
-            let target = CodexRowTokenTotals(
-                input: max(0, packed[safe: 0] ?? 0),
-                cached: max(0, packed[safe: 1] ?? 0),
-                output: max(0, packed[safe: 2] ?? 0))
-            var total = CodexRowTokenTotals()
-            return !rows.allSatisfy { total.add($0) } || total.exceeds(target) ? key : nil
+        Set(self.codexRowGroups(usage).compactMap { key, group in
+            group.tokens.map { !$0.exceeds(.init(packed: usage.days[key.day]?[key.model])) } == true ? nil : key
         })
     }
 
     static func codexCanonicalPricingRows(_ usage: CostUsageFileUsage) -> CodexCanonicalPricingRows {
-        let persistedRows = usage.codexRows ?? []
-        let rowsByGroup = Dictionary(grouping: persistedRows) {
-            CodexDayModelKey(day: $0.day, model: $0.model)
-        }
-        var canonicalRows: [CodexUsageRow] = []
+        let groups = self.codexRowGroups(usage)
         var unresolvedGroups = Set<CodexDayModelKey>()
         var acceptedGroups = Set<CodexDayModelKey>()
-
-        for day in usage.days.keys.sorted() {
-            guard let models = usage.days[day] else { continue }
-            for model in models.keys.sorted() {
+        for (day, models) in usage.days {
+            for (model, packed) in models {
                 let key = CodexDayModelKey(day: day, model: model)
-                let packed = models[model] ?? []
-                let target = CodexRowTokenTotals(
-                    input: max(0, packed[safe: 0] ?? 0),
-                    cached: max(0, packed[safe: 1] ?? 0),
-                    output: max(0, packed[safe: 2] ?? 0))
-                guard let rows = self.reconciledCodexPricingRows(
-                    rowsByGroup[key] ?? [],
-                    target: target)
-                else {
+                let target = CodexRowTokenTotals(packed: packed)
+                let group = groups[key] ?? CodexRowGroup()
+                // Matching a suffix to aggregate tokens cannot establish the original request boundaries.
+                if group.tokens == nil || (target != .init() && (group.tokens != target || group.startsWithCost)) {
                     unresolvedGroups.insert(key)
-                    continue
+                } else if target != .init() {
+                    acceptedGroups.insert(key)
                 }
-                if !rows.isEmpty { acceptedGroups.insert(key) }
-                canonicalRows.append(contentsOf: rows)
             }
         }
-
+        let rows = usage.codexRows ?? []
         return CodexCanonicalPricingRows(
-            rows: canonicalRows, unresolvedGroups: unresolvedGroups, acceptedGroups: acceptedGroups)
+            rows: groups.keys.allSatisfy(acceptedGroups.contains) ? rows : rows.filter {
+                acceptedGroups.contains(CodexDayModelKey(day: $0.day, model: $0.model))
+            },
+            unresolvedGroups: unresolvedGroups,
+            acceptedGroups: acceptedGroups)
+    }
+
+    /// Adds up a session's rows without copying them into groups. Consecutive rows nearly always share theirs.
+    private static func codexRowGroups(_ usage: CostUsageFileUsage) -> [CodexDayModelKey: CodexRowGroup] {
+        var groups: [CodexDayModelKey: CodexRowGroup] = [:]
+        var current: CodexDayModelKey?
+        var group = CodexRowGroup()
+        for row in usage.codexRows ?? [] {
+            if row.day != current?.day || row.model != current?.model {
+                if let current { groups[current] = group }
+                let key = CodexDayModelKey(day: row.day, model: row.model)
+                group = groups[key] ?? CodexRowGroup()
+                current = key
+            }
+            group.add(row)
+        }
+        if let current { groups[current] = group }
+        return groups
     }
 
     static func codexPricingModeEvidence(
@@ -130,51 +131,52 @@ extension CostUsageScanner {
     }
 
     private struct CodexRowTokenTotals: Equatable {
-        var input: Int = 0
-        var cached: Int = 0
-        var output: Int = 0
+        var input = 0
+        var cached = 0
+        var output = 0
 
-        mutating func add(_ row: CodexUsageRow) -> Bool {
-            guard let input = Self.sum(self.input, max(0, row.input)),
-                  let cached = Self.sum(self.cached, max(0, row.cached)),
-                  let output = Self.sum(self.output, max(0, row.output))
-            else { return false }
-            self = CodexRowTokenTotals(input: input, cached: cached, output: output)
-            return true
+        init() {}
+
+        init(packed: [Int]?) {
+            self.input = max(0, packed?[safe: 0] ?? 0)
+            self.cached = max(0, packed?[safe: 1] ?? 0)
+            self.output = max(0, packed?[safe: 2] ?? 0)
         }
 
-        func exceeds(_ other: CodexRowTokenTotals) -> Bool {
+        /// Nil on overflow.
+        func adding(_ row: CodexUsageRow) -> Self? {
+            let input = self.input.addingReportingOverflow(max(0, row.input))
+            let cached = self.cached.addingReportingOverflow(max(0, row.cached))
+            let output = self.output.addingReportingOverflow(max(0, row.output))
+            guard !input.overflow, !cached.overflow, !output.overflow else { return nil }
+            var sum = Self()
+            sum.input = input.partialValue
+            sum.cached = cached.partialValue
+            sum.output = output.partialValue
+            return sum
+        }
+
+        func exceeds(_ other: Self) -> Bool {
             self.input > other.input || self.cached > other.cached || self.output > other.output
-        }
-
-        private static func sum(_ lhs: Int, _ rhs: Int) -> Int? {
-            let (sum, overflow) = lhs.addingReportingOverflow(rhs)
-            return overflow ? nil : sum
         }
     }
 
-    private static func reconciledCodexPricingRows(
-        _ rows: [CodexUsageRow],
-        target: CodexRowTokenTotals) -> [CodexUsageRow]?
-    {
-        var allRowsTotal = CodexRowTokenTotals()
-        guard rows.allSatisfy({ allRowsTotal.add($0) }) else { return nil }
-        if target == CodexRowTokenTotals() {
-            return []
-        }
-        if allRowsTotal == target {
-            let firstTokenRow = rows.firstIndex {
-                $0.input > 0 || $0.cached > 0 || $0.output > 0
+    /// The rows of one session with the same day and model.
+    private struct CodexRowGroup {
+        /// Nil once the sum overflowed.
+        private(set) var tokens: CodexRowTokenTotals? = CodexRowTokenTotals()
+        /// A cost ahead of the first tokens belongs to a request that is missing here.
+        private(set) var startsWithCost = false
+        private var hasTokens = false
+
+        mutating func add(_ row: CodexUsageRow) {
+            if row.input > 0 || row.cached > 0 || row.output > 0 {
+                self.hasTokens = true
+            } else if !self.hasTokens, (row.knownCostNanos ?? 0) != 0 {
+                self.startsWithCost = true
             }
-            if let firstTokenRow,
-               rows[..<firstTokenRow].contains(where: { ($0.knownCostNanos ?? 0) != 0 })
-            {
-                return nil
-            }
-            return rows
+            self.tokens = self.tokens?.adding(row)
         }
-        // Matching a suffix to aggregate tokens cannot establish the original request boundaries.
-        return nil
     }
 }
 
