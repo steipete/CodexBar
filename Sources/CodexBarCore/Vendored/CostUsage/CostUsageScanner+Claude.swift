@@ -801,7 +801,7 @@ extension CostUsageScanner {
         let forceFullScan = options
             .forceRescan || windowExpanded || scanConfigurationChanged || needsWindowScopedRebuild
         // A first scan reads every file from its start as well.
-        let readsEveryFile = forceFullScan || cache.files.isEmpty
+        var readsEveryFile = forceFullScan || cache.files.isEmpty
         let shouldMutateCache = forceFullScan || sourceIdentitiesChanged || sourceInventoryChanged ||
             cacheArtifactChanged
             || (priorMemo == nil && (
@@ -853,6 +853,10 @@ extension CostUsageScanner {
             try checkCancellation?()
 
             cache = scanState.cache
+            if !forceFullScan, cache.files.values.contains(where: { $0.size > 0 && $0.parsedBytes == 0 }) {
+                // A file could not be read. Without a certificate the app reads it again.
+                readsEveryFile = false
+            }
             artifact.sourceFileIDs = scanState.sourceFileIDs.filter { sourceInventory[$0.key] != nil }
             artifact.sourceDayBounds = scanState.sourceDayBounds.filter { sourceInventory[$0.key] != nil }
             artifact.sourceProjectPaths = scanState.sourceProjectPaths.filter { sourceInventory[$0.key] != nil }

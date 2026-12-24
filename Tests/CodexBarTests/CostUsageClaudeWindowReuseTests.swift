@@ -62,6 +62,20 @@ struct CostUsageClaudeWindowReuseTests {
     }
 
     @Test
+    func `the app reads a file again that a first command could not read`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write(path: "recent.jsonl", day: fixture.day(-2), id: "recent", input: 10)
+        let locked = try fixture.write(path: "locked.jsonl", day: fixture.day(-1), id: "locked", input: 20)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        #expect(try fixture.load(context: nil, days: 30).0.summary?.totalInputTokens == 10)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: locked.path)
+        let (report, _) = try fixture.load(context: .regular, days: 30, cold: true)
+        #expect(report.summary?.totalInputTokens == 30)
+        try fixture.expectColdOracle(report, days: 30)
+    }
+
+    @Test
     func `the app does not adopt a shorter report selected from a longer history`() throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
