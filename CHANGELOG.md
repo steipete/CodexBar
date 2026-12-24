@@ -1,14 +1,16 @@
 # Changelog
 
-## 0.88.3 — Unreleased
+## 0.88.3 — 2026-12-24
+
+**Highlights:** CodexBar is much quieter with a long history: it reads local cost data only when something changed and only after the app has started, so a launch and the half hour after it take about a quarter of the CPU time of 0.88.2. Compressed Codex sessions count towards your costs again. WorkBuddy keeps several accounts, most cookie providers let you pick the browser, Google AI Ultra also works through the OMP CLI, and the app speaks Czech. Many sign-in and balance fixes come from @LeoLin990405.
 
 ### Added
 
 - Czech in the app, widgets and website (#5801). Thanks @karelmatusiak!
 - Google AI Ultra: show the shared monthly allowance and reset through the signed-in OMP CLI as an alternative to Hermes Agent (#5834). Thanks @nud3l!
 - Vercel AI Gateway: show how much of the monthly Token Pass credit is used (#5835). Thanks @karimqpn!
-- WorkBuddy: save several accounts in Manual mode, then switch between them or stack them (#5842). Thanks @Psychopurple!
-- Choose which browser supplies automatic cookies for Gemini and most other cookie providers, so another browser's account cannot take over (#5844, #5838). Thanks @Psychopurple!
+- WorkBuddy: save several accounts in Manual mode, then switch between them or stack them (#5842, #5860). Thanks @Psychopurple!
+- Choose which browser supplies automatic cookies for Gemini and most other cookie providers, so another browser's account cannot take over (#5844, #5838, #5860). Thanks @Psychopurple!
 - Codex: recover the cost history of compressed sessions, in the background or at once with `codexbar cost --refresh` (#5851). Thanks @BananaIIya for the retention work and @kcharlan, @anon5376 and @RaSteaks for the reports!
 
 ### Changed
@@ -16,13 +18,14 @@
 - Codex: cost updates that find nothing new reuse the last result for the menu and the spend overview instead of reading the whole history twice every 15 minutes (#5833).
 - Codex: `codexbar cost` takes about half the time and a third less memory with a long history, and the stored history is about a fifth smaller (#5837).
 - Codex: the price list is downloaded only when it changed, and new prices of other providers no longer make the app read the whole history again (#5837).
-- Status: providers on the same status page, such as Gemini and Antigravity, share one request per refresh (#5836).
+- Status: providers on the same status page, such as Gemini and Antigravity, share one request per refresh (#5836, #5860).
 - Claude: reading a large session history takes about a third less time (#5841).
 - Launch: the local cost histories are read only once the app has fully started, or when the menu opens. With a long history the first ten seconds take about a tenth of the CPU time of 0.88.2 (#5843).
 - Cost reports look up model prices with less work (#5845, #5853).
 - Codex: starting the app or running `codexbar cost` no longer scans all sessions when none has changed. A settled `codexbar cost` takes about a third less time (#5856).
 - Codex: the spend overview no longer keeps quota events it never shows, which saves memory and work at launch (#5857).
 - Claude: starting the app opens a few dozen small files instead of thousands when there are many projects, and uses less memory afterwards (#5858).
+- Codex: cost reports read one session at a time. With a very long history, `codexbar cost` needs about a quarter of the memory and 40% less time (#5862).
 
 ### Fixed
 
@@ -37,8 +40,16 @@
 - Provider plugins keep the endpoints and settings they were loaded with when they restart after a timeout (#5847).
 - Pasting an incomplete cURL command no longer slows down CodexBar (#5848).
 - Claude: usage checks use a new folder of their own when the usual one cannot be created (#5849).
-- Antigravity: show the cost of Claude models at every effort level, including Claude 5.6 (#5850).
+- Antigravity: show the cost of Claude models at every effort level, including Claude 5.6 (#5850, #5860).
 - Codex: a session restored from a backup with its old date no longer stays missing from longer histories after a shorter report has looked for changes (#5856).
+- Claude: cancelling a refresh also stops the usage command behind it, and a renewed sign-in is saved completely before it is used (#5860).
+- Doubao: the personal Agent Plan counts when the menu bar shows the highest usage (#5860).
+- DeepSeek: the same session in several browser profiles no longer asks you to choose a profile, and the CLI reports a missing choice or session as an error instead of printing nothing (#5863, #5864). Thanks @LeoLin990405!
+- Kiro: members of an organization's credit pool see the credits used and the reset date instead of a parse error (#5865). Thanks @kiranmagic7!
+- Claude: signing in from CodexBar waits until Claude Code has saved the login before refreshing (#5868).
+- Error messages name the setting or account to change for WorkBuddy, Kimi, SiliconFlow, Google AI Ultra through OMP, and Mistral on Linux (#5868).
+- `codexbar serve`: the page refreshes as soon as an overdue tab becomes visible again (#5868).
+- Kiro: `codexbar usage`, `codexbar cards` and the dashboard show your plan instead of how you signed in (#5867). Thanks @kiranmagic7!
 
 ## 0.88.2 — 2026-12-23
 
