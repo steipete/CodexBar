@@ -20,9 +20,26 @@
 #include <QQuickStyle>
 #include <QStandardPaths>
 #include <QSystemTrayIcon>
+#include <cerrno>
 #include <cstdio>
+#include <fcntl.h>
 #include <memory>
+#include <sys/stat.h>
 #include <unistd.h>
+
+// Shared temporary directories let any user create this name first, as a symlink or as their own directory.
+// Accept only a real directory owned by this user, and make it owner-only before anything is created inside.
+static bool ensurePrivateDirectory(const QString &path) {
+    const QByteArray native = QFile::encodeName(path);
+    if (::mkdir(native.constData(), 0700) != 0 && errno != EEXIST) return false;
+    const int descriptor = ::open(native.constData(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (descriptor < 0) return false;
+    struct stat info {};
+    const bool owned = ::fstat(descriptor, &info) == 0 && S_ISDIR(info.st_mode) && info.st_uid == getuid() &&
+        ((info.st_mode & 077) == 0 || ::fchmod(descriptor, 0700) == 0);
+    ::close(descriptor);
+    return owned;
+}
 
 static QByteArray request(const QString &socketPath, const QJsonObject &message) {
     QLocalSocket socket;
@@ -76,7 +93,13 @@ int main(int argc, char **argv) {
         message["settings"] = document.object();
     }
     QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
-    if (runtime.isEmpty()) runtime = QDir::tempPath() + "/codexbar-" + QString::number(getuid());
+    if (runtime.isEmpty()) {
+        // Qt returns nothing when XDG_RUNTIME_DIR is unset and its own /tmp fallback fails ownership checks.
+        runtime = QDir::tempPath() + "/codexbar-" + QString::number(getuid());
+        if (!ensurePrivateDirectory(runtime)) {
+            std::fputs("Cannot create a private runtime directory\n", stderr); return 1;
+        }
+    }
     runtime += "/codexbar-linux";
     if (!QDir().mkpath(runtime) || QFileInfo(runtime).ownerId() != getuid() || QFileInfo(runtime).isSymLink()) {
         std::fputs("Cannot create a private runtime directory\n", stderr); return 1;
