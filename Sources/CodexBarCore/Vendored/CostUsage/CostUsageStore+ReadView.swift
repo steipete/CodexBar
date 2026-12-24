@@ -136,6 +136,7 @@ struct CostUsageStoreReadView: Sendable {
         // Once discovery finishes and no other work can reach this window, the other reads support a lower bound.
         let provenCoverage: HistoryCoverage = hasSettledMissingParent ? .settledMissingParent : .established
         if !hasPendingScan { return provenCoverage }
+        if let day = self.cache.codexArchivesPendingUntil, day >= range.sinceKey { return .unavailable }
 
         // Omitted day maps and unfinished or unowned work cannot prove absence from this window.
         guard scoped.purpose != .status,

@@ -960,6 +960,94 @@ extension CostUsageArchivedRolloutTests {
     }
 
     @Test(arguments: [false, true])
+    func `no history counts as complete while archives wait`(hasPlainSession: Bool) async throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        if hasPlainSession {
+            _ = try env.writeCodexSessionFile(
+                day: day, filename: "rollout-plain.jsonl", contents: Self.rollout(env, day, tokens: 17))
+        }
+        let file = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-2026-08-30.jsonl.zst")
+        try Self.frame(Self.rollout(env, day)).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: day], ofItemAtPath: file.path)
+        var options = Self.options(env)
+        options.codexArchivePause = CostUsageScanner.CodexArchives.Pause()
+        options.readCodexArchives = false
+        func update(_ options: CostUsageScanner.Options) async throws -> CostUsageTokenSnapshot {
+            try await CostUsageFetcher(scannerOptions: options).loadTokenSnapshot(
+                provider: .codex,
+                environment: [:],
+                now: day,
+                codexHomePath: env.codexHomeRoot.path,
+                historyDays: 1,
+                allowPricingRefresh: false,
+                includePiSessions: false,
+                bypassScannerDebounce: true)
+        }
+        for round in 0..<4 {
+            #expect(try await !update(options).historyCoverageIsEstablished, "round \(round)")
+        }
+        var reading = options
+        reading.codexArchivePause = CostUsageScanner.CodexArchives.Pause()
+        reading.readCodexArchives = true
+        for _ in 0..<3 {
+            _ = try await update(reading)
+        }
+        // This one still has its old list, and meanwhile there is another archive.
+        let later = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-2026-08-29.jsonl.zst")
+        try Self.frame(Self.rollout(env, day, tokens: 1000)).write(to: later)
+        try FileManager.default.setAttributes([.modificationDate: day], ofItemAtPath: later.path)
+        for _ in 0..<3 {
+            _ = try await update(options)
+        }
+        #expect(try await !update(options).historyCoverageIsEstablished)
+        for _ in 0..<3 {
+            _ = try await update(reading)
+        }
+        let finished = try await update(options)
+        #expect(finished.historyCoverageIsEstablished)
+        #expect(finished.sessionTokens == (hasPlainSession ? 1347 : 1330))
+    }
+
+    @Test
+    func `days after all waiting archives are complete`() async throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let old = day.addingTimeInterval(-40 * 86400)
+        _ = try env.writeCodexSessionFile(
+            day: day, filename: "rollout-plain.jsonl", contents: Self.rollout(env, day, tokens: 17))
+        let file = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-2026-07-01.jsonl.zst")
+        try Self.frame(Self.rollout(env, old)).write(to: file)
+        var options = Self.options(env)
+        options.codexArchivePause = CostUsageScanner.CodexArchives.Pause()
+        options.readCodexArchives = false
+        func update(days: Int) async throws -> CostUsageTokenSnapshot {
+            try await CostUsageFetcher(scannerOptions: options).loadTokenSnapshot(
+                provider: .codex,
+                environment: [:],
+                now: day,
+                codexHomePath: env.codexHomeRoot.path,
+                historyDays: days,
+                allowPricingRefresh: false,
+                includePiSessions: false,
+                bypassScannerDebounce: true)
+        }
+        for (lastUse, isComplete) in [(old, true), (day, false)] {
+            try FileManager.default.setAttributes([.modificationDate: lastUse], ofItemAtPath: file.path)
+            for _ in 0..<3 {
+                #expect(try await !update(days: 90).historyCoverageIsEstablished)
+            }
+            let recent = try await update(days: 7)
+            #expect(recent.sessionTokens == 17)
+            #expect(recent.historyCoverageIsEstablished == isComplete)
+            CostUsageScanner.resetCodexDirectoryCursorsForTesting(under: env.root)
+            options.codexArchivePause.discard()
+        }
+    }
+
+    @Test(arguments: [false, true])
     func `an update that may not read archives never waits for nothing`(readElsewhere: Bool) throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }

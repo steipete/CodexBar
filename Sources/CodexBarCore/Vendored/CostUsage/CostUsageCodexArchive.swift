@@ -75,7 +75,7 @@ extension CostUsageScanner {
         fileprivate struct Backfill {
             var root = 0
             var date: Date?
-            var paths: [(name: String, path: String)] = []
+            var paths: [(name: String, path: String, modified: Int64)] = []
             var forks: [String] = []
             var reader: CodexArchiveReader?
         }
@@ -132,6 +132,17 @@ extension CostUsageScanner {
         private let range: CostUsageDayRange
         private var backfill = Backfill()
         private(set) var pending = false
+        private(set) var wasResumed = false
+
+        /// The last day with usage that is still missing. Archives are read by the day their session began.
+        var pendingUntil: String? {
+            guard self.pending else { return nil }
+            guard self.backfill.root == self.scope.roots.count else { return "9999-12-31" }
+            return self.backfill.paths.map(\.modified).max().map {
+                CostUsageDayRange.dayKey(
+                    from: Date(timeIntervalSince1970: TimeInterval($0)), calendar: self.range.calendar)
+            }
+        }
 
         init(roots: [URL], options: Options, range: CostUsageDayRange) {
             let scope = Scope(
@@ -150,7 +161,9 @@ extension CostUsageScanner {
         func discover(roots: [URL], cache: CostUsageCache, budget: CodexScanBudget?, check: CancellationCheck?) throws {
             // A pass that may not read archives continues too. Otherwise it would wait for a listing that
             // nobody finishes, or for an archive that another process has read by now.
-            self.backfill = self.paused.take(self.scope) ?? Backfill()
+            let parked = self.paused.take(self.scope)
+            self.wasResumed = parked != nil
+            self.backfill = parked ?? Backfill()
             let calendar = self.range.calendar
             guard self.backfill.root < roots.count,
                   let end = CostUsageScanner.parseDayKey(self.range.scanUntilKey, calendar: calendar)
@@ -201,7 +214,8 @@ extension CostUsageScanner {
                     continue
                 }
                 if let day = CostUsageScanner.dayKeyFromFilename(name), !self.range.scans(day) { continue }
-                self.backfill.paths.append((name, path))
+                guard let stamp = try? CostUsageClaudeFileStamp.readIfPresent(atPath: path + ".zst") else { continue }
+                self.backfill.paths.append((name, path, stamp.modifiedSeconds))
             }
         }
 
@@ -221,7 +235,7 @@ extension CostUsageScanner {
             context.range = context.range.retainingScanWindow(since: "0001-01-01", until: "9999-12-31")
             let budget = context.scanBudget
             var visited = false
-            while let (_, path) = self.backfill.paths.last {
+            while let (_, path, _) = self.backfill.paths.last {
                 try context.checkCancellation?()
                 if visited, budget?.shouldStopBeforeNextFile() == true {
                     self.pending = true

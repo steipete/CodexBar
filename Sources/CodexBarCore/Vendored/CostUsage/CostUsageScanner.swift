@@ -6429,7 +6429,9 @@ enum CostUsageScanner {
                 }
             }
             cache.lastScanUnixMs = nowMs
-            cache.codexScannedSources = options.codexHistorySources?.scanned(range)
+            // A search that began earlier can have missed archives which these sources already include.
+            cache.codexScannedSources = archives.wasResumed ? nil : options.codexHistorySources?.scanned(range)
+            cache.codexArchivesPendingUntil = archives.pendingUntil
             let retained = catchUpPending ? previousReport?() ?? cache.codexPreviousReport : nil
             cache.codexPreviousReport = nil
             if let retained, retained.roots == plan.rootsFingerprint,

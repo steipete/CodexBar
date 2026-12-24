@@ -26,6 +26,8 @@ struct CostUsageCache: Codable, Equatable, @unchecked Sendable {
     var codexSessionDiscovery: CostUsageCodexSessionDiscovery?
     var codexActiveLookbackState: CostUsageCodexActiveLookbackState?
     var codexScannedSources: CodexHistorySources?
+    /// The last day that archives nobody has read yet can add usage to.
+    var codexArchivesPendingUntil: String?
     var files: [String: CostUsageFileUsage] = [:]
     var days: [String: [String: [Int]]] = [:]
     var roots: [String: Int64]?
