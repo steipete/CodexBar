@@ -31,9 +31,8 @@ struct ExecutableSearchSecurityTests {
         let relativeDirectory = String(repeating: "../", count: URL(fileURLWithPath: FileManager.default
                 .currentDirectoryPath).pathComponents.count - 1) + root.path.dropFirst()
         #expect(FileManager.default.isExecutableFile(atPath: relativeDirectory + "/synthetic-tool"))
-        let found = BinaryLocator.resolveBinary(
-            name: "synthetic-tool",
-            overrideKey: "SYNTHETIC_TOOL_PATH",
+        let found = BinaryLocator.resolve(
+            CLITool(name: "synthetic-tool", overrideKey: "SYNTHETIC_TOOL_PATH") { _ in [] },
             env: ["PATH": relativeDirectory],
             loginPATH: [".", relativeDirectory],
             commandV: { _, _, _, _ in nil },
@@ -70,9 +69,8 @@ struct ExecutableSearchSecurityTests {
         let program = root.appendingPathComponent("real-tool")
         try FakeExecutable.install("printf installed", at: program)
         try FileManager.default.createSymbolicLink(at: installed, withDestinationURL: program)
-        let found = BinaryLocator.resolveBinary(
-            name: "synthetic-tool",
-            overrideKey: "SYNTHETIC_TOOL_PATH",
+        let found = BinaryLocator.resolve(
+            CLITool(name: "synthetic-tool", overrideKey: "SYNTHETIC_TOOL_PATH") { _ in [] },
             env: ["PATH": "\(searched.path):\(installed.deletingLastPathComponent().path)"],
             loginPATH: nil,
             commandV: { _, _, _, _ in nil },
@@ -88,9 +86,8 @@ struct ExecutableSearchSecurityTests {
         let folder = root.appendingPathComponent("synthetic-tool")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let found = BinaryLocator.resolveBinary(
-            name: "synthetic-tool",
-            overrideKey: "SYNTHETIC_TOOL_PATH",
+        let found = BinaryLocator.resolve(
+            CLITool(name: "synthetic-tool", overrideKey: "SYNTHETIC_TOOL_PATH") { _ in [] },
             env: ["SYNTHETIC_TOOL_PATH": folder.path],
             loginPATH: nil,
             commandV: { _, _, _, _ in nil },

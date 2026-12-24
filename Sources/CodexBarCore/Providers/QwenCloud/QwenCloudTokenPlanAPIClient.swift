@@ -6,7 +6,7 @@ import FoundationNetworking
 /// Qwen Cloud token-plan gateway client.
 ///
 /// Owns request construction (cornerstoneParam envelope, CSRF / cookie /
-/// origin / referer headers, percent-encoded form body) for the three
+/// origin / referer headers, percent-encoded form body) for the
 /// `zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/*` endpoints the
 /// dashboard exposes. Endpoint URLs and required authentication metadata
 /// (sec_token) come from the caller; the client does not own the session

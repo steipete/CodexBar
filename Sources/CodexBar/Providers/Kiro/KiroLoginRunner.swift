@@ -16,7 +16,7 @@ enum KiroLoginRunner {
             loginPATH: loginPATH)
 
         return await CLILoginRunner.run(
-            executable: BinaryLocator.resolveKiroCLIBinary(env: env, loginPATH: loginPATH),
+            executable: BinaryLocator.resolve(.kiroCLI, env: env, loginPATH: loginPATH),
             environment: env,
             timeout: timeout,
             outputDrainTimeout: outputDrainTimeout,
