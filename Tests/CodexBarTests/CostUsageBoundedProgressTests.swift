@@ -58,7 +58,8 @@ struct CostUsageBoundedProgressTests {
             completedCurrentWindowFlatRootPaths: roots)
         CostUsageStoreAccess.replace(cacheRoot: env.cacheRoot, home: env.codexStoreHome, cache: cache)
 
-        var previousProgressKey: String?
+        var progressKeys: [String] = []
+        options.codexArchivePause = .init()
         for (index, historyDays) in [90, 365, 90].enumerated() {
             let clock = BoundedProgressCounter()
             let origin = ContinuousClock.now
@@ -73,8 +74,7 @@ struct CostUsageBoundedProgressTests {
             let result = try await CostUsageFetcher(scannerOptions: options).advanceCodexScanCatchUp(
                 now: day.addingTimeInterval(Double(index + 1)), historyDays: historyDays)
             #expect(result.value.yieldedBeforeFileAttempt)
-            if let previousProgressKey { #expect(result.value.progressKey == previousProgressKey) }
-            previousProgressKey = result.value.progressKey
+            progressKeys.append(result.value.progressKey)
             let saved = CostUsageStoreAccess.read(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
             #expect(saved.codexActiveLookbackState?.pendingFilePaths == [pendingPath])
             #expect(saved.files[completedPath]?.codexScanComplete == true)
@@ -84,6 +84,9 @@ struct CostUsageBoundedProgressTests {
             #expect(options.codexScanBudgetForTesting?.bytesConsumed == 0)
             #expect(recorder.snapshot().codexDiscoveryVisits == 0)
         }
+        // The ledger stays the same. The search for archives moves on by a folder each time, for all windows alike.
+        #expect(Set(progressKeys.map { $0.prefix { $0 != "|" }.dropLast(2) }).count == 1)
+        #expect(Set(progressKeys).count == progressKeys.count)
         options.codexScanBudgetForTesting = nil
         options.maxCodexScanDurationPerRefresh = 60
         for (index, since) in [wideSince, narrowSince, wideSince].enumerated() {
