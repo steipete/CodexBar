@@ -28,6 +28,7 @@ struct ProviderNetworkProxyTests {
         // The app's setting wins over everything else.
         ("socks5://[::1]:1080", ["HTTPS_PROXY": "http://base:1"], "socks5h://[::1]:1080", "socks5h://[::1]:1080"),
         ("", ["HTTPS_PROXY": "http://base:1"], nil, nil),
+        ("", ["NO_PROXY": "*"], nil, nil),
         ("", ["NO_PROXY": "mirror.invalid"], "http://[::1]:7891", "socks5h://127.0.0.1:7892"),
     ] as [(String, [String: String], String?, String?)])
     func `an update by Homebrew uses the same proxy as the app`(
