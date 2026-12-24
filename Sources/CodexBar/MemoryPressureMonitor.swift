@@ -126,6 +126,7 @@ final class MemoryPressureMonitor {
         #if DEBUG
         let cachedWebViewsBefore = OpenAIDashboardFetcher.cachedWebViewCountForTesting()
         #endif
+        CostUsageFetcher.discardPausedCodexArchive()
         OpenAIDashboardFetcher.evictIdleCachedWebViews()
         #if DEBUG
         let cachedWebViewsAfter = OpenAIDashboardFetcher.cachedWebViewCountForTesting()

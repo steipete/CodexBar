@@ -228,6 +228,7 @@ struct CostUsageStoreMetadata: Codable, Equatable, Sendable {
     var priorityTurnStatePayload: Data?
     var projectMetadataVersion: Int?
     var scannedSources: CodexHistorySources?
+    var archivesPendingUntil: String?
 
     static let empty = Self(
         lastScanUnixMs: 0,

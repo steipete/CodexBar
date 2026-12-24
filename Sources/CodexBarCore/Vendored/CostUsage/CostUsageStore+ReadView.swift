@@ -5,6 +5,7 @@ import Foundation
 struct CostUsageStoreReadView: Sendable {
     enum HistoryCoverage {
         case unavailable
+        /// Everything readable was read, but the parent of a fork is missing or an archive cannot be decoded.
         case settledMissingParent
         case established
     }
@@ -121,6 +122,9 @@ struct CostUsageStoreReadView: Sendable {
             guard usage.forkBaselineDependencyKey != nil else { return .unavailable }
             hasSettledMissingParent = true
         }
+        hasSettledMissingParent = hasSettledMissingParent || scoped.cache.files.contains { path, usage in
+            CostUsageScanner.CodexArchives.hidesUsage(path: path, usage: usage, range: range)
+        }
         let hasPendingScan = scoped.hasPendingScan
         if !hasPendingScan, !hasSettledMissingParent { return .established }
 
@@ -132,6 +136,7 @@ struct CostUsageStoreReadView: Sendable {
         // Once discovery finishes and no other work can reach this window, the other reads support a lower bound.
         let provenCoverage: HistoryCoverage = hasSettledMissingParent ? .settledMissingParent : .established
         if !hasPendingScan { return provenCoverage }
+        if let day = self.cache.codexArchivesPendingUntil, day >= range.sinceKey { return .unavailable }
 
         // Omitted day maps and unfinished or unowned work cannot prove absence from this window.
         guard scoped.purpose != .status,

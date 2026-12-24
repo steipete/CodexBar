@@ -590,7 +590,7 @@
 "clear_cookie_cache" = "쿠키 캐시 지우기";
 "clear_cost_cache" = "비용 기록 지우기";
 "clear_cost_cache_confirmation" = "모든 계정의 비용 기록을 지우시겠습니까?";
-"clear_cost_cache_warning" = "압축된 Codex 세션의 비용 정보는 복구할 수 없습니다.";
+"clear_cost_cache_warning" = "누락되었거나 읽을 수 없는 Codex 세션 및 압축 파일의 비용은 복구할 수 없습니다.";
 "section_notifications" = "알림";
 "notifications_caption" = "5시간 세션 기간에 대한 테스트 알림을 트리거합니다(소진/복원).";
 "post_depleted" = "소진 알림 보내기";

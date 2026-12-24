@@ -604,7 +604,7 @@
 "clear_cookie_cache" = "Cookie-Cache leeren";
 "clear_cost_cache" = "Kostenverlauf löschen";
 "clear_cost_cache_confirmation" = "Kostenverlauf aller Konten löschen?";
-"clear_cost_cache_warning" = "Die Kosten komprimierter Codex-Sitzungen lassen sich nicht wiederherstellen.";
+"clear_cost_cache_warning" = "Kosten aus fehlenden oder unlesbaren Codex-Sitzungen und Archiven können nicht wiederhergestellt werden.";
 "section_notifications" = "Benachrichtigungen";
 "notifications_caption" = "Testbenachrichtigungen für das 5-Stunden-Sitzungsfenster auslösen (erschöpft/wiederhergestellt).";
 "post_depleted" = "Beitrag erschöpft";
