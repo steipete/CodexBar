@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import CodexBar
 @testable import CodexBarCore
 #if canImport(SQLite3)
 import SQLite3
@@ -287,6 +288,41 @@ struct CodexHistoryReuseTests {
         fixture.restart()
         let preview = try await fixture.preview(at: fixture.day, includeQuotaSlices: false)
         #expect(preview.quotaSlices.isEmpty && preview.sessionTokens == 110)
+        #expect(fixture.store.syncKeptCodexHistories().map(\.report.includesQuotaSlices) == [false])
+    }
+
+    @Test
+    func `the overview asks for its history without the quota events`() async throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write("a")
+        // Fresh prices, so that nothing is downloaded.
+        let prices = #"{"openai":{"models":{"gpt-5.5":{"id":"gpt-5.5","cost":{"input":1,"output":1}}}}}"#
+        #expect(try ModelsDevCache.save(
+            catalog: JSONDecoder().decode(ModelsDevCatalog.self, from: Data(prices.utf8)),
+            fetchedAt: fixture.day,
+            cacheRoot: fixture.env.cacheRoot))
+        let home = fixture.env.codexHomeRoot.path
+        let context = CodexSpendSnapshotLoadContext(
+            account: CodexSpendScanRequest(
+                id: "a",
+                displayName: "Codex",
+                source: .profileHome(path: home),
+                homePath: home,
+                authFingerprint: nil,
+                authFileWasReadable: false,
+                cacheIdentity: "a"),
+            cacheRoot: fixture.env.cacheRoot,
+            now: fixture.day,
+            force: false,
+            historyDays: 3650,
+            calendar: .current)
+        var hooks = CostUsageStoreTestHooks.current
+        hooks.scanStoreOverride = fixture.store
+        try await CostUsageStoreTestHooks.$current.withValue(hooks) {
+            let snapshot = try await SpendDashboardSource.loadCodexSnapshot(context)
+            #expect(snapshot.sessionTokens == 110 && snapshot.quotaSlices.isEmpty)
+        }
         #expect(fixture.store.syncKeptCodexHistories().map(\.report.includesQuotaSlices) == [false])
     }
 
