@@ -2060,6 +2060,7 @@
 "ZenMux cost history is not exposed by the Management API." = "O histórico de custos ZenMux não é exposto pelo Gerenciamento API.";
 "Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported." = "Armazenado em ~/.codexbar/config.json. As chaves API de inferência ZenMux padrão não são suportadas.";
 "ZenMux management key…" = "Chave de gerenciamento ZenMux…";
+"Included API" = "Cota de API incluída";
 "Monthly Plan" = "Plano de assinatura mensal";
 "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage." = "Lê a chave Cota, limites de assinatura, uso e saldo da carteira de /v1/usage.";
 "sub2api spend is reported by its usage API." = "O gasto de sub2api é relatado pelo seu uso API.";

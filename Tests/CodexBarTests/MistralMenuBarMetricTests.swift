@@ -6,6 +6,13 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct MistralMenuBarMetricTests {
+    @Test
+    func `Mistral localizes the included API allowance`() {
+        CodexBarLocalizationOverride.$appLanguage.withValue("de") {
+            #expect(MenuBarPercentWindowPreference.session.label(for: .mistral) == "Enthaltenes API-Kontingent")
+        }
+    }
+
     @Test(arguments: [false, true])
     func `Mistral reset tokens show only real reset dates`(hasReset: Bool) {
         let now = Date(timeIntervalSince1970: 1_790_000_000)
