@@ -27,7 +27,7 @@ struct OneConsoleTokenPlanSnapshotTests {
     @Test
     func `add-on deadline cancels a slow request without dropping monthly usage`() async throws {
         let plan = try AlibabaTokenPlanCLIUsageParser.parse(Data(#"{"per1MonthPercentage":1}"#.utf8))
-        let deadline: @Sendable (TimeInterval) async throws -> Void = { seconds in #expect(seconds == 1) }
+        let deadline: @Sendable (TimeInterval) async throws -> Void = { seconds in #expect(seconds == 5) }
         let result = try await RPCRequestTimeout.$sleep.withValue(deadline) {
             try await plan.fetchingAddOn {
                 try await Task.sleep(for: .seconds(30))

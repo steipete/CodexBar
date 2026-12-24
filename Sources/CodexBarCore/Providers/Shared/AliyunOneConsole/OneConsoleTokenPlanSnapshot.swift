@@ -103,8 +103,9 @@ extension OneConsoleTokenPlanSnapshot {
         else { return self }
         try Task.checkCancellation()
         do {
+            // Long enough for `bl`, a Node program, to start and reach the console.
             let data = try await RPCRequestTimeout.run(
-                seconds: 1, timeoutError: URLError(.timedOut), onTimeout: {}, operation: request)
+                seconds: 5, timeoutError: URLError(.timedOut), onTimeout: {}, operation: request)
             try Task.checkCancellation()
             var snapshot = self
             snapshot.addOn = OneConsoleAddOn(data: data)
