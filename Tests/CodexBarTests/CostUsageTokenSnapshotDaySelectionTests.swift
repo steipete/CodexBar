@@ -57,6 +57,7 @@ struct CostUsageTokenSnapshotDaySelectionTests {
         #expect(snapshot.sessionTokens == 0)
         #expect(snapshot.last30DaysCostUSD == 1.5)
         #expect(snapshot.last30DaysTokens == 300)
+        #expect(snapshot.currentDayEntry() == nil)
     }
 
     @Test

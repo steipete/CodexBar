@@ -648,8 +648,7 @@ struct PathBuilderTests {
             return "/shell/bin/claude"
         }
 
-        let resolved = BinaryLocator.resolve(
-            .claudeCLI,
+        let resolved = BinaryLocator.resolveClaudeBinary(
             env: ["SHELL": "/bin/zsh"],
             loginPATH: nil,
             commandV: commandV,

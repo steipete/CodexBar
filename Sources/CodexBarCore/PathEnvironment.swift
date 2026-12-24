@@ -203,6 +203,26 @@ public enum BinaryLocator {
             home: home)
     }
 
+    /// Kept for apps that use CodexBarCore as a package and call it by this name.
+    public static func resolveClaudeBinary(
+        env: [String: String] = ProcessInfo.processInfo.environment,
+        loginPATH: [String]? = LoginShellPathCache.shared.current,
+        commandV: (String, String?, TimeInterval, FileManager) -> String? = ShellCommandLocator.commandV,
+        aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String? = ShellCommandLocator
+            .resolveAlias,
+        fileManager: FileManager = .default,
+        home: String = NSHomeDirectory()) -> String?
+    {
+        self.resolve(
+            .claudeCLI,
+            env: env,
+            loginPATH: loginPATH,
+            commandV: commandV,
+            aliasResolver: aliasResolver,
+            fileManager: fileManager,
+            home: home)
+    }
+
     public static func resolve(
         _ tool: CLITool,
         env: [String: String] = ProcessInfo.processInfo.environment,
