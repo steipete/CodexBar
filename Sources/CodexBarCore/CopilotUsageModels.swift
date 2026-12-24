@@ -246,6 +246,7 @@ public struct CopilotUsageResponse: Sendable, Decodable {
         case tokenBasedBilling = "token_based_billing"
         case assignedDate = "assigned_date"
         case quotaResetDate = "quota_reset_date"
+        case limitedUserResetDate = "limited_user_reset_date"
         case monthlyQuotas = "monthly_quotas"
         case limitedUserQuotas = "limited_user_quotas"
     }
@@ -292,7 +293,16 @@ public struct CopilotUsageResponse: Sendable, Decodable {
         self.accessTypeSKU = try container.decodeIfPresent(String.self, forKey: .accessTypeSKU)
         self.tokenBasedBilling = try container.decodeIfPresent(Bool.self, forKey: .tokenBasedBilling) ?? false
         self.assignedDate = try container.decodeIfPresent(String.self, forKey: .assignedDate)
-        self.quotaResetDate = try container.decodeIfPresent(String.self, forKey: .quotaResetDate)
+        let quotaResetDate = try container.decodeIfPresent(String.self, forKey: .quotaResetDate)
+        // Copilot Free reports its reset as limited_user_reset_date; a drifted value there must not
+        // discard the quotas, so it is decoded leniently.
+        let limitedUserResetDate = try? container.decodeIfPresent(String.self, forKey: .limitedUserResetDate)
+        self.quotaResetDate = Self.nonBlank(quotaResetDate) ?? Self.nonBlank(limitedUserResetDate) ?? quotaResetDate
+    }
+
+    private static func nonBlank(_ value: String?) -> String? {
+        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return value
     }
 
     private static func makeQuotaSnapshot(monthly: Double?, limited: Double?, quotaID: String) -> QuotaSnapshot? {

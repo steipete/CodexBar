@@ -325,6 +325,74 @@ struct CopilotUsageFetcherTests {
     }
 
     @Test
+    func `fetch attaches free plan reset date to monthly quota windows`() async throws {
+        let transport = ProviderHTTPTransportStub { request in
+            let response = try Self.response(for: request)
+            let data = try CopilotUsageFixture.data(
+                plan: "individual",
+                fields: [
+                    "access_type_sku": "free_limited_copilot",
+                    "monthly_quotas": ["chat": 50, "completions": 2000],
+                    "limited_user_quotas": ["chat": 40, "completions": 1800],
+                    "limited_user_reset_date": "2026-02-01",
+                ])
+            return (data, response)
+        }
+        let fetcher = CopilotUsageFetcher(token: "test-token-placeholder", transport: transport)
+        let expectedReset = try #require(CopilotUsageFetcher.parseQuotaResetDate("2026-02-01T00:00:00Z"))
+
+        let snapshot = try await fetcher.fetch()
+
+        #expect(snapshot.primary?.usedPercent == 10)
+        #expect(snapshot.primary?.resetsAt == expectedReset)
+        #expect(snapshot.secondary?.usedPercent == 20)
+        #expect(snapshot.secondary?.resetsAt == expectedReset)
+    }
+
+    @Test
+    func `free plan reset date applies to quota snapshot windows`() throws {
+        let data = try CopilotUsageFixture.data(
+            plan: "individual",
+            quotas: [
+                "premium_interactions": CopilotUsageFixture.quota(
+                    "premium_interactions",
+                    entitlement: 500,
+                    remaining: 125,
+                    percent: 25),
+                "chat": CopilotUsageFixture.quota("chat", entitlement: 300, remaining: 240, percent: 80),
+            ],
+            fields: ["limited_user_reset_date": "2026-02-01"])
+        let response = try JSONDecoder().decode(CopilotUsageResponse.self, from: data)
+        let expectedReset = try #require(CopilotUsageFetcher.parseQuotaResetDate("2026-02-01T00:00:00Z"))
+
+        let snapshot = try CopilotUsageFetcher(token: "test-token-placeholder").snapshot(from: response)
+
+        #expect(snapshot.primary?.resetsAt == expectedReset)
+        #expect(snapshot.secondary?.resetsAt == expectedReset)
+    }
+
+    @Test
+    func `malformed free plan reset date keeps windows without a reset`() throws {
+        for resetDate: Any in [20_260_201, ""] {
+            let data = try CopilotUsageFixture.data(
+                plan: "individual",
+                fields: [
+                    "monthly_quotas": ["chat": 50, "completions": 2000],
+                    "limited_user_quotas": ["chat": 40, "completions": 1800],
+                    "limited_user_reset_date": resetDate,
+                ])
+            let response = try JSONDecoder().decode(CopilotUsageResponse.self, from: data)
+
+            let snapshot = try CopilotUsageFetcher(token: "test-token-placeholder").snapshot(from: response)
+
+            #expect(snapshot.primary?.usedPercent == 10)
+            #expect(snapshot.primary?.resetsAt == nil)
+            #expect(snapshot.secondary?.usedPercent == 20)
+            #expect(snapshot.secondary?.resetsAt == nil)
+        }
+    }
+
+    @Test
     func `makeRateWindow drops business token billing placeholder quota`() {
         // entitlement=0/remaining=0/percent_remaining=100 must not become a "0% used"
         // rate window for Copilot Business token-based billing accounts. (#1258)
