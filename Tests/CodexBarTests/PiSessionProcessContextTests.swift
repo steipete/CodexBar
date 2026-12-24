@@ -3,8 +3,8 @@ import Testing
 @testable import CodexBarCore
 
 struct PiSessionProcessContextTests {
-    @Test
-    func `pi cost cache keeps a live process root after the process exits`() async throws {
+    @Test(arguments: [false, true])
+    func `pi cost cache keeps a live process root after the process exits`(updatesApp: Bool) async throws {
         let env = try CostUsageTestEnvironment()
         defer { env.cleanup() }
 
@@ -69,6 +69,17 @@ struct PiSessionProcessContextTests {
                 workingDirectories: [project],
                 processContexts: [liveContext]))
         #expect(first.sessionTokens == 12)
+        if updatesApp {
+            // Leave only what the scope needs in a file of the released version.
+            let current = PiSessionCostCacheIO.cacheFileURL(cacheRoot: env.cacheRoot)
+            let cache = PiSessionCostCacheIO.load(cacheRoot: env.cacheRoot)
+            try JSONSerialization.data(withJSONObject: [
+                "version": 10,
+                "timeZoneIdentifier": #require(cache.timeZoneIdentifier),
+                "sessionRootsFingerprint": #require(cache.sessionRootsFingerprint),
+            ] as [String: Any]).write(to: PiSessionCostCacheIO.cacheFileURL(cacheRoot: env.cacheRoot, version: 10))
+            try FileManager.default.removeItem(at: current)
+        }
 
         let afterExit = try await CostUsageFetcher.loadTokenSnapshot(
             provider: .pi,

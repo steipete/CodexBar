@@ -3,7 +3,7 @@ import Testing
 @testable import CodexBarCore
 
 struct PiSessionCostV9UpgradeTests {
-    /// 9 lacks session metadata. 10 kept its name when the replies were packed.
+    /// 9 lacks session metadata, 10 holds unpacked replies. An older command line may still use its file.
     @Test(arguments: [9, 10])
     func `a released cache is rebuilt once and then reused`(version: Int) throws {
         let env = try CostUsageTestEnvironment()
@@ -25,9 +25,9 @@ struct PiSessionCostV9UpgradeTests {
             #expect(result.projects.map(\.path) == ["/Users/test/projects/alpha"])
         }
         let currentURL = PiSessionCostCacheIO.cacheFileURL(cacheRoot: env.cacheRoot)
-        #expect(currentURL.lastPathComponent == "pi-sessions-v10.json")
+        #expect(currentURL.lastPathComponent == "pi-sessions-v11.json")
         #expect(FileManager.default.fileExists(atPath: currentURL.path))
-        #expect(try (Data(contentsOf: fixture.cacheURL) == fixture.cacheBytes) == (version == 9))
+        #expect(try Data(contentsOf: fixture.cacheURL) == fixture.cacheBytes)
     }
 
     private struct Fixture {

@@ -191,8 +191,7 @@ enum PiSessionCostScanner {
         let pricingChanged = cache.pricingKey != pricingContext.pricingKey
         let sessionRootsChanged = cache.sessionRootsFingerprint != sessionRootsFingerprint
         // Reuse validated reports on a debounced read. A forced reparse replaces them anyway.
-        let cachedReports = pricingChanged || cache.files.values.contains(where: \.isFromOlderVersion)
-            ? nil : self.checkedReports(cache: cache, range: range)
+        let cachedReports = pricingChanged ? nil : self.checkedReports(cache: cache, range: range)
         var reports = options.forceRescan || windowExpanded ? nil : cachedReports
         let cacheBeforeScan = cache
         let shouldRefresh = reports == nil
@@ -363,7 +362,6 @@ enum PiSessionCostScanner {
         let range = CostUsageScanner.CostUsageDayRange(since: since, until: until, calendar: calendar)
         let cache = PiSessionCostCacheIO.load(cacheRoot: cacheRoot)
         guard cache.timeZoneIdentifier == range.calendar.timeZone.identifier else { return nil }
-        guard cache.files.values.allSatisfy({ $0.fileIdentity != nil }) else { return nil }
         var sourcesAreComplete = false
         if let options {
             let expectedRoots = self.defaultSessionRoots(
@@ -710,10 +708,14 @@ enum PiSessionCostScanner {
                 calendar: context.range.calendar)
         } == true
         var cached = isReread ? nil : cache.files[path]
-        if cached?.skippedDays?.isReached(by: context.range) == true { cached = nil }
+        if cached?.skippedDays.isReached(by: context.range) == true { cached = nil }
         if let cached, metadata.matches(cached) { return true }
 
-        let unread = PiSessionFileUsage(mtimeUnixMs: metadata.mtimeUnixMs, size: metadata.size, parsedBytes: 0)
+        let unread = PiSessionFileUsage(
+            mtimeUnixMs: metadata.mtimeUnixMs,
+            size: metadata.size,
+            parsedBytes: 0,
+            fileIdentity: metadata.fileIdentity)
         let growing = cached.flatMap { usage -> PiSessionFileUsage? in
             guard usage.fileIdentity == metadata.fileIdentity,
                   !usage.requiresFullReparseOnChange,
@@ -741,8 +743,7 @@ enum PiSessionCostScanner {
         var file = start
         file.mtimeUnixMs = fileMetadata.mtimeUnixMs
         file.size = fileMetadata.size
-        file.fileIdentity = fileMetadata.fileIdentity
-        guard var replies = start.replies?.byEntryID() else { return nil }
+        guard var replies = start.replies.byEntryID() else { return nil }
         var metadata = SessionMetadata(
             sessionID: start.sessionID, projectPath: start.projectPath, title: start.title)
         var isComplete = true
@@ -819,7 +820,7 @@ enum PiSessionCostScanner {
                             CostUsageScanner.CostUsageDayRange.dayKey(from: $0, calendar: range.calendar)
                         }
                         if let day, !range.scans(day) {
-                            file.skippedDays?.skip(day, outside: range)
+                            file.skippedDays.skip(day, outside: range)
                             return
                         }
                         if let date {
@@ -936,7 +937,7 @@ enum PiSessionCostScanner {
                 continue
             }
 
-            guard let replies = usage.replies?.byEntryID(), apply(usage.unkeyedContributions) else { return false }
+            guard let replies = usage.replies.byEntryID(), apply(usage.unkeyedContributions) else { return false }
 
             var seenEntries = seenEntriesBySessionID[sessionID] ?? []
             for (entryID, reply) in replies where range.scans(reply.dayKey) && seenEntries.insert(entryID).inserted {
