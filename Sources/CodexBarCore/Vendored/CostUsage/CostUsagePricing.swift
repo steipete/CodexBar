@@ -682,14 +682,7 @@ enum CostUsagePricing {
         customPricing: CostUsageCustomPricing? = nil,
         pricingResolver: CodexResolver? = nil) -> Double?
     {
-        guard let multiplier = self.codexAPIFastMultiplier(model: model) else { return nil }
-        // Keep the established cutoff for models without published long-context Fast rates.
-        if max(0, inputTokens) > self.codexPriorityInputTokenLimit,
-           !self.codexAPIFastAllowsLongContext(model: model)
-        {
-            return nil
-        }
-
+        guard let multiplier = self.codexPriorityMultiplier(model: model, inputTokens: inputTokens) else { return nil }
         return self.codexCostUSD(
             model: model,
             inputTokens: inputTokens,
@@ -702,6 +695,13 @@ enum CostUsagePricing {
             customPricing: customPricing,
             pricingResolver: pricingResolver)
             .map { $0 * multiplier }
+    }
+
+    static func codexPriorityMultiplier(model: String, inputTokens: Int) -> Double? {
+        // Keep the established cutoff for models without published long-context Fast rates.
+        guard inputTokens <= self.codexPriorityInputTokenLimit || self.codexAPIFastAllowsLongContext(model: model)
+        else { return nil }
+        return self.codexAPIFastMultiplier(model: model)
     }
 
     /// Current public API Fast rates normalized against Standard API pricing. These are deliberately
