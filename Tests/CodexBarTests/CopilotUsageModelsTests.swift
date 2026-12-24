@@ -64,6 +64,64 @@ struct CopilotUsageModelsTests {
     }
 
     @Test
+    func `uses free plan reset date when quota reset date is missing`() throws {
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "individual",
+            fields: [
+                "monthly_quotas": ["chat": 50, "completions": 2000],
+                "limited_user_quotas": ["chat": 40, "completions": 1800],
+                "limited_user_reset_date": "2026-02-01",
+            ]))
+
+        #expect(response.quotaResetDate == "2026-02-01")
+    }
+
+    @Test
+    func `uses free plan reset date when quota reset date is empty`() throws {
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "individual",
+            fields: [
+                "monthly_quotas": ["chat": 50],
+                "limited_user_quotas": ["chat": 40],
+                "quota_reset_date": "",
+                "limited_user_reset_date": "2026-02-01",
+            ]))
+
+        #expect(response.quotaResetDate == "2026-02-01")
+    }
+
+    @Test
+    func `quota reset date takes priority over free plan reset date`() throws {
+        let response = try Self.decodeFixture(CopilotUsageFixture.data(
+            plan: "individual",
+            fields: [
+                "monthly_quotas": ["chat": 50],
+                "limited_user_quotas": ["chat": 40],
+                "quota_reset_date": "2026-03-01",
+                "limited_user_reset_date": "2026-02-01",
+            ]))
+
+        #expect(response.quotaResetDate == "2026-03-01")
+    }
+
+    @Test
+    func `malformed free plan reset date does not fail decoding`() throws {
+        for resetDate: Any in [20_260_201, ""] {
+            let response = try Self.decodeFixture(CopilotUsageFixture.data(
+                plan: "individual",
+                fields: [
+                    "monthly_quotas": ["chat": 50, "completions": 2000],
+                    "limited_user_quotas": ["chat": 40, "completions": 1800],
+                    "limited_user_reset_date": resetDate,
+                ]))
+
+            #expect(response.quotaResetDate == nil)
+            #expect(response.quotaSnapshots.premiumInteractions?.remaining == 1800)
+            #expect(response.quotaSnapshots.chat?.remaining == 40)
+        }
+    }
+
+    @Test
     func `decodes monthly and limited quota payload`() throws {
         let response = try Self.decodeFixture(CopilotUsageFixture.data(
             plan: "free",
