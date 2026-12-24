@@ -38,7 +38,7 @@ struct ProviderNetworkProxyTests {
             "HTTPEnable": 0, "HTTPProxy": "127.0.0.1", "HTTPPort": 7890,
             "HTTPSEnable": 1, "HTTPSProxy": "::1", "HTTPSPort": 7891,
             "SOCKSEnable": 1, "SOCKSProxy": "127.0.0.1", "SOCKSPort": 7892,
-            "ExceptionsList": ["*.local", "169.254/16"],
+            "ExceptionsList": ["*.local", "*example.com", "169.254/16"],
         ]
         let environment = try ProviderNetworkProxy.$selectionForTesting.withValue(.app(setting)) {
             try ProviderNetworkProxy.environment(base, forAppSubprocessWith: system)
@@ -54,13 +54,17 @@ struct ProviderNetworkProxyTests {
         #expect(environment["http_proxy"] == (setting.isEmpty ? nil : https))
         let exceptions = try #require(environment["no_proxy"])
         #expect(exceptions == environment["NO_PROXY"])
-        #expect(setting.isEmpty ? exceptions == ".local,169.254/16,mirror.invalid" : exceptions.hasSuffix(",.local"))
+        #expect(setting.isEmpty ? exceptions == ".local,example.com,169.254/16,mirror.invalid" : exceptions
+            .hasSuffix(",.local"))
     }
 
     @Test
     func `without a proxy a subprocess keeps its environment`() throws {
         let broken: [String: Any] = ["HTTPSEnable": 1, "HTTPSProxy": "proxy.invalid", "HTTPSPort": 0]
-        for system in [[:], broken] {
+        let direct: [String: Any] = [
+            "HTTPSEnable": 1, "HTTPSProxy": "proxy.invalid", "HTTPSPort": 80, "ExceptionsList": ["*"],
+        ]
+        for system in [[:], broken, direct] {
             #expect(try ProviderNetworkProxy
                 .environment(["HOME": "/x"], forAppSubprocessWith: system) == ["HOME": "/x"])
         }

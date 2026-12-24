@@ -195,14 +195,13 @@ public enum ProviderNetworkProxy {
                 let scheme = key == "SOCKS" ? "socks5" : "http"
                 proxies[name] = try? ProviderProxyEndpoint("\(scheme)://\(address):\(port)").environmentValue
             }
-            let bypassed = ["no_proxy", "NO_PROXY"].compactMap { base[$0] }.filter { !$0.isEmpty }
-            // Stands for every host, but only on its own.
-            if bypassed.contains("*") { return base }
-            exceptions = (system["ExceptionsList"] as? [String] ?? []) + bypassed
+            exceptions = (system["ExceptionsList"] as? [String] ?? [])
+                + ["no_proxy", "NO_PROXY"].compactMap { base[$0] }.filter { !$0.isEmpty }
+            if exceptions.contains("*") { return base }
         }
         guard !proxies.isEmpty else { return base }
-        // curl knows ".local", not "*.local".
-        proxies["no_proxy"] = exceptions.map { $0.hasPrefix("*.") ? String($0.dropFirst()) : $0 }.joined(separator: ",")
+        // curl knows ".local" and "example.com", not "*.local" and "*example.com". Both include the subdomains.
+        proxies["no_proxy"] = exceptions.map { $0.hasPrefix("*") ? String($0.dropFirst()) : $0 }.joined(separator: ",")
         return proxies.reduce(into: base) { environment, proxy in
             environment[proxy.key] = proxy.value
             environment[proxy.key.uppercased()] = proxy.value
