@@ -2,8 +2,8 @@ import Foundation
 
 enum PiSessionCostCacheIO {
     /// Artifact schema version. Pricing changes are tracked separately by `pricingKey`.
-    /// v10 adds per-session project, title and last-reply metadata, which requires one full reparse.
-    static let artifactVersion = 10
+    /// v11 packs the replies, which requires one full reparse. Releases up to 0.88.3 keep using their v10 file.
+    static let artifactVersion = 11
 
     private static func defaultCacheRoot() -> URL {
         let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
@@ -97,7 +97,7 @@ struct PiSessionFileUsage: Codable {
     var mtimeUnixMs: Int64
     var size: Int64
     var parsedBytes: Int64
-    var fileIdentity: String?
+    var fileIdentity: String
     var sessionID: String?
     var projectPath: String?
     var title: String?
@@ -108,15 +108,10 @@ struct PiSessionFileUsage: Codable {
     var contributions: [String: [String: [String: PiPackedUsage]]] = [:]
     /// The part of it without entry IDs.
     var unkeyedContributions: [String: [String: [String: PiPackedUsage]]] = [:]
-    /// Nil in caches up to 0.88.3, which are read again.
-    var replies: PiSessionReplies? = PiSessionReplies([:])
+    var replies = PiSessionReplies([:])
     var unsupportedAssistantDayKeys: Set<String> = []
     var hasUndatedUnsupportedAssistant = false
-    var skippedDays: PiSkippedDays? = PiSkippedDays()
-
-    var isFromOlderVersion: Bool {
-        self.fileIdentity == nil || self.replies == nil
-    }
+    var skippedDays = PiSkippedDays()
 
     var requiresFullReparseOnChange: Bool {
         self.hasUndatedUnsupportedAssistant || !self.unsupportedAssistantDayKeys.isEmpty ||

@@ -570,7 +570,7 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     Transfer Application Support and the session directories together before starting CodexBar on
     the destination. Keep the same Codex home paths, account scopes and cost reporting time zone.
     An upgrade on the destination alone cannot recover a missing source database.
-  - pi-compatible session cache: `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v9.json`
+  - pi-compatible session cache: `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v11.json`
     is replaced atomically on macOS and Linux, retaining complete cached scan state across refreshes.
     Version 8 rebuilds once from transcripts to establish source scope and completeness. Enabling the standalone
     [Pi provider](pi.md) keeps Codex history native-only in combined views and completed catch-up publication.
