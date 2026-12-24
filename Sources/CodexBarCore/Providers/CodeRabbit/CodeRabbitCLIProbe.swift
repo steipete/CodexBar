@@ -40,20 +40,9 @@ public struct CodeRabbitCLIProbe: Sendable {
         if let override = SettingsValue.cleaned(environment["CODERABBIT_CLI_PATH"]) {
             return FileManager.default.isExecutableFile(atPath: override) ? override : nil
         }
-        let home = NSHomeDirectory()
-        return BinaryLocator.resolveBinary(
-            name: "coderabbit",
-            overrideKey: "CODERABBIT_CLI_PATH",
+        return BinaryLocator.resolve(
+            CLITool(name: "coderabbit", overrideKey: "CODERABBIT_CLI_PATH"),
             env: environment,
-            loginPATH: loginPATH,
-            commandV: ShellCommandLocator.commandV,
-            aliasResolver: ShellCommandLocator.resolveAlias,
-            wellKnownPaths: [
-                "\(home)/.local/bin/coderabbit",
-                "/opt/homebrew/bin/coderabbit",
-                "/usr/local/bin/coderabbit",
-            ],
-            fileManager: .default,
-            home: home)
+            loginPATH: loginPATH)
     }
 }

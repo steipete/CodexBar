@@ -13,7 +13,7 @@ public enum ClaudeProviderDescriptor {
 
     private static let cli = ProviderCLIConfig(
         name: "claude",
-        binaryLocator: { BinaryLocator.resolveClaudeBinary(env: $0) },
+        binaryLocator: { BinaryLocator.resolve(.claudeCLI, env: $0) },
         versionDetector: { browserDetection in
             ClaudeUsageFetcher(browserDetection: browserDetection).detectVersion()
         },

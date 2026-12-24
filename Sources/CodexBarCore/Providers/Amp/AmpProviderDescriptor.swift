@@ -96,7 +96,8 @@ struct AmpCLIFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .cli
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        BinaryLocator.resolveAmpBinary(
+        BinaryLocator.resolve(
+            .ampCLI,
             env: context.env,
             loginPATH: LoginShellPathCache.shared.current) != nil
     }

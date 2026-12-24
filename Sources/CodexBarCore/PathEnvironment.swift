@@ -50,65 +50,79 @@ public struct PathDebugSnapshot: Equatable, Sendable {
     }
 }
 
+/// A command-line tool, the variable that overrides its path, and where its installers put it.
+public struct CLITool: Sendable {
+    let name: String
+    let overrideKey: String
+    let wellKnownPaths: @Sendable (_ home: String) -> [String]
+
+    init(name: String, overrideKey: String, wellKnownPaths: (@Sendable (String) -> [String])? = nil) {
+        self.name = name
+        self.overrideKey = overrideKey
+        self.wellKnownPaths = wellKnownPaths ?? {
+            ["\($0)/.local/bin/\(name)", "/opt/homebrew/bin/\(name)", "/usr/local/bin/\(name)"]
+        }
+    }
+
+    /// Provider-specific by design: name, variable and install locations of Anthropic's CLI.
+    public static let claudeCLI = Self(name: "claude", overrideKey: "CLAUDE_CLI_PATH") { home in [
+        "\(home)/.local/bin/claude",
+        "\(home)/.claude/local/claude", // claude migrate-installer
+        "\(home)/.claude/bin/claude",
+        "/opt/homebrew/bin/claude",
+        "/usr/local/bin/claude",
+        "/Applications/cmux.app/Contents/Resources/bin/claude",
+    ] }
+    /// Provider-specific by design: name, variable and install locations of xAI's CLI.
+    public static let grokCLI = Self(name: "grok", overrideKey: "GROK_CLI_PATH") { home in [
+        "\(home)/.grok/bin/grok",
+        "\(home)/.local/bin/grok",
+        "/usr/local/bin/grok",
+        "/opt/homebrew/bin/grok",
+    ] }
+    /// Provider-specific by design: name, variable and install locations of Sourcegraph's CLI.
+    public static let ampCLI = Self(name: "amp", overrideKey: "AMP_CLI_PATH") { home in [
+        "\(home)/.local/bin/amp",
+        "\(home)/.amp/bin/amp",
+        "/opt/homebrew/bin/amp",
+        "/usr/local/bin/amp",
+    ] }
+    public static let awsCLI = Self(name: "aws", overrideKey: "AWS_CLI_PATH") { home in [
+        "/opt/homebrew/bin/aws",
+        "/usr/local/bin/aws",
+        "\(home)/.local/bin/aws",
+    ] }
+    public static let arkcli = Self(name: "arkcli", overrideKey: "ARKCLI_PATH")
+    public static let auggie = Self(name: "auggie", overrideKey: "AUGGIE_CLI_PATH") { _ in [] }
+    public static let kiroCLI = Self(name: "kiro-cli", overrideKey: "KIRO_CLI_PATH")
+    static let antigravityCLI = Self(name: "agy", overrideKey: "ANTIGRAVITY_CLI_PATH")
+    // Provider-specific by design: names and variables of the OpenAI and Google CLIs.
+    static let codexCLI = Self(name: "codex", overrideKey: "CODEX_CLI_PATH", wellKnownPaths: codexWellKnownPaths)
+    static let geminiCLI = Self(name: "gemini", overrideKey: "GEMINI_CLI_PATH") { _ in [] }
+
+    /// Well-known installation paths for the signed Codex CLI bundled with current and legacy desktop apps.
+    /// Keep these after PATH lookups, but use them as a safe fallback when a PATH shim is blocked.
+    @Sendable private static func codexWellKnownPaths(home: String) -> [String] {
+        #if os(macOS)
+        [
+            "\(home)/Applications/ChatGPT.app/Contents/Resources/codex",
+            "\(home)/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+            "\(home)/Applications/Codex.app/Contents/Resources/codex",
+            "/Applications/ChatGPT.app/Contents/Resources/codex",
+            "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+            "/Applications/Codex.app/Contents/Resources/codex",
+        ]
+        #else
+        []
+        #endif
+    }
+}
+
 public enum BinaryLocator {
     /// Test-only override so parallel Gemini suites can point at fake binaries
     /// without mutating process-wide `GEMINI_CLI_PATH`.
     @TaskLocal public static var geminiBinaryPathOverrideForTesting: String?
     @TaskLocal static var codexBinaryResolverOverrideForTesting: (@Sendable ([String: String]) -> String?)?
-
-    public static func resolveClaudeBinary(
-        env: [String: String] = ProcessInfo.processInfo.environment,
-        loginPATH: [String]? = LoginShellPathCache.shared.current,
-        commandV: (String, String?, TimeInterval, FileManager) -> String? = ShellCommandLocator.commandV,
-        aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String? = ShellCommandLocator
-            .resolveAlias,
-        fileManager: FileManager = .default,
-        home: String = NSHomeDirectory()) -> String?
-    {
-        // Provider-specific by design: This named resolver supplies Claude's actual CLI executable name.
-        self.resolveBinary(
-            name: "claude",
-            overrideKey: "CLAUDE_CLI_PATH",
-            env: env,
-            loginPATH: loginPATH,
-            commandV: commandV,
-            aliasResolver: aliasResolver,
-            wellKnownPaths: [
-                "\(home)/.local/bin/claude",
-                "\(home)/.claude/local/claude", // claude migrate-installer
-                "\(home)/.claude/bin/claude",
-                "/opt/homebrew/bin/claude",
-                "/usr/local/bin/claude",
-                "/Applications/cmux.app/Contents/Resources/bin/claude",
-            ],
-            fileManager: fileManager,
-            home: home)
-    }
-
-    public static func resolveArkcliBinary(
-        env: [String: String] = ProcessInfo.processInfo.environment,
-        loginPATH: [String]? = LoginShellPathCache.shared.current,
-        commandV: (String, String?, TimeInterval, FileManager) -> String? = ShellCommandLocator.commandV,
-        aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String? = ShellCommandLocator
-            .resolveAlias,
-        fileManager: FileManager = .default,
-        home: String = NSHomeDirectory()) -> String?
-    {
-        self.resolveBinary(
-            name: "arkcli",
-            overrideKey: "ARKCLI_PATH",
-            env: env,
-            loginPATH: loginPATH,
-            commandV: commandV,
-            aliasResolver: aliasResolver,
-            wellKnownPaths: self.standardInstallPaths("arkcli", home: home),
-            fileManager: fileManager,
-            home: home)
-    }
-
-    private static func standardInstallPaths(_ tool: String, home: String) -> [String] {
-        ["\(home)/.local/bin/\(tool)", "/opt/homebrew/bin/\(tool)", "/usr/local/bin/\(tool)"]
-    }
 
     public static func resolveAntigravityBinary(
         env: [String: String] = ProcessInfo.processInfo.environment,
@@ -128,14 +142,12 @@ public enum BinaryLocator {
             "/Applications/Gemini.app/Contents/Helpers/agy",
             "\(home)/Applications/Gemini.app/Contents/Helpers/agy",
         ]
-        return self.resolveBinary(
-            name: "agy",
-            overrideKey: "ANTIGRAVITY_CLI_PATH",
+        return self.resolve(
+            .antigravityCLI,
             env: env,
             loginPATH: loginPATH,
             commandV: commandV,
             aliasResolver: aliasResolver,
-            wellKnownPaths: self.standardInstallPaths("agy", home: home),
             fileManager: fileManager,
             home: home) ?? bundledPaths.first(where: fileManager.isExecutableProgram)
     }
@@ -151,40 +163,20 @@ public enum BinaryLocator {
         home: String = NSHomeDirectory()) -> String?
     {
         if let resolver = self.codexBinaryResolverOverrideForTesting { return resolver(env) }
-        // Provider-specific by design: This named resolver supplies Codex's actual CLI executable name.
         var launchEnvironment = env
         launchEnvironment["PATH"] = PathBuilder.effectivePATH(purposes: [.nodeTooling], env: env, loginPATH: loginPATH)
-        return self.resolveBinary(
-            name: "codex",
-            overrideKey: "CODEX_CLI_PATH",
+        return self.resolve(
+            .codexCLI,
             env: env,
             loginPATH: loginPATH,
             commandV: commandV,
             aliasResolver: aliasResolver,
-            wellKnownPaths: self.codexWellKnownPaths(home: home),
             launchCandidateFilter: launchCandidateFilter ?? { path, manager in
                 CodexLaunchPreflight.isLaunchCandidateAllowed(
                     path: path, fileManager: manager, environment: launchEnvironment)
             },
             fileManager: fileManager,
             home: home)
-    }
-
-    /// Well-known installation paths for the signed Codex CLI bundled with current and legacy desktop apps.
-    /// Keep these after PATH lookups, but use them as a safe fallback when a PATH shim is blocked.
-    static func codexWellKnownPaths(home: String) -> [String] {
-        #if os(macOS)
-        [
-            "\(home)/Applications/ChatGPT.app/Contents/Resources/codex",
-            "\(home)/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
-            "\(home)/Applications/Codex.app/Contents/Resources/codex",
-            "/Applications/ChatGPT.app/Contents/Resources/codex",
-            "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
-            "/Applications/Codex.app/Contents/Resources/codex",
-        ]
-        #else
-        []
-        #endif
     }
 
     public static func resolveGeminiBinary(
@@ -201,10 +193,8 @@ public enum BinaryLocator {
         {
             return override
         }
-        // Provider-specific by design: This named resolver supplies Gemini's actual CLI executable name.
-        return self.resolveBinary(
-            name: "gemini",
-            overrideKey: "GEMINI_CLI_PATH",
+        return self.resolve(
+            .geminiCLI,
             env: env,
             loginPATH: loginPATH,
             commandV: commandV,
@@ -213,7 +203,8 @@ public enum BinaryLocator {
             home: home)
     }
 
-    public static func resolveGrokBinary(
+    /// Kept for apps that use CodexBarCore as a package and call it by this name.
+    public static func resolveClaudeBinary(
         env: [String: String] = ProcessInfo.processInfo.environment,
         loginPATH: [String]? = LoginShellPathCache.shared.current,
         commandV: (String, String?, TimeInterval, FileManager) -> String? = ShellCommandLocator.commandV,
@@ -222,138 +213,38 @@ public enum BinaryLocator {
         fileManager: FileManager = .default,
         home: String = NSHomeDirectory()) -> String?
     {
-        // Provider-specific by design: This named resolver supplies Grok's actual CLI executable name.
-        self.resolveBinary(
-            name: "grok",
-            overrideKey: "GROK_CLI_PATH",
+        self.resolve(
+            .claudeCLI,
             env: env,
             loginPATH: loginPATH,
             commandV: commandV,
             aliasResolver: aliasResolver,
-            wellKnownPaths: [
-                "\(home)/.grok/bin/grok",
-                "\(home)/.local/bin/grok",
-                "/usr/local/bin/grok",
-                "/opt/homebrew/bin/grok",
-            ],
             fileManager: fileManager,
             home: home)
     }
 
-    public static func resolveAmpBinary(
+    public static func resolve(
+        _ tool: CLITool,
         env: [String: String] = ProcessInfo.processInfo.environment,
         loginPATH: [String]? = LoginShellPathCache.shared.current,
         commandV: (String, String?, TimeInterval, FileManager) -> String? = ShellCommandLocator.commandV,
         aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String? = ShellCommandLocator
             .resolveAlias,
-        fileManager: FileManager = .default,
-        home: String = NSHomeDirectory()) -> String?
-    {
-        // Provider-specific by design: This named resolver supplies Amp's actual CLI executable name.
-        self.resolveBinary(
-            name: "amp",
-            overrideKey: "AMP_CLI_PATH",
-            env: env,
-            loginPATH: loginPATH,
-            commandV: commandV,
-            aliasResolver: aliasResolver,
-            wellKnownPaths: [
-                "\(home)/.local/bin/amp",
-                "\(home)/.amp/bin/amp",
-                "/opt/homebrew/bin/amp",
-                "/usr/local/bin/amp",
-            ],
-            fileManager: fileManager,
-            home: home)
-    }
-
-    public static func resolveAWSBinary(
-        env: [String: String] = ProcessInfo.processInfo.environment,
-        loginPATH: [String]? = LoginShellPathCache.shared.current,
-        commandV: (String, String?, TimeInterval, FileManager) -> String? = ShellCommandLocator.commandV,
-        aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String? = ShellCommandLocator
-            .resolveAlias,
-        fileManager: FileManager = .default,
-        home: String = NSHomeDirectory()) -> String?
-    {
-        self.resolveBinary(
-            name: "aws",
-            overrideKey: "AWS_CLI_PATH",
-            env: env,
-            loginPATH: loginPATH,
-            commandV: commandV,
-            aliasResolver: aliasResolver,
-            wellKnownPaths: [
-                "/opt/homebrew/bin/aws",
-                "/usr/local/bin/aws",
-                "\(home)/.local/bin/aws",
-            ],
-            fileManager: fileManager,
-            home: home)
-    }
-
-    public static func resolveAuggieBinary(
-        env: [String: String] = ProcessInfo.processInfo.environment,
-        loginPATH: [String]? = LoginShellPathCache.shared.current,
-        commandV: (String, String?, TimeInterval, FileManager) -> String? = ShellCommandLocator.commandV,
-        aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String? = ShellCommandLocator
-            .resolveAlias,
-        fileManager: FileManager = .default,
-        home: String = NSHomeDirectory()) -> String?
-    {
-        self.resolveBinary(
-            name: "auggie",
-            overrideKey: "AUGGIE_CLI_PATH",
-            env: env,
-            loginPATH: loginPATH,
-            commandV: commandV,
-            aliasResolver: aliasResolver,
-            fileManager: fileManager,
-            home: home)
-    }
-
-    public static func resolveKiroCLIBinary(
-        env: [String: String] = ProcessInfo.processInfo.environment,
-        loginPATH: [String]? = LoginShellPathCache.shared.current,
-        commandV: (String, String?, TimeInterval, FileManager) -> String? = ShellCommandLocator.commandV,
-        aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String? = ShellCommandLocator
-            .resolveAlias,
-        fileManager: FileManager = .default,
-        home: String = NSHomeDirectory()) -> String?
-    {
-        self.resolveBinary(
-            name: "kiro-cli",
-            overrideKey: "KIRO_CLI_PATH",
-            env: env,
-            loginPATH: loginPATH,
-            commandV: commandV,
-            aliasResolver: aliasResolver,
-            wellKnownPaths: self.standardInstallPaths("kiro-cli", home: home),
-            fileManager: fileManager,
-            home: home)
-    }
-
-    // swiftlint:disable function_parameter_count
-    static func resolveBinary(
-        name: String,
-        overrideKey: String,
-        env: [String: String],
-        loginPATH: [String]?,
-        commandV: (String, String?, TimeInterval, FileManager) -> String?,
-        aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String?,
-        wellKnownPaths: [String] = [],
         launchCandidateFilter: (String, FileManager) -> Bool = { _, _ in true },
-        fileManager: FileManager,
-        home: String) -> String?
+        fileManager: FileManager = .default,
+        home: String = NSHomeDirectory()) -> String?
     {
-        // swiftlint:enable function_parameter_count
         // Explicit overrides bypass the implicit launch filter.
-        if let override = env[overrideKey], fileManager.isExecutableProgram(atPath: override) {
+        if let override = env[tool.overrideKey], fileManager.isExecutableProgram(atPath: override) {
             return override
         }
 
         func search(_ directories: [String]) -> String? {
-            self.find(name, in: directories, fileManager: fileManager, launchCandidateFilter: launchCandidateFilter)
+            self.find(
+                tool.name,
+                in: directories,
+                fileManager: fileManager,
+                launchCandidateFilter: launchCandidateFilter)
         }
 
         func allowed(_ path: String) -> Bool {
@@ -363,9 +254,11 @@ public enum BinaryLocator {
         // Prefer installed binaries to running interactive shell init.
         if let hit = loginPATH.flatMap(search) { return hit }
         if let path = env["PATH"], let hit = search(path.split(separator: ":").map(String.init)) { return hit }
-        if let hit = wellKnownPaths.first(where: allowed) { return hit }
-        if let hit = commandV(name, env["SHELL"], 2, fileManager), allowed(hit) { return hit }
-        if let alias = aliasResolver(name, env["SHELL"], 2, fileManager, home), alias.hasPrefix("/"), allowed(alias) {
+        if let hit = tool.wellKnownPaths(home).first(where: allowed) { return hit }
+        if let hit = commandV(tool.name, env["SHELL"], 2, fileManager), allowed(hit) { return hit }
+        if let alias = aliasResolver(tool.name, env["SHELL"], 2, fileManager, home), alias.hasPrefix("/"),
+           allowed(alias)
+        {
             return alias
         }
         return search(PathBuilder.fallbackDirectories)
@@ -1022,7 +915,7 @@ public enum PathBuilder {
         let effective = self.effectivePATH(purposes: purposes, env: env, loginPATH: login, home: home)
         return PathDebugSnapshot(
             codexBinary: BinaryLocator.resolveCodexBinary(env: env, loginPATH: login, home: home),
-            claudeBinary: BinaryLocator.resolveClaudeBinary(env: env, loginPATH: login, home: home),
+            claudeBinary: BinaryLocator.resolve(.claudeCLI, env: env, loginPATH: login, home: home),
             geminiBinary: BinaryLocator.resolveGeminiBinary(env: env, loginPATH: login, home: home),
             effectivePATH: effective,
             loginShellPATH: login?.joined(separator: ":"))
