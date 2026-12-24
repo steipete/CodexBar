@@ -112,6 +112,7 @@ extension CostUsageScanner {
         startOffset: Int64 = 0,
         pricingResolver: CostUsagePricing.ClaudeResolver,
         recordDay: ((String) -> Void)? = nil,
+        recordReadFailure: (() -> Void)? = nil,
         projectPaths: ClaudeSessionProjectPaths? = nil,
         checkCancellation: CancellationCheck? = nil) throws -> ClaudeParseResult
     {
@@ -254,6 +255,7 @@ extension CostUsageScanner {
             throw CancellationError()
         } catch {
             parsedBytes = startOffset
+            recordReadFailure?()
         }
 
         var rows = Self.orderedClaudeRows(keyed: keyedRows, unkeyed: unkeyedRows)
@@ -621,6 +623,7 @@ extension CostUsageScanner {
         var sourceFileIDs: [String: String]
         var sourceDayBounds: [String: CostUsageClaudeDayBounds]
         var sourceProjectPaths: [String: [String: String]]
+        var unreadPaths: Set<String> = []
         let previousWindow: (since: String, until: String)?
         let range: CostUsageDayRange
         let forceFullScan: Bool
@@ -672,6 +675,7 @@ extension CostUsageScanner {
         #if DEBUG
         Self.recordClaudeScanWork(.transcriptParse(startOffset: startOffset))
         #endif
+        var readFailed = false
         var dayBounds = startOffset > 0 ? state.sourceDayBounds[path] : CostUsageClaudeDayBounds()
         // An append keeps each session's first cwd; a full parse recomputes them.
         let projectPaths = ClaudeSessionProjectPaths(startOffset > 0 ? state.sourceProjectPaths[path] ?? [:] : [:])
@@ -684,8 +688,20 @@ extension CostUsageScanner {
             startOffset: startOffset,
             pricingResolver: state.pricingResolver,
             recordDay: { dayBounds?.include($0) },
+            recordReadFailure: { readFailed = true },
             projectPaths: projectPaths,
             checkCancellation: state.checkCancellation)
+        if readFailed {
+            // Recording the file as read would hide its usage until it changes. The next scan tries again.
+            if startOffset == 0 {
+                state.cache.files[path] = nil
+                state.sourceFileIDs[path] = nil
+                state.sourceDayBounds[path] = nil
+                state.sourceProjectPaths[path] = nil
+            }
+            state.unreadPaths.insert(path)
+            return
+        }
         let usage = CostUsageFileUsage(
             mtimeUnixMs: stamp.mtimeUnixMs,
             size: stamp.size,
@@ -779,8 +795,16 @@ extension CostUsageScanner {
         // Matching bounds alone cannot prove that legacy partial scans retained each file's narrow-window winner.
         let certifiesStoredWindow = artifact.windowScope.map { $0 == reportKey.scanConfiguration }
             ?? (priorMemo?.certifiesStoredWindow(reportKey: reportKey, cache: cache) == true)
+        // A command for a shorter period must not make the app read its longer history again.
+        let scanRange = if reportContext == nil, certifiesStoredWindow, !windowExpanded,
+                           let since = cache.scanSinceKey, let until = cache.scanUntilKey
+        {
+            range.retainingScanWindow(since: since, until: until)
+        } else {
+            range
+        }
         let hasWindowScopedBaseline = certifiesStoredWindow
-            && cache.scanSinceKey == range.scanSinceKey && cache.scanUntilKey == range.scanUntilKey
+            && cache.scanSinceKey == scanRange.scanSinceKey && cache.scanUntilKey == scanRange.scanUntilKey
         let needsWindowScopedRebuild = reportContext != nil && !hasWindowScopedBaseline
         let sourceInventoryChanged = priorMemo.map { $0.sourceInventory != sourceInventory } ?? false
         let cacheArtifactChanged = priorMemo.map {
@@ -792,11 +816,14 @@ extension CostUsageScanner {
         let sourceIdentitiesChanged = artifact.sourceFileIDs != sourceInventory.mapValues(\.fileID)
         let forceFullScan = options
             .forceRescan || windowExpanded || scanConfigurationChanged || needsWindowScopedRebuild
+        // A first scan reads every file from its start as well.
+        let readsEveryFile = forceFullScan || cache.files.isEmpty
         let shouldMutateCache = forceFullScan || sourceIdentitiesChanged || sourceInventoryChanged ||
             cacheArtifactChanged
             || (priorMemo == nil && (
                 refreshMs == 0 || cache.lastScanUnixMs == 0 || nowMs - cache.lastScanUnixMs > refreshMs))
         let pricingResolver = CostUsagePricing.ClaudeResolver(now: now, cacheRoot: options.cacheRoot)
+        var unreadPaths: Set<String> = []
 
         if shouldMutateCache {
             try checkCancellation?()
@@ -816,8 +843,7 @@ extension CostUsageScanner {
             } else {
                 []
             }
-            let previousWindow: (since: String, until: String)? = if reportContext != nil, !options.forceRescan,
-                                                                     certifiesStoredWindow,
+            let previousWindow: (since: String, until: String)? = if !options.forceRescan, certifiesStoredWindow,
                                                                      let since = cache.scanSinceKey,
                                                                      let until = cache.scanUntilKey
             {
@@ -831,7 +857,7 @@ extension CostUsageScanner {
                 sourceDayBounds: artifact.sourceDayBounds,
                 sourceProjectPaths: artifact.sourceProjectPaths,
                 previousWindow: previousWindow,
-                range: range,
+                range: scanRange,
                 forceFullScan: forceFullScan,
                 changedPaths: changedPaths,
                 pricingResolver: pricingResolver,
@@ -844,10 +870,11 @@ extension CostUsageScanner {
             try checkCancellation?()
 
             cache = scanState.cache
+            unreadPaths = scanState.unreadPaths
             artifact.sourceFileIDs = scanState.sourceFileIDs.filter { sourceInventory[$0.key] != nil }
             artifact.sourceDayBounds = scanState.sourceDayBounds.filter { sourceInventory[$0.key] != nil }
             artifact.sourceProjectPaths = scanState.sourceProjectPaths.filter { sourceInventory[$0.key] != nil }
-            artifact.windowScope = hasWindowScopedBaseline || forceFullScan ? reportKey.scanConfiguration : nil
+            artifact.windowScope = hasWindowScopedBaseline || readsEveryFile ? reportKey.scanConfiguration : nil
             cache.roots = nil
 
             for key in cache.files.keys where sourceInventory[key] == nil {
@@ -864,9 +891,9 @@ extension CostUsageScanner {
             scannedRoots: roots)
         if shouldMutateCache {
             Self.rebuildClaudeDays(cache: &cache, rows: rows)
-            Self.pruneDays(cache: &cache, sinceKey: range.scanSinceKey, untilKey: range.scanUntilKey)
-            cache.scanSinceKey = range.scanSinceKey
-            cache.scanUntilKey = range.scanUntilKey
+            Self.pruneDays(cache: &cache, sinceKey: scanRange.scanSinceKey, untilKey: scanRange.scanUntilKey)
+            cache.scanSinceKey = scanRange.scanSinceKey
+            cache.scanUntilKey = scanRange.scanUntilKey
             // A scan timestamp alone must not replace the complete cache and invalidate its report memo.
             if cache != artifact.usage {
                 cache.lastScanUnixMs = nowMs
@@ -920,11 +947,15 @@ extension CostUsageScanner {
             let stored = memo.store(
                 provider: provider,
                 canonicalCachePath: canonicalCachePath,
-                sourceInventory: sourceInventory,
+                // The app tries a file again that a command could not read.
+                sourceInventory: reportContext == nil
+                    ? sourceInventory.filter { !unreadPaths.contains($0.key) } : sourceInventory,
                 reportKey: reportKey,
                 report: report,
                 breakdowns: breakdowns,
-                hasWindowScopedRows: hasWindowScopedBaseline || (shouldMutateCache && forceFullScan))
+                hasWindowScopedRows: cache.scanSinceKey == range.scanSinceKey
+                    && cache.scanUntilKey == range.scanUntilKey
+                    && (hasWindowScopedBaseline || (shouldMutateCache && readsEveryFile)))
             return ClaudeReportProjections(daily: stored.report, breakdowns: breakdowns)
         }
         return ClaudeReportProjections(daily: report, breakdowns: breakdowns)

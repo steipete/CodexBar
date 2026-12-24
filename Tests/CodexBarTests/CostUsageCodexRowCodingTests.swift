@@ -6,7 +6,8 @@ extension CostUsageScanner.CodexUsageRow {
     /// Reads one stored row on its own.
     init(payload: Data) throws {
         self = try payload.withUnsafeBytes {
-            try Self(payload: $0, decoder: JSONDecoder(), strings: CostUsageRowStringPool())
+            var strings = Strings()
+            return try Self(payload: $0, decoder: JSONDecoder(), strings: &strings)
         }
     }
 }
@@ -42,6 +43,39 @@ struct CostUsageCodexRowCodingTests {
             #expect(try payload.count * 2 < JSONEncoder().encode(row).count)
         }
         #expect(Self.sparse.requestMirrorKeys?.isEmpty == true)
+    }
+
+    @Test
+    func `rows read in a row keep their own strings`() throws {
+        var next = Self.full
+        next.turnID = "0198f0a4-5d1c-7c3a-9a51-2f3f8f1f7a12"
+        next.pricingModel = nil
+        var composed = Self.sparse
+        composed.pricingModel = "\u{E9}-a-model-name-that-is-not-stored-inline"
+        var decomposed = Self.sparse
+        decomposed.pricingModel = "e\u{301}-a-model-name-that-is-not-stored-inline"
+        var strings = Row.Strings()
+        for row in [Self.full, Self.full, next, Self.sparse, Self.full, composed, decomposed, composed] {
+            let read = try row.packedPayload.withUnsafeBytes {
+                try Row(payload: $0, decoder: JSONDecoder(), strings: &strings)
+            }
+            #expect(read == row)
+            #expect(read.pricingModel.map { Array($0.utf8) } == row.pricingModel.map { Array($0.utf8) })
+        }
+    }
+
+    @Test
+    func `a report leaves out the mirror keys only`() {
+        var strings = Row.Strings(includesMirrorKeys: false)
+        var expected = Self.full
+        expected.requestMirrorKeys = nil
+        let payload = Self.full.packedPayload
+        for length in 0...payload.count {
+            let row = payload.prefix(length).withUnsafeBytes {
+                try? Row(payload: $0, decoder: JSONDecoder(), strings: &strings)
+            }
+            #expect(row == (length == payload.count ? expected : nil))
+        }
     }
 
     @Test

@@ -287,6 +287,14 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         self.historyCoverageIsEstablished && !self.historyScanIsPartial
     }
 
+    /// Unused here; apps that use CodexBarCore as a package read today's entry through it.
+    public func currentDayEntry(calendar: Calendar = .current) -> CostUsageDailyReport.Entry? {
+        Self.entry(
+            in: self.daily,
+            forLocalDayContaining: self.historyEndDate ?? self.updatedAt,
+            calendar: self.bucketCalendar ?? calendar)
+    }
+
     public func summary(forLastDays requestedDays: Int, calendar sourceCalendar: Calendar = .current)
         -> CostUsageWindowSummary
     {

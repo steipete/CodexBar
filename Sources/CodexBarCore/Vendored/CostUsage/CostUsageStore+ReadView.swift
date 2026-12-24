@@ -463,7 +463,9 @@ extension CostUsageStore {
                     let pricing = sessions.pricing()
                     let detail: CostUsageScanner.CodexReportDetail = $0.includesQuotaSlices ? .timeline : .sums
                     // Adding up one session at a time keeps the requests of all others out of memory.
-                    try Self.forEachCodexSession(database, home: self.home, recorder: recorder) { session, rows in
+                    try Self.forEachCodexSession(
+                        database, home: self.home, recorder: recorder, includesMirrorKeys: false)
+                    { session, rows in
                         guard var usage = decoded.files[session.path], usage.codexRows != nil, !rows.isEmpty
                         else { return }
                         usage.codexRows = rows

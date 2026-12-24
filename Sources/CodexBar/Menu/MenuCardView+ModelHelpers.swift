@@ -717,10 +717,13 @@ extension UsageMenuCardView.Model {
         } else {
             extraRateWindows
         }
-        if input.provider == .claude,
-           !input.showOptionalCreditsAndExtraUsage || !input.claudeDailyRoutinesUsageVisible
-        {
+        if input.provider == .claude, !input.claudeDailyRoutinesUsageVisible {
             visibleRateWindows.removeAll { $0.id == "claude-routines" }
+        }
+        if !input.showOptionalCreditsAndExtraUsage {
+            let hidden = ProviderDescriptorRegistry.descriptor(for: input.provider)
+                .presentation.optionalDetails.hiddenWindowIDsWithoutOptionalUsage
+            visibleRateWindows.removeAll { hidden.contains($0.id) }
         }
         return visibleRateWindows.map { namedWindow in
             let window = namedWindow.window

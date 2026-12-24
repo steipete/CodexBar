@@ -16,6 +16,14 @@ struct CostUsageClaudeReportContextTests {
         _ = try fixture.env.writeClaudeProjectFile(relativePath: "legacy.jsonl", contents: contents)
         _ = fixture.loadLegacy(days: 365)
         if narrowRewrite {
+            // Up to 0.88.3 a command left no certificate, so a shorter one replaced the stored window.
+            var cache = CostUsageClaudeCacheIO.load(provider: .claude, cacheRoot: fixture.env.cacheRoot)
+            cache.windowScope = nil
+            _ = try CostUsageClaudeCacheIO.save(
+                provider: .claude,
+                cache: cache,
+                cacheRoot: fixture.env.cacheRoot,
+                calendar: fixture.options.calendar)
             _ = try fixture.write(path: "changed.jsonl", day: fixture.now, id: "changed", input: 3)
         }
         _ = fixture.loadLegacy(days: 30)
@@ -351,8 +359,9 @@ struct CostUsageClaudeReportContextTests {
             self.options.calendar.date(byAdding: .day, value: offset, to: self.now)!
         }
 
+        /// The command line has no context.
         func load(
-            context: CostUsageReportContext,
+            context: CostUsageReportContext?,
             days: Int,
             until: Date? = nil,
             cold: Bool = false,
@@ -362,7 +371,7 @@ struct CostUsageClaudeReportContextTests {
                 CostUsageScanner.evictClaudeReportMemoForTesting(
                     provider: .claude,
                     cacheRoot: self.env.cacheRoot,
-                    reportContext: context)
+                    reportContext: context ?? .regular)
             }
             var options = self.options
             if let cacheRoot { options.cacheRoot = cacheRoot }
@@ -409,7 +418,7 @@ struct CostUsageClaudeReportContextTests {
 
         func expectColdOracle(
             _ report: CostUsageDailyReport,
-            context: CostUsageReportContext = .regular,
+            context: CostUsageReportContext? = .regular,
             days: Int,
             until: Date? = nil) throws
         {

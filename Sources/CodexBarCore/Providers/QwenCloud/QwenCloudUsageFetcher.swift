@@ -36,7 +36,7 @@ public enum QwenCloudUsageError: LocalizedError, Equatable, ProviderAuthenticati
 /// Orchestrator for Qwen Cloud token-plan usage fetches.
 ///
 /// Owns: dashboard / API URL resolution, host-override normalization, and
-/// the sec_token -> three API calls -> snapshot flow. Request construction
+/// the sec_token -> API calls -> snapshot flow. Request construction
 /// lives in `QwenCloudTokenPlanAPIClient`; response parsing lives in
 /// `QwenCloudUsageParser`.
 public struct QwenCloudUsageFetcher: Sendable {
@@ -187,11 +187,16 @@ public struct QwenCloudUsageFetcher: Sendable {
         let quotaConfigData = try await client.fetchOptional(api: self.quotaConfigAPI)
 
         do {
-            return try QwenCloudUsageParser.parse(
+            let snapshot = try QwenCloudUsageParser.parse(
                 from: usageData,
                 subscriptionData: subscriptionData,
                 quotaConfigData: quotaConfigData,
                 now: now)
+            return snapshot.offeringAddOn {
+                try await client.fetch(
+                    api: OneConsoleAddOn.api,
+                    dataParameters: ["commodityCode": OneConsoleAddOn.commodityCode(mainland: false)])
+            }
         } catch let error as QwenCloudUsageError {
             let contentType = Self.contentType(of: usageData)
             let bodyPreview = String(data: usageData.prefix(200), encoding: .utf8)?

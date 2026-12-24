@@ -959,6 +959,14 @@ extension ClaudeUsageFetcher {
         self.apiWindow(webData.sessionPercentUsed, minutes: self.sessionWindowMinutes, reset: webData.sessionResetsAt)
     }
 
+    /// The model-specific weekly window borrows the shared weekly reset only when it reports none of its own.
+    static func webModelWindow(from webData: ClaudeWebAPIFetcher.WebUsageData) -> RateWindow? {
+        self.apiWindow(
+            webData.opusPercentUsed,
+            minutes: self.weeklyWindowMinutes,
+            reset: webData.opusResetsAt ?? webData.weeklyResetsAt)
+    }
+
     private func fetchWebUsage(includeUsageDetails: Bool) async throws -> ClaudeWebAPIFetcher.WebUsageData {
         let log: (String) -> Void = { Self.log.debug($0) }
         if let header = self.manualCookieHeader {
@@ -985,10 +993,7 @@ extension ClaudeUsageFetcher {
                 webData.weeklyPercentUsed,
                 minutes: Self.weeklyWindowMinutes,
                 reset: webData.weeklyResetsAt),
-            opus: Self.apiWindow(
-                webData.opusPercentUsed,
-                minutes: Self.weeklyWindowMinutes,
-                reset: webData.weeklyResetsAt),
+            opus: Self.webModelWindow(from: webData),
             extraRateWindows: webData.extraRateWindows,
             providerCost: webData.extraUsageCost,
             resetCredits: webData.resetCredits,
