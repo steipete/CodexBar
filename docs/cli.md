@@ -235,7 +235,7 @@ Provider subprocesses retain the caller's environment on both platforms.
     `--period`, `--group-by` or `--breakdown`; the existing separate-host summary command is unchanged.
 - `codexbar cards` prints a one-shot usage snapshot as a responsive terminal card grid.
   - Reuses the same provider, source, account, credits, and status flags as `codexbar usage`.
-  - Long quota labels and token counts can use spare space in their row. The grid keeps the same number of columns and clips text that still cannot fit.
+  - Cards become wider for long quota labels and token counts when the grid has free columns. Text that still does not fit is clipped.
   - Account lines and plan badges are included in the card grid by default.
   - `--brief` renders a compact table (Provider / Usage / Reset) instead of the card grid.
   - Antigravity quota-summary text and full cards show each visible quota bucket, including weekly limits. Unknown usage is shown as unavailable without a percentage or bar; brief cards retain an unavailable first quota and its reset context. Idle-family filtering is display-only, and raw usage JSON retains every window. Legacy model-quota responses keep their family labels.

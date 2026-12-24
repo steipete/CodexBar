@@ -106,21 +106,13 @@ struct CLICardsRenderer {
         return min(Self.compactCardWidth, availableWidth)
     }
 
-    private static func cardWidths(_ row: ArraySlice<CLICardModel>, width: Int, terminalWidth: Int) -> [Int] {
-        var widths = Array(repeating: width, count: row.count)
-        var spare = terminalWidth - row.count * width - (row.count - 1) * Self.cardGap
-        guard spare > 0 else { return widths }
-
-        // Satisfy smaller requests first so a long line cannot take another card's share.
-        let desired = row.map(Self.detailWidth)
-        var remaining = row.count
-        for index in widths.indices.sorted(by: { desired[$0] < desired[$1] }) {
-            let extra = min(spare / remaining, max(0, desired[index] - width))
-            widths[index] += extra
-            spare -= extra
-            remaining -= 1
-        }
-        return widths
+    /// Cards share one width. A grid with free columns gives them to long lines.
+    private static func cardWidth(_ cards: [CLICardModel], terminalWidth: Int, columns: Int) -> Int {
+        let used = max(1, min(columns, cards.count))
+        let available = (terminalWidth - (used - 1) * Self.cardGap) / used
+        return max(
+            Self.cardWidth(terminalWidth: terminalWidth, columns: columns),
+            min(available, cards.map(Self.detailWidth).max() ?? 0))
     }
 
     private static func detailWidth(_ card: CLICardModel) -> Int {
@@ -241,25 +233,24 @@ struct CLICardsRenderer {
         }
 
         let columns = Self.columnCount(terminalWidth: terminalWidth)
-        let width = Self.cardWidth(terminalWidth: terminalWidth, columns: columns)
+        let width = Self.cardWidth(cards, terminalWidth: terminalWidth, columns: columns)
         let gap = String(repeating: " ", count: Self.cardGap)
+        lazy var blank = Self(width: width, useColor: useColor, enhanced: enhanced).sideBorder("")
         var chunks: [String] = []
         for rowStart in stride(from: 0, to: cards.count, by: columns) {
-            let row = cards[rowStart...].prefix(columns)
-            let widths = Self.cardWidths(row, width: width, terminalWidth: terminalWidth)
-            let rendered = zip(row, widths).map { card, width in
-                Self.renderCard(card, width: width, useColor: useColor, enhanced: enhanced)
+            let rendered = cards[rowStart...].prefix(columns).map {
+                Self.renderCard($0, width: width, useColor: useColor, enhanced: enhanced)
             }
             let rowHeight = rendered.map(\.count).max() ?? 0
             for lineIndex in 0..<rowHeight {
-                let parts = zip(rendered, widths).map { lines, width -> String in
+                let parts = rendered.map { lines -> String in
                     if lineIndex < lines.count - 1 {
                         return lines[lineIndex]
                     }
                     if lineIndex == rowHeight - 1, let bottom = lines.last {
                         return bottom
                     }
-                    return Self(width: width, useColor: useColor, enhanced: enhanced).sideBorder("")
+                    return blank
                 }
                 chunks.append(parts.joined(separator: gap))
             }

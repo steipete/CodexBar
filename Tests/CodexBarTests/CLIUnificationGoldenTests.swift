@@ -208,7 +208,7 @@ struct CLIUnificationGoldenTests {
     }
 
     @Test
-    func `full cards use spare terminal space for long token counts`() {
+    func `cards use free columns for long token counts`() {
         let detail = "Total tokens this billing period: 123,456,789"
         let card = CLICardModel(
             provider: .codex,
@@ -233,7 +233,7 @@ struct CLIUnificationGoldenTests {
             #expect(lines.allSatisfy { $0.count <= width })
             let expected = width == 80
                 ? "│ Total tokens this billing period: … │  │ Tokens:                         123 │"
-                : "│ Total tokens this billing period: 123,456,789 │  │ Tokens:                        123 │"
+                : "│ Total tokens this billing period: 123,456,789 │  │ Tokens:                                   123 │"
             #expect(lines.contains(Substring(expected)))
         }
     }
