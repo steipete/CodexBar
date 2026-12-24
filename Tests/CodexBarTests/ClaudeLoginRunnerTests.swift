@@ -5,6 +5,24 @@ import Testing
 @Suite(.serialized)
 struct ClaudeLoginRunnerTests {
     @Test
+    func `success waits for the login to finish saving`() async throws {
+        let fixture = try self.makeFixture(script: """
+        #!/bin/sh
+        echo 'Login successful'
+        /bin/sleep 1
+        echo saved
+        """)
+        defer { fixture.remove() }
+        let result = await ClaudeLoginRunner.run(
+            timeout: 5, binary: fixture.executable.path, environment: fixture.environment, onPhaseChange: { _ in })
+        guard case .success = result.outcome else {
+            Issue.record("Expected success")
+            return
+        }
+        #expect(result.output.contains("saved"))
+    }
+
+    @Test
     func `dedicated auth command opens browser prompt and completes successfully`() async throws {
         let fixture = try self.makeFixture(script: """
         #!/bin/sh

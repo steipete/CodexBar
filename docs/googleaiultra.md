@@ -21,6 +21,7 @@ through January 9, 2027. [Gemini](gemini.md), [Antigravity](antigravity.md) and
 Check your CLI in Terminal, then enable **Google AI Ultra** under **Settings → Providers**.
 CodexBar tries Hermes first and falls back to OMP if Hermes is missing or fails. To use only one CLI,
 set `HERMES_CLI_PATH` or `OMP_CLI_PATH` to its absolute path. Hermes takes precedence if both are set.
+If the Hermes executable has moved, CodexBar also looks for Hermes on PATH.
 
 ### Hermes Agent
 
@@ -49,8 +50,8 @@ omp usage --provider google-ai-ultra --json --no-extensions
 
 Without a CLI path override, `OMP_PROFILE` (or `PI_PROFILE` if unset) selects OMP when installed.
 CodexBar runs OMP once for that profile or the default. It never searches other profiles.
-Use a dedicated profile with one Ultra account. OMP 19.8.11 can refresh other providers in the same
-profile before filtering the output.
+Use a dedicated profile with one Ultra account. CodexBar reports an error if OMP returns multiple Ultra accounts.
+OMP 19.8.11 can refresh other providers in the same profile before filtering the output.
 
 The CLI handles authorization, renewal and quota requests. CodexBar never reads CLI credentials,
 runs authentication commands or connects to Google for usage. It runs the CLI with closed stdin, a private

@@ -51,6 +51,18 @@ struct KimiWebFallbackTests {
         #expect(calls.snapshot == ["fetch:explicit"])
     }
 
+    @Test(arguments: [ProviderCookieSource.off, .manual])
+    func `explicit Web names the blocking cookie setting`(_ source: ProviderCookieSource) async {
+        let context = Self.context(source: source, manual: "not-a-token")
+        let outcome = await KimiProviderDescriptor.descriptor.fetchOutcome(context: context)
+        #expect {
+            try outcome.result.get()
+        } throws: { error in
+            error.localizedDescription.contains("Cookie source") &&
+                error.localizedDescription.contains(source == .off ? "Off" : "Manual")
+        }
+    }
+
     @Test(arguments: [ProviderCookieSource.off, .manual], ["", "not-a-token"])
     func `disabled or invalid manual cookies never resolve automatic credentials`(
         source: ProviderCookieSource,
@@ -61,7 +73,9 @@ struct KimiWebFallbackTests {
         do {
             _ = try await strategy.fetch(Self.context(source: source, manual: manual))
             Issue.record("Expected missing token")
-        } catch KimiAPIError.missingToken {} catch {
+        } catch let error as ProviderFetchClassifiedError {
+            #expect(error.kind == .missingCredential)
+        } catch {
             Issue.record("Unexpected error: \(error)")
         }
         #expect(calls.snapshot.isEmpty)
@@ -88,11 +102,11 @@ struct KimiWebFallbackTests {
         #expect(!summary.configured)
         #expect(KimiCookieHeader.resolveCookieOverride(context: context) == nil)
         #expect(!KimiWebFetchStrategy.hasDirectCredential(context))
-        #expect(await strategy.isAvailable(context) == false)
-        do {
-            _ = try await strategy.fetch(context)
-            Issue.record("Expected missing token")
-        } catch KimiAPIError.missingToken {}
+        await #expect {
+            try await strategy.fetch(context)
+        } throws: { error in
+            (error as? ProviderFetchClassifiedError)?.kind == .missingCredential
+        }
         #expect(calls.snapshot.isEmpty)
     }
 

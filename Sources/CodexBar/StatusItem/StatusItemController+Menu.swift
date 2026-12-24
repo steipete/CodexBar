@@ -148,6 +148,7 @@ extension StatusItemController {
                     provider: provider,
                     menuWasFreshBeforeOpen: menuWasFreshBeforeOpen)
             }
+            if menuWasFreshBeforeOpen { self.scheduleMergedSwitcherSiblingWarmup(for: menu) }
             self.installProviderSwitcherShortcutMonitorIfNeeded(for: menu)
             // Only schedule refresh after menu is registered as open - refreshNow is called async
             self.scheduleOpenMenuRefresh(for: menu, providers: renderedProviders)

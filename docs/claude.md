@@ -161,7 +161,8 @@ before waiting for pending terminal cleanup to finish. Quitting the app can shor
 The CLI waits five seconds for `claude auth status --json`. A slow check can finish in the background for up to
 60 seconds total. One-shot commands wait for that check to exit after printing the result.
 Checks run one at a time within each CodexBar process. A confirmed sign-out after a missing
-browser session directs you to `claude auth login`.
+browser session directs you to `claude auth login`. During interactive CLI login, CodexBar waits for a successful
+process exit before refreshing usage. The login timeout still applies.
 
 `codexbar serve` reuses a response within its configured refresh interval (60 seconds by default). Once it expires,
 a new CLI measurement can launch Claude Code again. Increase `--refresh-interval` to poll less often.
@@ -720,7 +721,9 @@ mode. The additive field is omitted after recovery and from shell rows.
   Auto refresh can retry CLI instead of stopping at missing OAuth credentials. They do not establish availability
   for a previously unverified account; the existing Keychain and prompt policies still apply.
 - Probe working directory: `~/Library/Application Support/CodexBar/ClaudeProbe` with local Claude settings that disable
-  deep-link URL handler registration during headless probes.
+  deep-link URL handler registration during headless probes. If that directory is unavailable, auth checks
+  launch in a private folder, and creating that is retried with the next check. A relative `CLAUDE_CONFIG_DIR` always
+  belongs to the probe directory, so it counts as signed out while that directory is unavailable.
 - After transient probes exit, CodexBar removes Claude Code `.jsonl` session artifacts for that dedicated
   `ClaudeProbe` project directory so background `/usage` polling does not clutter the user's Claude project history.
 - Command flow:

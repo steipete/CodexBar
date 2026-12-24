@@ -154,7 +154,11 @@ struct MistralWebFetchStrategy: ProviderFetchStrategy {
     }
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        context.settings?.mistral?.cookieSource != .off
+        let source = context.settings?.mistral?.cookieSource ?? .auto
+        #if !os(macOS)
+        if source == .auto, MistralBudgetFetchStrategy.canFallback(context) { return false }
+        #endif
+        return source != .off
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {

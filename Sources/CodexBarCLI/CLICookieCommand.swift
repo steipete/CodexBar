@@ -177,7 +177,12 @@ extension CodexBarCLI {
             .filter { BrowserCookieAccessGate.requiresKeychainPromptAcknowledgement(for: [$0]) }
         let classifiedError = ((error as? ProviderBrowserSessionFailure)?.underlyingError ?? error)
             as? ProviderFetchClassifiedError
-        let message: String = if let browser = promptCapableBrowsers.first, KeychainAccessGate.isDisabled {
+        // Provider-specific by design: SiliconFlow validates the origin before import. Only its fixed hint is safe.
+        let message: String = if provider == .siliconflow, classifiedError?.kind == .apiFailure,
+                                 classifiedError?.message == SiliconFlowSettingsReader.invalidOriginMessage
+        {
+            SiliconFlowSettingsReader.invalidOriginMessage
+        } else if let browser = promptCapableBrowsers.first, KeychainAccessGate.isDisabled {
             "\(browser.displayName) cookie decryption is disabled in CodexBar; " +
                 "enable Keychain access and refresh."
         } else if let browser = promptCapableBrowsers

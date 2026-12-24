@@ -174,7 +174,8 @@ This prevents cookies from other subdomains being sent to the API.
 
 ### Session Refresh Mechanism
 
-1. Keepalive checks cookie expiration every 1 minute, using the last browser read while that session is healthy
+1. Keepalive checks cookie expiration every minute. If Automatic cannot find a session, the next eligible check
+   reads the browser again instead of waiting for the old session to expire.
 2. If expiration is within 5 minutes, triggers refresh
 3. Pings `/api/auth/session` to trigger cookie update
 4. Waits 1 second for browser to update cookies
