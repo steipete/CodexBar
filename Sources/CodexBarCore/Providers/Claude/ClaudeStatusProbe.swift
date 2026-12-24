@@ -989,18 +989,15 @@ extension ClaudeStatusProbe {
             || TTYCommandRunner.which(binaryPathOrName) != nil
     }
 
-    static func availableProbeDirectory() -> URL? {
-        let dir = self.dedicatedProbeWorkingDirectoryURL()
-        guard self.isDedicatedProbeWorkingDirectory(dir),
-              (try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)) != nil
-        else { return nil }
-        return dir
-    }
-
     private static let fallbackDirectory = CostUsageScanExecutor.LockedState<URL?>(nil)
 
     static func probeWorkingDirectoryURL() -> URL {
-        if let directory = self.availableProbeDirectory() { return directory }
+        let directory = self.dedicatedProbeWorkingDirectoryURL()
+        if self.isDedicatedProbeWorkingDirectory(directory),
+           (try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)) != nil
+        {
+            return directory
+        }
         // Claude reads project settings from its working directory, so a shared folder is no substitute.
         return self.fallbackDirectory.withLock { cached in
             self.privateProbeDirectory(in: FileManager.default.temporaryDirectory, cached: &cached)

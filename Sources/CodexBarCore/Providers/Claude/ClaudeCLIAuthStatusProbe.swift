@@ -70,8 +70,7 @@ enum ClaudeCLIAuthStatusProbe {
                         let secure = ClaudeConfigPaths.secureStorageDirectoryEnvironmentKey
                         env[secure] = env[secure] ?? path
                         #endif
-                        env[config] = ClaudeConfigPaths.configRoot(
-                            environment: env, workingDirectory: ClaudeConfigPaths.fallbackProfileDirectory()).path
+                        env[config] = ClaudeConfigPaths.configRoot(environment: env).path
                     }
                 }
                 env["PWD"] = directory.path

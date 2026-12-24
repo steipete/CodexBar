@@ -722,9 +722,8 @@ mode. The additive field is omitted after recovery and from shell rows.
   for a previously unverified account; the existing Keychain and prompt policies still apply.
 - Probe working directory: `~/Library/Application Support/CodexBar/ClaudeProbe` with local Claude settings that disable
   deep-link URL handler registration during headless probes. If that directory is unavailable, auth checks
-  launch in a private folder. Relative `CLAUDE_CONFIG_DIR` paths keep their original temporary root if it is
-  private to the current user. With a shared temporary root, CodexBar resolves them from its original working directory.
-  If creating the private folder fails, the next check retries.
+  launch in a private folder, and creating that is retried with the next check. A relative `CLAUDE_CONFIG_DIR` always
+  belongs to the probe directory, so it counts as signed out while that directory is unavailable.
 - After transient probes exit, CodexBar removes Claude Code `.jsonl` session artifacts for that dedicated
   `ClaudeProbe` project directory so background `/usage` polling does not clutter the user's Claude project history.
 - Command flow:

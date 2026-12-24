@@ -112,13 +112,6 @@ public enum ClaudeConfigPaths {
         return raw
     }
 
-    static func fallbackProfileDirectory(_ temporary: URL = FileManager.default.temporaryDirectory) -> URL {
-        var info = stat()
-        guard lstat(temporary.path, &info) == 0, info.st_uid == geteuid(), info.st_mode & 0o077 == 0
-        else { return .currentDirectory() }
-        return temporary
-    }
-
     private static func directoryURL(_ path: String, workingDirectory: URL?) -> URL {
         // `NSString.isAbsolutePath` treats `~/...` as absolute and Foundation expands it. Claude receives the
         // environment value directly, so only a leading POSIX slash is absolute here.
@@ -126,10 +119,10 @@ public enum ClaudeConfigPaths {
             return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
         }
 
-        // Keep relative profiles anchored to the original root even when auth launches in a private subfolder.
+        // CodexBar runs Claude in its own probe folder, so relative profiles belong there. Without that folder the
+        // profile is missing: a temporary or current folder could hold somebody else's credentials.
         // `appendingPathComponent` keeps `~` literal instead of applying shell-style expansion.
-        let base = workingDirectory ?? ClaudeStatusProbe.availableProbeDirectory()
-            ?? self.fallbackProfileDirectory()
+        let base = workingDirectory ?? ClaudeStatusProbe.dedicatedProbeWorkingDirectoryURL()
         return base.appendingPathComponent(path, isDirectory: true).standardizedFileURL
     }
 }

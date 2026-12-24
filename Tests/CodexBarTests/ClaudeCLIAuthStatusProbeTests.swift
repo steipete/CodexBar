@@ -4,7 +4,7 @@ import Testing
 
 struct ClaudeCLIAuthStatusProbeTests {
     @Test
-    func `fallback keeps relative credentials and projects outside the private launch directory`() async throws {
+    func `a missing probe folder never moves a relative profile into another folder`() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -18,28 +18,18 @@ struct ClaudeCLIAuthStatusProbeTests {
         """
         try script.write(to: binary, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
-        let profile = ClaudeConfigPaths.fallbackProfileDirectory()
-            .appendingPathComponent(root.lastPathComponent, isDirectory: true)
+        // A folder below a file cannot be created.
+        let dedicated = binary.appendingPathComponent("x", isDirectory: true)
+        let profile = dedicated.appendingPathComponent(root.lastPathComponent, isDirectory: true)
         let env = ["HOME": root.path, "CLAUDE_CONFIG_DIR": root.lastPathComponent, "EXPECTED_PROFILE": profile.path]
         await ClaudeStatusProbe.$dedicatedProbeDirectoryOverrideForTesting
-            .withValue(binary.appendingPathComponent("x")) {
+            .withValue(dedicated) {
                 let credentials = ClaudeConfigPaths.credentialsURL(environment: env)
                 #expect(credentials == profile.appendingPathComponent(".credentials.json"))
                 #expect(ClaudeConfigPaths.costProjectsRoots(environment: env).first?.path == profile.path + "/projects")
                 let status = await ClaudeCLIAuthStatusProbe.authenticationStatus(binary: binary.path, environment: env)
                 #expect(status == .loggedIn)
             }
-    }
-
-    @Test
-    func `shared temporary directories cannot supply a relative fallback profile`() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
-        #expect(ClaudeConfigPaths.fallbackProfileDirectory(root) == root)
-        try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: root.path)
-        #expect(ClaudeConfigPaths.fallbackProfileDirectory(root) == URL.currentDirectory())
     }
 
     @Test

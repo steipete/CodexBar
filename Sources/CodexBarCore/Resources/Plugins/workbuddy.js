@@ -76,7 +76,7 @@ defineProvider({
 
     const sessionExpired = ctx.fail.authenticationExpired(
       policy === "manual"
-        ? "WorkBuddy session expired. Choose Edit for the selected saved session, or replace the standalone Cookie header if no session is selected."
+        ? "WorkBuddy session expired. Sign in at www.workbuddy.cn, then replace the Cookie header in CodexBar Settings. For a saved session, choose Edit."
         : "WorkBuddy session expired. Sign in at www.workbuddy.cn.",
     );
     const post = async (session, agent, path, body, requestTimeout = timeoutSeconds) => {
