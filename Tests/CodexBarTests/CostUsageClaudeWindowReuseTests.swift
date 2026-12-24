@@ -6,8 +6,8 @@ import Testing
 struct CostUsageClaudeWindowReuseTests {
     private typealias Fixture = CostUsageClaudeReportContextTests.Fixture
 
-    @Test(arguments: [CostUsageReportContext.regular, .spendDashboard])
-    func `midnight reuses complete files inside or outside both windows`(context: CostUsageReportContext) throws {
+    @Test(arguments: [CostUsageReportContext.regular, .spendDashboard, nil])
+    func `midnight reuses complete files inside or outside both windows`(context: CostUsageReportContext?) throws {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
         _ = try fixture.write(path: "recent.jsonl", day: fixture.day(-2), id: "recent", input: 10)
@@ -15,7 +15,7 @@ struct CostUsageClaudeWindowReuseTests {
         _ = try fixture.env.writeClaudeProjectFile(relativePath: "empty.jsonl", contents: "{}\n")
         let original = try fixture.load(context: context, days: 30).0
         CostUsageClaudeCacheIO.evictArtifactMemoForTesting(at: CostUsageClaudeCacheIO.cacheFileURL(
-            provider: .claude, cacheRoot: fixture.env.cacheRoot, reportContext: context))
+            provider: .claude, cacheRoot: fixture.env.cacheRoot, reportContext: context ?? .regular))
         let (next, work) = try fixture.load(context: context, days: 30, until: fixture.day(1), cold: true)
         #expect(next.data == original.data)
         #expect(work.transcriptParses == 0)
@@ -23,7 +23,108 @@ struct CostUsageClaudeWindowReuseTests {
     }
 
     @Test
-    func `rollover reparses boundary duplicates and newly included future events`() throws {
+    func `the app and a command for a longer period share what they have read`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write(path: "recent.jsonl", day: fixture.day(-2), id: "recent", input: 10)
+        _ = try fixture.write(path: "old.jsonl", day: fixture.day(-60), id: "old", input: 20)
+        _ = try fixture.load(context: .regular, days: 30)
+        for (context, days, input, parses) in [
+            (CostUsageReportContext?.none, 90, 30, 1), (.regular, 30, 10, 0), (nil, 90, 30, 1),
+        ] {
+            let (report, work) = try fixture.load(context: context, days: days, cold: true)
+            #expect(report.summary?.totalInputTokens == input)
+            #expect(work.transcriptParses == parses)
+            try fixture.expectColdOracle(report, days: days)
+        }
+    }
+
+    @Test
+    func `a command for a shorter period leaves the longer history in place`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let recent = try fixture.write(path: "recent.jsonl", day: fixture.day(-2), id: "recent", input: 10)
+        _ = try fixture.write(path: "older.jsonl", day: fixture.day(-20), id: "older", input: 20)
+        _ = try fixture.load(context: .regular, days: 30)
+        let handle = try FileHandle(forWritingTo: recent)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(fixture.event(day: fixture.day(-1), id: "append", input: 5).utf8))
+        try handle.close()
+        let (week, weekWork) = try fixture.load(context: nil, days: 7, cold: true)
+        #expect(week.summary?.totalInputTokens == 15)
+        #expect(weekWork.transcriptParses == 1)
+        #expect(weekWork.incrementalTranscriptParses == 1)
+        try fixture.expectColdOracle(week, days: 7)
+        let (month, monthWork) = try fixture.load(context: .regular, days: 30, cold: true)
+        #expect(month.summary?.totalInputTokens == 35)
+        #expect(monthWork.transcriptParses == 0)
+        try fixture.expectColdOracle(month, days: 30)
+    }
+
+    /// Whoever scans first cannot read one file. The app then has to find it, whatever was stored.
+    @Test(arguments: [(CostUsageReportContext?.none, 30), (.none, 7), (.regular, 30)], [false, true])
+    func `the app reads a file again that could not be read before`(
+        first: (context: CostUsageReportContext?, days: Int),
+        hasHistory: Bool) throws
+    {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        _ = try fixture.write(path: "recent.jsonl", day: fixture.day(-2), id: "recent", input: 10)
+        if hasHistory { _ = try fixture.load(context: .regular, days: 30) }
+        let locked = try fixture.write(path: "locked.jsonl", day: fixture.day(-1), id: "locked", input: 20)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        #expect(try fixture.load(context: first.context, days: first.days).0.summary?.totalInputTokens == 10)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: locked.path)
+        if first.context != nil {
+            // The app keeps its report until something changes.
+            _ = try fixture.write(path: "next.jsonl", day: fixture.now, id: "next", input: 5)
+        }
+        let (report, work) = try fixture.load(context: .regular, days: 30, cold: true)
+        #expect(report.summary?.totalInputTokens == (first.context == nil ? 30 : 35))
+        #expect(work.transcriptParses == (first.context == nil ? 1 : 2))
+        try fixture.expectColdOracle(report, days: 30)
+    }
+
+    @Test(arguments: [CostUsageReportContext.regular, nil])
+    func `an append that could not be read is read by the next scan`(context: CostUsageReportContext?) throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let file = try fixture.write(path: "growing.jsonl", day: fixture.day(-2), id: "recent", input: 10)
+        _ = try fixture.load(context: .regular, days: 30)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(fixture.event(day: fixture.day(-1), id: "append", input: 5).utf8))
+        try handle.close()
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        #expect(try fixture.load(context: context, days: 30).0.summary?.totalInputTokens == 10)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        if context != nil {
+            _ = try fixture.write(path: "next.jsonl", day: fixture.now, id: "next", input: 1)
+        }
+        let (report, work) = try fixture.load(context: .regular, days: 30, cold: true)
+        #expect(report.summary?.totalInputTokens == (context == nil ? 15 : 16))
+        #expect(work.incrementalTranscriptParses == 1)
+        try fixture.expectColdOracle(report, days: 30)
+    }
+
+    @Test
+    func `the app does not adopt a shorter report selected from a longer history`() throws {
+        let fixture = try Fixture()
+        defer { fixture.env.cleanup() }
+        let contents = try fixture.event(day: fixture.day(-2), id: "same", input: 10)
+            + fixture.event(day: fixture.day(-20), id: "same", input: 20)
+        _ = try fixture.env.writeClaudeProjectFile(relativePath: "boundary.jsonl", contents: contents)
+        _ = try fixture.load(context: .regular, days: 30)
+        _ = try fixture.load(context: nil, days: 7)
+        let (week, _) = try fixture.load(context: .regular, days: 7)
+        #expect(week.summary?.totalInputTokens == 10)
+        try fixture.expectColdOracle(week, days: 7)
+    }
+
+    @Test(arguments: [CostUsageReportContext.regular, nil])
+    func `rollover reparses boundary duplicates and newly included future events`(
+        context: CostUsageReportContext?) throws
+    {
         let fixture = try Fixture()
         defer { fixture.env.cleanup() }
         let contents = try fixture.event(day: fixture.day(-2), id: "duplicate", input: 10)
@@ -31,12 +132,12 @@ struct CostUsageClaudeWindowReuseTests {
         _ = try fixture.env.writeClaudeProjectFile(relativePath: "boundary.jsonl", contents: contents)
         _ = try fixture.write(path: "future.jsonl", day: fixture.day(2), id: "future", input: 30)
         _ = try fixture.write(path: "stable.jsonl", day: fixture.day(-1), id: "stable", input: 5)
-        #expect(try fixture.load(context: .regular, days: 30).0.summary?.totalInputTokens == 5)
-        let (next, work) = try fixture.load(context: .regular, days: 30, until: fixture.day(1), cold: true)
+        #expect(try fixture.load(context: context, days: 30).0.summary?.totalInputTokens == 5)
+        let (next, work) = try fixture.load(context: context, days: 30, until: fixture.day(1), cold: true)
         #expect(next.summary?.totalInputTokens == 15)
         #expect(work.transcriptParses == 2)
         try fixture.expectColdOracle(next, days: 30, until: fixture.day(1))
-        let (later, laterWork) = try fixture.load(context: .regular, days: 30, until: fixture.day(2), cold: true)
+        let (later, laterWork) = try fixture.load(context: context, days: 30, until: fixture.day(2), cold: true)
         #expect(later.summary?.totalInputTokens == 45)
         #expect(laterWork.transcriptParses == 1)
         try fixture.expectColdOracle(later, days: 30, until: fixture.day(2))
