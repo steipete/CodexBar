@@ -261,6 +261,12 @@ struct CodexHistoryReuseTests {
         #expect(overview.quotaSlices.isEmpty)
         let (menu, scanned) = try await fixture.update(at: fixture.day)
         #expect(menu.quotaSlices.map(\.totalTokens) == [110])
+        let kept = try #require(fixture.store.syncKeptCodexHistories().last).report.daily.quotaSlices
+        #expect(menu.quotaSlices.withUnsafeBufferPointer(\.baseAddress) == kept
+            .withUnsafeBufferPointer(\.baseAddress))
+        let shown = try await fixture.preview(at: fixture.day).quotaSlices
+        let keptAgain = try #require(fixture.store.syncKeptCodexHistories().last).report.daily.quotaSlices
+        #expect(shown.withUnsafeBufferPointer(\.baseAddress) == keptAgain.withUnsafeBufferPointer(\.baseAddress))
         // The same days with the events also answer the overview, so one history is enough.
         #expect(fixture.store.syncKeptCodexHistories().map(\.report.includesQuotaSlices) == [true])
         let (again, scannedAgain) = try await fixture.update(at: fixture.day, for: .spendDashboard)
