@@ -98,7 +98,7 @@ int main(int argc, char **argv) {
         runtime = QDir::tempPath() + "/codexbar-" + QString::number(getuid());
         if (!ensurePrivateDirectory(runtime)) {
             std::fprintf(stderr, "Cannot create a private runtime directory: %s\n"
-                "Remove it if it is not yours, or set XDG_RUNTIME_DIR.\n", qPrintable(runtime));
+                "Set XDG_RUNTIME_DIR to a directory only you can access.\n", qPrintable(runtime));
             return 1;
         }
     }
