@@ -933,6 +933,11 @@ extension AntigravityLocalReaderTests {
         #expect(abs((snapshot.last30DaysCostUSD ?? .nan) - 174e-6) < 1e-9)
     }
 
+    @Test(arguments: ["claude-opus-5-6-medium", "claude-opus-5-6-high", "Claude-Opus-5-6-Low"])
+    func `every Claude effort level uses the base model price`(model: String) {
+        #expect(AntigravityLocalReader.pricingBaseModelID(for: model)?.lowercased() == "claude-opus-5-6")
+    }
+
     @Test(arguments: ["gemini-fixture-a-tiered-high", "gemini-fixture-a-high", "gpt-oss-120b-high", "-medium"])
     func `effort suffixes stay unpriced outside Claude`(model: String) {
         #expect(AntigravityLocalReader.pricingBaseModelID(for: model) == nil)
