@@ -901,7 +901,7 @@ extension AntigravityLocalReaderTests {
         try fixture.database(blobs: [
             Fixture.blob(model: "claude-sonnet-5-5-medium"),
             Fixture.blob(model: "claude-sonnet-5-5-high"),
-            Fixture.blob(model: "claude-opus-5-5-high"),
+            Fixture.blob(model: "Claude-Opus-5-5-High"),
             Fixture.blob(model: "claude-opus-5-5-unknown"),
         ])
 
@@ -911,7 +911,7 @@ extension AntigravityLocalReaderTests {
         for (model, expected) in [
             ("claude-sonnet-5-5-medium", sonnet),
             ("claude-sonnet-5-5-high", sonnet),
-            ("claude-opus-5-5-high", 2 * sonnet),
+            ("Claude-Opus-5-5-High", 2 * sonnet),
         ] {
             let cost = rows.first { $0.modelName == model }?.costUSD
             #expect(abs((cost ?? .nan) - expected) < 1e-9)
@@ -935,7 +935,7 @@ extension AntigravityLocalReaderTests {
 
     @Test(arguments: ["claude-opus-5-6-medium", "claude-opus-5-6-high", "Claude-Opus-5-6-Low"])
     func `every Claude effort level uses the base model price`(model: String) {
-        #expect(AntigravityLocalReader.pricingBaseModelID(for: model)?.lowercased() == "claude-opus-5-6")
+        #expect(AntigravityLocalReader.pricingBaseModelID(for: model) == "claude-opus-5-6")
     }
 
     @Test(arguments: ["gemini-fixture-a-tiered-high", "gemini-fixture-a-high", "gpt-oss-120b-high", "-medium"])

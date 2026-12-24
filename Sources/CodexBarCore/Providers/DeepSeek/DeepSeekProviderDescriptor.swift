@@ -253,6 +253,10 @@ public enum DeepSeekProviderDescriptor {
             apiKey: ProviderTokenResolver.token(for: .deepseek, environment: context.env))
     }
 
+    static let profileSelectionRequired = ProviderFetchClassifiedError(
+        kind: .missingCredential,
+        message: "Choose a DeepSeek browser profile in CodexBar Settings, or use an API key with --source api.")
+
     static func loadPlatformUsage(
         context: ProviderFetchContext,
         resolutionJoinGrace: Duration = DeepSeekProviderDescriptor.platformResolutionJoinGrace,
@@ -289,6 +293,16 @@ public enum DeepSeekProviderDescriptor {
         if resolution.selectedBalance == nil, resolution.detailedUsageState == .unavailable {
             if let error = resolution.selectedTransportError { throw error }
             throw DeepSeekUsageError.networkError("Browser session resolution unavailable")
+        }
+        if context.runtime == .cli, resolution.selectedBalance == nil {
+            switch resolution.detailedUsageState {
+            case .profileSelectionRequired:
+                throw self.profileSelectionRequired
+            case .webSessionRequired:
+                throw DeepSeekUsageError.invalidPlatformToken
+            case .notRequested, .available, .unavailable:
+                break
+            }
         }
         let balance = resolution.selectedBalance ?? DeepSeekUsageSnapshot(
             hasBalance: false,

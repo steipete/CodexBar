@@ -589,7 +589,7 @@
 "clear_cookie_cache" = "Esborreu la memòria cau de galetes";
 "clear_cost_cache" = "Esborreu l’historial de costos";
 "clear_cost_cache_confirmation" = "Voleu esborrar l’historial de costos de tots els comptes?";
-"clear_cost_cache_warning" = "No es poden recuperar els costos de les sessions comprimides de Codex.";
+"clear_cost_cache_warning" = "No es poden recuperar els costos de les sessions o dels arxius comprimits del Codex que falten o no es poden llegir.";
 "section_notifications" = "Notificacions";
 "notifications_caption" = "Llanceu notificacions de prova per a la finestra de sessió de 5 hores (esgotada/restaurada).";
 "post_depleted" = "Envia esgotada";

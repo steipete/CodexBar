@@ -920,6 +920,30 @@ final class CLIEntryTests: XCTestCase {
 }
 
 extension CLIEntryTests {
+    func test_allHistoryOnlyDecodesArchivesWithExplicitRefresh() throws {
+        let env = try CostUsageTestEnvironment()
+        defer { env.cleanup() }
+        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 30)
+        let path = env.codexArchivedSessionsRoot.appendingPathComponent("rollout-fixture.jsonl.zst")
+        let text = """
+        {"type":"session_meta","payload":{"id":"fixture"}}
+        {"type":"event_msg","timestamp":"\(env.isoString(for: day))","payload":{"type":"token_count",\
+        "info":{"model":"gpt-5.4","last_token_usage":{"input_tokens":31,"output_tokens":0}}}}
+
+        """
+        try CostUsageArchivedRolloutTests.frame(text).write(to: path)
+        let args = ["cost", "--provider", "codex", "--provider-native-only", "--period", "all", "--json"]
+        for refresh in [false, true] {
+            let result = try Self.runCLI(
+                arguments: args + (refresh ? ["--refresh"] : []),
+                environment: ["CODEX_HOME": env.codexHomeRoot.path, "CODEXBAR_DISABLE_KEYCHAIN_ACCESS": "1"])
+            XCTAssertEqual(result.status, 0)
+            let rows = try XCTUnwrap(JSONSerialization.jsonObject(with: result.stdout) as? [[String: Any]])
+            let days = try XCTUnwrap(rows.first?["daily"] as? [[String: Any]])
+            XCTAssertEqual(days.first?["totalTokens"] as? Int ?? 0, refresh ? 31 : 0)
+        }
+    }
+
     func test_unknownProviderArgumentsExitWithStructuredErrors() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

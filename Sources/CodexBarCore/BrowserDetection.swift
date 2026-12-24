@@ -163,9 +163,10 @@ public final class BrowserDetection: Sendable {
         self.cachedBool(browser: browser, kind: .installedCookieStore) {
             guard self.isCookieStoreAccessAllowed else { return false }
             if browser == .safari {
-                return self.safariCookieAccessProbePaths().prefix(2).contains {
-                    self.fileExists($0 + "/Cookies.binarycookies")
-                }
+                let home = URL(fileURLWithPath: self.homeDirectory, isDirectory: true)
+                let client = BrowserCookieClient(configuration: .init(homeDirectories: [home]))
+                // The importer also returns a placeholder when no Safari database exists.
+                return (try? client.codexBarStores(for: .safari))?.contains { $0.databaseURL != nil } == true
             }
             return self.detectAppInstalled(for: browser) && self.hasUsableCookieStore(browser)
         }

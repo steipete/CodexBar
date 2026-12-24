@@ -207,7 +207,7 @@ is added.
 
 Recognized Gemini 3.1 Pro product and effort aliases use the catalog’s preview-model rates while retaining their
 recorded breakdown names. Recorded Claude Sonnet 5.5 medium/high and Opus 5.5 high turns fall back to the
-corresponding base model’s rates. See [model pricing](model-pricing.md) for the supported aliases.
+corresponding base model’s rates even when the recorded ID mixes uppercase and lowercase letters. See [model pricing](model-pricing.md) for the supported aliases.
 
 By default, local history reads only these Gemini roots: `~/.gemini/antigravity-cli/conversations/*.db`,
 `~/.gemini/antigravity-acp/conversations/*.db`, `~/.gemini/antigravity/*.db`, and `~/.gemini/antigravity/conversations/*.db`. `GEMINI_CLI_HOME` replaces

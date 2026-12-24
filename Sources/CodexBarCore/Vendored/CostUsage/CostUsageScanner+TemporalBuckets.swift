@@ -75,16 +75,15 @@ extension CostUsageScanner {
             onPricedRow?(row, cost, !hasUnpricedTokens)
             guard let timestamp else { continue }
             let hour = self.hourStart(for: timestamp, calendar: calendar)
-            var hourly = buckets.hourly[hour] ?? HourlyBucket()
-            var timed = buckets.quotaSlices[timestamp] ?? HourlyBucket()
-            for tokens in [row.input, row.output] {
-                hourly.addTokens(tokens)
-                timed.addTokens(tokens)
+            func add(to bucket: inout HourlyBucket) {
+                for tokens in [row.input, row.output] {
+                    bucket.addTokens(tokens)
+                }
+                bucket.addCost(cost, isComplete: !hasUnpricedTokens)
             }
-            hourly.addCost(cost, isComplete: !hasUnpricedTokens)
-            timed.addCost(cost, isComplete: !hasUnpricedTokens)
-            buckets.hourly[hour] = hourly
-            buckets.quotaSlices[timestamp] = timed
+            add(to: &buckets.hourly[hour, default: HourlyBucket()])
+            guard buckets.collectsQuotaSlices else { continue }
+            add(to: &buckets.quotaSlices[timestamp, default: HourlyBucket()])
         }
     }
 }

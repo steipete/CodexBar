@@ -55,6 +55,10 @@ let package = Package(
     targets: {
         var targets: [Target] = [
             .target(
+                name: "CZstd",
+                exclude: ["README.md", "LICENSE"],
+                publicHeadersPath: "include"),
+            .target(
                 name: "CQuickJS",
                 path: "Sources/CQuickJS",
                 exclude: ["README.md", "LICENSE"],
@@ -76,6 +80,7 @@ let package = Package(
                 name: "CodexBarCore",
                 dependencies: [
                     "CQuickJS",
+                    "CZstd",
                     .target(name: "CSQLite3", condition: .when(platforms: [.linux])),
                     .product(name: "Crypto", package: "swift-crypto"),
                     .product(name: "Logging", package: "swift-log"),

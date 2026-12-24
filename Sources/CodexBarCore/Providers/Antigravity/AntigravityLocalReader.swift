@@ -104,9 +104,10 @@ enum AntigravityLocalReader {
         let lowered = model.lowercased()
         if let alias = self.pricingModelAliases[lowered] { return alias }
         // Claude effort levels change how many tokens a request uses, not what each one costs.
-        let suffixes = self.routingVariantSuffixes + (lowered.hasPrefix("claude-") ? ["-medium", "-high"] : [])
+        let isClaude = lowered.hasPrefix("claude-")
+        let suffixes = self.routingVariantSuffixes + (isClaude ? ["-medium", "-high"] : [])
         guard let suffix = suffixes.first(where: lowered.hasSuffix) else { return nil }
-        let base = String(model.dropLast(suffix.count))
+        let base = String((isClaude ? lowered : model).dropLast(suffix.count))
         return base.isEmpty ? nil : self.pricingModelAliases[base.lowercased()] ?? base
     }
 

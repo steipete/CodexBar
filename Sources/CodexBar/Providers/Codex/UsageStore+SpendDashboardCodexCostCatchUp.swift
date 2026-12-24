@@ -90,7 +90,10 @@ extension UsageStore {
         let priority: TaskPriority = mode == .accelerated ? .utility : .background
         self.spendDashboardCodexCostCatchUpTask = Task(priority: priority) { @MainActor [weak self] in
             guard let self else { return }
-            defer { self.finishSpendDashboardCodexCostCatchUp(context: context) }
+            defer {
+                self.scheduleMemoryPressureRelief()
+                self.finishSpendDashboardCodexCostCatchUp(context: context)
+            }
             await self.runSpendDashboardCodexCostCatchUp(context: context)
         }
     }
