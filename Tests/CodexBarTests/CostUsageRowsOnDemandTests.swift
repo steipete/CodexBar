@@ -5,49 +5,96 @@ import Testing
 struct CostUsageRowsOnDemandTests {
     @Test
     func `a growing session reads only its previous requests during the scan`() throws {
-        let env = try CostUsageTestEnvironment()
-        defer { env.cleanup() }
-        let day = try env.makeLocalNoon(year: 2026, month: 8, day: 1)
-        let iso = env.isoString(for: day)
-        let event = #"{"type":"event_msg","timestamp":"\#(iso)","payload":{"type":"token_count","#
-            + #""info":{"last_token_usage":{"input_tokens":10,"output_tokens":3}}}}"# + "\n"
-        var files: [URL] = []
-        for i in 0..<8 {
-            let session = #"{"type":"session_meta","timestamp":"\#(iso)","payload":{"id":"sample-\#(i)"}}"#
-            let model = #"{"type":"turn_context","timestamp":"\#(iso)","payload":{"model":"gpt-5.4"}}"#
-            try files.append(env.writeCodexSessionFile(
-                day: day, filename: "sample-\(i).jsonl", contents: "\(session)\n\(model)\n\(event)"))
+        let history = try GrowingHistory()
+        defer { history.env.cleanup() }
+        #expect(try history.scan() == 1)
+        #expect(history.savedRequests == 2)
+    }
+
+    @Test(arguments: [false, true])
+    func `a scan that misses requests is discarded and the next one loads them all`(whileSaving: Bool) throws {
+        let history = try GrowingHistory()
+        defer { history.env.cleanup() }
+        let unloaded = CostUsageUnloadedRequests()
+        @Sendable func read() {
+            #expect(CostUsageFileUsage.RequestRows.stored([], count: 1).requiredRows.isEmpty)
         }
-        var options = CostUsageScanner.Options(
-            codexSessionsRoot: env.codexSessionsRoot,
-            cacheRoot: env.cacheRoot,
-            codexTraceDatabaseURL: env.root.appendingPathComponent("missing-trace.sqlite"))
-        options.refreshMinIntervalSeconds = 0
-        func scan() throws {
-            _ = try CostUsageScanner.loadDailyReportCancellable(
-                provider: .codex,
-                since: day,
-                until: day,
-                now: day,
-                options: options,
-                buildCodexReport: false,
-                checkCancellation: nil)
+        _ = try history.scan(
+            unloaded: unloaded,
+            duringScan: { if !whileSaving, unloaded.count < 1 { read() } },
+            duringSave: { if whileSaving { read() } })
+        #expect(unloaded.count == 1)
+        #expect(history.savedRequests == 1)
+
+        #expect(try history.scan(unloaded: unloaded) == 8)
+        #expect(history.savedRequests == 2)
+    }
+
+    /// Eight scanned sessions; the first one has since gained a second request.
+    private struct GrowingHistory {
+        let env: CostUsageTestEnvironment
+        let store: CostUsageStore
+        private let day: Date
+        private let grown: URL
+        private let options: CostUsageScanner.Options
+
+        init() throws {
+            let env = try CostUsageTestEnvironment()
+            let day = try env.makeLocalNoon(year: 2026, month: 8, day: 1)
+            let iso = env.isoString(for: day)
+            let event = #"{"type":"event_msg","timestamp":"\#(iso)","payload":{"type":"token_count","#
+                + #""info":{"last_token_usage":{"input_tokens":10,"output_tokens":3}}}}"# + "\n"
+            let files = try (0..<8).map { i in
+                let session = #"{"type":"session_meta","timestamp":"\#(iso)","payload":{"id":"sample-\#(i)"}}"#
+                let model = #"{"type":"turn_context","timestamp":"\#(iso)","payload":{"model":"gpt-5.4"}}"#
+                return try env.writeCodexSessionFile(
+                    day: day, filename: "sample-\(i).jsonl", contents: "\(session)\n\(model)\n\(event)")
+            }
+            var options = CostUsageScanner.Options(
+                codexSessionsRoot: env.codexSessionsRoot,
+                cacheRoot: env.cacheRoot,
+                codexTraceDatabaseURL: env.root.appendingPathComponent("missing-trace.sqlite"))
+            options.refreshMinIntervalSeconds = 0
+            self.env = env
+            self.store = CostUsageStore(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
+            self.day = day
+            self.grown = files[0]
+            self.options = options
+            _ = try self.scan()
+            let handle = try FileHandle(forWritingTo: files[0])
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(event.utf8))
         }
-        try scan()
-        let handle = try FileHandle(forWritingTo: files[0])
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data(event.utf8))
-        try handle.close()
-        let store = CostUsageStore(cacheRoot: env.cacheRoot, home: env.codexStoreHome)
-        let recorder = CostUsageStoreReadWorkRecorder(databaseURL: store.databaseURL)
-        var hooks = CostUsageStoreTestHooks.current
-        hooks.readWorkRecorder = recorder
-        hooks.scanStoreOverride = store
-        try CostUsageStoreTestHooks.$current.withValue(hooks) { try scan() }
-        #expect(recorder.snapshot().usageRowDecodeAttempts == 1)
-        let saved = store.syncLoadCodexCache(calendar: options.calendar)
-        #expect(saved.files[files[0].path]?.codexRows?.count == 2)
-        #expect(saved.files.count == 8)
+
+        var savedRequests: Int? {
+            self.store.syncLoadCodexCache(calendar: self.options.calendar).files[self.grown.path]?.codexRows?.count
+        }
+
+        /// Returns how many stored requests were decoded. `duringScan` runs once the grown session was loaded.
+        func scan(
+            unloaded: CostUsageUnloadedRequests? = nil,
+            duringScan: @escaping () -> Void = {},
+            duringSave: @escaping @Sendable () -> Void = {}) throws -> Int
+        {
+            let recorder = CostUsageStoreReadWorkRecorder(databaseURL: self.store.databaseURL)
+            var hooks = CostUsageStoreTestHooks.current
+            hooks.readWorkRecorder = recorder
+            hooks.scanStoreOverride = self.store
+            hooks.unloadedRequests = unloaded
+            hooks.saveCycleCheckpoint = { _ in duringSave() }
+            try CostUsageStoreTestHooks.$current.withValue(hooks) {
+                _ = try CostUsageScanner.loadDailyReportCancellable(
+                    provider: .codex,
+                    since: self.day,
+                    until: self.day,
+                    now: self.day,
+                    options: self.options,
+                    buildCodexReport: false,
+                    checkCancellation: { if recorder.snapshot().usageRowDecodeAttempts > 0 { duringScan() } })
+            }
+            return recorder.snapshot().usageRowDecodeAttempts
+        }
     }
 }
 

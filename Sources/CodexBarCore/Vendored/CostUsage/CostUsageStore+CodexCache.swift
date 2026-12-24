@@ -119,6 +119,7 @@ extension CostUsageStore {
         // No transaction spans the JSONL scan. Changed saves must validate their original
         // baseline under the lock too, before deleting files or reusing persisted row prefixes.
         self.codexSavePreLockCheckpoint()
+        let unloadedReads = CostUsageUnloadedRequests.current.count
         guard self.beginSaveTransaction() else { return retry }
         guard self.codexBaselineIsCurrent(baseline),
               self.prepareStoredRows(cache: &cache, baseline: &baseline, canReuse: canReuseStoredRows)
@@ -163,10 +164,8 @@ extension CostUsageStore {
             #endif
         }
         guard let savedDayAggregates = self.persistDayAggregates(
-            cache: cache,
-            baseline: baseline,
-            previous: previous,
-            hasOpenCodeLocalHistory: hasOpenCodeLocalHistory)
+            cache: cache, baseline: baseline, previous: previous, hasOpenCodeLocalHistory: hasOpenCodeLocalHistory),
+            CostUsageUnloadedRequests.current.count == unloadedReads
         else {
             _ = self.rollbackSaveTransaction()
             return retry

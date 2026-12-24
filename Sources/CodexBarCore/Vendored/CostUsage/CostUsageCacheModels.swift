@@ -483,8 +483,10 @@ struct CostUsageFileUsage: Codable, Equatable {
 
         var requiredRows: [CostUsageScanner.CodexUsageRow] {
             switch self {
-            case let .loaded(rows): rows
-            case .stored: preconditionFailure("Load request rows before reading a session")
+            case let .loaded(rows): return rows
+            case .stored:
+                CostUsageUnloadedRequests.record()
+                return []
             }
         }
     }

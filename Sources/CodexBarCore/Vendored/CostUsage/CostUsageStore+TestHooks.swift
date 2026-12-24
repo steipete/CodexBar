@@ -14,6 +14,7 @@ struct CostUsageStoreTestHooks: Sendable {
     var codexScanCompleteNormalizationVisit: (@Sendable () -> Void)?
     var readWorkRecorder: CostUsageStoreReadWorkRecorder?
     var loadAllCodexRows = false
+    var unloadedRequests: CostUsageUnloadedRequests?
     var scanStoreOverride: CostUsageStore?
     var codexTokenSnapshotReadFailure: (@Sendable (URL, String) -> Bool)?
     var codexBaselineReadCheckpoint: (databaseURL: URL, checkpoint: @Sendable () throws -> Void)?

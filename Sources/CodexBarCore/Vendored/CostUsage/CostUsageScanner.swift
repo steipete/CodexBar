@@ -2020,7 +2020,7 @@ enum CostUsageScanner {
                     checkCancellation: checkCancellation)
                 else { return emptyReport }
             } catch CostUsageStore.StoreError.invalidData {
-                // A deferred read lost its receipt. Leave that scan unpublished and read the committed ledger.
+                // Requests could not be loaded. Leave that scan unpublished and read the committed ledger.
             }
             guard buildCodexReport else { return emptyReport }
             let roots = Self.codexSessionsRoots(options: options)
@@ -5867,6 +5867,7 @@ enum CostUsageScanner {
         } else {
             range
         }
+        let unloadedReads = CostUsageUnloadedRequests.current.count
         // Pricing and source recovery normally need only the saved day/model sums. A mismatch
         // (including a pruned group) needs exact rows before choosing which sources to replay.
         let inspect = Set(cache.files.compactMap { path, usage -> String? in
@@ -5877,10 +5878,11 @@ enum CostUsageScanner {
                 || groups.contains(where: \.needsRowInspection) ? path : nil
         })
         #if DEBUG
-        if CostUsageStoreTestHooks.current.loadAllCodexRows {
-            try history.loadRows(Set(cache.files.keys), cache: &cache)
-        }
+        let loadsAllRows = unloadedReads > 0 || CostUsageStoreTestHooks.current.loadAllCodexRows
+        #else
+        let loadsAllRows = unloadedReads > 0
         #endif
+        if loadsAllRows { try history.loadRows(Set(cache.files.keys), cache: &cache) }
         try history.loadRows(inspect.union(loadedCache.rowMigrationPaths), cache: &cache)
         let plan = Self.makeCodexRefreshPlan(cache: cache, range: scanRange, now: now, nowMs: nowMs, options: options)
         if options.forceRescan || plan.windowExpanded || plan.rootsChanged || plan.requiresAllFilesForCacheWideMigration
@@ -6470,6 +6472,9 @@ enum CostUsageScanner {
                 cache.codexPreviousReport = snapshot
             }
             try checkCancellation?()
+            guard CostUsageUnloadedRequests.current.count == unloadedReads else {
+                throw CostUsageStore.StoreError.invalidData
+            }
             let saved = CostUsageStoreAccess.save(
                 store: loadedCache.store,
                 cache: cache,
