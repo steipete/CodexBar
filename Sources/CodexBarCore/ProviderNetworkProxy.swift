@@ -228,6 +228,21 @@ public enum ProviderNetworkProxy {
         #endif
     }
 
+    /// Whether the selected CodexBar proxy carries this request. Transports outside URLSession, such as a curl
+    /// subprocess, cannot use that route, so they must not retry these requests. Invalid settings count as proxied.
+    static func routesThroughProxy(_ request: URLRequest) -> Bool {
+        #if os(Linux)
+        return false // FoundationNetworking and child processes read the same proxy environment.
+        #else
+        guard let url = request.url else { return false }
+        do {
+            return try self.selection.endpoint(for: url) != nil
+        } catch {
+            return true
+        }
+        #endif
+    }
+
     public static func connectionError(_ error: Error, for request: URLRequest) -> Error {
         #if os(Linux)
         return error

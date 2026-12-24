@@ -365,7 +365,8 @@ part of iCloud or portable-preferences exports.
 The shared session factory covers provider requests, including isolated Codex OAuth/reset-credit and
 plugin cookie sessions, plus WebKit dashboard and credit-purchase windows. It preserves redirect, cookie and account isolation.
 HTTP and HTTPS proxies must support CONNECT. For remote destinations, an invalid, unreachable, or refusing
-proxy fails with a clear proxy error and never retries directly. Proxy TLS and proxied origins use normal
+proxy fails with a clear proxy error and never retries directly. Gemini's curl retry after a URLSession
+timeout runs only for direct requests, because curl cannot use this route. Proxy TLS and proxied origins use normal
 certificate verification. Proxied WebKit views disable WebRTC, WebTransport, and WebAuthn because their direct
 sockets or OS services can bypass the data-store proxy. Passkey sign-in is unavailable in these embedded views.
 DNS resolution, including speculative lookups on some WebKit versions, remains managed by macOS.
