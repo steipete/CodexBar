@@ -21,6 +21,7 @@ through January 9, 2027. [Gemini](gemini.md), [Antigravity](antigravity.md) and
 Check your CLI in Terminal, then enable **Google AI Ultra** under **Settings → Providers**.
 CodexBar tries Hermes first and falls back to OMP if Hermes is missing or fails. To use only one CLI,
 set `HERMES_CLI_PATH` or `OMP_CLI_PATH` to its absolute path. Hermes takes precedence if both are set.
+If the Hermes executable has moved, CodexBar also looks for Hermes on PATH.
 
 ### Hermes Agent
 

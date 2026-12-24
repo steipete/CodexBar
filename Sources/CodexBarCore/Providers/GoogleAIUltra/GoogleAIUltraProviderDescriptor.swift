@@ -132,9 +132,9 @@ enum GoogleAIUltraCLIFetchStrategy: String, ProviderFetchStrategy {
             environment[ProviderSessionStoreFile.isolationEnvironmentKey] == "1"
         if isolated, home == NSHomeDirectory() || !home.hasPrefix("/") || home == "/" { return nil }
         if let path = SettingsValue.cleaned(environment[key]) {
-            guard path.hasPrefix("/"), !isolated || path.hasPrefix(home + "/"),
-                  FileManager.default.isExecutableProgram(atPath: path) else { return nil }
-            return path
+            guard path.hasPrefix("/"), !isolated || path.hasPrefix(home + "/") else { return nil }
+            if FileManager.default.isExecutableProgram(atPath: path) { return path }
+            if self == .omp { return nil }
         }
         if isolated {
             let paths = (environment["PATH"] ?? "").split(separator: ":").map(String.init)

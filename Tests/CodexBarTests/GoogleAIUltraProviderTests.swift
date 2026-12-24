@@ -10,6 +10,22 @@ struct GoogleAIUltraProviderTests {
     """#
 
     @Test
+    func `a stale Hermes override still finds Hermes on PATH`() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try #require(FileManager.default.createFile(
+            atPath: home.appendingPathComponent("hermes").path,
+            contents: Data("#!/bin/sh\nprintf '%s' '\(Self.report)'".utf8),
+            attributes: [.posixPermissions: 0o700]))
+        let context = ProviderCutoverTestSupport.context(
+            environment: ["HOME": home.path, "PATH": home.path, "HERMES_CLI_PATH": home.path + "/gone"],
+            runtime: .cli)
+        let usage = try await GoogleAIUltraProviderDescriptor.descriptor.fetchOutcome(context: context).result.get()
+        #expect(usage.sourceLabel == "Hermes CLI")
+    }
+
+    @Test
     func `missing CLI and signed out Hermes give safe and distinct setup guidance`() async throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }
