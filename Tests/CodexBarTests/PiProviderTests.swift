@@ -400,12 +400,12 @@ struct PiProviderTests {
         #expect(snapshot.historyCoverageIsEstablished)
         #expect(snapshot.costProvenance == .listPriceEstimate)
 
-        let cached = PiSessionCostScanner.loadCachedDailyReport(
+        let cached = PiSessionCostScanner.loadCachedDailyReportResult(
             provider: .pi,
             since: day,
             until: day,
             now: day,
-            cacheRoot: env.cacheRoot)
+            cacheRoot: env.cacheRoot)?.report
         #expect(cached?.summary?.totalTokens == 30)
     }
 

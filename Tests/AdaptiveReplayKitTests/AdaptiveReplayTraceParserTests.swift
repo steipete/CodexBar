@@ -86,27 +86,6 @@ struct AdaptiveReplayTraceParserTests {
         }
     }
 
-    @Test
-    func `tolerant parsing skips malformed lines instead of failing`() throws {
-        let good = try self.encode(.menuOpen(timestamp: Self.referenceNow))
-        let text = "\(good)\nnot json\n\(good)"
-
-        let parsed = AdaptiveRefreshTraceParser.parseTolerantly(text)
-
-        #expect(parsed.count == 2)
-    }
-
-    @Test
-    func `tolerant parsing accepts CRLF and skips only malformed records`() throws {
-        let menuOpen = try self.encode(.menuOpen(timestamp: Self.referenceNow))
-        let refresh = try self.encode(.refreshCompleted(timestamp: Self.referenceNow.addingTimeInterval(1)))
-        let text = [menuOpen, "not json", refresh].joined(separator: "\r\n")
-
-        let parsed = AdaptiveRefreshTraceParser.parseTolerantly(text)
-
-        #expect(parsed.map(\.kind) == [.menuOpen, .refreshCompleted])
-    }
-
     /// `timerAdvanced` round-trips its two extra fields (`previousScheduledAt`,
     /// `candidateScheduledAt`) and leaves the signal fields (`menuAgeSeconds`,
     /// `lowPowerModeEnabled`, `thermalState`) nil, matching the type's field-presence contract.

@@ -1542,7 +1542,7 @@ extension CodexLocalProjectUsageTests {
         #expect(analytics.cost.knownAmount == 0)
         #expect(analytics.cost.pricedTokens == 10)
         #expect(analytics.cost.unpricedTokens == 20)
-        #expect(analytics.diagnostics.isMatched)
+        #expect(analytics.diagnostics.mismatches.isEmpty)
     }
 
     @Test
@@ -1604,7 +1604,7 @@ extension CodexLocalProjectUsageTests {
         #expect(baselineModel.cost.knownAmount == expectedKnownCost)
         #expect(baselineModel.cost.pricedTokens == Int64(fixture.input + fixture.output))
         #expect(baselineModel.cost.unpricedTokens == 0)
-        #expect(baseline.modelsAnalytics?.allWorkspaces.diagnostics.isMatched == true)
+        #expect(baseline.modelsAnalytics?.allWorkspaces.diagnostics.mismatches.isEmpty == true)
         let sidecar = CodexWorkspaceUsageSidecar(cacheRoot: env.cacheRoot)
         try sidecar.synchronizeSources(cache: cache, catalog: catalog)
         try sidecar.saveSnapshot(baseline, cache: cache, catalog: catalog)
@@ -1688,7 +1688,7 @@ extension CodexLocalProjectUsageTests {
         #expect(rehydratedModel.cost.knownAmount == expectedKnownCost)
         #expect(rehydratedModel.cost.pricedTokens == Int64(fixture.input + fixture.output))
         #expect(rehydratedModel.cost.unpricedTokens == 0)
-        #expect(rehydrated.modelsAnalytics?.allWorkspaces.diagnostics.isMatched == true)
+        #expect(rehydrated.modelsAnalytics?.allWorkspaces.diagnostics.mismatches.isEmpty == true)
     }
 
     @Test

@@ -175,10 +175,6 @@ enum ClaudeKeychainCredentialMatch: Equatable, Sendable {
         return persistentRefHash
     }
 
-    var isMismatch: Bool {
-        self == .mismatch
-    }
-
     var isUnavailable: Bool {
         self == .unavailable
     }

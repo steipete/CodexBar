@@ -100,7 +100,7 @@ struct PiSessionCostScannerCacheWriteTests {
             return file
         }
         PiSessionCostCacheIO.save(cache: predecessor, cacheRoot: fixture.env.cacheRoot)
-        #expect(PiSessionCostScanner.loadCachedDailyReport(
+        #expect(PiSessionCostScanner.loadCachedDailyReportResult(
             provider: .pi,
             since: fixture.day,
             until: fixture.day,

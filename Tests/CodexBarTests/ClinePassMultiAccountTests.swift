@@ -20,7 +20,7 @@ private actor ClinePassAccountFetchRecorder {
         self.requests.append(Request(
             accountID: context.selectedTokenAccountID,
             token: context.env[ClinePassProviderDescriptor.spec.environmentKey],
-            alias: context.env[ClinePassSettingsReader.alternateAPIKeyEnvironmentKey]))
+            alias: context.env[ClinePassProviderDescriptor.spec.environmentAliases[0]]))
     }
 }
 
@@ -99,14 +99,14 @@ struct ClinePassMultiAccountTests {
         let environment = ProviderEnvironmentResolver.resolve(
             base: [
                 ClinePassProviderDescriptor.spec.environmentKey: "ambient-token",
-                ClinePassSettingsReader.alternateAPIKeyEnvironmentKey: "alias-token",
+                ClinePassProviderDescriptor.spec.environmentAliases[0]: "alias-token",
             ],
             provider: .clinepass,
             config: ProviderConfig(id: .clinepass, apiKey: "config-token"),
             selectedAccount: account)
 
         #expect(environment[ClinePassProviderDescriptor.spec.environmentKey] == "account-token")
-        #expect(environment[ClinePassSettingsReader.alternateAPIKeyEnvironmentKey] == nil)
+        #expect(environment[ClinePassProviderDescriptor.spec.environmentAliases[0]] == nil)
         #expect(
             ProviderDescriptorRegistry.descriptor(for: .clinepass).credentials?
                 .resolveToken(environment: environment)?.token == "account-token")
@@ -144,7 +144,7 @@ struct ClinePassMultiAccountTests {
     @Test
     func `no selected account preserves configured key and environment precedence`() {
         let key = ClinePassProviderDescriptor.spec.environmentKey
-        let alias = ClinePassSettingsReader.alternateAPIKeyEnvironmentKey
+        let alias = ClinePassProviderDescriptor.spec.environmentAliases[0]
         for configuredKey in [nil, "config-token"] as [String?] {
             let environment = ProviderEnvironmentResolver.resolve(
                 base: [key: "ambient-token", alias: "alias-token", "UNRELATED": "kept"],

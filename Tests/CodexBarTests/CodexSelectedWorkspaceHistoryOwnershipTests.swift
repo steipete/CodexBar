@@ -109,7 +109,6 @@ extension CodexAccountScopedRefreshTests {
         let history = store.planUtilizationHistory(for: .codex)
         let buckets = try #require(store.planUtilizationHistory[.codex])
 
-        #expect(settings.activeManagedCodexAccount == nil)
         #expect(settings.codexAccountReconciliationSnapshot.matchingStoredAccountForLiveSystemAccount?.id == accountID)
         #expect(history.isEmpty)
         #expect(buckets.unscoped == [unscoped])

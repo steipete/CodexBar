@@ -22,8 +22,8 @@ struct KimiDesktopImporterTests {
         let expected =
             "eyJhbGciOiJIUzI1NiJ9.eyJ0eXAiOiJhY2Nlc3MiLCJhdWQiOiJraW1pLmNvbSIsImV4cCI6NDEwMjQ" +
             "0NDgwMH0.fixture-signature"
-        #expect(KimiCookieImporter.desktopAuthToken(region: .china, homeDirectory: home) == expected)
-        #expect(KimiCookieImporter.desktopAuthToken(region: .international, homeDirectory: home) == nil)
+        #expect(KimiCookieImporter.desktopCredential(region: .china, homeDirectory: home)?.token == expected)
+        #expect(KimiCookieImporter.desktopCredential(region: .international, homeDirectory: home) == nil)
     }
 }
 #endif

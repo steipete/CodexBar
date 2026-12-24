@@ -39,20 +39,14 @@ struct ClaudeOAuthHistoryCredentialRoutingTests {
                     fingerprint: fingerprint)
                 {
                     #expect(ClaudeOAuthCredentialsStore
-                        .matchingClaudeKeychainPersistentRefHashWithoutPrompt(for: matchingCLIRecord) == "opaque-ref")
-                    #expect(ClaudeOAuthCredentialsStore
-                        .matchingClaudeKeychainPersistentRefHashWithoutPrompt(for: differentCLIRecord) == nil)
-                    #expect(ClaudeOAuthCredentialsStore
-                        .matchingClaudeKeychainPersistentRefHashWithoutPrompt(for: matchingEnvironmentRecord) == nil)
-                    #expect(ClaudeOAuthCredentialsStore
-                        .matchingClaudeKeychainPersistentRefHashWithoutPrompt(for: matchingCodexBarRecord) == nil)
-                    #expect(ClaudeOAuthCredentialsStore
                         .claudeKeychainCredentialMatchWithoutPrompt(for: matchingCLIRecord) ==
                         .matched(persistentRefHash: "opaque-ref"))
                     #expect(ClaudeOAuthCredentialsStore
                         .claudeKeychainCredentialMatchWithoutPrompt(for: differentCLIRecord) == .mismatch)
                     #expect(ClaudeOAuthCredentialsStore
                         .claudeKeychainCredentialMatchWithoutPrompt(for: matchingEnvironmentRecord) == .notApplicable)
+                    #expect(ClaudeOAuthCredentialsStore
+                        .claudeKeychainCredentialMatchWithoutPrompt(for: matchingCodexBarRecord) == .notApplicable)
                 }
             }
         }
@@ -65,7 +59,6 @@ struct ClaudeOAuthHistoryCredentialRoutingTests {
                 .claudeKeychainCredentialMatchWithoutPrompt(for: matchingCLIRecord)
             #expect(unavailable == .unavailable)
             #expect(unavailable.isUnavailable)
-            #expect(!unavailable.isMismatch)
         }
 
         let absentStore = ClaudeOAuthCredentialsStore.ClaudeKeychainOverrideStore()

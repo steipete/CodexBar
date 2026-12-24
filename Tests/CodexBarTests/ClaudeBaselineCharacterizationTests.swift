@@ -765,15 +765,19 @@ extension ClaudeBaselineCharacterizationTests {
         #expect(strategyIDs == [expectedStrategyID])
     }
 
+    private static func isOAuthToken(_ token: String) -> Bool {
+        ClaudeCredentialRouting.resolve(tokenAccountToken: token, manualCookieHeader: nil).isOAuth
+    }
+
     @Test
     func `Claude OAuth token heuristics accept raw and bearer inputs`() {
-        #expect(TokenAccountSupportCatalog.isClaudeOAuthToken("sk-ant-oat-test-token"))
-        #expect(TokenAccountSupportCatalog.isClaudeOAuthToken("Bearer sk-ant-oat-test-token"))
+        #expect(Self.isOAuthToken("sk-ant-oat-test-token"))
+        #expect(Self.isOAuthToken("Bearer sk-ant-oat-test-token"))
     }
 
     @Test
     func `Claude OAuth token heuristics reject cookie shaped inputs`() {
-        #expect(!TokenAccountSupportCatalog.isClaudeOAuthToken("sessionKey=sk-ant-session"))
-        #expect(!TokenAccountSupportCatalog.isClaudeOAuthToken("Cookie: sessionKey=sk-ant-session; foo=bar"))
+        #expect(!Self.isOAuthToken("sessionKey=sk-ant-session"))
+        #expect(!Self.isOAuthToken("Cookie: sessionKey=sk-ant-session; foo=bar"))
     }
 }

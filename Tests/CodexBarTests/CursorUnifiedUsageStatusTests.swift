@@ -47,7 +47,7 @@ struct CursorUnifiedUsageStatusTests {
             baseURL: #require(URL(string: "https://cursor.test")),
             browserDetection: BrowserDetection(cacheTTL: 0),
             urlSession: session.urlSession)
-        let snapshot = try await probe.fetchWithManualCookies("auth=fixture")
+        let snapshot = try await probe.fetch(cookieHeaderOverride: "auth=fixture")
         let usage = snapshot.toUsageSnapshot(now: Self.now)
         #expect(session.requestCount == 4)
         #expect(!session.requestPaths.contains("/api/usage"))
@@ -186,7 +186,7 @@ struct CursorUnifiedUsageStatusTests {
             baseURL: #require(URL(string: "https://cursor.test")),
             browserDetection: BrowserDetection(cacheTTL: 0),
             urlSession: session.urlSession)
-        let snapshot = try await probe.fetchWithManualCookies("auth=fixture")
+        let snapshot = try await probe.fetch(cookieHeaderOverride: "auth=fixture")
         let usage = snapshot.toUsageSnapshot(now: Self.now)
         #expect(session.requestCount == 4)
         #expect(session.requestPaths.contains("/api/usage"))

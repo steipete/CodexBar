@@ -1662,20 +1662,6 @@ public enum ClaudeOAuthCredentialsStore {
     }
     #endif
 
-    /// Async version of load that handles expired tokens based on credential ownership.
-    /// - Claude CLI-owned credentials delegate refresh to Claude CLI.
-    /// - CodexBar-owned credentials refresh directly via token endpoint.
-    public static func loadWithAutoRefresh(
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        allowKeychainPrompt: Bool = true,
-        respectKeychainPromptCooldown: Bool = false) async throws -> ClaudeOAuthCredentials
-    {
-        try await self.loadRecordWithAutoRefresh(
-            environment: environment,
-            allowKeychainPrompt: allowKeychainPrompt,
-            respectKeychainPromptCooldown: respectKeychainPromptCooldown).credentials
-    }
-
     /// Record-preserving variant used when callers must distinguish the credential that actually won routing.
     public static func loadRecordWithAutoRefresh(
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -1838,26 +1824,6 @@ public enum ClaudeOAuthCredentialsStore {
             return false
         }
         return true
-    }
-
-    /// Returns the current Claude Code Keychain item's opaque persistent-reference hash without
-    /// falling back to a stored fingerprint. History ownership must prefer no identity over a
-    /// potentially stale identity when a non-interactive Keychain probe is unavailable.
-    public static func claudeKeychainPersistentRefHashWithoutPrompt() -> String? {
-        switch self.probeClaudeKeychainFingerprintWithoutPrompt() {
-        case .unavailable:
-            nil
-        case let .value(fingerprint):
-            fingerprint?.persistentRefHash
-        }
-    }
-
-    /// Returns the current Keychain item's persistent-reference hash only when it owns the credential
-    /// that actually won OAuth routing. Token material is compared in memory and is never hashed or persisted.
-    public static func matchingClaudeKeychainPersistentRefHashWithoutPrompt(
-        for record: ClaudeOAuthCredentialRecord) -> String?
-    {
-        self.claudeKeychainCredentialMatchWithoutPrompt(for: record).persistentRefHash
     }
 
     static func claudeKeychainCredentialMatchWithoutPrompt(
@@ -2554,10 +2520,6 @@ public enum ClaudeOAuthCredentialsStore {
         try await self.$taskCredentialsURLOverride.withValue(url) {
             try await operation()
         }
-    }
-
-    public static var currentCredentialsURLOverrideForTesting: URL? {
-        self.taskCredentialsURLOverride
     }
 
     static func withCredentialsProfileIdentifierOverrideForTesting<T>(
