@@ -32,6 +32,51 @@ struct ClaudeWebUsageExtraWindowTests {
     }
 
     @Test
+    func `web model window keeps its own reset without a shared weekly window`() throws {
+        let json = """
+        {
+          "seven_day_sonnet": { "utilization": 6, "resets_at": "2025-12-30T23:00:00Z" }
+        }
+        """
+        let webData = try ClaudeWebAPIFetcher.parseUsageResponse(Data(json.utf8))
+        let window = try #require(ClaudeUsageFetcher.webModelWindow(from: webData))
+
+        #expect(window.usedPercent == 6)
+        #expect(window.windowMinutes == 7 * 24 * 60)
+        #expect(window.resetsAt == ISO8601DateFormatter().date(from: "2025-12-30T23:00:00Z"))
+    }
+
+    @Test(arguments: ["seven_day_sonnet", "seven_day_opus"])
+    func `web model window prefers its own reset over the shared weekly reset`(modelKey: String) throws {
+        let json = """
+        {
+          "seven_day": { "utilization": 42, "resets_at": "2025-12-29T23:00:00Z" },
+          "\(modelKey)": { "utilization": 6, "resets_at": "2025-12-30T23:00:00Z" }
+        }
+        """
+        let webData = try ClaudeWebAPIFetcher.parseUsageResponse(Data(json.utf8))
+        let window = try #require(ClaudeUsageFetcher.webModelWindow(from: webData))
+
+        #expect(window.usedPercent == 6)
+        #expect(window.resetsAt == ISO8601DateFormatter().date(from: "2025-12-30T23:00:00Z"))
+    }
+
+    @Test
+    func `web model window falls back to the shared weekly reset when its own is missing`() throws {
+        let json = """
+        {
+          "seven_day": { "utilization": 42, "resets_at": "2025-12-29T23:00:00Z" },
+          "seven_day_sonnet": { "utilization": 6 }
+        }
+        """
+        let webData = try ClaudeWebAPIFetcher.parseUsageResponse(Data(json.utf8))
+        let window = try #require(ClaudeUsageFetcher.webModelWindow(from: webData))
+
+        #expect(window.usedPercent == 6)
+        #expect(window.resetsAt == ISO8601DateFormatter().date(from: "2025-12-29T23:00:00Z"))
+    }
+
+    @Test
     func `parses Claude prepaid credits in minor units`() throws {
         let data = Data(#"{"amount":10000,"currency":"usd"}"#.utf8)
         let cost = try #require(ClaudeWebAPIFetcher._parsePrepaidCreditsForTesting(data))

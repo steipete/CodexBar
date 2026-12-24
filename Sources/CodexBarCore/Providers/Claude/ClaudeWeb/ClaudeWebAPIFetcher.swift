@@ -199,6 +199,7 @@ public enum ClaudeWebAPIFetcher {
         public let weeklyPercentUsed: Double?
         public let weeklyResetsAt: Date?
         public let opusPercentUsed: Double?
+        public let opusResetsAt: Date?
         public let extraRateWindows: [NamedRateWindow]
         public fileprivate(set) var extraUsageCost: ProviderCostSnapshot?
         public let resetCredits: ClaudeRateLimitResetCreditsSnapshot?
@@ -215,6 +216,7 @@ public enum ClaudeWebAPIFetcher {
             weeklyPercentUsed: Double?,
             weeklyResetsAt: Date?,
             opusPercentUsed: Double?,
+            opusResetsAt: Date? = nil,
             extraRateWindows: [NamedRateWindow],
             extraUsageCost: ProviderCostSnapshot?,
             accountOrganization: String?,
@@ -231,6 +233,7 @@ public enum ClaudeWebAPIFetcher {
             self.weeklyPercentUsed = weeklyPercentUsed
             self.weeklyResetsAt = weeklyResetsAt
             self.opusPercentUsed = opusPercentUsed
+            self.opusResetsAt = opusResetsAt
             self.extraRateWindows = extraRateWindows
             self.extraUsageCost = extraUsageCost
             self.accountOrganization = accountOrganization
@@ -755,6 +758,7 @@ extension ClaudeWebAPIFetcher {
             weeklyPercentUsed: Self.numericValue(from: weekly?["utilization"]),
             weeklyResetsAt: ISO8601DateParser.parse(weekly?["resets_at"] as? String),
             opusPercentUsed: Self.numericValue(from: model?["utilization"]),
+            opusResetsAt: ISO8601DateParser.parse(model?["resets_at"] as? String),
             extraRateWindows: extraRateParse.windows,
             extraUsageCost: extraUsageCost,
             accountOrganization: nil,
