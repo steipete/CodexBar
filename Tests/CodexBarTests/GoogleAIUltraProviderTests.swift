@@ -143,8 +143,14 @@ struct GoogleAIUltraProviderTests {
     @Test
     func `OMP rejects malformed reports without exposing diagnostics`() {
         let now = Date(timeIntervalSince1970: 1_675_238_399)
+        let multiple = #"{"reports":[\#(Self.ompAccount),\#(Self.ompAccount)]}"#
+        #expect {
+            try GoogleAIUltraCLIFetchStrategy.omp.parse(Data(multiple.utf8), now: now)
+        } throws: { error in
+            (error as? ProviderFetchClassifiedError)?.kind == .parseFailure &&
+                error.localizedDescription.contains("OMP profile") && error.localizedDescription.contains("one")
+        }
         let inputs: [(String, ProviderFetchClassifiedError.Kind)] = [
-            (#"{"reports":[\#(Self.ompAccount),\#(Self.ompAccount)]}"#, .parseFailure),
             (#"{"reports":[],"disabledCredentials":[{"provider":"google-ai-ultra"}]}"#, .authenticationExpired),
             (#"{"reports":[],"accountsWithoutUsage":[{"provider":"google-ai-ultra"}]}"#, .providerUnavailable),
             (#"{"error":"private-marker"}"#, .providerUnavailable),

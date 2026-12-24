@@ -258,7 +258,11 @@ enum GoogleAIUltraCLIFetchStrategy: String, ProviderFetchStrategy {
                 let hasAccount = envelope.accountsWithoutUsage?.contains { $0.provider == "google-ai-ultra" }
                 throw hasAccount == true ? self.unavailable : self.signedOut
             }
-            // OMP lists accounts separately. Never guess which account owns the allowance.
+            if reports.count(where: { $0.provider == "google-ai-ultra" }) > 1 {
+                throw ProviderFetchClassifiedError(
+                    kind: .parseFailure,
+                    message: "Multiple Google AI Ultra accounts. Use an OMP profile with one Ultra account.")
+            }
             guard reports.count == 1, let report = reports.first, report.provider == "google-ai-ultra",
                   report.fetchedAt.timeIntervalSince1970 > 0 else { throw self.invalid }
             let monthly = report.limits.filter { $0.id == "monthly" }

@@ -50,8 +50,8 @@ omp usage --provider google-ai-ultra --json --no-extensions
 
 Without a CLI path override, `OMP_PROFILE` (or `PI_PROFILE` if unset) selects OMP when installed.
 CodexBar runs OMP once for that profile or the default. It never searches other profiles.
-Use a dedicated profile with one Ultra account. OMP 19.8.11 can refresh other providers in the same
-profile before filtering the output.
+Use a dedicated profile with one Ultra account. CodexBar reports an error if OMP returns multiple Ultra accounts.
+OMP 19.8.11 can refresh other providers in the same profile before filtering the output.
 
 The CLI handles authorization, renewal and quota requests. CodexBar never reads CLI credentials,
 runs authentication commands or connects to Google for usage. It runs the CLI with closed stdin, a private
