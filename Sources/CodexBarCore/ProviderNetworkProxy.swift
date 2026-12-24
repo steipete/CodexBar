@@ -228,6 +228,18 @@ public enum ProviderNetworkProxy {
         #endif
     }
 
+    /// Whether the app's proxy setting carries this request, or is invalid. A subprocess such as curl does not know
+    /// that setting and would connect directly. It does read the proxy variables the command line uses.
+    static func appSettingCarries(_ request: URLRequest) -> Bool {
+        let selection = self.selection
+        guard case .app = selection, let url = request.url else { return false }
+        do {
+            return try selection.endpoint(for: url) != nil
+        } catch {
+            return true
+        }
+    }
+
     public static func connectionError(_ error: Error, for request: URLRequest) -> Error {
         #if os(Linux)
         return error
