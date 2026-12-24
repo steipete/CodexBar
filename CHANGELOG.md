@@ -13,7 +13,7 @@
 - Codex: refreshing a long cost history takes about 40% less CPU time (#5880).
 - Codex: while a session is growing, a cost refresh of a long history needs about 100 MB at its peak instead of 245 MB (#5881).
 - Pi and OMP: opening Usage & Spend or starting a new day no longer reads the whole history again, and the first read takes about a sixth of the CPU time (#5884).
-- Claude and Codex: with a cost period of several months, the app needs about a third less memory at rest, and `codexbar cost` less than half (#5890).
+- Claude and Codex: with a cost period of a year, the app needs about a third less memory at rest, and `codexbar cost` less than half (#5890).
 - Muse Code: reading the local session logs takes about half the CPU time and no longer needs several times their size in memory (#5885).
 
 ### Fixed
@@ -28,6 +28,8 @@
 - CLI: `codexbar cards` shows long lines in full when the terminal has space next to the cards (#5883).
 - Copilot Free: the chat and completions rows show when they reset (#5887, #5888). Thanks @MeloMei!
 - Mistral: "Included API" is translated in the menu, the metric picker and the widget (#5883).
+- French, Russian and Swedish: the age of the last update no longer reads as a negative number, such as "-5 h" (#5891). Thanks @karthikodes!
+- Updates: an update through Homebrew uses the proxy set in the app or in macOS instead of hanging where only the proxy reaches GitHub (#5892). Thanks @LiXDQAQ!
 - Linux: without `XDG_RUNTIME_DIR`, the desktop app uses a temporary directory only if it belongs to you alone (#5878). Thanks @m1qaweb!
 
 ## 0.88.3 — 2026-12-24
