@@ -223,6 +223,24 @@ struct UsageFormatterTests {
         #expect(text.lowercased().contains("ago") || text.contains("前"))
     }
 
+    @Test(arguments: [("fr", "Mis à jour "), ("ru", "Обновлено "), ("sv", "Uppdaterad ")])
+    func `recent updates do not read as a negative time`(language: String, prefix: String) {
+        UsageFormatter.setLocalizationProvider { L($0, language: language) }
+        UsageFormatter.setLocaleProvider { Locale(identifier: language) }
+        defer {
+            UsageFormatter.clearLocalizationProvider()
+            UsageFormatter.clearLocaleProvider()
+        }
+
+        let now = Date(timeIntervalSince1970: 1_710_048_000)
+        for elapsed in [5 * 60, 5 * 3600] {
+            let text = UsageFormatter.updatedString(from: now.addingTimeInterval(-Double(elapsed)), now: now)
+            #expect(text.hasPrefix(prefix), "\(text)")
+            #expect(text.contains("5"), "\(text)")
+            #expect(!text.contains("-") && !text.contains("\u{2212}"), "\(text)")
+        }
+    }
+
     @Test
     func `absolute updated old`() {
         let now = Date()
