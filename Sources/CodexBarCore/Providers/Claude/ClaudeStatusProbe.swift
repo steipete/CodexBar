@@ -330,25 +330,17 @@ extension ClaudeStatusProbe {
         guard let resolved, self.isBinaryAvailable(resolved) else {
             throw ClaudeStatusProbeError.claudeNotInstalled
         }
-        do {
-            // Use a more robust capture configuration than the standard `/status` scrape:
-            // - Avoid the short idle-timeout which can terminate the session while CLI auth checks are still running.
-            // - We intentionally do not parse output here; success is "the command ran without timing out".
-            _ = try await ClaudeCLISession.current.capture(
-                subcommand: "/status",
-                binary: resolved,
-                accountScope: ClaudeAccountProfile.sessionScope(environment: environment),
-                timeout: timeout,
-                environment: environment,
-                idleTimeout: nil,
-                stopOnSubstrings: [],
-                settleAfterStop: 0.8,
-                sendEnterEvery: 0.8)
-            await ClaudeCLISession.current.reset()
-        } catch {
-            await ClaudeCLISession.current.reset()
-            throw error
-        }
+        // Ignore the status text and let the child save credentials before the observation window starts.
+        _ = try await ClaudeCLISession.current.capture(
+            subcommand: "/status",
+            binary: resolved,
+            accountScope: ClaudeAccountProfile.sessionScope(environment: environment),
+            timeout: timeout,
+            environment: environment,
+            idleTimeout: nil,
+            settleAfterStop: 0.8,
+            sendEnterEvery: 0.8,
+            waitForExit: true)
     }
 
     /// Prefer exact labels to garbled duplicates, and never scan past another quota's heading.
