@@ -720,9 +720,9 @@
 "reset_tomorrow_format" = "demain, %@";
 "Lasts until reset" = "Dure jusqu'à la réinitialisation";
 "1.5× headroom" = "marge de 1,5×";
-"Updated %@" = "%@ mis à jour";
-"Updated relative %@" = "%@ mis à jour";
-"Updated absolute %@" = "%@ mis à jour";
+"Updated %@" = "Mis à jour le %@";
+"Updated relative %@" = "Mis à jour %@";
+"Updated absolute %@" = "Mis à jour le %@";
 "Updated %@h ago" = "Mis à jour il y a %@h";
 "Updated %@m ago" = "Mis à jour il y a %@m";
 "Updated just now" = "Mis à jour tout à l'heure";
