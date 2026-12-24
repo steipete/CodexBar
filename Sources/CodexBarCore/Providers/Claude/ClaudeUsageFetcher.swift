@@ -1057,15 +1057,10 @@ extension ClaudeUsageFetcher {
                 currentDirectoryURL: workingDirectory,
                 label: "claude-direct-usage")
         }
+        // Only the waiting ends early, also when the caller cancels: the command may be saving a renewed sign-in.
         let waiter = Task { try await command.value }
-        // A measurement timeout leaves time to save credentials. Caller cancellation stops the child.
-        let outcome = await withTaskCancellationHandler {
-            await BoundedTaskJoin(sourceTask: waiter).value(joinGrace: .seconds(timeout))
-        } onCancel: {
-            command.cancel()
-        }
         let result: SubprocessResult
-        switch outcome {
+        switch await BoundedTaskJoin(sourceTask: waiter).value(joinGrace: .seconds(timeout)) {
         case let .value(value): result = value
         case let .failure(error): throw error
         case .timedOut: throw SubprocessRunnerError.timedOut("claude-direct-usage")

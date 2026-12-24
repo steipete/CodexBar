@@ -155,7 +155,7 @@ the cookie import.
 
 After sending `/exit`, CodexBar keeps the terminal open for up to three seconds so Claude Code can save a renewed login.
 Delegated OAuth refresh waits for that child to finish before checking for changed credentials.
-Cancelling a direct `/usage` retry stops its subprocess. A measurement timeout still allows the save to finish.
+A direct `/usage` retry that times out or is cancelled can still finish saving.
 Usage reads return without waiting for cleanup. The one-shot `usage` and `cards` commands flush their output
 before waiting for pending terminal cleanup to finish. Quitting the app can shorten this grace period.
 The CLI waits five seconds for `claude auth status --json`. A slow check can finish in the background for up to
