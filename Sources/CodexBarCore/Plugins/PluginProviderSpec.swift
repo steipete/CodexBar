@@ -52,6 +52,8 @@ public struct PluginProviderSpec: Sendable {
     public var progressColorStyle: ProviderBranding.ProgressColorStyle = .brand
     public let noDataMessage: String
     public var supportsTokenCost = false
+    /// Whether the generic token-cost menu section renders; plugins whose own detail rows carry spend can hide it.
+    public var showsCostMenuSection = true
     public var chartCalendar: Calendar?
     public var isCostUsageUnavailable: @Sendable (UsageSnapshot) -> Bool = { _ in false }
     public var settingsSection: ProviderSettingsSectionRegistration?
@@ -170,6 +172,7 @@ public struct PluginProviderSpec: Sendable {
                 supportsTokenCost: self.supportsTokenCost,
                 noDataMessage: { self.noDataMessage },
                 isUsageUnavailable: self.isCostUsageUnavailable,
+                showsCostMenuSection: self.showsCostMenuSection,
                 chartCalendar: self.chartCalendar),
             history: self.history,
             presentation: self.presentation,

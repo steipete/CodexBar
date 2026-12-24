@@ -125,5 +125,7 @@ public enum ProviderManifest {
         HiggsfieldProviderDescriptor.descriptor,
         GoogleAIUltraProviderDescriptor.descriptor,
         LumoProviderDescriptor.descriptor,
+        OpenGatewayProviderDescriptor.descriptor,
+        ArchitectInferenceProviderDescriptor.descriptor,
     ]
 }

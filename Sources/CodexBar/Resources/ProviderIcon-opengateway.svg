@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>OpenGateway</title>
+  <g transform="translate(0.5 7.1) scale(0.027193 0.027231)">
+    <rect x="36" y="36" width="420" height="578" rx="89" fill="none" stroke="currentColor" stroke-width="72"/>
+    <rect x="72" y="272" width="277" height="106" fill="currentColor"/>
+    <path d="M684 213 L684 125 A89 89 0 0 1 773 36 L1015 36 A89 89 0 0 1 1104 125 L1104 525 A89 89 0 0 1 1015 614 L773 614 A89 89 0 0 1 684 525 L684 436" fill="none" stroke="currentColor" stroke-width="72" opacity=".72"/>
+    <rect x="420" y="272" width="394" height="106" fill="currentColor" opacity=".88"/>
+    <path d="M833 220 L970 325 L833 430 Z" fill="currentColor" stroke="currentColor" stroke-width="38" stroke-linejoin="round" opacity=".88"/>
+  </g>
+</svg>

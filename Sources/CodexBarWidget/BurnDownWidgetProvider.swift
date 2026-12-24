@@ -125,6 +125,8 @@ enum BurnProviderChoice: String, AppEnum {
     case higgsfield
     case googleaiultra
     case lumo
+    case opengateway
+    case architectinference
 
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Provider")
 
@@ -252,6 +254,8 @@ enum BurnProviderChoice: String, AppEnum {
         .higgsfield: DisplayRepresentation(title: "Higgsfield"),
         .googleaiultra: DisplayRepresentation(title: "Google AI Ultra"),
         .lumo: DisplayRepresentation(title: "Proton Lumo"),
+        .opengateway: DisplayRepresentation(title: "OpenGateway"),
+        .architectinference: DisplayRepresentation(title: "Architect Inference"),
     ]
 
     var provider: UsageProvider {
