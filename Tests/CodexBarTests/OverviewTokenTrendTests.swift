@@ -333,6 +333,47 @@ struct OverviewTokenTrendTests {
     }
 
     @Test
+    func `DeepSeek monthly fallback uses its UTC bucket calendar for 24H idle hours`() throws {
+        var la = self.calendar
+        la.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let iso = ISO8601DateFormatter()
+        let now = try #require(iso.date(from: "2025-01-02T09:05:00Z")) // 2025-01-02 01:05 PST
+        let summary = DeepSeekUsageSummary(
+            todayTokens: 10000,
+            currentMonthTokens: 10000,
+            todayCost: 1.0,
+            currentMonthCost: 1.0,
+            requestCount: 5,
+            currentMonthRequestCount: 5,
+            topModel: nil,
+            categoryBreakdown: [],
+            daily: [
+                .init(date: "2025-01-01", totalTokens: 0, cost: 0, requestCount: 0),
+                .init(date: "2025-01-02", totalTokens: 10000, cost: 1.0, requestCount: 5),
+            ],
+            currency: "USD",
+            period: .currentMonth,
+            updatedAt: now)
+        let snapshot = summary.toCostUsageTokenSnapshot(calendar: la)
+        #expect(snapshot.bucketCalendar?.timeZone.secondsFromGMT() == 0)
+
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [.init(provider: .deepseek, displayName: "DeepSeek", snapshot: snapshot)],
+            now: now,
+            calendar: la))
+        let jan01Hour15PST = try #require(iso.date(from: "2025-01-01T23:00:00Z")) // 2025-01-01 15:00 PST (Jan 1 UTC)
+        let jan01Hour16PST = try #require(iso.date(from: "2025-01-02T00:00:00Z")) // 2025-01-01 16:00 PST (Jan 2 UTC)
+        let jan01Hour22PST = try #require(iso.date(from: "2025-01-02T06:00:00Z")) // 2025-01-01 22:00 PST (Jan 2 UTC)
+        let jan02Hour01PST = try #require(iso.date(from: "2025-01-02T09:00:00Z")) // 2025-01-02 01:00 PST (Jan 2 UTC)
+        #expect(trend.hours.buckets.first { $0.date == jan01Hour15PST }?.total.value == 0)
+        #expect(trend.hours.buckets.first { $0.date == jan01Hour16PST }?.total.value == nil)
+        #expect(trend.hours.buckets.first { $0.date == jan01Hour22PST }?.total.value == nil)
+        #expect(trend.hours.buckets.first { $0.date == jan02Hour01PST }?.total.value == nil)
+        #expect(trend.hours.total.hasGap)
+        #expect(trend.week.total.value == 10000)
+    }
+
+    @Test
     func `unobserved hours after a snapshot remain unknown instead of idle`() throws {
         let iso = ISO8601DateFormatter()
         let observedAt = try #require(iso.date(from: "2025-01-01T09:05:00Z"))

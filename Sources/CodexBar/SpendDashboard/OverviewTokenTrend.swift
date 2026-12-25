@@ -183,7 +183,10 @@ struct OverviewTokenTrend: Equatable, Sendable {
             hourIntervals: [DateInterval],
             observedOverride: Date?)
         {
-            let sourceCalendar = SpendDashboardModel.bucketCalendar(for: input.provider, displayCalendar: calendar)
+            let sourceCalendar = SpendDashboardModel.bucketCalendar(
+                for: input.provider,
+                snapshot: input.snapshot,
+                displayCalendar: calendar)
             let sourceEnd = sourceCalendar.startOfDay(for: input.snapshot.updatedAt)
             let sourceStart = sourceCalendar.date(
                 byAdding: .day,
