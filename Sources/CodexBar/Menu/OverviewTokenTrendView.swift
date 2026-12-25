@@ -315,13 +315,16 @@ struct OverviewTokenTrendView: View {
     }
 
     private func windowLimitReason(for index: Int?) -> String {
-        if let index, let days = self.trend.providerScannedDays[index] {
-            if days == 1 {
-                return L("cost_history_window_title") + ": " + L("Today")
-            }
-            return L("cost_history_days_title", days)
+        guard let index, let limit = self.trend.providerWindowLimits[index] else {
+            return L("Token history")
         }
-        return L("cost_history_window_title")
+        if let label = limit.label, !label.isEmpty {
+            return L(label)
+        }
+        if limit.days == 1 {
+            return L("Usage history (today)")
+        }
+        return L("Usage history (%d days)", limit.days)
     }
 
     private func exact(_ count: OverviewTokenTrend.Count, providerIndex: Int? = nil) -> String {

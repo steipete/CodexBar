@@ -72,9 +72,14 @@ struct OverviewTokenTrend: Equatable, Sendable {
         }
     }
 
+    struct WindowLimit: Equatable, Sendable {
+        let days: Int
+        let label: String?
+    }
+
     let calendar: Calendar
     let providers: [ProviderInstanceID]
-    let providerScannedDays: [Int?]
+    let providerWindowLimits: [WindowLimit?]
     let hours: Series
     let week: Series
     let month: Series
@@ -100,7 +105,7 @@ struct OverviewTokenTrend: Equatable, Sendable {
         let bounds = CostReportingPeriod.rolling(days: 30).bounds(now: now, calendar: calendar)
         let context = Context(bounds: bounds, now: now, calendar: calendar, hourIntervals: hourIntervals)
         let missingProviders = missingProviders.filter(Self.supportsTokenHistory)
-        let sources = inputs.filter { Self.supportsTokenHistory($0.provider) }.flatMap { input -> [Source] in
+        let sources = inputs.filter(Self.admitsInput).flatMap { input -> [Source] in
             let observedOverride = sourceObservationDates[input.id]
             if let snapshots = input.overviewSourceSnapshots {
                 return snapshots.enumerated().map { index, snapshot in
@@ -123,8 +128,10 @@ struct OverviewTokenTrend: Equatable, Sendable {
         }) else { return nil }
         let grouped = Dictionary(grouping: sources, by: \.provider)
         let providers = Set(grouped.keys).union(missingProviders).sorted { $0.rawValue < $1.rawValue }
-        let providerScannedDays = providers.map { provider in
-            (grouped[provider] ?? []).compactMap(\.limitedHistoryDays).min()
+        let providerWindowLimits = providers.map { provider in
+            (grouped[provider] ?? []).compactMap(\.windowLimit).min { lhs, rhs in
+                lhs.days != rhs.days ? lhs.days < rhs.days : (lhs.label != nil && rhs.label == nil)
+            }
         }
         func buckets(_ dates: [Date], using history: KeyPath<Source, [Date: Count]>) -> [Bucket] {
             dates.map { date in
@@ -142,7 +149,7 @@ struct OverviewTokenTrend: Equatable, Sendable {
         let hours = buckets(hourIntervals.map(\.start), using: \.hours)
         self.calendar = calendar
         self.providers = providers
-        self.providerScannedDays = providerScannedDays
+        self.providerWindowLimits = providerWindowLimits
         self.month = Series(days)
         self.week = Series(Array(days.suffix(7)))
         self.hours = Series(hours)
@@ -164,6 +171,17 @@ struct OverviewTokenTrend: Equatable, Sendable {
             cursor = interval.start.addingTimeInterval(-1)
         }
         return intervals.reversed()
+    }
+
+    private static func admitsInput(_ input: SpendDashboardModel.ProviderInput) -> Bool {
+        if self.supportsTokenHistory(input.provider) { return true }
+        guard input.sourceKind == .openCodex else { return false }
+        let snapshots = input.overviewSourceSnapshots ?? [input.snapshot]
+        return snapshots.contains { snapshot in
+            snapshot.last30DaysTokens != nil ||
+                snapshot.daily.contains { $0.totalTokens != nil } ||
+                snapshot.hourly.contains { $0.totalTokens != nil }
+        }
     }
 
     private static func supportsTokenHistory(_ id: ProviderInstanceID) -> Bool {
@@ -205,7 +223,7 @@ struct OverviewTokenTrend: Equatable, Sendable {
 
         let provider: ProviderInstanceID
         let nextExpiry: Date?
-        let limitedHistoryDays: Int?
+        let windowLimit: WindowLimit?
         var days: [Date: Count] = [:]
         var hours: [Date: Count] = [:]
 
@@ -227,8 +245,8 @@ struct OverviewTokenTrend: Equatable, Sendable {
                 input: input,
                 sourceCalendar: sourceCalendar,
                 context: context)
-            self.limitedHistoryDays = sourceDays.values.contains(where: \.hasWindowLimitGap)
-                ? max(1, input.snapshot.historyDays)
+            self.windowLimit = sourceDays.values.contains(where: \.hasWindowLimitGap)
+                ? WindowLimit(days: max(1, input.snapshot.historyDays), label: input.snapshot.historyLabel)
                 : nil
             self.nextExpiry = Self.nextExpiry(
                 sourceDays: sourceDays,

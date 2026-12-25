@@ -960,4 +960,99 @@ extension OverviewTokenTrendTests {
             #expect(subtitle.contains("Daily tokens (7D / 30D)"))
         }
     }
+
+    @Test
+    func `OpenCodex enrichment includes recorded tokens for providers without a native scanner`() throws {
+        let nativeCodex = self.input(.codex, id: "codex:first", today: 100)
+        let kimiSnapshot = self.input(.kimi, id: "kimi", today: 200).snapshot
+        let openCodexKimi = SpendDashboardModel.ProviderInput(
+            id: "kimi",
+            provider: .kimi,
+            displayName: "Kimi",
+            snapshot: kimiSnapshot,
+            sourceKind: .openCodex)
+        let publication = SpendDashboardPublication(
+            revision: 1,
+            generation: 1,
+            configuration: nil,
+            loadedAt: self.now,
+            isRefreshing: false,
+            inputs: [nativeCodex, openCodexKimi],
+            sources: [
+                SpendSourcePublication(
+                    id: nativeCodex.id,
+                    provider: .codex,
+                    displayName: nativeCodex.displayName,
+                    role: .subscription,
+                    state: .available),
+                SpendSourcePublication(
+                    id: openCodexKimi.id,
+                    provider: .kimi,
+                    displayName: openCodexKimi.displayName,
+                    role: .enrichment,
+                    state: .available),
+            ])
+        let model = publication.model(
+            requestedDays: 7,
+            now: self.now,
+            calendar: self.calendar,
+            preferredCurrencyCode: "USD",
+            includeOverviewTrend: true,
+            providerScope: [.codex, .kimi])
+        let trend = try #require(model.overviewTrend)
+        #expect(trend.providers == [.codex, .kimi])
+        #expect(trend.week.total.value == 300)
+        #expect(trend.week.totals.map(\.value) == [100, 200])
+        #expect(!trend.week.total.hasGap)
+
+        // When Kimi has no published OpenCodex feed, its absence does not trigger a missing-native warning.
+        let codexOnlyTrend = try #require(OverviewTokenTrend(
+            inputs: [nativeCodex],
+            missingProviders: [.kimi],
+            now: self.now,
+            calendar: self.calendar))
+        #expect(codexOnlyTrend.providers == [.codex])
+        #expect(codexOnlyTrend.week.total.value == 100)
+        #expect(!codexOnlyTrend.week.total.hasGap)
+    }
+
+    @Test
+    @MainActor
+    func `one-day month-to-date feed uses its own window label instead of naming the Today setting`() throws {
+        let iso = ISO8601DateFormatter()
+        let jan01Now = try #require(iso.date(from: "2025-01-01T12:00:00Z"))
+        let summary = DeepSeekUsageSummary(
+            todayTokens: 500,
+            currentMonthTokens: 500,
+            todayCost: 0.5,
+            currentMonthCost: 0.5,
+            requestCount: 2,
+            currentMonthRequestCount: 2,
+            topModel: nil,
+            categoryBreakdown: [],
+            daily: [.init(date: "2025-01-01", totalTokens: 500, cost: 0.5, requestCount: 2)],
+            currency: "USD",
+            period: .currentMonth,
+            updatedAt: jan01Now)
+        let snapshot = summary.toCostUsageTokenSnapshot(calendar: self.calendar)
+        #expect(snapshot.historyDays == 1)
+        #expect(snapshot.historyLabel == "This month")
+
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [.init(provider: .deepseek, displayName: "DeepSeek", snapshot: snapshot)],
+            now: jan01Now,
+            calendar: self.calendar))
+        #expect(trend.week.total.value == 500)
+        #expect(trend.week.total.hasWindowLimitGap)
+        #expect(!trend.week.total.hasMissingGap)
+
+        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            let view = OverviewTokenTrendView(trend: trend)
+            let help = view.coverageHelp(for: .init(period: .week))
+            #expect(help.contains("DeepSeek · This month"))
+            #expect(!help.contains("History window: Today"))
+            #expect(!help.contains("Unavailable"))
+            #expect(!help.contains("Turn on cost tracking or refresh"))
+        }
+    }
 }

@@ -404,11 +404,11 @@ struct OpenCodeGoTokenCostTests {
             #expect(series.total.hasGap)
         }
 
-        // The 7D tooltip explains that only Today was scanned instead of suggesting refresh.
+        // The 7D tooltip reports the available span instead of marking it unavailable or suggesting refresh.
         CodexBarLocalizationOverride.$appLanguage.withValue("en") {
             let view = OverviewTokenTrendView(trend: trend)
             let help = view.coverageHelp(for: .init(period: .week))
-            #expect(help.contains("OpenCode Go · History window: Today"))
+            #expect(help.contains("OpenCode Go · Usage history (today)"))
             #expect(!help.contains("Unavailable"))
             #expect(!help.contains("Turn on cost tracking or refresh"))
         }
