@@ -80,6 +80,7 @@ struct OverviewTokenTrend: Equatable, Sendable {
             Source(
                 summary: SpendDashboardModel.inputSummary(
                     input: input, costMultiplier: 1, bounds: bounds, calendar: calendar),
+                now: now,
                 calendar: calendar,
                 hourIntervals: hourIntervals)
         }
@@ -131,7 +132,12 @@ struct OverviewTokenTrend: Equatable, Sendable {
         var days: [Date: Count] = [:]
         var hours: [Date: Count] = [:]
 
-        init(summary: SpendDashboardModel.InputSummary, calendar: Calendar, hourIntervals: [DateInterval]) {
+        init(
+            summary: SpendDashboardModel.InputSummary,
+            now: Date,
+            calendar: Calendar,
+            hourIntervals: [DateInterval])
+        {
             let input = summary.input
             self.provider = input.provider
             // A partial scan cannot distinguish an idle day from one it has not read yet.
@@ -158,25 +164,28 @@ struct OverviewTokenTrend: Equatable, Sendable {
                 guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
                 day = calendar.startOfDay(for: next)
             }
-            self.addHours(input, calendar: calendar, hourIntervals: hourIntervals)
+            self.addHours(input, now: now, calendar: calendar, hourIntervals: hourIntervals)
         }
 
         /// A missing hour is idle only if the hourly feed reconciles to the source's day.
         private mutating func addHours(
             _ input: SpendDashboardModel.ProviderInput,
+            now: Date,
             calendar: Calendar,
             hourIntervals: [DateInterval])
         {
             let sourceCalendar = SpendDashboardModel.bucketCalendar(for: input.provider, displayCalendar: calendar)
-            let sourceEnd = sourceCalendar.startOfDay(for: input.snapshot.updatedAt)
+            let observedAt = input.snapshot.updatedAt
+            let sourceEnd = sourceCalendar.startOfDay(for: observedAt)
             let sourceStart = sourceCalendar.date(
                 byAdding: .day,
                 value: -(max(1, input.snapshot.historyDays) - 1),
                 to: sourceEnd) ?? sourceEnd
             let sourceRange = sourceStart...sourceEnd
+            let hourByStart = Dictionary(uniqueKeysWithValues: hourIntervals.map { ($0.start, $0) })
             // Idle days have no hourly rows. A covered zero-token source day proves every
-            // displayed hour wholly inside covered idle source days was idle.
-            for displayed in hourIntervals {
+            // observed displayed hour wholly inside covered idle source days was idle.
+            for displayed in hourIntervals where Self.hourIsObserved(displayed, observedAt: observedAt, now: now) {
                 guard let count = self.idleHourCount(
                     for: displayed,
                     sourceCalendar: sourceCalendar,
@@ -199,13 +208,18 @@ struct OverviewTokenTrend: Equatable, Sendable {
                     self.fillUnreportedHours(
                         in: interval,
                         hourIntervals: hourIntervals,
+                        observedAt: observedAt,
+                        now: now,
                         archiveIncomplete: daily.archiveIncomplete)
                 }
                 for (hour, entries) in Dictionary(grouping: rows, by: \.hour) {
+                    let observed = hourByStart[hour].map {
+                        Self.hourIsObserved($0, observedAt: observedAt, now: now)
+                    } ?? true
                     self.hours[hour] = Count(
                         value: SpendDashboardModel.safeIntSum(entries.compactMap(\.totalTokens)),
                         archiveIncomplete: daily.archiveIncomplete,
-                        hasGap: !reconciled || !entries.allSatisfy(\.tokensAreComplete))
+                        hasGap: !reconciled || !observed || !entries.allSatisfy(\.tokensAreComplete))
                 }
             }
         }
@@ -235,13 +249,23 @@ struct OverviewTokenTrend: Equatable, Sendable {
         private mutating func fillUnreportedHours(
             in day: DateInterval,
             hourIntervals: [DateInterval],
+            observedAt: Date,
+            now: Date,
             archiveIncomplete: Bool)
         {
-            for displayed in hourIntervals where displayed.start >= day.start && displayed.end <= day.end {
+            for displayed in hourIntervals where displayed.start >= day.start && displayed.end <= day.end &&
+                Self.hourIsObserved(displayed, observedAt: observedAt, now: now)
+            {
                 self.hours[displayed.start] = Count(
                     value: archiveIncomplete ? nil : 0,
                     archiveIncomplete: archiveIncomplete)
             }
+        }
+
+        /// Completed hours require the snapshot to reach the end of the hour; the current
+        /// in-progress hour only requires the snapshot to have observed into it.
+        private static func hourIsObserved(_ hour: DateInterval, observedAt: Date, now: Date) -> Bool {
+            hour.end <= now ? hour.end <= observedAt : hour.start <= observedAt
         }
     }
 }

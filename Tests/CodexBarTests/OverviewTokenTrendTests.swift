@@ -246,7 +246,7 @@ struct OverviewTokenTrendTests {
             .mistral,
             today: 0,
             date: "2024-12-31",
-            updatedAt: self.now.addingTimeInterval(-14 * 3600))
+            updatedAt: self.now.addingTimeInterval(-12 * 3600 - 40 * 60)) // 2024-12-31 23:50 UTC
         let partial = try #require(OverviewTokenTrend(inputs: [codex, staleMistral], now: self.now, calendar: la))
         #expect(partial.hours.total.value == 30)
         #expect(partial.hours.total.hasGap)
@@ -268,7 +268,58 @@ struct OverviewTokenTrendTests {
     }
 
     @Test
+    func `unobserved hours after a snapshot remain unknown instead of idle`() throws {
+        let iso = ISO8601DateFormatter()
+        let observedAt = try #require(iso.date(from: "2025-01-01T09:05:00Z"))
+        let now = try #require(iso.date(from: "2025-01-01T12:05:00Z"))
+        let hour08 = try #require(iso.date(from: "2025-01-01T08:00:00Z"))
+        let hour09 = try #require(iso.date(from: "2025-01-01T09:00:00Z"))
+        let hour10 = try #require(iso.date(from: "2025-01-01T10:00:00Z"))
+        let hour11 = try #require(iso.date(from: "2025-01-01T11:00:00Z"))
+        let hour12 = try #require(iso.date(from: "2025-01-01T12:00:00Z"))
+
+        let idleInput = self.input(.codex, today: 0, date: "2025-01-01", updatedAt: observedAt)
+        let idleTrend = try #require(OverviewTokenTrend(inputs: [idleInput], now: now, calendar: self.calendar))
+        #expect(idleTrend.hours.buckets.first { $0.date == hour08 }?.total.value == 0)
+        #expect(idleTrend.hours.buckets.first { $0.date == hour09 }?.total.value == nil)
+        #expect(idleTrend.hours.buckets.first { $0.date == hour10 }?.total.value == nil)
+        #expect(idleTrend.hours.buckets.first { $0.date == hour11 }?.total.value == nil)
+        #expect(idleTrend.hours.buckets.first { $0.date == hour12 }?.total.value == nil)
+        #expect(idleTrend.hours.total.value == nil)
+        #expect(idleTrend.hours.total.hasGap)
+
+        let activeInput = self.input(
+            .codex,
+            today: 30,
+            hourly: [
+                .init(hour: hour08, totalTokens: 18, costUSD: nil),
+                .init(hour: hour09, totalTokens: 12, costUSD: nil),
+            ],
+            date: "2025-01-01",
+            updatedAt: observedAt)
+        let activeTrend = try #require(OverviewTokenTrend(inputs: [activeInput], now: now, calendar: self.calendar))
+        let bucket08 = try #require(activeTrend.hours.buckets.first { $0.date == hour08 })
+        let bucket09 = try #require(activeTrend.hours.buckets.first { $0.date == hour09 })
+        #expect(bucket08.total.value == 18)
+        #expect(!bucket08.total.hasGap)
+        #expect(bucket09.total.value == 12)
+        #expect(bucket09.total.hasGap)
+        #expect(activeTrend.hours.buckets.first { $0.date == hour10 }?.total.value == nil)
+        #expect(activeTrend.hours.buckets.first { $0.date == hour11 }?.total.value == nil)
+        #expect(activeTrend.hours.buckets.first { $0.date == hour12 }?.total.value == nil)
+        #expect(activeTrend.hours.total.value == 30)
+        #expect(activeTrend.hours.total.hasGap)
+
+        let sameHourObserved = try #require(iso.date(from: "2025-01-01T12:02:00Z"))
+        let freshInput = self.input(.codex, today: 0, date: "2025-01-01", updatedAt: sameHourObserved)
+        let freshTrend = try #require(OverviewTokenTrend(inputs: [freshInput], now: now, calendar: self.calendar))
+        #expect(freshTrend.hours.buckets.last?.total.value == 0)
+        #expect(!freshTrend.hours.total.hasGap)
+    }
+
+    @Test
     func `an archive backlog preserves uncertainty but only a gap inside the range warns`() throws {
+        let evalNow = self.now.addingTimeInterval(11 * 3600)
         let hour = try #require(self.calendar.dateInterval(of: .hour, for: self.now)?.start)
         let input = self.input(
             .codex,
@@ -276,9 +327,10 @@ struct OverviewTokenTrendTests {
             older: 20,
             hourly: [.init(hour: hour, totalTokens: 30, costUSD: nil)],
             archiveIncomplete: true,
-            olderGap: true)
+            olderGap: true,
+            updatedAt: evalNow)
         let trend = try #require(OverviewTokenTrend(
-            inputs: [input], now: self.now.addingTimeInterval(11 * 3600), calendar: self.calendar))
+            inputs: [input], now: evalNow, calendar: self.calendar))
         #expect(trend.month.total.hasGap)
         #expect(trend.month.total.value == 50)
         for series in [trend.week, trend.hours] {

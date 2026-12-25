@@ -338,7 +338,10 @@ extension StatusItemController {
         let spendProviders = providerScopes.spend
         let spendProviderCount = self.overviewSpendSubscriptionCount(providers: spendProviders)
         let spendModel = !spendProviders.isEmpty
-            ? self.overviewSpendDashboardModel(providers: spendProviders, includeOverviewTrend: true)
+            ? self.overviewSpendDashboardModel(
+                providers: spendProviders,
+                includeOverviewTrend: true,
+                now: self.overviewTrendNow())
             : nil
         if let trend = spendModel?.overviewTrend {
             let chart = OverviewTokenTrendView(trend: trend)

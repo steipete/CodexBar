@@ -956,6 +956,81 @@ extension StatusMenuTests {
         #expect(!ids.contains("overviewShareStats"))
     }
 
+    @Test
+    func `reopening cached overview menu after an hour rollover refreshes the token chart window`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.selectedMenuProvider = .codex
+        settings.mergedMenuLastSelectedWasOverview = true
+        settings.costSummaryDisplayStyle = .both
+        settings.costUsageEnabled = true
+        enableTestProviders([.codex, .claude], settings: settings)
+
+        let calendar = settings.costUsageBucketCalendar
+        let baseHour = try #require(calendar.dateInterval(of: .hour, for: Date())?.start)
+        var currentNow = baseHour.addingTimeInterval(55 * 60)
+        let nextHour = baseHour.addingTimeInterval(3600)
+        let components = calendar.dateComponents([.year, .month, .day], from: currentNow)
+        let day = try String(
+            format: "%04d-%02d-%02d",
+            #require(components.year),
+            #require(components.month),
+            #require(components.day))
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        store._setTokenSnapshotForTesting(CostUsageTokenSnapshot(
+            sessionTokens: 100,
+            sessionCostUSD: 1,
+            last30DaysTokens: 100,
+            last30DaysCostUSD: 1,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                CostUsageDailyReport.Entry(
+                    date: day,
+                    inputTokens: 60,
+                    outputTokens: 40,
+                    totalTokens: 100,
+                    requestCount: 1,
+                    costUSD: 1,
+                    modelsUsed: ["test-model"],
+                    modelBreakdowns: nil),
+            ],
+            hourly: [
+                .init(hour: baseHour, totalTokens: 100, costUSD: 1),
+            ],
+            updatedAt: currentNow), provider: .codex)
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+        controller.overviewTrendNow = { currentNow }
+
+        let menu = try #require(controller.mergedMenu)
+        controller.menuWillOpen(menu)
+        controller.menuDidClose(menu)
+        let menuKey = ObjectIdentifier(menu)
+        #expect(!controller.menuNeedsRefresh(menu))
+        #expect(controller.menuOverviewTrendHours[menuKey] == baseHour)
+        #expect(!controller.overviewTrendWindowExpired(in: menu))
+
+        currentNow = nextHour.addingTimeInterval(5 * 60)
+        #expect(!controller.menuNeedsRefresh(menu))
+        #expect(controller.overviewTrendWindowExpired(in: menu))
+
+        controller.menuWillOpen(menu)
+        defer { controller.menuDidClose(menu) }
+        #expect(controller.menuOverviewTrendHours[menuKey] == nextHour)
+        #expect(!controller.overviewTrendWindowExpired(in: menu))
+    }
+
     private func overviewSpendSummaryIsPresent(
         style: CostSummaryDisplayStyle,
         costUsageEnabled: Bool) throws -> Bool

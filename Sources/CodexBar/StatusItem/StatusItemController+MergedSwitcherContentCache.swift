@@ -6,6 +6,7 @@ struct CachedMergedSwitcherMenuContent {
     let codexAccountDisplay: CodexAccountMenuDisplay?
     let tokenAccountDisplay: TokenAccountMenuDisplay?
     let localizationSignature: String
+    var overviewTrendBucketHour: Date?
     let items: [NSMenuItem]
 
     func matches(
@@ -29,6 +30,21 @@ struct MergedSwitcherContentCacheContext {
     let codexAccountDisplay: CodexAccountMenuDisplay?
     let tokenAccountDisplay: TokenAccountMenuDisplay?
     let contentVersion: Int?
+    let overviewTrendBucketHour: Date?
+
+    init(
+        menuWidth: CGFloat,
+        codexAccountDisplay: CodexAccountMenuDisplay?,
+        tokenAccountDisplay: TokenAccountMenuDisplay?,
+        contentVersion: Int?,
+        overviewTrendBucketHour: Date? = nil)
+    {
+        self.menuWidth = menuWidth
+        self.codexAccountDisplay = codexAccountDisplay
+        self.tokenAccountDisplay = tokenAccountDisplay
+        self.contentVersion = contentVersion
+        self.overviewTrendBucketHour = overviewTrendBucketHour
+    }
 }
 
 extension StatusItemController {
@@ -77,6 +93,9 @@ extension StatusItemController {
     {
         guard !items.isEmpty else { return }
 
+        let overviewTrendBucketHour = selection == .overview
+            ? (context.overviewTrendBucketHour ?? self.currentOverviewTrendBucketHour())
+            : nil
         let entry = CachedMergedSwitcherMenuContent(
             requiredMenuContentVersion: context.contentVersion ??
                 self.menuSession.renderedVersion(for: ObjectIdentifier(menu)) ??
@@ -85,6 +104,7 @@ extension StatusItemController {
             codexAccountDisplay: context.codexAccountDisplay,
             tokenAccountDisplay: context.tokenAccountDisplay,
             localizationSignature: self.lastMenuLocalizationSignature,
+            overviewTrendBucketHour: overviewTrendBucketHour,
             items: items)
         self.mergedSwitcherContentCaches[ObjectIdentifier(menu), default: [:]][selection] = entry
     }
@@ -100,12 +120,14 @@ extension StatusItemController {
     {
         let key = ObjectIdentifier(menu)
         guard let entry = self.mergedSwitcherContentCaches[key]?[selection] else { return nil }
+        let expectedTrendHour = selection == .overview ? self.currentOverviewTrendBucketHour() : nil
         guard entry.matches(
             requiredMenuContentVersion: self.menuSession.latestRequiredRebuildVersion,
             menuWidth: menuWidth,
             codexAccountDisplay: codexAccountDisplay,
             tokenAccountDisplay: tokenAccountDisplay,
-            localizationSignature: self.menuLocalizationSignature())
+            localizationSignature: self.menuLocalizationSignature()),
+            entry.overviewTrendBucketHour == expectedTrendHour
         else {
             self.mergedSwitcherContentCaches[key]?.removeValue(forKey: selection)
             return nil

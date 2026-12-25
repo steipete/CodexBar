@@ -121,6 +121,7 @@ extension StatusItemController {
         self.menuSession.removeMenu(key)
         self.menuReadinessSignatures.removeValue(forKey: key)
         self.menuIdentitySignatures.removeValue(forKey: key)
+        self.menuOverviewTrendHours.removeValue(forKey: key)
     }
 
     func cancelMenuWork(_ key: ObjectIdentifier) {
@@ -213,8 +214,9 @@ extension StatusItemController {
     func refreshMenuForOpenIfNeeded(_ menu: NSMenu, provider: UsageProvider?) {
         self.menuSession.clearNextOpenDeferral(ObjectIdentifier(menu))
         let weeklyOrderChanged = self.weeklyMenuOrderChanged(in: menu)
-        guard weeklyOrderChanged || self.menuNeedsRefresh(menu) else { return }
-        if !weeklyOrderChanged, self.canPreserveStaleMenuContentForInstantOpen(menu) {
+        let overviewTrendExpired = self.overviewTrendWindowExpired(in: menu)
+        guard weeklyOrderChanged || overviewTrendExpired || self.menuNeedsRefresh(menu) else { return }
+        if !weeklyOrderChanged, !overviewTrendExpired, self.canPreserveStaleMenuContentForInstantOpen(menu) {
             #if DEBUG
             self.menuLogger.debug(
                 "menu open kept existing content for instant render",
@@ -379,6 +381,27 @@ extension StatusItemController {
         self.menuReadinessSignatures[key] = self.menuAdjunctReadinessSignature()
         self.menuIdentitySignatures[key] = self.menuIdentitySignature(
             for: self.renderedProviders(for: menu))
+        self.recordOverviewTrendHour(for: menu)
+    }
+
+    func currentOverviewTrendBucketHour() -> Date? {
+        self.settings.costUsageBucketCalendar.dateInterval(of: .hour, for: self.overviewTrendNow())?.start
+    }
+
+    func overviewTrendWindowExpired(in menu: NSMenu) -> Bool {
+        guard let renderedHour = self.menuOverviewTrendHours[ObjectIdentifier(menu)] else { return false }
+        return renderedHour != self.currentOverviewTrendBucketHour()
+    }
+
+    func recordOverviewTrendHour(for menu: NSMenu) {
+        let key = ObjectIdentifier(menu)
+        if menu.items.contains(where: { ($0.representedObject as? String) == "overviewTokenTrend" }),
+           let hour = self.currentOverviewTrendBucketHour()
+        {
+            self.menuOverviewTrendHours[key] = hour
+        } else {
+            self.menuOverviewTrendHours.removeValue(forKey: key)
+        }
     }
 
     private func menuIdentitySignature(for providers: [UsageProvider]) -> String {

@@ -168,6 +168,8 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     var overviewSharePresentation = OverviewSharePresentation()
     var openMenuRebuildRequests = MenuRebuildRequestRegistry<ObjectIdentifier>()
     var menuIdentitySignatures: [ObjectIdentifier: String] = [:]
+    var menuOverviewTrendHours: [ObjectIdentifier: Date] = [:]
+    var overviewTrendNow: () -> Date = Date.init
     var codexAccountMenuProjectionRevalidationTask: Task<Void, Never>?
     var openMenuRebuildsClosingHostedSubviewMenus: Set<ObjectIdentifier> = []
     var parentMenuRebuildPendingAfterHostedSubviewClose = false

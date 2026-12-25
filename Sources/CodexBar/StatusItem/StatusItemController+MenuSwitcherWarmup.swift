@@ -51,11 +51,13 @@ extension StatusItemController {
         // Only skip speculative work. Attaching a tab still checks its live width and account display.
         let cached = self.mergedSwitcherContentCaches[ObjectIdentifier(menu)]
         let localization = self.menuLocalizationSignature()
+        let overviewTrendHour = self.currentOverviewTrendBucketHour()
         selections.removeAll { selection in
             if selection == switcher.selection { return true }
             guard let entry = cached?[selection] else { return false }
             return entry.requiredMenuContentVersion == self.menuSession.contentVersion &&
-                entry.localizationSignature == localization
+                entry.localizationSignature == localization &&
+                entry.overviewTrendBucketHour == (selection == .overview ? overviewTrendHour : nil)
         }
         guard !selections.isEmpty else { return }
         // Provider tabs measure the same set of contextual actions. Overview substitutes

@@ -31,13 +31,16 @@ extension StatusItemController {
                 menuWidth: context.menuWidth,
                 codexAccountDisplay: self.lastCodexAccountMenuDisplay,
                 tokenAccountDisplay: self.lastTokenAccountMenuDisplay,
-                contentVersion: nil)
+                contentVersion: nil,
+                overviewTrendBucketHour: outgoingSelection == .overview
+                    ? self.menuOverviewTrendHours[ObjectIdentifier(menu)] : nil)
             self.lastCodexAccountMenuDisplay = context.codexAccountDisplay
             self.lastTokenAccountMenuDisplay = context.tokenAccountDisplay
             self.rememberMergedSwitcherState(
                 context.switcherSelection,
                 includesOverview: self.lastSwitcherIncludesOverview)
             defer {
+                self.recordOverviewTrendHour(for: menu)
                 self.refreshMenuCardHeights(in: menu)
                 self.cacheVisibleMergedSwitcherContent(
                     in: menu,
