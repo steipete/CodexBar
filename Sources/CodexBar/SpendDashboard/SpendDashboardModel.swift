@@ -1216,11 +1216,12 @@ struct SpendDashboardModel: Equatable, Sendable {
         if let bucketCalendar = snapshot?.bucketCalendar {
             return self.gregorianCalendar(timeZone: bucketCalendar.timeZone)
         }
-        // Provider-specific by design: mistral openrouter xai display calendar
-        guard provider == .mistral || provider == .openrouter || provider == .xai else { return displayCalendar }
-        // Mistral, OpenRouter, and xAI label daily buckets and snapshot coverage by UTC day. Map each UTC boundary into
-        // the containing local dashboard day instead of reinterpreting the label as a local date.
-        return self.utcCalendar
+        if let firstParty = provider.firstPartyProvider,
+           let chartCalendar = ProviderDescriptorRegistry.descriptor(for: firstParty).tokenCost.chartCalendar
+        {
+            return self.gregorianCalendar(timeZone: chartCalendar.timeZone)
+        }
+        return displayCalendar
     }
 
     private static func currencyCode(_ rawValue: String) -> String? {

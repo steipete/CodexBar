@@ -374,6 +374,63 @@ struct OverviewTokenTrendTests {
     }
 
     @Test
+    func `OpenAI Admin snapshot uses its UTC billing calendar for 24H idle hours`() throws {
+        var la = self.calendar
+        la.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let iso = ISO8601DateFormatter()
+        let jan01Start = try #require(iso.date(from: "2025-01-01T00:00:00Z"))
+        let jan02Start = try #require(iso.date(from: "2025-01-02T00:00:00Z"))
+        let jan03Start = try #require(iso.date(from: "2025-01-03T00:00:00Z"))
+        let now = try #require(iso.date(from: "2025-01-02T09:05:00Z")) // 2025-01-02 01:05 PST
+        let apiUsage = OpenAIAPIUsageSnapshot(
+            daily: [
+                .init(
+                    day: "2025-01-01",
+                    startTime: jan01Start,
+                    endTime: jan02Start,
+                    costUSD: 0,
+                    requests: 0,
+                    inputTokens: 0,
+                    cachedInputTokens: 0,
+                    outputTokens: 0,
+                    totalTokens: 0,
+                    lineItems: [],
+                    models: []),
+                .init(
+                    day: "2025-01-02",
+                    startTime: jan02Start,
+                    endTime: jan03Start,
+                    costUSD: 1.5,
+                    requests: 5,
+                    inputTokens: 7000,
+                    cachedInputTokens: 0,
+                    outputTokens: 3000,
+                    totalTokens: 10000,
+                    lineItems: [],
+                    models: []),
+            ],
+            updatedAt: now,
+            historyDays: 30)
+        let snapshot = apiUsage.toCostUsageTokenSnapshot()
+        #expect(snapshot.bucketCalendar?.timeZone.secondsFromGMT() == 0)
+
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [.init(provider: .openai, displayName: "OpenAI", snapshot: snapshot)],
+            now: now,
+            calendar: la))
+        let jan01Hour15PST = try #require(iso.date(from: "2025-01-01T23:00:00Z")) // 2025-01-01 15:00 PST (Jan 1 UTC)
+        let jan01Hour16PST = try #require(iso.date(from: "2025-01-02T00:00:00Z")) // 2025-01-01 16:00 PST (Jan 2 UTC)
+        let jan01Hour22PST = try #require(iso.date(from: "2025-01-02T06:00:00Z")) // 2025-01-01 22:00 PST (Jan 2 UTC)
+        let jan02Hour01PST = try #require(iso.date(from: "2025-01-02T09:00:00Z")) // 2025-01-02 01:00 PST (Jan 2 UTC)
+        #expect(trend.hours.buckets.first { $0.date == jan01Hour15PST }?.total.value == 0)
+        #expect(trend.hours.buckets.first { $0.date == jan01Hour16PST }?.total.value == nil)
+        #expect(trend.hours.buckets.first { $0.date == jan01Hour22PST }?.total.value == nil)
+        #expect(trend.hours.buckets.first { $0.date == jan02Hour01PST }?.total.value == nil)
+        #expect(trend.hours.total.hasGap)
+        #expect(trend.week.total.value == 10000)
+    }
+
+    @Test
     func `unobserved hours after a snapshot remain unknown instead of idle`() throws {
         let iso = ISO8601DateFormatter()
         let observedAt = try #require(iso.date(from: "2025-01-01T09:05:00Z"))
