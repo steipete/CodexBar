@@ -188,8 +188,8 @@ extension CostUsageTokenSnapshot {
             costProvenance: self.costProvenance == .mixed ? .unknown : self.costProvenance,
             credentialScopeFingerprint: self.credentialScopeFingerprint,
             daily: entries,
-            updatedAt: self.updatedAt,
-            observedAt: self.observedAt)
+            updatedAt: self.updatedAt)
+        result.observedAt = self.observedAt
         result.historyEndDate = bounds.upperBound
         result.bucketCalendar = calendar
         return result

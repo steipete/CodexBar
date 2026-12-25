@@ -385,7 +385,7 @@ enum ProviderPluginSnapshotMapper {
         } else {
             .vendorMetered
         }
-        return CostUsageTokenSnapshot(
+        var snapshot = CostUsageTokenSnapshot(
             sessionTokens: nil,
             sessionCostUSD: nil,
             sessionRequests: nil,
@@ -399,8 +399,9 @@ enum ProviderPluginSnapshotMapper {
             meteredCostUSD: aggregation.totalEstimatedCost > 0 && meteredCost > 0 ? meteredCost : nil,
             costProvenance: provenance,
             daily: aggregation.daily,
-            updatedAt: windowEndDate,
-            observedAt: now)
+            updatedAt: windowEndDate)
+        snapshot.observedAt = now
+        return snapshot
     }
 
     private static func historyDate(

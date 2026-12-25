@@ -439,6 +439,23 @@ struct OverviewTokenTrendTests {
         #expect(trend.hours.buckets.first { $0.date == jan02Hour01PST }?.total.value == nil)
         #expect(trend.hours.total.hasGap)
         #expect(trend.week.total.value == 10000)
+
+        // When UTC midnight precedes local midnight (01:05 UTC Jan 2 = 17:05 PST Jan 1),
+        // the 24H chart still validates UTC source coverage and preserves idle Jan 1 UTC hours.
+        let beforeLocalMidnight = try #require(iso.date(from: "2025-01-02T01:05:00Z")) // 2025-01-01 17:05 PST
+        let earlyUsage = OpenAIAPIUsageSnapshot(
+            daily: apiUsage.daily,
+            updatedAt: beforeLocalMidnight,
+            historyDays: 30)
+        let earlyTrend = try #require(OverviewTokenTrend(
+            inputs: [.init(provider: .openai, displayName: "OpenAI", snapshot: earlyUsage.toCostUsageTokenSnapshot())],
+            now: beforeLocalMidnight,
+            calendar: la))
+        let jan01Hour17PST = try #require(iso.date(from: "2025-01-02T01:00:00Z")) // 2025-01-01 17:00 PST (Jan 2 UTC)
+        #expect(earlyTrend.hours.buckets.first { $0.date == jan01Hour15PST }?.total.value == 0)
+        #expect(earlyTrend.hours.buckets.first { $0.date == jan01Hour16PST }?.total.value == nil)
+        #expect(earlyTrend.hours.buckets.first { $0.date == jan01Hour17PST }?.total.value == nil)
+        #expect(earlyTrend.hours.total.hasGap)
     }
 
     @Test

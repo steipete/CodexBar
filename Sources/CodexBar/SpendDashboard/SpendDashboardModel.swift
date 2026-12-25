@@ -828,7 +828,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         return abs(lhs - rhs) <= tolerance
     }
 
-    private static func addHistoryTokens(
+    static func addHistoryTokens(
         _ entry: CostUsageDailyReport.Entry, input: ProviderInput, to total: Int?) -> Int?
     {
         guard total != nil else { return nil }
@@ -1229,7 +1229,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         return CheckedSum.integers(values)
     }
 
-    private static func completeIntSum(_ values: [Int?]) -> Int? {
+    static func completeIntSum(_ values: [Int?]) -> Int? {
         guard values.allSatisfy({ $0 != nil }) else { return nil }
         return self.safeIntSum(values.compactMap(\.self))
     }

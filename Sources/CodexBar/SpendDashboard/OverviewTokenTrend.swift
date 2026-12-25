@@ -86,7 +86,9 @@ struct OverviewTokenTrend: Equatable, Sendable {
                 hourIntervals: hourIntervals,
                 observedOverride: sourceObservationDates[input.id])
         }
-        guard sources.contains(where: { $0.days.values.contains { $0.value != nil } }) else { return nil }
+        guard sources.contains(where: {
+            $0.days.values.contains { $0.value != nil } || $0.hours.values.contains { $0.value != nil }
+        }) else { return nil }
         let grouped = Dictionary(grouping: sources, by: \.provider)
         let providers = Set(grouped.keys).union(missingProviders).sorted { $0.rawValue < $1.rawValue }
         func buckets(_ dates: [Date], using history: KeyPath<Source, [Date: Count]>) -> [Bucket] {
@@ -165,21 +167,22 @@ struct OverviewTokenTrend: Equatable, Sendable {
             self.provider = input.provider
             // A partial scan cannot distinguish an idle day from one it has not read yet.
             let interval = summary.historyScanIsPartial ? summary.scanInterval : summary.coveredInterval
-            guard let coverage = interval,
-                  summary.totalTokens != nil || (summary.historyScanIsPartial && summary.entries.isEmpty)
-            else { return }
-            let entries = Dictionary(grouping: summary.entries, by: \.day)
-            let knownEmpty = input.snapshot.historyIsFullyScanned && summary.hasCompleteTokenHistory
-            var day = coverage.lowerBound
-            while day <= coverage.upperBound {
-                let rows = (entries[day] ?? []).map(\.entry)
-                self.days[day] = Self.dayCount(
-                    rows: rows,
-                    input: input,
-                    knownEmpty: knownEmpty,
-                    archiveIncomplete: summary.historyScanIsPartial)
-                guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
-                day = calendar.startOfDay(for: next)
+            if let coverage = interval,
+               summary.totalTokens != nil || (summary.historyScanIsPartial && summary.entries.isEmpty)
+            {
+                let entries = Dictionary(grouping: summary.entries, by: \.day)
+                let knownEmpty = input.snapshot.historyIsFullyScanned && summary.hasCompleteTokenHistory
+                var day = coverage.lowerBound
+                while day <= coverage.upperBound {
+                    let rows = (entries[day] ?? []).map(\.entry)
+                    self.days[day] = Self.dayCount(
+                        rows: rows,
+                        input: input,
+                        knownEmpty: knownEmpty,
+                        archiveIncomplete: summary.historyScanIsPartial)
+                    guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+                    day = calendar.startOfDay(for: next)
+                }
             }
             self.addHours(
                 summary: summary,
@@ -279,8 +282,9 @@ struct OverviewTokenTrend: Equatable, Sendable {
             }
         }
 
-        /// Preserves per-source-day totals when two billing days map to the same display day
-        /// (for example, UTC billing days viewed across a DST fall-back in `Atlantic/Azores`).
+        /// Preserves per-source-day totals and validates native source coverage when the
+        /// billing calendar differs from the display calendar (for example, UTC billing days
+        /// before local midnight or across a DST fall-back in `Atlantic/Azores`).
         private func sourceDayCounts(
             summary: SpendDashboardModel.InputSummary,
             sourceCalendar: Calendar,
@@ -292,12 +296,47 @@ struct OverviewTokenTrend: Equatable, Sendable {
                 return self.days
             }
             let input = summary.input
-            let knownEmpty = input.snapshot.historyIsFullyScanned && summary.hasCompleteTokenHistory
-            var entriesByDay: [Date: [CostUsageDailyReport.Entry]] = [:]
-            for entry in input.snapshot.daily {
-                guard let day = SpendDashboardModel.sourceDay(entry.date, calendar: sourceCalendar) else { continue }
-                entriesByDay[day, default: []].append(entry)
+            let snapshot = input.snapshot
+            let settledForkGap = SpendDashboardModel.hasSettledCodexForkGap(input)
+            guard snapshot.historyCoverageIsEstablished || snapshot.historyScanIsPartial || settledForkGap else {
+                return [:]
             }
+            var entriesByDay: [Date: [CostUsageDailyReport.Entry]] = [:]
+            var tokens: Int? = snapshot.last30DaysTokens == nil ? nil : 0
+            var hasInvalidTokenHistory = false
+            for entry in snapshot.daily {
+                guard let day = SpendDashboardModel.sourceDay(entry.date, calendar: sourceCalendar) else {
+                    if !SpendDashboardModel.hasProvenZeroTokens(entry) {
+                        hasInvalidTokenHistory = true
+                        tokens = nil
+                    }
+                    continue
+                }
+                if sourceRange.contains(day) {
+                    tokens = SpendDashboardModel.addHistoryTokens(entry, input: input, to: tokens)
+                    entriesByDay[day, default: []].append(entry)
+                } else if day > sourceRange.upperBound, !SpendDashboardModel.hasProvenZeroTokens(entry) {
+                    hasInvalidTokenHistory = true
+                }
+            }
+            let hasCompleteTokenHistory = tokens != nil && tokens == snapshot.last30DaysTokens
+            let tokenAggregateIsConsistent = snapshot.last30DaysTokens == nil || hasCompleteTokenHistory
+            let nativeEntries = entriesByDay.values.flatMap(\.self)
+            let nativeTotalTokens: Int? = if hasInvalidTokenHistory || !tokenAggregateIsConsistent {
+                nil
+            } else if nativeEntries.isEmpty {
+                hasCompleteTokenHistory || settledForkGap ? 0 : nil
+            } else {
+                SpendDashboardModel.completeIntSum(nativeEntries.filter {
+                    !$0.hasOnlyIncompleteRequests && !SpendDashboardModel.isUnmeteredCodexForkDay($0, input: input)
+                }.map {
+                    SpendDashboardModel.nonnegative($0.totalTokens)
+                })
+            }
+            guard nativeTotalTokens != nil || (snapshot.historyScanIsPartial && nativeEntries.isEmpty) else {
+                return [:]
+            }
+            let knownEmpty = snapshot.historyIsFullyScanned && hasCompleteTokenHistory
             let start = max(sourceRange.lowerBound, sourceCalendar.startOfDay(for: window.lowerBound))
             let end = min(sourceRange.upperBound, sourceCalendar.startOfDay(for: window.upperBound))
             var counts: [Date: Count] = [:]
@@ -307,7 +346,7 @@ struct OverviewTokenTrend: Equatable, Sendable {
                     rows: entriesByDay[day] ?? [],
                     input: input,
                     knownEmpty: knownEmpty,
-                    archiveIncomplete: summary.historyScanIsPartial)
+                    archiveIncomplete: snapshot.historyScanIsPartial)
                 guard let next = sourceCalendar.date(byAdding: .day, value: 1, to: day) else { break }
                 day = sourceCalendar.startOfDay(for: next)
             }

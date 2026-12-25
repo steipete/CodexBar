@@ -247,8 +247,7 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         detailsAreComplete: Bool = false,
         hourly: [CostUsageHourlyEntry] = [],
         quotaSlices: [CostUsageTimedEntry] = [],
-        updatedAt: Date,
-        observedAt: Date? = nil)
+        updatedAt: Date)
     {
         self.sessionTokens = sessionTokens
         self.sessionCostUSD = sessionCostUSD
@@ -273,7 +272,6 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         self.hourly = hourly
         self.quotaSlices = quotaSlices
         self.updatedAt = updatedAt
-        self.observedAt = observedAt
     }
 
     package func droppingQuotaSlices() -> Self {
