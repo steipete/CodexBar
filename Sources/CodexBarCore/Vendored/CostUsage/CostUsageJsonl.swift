@@ -167,6 +167,63 @@ enum CostUsageJsonl {
             }
         }
 
+        /// Equivalent to calling `append(_:)` for each byte. A record that spans read chunks can be
+        /// megabytes of string payload (tool output, base64 images); while inside a string only `"`
+        /// and `\` change state, so jump between them with `memchr` instead of stepping every byte.
+        mutating func append(contentsOf base: UnsafePointer<UInt8>, count: Int) {
+            var index = 0
+            // Cached position of the next `"` at or after `index`; `count` when there is none.
+            var nextQuote = -1
+            while index < count {
+                guard self.sawNonWhitespace, case .notScalar = self.scalarState else {
+                    self.append(base[index])
+                    index += 1
+                    continue
+                }
+                guard self.insideString else {
+                    self.appendContainer(base[index])
+                    index += 1
+                    continue
+                }
+                if self.escaping {
+                    self.escaping = false
+                    index += 1
+                    continue
+                }
+                if nextQuote < index {
+                    nextQuote = Self.firstIndex(of: 0x22, in: base, from: index, to: count) ?? count
+                }
+                if let backslash = Self.firstIndex(of: 0x5C, in: base, from: index, to: nextQuote) {
+                    self.escaping = true
+                    index = backslash + 1
+                    continue
+                }
+                guard nextQuote < count else { return }
+                self.insideString = false
+                index = nextQuote + 1
+            }
+        }
+
+        private static func firstIndex(
+            of byte: UInt8,
+            in base: UnsafePointer<UInt8>,
+            from start: Int,
+            to end: Int) -> Int?
+        {
+            guard start < end else { return nil }
+            #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+            guard let match = memchr(base.advanced(by: start), Int32(byte), end - start) else { return nil }
+            return base.distance(to: match.assumingMemoryBound(to: UInt8.self))
+            #else
+            var index = start
+            while index < end {
+                if base[index] == byte { return index }
+                index += 1
+            }
+            return nil
+            #endif
+        }
+
         mutating func append(_ byte: UInt8) {
             if !self.sawNonWhitespace {
                 self.start(byte)
@@ -267,6 +324,27 @@ enum CostUsageJsonl {
             byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
         }
     }
+
+    #if DEBUG
+    /// Feeds `bytes` to one tail state byte by byte and to another in bulk spans cut at `splits`,
+    /// then reports whether both reached the same state.
+    static func bulkTailStateMatchesBytewiseForTesting(_ bytes: [UInt8], splits: [Int]) -> Bool {
+        var bytewise = JSONTailState()
+        for byte in bytes {
+            bytewise.append(byte)
+        }
+        var bulk = JSONTailState()
+        bytes.withUnsafeBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            var start = 0
+            for cut in (splits.filter { $0 > 0 && $0 < bytes.count }.sorted() + [bytes.count]) where cut > start {
+                bulk.append(contentsOf: base.advanced(by: start), count: cut - start)
+                start = cut
+            }
+        }
+        return bytewise == bulk
+    }
+    #endif
 
     @discardableResult
     static func scan(
@@ -441,9 +519,9 @@ enum CostUsageJsonl {
                         #endif
                         // A negative decoded line count can keep tail state alive across the flush.
                         if lineBytes < 0 || !jsonTailState.canSkipTerminatedSpanUpdates(count: index - segmentStart) {
-                            for byteIndex in segmentStart..<index {
-                                jsonTailState.append(base[byteIndex])
-                            }
+                            jsonTailState.append(
+                                contentsOf: base.advanced(by: segmentStart),
+                                count: index - segmentStart)
                         }
                         appendSegment(base.advanced(by: segmentStart), count: index - segmentStart)
                         let lineEndOffset = chunkStartOffset + Int64(index + 1)
@@ -453,9 +531,9 @@ enum CostUsageJsonl {
                         segmentStart = index + 1
                     }
                     if segmentStart < rawBuffer.count {
-                        for index in segmentStart..<rawBuffer.count {
-                            jsonTailState.append(base[index])
-                        }
+                        jsonTailState.append(
+                            contentsOf: base.advanced(by: segmentStart),
+                            count: rawBuffer.count - segmentStart)
                         appendSegment(base.advanced(by: segmentStart), count: rawBuffer.count - segmentStart)
                     }
                 }

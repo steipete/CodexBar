@@ -4870,7 +4870,8 @@ enum CostUsageScanner {
                         if malformed { scanIssueObserver?(); return }
                     }
 
-                    if !line.bytes.containsAscii(#""token_usage_record""#), line.bytes.containsAscii(#""usage""#) {
+                    let markers = CodexLineMarkers(scanning: line.bytes)
+                    if !markers.contains(.tokenUsageRecord), markers.contains(.usage) {
                         autoreleasepool {
                             guard let obj = (try? JSONSerialization.jsonObject(with: line.bytes)) as? [String: Any],
                                   obj["type"] == nil,
@@ -4894,19 +4895,12 @@ enum CostUsageScanner {
                         return
                     }
 
-                    guard
-                        line.bytes.containsAscii(#""event_msg""#)
-                        || line.bytes.containsAscii(#""turn_context""#)
-                        || line.bytes.containsAscii(#""session_meta""#)
-                        || line.bytes.containsAscii(#""inter_agent_communication_metadata""#)
-                        || line.bytes.containsAscii(#""token_usage_record""#)
-                    else { return }
+                    guard !markers.isDisjoint(with: [
+                        .eventMsg, .turnContext, .sessionMeta, .interAgentCommunicationMetadata, .tokenUsageRecord,
+                    ]) else { return }
 
-                    if line.bytes.containsAscii(#""type":"event_msg""#),
-                       !line.bytes.containsAscii(#""token_count""#),
-                       !line.bytes.containsAscii(#""task_started""#),
-                       !line.bytes.containsAscii(#""task_complete""#),
-                       !line.bytes.containsAscii(#""thread_settings_applied""#)
+                    if markers.contains(.typeEventMsg),
+                       markers.isDisjoint(with: [.tokenCount, .taskStarted, .taskComplete, .threadSettingsApplied])
                     {
                         return
                     }
