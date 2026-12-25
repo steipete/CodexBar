@@ -1347,6 +1347,81 @@ extension StatusMenuTests {
         #expect(controller.overviewTrendExpiryTimer != nil)
     }
 
+    @Test
+    func `open overview expiry defers while a native item is highlighted without rearming`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.selectedMenuProvider = .codex
+        settings.mergedMenuLastSelectedWasOverview = true
+        settings.costSummaryDisplayStyle = .both
+        settings.costUsageEnabled = true
+        settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        enableTestProviders([.codex, .claude], settings: settings)
+
+        let iso = ISO8601DateFormatter()
+        let hour10 = try #require(iso.date(from: "2025-01-02T10:00:00Z"))
+        let hour11 = try #require(iso.date(from: "2025-01-02T11:00:00Z"))
+        let hour12 = try #require(iso.date(from: "2025-01-02T12:00:00Z"))
+        var currentNow = try #require(iso.date(from: "2025-01-02T10:59:00Z"))
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        store._setTokenSnapshotForTesting(CostUsageTokenSnapshot(
+            sessionTokens: 100,
+            sessionCostUSD: 1,
+            last30DaysTokens: 100,
+            last30DaysCostUSD: 1,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                .init(
+                    date: "2025-01-02",
+                    inputTokens: 60,
+                    outputTokens: 40,
+                    totalTokens: 100,
+                    requestCount: 1,
+                    costUSD: 1,
+                    modelsUsed: ["gpt-5"],
+                    modelBreakdowns: nil),
+            ],
+            hourly: [.init(hour: hour10, totalTokens: 100, costUSD: 1)],
+            updatedAt: currentNow), provider: .codex)
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+        controller.overviewTrendNow = { currentNow }
+        controller.menuRefreshEnabledOverrideForTesting = true
+
+        let menu = try #require(controller.mergedMenu)
+        let menuKey = ObjectIdentifier(menu)
+        controller.menuWillOpen(menu)
+        defer { controller.menuDidClose(menu) }
+
+        let nativeItem = try #require(menu.items.first { $0.isEnabled && $0.view == nil })
+        controller.menu(menu, willHighlight: nativeItem)
+
+        // When expiry ticks during a native highlight, defer rebuild and do NOT rearm a 0s timer.
+        currentNow = hour11
+        controller.handleOverviewTrendExpiryTick(for: menu)
+        #expect(controller.overviewTrendExpiryTimer == nil)
+        #expect(controller.nativeHighlightDeferredMenuRebuilds[menuKey] != nil)
+        #expect(controller.menuOverviewTrendValidity[menuKey] == .init(start: hour10, end: hour11))
+
+        // Clearing the native highlight resumes the deferred rebuild and arms the next window.
+        controller.menu(menu, willHighlight: nil)
+        #expect(controller.nativeHighlightDeferredMenuRebuilds[menuKey] == nil)
+        controller.rebuildOpenMenuIfStillVisible(menu, provider: controller.menuProvider(for: menu))
+        #expect(controller.menuOverviewTrendValidity[menuKey] == .init(start: hour11, end: hour12))
+        #expect(controller.overviewTrendExpiryTimer != nil)
+    }
+
     private func overviewSpendSummaryIsPresent(
         style: CostSummaryDisplayStyle,
         costUsageEnabled: Bool) throws -> Bool

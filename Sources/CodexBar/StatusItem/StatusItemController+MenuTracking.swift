@@ -411,7 +411,8 @@ extension StatusItemController {
         guard self.openMenus[key] != nil,
               let validity = self.menuOverviewTrendValidity[key]
         else { return }
-        let delay = max(0, validity.end.timeIntervalSince(self.overviewTrendNow()))
+        let delay = validity.end.timeIntervalSince(self.overviewTrendNow())
+        guard delay > 0 else { return }
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, let menu = self.openMenus[key] else { return }
@@ -434,8 +435,9 @@ extension StatusItemController {
             self.invalidateMenus(refreshOpenMenus: false)
             return
         }
+        // `rebuildOpenMenuIfStillVisible` arms the next expiry via `markMenuFresh` once rebuilt,
+        // or defers cleanly until a native menu highlight clears without spinning on an elapsed deadline.
         self.rebuildOpenMenuIfStillVisible(menu, provider: self.menuProvider(for: menu))
-        self.scheduleOverviewTrendExpiryRefreshIfNeeded(for: menu)
     }
 
     private func menuIdentitySignature(for providers: [UsageProvider]) -> String {

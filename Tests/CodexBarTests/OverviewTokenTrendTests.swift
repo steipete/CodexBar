@@ -1055,4 +1055,133 @@ extension OverviewTokenTrendTests {
             #expect(!help.contains("Turn on cost tracking or refresh"))
         }
     }
+
+    @Test
+    @MainActor
+    func `retained Codex history preserves OpenCodex overview component snapshots`() async throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let iso = ISO8601DateFormatter()
+        let now = try #require(iso.date(from: "2025-01-02T12:00:00Z"))
+
+        let config = SpendDashboardConfiguration(
+            costUsageEnabled: true,
+            providerIDs: ["codex"],
+            codexAccountIdentities: ["codex:first"],
+            sourceOwnershipFingerprints: ["codex:first:scope"],
+            sourceRevisions: ["codex:rev1"],
+            bucketTimeZoneIdentifier: "UTC",
+            openCodexUsageLogsEnabled: true)
+        var secondConfig = config
+        secondConfig.sourceRevisions = ["codex:rev2"]
+
+        let completeNative = CostUsageTokenSnapshot(
+            sessionTokens: 100,
+            sessionCostUSD: 1.0,
+            last30DaysTokens: 100,
+            last30DaysCostUSD: 1.0,
+            currencyCode: "USD",
+            historyDays: 30,
+            historyCoverageIsEstablished: true,
+            daily: [
+                .init(
+                    date: "2025-01-02",
+                    inputTokens: 80,
+                    outputTokens: 20,
+                    totalTokens: 100,
+                    requestCount: 1,
+                    costUSD: 1.0,
+                    modelsUsed: ["gpt-5"],
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: now)
+        let incompleteNative = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: nil,
+            last30DaysTokens: nil,
+            last30DaysCostUSD: nil,
+            currencyCode: "USD",
+            historyDays: 30,
+            historyCoverageIsEstablished: false,
+            historyScanIsPartial: true,
+            daily: [],
+            updatedAt: now.addingTimeInterval(60))
+        let openCodexEntry = OpenCodexUsageEntry(
+            requestID: "oc-codex-1",
+            timestamp: now.addingTimeInterval(-3600),
+            provider: "openai",
+            model: "openai/gpt-5",
+            usageStatus: .reported,
+            conversationID: "oc-conv-1",
+            usage: OpenCodexTokenUsage(inputTokens: 15, outputTokens: 5, totalTokens: 20),
+            totalTokens: 20)
+
+        let firstRequest = SpendDashboardLoadRequest(
+            configuration: config,
+            capturedInputs: [],
+            unavailableSourceIDs: [],
+            codexRequests: [],
+            now: now,
+            force: false)
+        let secondRequest = SpendDashboardLoadRequest(
+            configuration: secondConfig,
+            capturedInputs: [],
+            unavailableSourceIDs: [],
+            codexRequests: [],
+            now: now.addingTimeInterval(60),
+            force: false)
+
+        let firstMerged = SpendDashboardSource.mergingOpenCodexInputsWithObservation(
+            [SpendDashboardModel.ProviderInput(
+                id: "codex:first",
+                provider: .codex,
+                displayName: "Codex",
+                snapshot: completeNative)],
+            request: firstRequest,
+            environment: ["OPENCODEX_HOME": "/tmp/codexbar-test-opencodex"],
+            entryLoader: { _ in [openCodexEntry] })
+        let secondMerged = SpendDashboardSource.mergingOpenCodexInputsWithObservation(
+            [SpendDashboardModel.ProviderInput(
+                id: "codex:first",
+                provider: .codex,
+                displayName: "Codex",
+                snapshot: incompleteNative)],
+            request: secondRequest,
+            environment: ["OPENCODEX_HOME": "/tmp/codexbar-test-opencodex"],
+            entryLoader: { _ in [openCodexEntry] })
+
+        #expect(firstMerged.inputs.first?.overviewSourceSnapshots?.count == 2)
+        #expect(secondMerged.inputs.first?.overviewSourceSnapshots?.count == 2)
+
+        var activeRequest = firstRequest
+        var latestPublication = SpendDashboardPublication.empty
+        let gate = SpendDashboardResultBatchGate()
+        let controller = SpendDashboardController(
+            requestBuilder: { _ in activeRequest },
+            loader: { request in await gate.load(request) },
+            publicationHandler: { publication in latestPublication = publication })
+
+        controller.update(configuration: config)
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(inputs: firstMerged.inputs, failedSourceIDs: []))
+        await expectEventually { !controller.isRefreshing }
+
+        activeRequest = secondRequest
+        controller.update(configuration: secondConfig)
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(inputs: secondMerged.inputs, failedSourceIDs: []))
+        await expectEventually { !controller.isRefreshing }
+
+        let model = latestPublication.model(
+            requestedDays: 7,
+            now: now.addingTimeInterval(60),
+            calendar: utc,
+            preferredCurrencyCode: "USD",
+            includeOverviewTrend: true,
+            providerScope: [.codex])
+        #expect(model.groups.first?.totalTokens == 120)
+        let trend = try #require(model.overviewTrend)
+        #expect(trend.week.total.value == 120)
+        #expect(!trend.week.total.hasGap)
+    }
 }

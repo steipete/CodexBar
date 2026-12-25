@@ -1327,6 +1327,7 @@ final class SpendDashboardController {
             var input = incoming
             if previous.snapshot.retainsCodexHistory(over: incoming.snapshot) {
                 input.snapshot = previous.snapshot
+                input.overviewSourceSnapshots = previous.overviewSourceSnapshots
             }
             let details = previous.retainedDetailSnapshot ?? previous.snapshot
             if !incoming.snapshot.detailsAreComplete, details.detailsAreComplete {
