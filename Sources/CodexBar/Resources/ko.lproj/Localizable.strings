@@ -2638,3 +2638,15 @@
 "Use a read-only token from your Hetzner project's Security settings." = "Hetzner 프로젝트의 보안 설정에서 발급한 읽기 전용 토큰을 사용하세요.";
 "Paste project API token…" = "프로젝트 API 토큰 붙여넣기…";
 "This month (UTC, excl. VAT)" = "이번 달(UTC, 부가세 제외)";
+"Next invoice (excl. VAT)" = "다음 청구서(부가세 제외)";
+"Consumed this month" = "이번 달 사용액";
+"Carried over" = "이월됨";
+"Next invoice timing" = "다음 청구 시점";
+"Inference tokens" = "추론 토큰";
+"End of month (min met)" = "월말(최소 금액 충족)";
+"End of month (3-mo cycle)" = "월말(3개월 주기)";
+"Deferred (under €10 min, up to 3 mo)" = "연기됨(€10 최소 금액 미만, 최대 3개월)";
+"Deferred (under $10 min, up to 3 mo)" = "연기됨($10 최소 금액 미만, 최대 3개월)";
+"No charges (€10 min or 3 mo)" = "청구 없음(€10 최소 금액 또는 3개월)";
+"No charges ($10 min or 3 mo)" = "청구 없음($10 최소 금액 또는 3개월)";
+"Additional inference tokens" = "추가 추론 토큰";

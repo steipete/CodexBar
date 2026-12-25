@@ -2646,3 +2646,15 @@
 "Use a read-only token from your Hetzner project's Security settings." = "請使用在 Hetzner 專案安全性設定中建立的唯讀權杖。";
 "Paste project API token…" = "貼上專案 API 權杖…";
 "This month (UTC, excl. VAT)" = "本月（UTC，未含加值稅）";
+"Next invoice (excl. VAT)" = "下次帳單（未含加值稅）";
+"Consumed this month" = "本月消耗";
+"Carried over" = "結轉";
+"Next invoice timing" = "下次帳單時間";
+"Inference tokens" = "推論權杖";
+"End of month (min met)" = "月底（已達最低金額）";
+"End of month (3-mo cycle)" = "月底（3 個月週期）";
+"Deferred (under €10 min, up to 3 mo)" = "延後（低於 €10 最低金額，最多 3 個月）";
+"Deferred (under $10 min, up to 3 mo)" = "延後（低於 $10 最低金額，最多 3 個月）";
+"No charges (€10 min or 3 mo)" = "無費用（€10 最低金額或 3 個月）";
+"No charges ($10 min or 3 mo)" = "無費用（$10 最低金額或 3 個月）";
+"Additional inference tokens" = "其他推論權杖";

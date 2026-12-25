@@ -2670,3 +2670,15 @@
 "Use a read-only token from your Hetzner project's Security settings." = "Hetzner プロジェクトのセキュリティ設定で発行した読み取り専用トークンを使用してください。";
 "Paste project API token…" = "プロジェクト API トークンを貼り付け…";
 "This month (UTC, excl. VAT)" = "今月（UTC、付加価値税別）";
+"Next invoice (excl. VAT)" = "次回請求（付加価値税別）";
+"Consumed this month" = "今月の消費額";
+"Carried over" = "繰越";
+"Next invoice timing" = "次回請求の時期";
+"Inference tokens" = "推論トークン";
+"End of month (min met)" = "月末（最低額到達）";
+"End of month (3-mo cycle)" = "月末（3か月サイクル）";
+"Deferred (under €10 min, up to 3 mo)" = "繰延（€10未満、最長3か月）";
+"Deferred (under $10 min, up to 3 mo)" = "繰延（$10未満、最長3か月）";
+"No charges (€10 min or 3 mo)" = "請求なし（€10最低額または3か月）";
+"No charges ($10 min or 3 mo)" = "請求なし（$10最低額または3か月）";
+"Additional inference tokens" = "追加の推論トークン";

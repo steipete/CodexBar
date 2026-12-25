@@ -2660,3 +2660,15 @@
 "Use a read-only token from your Hetzner project's Security settings." = "请使用在 Hetzner 项目安全设置中创建的只读令牌。";
 "Paste project API token…" = "粘贴项目 API 令牌…";
 "This month (UTC, excl. VAT)" = "本月（UTC，不含增值税）";
+"Next invoice (excl. VAT)" = "下次账单（不含增值税）";
+"Consumed this month" = "本月消耗";
+"Carried over" = "结转";
+"Next invoice timing" = "下次账单时间";
+"Inference tokens" = "推理令牌";
+"End of month (min met)" = "月底（已达最低额）";
+"End of month (3-mo cycle)" = "月底（3 个月周期）";
+"Deferred (under €10 min, up to 3 mo)" = "延期（低于 €10 最低额，最多 3 个月）";
+"Deferred (under $10 min, up to 3 mo)" = "延期（低于 $10 最低额，最多 3 个月）";
+"No charges (€10 min or 3 mo)" = "无费用（€10 最低额或 3 个月）";
+"No charges ($10 min or 3 mo)" = "无费用（$10 最低额或 3 个月）";
+"Additional inference tokens" = "更多推理令牌";

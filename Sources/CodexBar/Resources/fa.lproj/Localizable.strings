@@ -2674,3 +2674,15 @@
 "Use a read-only token from your Hetzner project's Security settings." = "از یک توکن فقط‌خواندنی در تنظیمات امنیتی پروژهٔ Hetzner استفاده کنید.";
 "Paste project API token…" = "توکن API پروژه را جای‌گذاری کنید…";
 "This month (UTC, excl. VAT)" = "این ماه (UTC، بدون مالیات بر ارزش افزوده)";
+"Next invoice (excl. VAT)" = "صورتحساب بعدی (بدون مالیات بر ارزش افزوده)";
+"Consumed this month" = "مصرف این ماه";
+"Carried over" = "منتقل‌شده";
+"Next invoice timing" = "زمان صورتحساب بعدی";
+"Inference tokens" = "توکن‌های استنتاج";
+"End of month (min met)" = "پایان ماه (حداقل مبلغ رسیده)";
+"End of month (3-mo cycle)" = "پایان ماه (چرخهٔ ۳ ماهه)";
+"Deferred (under €10 min, up to 3 mo)" = "به‌تعویق‌افتاده (زیر حداقل ۱۰ €، تا ۳ ماه)";
+"Deferred (under $10 min, up to 3 mo)" = "به‌تعویق‌افتاده (زیر حداقل ۱۰ $، تا ۳ ماه)";
+"No charges (€10 min or 3 mo)" = "بدون هزینه (حداقل ۱۰ € یا ۳ ماه)";
+"No charges ($10 min or 3 mo)" = "بدون هزینه (حداقل ۱۰ $ یا ۳ ماه)";
+"Additional inference tokens" = "توکن‌های استنتاج بیشتر";

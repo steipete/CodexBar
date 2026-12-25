@@ -2672,3 +2672,15 @@
 "Use a read-only token from your Hetzner project's Security settings." = "Fes servir un testimoni de només lectura de la configuració de seguretat del projecte de Hetzner.";
 "Paste project API token…" = "Enganxa el testimoni API del projecte…";
 "This month (UTC, excl. VAT)" = "Aquest mes (UTC, sense IVA)";
+"Next invoice (excl. VAT)" = "Propera factura (sense IVA)";
+"Consumed this month" = "Consumit aquest mes";
+"Carried over" = "Arrossegat";
+"Next invoice timing" = "Moment de la propera factura";
+"Inference tokens" = "Testimonis d’inferència";
+"End of month (min met)" = "Final de mes (mínim assolit)";
+"End of month (3-mo cycle)" = "Final de mes (cicle de 3 mesos)";
+"Deferred (under €10 min, up to 3 mo)" = "Ajornat (sota el mínim de 10 €, fins a 3 mesos)";
+"Deferred (under $10 min, up to 3 mo)" = "Ajornat (sota el mínim de 10 $, fins a 3 mesos)";
+"No charges (€10 min or 3 mo)" = "Sense càrrecs (mínim de 10 € o 3 mesos)";
+"No charges ($10 min or 3 mo)" = "Sense càrrecs (mínim de 10 $ o 3 mesos)";
+"Additional inference tokens" = "Testimonis d’inferència addicionals";

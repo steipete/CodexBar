@@ -2669,3 +2669,15 @@
 "Use a read-only token from your Hetzner project's Security settings." = "Usa un token de só lectura da configuración de seguridade do teu proxecto de Hetzner.";
 "Paste project API token…" = "Pega o token da API do proxecto…";
 "This month (UTC, excl. VAT)" = "Este mes (UTC, sen IVE)";
+"Next invoice (excl. VAT)" = "Seguinte factura (sen IVE)";
+"Consumed this month" = "Consumido este mes";
+"Carried over" = "Arrastrado";
+"Next invoice timing" = "Momento da seguinte factura";
+"Inference tokens" = "Tókenes de inferencia";
+"End of month (min met)" = "Fin de mes (mínimo acadado)";
+"End of month (3-mo cycle)" = "Fin de mes (ciclo de 3 meses)";
+"Deferred (under €10 min, up to 3 mo)" = "Aprazado (baixo o mínimo de 10 €, ata 3 meses)";
+"Deferred (under $10 min, up to 3 mo)" = "Aprazado (baixo o mínimo de 10 $, ata 3 meses)";
+"No charges (€10 min or 3 mo)" = "Sen cargos (mínimo de 10 € ou 3 meses)";
+"No charges ($10 min or 3 mo)" = "Sen cargos (mínimo de 10 $ ou 3 meses)";
+"Additional inference tokens" = "Tókenes de inferencia adicionais";

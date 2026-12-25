@@ -203,7 +203,7 @@ Additional providers, generated from each provider's documentation:
 | [Higgsfield](higgsfield.md) | Higgsfield CLI session for the selected workspace’s remaining credits and plan. |
 | [Google AI Ultra](googleaiultra.md) | Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent or OMP CLI. |
 | [Proton Lumo](lumo.md) | Remaining Lumo API credit balance from the read-only Lumo Code file login or a manual AUTH cookie. |
-| [Hetzner](hetzner.md) | Read-only project API token for total inference spend in the current UTC month. |
+| [Hetzner](hetzner.md) | Read-only project API token for the next inference invoice and per-token caps. |
 
 <!-- End generated provider additions -->
 

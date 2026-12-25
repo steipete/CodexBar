@@ -2673,3 +2673,15 @@
 "Use a read-only token from your Hetzner project's Security settings." = "Hetzner projenizin güvenlik ayarlarından salt okunur bir belirteç kullanın.";
 "Paste project API token…" = "Proje API belirtecini yapıştırın…";
 "This month (UTC, excl. VAT)" = "Bu ay (UTC, KDV hariç)";
+"Next invoice (excl. VAT)" = "Sonraki fatura (KDV hariç)";
+"Consumed this month" = "Bu ay tüketilen";
+"Carried over" = "Devreden";
+"Next invoice timing" = "Sonraki fatura zamanı";
+"Inference tokens" = "Çıkarım belirteçleri";
+"End of month (min met)" = "Ay sonu (asgari tutar karşılandı)";
+"End of month (3-mo cycle)" = "Ay sonu (3 aylık döngü)";
+"Deferred (under €10 min, up to 3 mo)" = "Ertelendi (10 € asgari tutarın altında, en fazla 3 ay)";
+"Deferred (under $10 min, up to 3 mo)" = "Ertelendi (10 $ asgari tutarın altında, en fazla 3 ay)";
+"No charges (€10 min or 3 mo)" = "Ücret yok (10 € asgari tutar veya 3 ay)";
+"No charges ($10 min or 3 mo)" = "Ücret yok (10 $ asgari tutar veya 3 ay)";
+"Additional inference tokens" = "Ek çıkarım belirteçleri";

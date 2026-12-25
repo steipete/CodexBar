@@ -720,12 +720,16 @@ extension StatusItemController {
         let mode = self.settings.menuBarDisplayMode
         let preference = self.settings.menuBarMetricPreference(for: provider, snapshot: snapshot)
         // Provider-specific by design: legacy preferences select balance text before quota and display modes.
+        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).presentation
         let usesBalance = switch provider {
         case .openrouter: preference == .automatic
         case .mimo: snapshot?.primary == nil || preference == .secondary
         case .opencodego, .devpass: snapshot?.primary == nil && snapshot?.secondary == nil
         case .mistral: self.menuBarMetricWindow(for: provider, snapshot: snapshot, now: now) == nil
-        default: !ProviderDescriptorRegistry.descriptor(for: provider).presentation.menuBarBalanceUsesPrepaidCost
+        default:
+            presentation.automaticMenuBarShowsBalance
+                ? preference == .automatic
+                : !presentation.menuBarBalanceUsesPrepaidCost
         }
         if usesBalance, let balance = MenuBarLayoutBalanceResolver.legacyBalance(
             provider: provider,

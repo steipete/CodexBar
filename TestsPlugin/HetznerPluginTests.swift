@@ -20,20 +20,32 @@ struct HetznerPluginTests {
             .init(Self.pricingURL, #"{"pricing":{"currency":"EUR"}}"#),
             .init(Self.tokensURL + "1", Self.page(firstToken, next: 2, count: 2)),
             .init(Self.tokensURL + "2", Self.page(secondToken, number: 2, count: 2)),
+            .init(Self.modelsURL(658_676_205_486_081), Self.modelsPage()),
+            .init(Self.modelsURL(658_676_205_486_082), Self.modelsPage()),
         ])
 
         #expect(usage.providerCost?.used == 2.50)
         #expect(usage.providerCost?.currencyCode == "EUR")
-        #expect(usage.providerCost?.period == "This month (UTC, excl. VAT)")
+        #expect(usage.providerCost?.period == "Next invoice (excl. VAT)")
         #expect(usage.providerCost?.limit == 0)
         #expect(usage.providerCost?.balance == nil)
-        #expect(usage.primary == nil)
+        #expect(abs((usage.primary?.usedPercent ?? -1) - 21.4) < 0.000_001)
+        #expect(usage.primary?.resetDescription == "€2.14 / €10.00")
+        #expect(usage.primary?.quotaLimit == 10)
+        #expect(usage.primary?.quotaUnit == "EUR")
+        #expect(usage.identity?.loginMethod == "Next invoice: €2.50")
         #expect(usage.secondary == nil)
-        #expect(usage.details.count == 1)
-        let rows = usage.details.flatMap(\.rows)
-        #expect(rows.map(\.label) == ["This month (UTC, excl. VAT)"])
-        #expect(rows.map(\.value) == ["€2.50"])
-        #expect(rows.allSatisfy { $0.secondaryValue == nil })
+        let spend = try #require(usage.details.first { $0.title == "Spend" })
+        #expect(spend.rows.map(\.label) == [
+            "Next invoice (excl. VAT)",
+            "Consumed this month",
+            "Next invoice timing",
+        ])
+        #expect(spend.rows.map(\.value) == ["€2.50", "€2.50", "Deferred (under €10 min, up to 3 mo)"])
+        let tokens = try #require(usage.details.first { $0.title == "Inference tokens" })
+        #expect(tokens.rows.map(\.label) == ["token-658676205486081", "token-658676205486082"])
+        #expect(tokens.rows[0].value == "€2.14 / €10.00")
+        #expect(tokens.rows[1].secondaryValue == "No cap")
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -45,7 +57,118 @@ struct HetznerPluginTests {
             ])
             #expect(usage.providerCost?.used == 0)
             #expect(usage.providerCost?.currencyCode == "USD")
-            #expect(usage.details.flatMap(\.rows).map(\.value) == ["$0.00"])
+            #expect(usage.primary == nil)
+            #expect(usage.identity?.loginMethod == "Next invoice: $0.00")
+            #expect(usage.details.first { $0.title == "Spend" }?.rows.first?.value == "$0.00")
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `per-model line items round up to the next cent`(engine: ProviderPluginEngineKind) async throws {
+        let usage = try await Self.fetch(engine, replies: [
+            .init(Self.pricingURL, #"{"pricing":{"currency":"EUR"}}"#),
+            .init(Self.tokensURL + "1", Self.page(Self.token(id: 7, net: "0.0540"), count: 1)),
+            .init(
+                Self.modelsURL(7),
+                Self.modelsPage(Self.model(
+                    id: 11,
+                    input: ("12400000", "0.0312"),
+                    cached: ("2000000", "0.0041"),
+                    output: ("1800000", "0.0187")))),
+        ])
+
+        #expect(usage.providerCost?.used == 0.07)
+        #expect(usage.details.first { $0.title == "Spend" }?.rows[1].value == "€0.05")
+        #expect(usage.details.first { $0.title == "Spend" }?.rows[1].secondaryValue == "€0.07")
+        #expect(usage.identity?.loginMethod == "Next invoice: €0.07")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `combined cost caps publish a primary quota and uncapped tokens omit it`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let capped = try await Self.fetch(engine, replies: [
+            .init(Self.pricingURL, #"{"pricing":{"currency":"EUR"}}"#),
+            .init(
+                Self.tokensURL + "1",
+                Self.page(
+                    [
+                        Self.token(id: 1, net: "2.0000", cap: "5.00"),
+                        Self.token(id: 2, net: "3.0000", cap: "15.00"),
+                    ].joined(separator: ","),
+                    count: 2)),
+            .init(Self.modelsURL(1), Self.modelsPage()),
+            .init(Self.modelsURL(2), Self.modelsPage()),
+        ])
+        #expect(capped.primary?.usedPercent == 25)
+        #expect(capped.primary?.resetDescription == "€5.00 / €20.00")
+
+        let uncapped = try await Self.fetch(engine, replies: [
+            .init(Self.pricingURL, #"{"pricing":{"currency":"EUR"}}"#),
+            .init(Self.tokensURL + "1", Self.page(Self.token(id: 3, net: "1.0000"), count: 1)),
+            .init(Self.modelsURL(3), Self.modelsPage()),
+        ])
+        #expect(uncapped.primary == nil)
+        #expect(uncapped.providerCost?.used == 1)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `sub-minimum months carry over until the third month or ten units`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        try await Self.withStorage { storage in
+            let october = try await Self.fetch(
+                engine,
+                clock: Self.clock("2026-10-15T12:00:00Z"),
+                storageDirectory: storage,
+                replies: Self.spendReplies(net: "3.0000", currency: "EUR"))
+            #expect(october.providerCost?.used == 3)
+            #expect(october.details.first { $0.title == "Spend" }?.rows
+                .contains { $0.label == "Carried over" } == false)
+
+            let november = try await Self.fetch(
+                engine,
+                clock: Self.clock("2026-11-15T12:00:00Z"),
+                storageDirectory: storage,
+                replies: Self.spendReplies(net: "3.0000", currency: "EUR"))
+            #expect(november.providerCost?.used == 6)
+            #expect(november.details.first { $0.title == "Spend" }?.rows.contains {
+                $0.label == "Carried over" && $0.value == "€3.00"
+            } == true)
+            #expect(november.details.first { $0.title == "Spend" }?.rows.last?.value
+                == "Deferred (under €10 min, up to 3 mo)")
+
+            let december = try await Self.fetch(
+                engine,
+                clock: Self.clock("2026-12-15T12:00:00Z"),
+                storageDirectory: storage,
+                replies: Self.spendReplies(net: "3.0000", currency: "EUR"))
+            #expect(december.providerCost?.used == 9)
+            #expect(december.details.first { $0.title == "Spend" }?.rows.last?.value == "End of month (3-mo cycle)")
+        }
+
+        try await Self.withStorage { storage in
+            _ = try await Self.fetch(
+                engine,
+                clock: Self.clock("2026-10-15T12:00:00Z"),
+                storageDirectory: storage,
+                replies: Self.spendReplies(net: "6.0000", currency: "USD"))
+            let november = try await Self.fetch(
+                engine,
+                clock: Self.clock("2026-11-15T12:00:00Z"),
+                storageDirectory: storage,
+                replies: Self.spendReplies(net: "5.0000", currency: "USD"))
+            #expect(november.providerCost?.used == 11)
+            #expect(november.details.first { $0.title == "Spend" }?.rows.last?.value == "End of month (min met)")
+
+            let december = try await Self.fetch(
+                engine,
+                clock: Self.clock("2026-12-15T12:00:00Z"),
+                storageDirectory: storage,
+                replies: Self.spendReplies(net: "2.0000", currency: "USD"))
+            #expect(december.providerCost?.used == 2)
+            #expect(december.details.first { $0.title == "Spend" }?.rows
+                .contains { $0.label == "Carried over" } == false)
         }
     }
 
@@ -76,6 +199,13 @@ struct HetznerPluginTests {
                 Self.tokensURL + "1",
                 Self.page(token, next: 1, count: 2)),
         ])
+        await Self.expectFailure(.parseFailure, engine, replies: [
+            pricing,
+            .init(Self.tokensURL + "1", Self.page(token, count: 1)),
+            .init(
+                Self.modelsURL(1),
+                #"{"models":[],"meta":{"pagination":{"page":1,"next_page":1,"total_entries":1}}}"#),
+        ])
         await Self.expectFailure(.permissionDenied, engine, replies: [
             pricing,
             first,
@@ -100,10 +230,12 @@ struct HetznerPluginTests {
         let usage = try await Self.fetch(engine, clock: clock, replies: [
             .init(Self.pricingURL, #"{"pricing":{"currency":"USD"}}"#),
             .init(Self.tokensURL + "1", Self.page(oldMonth, count: 1)),
+            .init(Self.modelsURL(1), Self.modelsPage()),
             .init(Self.tokensURL + "1", Self.page(newMonth, count: 1)),
+            .init(Self.modelsURL(1), Self.modelsPage()),
         ])
         #expect(usage.providerCost?.used == 0.01)
-        #expect(usage.details.flatMap(\.rows).map(\.value) == ["$0.01"])
+        #expect(usage.details.first { $0.title == "Spend" }?.rows.first?.value == "$0.01")
     }
 
     private static func token(id: Int, net: String, cap: String? = nil) -> String {
@@ -119,6 +251,48 @@ struct HetznerPluginTests {
         {"inference_tokens":[\(tokens)],
          "meta":{"pagination":{"page":\(number),"next_page":\(nextPage),"total_entries":\(count)}}}
         """
+    }
+
+    private static func modelsURL(_ id: Int, page: Int = 1) -> String {
+        "https://api.hetzner.com/v1/inference_tokens/\(id)/models?per_page=50&page=\(page)"
+    }
+
+    private static func modelsPage(_ models: String = "", count: Int? = nil) -> String {
+        let entries = count ?? (models.isEmpty ? 0 : 1)
+        return """
+        {"models":[\(models)],
+         "meta":{"pagination":{"page":1,"next_page":null,"total_entries":\(entries)}}}
+        """
+    }
+
+    private static func model(
+        id: Int,
+        input: (String, String)? = nil,
+        cached: (String, String)? = nil,
+        output: (String, String)? = nil) -> String
+    {
+        func bucket(_ value: (String, String)?) -> String {
+            guard let value else { return "null" }
+            return #"{"amount":"\#(value.0)","usage":{"net":"\#(value.1)","gross":"\#(value.1)"}}"#
+        }
+        return """
+        {"id":\(id),"name":"model-\(id)","usages":{
+          "unbatched":{"input":\(bucket(input)),"cached":\(bucket(cached)),"output":\(bucket(output)),"hours":null},
+          "batched":{"input":null,"cached":null,"output":null,"hours":null}
+        }}
+        """
+    }
+
+    private static func spendReplies(net: String, currency: String) -> [Reply] {
+        [
+            .init(self.pricingURL, #"{"pricing":{"currency":"\#(currency)"}}"#),
+            .init(self.tokensURL + "1", self.page(self.token(id: 1, net: net), count: 1)),
+            .init(self.modelsURL(1), self.modelsPage()),
+        ]
+    }
+
+    private static func clock(_ iso8601: String) -> String {
+        "Date.now = () => Date.parse(\"\(iso8601)\");"
     }
 
     private struct Reply: Sendable {
@@ -154,6 +328,22 @@ struct HetznerPluginTests {
     private static func fetch(
         _ engine: ProviderPluginEngineKind,
         clock: String = "",
+        storageDirectory: URL? = nil,
+        replies: [Reply]) async throws -> UsageSnapshot
+    {
+        if let storageDirectory {
+            return try await self.fetchUsing(
+                engine, clock: clock, storageDirectory: storageDirectory, replies: replies)
+        }
+        return try await self.withStorage { storage in
+            try await self.fetchUsing(engine, clock: clock, storageDirectory: storage, replies: replies)
+        }
+    }
+
+    private static func fetchUsing(
+        _ engine: ProviderPluginEngineKind,
+        clock: String,
+        storageDirectory: URL,
         replies: [Reply]) async throws -> UsageSnapshot
     {
         let fixture = FixtureTransport(replies)
@@ -166,7 +356,8 @@ struct HetznerPluginTests {
             transport: ProviderHTTPTransportHandler { try await fixture.respond($0) },
             timeout: BundledPluginTestSupport.timeout,
             contextOptions: BundledPluginTestSupport.contextOptions,
-            engine: engine)
+            engine: engine,
+            storageDirectory: storageDirectory)
         let usage = try await runtime.fetchUsage(secrets: ["HETZNER_PROJECT_API_TOKEN": Self.credential])
         #expect(await fixture.requests == replies.count)
         return usage
@@ -186,5 +377,12 @@ struct HetznerPluginTests {
         } catch {
             Issue.record("Unexpected failure: \(error)")
         }
+    }
+
+    private static func withStorage<T>(_ body: (URL) async throws -> T) async throws -> T {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        return try await body(directory)
     }
 }

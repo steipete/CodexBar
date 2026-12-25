@@ -2672,3 +2672,15 @@
 "Use a read-only token from your Hetzner project's Security settings." = "ใช้โทเค็นแบบอ่านอย่างเดียวจากการตั้งค่าความปลอดภัยของโปรเจ็กต์ Hetzner";
 "Paste project API token…" = "วางโทเค็น API ของโปรเจ็กต์…";
 "This month (UTC, excl. VAT)" = "เดือนนี้ (UTC ไม่รวม VAT)";
+"Next invoice (excl. VAT)" = "ใบแจ้งหนี้ถัดไป (ไม่รวม VAT)";
+"Consumed this month" = "ใช้ไปในเดือนนี้";
+"Carried over" = "ยกยอดมา";
+"Next invoice timing" = "กำหนดใบแจ้งหนี้ถัดไป";
+"Inference tokens" = "โทเค็นการอนุมาน";
+"End of month (min met)" = "สิ้นเดือน (ถึงยอดขั้นต่ำแล้ว)";
+"End of month (3-mo cycle)" = "สิ้นเดือน (รอบ 3 เดือน)";
+"Deferred (under €10 min, up to 3 mo)" = "เลื่อนออกไป (ต่ำกว่าขั้นต่ำ €10 สูงสุด 3 เดือน)";
+"Deferred (under $10 min, up to 3 mo)" = "เลื่อนออกไป (ต่ำกว่าขั้นต่ำ $10 สูงสุด 3 เดือน)";
+"No charges (€10 min or 3 mo)" = "ไม่มีค่าใช้จ่าย (ขั้นต่ำ €10 หรือ 3 เดือน)";
+"No charges ($10 min or 3 mo)" = "ไม่มีค่าใช้จ่าย (ขั้นต่ำ $10 หรือ 3 เดือน)";
+"Additional inference tokens" = "โทเค็นการอนุมานเพิ่มเติม";

@@ -5,8 +5,8 @@ public enum HetznerProviderDescriptor {
     public static let spec = PluginProviderSpec(
         id: .hetzner,
         displayName: "Hetzner",
-        sessionLabel: "Spend",
-        weeklyLabel: "Spend",
+        sessionLabel: "API key limit",
+        weeklyLabel: "Usage",
         dashboardURL: "https://console.hetzner.com/",
         color: .init(hex: 0xD50C2D),
         confetti: [0xD50C2D, 0xFF687E],
@@ -17,15 +17,24 @@ public enum HetznerProviderDescriptor {
         missingCredentialMessage: { _ in
             "Set a read-only Hetzner project API token in Settings or HETZNER_PROJECT_API_TOKEN."
         },
-        menuBarMetrics: .automaticOnly,
+        menuBarMetrics: ProviderMenuBarMetricCapabilities(supported: [.automatic, .primary]),
         presentation: ProviderUsagePresentation(
+            identityPresenter: { provider, snapshot in
+                let plan = snapshot.loginMethod(for: provider)
+                return ProviderIdentityPresentation(badge: plan, plan: plan)
+            },
             costPresenter: { _ in
                 .init(
                     showsGenericFallback: false,
                     menuCardStyle: .payAsYouGoSpend,
-                    replacedDetailRows: ["Spend": ["This month (UTC, excl. VAT)"]])
+                    replacedDetailRows: ["Spend": ["Next invoice (excl. VAT)"]])
             },
-            menuCard: ProviderMenuCardPresentation(providerCostIsRequiredUsage: true)),
+            menuBarBalanceDetailLabels: ["Next invoice (excl. VAT)"],
+            automaticMenuBarShowsBalance: true,
+            menuCard: ProviderMenuCardPresentation(
+                providerCostIsRequiredUsage: true,
+                primaryDescriptionPlacement: .detail)),
+        timeout: 45,
         apiKeyField: .init(
             id: "hetzner-project-api-token",
             title: "Project API token",
