@@ -431,6 +431,52 @@ struct OverviewTokenTrendTests {
     }
 
     @Test
+    func `colliding UTC billing days across Azores DST fall-back preserve idle source-day hours`() throws {
+        var azores = self.calendar
+        azores.timeZone = try #require(TimeZone(identifier: "Atlantic/Azores"))
+        let iso = ISO8601DateFormatter()
+        let startDate = try #require(iso.date(from: "2025-10-01T00:00:00Z"))
+        let oct27 = try #require(iso.date(from: "2025-10-27T00:00:00Z"))
+        let now = try #require(iso.date(from: "2025-10-27T02:10:00Z")) // 2025-10-27 01:10 AZOT
+        let mistral = MistralUsageSnapshot(
+            totalCost: 1.0,
+            currency: "USD",
+            currencySymbol: "$",
+            totalInputTokens: 7000,
+            totalOutputTokens: 3000,
+            totalCachedTokens: 0,
+            modelCount: 1,
+            daily: [
+                .init(day: "2025-10-26", cost: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, models: []),
+                .init(
+                    day: "2025-10-27",
+                    cost: 1.0,
+                    inputTokens: 7000,
+                    cachedTokens: 0,
+                    outputTokens: 3000,
+                    models: []),
+            ],
+            startDate: startDate,
+            endDate: oct27,
+            updatedAt: now).toCostUsageTokenSnapshot()
+
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [.init(provider: .mistral, displayName: "Mistral", snapshot: mistral)],
+            now: now,
+            calendar: azores))
+        let oct26NoonLocal = try #require(iso.date(from: "2025-10-26T13:00:00Z")) // 12:00 AZOT (Oct 26 UTC)
+        let oct26Hour22Local = try #require(iso.date(from: "2025-10-26T23:00:00Z")) // 22:00 AZOT (Oct 26 UTC)
+        let oct26Hour23Local = try #require(iso.date(from: "2025-10-27T00:00:00Z")) // 23:00 AZOT (Oct 27 UTC)
+        let oct27Hour01Local = try #require(iso.date(from: "2025-10-27T02:00:00Z")) // 01:00 AZOT (Oct 27 UTC)
+        #expect(trend.hours.buckets.first { $0.date == oct26NoonLocal }?.total.value == 0)
+        #expect(trend.hours.buckets.first { $0.date == oct26Hour22Local }?.total.value == 0)
+        #expect(trend.hours.buckets.first { $0.date == oct26Hour23Local }?.total.value == nil)
+        #expect(trend.hours.buckets.first { $0.date == oct27Hour01Local }?.total.value == nil)
+        #expect(trend.hours.total.hasGap)
+        #expect(trend.week.total.value == 10000)
+    }
+
+    @Test
     func `unobserved hours after a snapshot remain unknown instead of idle`() throws {
         let iso = ISO8601DateFormatter()
         let observedAt = try #require(iso.date(from: "2025-01-01T09:05:00Z"))
