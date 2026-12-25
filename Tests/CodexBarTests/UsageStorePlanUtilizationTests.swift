@@ -498,6 +498,29 @@ struct UsageStorePlanUtilizationTests {
         #expect(!detail.contains("AM"))
     }
 
+    @MainActor
+    @Test(arguments: ["de", "fr", "ja"])
+    func `detail line uses the 24 hour clock where the language does`(language: String) {
+        let boundary = Date(timeIntervalSince1970: 1_710_048_000)
+        let histories = [
+            planSeries(name: .session, windowMinutes: 300, entries: [
+                planEntry(at: boundary.addingTimeInterval(-30 * 60), usedPercent: 48, resetsAt: boundary),
+            ]),
+        ]
+
+        CodexBarLocalizationOverride.$appLanguage.withValue(language) {
+            let detail = PlanUtilizationHistoryChartMenuView._detailLineForTesting(
+                selectedSeriesRawValue: "session:300",
+                histories: histories,
+                provider: .codex,
+                referenceDate: boundary.addingTimeInterval(-1))
+            let date = boundary.formatted(
+                .dateTime.month(.abbreviated).day().hour().minute().locale(Locale(identifier: language)))
+
+            #expect(detail == L("%@: %@%% used", date, "48"))
+        }
+    }
+
     @Test
     func `chart empty state shows series specific message`() {
         let text = PlanUtilizationHistoryChartMenuView.emptyStateText(title: "Session")
