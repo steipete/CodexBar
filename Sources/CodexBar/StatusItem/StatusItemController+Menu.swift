@@ -149,6 +149,7 @@ extension StatusItemController {
                     menuWasFreshBeforeOpen: menuWasFreshBeforeOpen)
             }
             if menuWasFreshBeforeOpen { self.scheduleMergedSwitcherSiblingWarmup(for: menu) }
+            self.scheduleOverviewTrendExpiryRefreshIfNeeded(for: menu)
             self.installProviderSwitcherShortcutMonitorIfNeeded(for: menu)
             // Only schedule refresh after menu is registered as open - refreshNow is called async
             self.scheduleOpenMenuRefresh(for: menu, providers: renderedProviders)
@@ -163,6 +164,7 @@ extension StatusItemController {
         }
         if self.openMenus.isEmpty {
             self.cancelMergedSwitcherSiblingWarmup()
+            self.cancelOverviewTrendExpiryTimer()
             self.resetClaudeSwapAccountInspection()
             self.overviewTrendSelectionState.selection.hovered = nil
         }
@@ -328,14 +330,6 @@ extension StatusItemController {
         let rows = self.store.mergedOverviewRows(
             for: providerScopes.visible,
             claudeSwapInspectedAccountID: self.claudeSwapInspectedAccountID)
-        guard !rows.isEmpty else {
-            self.addOverviewEmptyState(to: menu, enabledProviders: enabledProviders)
-            return
-        }
-
-        let t0 = CACurrentMediaTime()
-        defer { self.logChartRenderDurationIfSlow("addOverviewRows(\(rows.count))", startedAt: t0) }
-
         let spendProviders = providerScopes.spend
         let spendProviderCount = self.overviewSpendSubscriptionCount(providers: spendProviders)
         let spendModel = !spendProviders.isEmpty
@@ -344,7 +338,17 @@ extension StatusItemController {
                 includeOverviewTrend: true,
                 now: self.overviewTrendNow())
             : nil
-        if let trend = spendModel?.overviewTrend {
+        let trend = spendModel?.overviewTrend
+        guard !rows.isEmpty || trend != nil else {
+            self.menuOverviewTrendValidity.removeValue(forKey: ObjectIdentifier(menu))
+            self.addOverviewEmptyState(to: menu, enabledProviders: enabledProviders)
+            return
+        }
+
+        let t0 = CACurrentMediaTime()
+        defer { self.logChartRenderDurationIfSlow("addOverviewRows(\(rows.count))", startedAt: t0) }
+
+        if let trend {
             self.menuOverviewTrendValidity[ObjectIdentifier(menu)] = trend.validity
             self.overviewTrendSelectionState.reconcile(with: trend)
             let chart = OverviewTokenTrendView(
@@ -360,7 +364,7 @@ extension StatusItemController {
                 heightCacheScope: "overviewTokenTrend",
                 heightCacheFingerprint: String(trend.providers.count),
                 containsInteractiveControls: true))
-            menu.addItem(.separator())
+            if !rows.isEmpty { menu.addItem(.separator()) }
         } else {
             self.menuOverviewTrendValidity.removeValue(forKey: ObjectIdentifier(menu))
         }

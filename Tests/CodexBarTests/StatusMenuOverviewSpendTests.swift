@@ -1211,6 +1211,142 @@ extension StatusMenuTests {
         #expect(controller.overviewTrendSelectionState.selection.pinned == yesterday)
     }
 
+    @Test
+    func `overview shows cached token chart when visible quota rows are error-only`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.selectedMenuProvider = .codex
+        settings.mergedMenuLastSelectedWasOverview = true
+        settings.mergedOverviewSelectedProviders = [.claude]
+        settings.costSummaryDisplayStyle = .both
+        settings.costUsageEnabled = true
+        settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        enableTestProviders([.codex, .claude], settings: settings)
+
+        let iso = ISO8601DateFormatter()
+        let now = try #require(iso.date(from: "2025-01-02T12:05:00Z"))
+        let hour = try #require(iso.date(from: "2025-01-02T12:00:00Z"))
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        store._setErrorForTesting("Claude unavailable", provider: .claude)
+        store._setTokenSnapshotForTesting(CostUsageTokenSnapshot(
+            sessionTokens: 300,
+            sessionCostUSD: 1.5,
+            last30DaysTokens: 300,
+            last30DaysCostUSD: 1.5,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                .init(
+                    date: "2025-01-02",
+                    inputTokens: 200,
+                    outputTokens: 100,
+                    totalTokens: 300,
+                    requestCount: 2,
+                    costUSD: 1.5,
+                    modelsUsed: ["gpt-5"],
+                    modelBreakdowns: nil),
+            ],
+            hourly: [.init(hour: hour, totalTokens: 300, costUSD: 1.5)],
+            updatedAt: now), provider: .codex)
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+        controller.overviewTrendNow = { now }
+
+        let menu = try #require(controller.mergedMenu)
+        controller.menuWillOpen(menu)
+        defer { controller.menuDidClose(menu) }
+
+        let ids = menu.items.compactMap { $0.representedObject as? String }
+        #expect(ids.contains("overviewTokenTrend"))
+        #expect(!menu.items.contains { $0.title == L("No overview data available.") })
+    }
+
+    @Test
+    func `open overview menu advances 24H window and drops expired pin on hour rollover`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.selectedMenuProvider = .codex
+        settings.mergedMenuLastSelectedWasOverview = true
+        settings.costSummaryDisplayStyle = .both
+        settings.costUsageEnabled = true
+        settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        enableTestProviders([.codex, .claude], settings: settings)
+
+        let iso = ISO8601DateFormatter()
+        let hour10 = try #require(iso.date(from: "2025-01-02T10:00:00Z"))
+        let hour11 = try #require(iso.date(from: "2025-01-02T11:00:00Z"))
+        let hour12 = try #require(iso.date(from: "2025-01-02T12:00:00Z"))
+        let oldestBucketAt1059 = hour10.addingTimeInterval(-23 * 3600)
+        var currentNow = try #require(iso.date(from: "2025-01-02T10:59:00Z"))
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        store._setTokenSnapshotForTesting(CostUsageTokenSnapshot(
+            sessionTokens: 100,
+            sessionCostUSD: 1,
+            last30DaysTokens: 100,
+            last30DaysCostUSD: 1,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                .init(
+                    date: "2025-01-02",
+                    inputTokens: 60,
+                    outputTokens: 40,
+                    totalTokens: 100,
+                    requestCount: 1,
+                    costUSD: 1,
+                    modelsUsed: ["gpt-5"],
+                    modelBreakdowns: nil),
+            ],
+            hourly: [.init(hour: hour10, totalTokens: 100, costUSD: 1)],
+            updatedAt: currentNow), provider: .codex)
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+        controller.overviewTrendNow = { currentNow }
+        controller.menuRefreshEnabledOverrideForTesting = true
+
+        let menu = try #require(controller.mergedMenu)
+        let menuKey = ObjectIdentifier(menu)
+        controller.menuWillOpen(menu)
+        defer { controller.menuDidClose(menu) }
+
+        #expect(controller.openMenus[menuKey] === menu)
+        #expect(controller.overviewTrendExpiryTimer != nil)
+        #expect(controller.menuOverviewTrendValidity[menuKey] == .init(start: hour10, end: hour11))
+
+        // Select 24H and pin the oldest bucket (23h before 10:00).
+        controller.overviewTrendSelectionState.selection.select(.hours)
+        controller.overviewTrendSelectionState.selection.toggle(oldestBucketAt1059)
+        #expect(controller.overviewTrendSelectionState.selection.period == .hours)
+        #expect(controller.overviewTrendSelectionState.selection.pinned == oldestBucketAt1059)
+
+        // Advance clock to 11:00 while Overview remains open and fire the expiry tick.
+        currentNow = hour11
+        controller.handleOverviewTrendExpiryTick(for: menu)
+        #expect(controller.menuOverviewTrendValidity[menuKey] == .init(start: hour11, end: hour12))
+        #expect(controller.overviewTrendSelectionState.selection.period == .hours)
+        #expect(controller.overviewTrendSelectionState.selection.pinned == nil)
+        #expect(controller.overviewTrendExpiryTimer != nil)
+    }
+
     private func overviewSpendSummaryIsPresent(
         style: CostSummaryDisplayStyle,
         costUsageEnabled: Bool) throws -> Bool

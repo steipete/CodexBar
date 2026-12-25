@@ -170,6 +170,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     var openMenuRebuildRequests = MenuRebuildRequestRegistry<ObjectIdentifier>()
     var menuIdentitySignatures: [ObjectIdentifier: String] = [:]
     var menuOverviewTrendValidity: [ObjectIdentifier: OverviewTokenTrend.ValidityWindow] = [:]
+    var overviewTrendExpiryTimer: Timer?
     var overviewTrendNow: () -> Date = Date.init
     var codexAccountMenuProjectionRevalidationTask: Task<Void, Never>?
     var openMenuRebuildsClosingHostedSubviewMenus: Set<ObjectIdentifier> = []
