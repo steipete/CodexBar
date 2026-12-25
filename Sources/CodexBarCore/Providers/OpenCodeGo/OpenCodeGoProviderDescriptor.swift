@@ -234,8 +234,13 @@ struct OpenCodeGoLocalUsageFetchStrategy: ProviderFetchStrategy {
             local = try await Self.join(scan)
         }
         if let remote {
-            var snapshot = local.map {
-                remote.sourceLabel == "cli" ? remote.snapshot.withDaily($0.daily) : $0.applyingWebUsage(remote.snapshot)
+            var snapshot = local.map { localSnapshot -> OpenCodeGoUsageSnapshot in
+                if remote.sourceLabel == "cli" {
+                    var merged = remote.snapshot.withDaily(localSnapshot.daily)
+                    merged.dailyHistoryDays = localSnapshot.dailyHistoryDays
+                    return merged
+                }
+                return localSnapshot.applyingWebUsage(remote.snapshot)
             } ?? remote.snapshot
             snapshot.localHistoryPending = local == nil
             let source = local == nil ? remote.sourceLabel

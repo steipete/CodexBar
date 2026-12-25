@@ -407,7 +407,6 @@ struct SpendDashboardModel: Equatable, Sendable {
         var entries: [WindowEntry]
         let totalTokens: Int?
         let totalCost: Double?
-        let scanInterval: ClosedRange<Date>?
         let coveredInterval: ClosedRange<Date>?
         let coveredDayCount: Int
         let hasCompleteTokenHistory: Bool
@@ -611,7 +610,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         }
     }
 
-    static func inputSummary(
+    private static func inputSummary(
         input: ProviderInput,
         costMultiplier: Double,
         bounds: ClosedRange<Date>,
@@ -689,7 +688,6 @@ struct SpendDashboardModel: Equatable, Sendable {
             entries: entries,
             totalTokens: totalTokens,
             totalCost: totalCost,
-            scanInterval: Self.overlap(source, bounds),
             coveredInterval: coveredInterval,
             coveredDayCount: coveredDayCount,
             hasCompleteTokenHistory: hasCompleteTokenHistory,

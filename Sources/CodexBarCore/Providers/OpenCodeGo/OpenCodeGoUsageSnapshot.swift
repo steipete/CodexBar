@@ -15,6 +15,8 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
     public private(set) var zenBalanceUSD: Double?
     public private(set) var renewsAt: Date?
     public private(set) var daily: [CostUsageDailyReport.Entry]
+    /// Number of days scanned to populate `daily`, when produced by `OpenCodeGoLocalUsageReader`.
+    public internal(set) var dailyHistoryDays: Int?
     public private(set) var updatedAt: Date
 
     public init(
@@ -117,6 +119,7 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
             return self.withZenBalanceUSD(web.zenBalanceUSD ?? self.zenBalanceUSD)
         }
         var copy = web.withDaily(self.daily)
+        copy.dailyHistoryDays = self.dailyHistoryDays
         copy.zenBalanceUSD = web.zenBalanceUSD ?? self.zenBalanceUSD
         copy.renewsAt = web.renewsAt ?? self.renewsAt
         copy.updatedAt = self.updatedAt
@@ -135,10 +138,12 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
         historyDays: Int = 30,
         calendar: Calendar = .current) -> CostUsageTokenSnapshot
     {
-        CostUsageFetcher.tokenSnapshot(
+        let requestedDays = max(1, historyDays)
+        let coveredDays = self.dailyHistoryDays.map { min(requestedDays, max(1, $0)) } ?? requestedDays
+        return CostUsageFetcher.tokenSnapshot(
             from: CostUsageDailyReport(data: self.daily, summary: nil),
             now: self.updatedAt,
-            historyDays: historyDays,
+            historyDays: coveredDays,
             calendar: calendar,
             costProvenance: .listPriceEstimate)
     }

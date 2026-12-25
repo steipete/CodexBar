@@ -395,7 +395,7 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
             } else {
                 daily = []
             }
-            return OpenCodeGoUsageSnapshot(
+            var snapshot = OpenCodeGoUsageSnapshot(
                 hasMonthlyUsage: true,
                 rollingUsagePercent: OpenCodeGoLocalUsageReader.percent(
                     used: cost, limit: OpenCodeGoLocalUsageReader.limits.session),
@@ -406,6 +406,8 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
                 monthlyResetInSec: max(0, Int((self.monthEndMs - nowMs) / 1000)),
                 daily: daily,
                 updatedAt: now)
+            snapshot.dailyHistoryDays = historyDays
+            return snapshot
         }
     }
 
@@ -490,7 +492,7 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
         }
         let rollingResetInSec = max(0, Int((oldestSessionMs + Int64(Self.fiveHours * 1000) - nowMs) / 1000))
 
-        let snapshot = OpenCodeGoUsageSnapshot(
+        var snapshot = OpenCodeGoUsageSnapshot(
             hasMonthlyUsage: true,
             rollingUsagePercent: self.percent(used: sessionCost, limit: self.limits.session),
             weeklyUsagePercent: self.percent(used: weeklyCost, limit: self.limits.weekly),
@@ -500,6 +502,7 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
             monthlyResetInSec: max(0, Int((monthBounds.endMs - nowMs) / 1000)),
             daily: self.dailyEntries(rows: rows, now: now, historyDays: historyDays, calendar: calendar),
             updatedAt: now)
+        snapshot.dailyHistoryDays = max(1, historyDays)
         return (snapshot, monthBounds.endMs)
     }
 
