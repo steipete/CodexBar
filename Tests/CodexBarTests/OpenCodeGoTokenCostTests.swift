@@ -241,8 +241,10 @@ struct OpenCodeGoTokenCostTests {
             tokens: ["total": 900, "input": 700, "output": 200])
 
         let settings = Self.makeSettings()
+        settings.costUsageEnabled = true
         settings.costReportingPeriod = .rolling(days: 1)
         settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        enableTestProviders([.opencodego], settings: settings)
         let store = UsageStore(
             fetcher: UsageFetcher(),
             browserDetection: BrowserDetection(cacheTTL: 0),
@@ -281,6 +283,124 @@ struct OpenCodeGoTokenCostTests {
         #expect(trend.week.buckets.first { $0.date == jan02UTC }?.total.value == 900)
         #expect(trend.week.buckets.first { $0.date == jan01UTC }?.total.value == nil)
         #expect(trend.week.buckets.first { $0.date == dec31UTC }?.total.value == nil)
+    }
+
+    @Test
+    func `empty Today local scan keeps one-day coverage in shared spend publication without menu cost row`()
+        async throws
+    {
+        let env = try OpenCodeGoLocalUsageReaderTests.makeEnvironment()
+        defer { try? FileManager.default.removeItem(at: env.root) }
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let iso = ISO8601DateFormatter()
+        let now = try #require(iso.date(from: "2025-01-02T12:00:00Z"))
+        let yesterdayRequest = try #require(iso.date(from: "2025-01-01T10:00:00Z"))
+        let jan01UTC = try #require(iso.date(from: "2025-01-01T00:00:00Z"))
+        let jan02UTC = try #require(iso.date(from: "2025-01-02T00:00:00Z"))
+
+        try OpenCodeGoLocalUsageReaderTests.writeAuth(to: env.authURL)
+        try OpenCodeGoLocalUsageReaderTests.createDatabase(at: env.databaseURL)
+        _ = try OpenCodeGoLocalUsageReaderTests.insertMessage(
+            databaseURL: env.databaseURL,
+            createdMs: OpenCodeGoLocalUsageReaderTests.ms(yesterdayRequest),
+            cost: 1.0,
+            tokens: ["total": 500, "input": 400, "output": 100])
+
+        let settings = Self.makeSettings()
+        settings.costUsageEnabled = true
+        settings.costReportingPeriod = .rolling(days: 1)
+        settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        enableTestProviders([.opencodego], settings: settings)
+        let store = UsageStore(
+            fetcher: UsageFetcher(),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings)
+        let context = store.makeFetchContext(provider: .opencodego, override: nil)
+        let reader = OpenCodeGoLocalUsageReader(authURL: env.authURL, databaseURL: env.databaseURL)
+        let scanned = try OpenCodeGoLocalUsageFetchStrategy.loadLocalSnapshot(
+            context: context,
+            reader: reader,
+            now: now)
+        #expect(scanned.daily.isEmpty)
+        #expect(scanned.dailyHistoryDays == 1)
+
+        // Provider card projection stays nil so no empty Cost submenu is surfaced.
+        #expect(store.tokenSnapshot(
+            fromProviderSnapshot: scanned.toUsageSnapshot(),
+            provider: .opencodego) == nil)
+
+        // Web-only snapshots without a local scan span still project nil for the shared publication.
+        let webOnly = OpenCodeGoUsageSnapshot(
+            hasMonthlyUsage: true,
+            rollingUsagePercent: 10,
+            weeklyUsagePercent: 20,
+            monthlyUsagePercent: 30,
+            rollingResetInSec: 3600,
+            weeklyResetInSec: 86400,
+            monthlyResetInSec: 864_000,
+            updatedAt: now)
+        #expect(store.tokenSnapshot(
+            fromProviderSnapshot: webOnly.toUsageSnapshot(),
+            provider: .opencodego,
+            historyDays: SpendDashboardSource.scanDays) == nil)
+
+        // Shared dashboard publication preserves the 1-day empty scan so earlier days remain unknown.
+        let usageSnapshot = scanned.toUsageSnapshot()
+        store._setSnapshotForTesting(usageSnapshot, provider: .opencodego)
+        store.publishProviderDerivedTokenSnapshot(from: usageSnapshot, for: .opencodego)
+        let request = await SpendDashboardSource.makeRequest(
+            settings: settings,
+            store: store,
+            mode: .captureOnly,
+            now: now)
+        #expect(!request.confirmedEmptySourceIDs.contains(UsageProvider.opencodego.rawValue))
+        let openCodeGoInput = try #require(request.capturedInputs.first { $0.provider == .opencodego })
+        let projected = openCodeGoInput.snapshot
+        #expect(projected.historyDays == 1)
+        #expect(projected.last30DaysTokens == 0)
+
+        let codexSnapshot = CostUsageTokenSnapshot(
+            sessionTokens: 900,
+            sessionCostUSD: 1.5,
+            last30DaysTokens: 900,
+            last30DaysCostUSD: 1.5,
+            currencyCode: "USD",
+            historyDays: 30,
+            historyCoverageIsEstablished: true,
+            daily: [
+                .init(
+                    date: "2025-01-02",
+                    inputTokens: 700,
+                    outputTokens: 200,
+                    totalTokens: 900,
+                    requestCount: 3,
+                    costUSD: 1.5,
+                    modelsUsed: ["gpt-5"],
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: now)
+
+        let codexInput = SpendDashboardModel.ProviderInput(
+            provider: .codex,
+            displayName: "Codex",
+            snapshot: codexSnapshot)
+
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [codexInput, openCodeGoInput],
+            now: now,
+            calendar: utc))
+        #expect(trend.providers == [.codex, .opencodego])
+        for series in [trend.week, trend.month] {
+            let todayBucket = try #require(series.buckets.first { $0.date == jan02UTC })
+            let yesterdayBucket = try #require(series.buckets.first { $0.date == jan01UTC })
+            #expect(todayBucket.total.value == 900)
+            #expect(!todayBucket.total.hasGap)
+            #expect(yesterdayBucket.total.value == nil)
+            #expect(yesterdayBucket.total.hasGap)
+            #expect(series.total.value == 900)
+            #expect(series.total.hasGap)
+        }
     }
 
     private static func makeSettings() -> SettingsStore {
