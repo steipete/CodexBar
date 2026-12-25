@@ -115,4 +115,11 @@ struct OpenAIDashboardParserLinuxTests {
     func `resets around leap day resolve in the leap year`(reset: String, now: Date, expected: Date) {
         #expect(Self.resetsAt(reset, now: now) == expected)
     }
+
+    @Test
+    func `reset that is no valid date this year does not borrow another year`() {
+        // Feb 29 exists in 2028 but not in 2027. A time skipped by daylight saving fails the same way,
+        // but only in some time zones.
+        #expect(Self.resetsAt("Feb 29 at 9:00 AM", now: Self.localDate(2027, 2, 27, 12)) == nil)
+    }
 }

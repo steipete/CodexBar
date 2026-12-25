@@ -246,17 +246,21 @@ public enum OpenAIDashboardParser {
     }
 
     /// Text without a year names the occurrence closest to now, which can fall in an adjacent year.
+    /// Text that is no valid date in the current year, such as a time skipped by daylight saving, stays unparsed
+    /// instead of borrowing a date from another year.
     private static func nearestOccurrence(
         of text: String,
         formatter: DateFormatter,
         now: Date,
         calendar: Calendar) -> Date?
     {
-        [0, -1, 1]
-            .compactMap { yearOffset -> Date? in
-                formatter.defaultDate = calendar.date(byAdding: .year, value: yearOffset, to: now)
-                return formatter.date(from: text)
-            }
+        let occurrences = [0, -1, 1].map { yearOffset -> Date? in
+            formatter.defaultDate = calendar.date(byAdding: .year, value: yearOffset, to: now)
+            return formatter.date(from: text)
+        }
+        guard occurrences[0] != nil else { return nil }
+        return occurrences
+            .compactMap(\.self)
             .min { abs($0.timeIntervalSince(now)) < abs($1.timeIntervalSince(now)) }
     }
 
