@@ -1528,7 +1528,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\nveya token_v2 değerini yapıştırın";
 "Could Not Identify GitHub Account" = "GitHub Hesabı Tanımlanamadı";
 "Could not start Claude Code login" = "Claude Code oturum açma işlemi başlatılamadı";
-"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "app.fireworks.ai/settings. adresinde bir anahtar oluşturun Aynı anahtar, fatura okumalarına yetki verir.";
+"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "Harcamalar için Fireworks platform anahtarını, plan sınırları için kişisel Nexus anahtarını kullanın.";
 "Credits + percent" = "Krediler ve kalan yüzde";
 "Credits left" = "Kalan Krediler";
 "Grok Build-metered" = "Grok Build'de ölçülü kullanım";
@@ -1898,7 +1898,8 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "~/.codexbar/config.json konumunda saklanır. Bir Chutes API anahtarını yapıştırın.";
 "chutes key..." = "Chutes API anahtarı...";
 "Spend" = "Harcama";
-"Fireworks spend comes from the billing summary API; cost history is not tracked." = "Fireworks harcaması, API faturalandırma özetinden gelir; maliyet geçmişi takip edilmez.";
+"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks, API harcamalarını veya kişisel Nexus planının kullanımını gösterir.";
+"Trial" = "Deneme süresi";
 "Doubao API-key accounts" = "Doubao API-anahtar hesapları";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Ark API anahtarlarını etiketli olarak saklayın. AK/SK çiftleri ve arkcli profilleri burada desteklenmemektedir.";
 "Ark API key" = "Ark API anahtarı";

@@ -25,23 +25,24 @@ defineProvider({
       if (response.status === 429)
         fail("rate-limited", "Fireworks rate limit exceeded. Usage will refresh on the next cycle.");
       if (response.status !== 200 && response.status !== 404)
-        fail("api-failure", `Fireworks billing API returned HTTP ${response.status}.`);
+        fail("api-failure", `Fireworks API returned HTTP ${response.status}.`);
       if (response.status === 200) {
         try {
           response.json = JSON.parse(response.bodyText);
         } catch {
-          parse("invalid billing JSON");
+          parse("invalid JSON");
         }
       }
       return response;
     }
+    const nexusAccounts = new Set();
     async function accounts() {
       const slugs = new Set();
       const seen = new Set();
       let token = "";
       for (let page = 0; page < 100; page += 1) {
         const response = await get(token ? `?pageToken=${encodeURIComponent(token)}` : "");
-        if (response.status !== 200) fail("api-failure", `Fireworks billing API returned HTTP ${response.status}.`);
+        if (response.status !== 200) fail("api-failure", `Fireworks API returned HTTP ${response.status}.`);
         const body = response.json;
         if (!object(body) || (body.accounts != null && !Array.isArray(body.accounts)))
           parse("invalid accounts response");
@@ -52,7 +53,10 @@ defineProvider({
           }
           const name = [account.accountId, account.id, account.name].find((value) => value && value.trim());
           const slug = name && name.trim().split("/").filter(Boolean).pop();
-          if (slug && validSlug(slug)) slugs.add(slug);
+          if (slug && validSlug(slug)) {
+            slugs.add(slug);
+            if (account.productivityOnly === true) nexusAccounts.add(slug);
+          }
         }
         if (body.nextPageToken != null && typeof body.nextPageToken !== "string") parse("invalid page token");
         token = (body.nextPageToken || "").trim();
@@ -112,6 +116,74 @@ defineProvider({
       if (!Number.isFinite(total)) parse("nonfinite spend");
       return currency === null ? { empty: true } : { cost: { used: total, currency, period: "Last 30 days" } };
     }
+    async function nexusUsage(slug) {
+      const base = "/" + slug;
+      const plans = await get(base + "/nexusPlans");
+      if (plans.status === 404) return null;
+      const list = plans.json?.nexusPlans ?? [];
+      if (!Array.isArray(list)) parse("invalid Nexus plans");
+      const plan = list.find((p) => p?.tier === "PRO" && (p.state === "ACTIVE" || p.state === "CANCELING"));
+      if (!plan) return null;
+
+      // Personal Nexus plans have one seat. Never pick an arbitrary team member.
+      const seats = await get(base + "/users?pageSize=2&readMask=name%2CserviceAccount");
+      const page = seats.json;
+      const prefix = "accounts/" + slug + "/users/";
+      if (
+        !Array.isArray(page?.users) ||
+        page.users.length !== 1 ||
+        page.nextPageToken ||
+        page.totalSize > 1 ||
+        page.users[0]?.serviceAccount ||
+        typeof page.users[0]?.name !== "string" ||
+        !page.users[0].name.startsWith(prefix)
+      )
+        fail("api-failure", "Could not identify a single personal Nexus seat.");
+      const user = page.users[0].name.slice(prefix.length);
+      if (!validSlug(user)) parse("invalid Nexus user ID");
+      const response = await get(base + "/users/" + user + "/nexusPlanUsage");
+      if (response.status === 404) fail("api-failure", "No Nexus usage found for this seat.");
+      const data = response.json;
+      if (!object(data) || data.name !== prefix + user + "/nexusPlanUsage") parse("unexpected Nexus seat usage");
+
+      const trial = Date.parse(plan.passEndTime) > ctx.date.now().getTime();
+      const levels = new Map([
+        ["STANDARD", "Pro"],
+        ["LEVEL_UNSPECIFIED", "Pro"],
+        ["MAX", "Max"],
+        ["ULTRA", "Ultra"],
+      ]);
+      const level = levels.get(plan.level ?? "STANDARD");
+      const label = ["Nexus", level, trial ? "trial" : null].filter(Boolean).join(" ");
+      const session = nexusWindow(data.rollingWindow, "5-hour", 300);
+      const monthly = nexusWindow(data.monthly, trial ? "Trial" : "Monthly");
+      if (!session && !monthly) parse("missing Nexus usage windows");
+      const usage = {
+        primary: session ?? monthly,
+        secondary: session ? monthly : null,
+        identity: { loginMethod: label },
+        dataConfidence: "percentOnly",
+      };
+      const end = plan.currentPeriodEndTime;
+      if (Number.isFinite(Date.parse(end))) {
+        if (plan.state === "CANCELING") usage.subscriptionExpiresAt = end;
+        else usage.subscriptionRenewsAt = end;
+      }
+      return usage;
+    }
+    function nexusWindow(raw, title, minutes) {
+      if (raw == null) return null;
+      if (!object(raw) || !Number.isFinite(raw.usedPercent) || raw.usedPercent < 0) parse("invalid Nexus percentage");
+      const start = Date.parse(raw.startTime);
+      const end = Date.parse(raw.endTime);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) parse("invalid Nexus window");
+      return {
+        title,
+        usedPercent: Math.min(raw.usedPercent, 100),
+        windowMinutes: minutes ?? Math.max(1, Math.round((end - start) / 60000)),
+        resetsAt: raw.endTime,
+      };
+    }
     const configured = (ctx.settings.get("ACCOUNT_SLUG") || "").trim();
     if (configured && !validSlug(configured)) {
       fail(
@@ -119,13 +191,19 @@ defineProvider({
         `Invalid Fireworks account slug '${configured}'. Please double-check the account slug in Settings.`,
       );
     }
-    let slug = configured || choose(await accounts(), "");
-    let usage = await summary(slug);
-    if (usage === null && configured) {
-      slug = choose(await accounts(), configured);
-      usage = await summary(slug);
-    } else if (usage?.empty && configured && !(await accounts()).includes(slug)) {
-      choose([], configured);
+    let slug = configured;
+    let usage = configured ? await summary(configured) : null;
+    if (usage === null || usage.empty) {
+      const slugs = await accounts();
+      if (usage === null) slug = choose(slugs, configured);
+      else if (!slugs.includes(slug)) choose([], configured);
+
+      // Keep personal Nexus keys on discovery so later refreshes skip the billing query.
+      if (nexusAccounts.has(slug)) {
+        const nexus = await nexusUsage(slug);
+        if (nexus) return { usage: nexus, sourceLabel: "api · Nexus" };
+      }
+      if (usage === null) usage = await summary(slug);
     }
     if (usage === null) fail("api-failure", "Fireworks billing API returned HTTP 404.");
     const discovered = slug !== configured;

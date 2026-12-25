@@ -130,7 +130,7 @@ complete when the available scan window covers fewer days.
 | Abacus AI | Browser cookies → compute points + billing API (`web`). |
 | Mistral | Console billing, credit balance, and Vibe subscription usage via browser cookies (`web`), with API key fallback for allowances in Auto. |
 | DeepSeek | API key from env or token accounts → balance endpoint (`api`). |
-| [Fireworks](fireworks.md) | API key + account slug → 30-day spend from the billing summary API (`api`). |
+| [Fireworks](fireworks.md) | API key → personal Nexus plan limits or 30-day platform spend (`api`). |
 | [Charm Hyper](hyper.md) | Bundled plugin: browser/manual dashboard session → API key from config or `HYPER_API_KEY` → native HC balance; no inferred quota or reset (`auto`, `web`, `api`). |
 | DeepInfra | API key from env or token accounts → billing checklist + monthly usage endpoints (`api`). |
 | Moonshot | API key from config/env → balance endpoint (`api`). |

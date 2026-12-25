@@ -1524,7 +1524,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie : …\n\nou collez la valeur token_v2";
 "Could Not Identify GitHub Account" = "Impossible d'identifier le compte GitHub";
 "Could not start Claude Code login" = "Impossible de démarrer la connexion à Claude Code";
-"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Créer une clé à app.fireworks.ai/settings. La même clé autorise les lectures de facturation.";
+"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "Utilisez une clé de la plateforme Fireworks pour les dépenses ou une clé personnelle Nexus pour les limites du forfait.";
 "Credits + percent" = "Crédits et pourcentage restant";
 "Credits left" = "Crédits restants";
 "Grok Build-metered" = "Utilisation mesurée dans Grok Build";
@@ -1894,7 +1894,8 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Stocké dans ~/.codexbar/config.json. Collez une clé Chutes API.";
 "chutes key..." = "Clé API Chutes...";
 "Spend" = "Dépenses";
-"Fireworks spend comes from the billing summary API; cost history is not tracked." = "Les dépenses Fireworks proviennent du récapitulatif de facturation API ; l’historique des coûts n’est pas suivi.";
+"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks affiche les dépenses de l’API ou l’utilisation du forfait personnel Nexus.";
+"Trial" = "Essai";
 "Doubao API-key accounts" = "Comptes avec clé API Doubao";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Stockez les clés Ark API étiquetées. Les paires AK/SK et les profils arkcli ne sont pas pris en charge ici.";
 "Ark API key" = "Clé Arche API";

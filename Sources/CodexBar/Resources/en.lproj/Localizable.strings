@@ -1534,7 +1534,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\nor paste the token_v2 value";
 "Could Not Identify GitHub Account" = "Could Not Identify GitHub Account";
 "Could not start Claude Code login" = "Could not start Claude Code login";
-"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads.";
+"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "Use a Fireworks platform key for spend or a personal Nexus key for plan limits.";
 "Credits + percent" = "Credits + percent";
 "Credits left" = "Credits left";
 "Grok Build-metered" = "Grok Build-metered";
@@ -1904,7 +1904,8 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Stored in ~/.codexbar/config.json. Paste a Chutes API key.";
 "chutes key..." = "Chutes API key...";
 "Spend" = "Spend";
-"Fireworks spend comes from the billing summary API; cost history is not tracked." = "Fireworks spend comes from the billing summary API; cost history is not tracked.";
+"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks reports API spend or personal Nexus plan usage.";
+"Trial" = "Trial";
 "Doubao API-key accounts" = "Doubao API-key accounts";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here.";
 "Ark API key" = "Ark API key";
