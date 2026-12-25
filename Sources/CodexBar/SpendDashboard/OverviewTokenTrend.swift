@@ -129,12 +129,6 @@ struct OverviewTokenTrend: Equatable, Sendable {
         return ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost
     }
 
-    private static func usesBillingDayAnchor(_ id: ProviderInstanceID) -> Bool {
-        guard let provider = id.firstPartyProvider else { return true }
-        // Provider-specific by design: Mistral and OpenRouter anchor snapshot.updatedAt to the last covered UTC day.
-        return provider == .mistral || provider == .openrouter
-    }
-
     private struct Source {
         let provider: ProviderInstanceID
         var days: [Date: Count] = [:]
@@ -197,20 +191,11 @@ struct OverviewTokenTrend: Equatable, Sendable {
                 to: sourceEnd) ?? sourceEnd
             let sourceRange = sourceStart...sourceEnd
             let sourceDayEnd = sourceCalendar.dateInterval(of: .day, for: sourceEnd)?.end
-            let clampedOverride = observedOverride.map { date in
+            let clamp: (Date) -> Date = { date in
                 sourceDayEnd.map { min(date, $0) } ?? date
             }
-            let settledBillingDayEnd: Date? = if OverviewTokenTrend.usesBillingDayAnchor(input.provider),
-                                                 let sourceDayEnd,
-                                                 sourceDayEnd <= now
-            {
-                sourceDayEnd
-            } else {
-                nil
-            }
-            let observedAt = max(
-                input.snapshot.updatedAt,
-                max(clampedOverride ?? .distantPast, settledBillingDayEnd ?? .distantPast))
+            let baseObserved = clamp(input.snapshot.observedAt ?? input.snapshot.updatedAt)
+            let observedAt = max(baseObserved, observedOverride.map(clamp) ?? .distantPast)
             let hourByStart = Dictionary(uniqueKeysWithValues: hourIntervals.map { ($0.start, $0) })
             // Idle days have no hourly rows. A covered zero-token source day proves every
             // observed displayed hour wholly inside covered idle source days was idle.

@@ -299,7 +299,8 @@ public struct MistralUsageSnapshot: Codable, Sendable {
             historyLabel: window.isMonthToDate ? "This month" : nil,
             costProvenance: .vendorMetered,
             daily: entries,
-            updatedAt: window.observationEnd)
+            updatedAt: window.observationEnd,
+            observedAt: self.updatedAt)
     }
 
     private struct WindowedBucket {

@@ -132,6 +132,7 @@ extension CostUsageTokenSnapshot {
             costProvenance: self.costProvenance,
             credentialScopeFingerprint: self.credentialScopeFingerprint,
             updatedAt: self.updatedAt).reporting(period)
+        result.observedAt = self.observedAt
         result.historyEndDate = bounds.upperBound
         result.bucketCalendar = calendar
         if result.daily.isEmpty, result.historyIsFullyScanned, self.last30DaysRequests != nil {
@@ -187,7 +188,8 @@ extension CostUsageTokenSnapshot {
             costProvenance: self.costProvenance == .mixed ? .unknown : self.costProvenance,
             credentialScopeFingerprint: self.credentialScopeFingerprint,
             daily: entries,
-            updatedAt: self.updatedAt)
+            updatedAt: self.updatedAt,
+            observedAt: self.observedAt)
         result.historyEndDate = bounds.upperBound
         result.bucketCalendar = calendar
         return result

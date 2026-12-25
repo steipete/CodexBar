@@ -216,6 +216,9 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     /// Exact event-time slices for quota-window projection. Empty for legacy/coarse providers.
     public private(set) var quotaSlices: [CostUsageTimedEntry]
     public let updatedAt: Date
+    /// Exact response timestamp when `updatedAt` is anchored to a billing day (e.g. Mistral or OpenRouter).
+    /// `nil` means `updatedAt` itself is the observation timestamp.
+    public internal(set) var observedAt: Date?
     /// A projected window's end; the source observation timestamp stays unchanged.
     public internal(set) var historyEndDate: Date?
     /// Calendar used for projected day keys or supplied by a native reporting feed.
@@ -244,7 +247,8 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         detailsAreComplete: Bool = false,
         hourly: [CostUsageHourlyEntry] = [],
         quotaSlices: [CostUsageTimedEntry] = [],
-        updatedAt: Date)
+        updatedAt: Date,
+        observedAt: Date? = nil)
     {
         self.sessionTokens = sessionTokens
         self.sessionCostUSD = sessionCostUSD
@@ -269,6 +273,7 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         self.hourly = hourly
         self.quotaSlices = quotaSlices
         self.updatedAt = updatedAt
+        self.observedAt = observedAt
     }
 
     package func droppingQuotaSlices() -> Self {

@@ -854,6 +854,107 @@ struct SpendDashboardControllerTests {
 @MainActor
 extension SpendDashboardControllerTests {
     @Test
+    func `Mistral observation hours quantize in display calendar for half-hour time zones`() async throws {
+        var kolkata = Calendar(identifier: .gregorian)
+        kolkata.timeZone = try #require(TimeZone(identifier: "Asia/Kolkata"))
+        let iso = ISO8601DateFormatter()
+        let startDate = try #require(iso.date(from: "2024-12-20T00:00:00Z"))
+        let jan02 = try #require(iso.date(from: "2025-01-02T00:00:00Z"))
+        let firstFetchAt = try #require(iso.date(from: "2025-01-02T10:15:00Z")) // 15:45 IST
+        let refreshAt = try #require(iso.date(from: "2025-01-02T12:45:00Z")) // 18:15 IST
+        let viewNow = try #require(iso.date(from: "2025-01-02T12:50:00Z")) // 18:20 IST
+        let afterMidnightNow = try #require(iso.date(from: "2025-01-03T00:05:00Z")) // 05:35 IST
+        let bucket18IST = try #require(iso.date(from: "2025-01-02T12:30:00Z")) // 18:00 IST
+        let bucket03IST = try #require(iso.date(from: "2025-01-02T21:30:00Z")) // 03:00 IST (Jan 3)
+
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-mistral-kolkata-observation-hour",
+            provider: .mistral)
+        settings.costUsageBucketTimeZoneIdentifier = "Asia/Kolkata"
+        let store = SpendDashboardTestStore.make(settings: settings)
+
+        func publishMistral(fetchedAt: Date) -> SpendDashboardModel.ProviderInput {
+            let usage = MistralUsageSnapshot(
+                totalCost: 0,
+                currency: "USD",
+                currencySymbol: "$",
+                totalInputTokens: 0,
+                totalOutputTokens: 0,
+                totalCachedTokens: 0,
+                modelCount: 0,
+                daily: [],
+                startDate: startDate,
+                endDate: jan02,
+                updatedAt: fetchedAt)
+            let tokenSnapshot = usage.toCostUsageTokenSnapshot(historyDays: 30)
+            store._setSnapshotForTesting(usage.toUsageSnapshot(), provider: .mistral)
+            store._setTokenSnapshotForTesting(tokenSnapshot, provider: .mistral)
+            return SpendDashboardModel.ProviderInput(
+                provider: .mistral,
+                displayName: "Mistral",
+                snapshot: tokenSnapshot)
+        }
+
+        let firstInput = publishMistral(fetchedAt: firstFetchAt)
+        let firstConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
+
+        var latestPublication = SpendDashboardPublication.empty
+        let gate = SpendDashboardResultBatchGate()
+        let controller = SpendDashboardController(
+            requestBuilder: { mode in
+                SpendDashboardLoadRequest(
+                    configuration: firstConfiguration,
+                    capturedInputs: [],
+                    unavailableSourceIDs: [],
+                    codexRequests: [],
+                    now: firstFetchAt,
+                    force: mode.forcesLoader)
+            },
+            loader: { request in await gate.load(request) },
+            publicationHandler: { publication in
+                latestPublication = publication
+            })
+
+        controller.update(configuration: firstConfiguration)
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(inputs: [firstInput], failedSourceIDs: []))
+        await expectEventually { !controller.isRefreshing }
+        #expect(controller.generation == 1)
+
+        _ = publishMistral(fetchedAt: refreshAt)
+        let refreshedConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
+        #expect(refreshedConfiguration.sourceRevisions == firstConfiguration.sourceRevisions)
+        #expect(refreshedConfiguration.sourceObservationHours["mistral"] == bucket18IST)
+
+        controller.update(configuration: refreshedConfiguration)
+        #expect(controller.generation == 1)
+        #expect(!controller.isRefreshing)
+
+        let model = latestPublication.model(
+            requestedDays: 7,
+            now: viewNow,
+            calendar: kolkata,
+            preferredCurrencyCode: "USD",
+            includeOverviewTrend: true,
+            providerScope: [.mistral])
+        let trend = try #require(model.overviewTrend)
+        #expect(trend.hours.buckets.first { $0.date == bucket18IST }?.total.value == 0)
+        #expect(!trend.hours.total.hasGap)
+
+        let afterMidnightModel = latestPublication.model(
+            requestedDays: 7,
+            now: afterMidnightNow,
+            calendar: kolkata,
+            preferredCurrencyCode: "USD",
+            includeOverviewTrend: true,
+            providerScope: [.mistral])
+        let afterMidnightTrend = try #require(afterMidnightModel.overviewTrend)
+        #expect(afterMidnightTrend.hours.buckets.first { $0.date == bucket18IST }?.total.value == nil)
+        #expect(afterMidnightTrend.hours.buckets.first { $0.date == bucket03IST }?.total.value == nil)
+        #expect(afterMidnightTrend.hours.total.hasGap)
+    }
+
+    @Test
     func `capture keeps inclusive claude totals when pi source is absent`() async throws {
         let settings = SpendDashboardTestStore.settings(
             suiteName: "SpendDashboardControllerTests-pi-absent-projection",

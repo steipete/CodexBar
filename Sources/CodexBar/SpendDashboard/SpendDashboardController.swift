@@ -706,22 +706,17 @@ enum SpendDashboardSource {
                 guard let snapshot = self.dashboardTokenSnapshot(
                     store: store, provider: provider, publication: current, piOwnsSource: false)
                 else { return "\(provider.rawValue):empty" }
-                let calendar = SpendDashboardModel.bucketCalendar(
+                let billingCalendar = SpendDashboardModel.bucketCalendar(
                     for: provider.instanceID, displayCalendar: settings.costUsageBucketCalendar)
-                let observedAt: Date = if provider == .mistral,
-                                          let fetchedAt = store.snapshot(for: .mistral)?.updatedAt,
-                                          let dayEnd = calendar.dateInterval(of: .day, for: snapshot.updatedAt)?.end
-                {
-                    // Provider-specific by design: Mistral anchors snapshot.updatedAt at 00:00 UTC of its
-                    // last covered day; cap the live fetch timestamp at that day's end.
-                    min(fetchedAt, dayEnd)
-                } else {
-                    snapshot.updatedAt
-                }
-                if let hour = calendar.dateInterval(of: .hour, for: observedAt)?.start {
+                let rawObservedAt = snapshot.observedAt ?? snapshot.updatedAt
+                let dayEnd = billingCalendar.dateInterval(of: .day, for: snapshot.updatedAt)?.end
+                let observedAt = dayEnd.map { min(rawObservedAt, $0) } ?? rawObservedAt
+                let displayCalendar = settings.costUsageBucketCalendar
+                if let hour = displayCalendar.dateInterval(of: .hour, for: observedAt)?.start {
                     observationHours[provider.rawValue] = hour
                 }
-                return "\(provider.rawValue):snapshot:\(self.snapshotRevision(snapshot, coverageCalendar: calendar))"
+                let revision = self.snapshotRevision(snapshot, coverageCalendar: billingCalendar)
+                return "\(provider.rawValue):snapshot:\(revision)"
             }
             guard let revision = current.dashboardRevision else {
                 return "\(provider.rawValue):empty:\(current.publicationRevision)"
