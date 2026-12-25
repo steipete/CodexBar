@@ -207,7 +207,6 @@ public enum OpenAIDashboardParser {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone.current
-        formatter.defaultDate = now
 
         let formats = [
             "MMM d h:mma",
@@ -229,7 +228,7 @@ public enum OpenAIDashboardParser {
 
         for format in formats {
             formatter.dateFormat = format
-            if let date = formatter.date(from: candidate) {
+            if let date = self.nearestOccurrence(of: candidate, formatter: formatter, now: now, calendar: calendar) {
                 if usedRelativeDay, date < now {
                     if lower.contains("today"),
                        let bumped = calendar.date(byAdding: .day, value: 1, to: date)
@@ -244,6 +243,21 @@ public enum OpenAIDashboardParser {
             }
         }
         return nil
+    }
+
+    /// Text without a year names the occurrence closest to now, which can fall in an adjacent year.
+    private static func nearestOccurrence(
+        of text: String,
+        formatter: DateFormatter,
+        now: Date,
+        calendar: Calendar) -> Date?
+    {
+        [0, -1, 1]
+            .compactMap { yearOffset -> Date? in
+                formatter.defaultDate = calendar.date(byAdding: .year, value: yearOffset, to: now)
+                return formatter.date(from: text)
+            }
+            .min { abs($0.timeIntervalSince(now)) < abs($1.timeIntervalSince(now)) }
     }
 
     private struct WeekdayMatch {
