@@ -60,11 +60,21 @@ struct OverviewTokenTrend: Equatable, Sendable {
         }
     }
 
+    struct ValidityWindow: Equatable, Sendable {
+        let start: Date
+        let end: Date
+
+        func contains(_ date: Date) -> Bool {
+            date >= self.start && date < self.end
+        }
+    }
+
     let calendar: Calendar
     let providers: [ProviderInstanceID]
     let hours: Series
     let week: Series
     let month: Series
+    let validity: ValidityWindow
 
     func series(_ period: Period) -> Series {
         switch period {
@@ -116,6 +126,12 @@ struct OverviewTokenTrend: Equatable, Sendable {
         self.month = Series(days)
         self.week = Series(Array(days.suffix(7)))
         self.hours = Series(hours)
+        let displayHour = calendar.dateInterval(of: .hour, for: now)
+        let validStart = displayHour?.start ?? now
+        let validEnd = sources.compactMap(\.nextExpiry).reduce(
+            displayHour?.end ?? now.addingTimeInterval(3600),
+            min)
+        self.validity = ValidityWindow(start: validStart, end: validEnd)
     }
 
     private static func hourIntervals(now: Date, calendar: Calendar) -> [DateInterval] {
@@ -168,6 +184,7 @@ struct OverviewTokenTrend: Equatable, Sendable {
         private static let utcCalendar = CostUsageBucketTimeZone.calendar(identifier: "UTC")
 
         let provider: ProviderInstanceID
+        let nextExpiry: Date?
         var days: [Date: Count] = [:]
         var hours: [Date: Count] = [:]
 
@@ -189,6 +206,11 @@ struct OverviewTokenTrend: Equatable, Sendable {
                 input: input,
                 sourceCalendar: sourceCalendar,
                 context: context)
+            self.nextExpiry = Self.nextExpiry(
+                sourceDays: sourceDays,
+                sourceCalendar: sourceCalendar,
+                observedAt: observedAt,
+                now: context.now)
             let dailySourceDays = Self.qualifyElapsedDays(
                 sourceDays,
                 sourceCalendar: sourceCalendar,
@@ -241,6 +263,23 @@ struct OverviewTokenTrend: Equatable, Sendable {
             }
             let baseObserved = clamp(input.snapshot.observedAt ?? input.snapshot.updatedAt)
             return max(baseObserved, observedOverride.map(clamp) ?? .distantPast)
+        }
+
+        private static func nextExpiry(
+            sourceDays: [Date: Count],
+            sourceCalendar: Calendar,
+            observedAt: Date,
+            now: Date) -> Date?
+        {
+            var earliest: Date?
+            for day in sourceDays.keys {
+                guard let dayEnd = sourceCalendar.dateInterval(of: .day, for: day)?.end,
+                      dayEnd > now,
+                      observedAt < dayEnd
+                else { continue }
+                earliest = earliest.map { min($0, dayEnd) } ?? dayEnd
+            }
+            return earliest
         }
 
         /// Elapsed days whose source observation cutoff fell before day end cannot prove exact

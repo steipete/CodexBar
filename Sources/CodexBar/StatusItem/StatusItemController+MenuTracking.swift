@@ -121,7 +121,7 @@ extension StatusItemController {
         self.menuSession.removeMenu(key)
         self.menuReadinessSignatures.removeValue(forKey: key)
         self.menuIdentitySignatures.removeValue(forKey: key)
-        self.menuOverviewTrendHours.removeValue(forKey: key)
+        self.menuOverviewTrendValidity.removeValue(forKey: key)
     }
 
     func cancelMenuWork(_ key: ObjectIdentifier) {
@@ -381,26 +381,18 @@ extension StatusItemController {
         self.menuReadinessSignatures[key] = self.menuAdjunctReadinessSignature()
         self.menuIdentitySignatures[key] = self.menuIdentitySignature(
             for: self.renderedProviders(for: menu))
-        self.recordOverviewTrendHour(for: menu)
-    }
-
-    func currentOverviewTrendBucketHour() -> Date? {
-        self.settings.costUsageBucketCalendar.dateInterval(of: .hour, for: self.overviewTrendNow())?.start
+        self.reconcileOverviewTrendValidity(for: menu)
     }
 
     func overviewTrendWindowExpired(in menu: NSMenu) -> Bool {
-        guard let renderedHour = self.menuOverviewTrendHours[ObjectIdentifier(menu)] else { return false }
-        return renderedHour != self.currentOverviewTrendBucketHour()
+        guard let validity = self.menuOverviewTrendValidity[ObjectIdentifier(menu)] else { return false }
+        return !validity.contains(self.overviewTrendNow())
     }
 
-    func recordOverviewTrendHour(for menu: NSMenu) {
+    func reconcileOverviewTrendValidity(for menu: NSMenu) {
         let key = ObjectIdentifier(menu)
-        if menu.items.contains(where: { ($0.representedObject as? String) == "overviewTokenTrend" }),
-           let hour = self.currentOverviewTrendBucketHour()
-        {
-            self.menuOverviewTrendHours[key] = hour
-        } else {
-            self.menuOverviewTrendHours.removeValue(forKey: key)
+        if !menu.items.contains(where: { ($0.representedObject as? String) == "overviewTokenTrend" }) {
+            self.menuOverviewTrendValidity.removeValue(forKey: key)
         }
     }
 

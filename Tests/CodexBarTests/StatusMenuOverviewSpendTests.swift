@@ -1018,7 +1018,8 @@ extension StatusMenuTests {
         controller.menuDidClose(menu)
         let menuKey = ObjectIdentifier(menu)
         #expect(!controller.menuNeedsRefresh(menu))
-        #expect(controller.menuOverviewTrendHours[menuKey] == baseHour)
+        #expect(controller.menuOverviewTrendValidity[menuKey]?.start == baseHour)
+        #expect(controller.menuOverviewTrendValidity[menuKey]?.end == nextHour)
         #expect(!controller.overviewTrendWindowExpired(in: menu))
 
         currentNow = nextHour.addingTimeInterval(5 * 60)
@@ -1027,7 +1028,86 @@ extension StatusMenuTests {
 
         controller.menuWillOpen(menu)
         defer { controller.menuDidClose(menu) }
-        #expect(controller.menuOverviewTrendHours[menuKey] == nextHour)
+        #expect(controller.menuOverviewTrendValidity[menuKey]?.start == nextHour)
+        #expect(!controller.overviewTrendWindowExpired(in: menu))
+    }
+
+    @Test
+    func `overview trend expires both caches when a source billing day ends mid-hour`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.selectedMenuProvider = .mistral
+        settings.mergedMenuLastSelectedWasOverview = true
+        settings.costSummaryDisplayStyle = .both
+        settings.costUsageEnabled = true
+        settings.costUsageBucketTimeZoneIdentifier = "Asia/Kolkata"
+
+        enableTestProviders([.mistral, .codex], settings: settings)
+
+        let iso = ISO8601DateFormatter()
+        let startDate = try #require(iso.date(from: "2024-12-20T00:00:00Z"))
+        let jan02UTC = try #require(iso.date(from: "2025-01-02T00:00:00Z"))
+        let jan03UTC = try #require(iso.date(from: "2025-01-03T00:00:00Z")) // 05:30 IST
+        let bucket05IST = try #require(iso.date(from: "2025-01-02T23:30:00Z")) // 05:00 IST
+        let bucket06IST = try #require(iso.date(from: "2025-01-03T00:30:00Z")) // 06:00 IST
+        let observedAt = try #require(iso.date(from: "2025-01-02T23:45:00Z")) // 05:15 IST
+        var currentNow = try #require(iso.date(from: "2025-01-02T23:50:00Z")) // 05:20 IST
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        let mistral = MistralUsageSnapshot(
+            totalCost: 0,
+            currency: "USD",
+            currencySymbol: "$",
+            totalInputTokens: 0,
+            totalOutputTokens: 0,
+            totalCachedTokens: 0,
+            modelCount: 0,
+            daily: [],
+            startDate: startDate,
+            endDate: jan02UTC,
+            updatedAt: observedAt)
+        store._setSnapshotForTesting(mistral.toUsageSnapshot(), provider: .mistral)
+        store._setTokenSnapshotForTesting(mistral.toCostUsageTokenSnapshot(historyDays: 30), provider: .mistral)
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+        controller.overviewTrendNow = { currentNow }
+
+        let menu = try #require(controller.mergedMenu)
+        controller.menuWillOpen(menu)
+        let cachedEntryBefore = try #require(controller.mergedSwitcherContentCaches[ObjectIdentifier(menu)]?[.overview])
+        controller.menuDidClose(menu)
+
+        let menuKey = ObjectIdentifier(menu)
+        let expectedBeforeClose = OverviewTokenTrend.ValidityWindow(start: bucket05IST, end: jan03UTC)
+        #expect(controller.menuOverviewTrendValidity[menuKey] == expectedBeforeClose)
+        #expect(cachedEntryBefore.overviewTrendValidity == expectedBeforeClose)
+        #expect(!controller.overviewTrendWindowExpired(in: menu))
+
+        // Still inside 05:00 IST, but Jan 2 UTC ended at 05:30 IST (00:00 UTC): both caches must expire.
+        currentNow = try #require(iso.date(from: "2025-01-03T00:05:00Z")) // 05:35 IST
+        #expect(!controller.menuNeedsRefresh(menu))
+        #expect(controller.overviewTrendWindowExpired(in: menu))
+        #expect(controller.reusableMergedSwitcherEntry(
+            for: .overview,
+            in: menu,
+            menuWidth: cachedEntryBefore.menuWidth,
+            codexAccountDisplay: cachedEntryBefore.codexAccountDisplay,
+            tokenAccountDisplay: cachedEntryBefore.tokenAccountDisplay) == nil)
+
+        controller.menuWillOpen(menu)
+        defer { controller.menuDidClose(menu) }
+        let expectedAfterClose = OverviewTokenTrend.ValidityWindow(start: bucket05IST, end: bucket06IST)
+        #expect(controller.menuOverviewTrendValidity[menuKey] == expectedAfterClose)
         #expect(!controller.overviewTrendWindowExpired(in: menu))
     }
 

@@ -344,6 +344,7 @@ extension StatusItemController {
                 now: self.overviewTrendNow())
             : nil
         if let trend = spendModel?.overviewTrend {
+            self.menuOverviewTrendValidity[ObjectIdentifier(menu)] = trend.validity
             let chart = OverviewTokenTrendView(trend: trend)
                 .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
                 .padding(.vertical, 8)
@@ -356,6 +357,8 @@ extension StatusItemController {
                 heightCacheFingerprint: String(trend.providers.count),
                 containsInteractiveControls: true))
             menu.addItem(.separator())
+        } else {
+            self.menuOverviewTrendValidity.removeValue(forKey: ObjectIdentifier(menu))
         }
 
         for (index, row) in rows.enumerated() {
