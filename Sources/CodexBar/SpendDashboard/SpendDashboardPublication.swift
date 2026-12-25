@@ -82,6 +82,8 @@ struct SpendDashboardPublication: Sendable {
             hiddenSourceIDs: hiddenSourceIDs,
             hideNativeCodexWhenOpenCodexPresent: hideNativeCodexWhenOpenCodexPresent,
             overviewMissingProviders: missing.map { Set($0.map(\.instanceID)) },
+            overviewSourceObservationDates: includeOverviewTrend
+                ? (self.configuration?.sourceObservationHours ?? [:]) : [:],
             selectedDay: selectedDay)
     }
 

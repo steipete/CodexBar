@@ -292,6 +292,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         hiddenSourceIDs: Set<String> = [],
         hideNativeCodexWhenOpenCodexPresent: Bool = false,
         overviewMissingProviders: Set<ProviderInstanceID>? = nil,
+        overviewSourceObservationDates: [String: Date] = [:],
         selectedDay: Date? = nil) -> Self
     {
         var seenPlugins: Set<ProviderInstanceID> = []
@@ -374,6 +375,7 @@ struct SpendDashboardModel: Equatable, Sendable {
                 OverviewTokenTrend(
                     inputs: aggregateInputs,
                     missingProviders: $0,
+                    sourceObservationDates: overviewSourceObservationDates,
                     now: now,
                     calendar: calculationCalendar)
             })

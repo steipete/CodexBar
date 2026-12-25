@@ -268,6 +268,40 @@ struct OverviewTokenTrendTests {
     }
 
     @Test
+    func `settled Mistral billing days prove idle hours while uncovered days stay unknown`() throws {
+        let iso = ISO8601DateFormatter()
+        let jan02 = try #require(iso.date(from: "2025-01-02T00:00:00Z"))
+        let now = try #require(iso.date(from: "2025-01-03T02:05:00Z"))
+        let mistral = try MistralUsageSnapshot(
+            totalCost: 0,
+            currency: "USD",
+            currencySymbol: "$",
+            totalInputTokens: 0,
+            totalOutputTokens: 0,
+            totalCachedTokens: 0,
+            modelCount: 0,
+            daily: [],
+            startDate: #require(iso.date(from: "2024-12-20T00:00:00Z")),
+            endDate: jan02,
+            updatedAt: now).toCostUsageTokenSnapshot()
+        #expect(mistral.updatedAt == jan02)
+
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [.init(provider: .mistral, displayName: "Mistral", snapshot: mistral)],
+            now: now,
+            calendar: self.calendar))
+        let jan02Noon = try #require(iso.date(from: "2025-01-02T12:00:00Z"))
+        let jan02Last = try #require(iso.date(from: "2025-01-02T23:00:00Z"))
+        let jan03First = try #require(iso.date(from: "2025-01-03T00:00:00Z"))
+        let jan03Now = try #require(iso.date(from: "2025-01-03T02:00:00Z"))
+        #expect(trend.hours.buckets.first { $0.date == jan02Noon }?.total.value == 0)
+        #expect(trend.hours.buckets.first { $0.date == jan02Last }?.total.value == 0)
+        #expect(trend.hours.buckets.first { $0.date == jan03First }?.total.value == nil)
+        #expect(trend.hours.buckets.first { $0.date == jan03Now }?.total.value == nil)
+        #expect(trend.hours.total.hasGap)
+    }
+
+    @Test
     func `unobserved hours after a snapshot remain unknown instead of idle`() throws {
         let iso = ISO8601DateFormatter()
         let observedAt = try #require(iso.date(from: "2025-01-01T09:05:00Z"))

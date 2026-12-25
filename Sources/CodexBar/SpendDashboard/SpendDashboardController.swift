@@ -11,6 +11,7 @@ struct SpendDashboardConfiguration: Equatable, Sendable {
     var codexAccountDisplayNames: [String: String] = [:]
     var sourceOwnershipFingerprints: [String] = []
     var sourceRevisions: [String] = []
+    var sourceObservationHours: [String: Date] = [:]
     var sourcePublicationRevisions: [UInt64] = []
     var bucketTimeZoneIdentifier: String = ""
     var openCodexUsageLogsEnabled: Bool = false
@@ -21,6 +22,7 @@ struct SpendDashboardConfiguration: Equatable, Sendable {
     /// Publication counters wake failed loads without invalidating healthy content.
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.hasSameSourceOwnership(as: rhs) && lhs.sourceRevisions == rhs.sourceRevisions &&
+            lhs.sourceObservationHours == rhs.sourceObservationHours &&
             lhs.codexAccountDisplayNames == rhs.codexAccountDisplayNames &&
             lhs.menuOwnershipFingerprint == rhs.menuOwnershipFingerprint
     }
@@ -174,6 +176,10 @@ enum SpendDashboardSource {
         codexSources: [CodexSpendSourceDescriptor]) -> SpendDashboardConfiguration
     {
         let plugins = self.statisticsPlugins(store: store)
+        let sourceState = self.sourceRevisionsAndObservationHours(
+            providers: providers,
+            settings: settings,
+            store: store)
         return SpendDashboardConfiguration(
             costUsageEnabled: self.spendCollectionEnabled(settings: settings, providers: providers),
             preferredCurrencyCode: settings.preferredCurrencyCode,
@@ -187,7 +193,7 @@ enum SpendDashboardSource {
                 "plugin/\($0.manifest.id.rawValue):\(store.userPluginStatisticsScope($0)):" +
                     "\(settings.providerConfigRevision(forInstanceID: $0.manifest.id))"
             },
-            sourceRevisions: self.sourceRevisions(providers: providers, settings: settings, store: store)
+            sourceRevisions: sourceState.revisions
                 + plugins.map { plugin in
                     let prefix = "plugin/\(plugin.manifest.id.rawValue):"
                     guard let publication = self.pluginPublication(plugin, store: store) else {
@@ -196,6 +202,7 @@ enum SpendDashboardSource {
                     guard let snapshot = publication.snapshot else { return prefix + "empty" }
                     return prefix + self.snapshotRevision(snapshot)
                 },
+            sourceObservationHours: sourceState.observationHours,
             sourcePublicationRevisions: providers.filter(UsageStore.tokenCostRequiresProviderSnapshot)
                 .map { store.tokenSnapshotPublicationRevision(for: $0) },
             bucketTimeZoneIdentifier: settings.costUsageBucketTimeZoneIdentifier,
@@ -670,12 +677,13 @@ enum SpendDashboardSource {
     }
 
     @MainActor
-    private static func sourceRevisions(
+    private static func sourceRevisionsAndObservationHours(
         providers: [UsageProvider],
         settings: SettingsStore,
-        store: UsageStore) -> [String]
+        store: UsageStore) -> (revisions: [String], observationHours: [String: Date])
     {
         var revisions: [String] = []
+        var observationHours: [String: Date] = [:]
         // Provider-specific by design: regular Codex publication is a refresh trigger; account caches remain authority.
         if providers.contains(.codex) {
             revisions.append("codex-dashboard:\(store.spendDashboardCodexCostCatchUpRevision)")
@@ -700,6 +708,19 @@ enum SpendDashboardSource {
                 else { return "\(provider.rawValue):empty" }
                 let calendar = SpendDashboardModel.bucketCalendar(
                     for: provider.instanceID, displayCalendar: settings.costUsageBucketCalendar)
+                let observedAt: Date = if provider == .mistral,
+                                          let fetchedAt = store.snapshot(for: .mistral)?.updatedAt,
+                                          let dayEnd = calendar.dateInterval(of: .day, for: snapshot.updatedAt)?.end
+                {
+                    // Provider-specific by design: Mistral anchors snapshot.updatedAt at 00:00 UTC of its
+                    // last covered day; cap the live fetch timestamp at that day's end.
+                    min(fetchedAt, dayEnd)
+                } else {
+                    snapshot.updatedAt
+                }
+                if let hour = calendar.dateInterval(of: .hour, for: observedAt)?.start {
+                    observationHours[provider.rawValue] = hour
+                }
                 return "\(provider.rawValue):snapshot:\(self.snapshotRevision(snapshot, coverageCalendar: calendar))"
             }
             guard let revision = current.dashboardRevision else {
@@ -714,7 +735,7 @@ enum SpendDashboardSource {
             revisions
                 .append("independent-trigger-\(provider.rawValue):\(trigger.regularPublicationRevision):\(inFlight)")
         }
-        return revisions
+        return (revisions, observationHours)
     }
 
     #if DEBUG

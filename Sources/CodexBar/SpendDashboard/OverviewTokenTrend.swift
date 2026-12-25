@@ -69,6 +69,7 @@ struct OverviewTokenTrend: Equatable, Sendable {
     init?(
         inputs: [SpendDashboardModel.ProviderInput],
         missingProviders: Set<ProviderInstanceID> = [],
+        sourceObservationDates: [String: Date] = [:],
         now: Date,
         calendar: Calendar)
     {
@@ -82,7 +83,8 @@ struct OverviewTokenTrend: Equatable, Sendable {
                     input: input, costMultiplier: 1, bounds: bounds, calendar: calendar),
                 now: now,
                 calendar: calendar,
-                hourIntervals: hourIntervals)
+                hourIntervals: hourIntervals,
+                observedOverride: sourceObservationDates[input.id])
         }
         guard sources.contains(where: { $0.days.values.contains { $0.value != nil } }) else { return nil }
         let grouped = Dictionary(grouping: sources, by: \.provider)
@@ -127,6 +129,12 @@ struct OverviewTokenTrend: Equatable, Sendable {
         return ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost
     }
 
+    private static func usesBillingDayAnchor(_ id: ProviderInstanceID) -> Bool {
+        guard let provider = id.firstPartyProvider else { return true }
+        // Provider-specific by design: Mistral and OpenRouter anchor snapshot.updatedAt to the last covered UTC day.
+        return provider == .mistral || provider == .openrouter
+    }
+
     private struct Source {
         let provider: ProviderInstanceID
         var days: [Date: Count] = [:]
@@ -136,7 +144,8 @@ struct OverviewTokenTrend: Equatable, Sendable {
             summary: SpendDashboardModel.InputSummary,
             now: Date,
             calendar: Calendar,
-            hourIntervals: [DateInterval])
+            hourIntervals: [DateInterval],
+            observedOverride: Date? = nil)
         {
             let input = summary.input
             self.provider = input.provider
@@ -164,7 +173,12 @@ struct OverviewTokenTrend: Equatable, Sendable {
                 guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
                 day = calendar.startOfDay(for: next)
             }
-            self.addHours(input, now: now, calendar: calendar, hourIntervals: hourIntervals)
+            self.addHours(
+                input,
+                now: now,
+                calendar: calendar,
+                hourIntervals: hourIntervals,
+                observedOverride: observedOverride)
         }
 
         /// A missing hour is idle only if the hourly feed reconciles to the source's day.
@@ -172,16 +186,31 @@ struct OverviewTokenTrend: Equatable, Sendable {
             _ input: SpendDashboardModel.ProviderInput,
             now: Date,
             calendar: Calendar,
-            hourIntervals: [DateInterval])
+            hourIntervals: [DateInterval],
+            observedOverride: Date?)
         {
             let sourceCalendar = SpendDashboardModel.bucketCalendar(for: input.provider, displayCalendar: calendar)
-            let observedAt = input.snapshot.updatedAt
-            let sourceEnd = sourceCalendar.startOfDay(for: observedAt)
+            let sourceEnd = sourceCalendar.startOfDay(for: input.snapshot.updatedAt)
             let sourceStart = sourceCalendar.date(
                 byAdding: .day,
                 value: -(max(1, input.snapshot.historyDays) - 1),
                 to: sourceEnd) ?? sourceEnd
             let sourceRange = sourceStart...sourceEnd
+            let sourceDayEnd = sourceCalendar.dateInterval(of: .day, for: sourceEnd)?.end
+            let clampedOverride = observedOverride.map { date in
+                sourceDayEnd.map { min(date, $0) } ?? date
+            }
+            let settledBillingDayEnd: Date? = if OverviewTokenTrend.usesBillingDayAnchor(input.provider),
+                                                 let sourceDayEnd,
+                                                 sourceDayEnd <= now
+            {
+                sourceDayEnd
+            } else {
+                nil
+            }
+            let observedAt = max(
+                input.snapshot.updatedAt,
+                max(clampedOverride ?? .distantPast, settledBillingDayEnd ?? .distantPast))
             let hourByStart = Dictionary(uniqueKeysWithValues: hourIntervals.map { ($0.start, $0) })
             // Idle days have no hourly rows. A covered zero-token source day proves every
             // observed displayed hour wholly inside covered idle source days was idle.

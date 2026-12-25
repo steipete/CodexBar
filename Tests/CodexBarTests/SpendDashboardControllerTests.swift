@@ -245,6 +245,99 @@ struct SpendDashboardControllerTests {
     }
 
     @Test
+    func `same day unchanged Grok rescan advances 24H observation hour without rescanning`() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let iso = ISO8601DateFormatter()
+        let firstScanAt = try #require(iso.date(from: "2025-01-02T09:05:00Z"))
+        let sameHourScanAt = try #require(iso.date(from: "2025-01-02T09:45:00Z"))
+        let laterHourScanAt = try #require(iso.date(from: "2025-01-02T12:02:00Z"))
+        let viewNow = try #require(iso.date(from: "2025-01-02T12:05:00Z"))
+        let hour10 = try #require(iso.date(from: "2025-01-02T10:00:00Z"))
+        let hour11 = try #require(iso.date(from: "2025-01-02T11:00:00Z"))
+        let hour12 = try #require(iso.date(from: "2025-01-02T12:00:00Z"))
+
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-grok-observation-hour",
+            provider: .grok)
+        settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        let store = SpendDashboardTestStore.make(settings: settings)
+
+        func publishGrok(scannedAt: Date) throws -> SpendDashboardModel.ProviderInput {
+            let summary = GrokLocalSessionSummary(
+                totalTokens: 40,
+                daily: [
+                    GrokLocalDailyBucket(
+                        date: "2025-01-01",
+                        totalTokens: 40,
+                        sessionCount: 1,
+                        models: ["grok-3"],
+                        costUSD: 0.4),
+                ],
+                scannedAt: scannedAt,
+                calendar: calendar)
+            let tokenSnapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 30))
+            store._setTokenSnapshotForTesting(tokenSnapshot, provider: .grok)
+            return SpendDashboardModel.ProviderInput(
+                provider: .grok,
+                displayName: "Grok",
+                snapshot: tokenSnapshot)
+        }
+
+        let firstInput = try publishGrok(scannedAt: firstScanAt)
+        let firstConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
+
+        var latestPublication = SpendDashboardPublication.empty
+        let gate = SpendDashboardResultBatchGate()
+        let controller = SpendDashboardController(
+            requestBuilder: { mode in
+                SpendDashboardLoadRequest(
+                    configuration: firstConfiguration,
+                    capturedInputs: [],
+                    unavailableSourceIDs: [],
+                    codexRequests: [],
+                    now: firstScanAt,
+                    force: mode.forcesLoader)
+            },
+            loader: { request in await gate.load(request) },
+            publicationHandler: { publication in
+                latestPublication = publication
+            })
+
+        controller.update(configuration: firstConfiguration)
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(inputs: [firstInput], failedSourceIDs: []))
+        await expectEventually { !controller.isRefreshing }
+        #expect(controller.generation == 1)
+
+        _ = try publishGrok(scannedAt: sameHourScanAt)
+        let sameHourConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
+        #expect(sameHourConfiguration == firstConfiguration)
+
+        _ = try publishGrok(scannedAt: laterHourScanAt)
+        let laterHourConfiguration = SpendDashboardSource.configuration(settings: settings, store: store)
+        #expect(laterHourConfiguration.sourceRevisions == firstConfiguration.sourceRevisions)
+        #expect(laterHourConfiguration.sourceObservationHours["grok"] == hour12)
+        #expect(laterHourConfiguration != firstConfiguration)
+
+        controller.update(configuration: laterHourConfiguration)
+        #expect(controller.generation == 1)
+        #expect(!controller.isRefreshing)
+
+        let model = latestPublication.model(
+            requestedDays: 7,
+            now: viewNow,
+            calendar: calendar,
+            preferredCurrencyCode: "USD",
+            includeOverviewTrend: true,
+            providerScope: [.grok])
+        let trend = try #require(model.overviewTrend)
+        #expect(trend.hours.buckets.first { $0.date == hour10 }?.total.value == 0)
+        #expect(trend.hours.buckets.first { $0.date == hour11 }?.total.value == 0)
+        #expect(trend.hours.buckets.first { $0.date == hour12 }?.total.value == 0)
+    }
+
+    @Test
     func `identical successful republication reloads and clears retained failure warning`() async {
         let settings = SpendDashboardTestStore.settings(
             suiteName: "SpendDashboardControllerTests-identical-republication",
