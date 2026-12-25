@@ -456,6 +456,10 @@ struct OverviewTokenTrendTests {
         #expect(earlyTrend.hours.buckets.first { $0.date == jan01Hour16PST }?.total.value == nil)
         #expect(earlyTrend.hours.buckets.first { $0.date == jan01Hour17PST }?.total.value == nil)
         #expect(earlyTrend.hours.total.hasGap)
+        #expect(earlyTrend.week.total.value == 10000)
+        #expect(!earlyTrend.week.total.hasGap)
+        #expect(earlyTrend.month.total.value == 10000)
+        #expect(!earlyTrend.month.total.hasGap)
     }
 
     @Test
