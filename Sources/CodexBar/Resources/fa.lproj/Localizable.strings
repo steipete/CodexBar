@@ -1529,7 +1529,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\nor مقدار token_v2 را بچسبانید";
 "Could Not Identify GitHub Account" = "نمی توان حساب GitHub را شناسایی کرد";
 "Could not start Claude Code login" = "ورود به سیستم Claude Code شروع نشد";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "برای مشاهدهٔ هزینه از کلید پلتفرم Fireworks و برای مشاهدهٔ سقف طرح از کلید شخصی Nexus استفاده کنید.";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "یک کلید در app.fireworks.ai/settings. ایجاد کنید همین کلید اجازه خواندن صورتحساب را می دهد.";
 "Credits + percent" = "اعتبارات و درصد باقیمانده";
 "Credits left" = "باقیمانده اعتبارات";
 "Grok Build-metered" = "میزان استفاده در Grok Build";
@@ -1899,8 +1899,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "ذخیره شده در ~/.codexbar/config.json. یک کلید Chutes API جایگذاری کنید.";
 "chutes key..." = "کلید API سرویس Chutes...";
 "Spend" = "هزینه";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks هزینهٔ API یا میزان استفاده از طرح شخصی Nexus را نشان می‌دهد.";
-"Trial" = "دورهٔ آزمایشی";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "خرج Fireworks از خلاصه صورتحساب API حاصل می شود. تاریخچه هزینه ردیابی نمی شود";
 "Doubao API-key accounts" = "حساب‌های کلیدی Doubao API";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "کلیدهای دارای برچسب Ark API را ذخیره کنید. جفت‌های AK/SK و پروفایل‌های arkcli در اینجا پشتیبانی نمی‌شوند.";
 "Ark API key" = "کلید Ark API";
@@ -2635,6 +2634,9 @@
 "Google AI Ultra cost summary is not available." = "خلاصه هزینه Google AI Ultra در دسترس نیست.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "نمایش مصرف Proton Lumo";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "نمایش مصرف Fireworks Nexus";
+"Trial" = "دورهٔ آزمایشی";
 "cache_savings_title" = "صرفه‌جویی حافظهٔ نهان با قیمت فهرست API";
 "cache_savings_help" = "برآورد همان پرامپت‌ها به‌صورت ورودی عادی با قیمت فهرست API، جدا از هزینهٔ اشتراک. برای مدت نامشخص نوشتن حافظهٔ نهان از نرخ یک‌ساعته استفاده می‌شود. درخواست‌های بدون قیمت یا خارج از قیمت‌گذاری API لحاظ نمی‌شوند.";
 "cache_savings_ratio" = "صرفه‌جویی / هزینهٔ API همان درخواست‌ها: %@ برابر.";

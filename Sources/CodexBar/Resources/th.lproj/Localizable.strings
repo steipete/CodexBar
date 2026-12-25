@@ -1529,7 +1529,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\nหรือวางค่า token_v2";
 "Could Not Identify GitHub Account" = "ไม่สามารถระบุบัญชี GitHub ได้";
 "Could not start Claude Code login" = "ไม่สามารถเริ่มการเข้าสู่ระบบ Claude Code ได้";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "ใช้คีย์แพลตฟอร์ม Fireworks เพื่อดูค่าใช้จ่าย หรือใช้คีย์ Nexus ส่วนตัวเพื่อดูขีดจำกัดของแพ็กเกจ";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "สร้างคีย์ที่ app.fireworks.ai/settings. คีย์เดียวกันนี้อนุญาตให้อ่านการเรียกเก็บเงิน";
 "Credits + percent" = "เครดิต และเปอร์เซ็นต์ที่เหลืออยู่";
 "Credits left" = "เครดิต ที่เหลือ";
 "Grok Build-metered" = "การใช้งานแบบมิเตอร์ใน Grok Build";
@@ -1899,8 +1899,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "เก็บไว้ใน ~/.codexbar/config.json วางคีย์ Chutes API";
 "chutes key..." = "คีย์ API ของ Chutes...";
 "Spend" = "ค่าใช้จ่าย";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks แสดงค่าใช้จ่าย API หรือการใช้งานแพ็กเกจ Nexus ส่วนตัว";
-"Trial" = "ช่วงทดลองใช้";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "การใช้จ่าย Fireworks มาจากสรุปการเรียกเก็บเงิน API ไม่มีการติดตามประวัติต้นทุน";
 "Doubao API-key accounts" = "บัญชีคีย์ Doubao API";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "ร้านค้าที่มีป้ายกำกับว่าคีย์ Ark API ไม่รองรับคู่ AK/SK และโปรไฟล์ arkcli ที่นี่";
 "Ark API key" = "คีย์ Ark API";
@@ -2633,6 +2632,9 @@
 "Google AI Ultra cost summary is not available." = "สรุปค่าใช้จ่ายของ Google AI Ultra ไม่พร้อมใช้งาน";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "แสดงการใช้งาน Proton Lumo";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "แสดงการใช้งาน Fireworks Nexus";
+"Trial" = "ช่วงทดลองใช้";
 "cache_savings_title" = "ยอดประหยัดจากแคชตามราคาปลีก API";
 "cache_savings_help" = "ค่าประมาณเมื่อคิดพรอมต์เดิมเป็นอินพุตปกติตามราคาปลีก API แยกจากค่าสมัครสมาชิก หากไม่ทราบระยะเวลาการเขียนแคช จะใช้อัตราหนึ่งชั่วโมง โดยไม่รวมคำขอที่ไม่มีราคาหรือไม่ได้คิดราคาตาม API";
 "cache_savings_ratio" = "ยอดประหยัด / ค่า API ของคำขอชุดเดียวกัน: %@ เท่า";

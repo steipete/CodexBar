@@ -1524,7 +1524,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\nof plak de token_v2-waarde";
 "Could Not Identify GitHub Account" = "Kan GitHub-account niet identificeren";
 "Could not start Claude Code login" = "Kan inloggen op Claude Code niet starten";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "Gebruik een Fireworks-platformsleutel voor uitgaven of een persoonlijke Nexus-sleutel voor abonnementslimieten.";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Maak een sleutel aan op app.fireworks.ai/settings.. Dezelfde sleutel autoriseert het lezen van facturen.";
 "Credits + percent" = "Kredieten en resterend percentage";
 "Credits left" = "Resterende Kredieten";
 "Grok Build-metered" = "Gemeten gebruik in Grok Build";
@@ -1894,8 +1894,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Opgeslagen in ~/.codexbar/config.json. Plak een Chutes API-sleutel.";
 "chutes key..." = "Chutes-API-sleutel...";
 "Spend" = "Uitgaven";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks toont API-uitgaven of het gebruik van je persoonlijke Nexus-abonnement.";
-"Trial" = "Proefperiode";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "De Fireworks-uitgaven komen uit het factuuroverzicht API; de kostengeschiedenis wordt niet bijgehouden.";
 "Doubao API-key accounts" = "Doubao API-key accounts";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Bewaar gelabelde Ark API-sleutels. AK/SK-paren en arkcli-profielen worden hier niet ondersteund.";
 "Ark API key" = "Ark API-sleutel";
@@ -2628,6 +2627,9 @@
 "Google AI Ultra cost summary is not available." = "Het kostenoverzicht van Google AI Ultra is niet beschikbaar.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Proton Lumo-gebruik tonen";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Fireworks Nexus-gebruik tonen";
+"Trial" = "Proefperiode";
 "cache_savings_title" = "Cachebesparing tegen API-catalogusprijzen";
 "cache_savings_help" = "Schatting voor dezelfde prompts als gewone invoer tegen API-catalogusprijzen, los van abonnementskosten. Bij onbekende schrijfduren geldt het uurtarief. Verzoeken zonder prijs of zonder API-prijs worden uitgesloten.";
 "cache_savings_ratio" = "Besparing / API-kosten van dezelfde verzoeken: %@×.";

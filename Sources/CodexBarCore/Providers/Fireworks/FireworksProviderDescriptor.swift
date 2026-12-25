@@ -24,7 +24,7 @@ public enum FireworksProviderDescriptor {
         dashboardURL: "https://app.fireworks.ai",
         color: ProviderColor(hex: 0xF25B1C),
         confetti: [0xE65618, 0xFF9A3C, 0x2B2B2E],
-        noDataMessage: "Fireworks reports API spend or personal Nexus plan usage.",
+        noDataMessage: "Fireworks spend comes from the billing summary API; cost history is not tracked.",
         settingsSection: .init(FireworksProviderSettingsKey.self),
         pluginResultPolicy: ProviderPluginResultPolicy(settings: ["ACCOUNT_SLUG": { value, config in
             guard value.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil,
@@ -33,13 +33,6 @@ public enum FireworksProviderDescriptor {
             config.accountSlug = value
         }]),
         presentation: ProviderUsagePresentation(
-            rateWindowLabeler: { metadata, snapshot, _ in
-                ProviderRateWindowLabels(
-                    primary: snapshot.primary?.title ?? metadata.sessionLabel,
-                    secondary: snapshot.secondary?.title ?? metadata.weeklyLabel,
-                    tertiary: metadata.opusLabel ?? "Sonnet",
-                    showsTertiary: metadata.supportsOpus)
-            },
             costPresenter: { snapshot in
                 .init(menuCardStyle: (snapshot.providerCost?.limit ?? 1) <= 0 ? .apiSpend : .generic)
             },

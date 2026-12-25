@@ -1525,7 +1525,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\nабо вставте значення token_v2";
 "Could Not Identify GitHub Account" = "Не вдалося ідентифікувати обліковий запис GitHub";
 "Could not start Claude Code login" = "Не вдалося розпочати вхід у систему Claude Code";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "Використовуйте ключ платформи Fireworks для перегляду витрат або особистий ключ Nexus для перегляду лімітів тарифу.";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Створіть ключ за адресою app.fireworks.ai/settings. Цей самий ключ дозволяє читання білінгу.";
 "Credits + percent" = "Кредити та відсоток залишку";
 "Credits left" = "Залишилося кредитів";
 "Grok Build-metered" = "Використання за тарифом Grok Build";
@@ -1895,8 +1895,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Зберігається в ~/.codexbar/config.json. Вставте ключ Chutes API.";
 "chutes key..." = "Ключ API Chutes...";
 "Spend" = "Витрати";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks показує витрати на API або використання особистого тарифу Nexus.";
-"Trial" = "Пробний період";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "Дані про витрати Fireworks надходять з API підсумків оплати; історія витрат не відстежується.";
 "Doubao API-key accounts" = "Облікові записи Doubao з ключем API";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Зберігати ключі API Ark з підписами. Пари AK/SK і профілі arkcli тут не підтримуються.";
 "Ark API key" = "Ключ Ark API";
@@ -2631,6 +2630,9 @@
 "Google AI Ultra cost summary is not available." = "Зведення витрат Google AI Ultra недоступне.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Показувати використання Proton Lumo";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Показувати використання Fireworks Nexus";
+"Trial" = "Пробний період";
 "cache_savings_title" = "Економія кешу за прайс-листом API";
 "cache_savings_help" = "Оцінка тих самих запитів як звичайного вводу за прайс-листом API, окремо від передплати. Для невідомого строку запису кешу застосовується годинний тариф. Запити без ціни або без тарифу API виключено.";
 "cache_savings_ratio" = "Економія / вартість API тих самих запитів: %@×.";

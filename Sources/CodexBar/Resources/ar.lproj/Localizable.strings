@@ -1529,7 +1529,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\n أو الصق القيمة token_v2";
 "Could Not Identify GitHub Account" = "تعذر التعرف على حساب GitHub";
 "Could not start Claude Code login" = "تعذر بدء تسجيل الدخول إلى Claude Code";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "استخدم مفتاح منصة Fireworks لعرض الإنفاق أو مفتاح Nexus شخصيًا لعرض حدود الخطة.";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "قم بإنشاء مفتاح على app.fireworks.ai/settings. نفس المفتاح يسمح بقراءات الفوترة.";
 "Credits + percent" = "الاعتمادات والنسبة المئوية المتبقية";
 "Credits left" = "المتبقي الاعتمادات";
 "Grok Build-metered" = "الاستخدام المقنن في Grok Build";
@@ -1899,8 +1899,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "مخزنة في ~/.codexbar/config.json. قم بلصق مفتاح Chutes API.";
 "chutes key..." = "مفتاح API لخدمة Chutes...";
 "Spend" = "الإنفاق";
-"Fireworks reports API spend or personal Nexus plan usage." = "يعرض Fireworks الإنفاق على API أو استخدام خطة Nexus الشخصية.";
-"Trial" = "الفترة التجريبية";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "يأتي إنفاق Fireworks من ملخص الفواتير API؛ لا يتم تعقب تاريخ التكلفة.";
 "Doubao API-key accounts" = "Doubao API-حسابات المفاتيح";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "قم بتخزين مفاتيح Ark API التي تحمل علامة. أزواج AK/SK وملفات تعريف arkcli غير مدعومة هنا.";
 "Ark API key" = "مفتاح ارك API";
@@ -2635,6 +2634,9 @@
 "Google AI Ultra cost summary is not available." = "ملخص تكلفة Google AI Ultra غير متاح.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "إظهار استخدام Proton Lumo";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "إظهار استخدام Fireworks Nexus";
+"Trial" = "الفترة التجريبية";
 "cache_savings_title" = "توفير التخزين المؤقت بأسعار قائمة API";
 "cache_savings_help" = "تقدير للمطالبات نفسها عند احتسابها كإدخال عادي بأسعار قائمة API، منفصل عن رسوم الاشتراك. تُستخدم تعرفة الساعة الواحدة عند جهل مدة كتابة التخزين المؤقت. تُستبعد الطلبات غير المسعّرة أو التي لا ينطبق عليها تسعير API.";
 "cache_savings_ratio" = "التوفير / تكلفة API للطلبات نفسها: %@×.";

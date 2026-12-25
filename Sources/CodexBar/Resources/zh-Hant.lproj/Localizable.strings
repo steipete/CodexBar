@@ -1540,7 +1540,7 @@
 "Cookie: llama_dev_sess=..." = "Cookie: llama_dev_sess=...";
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\n也可粘貼 token_v2 的值";
 "Could not start Claude Code login" = "無法啟動 Claude Code 登入";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "使用 Fireworks 平台金鑰查看支出，或使用 Nexus 個人金鑰查看方案額度。";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "在 app.fireworks.ai/settings. 建立金鑰 相同的金鑰授權計費讀取。";
 "Grok Build-metered" = "Grok Build 按量計費用量";
 "Grok Build-metered: %@ (%@)" = "Grok Build 按量計費：%1$@（%2$@）";
 "DATA THROUGH %@" = "數據截至 %@";
@@ -1875,8 +1875,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "儲存在~/.codexbar/config.json中。貼上 Chutes API 金鑰。";
 "chutes key..." = "Chutes API 金鑰...";
 "Spend" = "支出";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks 顯示 API 支出或 Nexus 個人方案用量。";
-"Trial" = "試用期";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "Fireworks 支出來自帳單總計 API；不追蹤成本歷史記錄。";
 "Doubao API-key accounts" = "豆包 API 密鑰帳戶";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "保存帶標籤的 Ark API 密鑰。此處不支持 AK/SK 密鑰對和 arkcli 配置。";
 "Ark API key" = "Ark API 密鑰";
@@ -2607,6 +2606,9 @@
 "Google AI Ultra cost summary is not available." = "Google AI Ultra 成本摘要無法使用。";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "顯示 Proton Lumo 用量";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "顯示 Fireworks Nexus 用量";
+"Trial" = "試用期";
 "cache_savings_title" = "依 API 牌價估算的快取節省";
 "cache_savings_help" = "估算相同提示詞作為一般輸入依 API 牌價計費的差額，與訂閱費用分開。快取寫入時長不明時使用一小時費率。未定價或不適用 API 價格的請求不計入。";
 "cache_savings_ratio" = "節省額 / 同批請求的 API 估算費用：%@ 倍。";

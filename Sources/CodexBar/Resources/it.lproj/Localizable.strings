@@ -1529,7 +1529,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\noppure incolla il valore token_v2";
 "Could Not Identify GitHub Account" = "Impossibile identificare l'account GitHub";
 "Could not start Claude Code login" = "Impossibile avviare l'accesso Claude Code";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "Usa una chiave della piattaforma Fireworks per la spesa o una chiave personale di Nexus per i limiti del piano.";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Crea una chiave in app.fireworks.ai/settings. La stessa chiave autorizza le letture di fatturazione.";
 "Credits + percent" = "Crediti e percentuale rimanente";
 "Credits left" = "Crediti rimanente";
 "Grok Build-metered" = "Utilizzo misurato in Grok Build";
@@ -1899,8 +1899,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Memorizzato in ~/.codexbar/config.json. Incolla una chiave Chutes API.";
 "chutes key..." = "Chiave API Chutes...";
 "Spend" = "Spesa";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks mostra la spesa API o l’utilizzo del piano personale Nexus.";
-"Trial" = "Prova";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "La spesa Fireworks proviene dal riepilogo pagamenti API; la cronologia dei costi non viene tracciata.";
 "Doubao API-key accounts" = "Doubao API-conti chiave";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Conserva le chiavi etichettate Ark API. Le coppie AK/SK e i profili arkcli non sono supportati qui.";
 "Ark API key" = "Chiave dell'Arca API";
@@ -2635,6 +2634,9 @@
 "Google AI Ultra cost summary is not available." = "Il riepilogo dei costi di Google AI Ultra non è disponibile.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Mostra l’utilizzo di Proton Lumo";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Mostra l’utilizzo di Fireworks Nexus";
+"Trial" = "Prova";
 "cache_savings_title" = "Risparmio cache ai prezzi di listino API";
 "cache_savings_help" = "Stima degli stessi prompt fatturati come input normale ai prezzi di listino API, separata dall’abbonamento. Se la durata di scrittura è sconosciuta, si applica la tariffa di un’ora. Sono escluse le richieste senza prezzo o senza tariffazione API.";
 "cache_savings_ratio" = "Risparmio / costo API delle stesse richieste: %@×.";

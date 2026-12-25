@@ -1529,7 +1529,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\no enganxeu el valor token_v2";
 "Could Not Identify GitHub Account" = "No s'ha pogut identificar el compte GitHub";
 "Could not start Claude Code login" = "No s'ha pogut iniciar l'inici de sessió de Claude Code";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "Fes servir una clau de la plataforma Fireworks per veure la despesa o una clau personal de Nexus per veure els límits del pla.";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Creeu una clau a app.fireworks.ai/settings. La mateixa clau autoritza les lectures de facturació.";
 "Credits + percent" = "Crèdits i percentatge restant";
 "Credits left" = "Crèdits restant";
 "Grok Build-metered" = "Ús mesurat a Grok Build";
@@ -1899,8 +1899,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Emmagatzemat a ~/.codexbar/config.json. Enganxeu una clau Chutes API.";
 "chutes key..." = "Clau API de Chutes...";
 "Spend" = "Despesa";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks mostra la despesa de l’API o l’ús del pla personal de Nexus.";
-"Trial" = "Prova";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "La despesa Fireworks prové del resum de facturació API; no es fa un seguiment de l'historial de costos.";
 "Doubao API-key accounts" = "Doubao API-comptes clau";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Emmagatzema les claus etiquetades Ark API. Els parells AK/SK i els perfils arkcli no s'admeten aquí.";
 "Ark API key" = "Clau Ark API";
@@ -2633,6 +2632,9 @@
 "Google AI Ultra cost summary is not available." = "El resum de costos de Google AI Ultra no està disponible.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Mostra l’ús de Proton Lumo";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Mostra l’ús de Fireworks Nexus";
+"Trial" = "Prova";
 "cache_savings_title" = "Estalvi de memòria cau a preus de catàleg de l’API";
 "cache_savings_help" = "Estimació dels mateixos prompts facturats com a entrada normal a preus de catàleg de l’API, separada de la subscripció. Si es desconeix la durada d’escriptura, s’aplica la tarifa d’una hora. Se n’exclouen les sol·licituds sense preu o sense preu d’API.";
 "cache_savings_ratio" = "Estalvi / cost API de les mateixes sol·licituds: %@×.";

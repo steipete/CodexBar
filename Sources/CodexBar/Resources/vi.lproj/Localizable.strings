@@ -1526,7 +1526,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\nor dán giá trị token_v2";
 "Could Not Identify GitHub Account" = "Không thể xác định tài khoản GitHub";
 "Could not start Claude Code login" = "Không thể bắt đầu đăng nhập Claude Code";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "Dùng khóa nền tảng Fireworks để xem chi phí hoặc khóa Nexus cá nhân để xem giới hạn gói.";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Tạo khóa tại app.fireworks.ai/settings. Khóa tương tự cho phép đọc thanh toán.";
 "Credits + percent" = "Tín dụng và phần trăm còn lại";
 "Credits left" = "Còn lại Tín dụng";
 "Grok Build-metered" = "Mức sử dụng được đo trong Grok Build";
@@ -1896,8 +1896,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Được lưu trữ trong ~/.codexbar/config.json. Dán khóa Chutes API.";
 "chutes key..." = "Khóa API Chutes...";
 "Spend" = "Chi phí";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks hiển thị chi phí API hoặc mức sử dụng gói Nexus cá nhân.";
-"Trial" = "Dùng thử";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "Chi tiêu Fireworks xuất phát từ bản tóm tắt thanh toán API; lịch sử chi phí không được theo dõi.";
 "Doubao API-key accounts" = "Tài khoản khóa Doubao API";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Lưu trữ các khóa Ark API có nhãn. Các cặp AK/SK và cấu hình arkcli không được hỗ trợ ở đây.";
 "Ark API key" = "Chìa khóa Ark API";
@@ -2632,6 +2631,9 @@
 "Google AI Ultra cost summary is not available." = "Không có bản tóm tắt chi phí của Google AI Ultra.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Hiển thị mức sử dụng Proton Lumo";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Hiển thị mức sử dụng Fireworks Nexus";
+"Trial" = "Dùng thử";
 "cache_savings_title" = "Tiết kiệm bộ nhớ đệm theo giá niêm yết API";
 "cache_savings_help" = "Ước tính cùng các lời nhắc được tính phí như đầu vào thường theo giá niêm yết API, tách biệt với phí đăng ký. Thời hạn ghi bộ nhớ đệm không rõ dùng mức giá một giờ. Loại trừ yêu cầu chưa có giá hoặc không được định giá API.";
 "cache_savings_ratio" = "Tiết kiệm / chi phí API của cùng các yêu cầu: %@×.";

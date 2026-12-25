@@ -8,7 +8,7 @@ read_when:
 
 # Providers
 
-CodexBar currently registers 120 provider IDs. Some companies expose multiple surfaces, such as Codex vs OpenAI API or
+CodexBar currently registers 121 provider IDs. Some companies expose multiple surfaces, such as Codex vs OpenAI API or
 OpenCode vs OpenCode Go, because the auth source and quota shape differ.
 
 ## Fetch strategies (current)
@@ -130,7 +130,7 @@ complete when the available scan window covers fewer days.
 | Abacus AI | Browser cookies → compute points + billing API (`web`). |
 | Mistral | Console billing, credit balance, and Vibe subscription usage via browser cookies (`web`), with API key fallback for allowances in Auto. |
 | DeepSeek | API key from env or token accounts → balance endpoint (`api`). |
-| [Fireworks](fireworks.md) | API key → personal Nexus plan limits or 30-day platform spend (`api`). |
+| [Fireworks](fireworks.md) | API key + account slug → 30-day spend from the billing summary API (`api`). |
 | [Charm Hyper](hyper.md) | Bundled plugin: browser/manual dashboard session → API key from config or `HYPER_API_KEY` → native HC balance; no inferred quota or reset (`auto`, `web`, `api`). |
 | DeepInfra | API key from env or token accounts → billing checklist + monthly usage endpoints (`api`). |
 | Moonshot | API key from config/env → balance endpoint (`api`). |
@@ -203,6 +203,7 @@ Additional providers, generated from each provider's documentation:
 | [Higgsfield](higgsfield.md) | Higgsfield CLI session for the selected workspace’s remaining credits and plan. |
 | [Google AI Ultra](googleaiultra.md) | Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent or OMP CLI. |
 | [Proton Lumo](lumo.md) | Remaining Lumo API credit balance from the read-only Lumo Code file login or a manual AUTH cookie. |
+| [Fireworks Nexus](fireworksnexus.md) | Personal Nexus API key for five-hour sessions and trial or monthly limits. |
 
 <!-- End generated provider additions -->
 

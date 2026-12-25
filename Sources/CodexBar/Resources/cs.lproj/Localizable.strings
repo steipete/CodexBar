@@ -1534,7 +1534,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\nnebo vložte hodnotu token_v2";
 "Could Not Identify GitHub Account" = "Účet GitHub nelze identifikovat";
 "Could not start Claude Code login" = "Přihlášení do Claude Code nelze spustit";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "Pro zobrazení výdajů použijte klíč platformy Fireworks, pro limity tarifu osobní klíč Nexus.";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Vytvořte klíč na app.fireworks.ai/settings. Stejný klíč opravňuje ke čtení fakturace.";
 "Credits + percent" = "Kredity + procenta";
 "Credits left" = "Zbývající kredity";
 "Grok Build-metered" = "Měřeno Grok Build";
@@ -1904,8 +1904,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Uloženo v ~/.codexbar/config.json. Vložte klíč API Chutes.";
 "chutes key..." = "klíč API Chutes...";
 "Spend" = "Útrata";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks zobrazuje výdaje za API nebo využití osobního tarifu Nexus.";
-"Trial" = "Zkušební období";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "Útrata Fireworks pochází z API souhrnu fakturace; historie nákladů se nesleduje.";
 "Doubao API-key accounts" = "Účty Doubao s klíčem API";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Ukládejte pojmenované klíče API Ark. Páry AK/SK a profily arkcli zde nejsou podporovány.";
 "Ark API key" = "klíč API Ark";
@@ -2637,6 +2636,9 @@
 "Google AI Ultra cost summary is not available." = "Souhrn nákladů Google AI Ultra není k dispozici.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Zobrazit využití Proton Lumo";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Zobrazit využití Fireworks Nexus";
+"Trial" = "Zkušební období";
 "cache_savings_title" = "Úspora z mezipaměti podle ceníku API";
 "cache_savings_help" = "Odhad pro stejné prompty účtované jako běžný vstup podle ceníku API, nezávisle na poplatcích za předplatné. Pro neznámou dobu zápisu do mezipaměti se použije hodinová sazba. Požadavky bez ceny a bez ceníku API jsou vyloučeny.";
 "cache_savings_ratio" = "Úspora / odpovídající náklady podle ceníku API: %@×.";

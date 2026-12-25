@@ -1534,7 +1534,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\nor paste the token_v2 value";
 "Could Not Identify GitHub Account" = "Could Not Identify GitHub Account";
 "Could not start Claude Code login" = "Could not start Claude Code login";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "Use a Fireworks platform key for spend or a personal Nexus key for plan limits.";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads.";
 "Credits + percent" = "Credits + percent";
 "Credits left" = "Credits left";
 "Grok Build-metered" = "Grok Build-metered";
@@ -1904,8 +1904,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Stored in ~/.codexbar/config.json. Paste a Chutes API key.";
 "chutes key..." = "Chutes API key...";
 "Spend" = "Spend";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks reports API spend or personal Nexus plan usage.";
-"Trial" = "Trial";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "Fireworks spend comes from the billing summary API; cost history is not tracked.";
 "Doubao API-key accounts" = "Doubao API-key accounts";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here.";
 "Ark API key" = "Ark API key";
@@ -2640,6 +2639,9 @@
 "Google AI Ultra cost summary is not available." = "Google AI Ultra cost summary is not available.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Show Proton Lumo usage";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Show Fireworks Nexus usage";
+"Trial" = "Trial";
 "cache_savings_title" = "Cache savings at API list prices";
 "cache_savings_help" = "Estimate for the same prompts billed as plain input at API list prices, separate from subscription charges. Unknown cache-write durations use the one-hour rate. Unpriced and non-API-priced requests are excluded.";
 "cache_savings_ratio" = "Savings / matching API-priced cost: %@×.";

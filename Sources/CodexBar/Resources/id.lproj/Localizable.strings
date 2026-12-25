@@ -1529,7 +1529,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\natau tempel nilai token_v2";
 "Could Not Identify GitHub Account" = "Tidak Dapat Mengidentifikasi Akun GitHub";
 "Could not start Claude Code login" = "Tidak dapat memulai login Claude Code";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "Gunakan kunci platform Fireworks untuk melihat pengeluaran atau kunci Nexus pribadi untuk melihat batas paket.";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Buat kunci di app.fireworks.ai/settings. Kunci yang sama mengizinkan pembacaan tagihan.";
 "Credits + percent" = "Kredit dan persentase tersisa";
 "Credits left" = "Sisa Kredit";
 "Grok Build-metered" = "Penggunaan terukur di Grok Build";
@@ -1899,8 +1899,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Disimpan di ~/.codexbar/config.json. Tempelkan kunci Chutes API.";
 "chutes key..." = "Kunci API Chutes...";
 "Spend" = "Pengeluaran";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks menampilkan pengeluaran API atau penggunaan paket Nexus pribadi.";
-"Trial" = "Uji coba";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "Pembelanjaan Fireworks berasal dari ringkasan penagihan API; riwayat biaya tidak dilacak.";
 "Doubao API-key accounts" = "Doubao API-akun kunci";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Simpan kunci berlabel Ark API. Pasangan AK/SK dan profil arkcli tidak didukung di sini.";
 "Ark API key" = "Kunci Ark API";
@@ -2633,6 +2632,9 @@
 "Google AI Ultra cost summary is not available." = "Ringkasan biaya Google AI Ultra tidak tersedia.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Tampilkan penggunaan Proton Lumo";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Tampilkan penggunaan Fireworks Nexus";
+"Trial" = "Uji coba";
 "cache_savings_title" = "Penghematan cache dengan harga daftar API";
 "cache_savings_help" = "Perkiraan prompt yang sama ditagih sebagai input biasa dengan harga daftar API, terpisah dari biaya langganan. Durasi penulisan cache yang tidak diketahui memakai tarif satu jam. Permintaan tanpa harga atau tanpa harga API dikecualikan.";
 "cache_savings_ratio" = "Penghematan / biaya API permintaan yang sama: %@×.";

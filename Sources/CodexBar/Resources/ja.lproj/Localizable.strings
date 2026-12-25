@@ -1525,7 +1525,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\n または token_v2 値を貼り付けます";
 "Could Not Identify GitHub Account" = "GitHub アカウントを識別できませんでした";
 "Could not start Claude Code login" = "Claude Code ログインを開始できませんでした";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "支出を確認するには Fireworks プラットフォームのキーを、プランの上限を確認するには Nexus の個人キーを使用してください。";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "app.fireworks.ai/settings. にキーを作成します。同じキーで請求の読み取りを許可します。";
 "Credits + percent" = "クレジット と残りの割合";
 "Credits left" = "残りクレジット";
 "Grok Build-metered" = "Grok Build の従量制使用量";
@@ -1895,8 +1895,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "~/.codexbar/config.json に保存されます。 Chutes API キーを貼り付けます。";
 "chutes key..." = "Chutes API キー...";
 "Spend" = "支出";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks は API の支出または Nexus 個人プランの使用量を表示します。";
-"Trial" = "試用期間";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "Fireworks の支出は、料金概要 API から取得されます。コスト履歴は追跡されません。";
 "Doubao API-key accounts" = "Doubao API-キーアカウント";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "ラベル付きの Ark API キーを保管します。 AK/SK ペアと arkcli プロファイルはここではサポートされていません。";
 "Ark API key" = "アーク API キー";
@@ -2631,6 +2630,9 @@
 "Google AI Ultra cost summary is not available." = "Google AI Ultra のコスト概要は利用できません。";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Proton Lumo の使用状況を表示";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Fireworks Nexus の使用状況を表示";
+"Trial" = "試用期間";
 "cache_savings_title" = "API定価でのキャッシュ節約額";
 "cache_savings_help" = "同じプロンプトを通常入力としてAPI定価で課金した場合の推定で、サブスクリプション料金とは別です。保存期間が不明なキャッシュ書き込みには1時間の料金を適用します。価格不明またはAPI価格の対象外のリクエストは除外します。";
 "cache_savings_ratio" = "節約額 / 同じリクエストのAPI推定費用：%@倍。";

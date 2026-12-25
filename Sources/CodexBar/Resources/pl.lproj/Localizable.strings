@@ -1528,7 +1528,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\nlub wklej wartość token_v2";
 "Could Not Identify GitHub Account" = "Nie można zidentyfikować konta GitHub";
 "Could not start Claude Code login" = "Nie można rozpocząć logowania Claude Code";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "Użyj klucza platformy Fireworks, aby sprawdzić wydatki, lub osobistego klucza Nexus, aby sprawdzić limity planu.";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Utwórz klucz w app.fireworks.ai/settings. Ten sam klucz autoryzuje odczyty rozliczeń.";
 "Credits + percent" = "Kredyty i pozostały procent";
 "Credits left" = "Pozostało Kredyty";
 "Grok Build-metered" = "Zmierzone zużycie w Grok Build";
@@ -1898,8 +1898,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Przechowywane w ~/.codexbar/config.json. Wklej klucz Chutes API.";
 "chutes key..." = "Klucz API Chutes...";
 "Spend" = "Wydatki";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks pokazuje wydatki na API lub wykorzystanie osobistego planu Nexus.";
-"Trial" = "Okres próbny";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "Wydatki Fireworks pochodzą z podsumowania rozliczeń API; historia kosztów nie jest śledzona.";
 "Doubao API-key accounts" = "Doubao API-kluczowe konta";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Przechowuj klucze oznaczone Ark API. Pary AK/SK i profile arkcli nie są tutaj obsługiwane.";
 "Ark API key" = "Klucz Arka API";
@@ -2634,6 +2633,9 @@
 "Google AI Ultra cost summary is not available." = "Podsumowanie kosztów Google AI Ultra jest niedostępne.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Pokaż użycie Proton Lumo";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Pokaż użycie Fireworks Nexus";
+"Trial" = "Okres próbny";
 "cache_savings_title" = "Oszczędność pamięci podręcznej według cennika API";
 "cache_savings_help" = "Szacunek dla tych samych promptów rozliczanych jako zwykłe wejście według cennika API, niezależnie od abonamentu. Nieznany czas zapisu oznacza stawkę godzinną. Żądania bez ceny lub bez ceny API są pomijane.";
 "cache_savings_ratio" = "Oszczędność / koszt API tych samych żądań: %@×.";

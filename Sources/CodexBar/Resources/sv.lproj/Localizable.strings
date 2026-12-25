@@ -1524,7 +1524,7 @@
 "Cookie: …\n\nor paste the token_v2 value" = "Cookie: …\n\neller klistra in token_v2-värdet";
 "Could Not Identify GitHub Account" = "Kunde inte identifiera GitHub-konto";
 "Could not start Claude Code login" = "Kunde inte starta Claude Code-inloggning";
-"Use a Fireworks platform key for spend or a personal Nexus key for plan limits." = "Använd en plattformsnyckel för Fireworks för att se utgifter eller en personlig Nexus-nyckel för att se abonnemangets gränser.";
+"Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Skapa en nyckel på app.fireworks.ai/settings. Samma nyckel tillåter faktureringsläsning.";
 "Credits + percent" = "Krediter och procentsats kvar";
 "Credits left" = "Återstående Krediter";
 "Grok Build-metered" = "Uppmätt användning i Grok Build";
@@ -1894,8 +1894,7 @@
 "Stored in ~/.codexbar/config.json. Paste a Chutes API key." = "Lagrat i ~/.codexbar/config.json. Klistra in en Chutes API-nyckel.";
 "chutes key..." = "Chutes API-nyckel...";
 "Spend" = "Utgifter";
-"Fireworks reports API spend or personal Nexus plan usage." = "Fireworks visar API-utgifter eller användningen av ditt personliga Nexus-abonnemang.";
-"Trial" = "Provperiod";
+"Fireworks spend comes from the billing summary API; cost history is not tracked." = "Fireworks-utgifterna kommer från faktureringsöversikten API; kostnadshistorik spåras inte.";
 "Doubao API-key accounts" = "Doubao API-nyckelkonton";
 "Store labeled Ark API keys. AK/SK pairs and arkcli profiles are not supported here." = "Förvara märkta Ark API-nycklar. AK/SK-par och arkcli-profiler stöds inte här.";
 "Ark API key" = "Ark API nyckel";
@@ -2630,6 +2629,9 @@
 "Google AI Ultra cost summary is not available." = "Kostnadsöversikten för Google AI Ultra är inte tillgänglig.";
 "Proton Lumo" = "Proton Lumo";
 "Show Proton Lumo usage" = "Visa Proton Lumo-användning";
+"Fireworks Nexus" = "Fireworks Nexus";
+"Show Fireworks Nexus usage" = "Visa Fireworks Nexus-användning";
+"Trial" = "Provperiod";
 "cache_savings_title" = "Cachebesparing till API-listpriser";
 "cache_savings_help" = "Uppskattning för samma promptar som vanlig indata till API-listpriser, separat från abonnemangsavgifter. Okänd skrivtid använder entimmespriset. Förfrågningar utan pris eller API-pris undantas.";
 "cache_savings_ratio" = "Besparing / API-kostnad för samma förfrågningar: %@×.";

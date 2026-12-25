@@ -28,7 +28,7 @@ struct FireworksProviderImplementation: ProviderImplementation {
             ProviderSettingsFieldDescriptor(
                 id: "fireworks-api-key",
                 title: "API key",
-                subtitle: "Use a Fireworks platform key for spend or a personal Nexus key for plan limits.",
+                subtitle: "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads.",
                 kind: .secure,
                 placeholder: "fw_...",
                 binding: context.binding(\.fireworksAPIToken),
