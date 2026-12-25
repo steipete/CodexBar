@@ -398,7 +398,94 @@ struct OpenCodeGoTokenCostTests {
             #expect(!todayBucket.total.hasGap)
             #expect(yesterdayBucket.total.value == nil)
             #expect(yesterdayBucket.total.hasGap)
+            #expect(yesterdayBucket.total.hasWindowLimitGap)
+            #expect(!yesterdayBucket.total.hasMissingGap)
             #expect(series.total.value == 900)
+            #expect(series.total.hasGap)
+        }
+
+        // The 7D tooltip explains that only Today was scanned instead of suggesting refresh.
+        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            let view = OverviewTokenTrendView(trend: trend)
+            let help = view.coverageHelp(for: .init(period: .week))
+            #expect(help.contains("OpenCode Go · History window: Today"))
+            #expect(!help.contains("Unavailable"))
+            #expect(!help.contains("Turn on cost tracking or refresh"))
+        }
+    }
+
+    @Test
+    func `OpenCodex enrichment preserves unscanned OpenCode Go days as unknown`() async throws {
+        let env = try OpenCodeGoLocalUsageReaderTests.makeEnvironment()
+        defer { try? FileManager.default.removeItem(at: env.root) }
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let iso = ISO8601DateFormatter()
+        let now = try #require(iso.date(from: "2025-01-02T12:00:00Z"))
+        let yesterdayRequest = try #require(iso.date(from: "2025-01-01T10:00:00Z"))
+        let jan01UTC = try #require(iso.date(from: "2025-01-01T00:00:00Z"))
+        let jan02UTC = try #require(iso.date(from: "2025-01-02T00:00:00Z"))
+
+        try OpenCodeGoLocalUsageReaderTests.writeAuth(to: env.authURL)
+        try OpenCodeGoLocalUsageReaderTests.createDatabase(at: env.databaseURL)
+        _ = try OpenCodeGoLocalUsageReaderTests.insertMessage(
+            databaseURL: env.databaseURL,
+            createdMs: OpenCodeGoLocalUsageReaderTests.ms(yesterdayRequest),
+            cost: 1.0,
+            tokens: ["total": 500, "input": 400, "output": 100])
+
+        let settings = Self.makeSettings()
+        settings.costUsageEnabled = true
+        settings.openCodexUsageLogsEnabled = true
+        settings.costReportingPeriod = .rolling(days: 1)
+        settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        enableTestProviders([.opencodego], settings: settings)
+        let store = UsageStore(
+            fetcher: UsageFetcher(),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings)
+        let context = store.makeFetchContext(provider: .opencodego, override: nil)
+        let reader = OpenCodeGoLocalUsageReader(authURL: env.authURL, databaseURL: env.databaseURL)
+        let scanned = try OpenCodeGoLocalUsageFetchStrategy.loadLocalSnapshot(
+            context: context,
+            reader: reader,
+            now: now)
+        let usageSnapshot = scanned.toUsageSnapshot()
+        store._setSnapshotForTesting(usageSnapshot, provider: .opencodego)
+        store.publishProviderDerivedTokenSnapshot(from: usageSnapshot, for: .opencodego)
+
+        let request = await SpendDashboardSource.makeRequest(
+            settings: settings,
+            store: store,
+            mode: .captureOnly,
+            now: now)
+        let openCodexEntry = OpenCodexUsageEntry(
+            requestID: "oc-1",
+            timestamp: now.addingTimeInterval(-3600),
+            provider: "opencode-go",
+            model: "glm-4.5",
+            usageStatus: .reported,
+            conversationID: "oc-conv-1",
+            usage: OpenCodexTokenUsage(inputTokens: 150, outputTokens: 50, totalTokens: 200),
+            totalTokens: 200)
+        let merged = SpendDashboardSource.mergingOpenCodexInputsWithObservation(
+            request.capturedInputs,
+            request: request,
+            environment: ["OPENCODEX_HOME": env.root.path],
+            entryLoader: { _ in [openCodexEntry] })
+        let trend = try #require(OverviewTokenTrend(
+            inputs: merged.inputs,
+            now: now,
+            calendar: utc))
+        for series in [trend.week, trend.month] {
+            let todayBucket = try #require(series.buckets.first { $0.date == jan02UTC })
+            let yesterdayBucket = try #require(series.buckets.first { $0.date == jan01UTC })
+            #expect(todayBucket.total.value == 200)
+            #expect(!todayBucket.total.hasGap)
+            #expect(yesterdayBucket.total.value == nil)
+            #expect(yesterdayBucket.total.hasGap)
+            #expect(yesterdayBucket.total.hasWindowLimitGap)
+            #expect(series.total.value == 200)
             #expect(series.total.hasGap)
         }
     }

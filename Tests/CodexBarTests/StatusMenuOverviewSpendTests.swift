@@ -1111,6 +1111,106 @@ extension StatusMenuTests {
         #expect(!controller.overviewTrendWindowExpired(in: menu))
     }
 
+    @Test
+    func `overview trend preserves active range and valid pin when cached tab expires`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.selectedMenuProvider = .codex
+        settings.mergedMenuLastSelectedWasOverview = true
+        settings.costSummaryDisplayStyle = .both
+        settings.costUsageEnabled = true
+        settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        enableTestProviders([.codex, .claude], settings: settings)
+
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let iso = ISO8601DateFormatter()
+        let baseHour = try #require(iso.date(from: "2025-01-02T12:00:00Z"))
+        let yesterday = try #require(iso.date(from: "2025-01-01T00:00:00Z"))
+        var currentNow = baseHour.addingTimeInterval(55 * 60)
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        store._setTokenSnapshotForTesting(CostUsageTokenSnapshot(
+            sessionTokens: 100,
+            sessionCostUSD: 1,
+            last30DaysTokens: 250,
+            last30DaysCostUSD: 2.5,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                .init(
+                    date: "2025-01-01",
+                    inputTokens: 100,
+                    outputTokens: 50,
+                    totalTokens: 150,
+                    requestCount: 1,
+                    costUSD: 1.5,
+                    modelsUsed: ["test-model"],
+                    modelBreakdowns: nil),
+                .init(
+                    date: "2025-01-02",
+                    inputTokens: 60,
+                    outputTokens: 40,
+                    totalTokens: 100,
+                    requestCount: 1,
+                    costUSD: 1,
+                    modelsUsed: ["test-model"],
+                    modelBreakdowns: nil),
+            ],
+            hourly: [.init(hour: baseHour, totalTokens: 100, costUSD: 1)],
+            updatedAt: currentNow), provider: .codex)
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+        controller.overviewTrendNow = { currentNow }
+
+        let menu = try #require(controller.mergedMenu)
+        controller.menuWillOpen(menu)
+        defer { controller.menuDidClose(menu) }
+
+        // Select 30D and pin yesterday's bar.
+        controller.overviewTrendSelectionState.selection.select(.month)
+        controller.overviewTrendSelectionState.selection.toggle(yesterday)
+        #expect(controller.overviewTrendSelectionState.selection.period == .month)
+        #expect(controller.overviewTrendSelectionState.selection.pinned == yesterday)
+
+        // Warm sibling tabs and switch to Codex, parking the detached Overview tab in the cache.
+        controller.warmMergedSwitcherSiblingContent(in: menu)
+        let enabled = store.enabledFirstPartyProvidersForDisplay()
+        let codexContext = controller.menuUpdateContext(
+            selection: .provider(.codex),
+            enabledProviders: enabled,
+            liveMenu: menu)
+        controller.updateMenuContentPreservingSwitcher(menu, context: codexContext)
+        let cachedOverview = try #require(controller.mergedSwitcherContentCaches[ObjectIdentifier(menu)]?[.overview])
+
+        // Advance past the next hour boundary so the detached Overview tab expires and is evicted.
+        currentNow = baseHour.addingTimeInterval(3600 + 5 * 60)
+        #expect(controller.reusableMergedSwitcherEntry(
+            for: .overview,
+            in: menu,
+            menuWidth: cachedOverview.menuWidth,
+            codexAccountDisplay: cachedOverview.codexAccountDisplay,
+            tokenAccountDisplay: cachedOverview.tokenAccountDisplay) == nil)
+
+        // Return to Overview; rebuilding the chart preserves 30D and yesterday's pin.
+        let overviewContext = controller.menuUpdateContext(
+            selection: .overview,
+            enabledProviders: enabled,
+            liveMenu: menu)
+        controller.updateMenuContentPreservingSwitcher(menu, context: overviewContext)
+        #expect(controller.overviewTrendSelectionState.selection.period == .month)
+        #expect(controller.overviewTrendSelectionState.selection.pinned == yesterday)
+    }
+
     private func overviewSpendSummaryIsPresent(
         style: CostSummaryDisplayStyle,
         costUsageEnabled: Bool) throws -> Bool

@@ -164,6 +164,7 @@ extension StatusItemController {
         if self.openMenus.isEmpty {
             self.cancelMergedSwitcherSiblingWarmup()
             self.resetClaudeSwapAccountInspection()
+            self.overviewTrendSelectionState.selection.hovered = nil
         }
     }
 
@@ -345,7 +346,10 @@ extension StatusItemController {
             : nil
         if let trend = spendModel?.overviewTrend {
             self.menuOverviewTrendValidity[ObjectIdentifier(menu)] = trend.validity
-            let chart = OverviewTokenTrendView(trend: trend)
+            self.overviewTrendSelectionState.reconcile(with: trend)
+            let chart = OverviewTokenTrendView(
+                trend: trend,
+                selectionState: self.overviewTrendSelectionState)
                 .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
                 .padding(.vertical, 8)
                 .frame(width: menuWidth, alignment: .leading)

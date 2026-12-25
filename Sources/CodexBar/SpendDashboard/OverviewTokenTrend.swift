@@ -12,9 +12,10 @@ struct OverviewTokenTrend: Equatable, Sendable {
         var archiveIncomplete = false
         var hasMissingGap = false
         var hasDailyOnlyGap = false
+        var hasWindowLimitGap = false
 
         var hasGap: Bool {
-            self.hasMissingGap || self.hasDailyOnlyGap
+            self.hasMissingGap || self.hasDailyOnlyGap || self.hasWindowLimitGap
         }
 
         var partial: Bool {
@@ -29,14 +30,16 @@ struct OverviewTokenTrend: Equatable, Sendable {
             if total == nil, !values.isEmpty { return .missing }
             let hasMissingGap = counts.contains(where: \.hasMissingGap)
             let hasDailyOnlyGap = counts.contains(where: \.hasDailyOnlyGap)
-            let hasGap = hasMissingGap || hasDailyOnlyGap
+            let hasWindowLimitGap = counts.contains(where: \.hasWindowLimitGap)
+            let hasGap = hasMissingGap || hasDailyOnlyGap || hasWindowLimitGap
             // A known idle account cannot prove a zero for an unobserved one.
             let unknownZero = total == 0 && (hasGap || values.count < counts.count)
             return Self(
                 value: unknownZero ? nil : total,
                 archiveIncomplete: counts.contains(where: \.archiveIncomplete),
                 hasMissingGap: hasMissingGap,
-                hasDailyOnlyGap: hasDailyOnlyGap)
+                hasDailyOnlyGap: hasDailyOnlyGap,
+                hasWindowLimitGap: hasWindowLimitGap)
         }
     }
 
@@ -71,6 +74,7 @@ struct OverviewTokenTrend: Equatable, Sendable {
 
     let calendar: Calendar
     let providers: [ProviderInstanceID]
+    let providerScannedDays: [Int?]
     let hours: Series
     let week: Series
     let month: Series
@@ -96,17 +100,32 @@ struct OverviewTokenTrend: Equatable, Sendable {
         let bounds = CostReportingPeriod.rolling(days: 30).bounds(now: now, calendar: calendar)
         let context = Context(bounds: bounds, now: now, calendar: calendar, hourIntervals: hourIntervals)
         let missingProviders = missingProviders.filter(Self.supportsTokenHistory)
-        let sources = inputs.filter { Self.supportsTokenHistory($0.provider) }.map { input in
-            Source(
+        let sources = inputs.filter { Self.supportsTokenHistory($0.provider) }.flatMap { input -> [Source] in
+            let observedOverride = sourceObservationDates[input.id]
+            if let snapshots = input.overviewSourceSnapshots {
+                return snapshots.enumerated().map { index, snapshot in
+                    var component = input
+                    component.snapshot = snapshot
+                    component.overviewSourceSnapshots = nil
+                    return Source(
+                        input: component,
+                        context: context,
+                        observedOverride: index == 0 ? observedOverride : nil)
+                }
+            }
+            return [Source(
                 input: input,
                 context: context,
-                observedOverride: sourceObservationDates[input.id])
+                observedOverride: observedOverride)]
         }
         guard sources.contains(where: {
             $0.days.values.contains { $0.value != nil } || $0.hours.values.contains { $0.value != nil }
         }) else { return nil }
         let grouped = Dictionary(grouping: sources, by: \.provider)
         let providers = Set(grouped.keys).union(missingProviders).sorted { $0.rawValue < $1.rawValue }
+        let providerScannedDays = providers.map { provider in
+            (grouped[provider] ?? []).compactMap(\.limitedHistoryDays).min()
+        }
         func buckets(_ dates: [Date], using history: KeyPath<Source, [Date: Count]>) -> [Bucket] {
             dates.map { date in
                 let counts = providers.map { provider in
@@ -123,6 +142,7 @@ struct OverviewTokenTrend: Equatable, Sendable {
         let hours = buckets(hourIntervals.map(\.start), using: \.hours)
         self.calendar = calendar
         self.providers = providers
+        self.providerScannedDays = providerScannedDays
         self.month = Series(days)
         self.week = Series(Array(days.suffix(7)))
         self.hours = Series(hours)
@@ -185,6 +205,7 @@ struct OverviewTokenTrend: Equatable, Sendable {
 
         let provider: ProviderInstanceID
         let nextExpiry: Date?
+        let limitedHistoryDays: Int?
         var days: [Date: Count] = [:]
         var hours: [Date: Count] = [:]
 
@@ -206,6 +227,9 @@ struct OverviewTokenTrend: Equatable, Sendable {
                 input: input,
                 sourceCalendar: sourceCalendar,
                 context: context)
+            self.limitedHistoryDays = sourceDays.values.contains(where: \.hasWindowLimitGap)
+                ? max(1, input.snapshot.historyDays)
+                : nil
             self.nextExpiry = Self.nextExpiry(
                 sourceDays: sourceDays,
                 sourceCalendar: sourceCalendar,
@@ -453,9 +477,21 @@ struct OverviewTokenTrend: Equatable, Sendable {
             let windowUpper = max(
                 context.bounds.upperBound,
                 context.hourIntervals.last?.end ?? context.bounds.upperBound).addingTimeInterval(86400)
-            let start = max(sourceRange.lowerBound, sourceCalendar.startOfDay(for: windowLower))
-            let end = min(sourceRange.upperBound, sourceCalendar.startOfDay(for: windowUpper))
+            let windowStart = sourceCalendar.startOfDay(for: windowLower)
+            let windowEnd = sourceCalendar.startOfDay(for: windowUpper)
+            let start = max(sourceRange.lowerBound, windowStart)
+            let end = min(sourceRange.upperBound, windowEnd)
             var counts: [Date: Count] = [:]
+            if knownEmpty, windowStart < start {
+                var limitedDay = windowStart
+                while limitedDay < start, limitedDay <= windowEnd {
+                    if inChartWindow(limitedDay) {
+                        counts[limitedDay] = Count(value: nil, hasWindowLimitGap: true)
+                    }
+                    guard let next = sourceCalendar.date(byAdding: .day, value: 1, to: limitedDay) else { break }
+                    limitedDay = sourceCalendar.startOfDay(for: next)
+                }
+            }
             var day = start
             while day <= end {
                 if inChartWindow(day) {
@@ -483,13 +519,29 @@ struct OverviewTokenTrend: Equatable, Sendable {
             let sourceDaysInHour = firstDay == lastDay ? [firstDay] : [firstDay, lastDay]
             var archiveIncomplete = false
             var hasDailyOnlyActivity = false
+            var hasWindowLimit = false
             for sourceDay in sourceDaysInHour {
-                guard let daily = sourceDays[sourceDay], !daily.hasGap else { return nil }
+                guard let daily = sourceDays[sourceDay], !daily.hasMissingGap else { return nil }
                 archiveIncomplete = archiveIncomplete || daily.archiveIncomplete
+                if daily.hasWindowLimitGap {
+                    hasWindowLimit = true
+                    continue
+                }
+                if daily.hasDailyOnlyGap {
+                    hasDailyOnlyActivity = true
+                    continue
+                }
                 if let value = daily.value, value > 0 {
                     guard !hourlyDays.contains(sourceDay) else { return nil }
                     hasDailyOnlyActivity = true
                 }
+            }
+            if hasWindowLimit {
+                return Count(
+                    value: nil,
+                    archiveIncomplete: archiveIncomplete,
+                    hasDailyOnlyGap: hasDailyOnlyActivity,
+                    hasWindowLimitGap: true)
             }
             if hasDailyOnlyActivity {
                 return Count(value: nil, archiveIncomplete: archiveIncomplete, hasDailyOnlyGap: true)

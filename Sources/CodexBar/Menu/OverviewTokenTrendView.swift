@@ -1,4 +1,5 @@
 import CodexBarCore
+import Observation
 import SwiftUI
 
 struct OverviewTrendSelection {
@@ -24,9 +25,33 @@ struct OverviewTrendSelection {
     }
 }
 
+@Observable
+@MainActor
+final class OverviewTrendSelectionState {
+    var selection = OverviewTrendSelection()
+
+    func reconcile(with trend: OverviewTokenTrend) {
+        self.selection.reconcile(with: trend.series(self.selection.period))
+    }
+}
+
 struct OverviewTokenTrendView: View {
     let trend: OverviewTokenTrend
-    @State private var selection = OverviewTrendSelection()
+    @State private var ownedSelectionState = OverviewTrendSelectionState()
+    private let sharedSelectionState: OverviewTrendSelectionState?
+
+    init(trend: OverviewTokenTrend, selectionState: OverviewTrendSelectionState? = nil) {
+        self.trend = trend
+        self.sharedSelectionState = selectionState
+    }
+
+    private var selectionState: OverviewTrendSelectionState {
+        self.sharedSelectionState ?? self.ownedSelectionState
+    }
+
+    private var selection: OverviewTrendSelection {
+        self.selectionState.selection
+    }
 
     private var series: OverviewTokenTrend.Series {
         self.trend.series(self.selection.period)
@@ -55,9 +80,11 @@ struct OverviewTokenTrendView: View {
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 if self.selection.pinned != nil {
-                    Button { self.selection.pinned = nil } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(L("Clear"))
+                    Button { self.selectionState.selection.pinned = nil } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("Clear"))
                 }
             }
             .frame(height: 15)
@@ -70,7 +97,7 @@ struct OverviewTokenTrendView: View {
         .monospacedDigit()
         .menuCardInteractiveControl()
         .onChange(of: self.series.buckets.last?.date) {
-            self.selection.reconcile(with: self.series)
+            self.selectionState.reconcile(with: self.trend)
         }
     }
 
@@ -102,8 +129,10 @@ struct OverviewTokenTrendView: View {
         var notes = counts.indices.compactMap { index -> String? in
             let count = counts[index]
             guard count.partial else { return nil }
-            let reason: String = if count.hasDailyOnlyGap, !count.hasMissingGap {
+            let reason: String = if count.hasDailyOnlyGap, !count.hasMissingGap, !count.hasWindowLimitGap {
                 self.dailyOnlyReason
+            } else if count.hasWindowLimitGap, !count.hasMissingGap, !count.hasDailyOnlyGap {
+                self.windowLimitReason(for: index)
             } else if count.hasGap, count.value == nil {
                 L("Unavailable")
             } else if count.hasGap {
@@ -123,7 +152,7 @@ struct OverviewTokenTrendView: View {
         HStack(spacing: 0) {
             ForEach(OverviewTokenTrend.Period.allCases, id: \.self) { period in
                 let active = self.selection.period == period
-                Button { self.selection.select(period) } label: {
+                Button { self.selectionState.selection.select(period) } label: {
                     Text(self.title(period))
                         .font(.caption.weight(active ? .semibold : .regular))
                         .foregroundStyle(active ? Color.primary : .secondary)
@@ -159,7 +188,7 @@ struct OverviewTokenTrendView: View {
             .frame(height: 10)
             HStack(alignment: .bottom, spacing: 0) {
                 ForEach(buckets, id: \.date) { bucket in
-                    Button { self.selection.toggle(bucket.date) } label: {
+                    Button { self.selectionState.selection.toggle(bucket.date) } label: {
                         self.bar(bucket, peak: max(peak, 1))
                     }
                     .buttonStyle(.plain)
@@ -167,9 +196,9 @@ struct OverviewTokenTrendView: View {
                     .accessibilityValue(self.breakdown(bucket))
                     .onHover { inside in
                         if inside {
-                            self.selection.hovered = bucket.date
+                            self.selectionState.selection.hovered = bucket.date
                         } else if self.selection.hovered == bucket.date {
-                            self.selection.hovered = nil
+                            self.selectionState.selection.hovered = nil
                         }
                     }
                 }
@@ -227,7 +256,11 @@ struct OverviewTokenTrendView: View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
         return LazyVGrid(columns: columns, alignment: .leading, spacing: 4) {
             ForEach(counts.indices, id: \.self) { index in
-                self.legendEntry(self.name(index), count: counts[index], color: self.color(index))
+                self.legendEntry(
+                    self.name(index),
+                    count: counts[index],
+                    color: self.color(index),
+                    providerIndex: index)
             }
             self.legendEntry(L("Total"), count: total)
         }
@@ -235,7 +268,12 @@ struct OverviewTokenTrendView: View {
         .lineLimit(1)
     }
 
-    private func legendEntry(_ label: String, count: OverviewTokenTrend.Count, color: Color? = nil) -> some View {
+    private func legendEntry(
+        _ label: String,
+        count: OverviewTokenTrend.Count,
+        color: Color? = nil,
+        providerIndex: Int? = nil) -> some View
+    {
         HStack(spacing: 5) {
             if let color {
                 Circle().fill(color).frame(width: 7, height: 7)
@@ -245,7 +283,7 @@ struct OverviewTokenTrendView: View {
             Text(self.text(count)).fixedSize()
         }
         .fontWeight(color == nil ? .semibold : .regular)
-        .help(label + " · " + self.exact(count))
+        .help(label + " · " + self.exact(count, providerIndex: providerIndex))
     }
 
     private func color(_ index: Int) -> Color {
@@ -276,9 +314,22 @@ struct OverviewTokenTrendView: View {
         L("Daily tokens") + " (" + self.title(.week) + " / " + self.title(.month) + ")"
     }
 
-    private func exact(_ count: OverviewTokenTrend.Count) -> String {
+    private func windowLimitReason(for index: Int?) -> String {
+        if let index, let days = self.trend.providerScannedDays[index] {
+            if days == 1 {
+                return L("cost_history_window_title") + ": " + L("Today")
+            }
+            return L("cost_history_days_title", days)
+        }
+        return L("cost_history_window_title")
+    }
+
+    private func exact(_ count: OverviewTokenTrend.Count, providerIndex: Int? = nil) -> String {
         guard let value = count.value else {
-            if count.hasDailyOnlyGap, !count.hasMissingGap { return self.dailyOnlyReason }
+            if count.hasDailyOnlyGap, !count.hasMissingGap, !count.hasWindowLimitGap { return self.dailyOnlyReason }
+            if count.hasWindowLimitGap, !count.hasMissingGap, !count.hasDailyOnlyGap {
+                return self.windowLimitReason(for: providerIndex)
+            }
             return count.hasGap ? L("Unavailable") : L("No data")
         }
         return (count.partial ? "~" : "") + L("%@ tokens", codexBarLocalizedInteger(value))
@@ -296,7 +347,9 @@ struct OverviewTokenTrendView: View {
     }
 
     private func breakdown(_ bucket: OverviewTokenTrend.Bucket) -> String {
-        bucket.counts.indices.map { self.name($0) + " · " + self.exact(bucket.counts[$0]) }.joined(separator: "\n")
+        bucket.counts.indices.map {
+            self.name($0) + " · " + self.exact(bucket.counts[$0], providerIndex: $0)
+        }.joined(separator: "\n")
     }
 
     private func axisLabel(_ date: Date) -> String {

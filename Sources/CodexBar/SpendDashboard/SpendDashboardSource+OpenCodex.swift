@@ -114,7 +114,7 @@ extension SpendDashboardSource {
         supplement: CostUsageTokenSnapshot,
         request: SpendDashboardLoadRequest) -> SpendDashboardModel.ProviderInput
     {
-        SpendDashboardModel.ProviderInput(
+        var merged = SpendDashboardModel.ProviderInput(
             id: input.id,
             providerID: input.provider,
             displayName: input.displayName,
@@ -127,6 +127,8 @@ extension SpendDashboardSource {
                 calendar: request.configuration.bucketCalendar),
             tokenActivityCache: input.tokenActivityCache,
             sourceKind: input.sourceKind)
+        merged.overviewSourceSnapshots = (input.overviewSourceSnapshots ?? [input.snapshot]) + [supplement]
+        return merged
     }
 
     static func shouldPublishOpenCodexSnapshot(_ snapshot: CostUsageTokenSnapshot) -> Bool {
