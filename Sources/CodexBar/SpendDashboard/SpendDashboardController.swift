@@ -723,6 +723,11 @@ enum SpendDashboardSource {
                     observationHours[provider.rawValue] = hour
                 }
                 let revision = self.snapshotRevision(snapshot, coverageCalendar: billingCalendar)
+                if observationCalendar.timeZone != billingCalendar.timeZone {
+                    let sourceDay = observationCalendar.startOfDay(for: snapshot.updatedAt)
+                        .timeIntervalSinceReferenceDate
+                    return "\(provider.rawValue):snapshot:\(revision):sourceDay:\(sourceDay)"
+                }
                 return "\(provider.rawValue):snapshot:\(revision)"
             }
             guard let revision = current.dashboardRevision else {

@@ -1059,6 +1059,92 @@ extension SpendDashboardControllerTests {
     }
 
     @Test
+    func `Grok refresh crossing UTC scanner midnight reloads under Los Angeles reporting`() async throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        var la = Calendar(identifier: .gregorian)
+        la.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let iso = ISO8601DateFormatter()
+        let beforeMidnightUTC = try #require(iso.date(from: "2025-01-01T23:55:00Z")) // Jan 1 15:55 PST
+        let afterMidnightUTC = try #require(iso.date(from: "2025-01-02T01:05:00Z")) // Jan 1 17:05 PST
+        let hour16PST = try #require(iso.date(from: "2025-01-02T00:00:00Z")) // Jan 1 16:00 PST (Jan 2 00:00 UTC)
+
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-grok-utc-midnight-la",
+            provider: .grok)
+        settings.costUsageBucketTimeZoneIdentifier = "America/Los_Angeles"
+        let store = SpendDashboardTestStore.make(settings: settings)
+
+        func makeGrokInput(scannedAt: Date) throws -> SpendDashboardModel.ProviderInput {
+            let summary = GrokLocalSessionSummary(
+                totalTokens: 150,
+                daily: [
+                    GrokLocalDailyBucket(
+                        date: "2024-12-31",
+                        totalTokens: 150,
+                        sessionCount: 1,
+                        models: ["grok-3"],
+                        costUSD: 0.25),
+                ],
+                scannedAt: scannedAt,
+                calendar: utc)
+            let tokenSnapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 30))
+            store._setTokenSnapshotForTesting(tokenSnapshot, provider: .grok)
+            return SpendDashboardModel.ProviderInput(
+                provider: .grok,
+                displayName: "Grok",
+                snapshot: tokenSnapshot)
+        }
+
+        let initialInput = try makeGrokInput(scannedAt: beforeMidnightUTC)
+        let initialConfig = SpendDashboardSource.configuration(settings: settings, store: store)
+
+        var latestPublication = SpendDashboardPublication.empty
+        let gate = SpendDashboardResultBatchGate()
+        let controller = SpendDashboardController(
+            requestBuilder: { mode in
+                SpendDashboardLoadRequest(
+                    configuration: SpendDashboardSource.configuration(settings: settings, store: store),
+                    capturedInputs: [],
+                    unavailableSourceIDs: [],
+                    codexRequests: [],
+                    now: afterMidnightUTC,
+                    force: mode.forcesLoader)
+            },
+            loader: { request in await gate.load(request) },
+            publicationHandler: { publication in latestPublication = publication })
+
+        controller.update(configuration: initialConfig)
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(inputs: [initialInput], failedSourceIDs: []))
+        await expectEventually { !controller.isRefreshing }
+        #expect(controller.generation == 1)
+
+        // Crossing UTC scanner midnight stays on Jan 1 PST, but sourceRevisions must advance so the
+        // controller adopts the new UTC scan day instead of clamping to the prior day.
+        let rolledInput = try makeGrokInput(scannedAt: afterMidnightUTC)
+        let rolledConfig = SpendDashboardSource.configuration(settings: settings, store: store)
+        #expect(rolledConfig.sourceRevisions != initialConfig.sourceRevisions)
+
+        controller.update(configuration: rolledConfig)
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(inputs: [rolledInput], failedSourceIDs: []))
+        await expectEventually { !controller.isRefreshing }
+        #expect(controller.generation == 2)
+
+        let trend = try #require(latestPublication.model(
+            requestedDays: 7,
+            now: afterMidnightUTC,
+            calendar: la,
+            preferredCurrencyCode: "USD",
+            includeOverviewTrend: true,
+            providerScope: [.grok]).overviewTrend)
+        let bucket16PST = try #require(trend.hours.buckets.first { $0.date == hour16PST })
+        #expect(bucket16PST.total.value == 0)
+        #expect(!bucket16PST.total.hasGap)
+    }
+
+    @Test
     func `capture keeps inclusive claude totals when pi source is absent`() async throws {
         let settings = SpendDashboardTestStore.settings(
             suiteName: "SpendDashboardControllerTests-pi-absent-projection",
