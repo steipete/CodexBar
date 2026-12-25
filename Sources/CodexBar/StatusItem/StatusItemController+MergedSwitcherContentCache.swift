@@ -6,6 +6,7 @@ struct CachedMergedSwitcherMenuContent {
     let codexAccountDisplay: CodexAccountMenuDisplay?
     let tokenAccountDisplay: TokenAccountMenuDisplay?
     let localizationSignature: String
+    var overviewTrendValidity: OverviewTokenTrend.ValidityWindow?
     let items: [NSMenuItem]
 
     func matches(
@@ -29,6 +30,21 @@ struct MergedSwitcherContentCacheContext {
     let codexAccountDisplay: CodexAccountMenuDisplay?
     let tokenAccountDisplay: TokenAccountMenuDisplay?
     let contentVersion: Int?
+    let overviewTrendValidity: OverviewTokenTrend.ValidityWindow?
+
+    init(
+        menuWidth: CGFloat,
+        codexAccountDisplay: CodexAccountMenuDisplay?,
+        tokenAccountDisplay: TokenAccountMenuDisplay?,
+        contentVersion: Int?,
+        overviewTrendValidity: OverviewTokenTrend.ValidityWindow? = nil)
+    {
+        self.menuWidth = menuWidth
+        self.codexAccountDisplay = codexAccountDisplay
+        self.tokenAccountDisplay = tokenAccountDisplay
+        self.contentVersion = contentVersion
+        self.overviewTrendValidity = overviewTrendValidity
+    }
 }
 
 extension StatusItemController {
@@ -66,7 +82,9 @@ extension StatusItemController {
                 menuWidth: menuWidth,
                 codexAccountDisplay: self.lastCodexAccountMenuDisplay,
                 tokenAccountDisplay: self.lastTokenAccountMenuDisplay,
-                contentVersion: contentVersion))
+                contentVersion: contentVersion,
+                overviewTrendValidity: selection == .overview
+                    ? self.menuOverviewTrendValidity[ObjectIdentifier(menu)] : nil))
     }
 
     func cacheMergedSwitcherContent(
@@ -77,6 +95,7 @@ extension StatusItemController {
     {
         guard !items.isEmpty else { return }
 
+        let overviewTrendValidity = selection == .overview ? context.overviewTrendValidity : nil
         let entry = CachedMergedSwitcherMenuContent(
             requiredMenuContentVersion: context.contentVersion ??
                 self.menuSession.renderedVersion(for: ObjectIdentifier(menu)) ??
@@ -85,8 +104,36 @@ extension StatusItemController {
             codexAccountDisplay: context.codexAccountDisplay,
             tokenAccountDisplay: context.tokenAccountDisplay,
             localizationSignature: self.lastMenuLocalizationSignature,
+            overviewTrendValidity: overviewTrendValidity,
             items: items)
         self.mergedSwitcherContentCaches[ObjectIdentifier(menu), default: [:]][selection] = entry
+    }
+
+    /// Returns a reusable cached entry, evicting stale entries without attaching them.
+    func reusableMergedSwitcherEntry(
+        for selection: ProviderSwitcherSelection,
+        in menu: NSMenu,
+        menuWidth: CGFloat,
+        codexAccountDisplay: CodexAccountMenuDisplay?,
+        tokenAccountDisplay: TokenAccountMenuDisplay?)
+        -> CachedMergedSwitcherMenuContent?
+    {
+        let key = ObjectIdentifier(menu)
+        guard let entry = self.mergedSwitcherContentCaches[key]?[selection] else { return nil }
+        let overviewTrendValid = selection != .overview ||
+            entry.overviewTrendValidity.map { $0.contains(self.overviewTrendNow()) } ?? true
+        guard entry.matches(
+            requiredMenuContentVersion: self.menuSession.latestRequiredRebuildVersion,
+            menuWidth: menuWidth,
+            codexAccountDisplay: codexAccountDisplay,
+            tokenAccountDisplay: tokenAccountDisplay,
+            localizationSignature: self.menuLocalizationSignature()),
+            overviewTrendValid
+        else {
+            self.mergedSwitcherContentCaches[key]?.removeValue(forKey: selection)
+            return nil
+        }
+        return entry
     }
 
     /// Returns a reusable cached content block, evicting stale entries without attaching them.
@@ -98,19 +145,12 @@ extension StatusItemController {
         tokenAccountDisplay: TokenAccountMenuDisplay?)
         -> [NSMenuItem]?
     {
-        let key = ObjectIdentifier(menu)
-        guard let entry = self.mergedSwitcherContentCaches[key]?[selection] else { return nil }
-        guard entry.matches(
-            requiredMenuContentVersion: self.menuSession.latestRequiredRebuildVersion,
+        self.reusableMergedSwitcherEntry(
+            for: selection,
+            in: menu,
             menuWidth: menuWidth,
             codexAccountDisplay: codexAccountDisplay,
-            tokenAccountDisplay: tokenAccountDisplay,
-            localizationSignature: self.menuLocalizationSignature())
-        else {
-            self.mergedSwitcherContentCaches[key]?.removeValue(forKey: selection)
-            return nil
-        }
-        return entry.items
+            tokenAccountDisplay: tokenAccountDisplay)?.items
     }
 
     func addCachedMergedSwitcherContent(
@@ -121,7 +161,7 @@ extension StatusItemController {
         tokenAccountDisplay: TokenAccountMenuDisplay?)
         -> Bool
     {
-        guard let items = self.reusableMergedSwitcherContent(
+        guard let entry = self.reusableMergedSwitcherEntry(
             for: selection,
             in: menu,
             menuWidth: menuWidth,
@@ -131,7 +171,14 @@ extension StatusItemController {
 
         self.lastCodexAccountMenuDisplay = codexAccountDisplay
         self.lastTokenAccountMenuDisplay = tokenAccountDisplay
-        for item in items {
+        if selection == .overview {
+            if let validity = entry.overviewTrendValidity {
+                self.menuOverviewTrendValidity[ObjectIdentifier(menu)] = validity
+            } else {
+                self.menuOverviewTrendValidity.removeValue(forKey: ObjectIdentifier(menu))
+            }
+        }
+        for item in entry.items {
             menu.addItem(item)
         }
         // Detached Refresh items cannot observe a completed manual refresh. Recompute only

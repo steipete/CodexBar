@@ -288,7 +288,7 @@ public struct MistralUsageSnapshot: Codable, Sendable {
             .index
         let latest = latestIndex.map { entries[$0] }
         // Completeness already proves that all bucket counters are nonnegative and their full sum fits.
-        return CostUsageTokenSnapshot(
+        var snapshot = CostUsageTokenSnapshot(
             sessionTokens: latest?.totalTokens,
             sessionCostUSD: latest?.costUSD,
             last30DaysTokens: tokenDataIsComplete ? CheckedSum.integers(entries.compactMap(\.totalTokens)) : nil,
@@ -300,6 +300,8 @@ public struct MistralUsageSnapshot: Codable, Sendable {
             costProvenance: .vendorMetered,
             daily: entries,
             updatedAt: window.observationEnd)
+        snapshot.observedAt = self.updatedAt
+        return snapshot
     }
 
     private struct WindowedBucket {

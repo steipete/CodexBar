@@ -72,6 +72,16 @@ silently truncated. Changing selection cancels the previous read, and closing th
 request details. Session accounting keeps the source snapshot's reporting period even when a chart day
 is selected. No additional history store is created.
 
+## Overview token chart
+
+With **Merge icons** on and **Cost summary** set to **Inline only** or **Inline + submenu**, open **Overview** to see tracked tokens above the provider limits. The **Usage & Spend** summary below the providers keeps its configured reporting period. Each bar stacks the included accounts by provider, using the same source exclusions as Usage & Spend. The total can include enabled providers whose cards are hidden from Overview. Providers without token history support, including spend-only feeds, do not count as missing.
+
+- **24H** shows the current hour so far and the preceding 23 hourly buckets. Providers with only daily history cannot contribute hourly counts.
+- **7D** (default) and **30D** include today. A dash marks unavailable data. A tilde (~) marks a recorded subtotal when the local scan is incomplete. Days the scan has not reached stay unknown, including days before the first or after the last recorded request. **Partial data** warns of a gap in the selected range, such as a missing provider or an incomplete day. Hover over the range label for details by provider.
+- Hover over a bar for its breakdown. Click to pin it, then click again to release it. The legend shows provider counts and their total for the selected bar, or for the whole range when no bar is selected.
+
+Switching ranges uses cached history and leaves the reporting period for spend and sharing unchanged.
+
 ## History windows
 
 Long model breakdowns in cost-history submenus use a scrollable list whose scrollbar stays aligned with the menu edge.

@@ -190,12 +190,23 @@ struct OpenCodeGoLocalUsageFetchStrategy: ProviderFetchStrategy {
         }
     }
 
+    static func loadLocalSnapshot(
+        context: ProviderFetchContext,
+        reader: OpenCodeGoLocalUsageReader = OpenCodeGoLocalUsageReader(),
+        now: Date = Date()) throws -> OpenCodeGoUsageSnapshot
+    {
+        try reader.fetch(
+            now: now,
+            historyDays: context.costUsageHistoryDays,
+            calendar: context.costUsageBucketCalendar)
+    }
+
     init(
         cookieHeaderResolver: @escaping @Sendable (ProviderFetchContext, Bool) throws -> String =
             OpenCodeGoUsageFetchStrategy.resolveCookieHeader,
         localSnapshotLoader: @escaping LocalSnapshotLoader = { context in
             try await CostUsageScanExecutor.run { _ in
-                try OpenCodeGoLocalUsageReader().fetch(historyDays: context.costUsageHistoryDays)
+                try Self.loadLocalSnapshot(context: context)
             }
         },
         webUsageOverlayFetcher: @escaping WebUsageOverlayFetcher = Self.liveWebUsageOverlay,
@@ -234,8 +245,15 @@ struct OpenCodeGoLocalUsageFetchStrategy: ProviderFetchStrategy {
             local = try await Self.join(scan)
         }
         if let remote {
-            var snapshot = local.map {
-                remote.sourceLabel == "cli" ? remote.snapshot.withDaily($0.daily) : $0.applyingWebUsage(remote.snapshot)
+            var snapshot = local.map { localSnapshot -> OpenCodeGoUsageSnapshot in
+                if remote.sourceLabel == "cli" {
+                    var merged = remote.snapshot.withDaily(localSnapshot.daily)
+                    merged.dailyHistoryDays = localSnapshot.dailyHistoryDays
+                    merged.dailyBucketCalendar = localSnapshot.dailyBucketCalendar
+                    merged.dailyScanEnd = localSnapshot.dailyScanEnd ?? localSnapshot.updatedAt
+                    return merged
+                }
+                return localSnapshot.applyingWebUsage(remote.snapshot)
             } ?? remote.snapshot
             snapshot.localHistoryPending = local == nil
             let source = local == nil ? remote.sourceLabel

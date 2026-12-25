@@ -11,6 +11,7 @@ struct SpendDashboardConfiguration: Equatable, Sendable {
     var codexAccountDisplayNames: [String: String] = [:]
     var sourceOwnershipFingerprints: [String] = []
     var sourceRevisions: [String] = []
+    var sourceObservationHours: [String: Date] = [:]
     var sourcePublicationRevisions: [UInt64] = []
     var bucketTimeZoneIdentifier: String = ""
     var openCodexUsageLogsEnabled: Bool = false
@@ -21,6 +22,7 @@ struct SpendDashboardConfiguration: Equatable, Sendable {
     /// Publication counters wake failed loads without invalidating healthy content.
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.hasSameSourceOwnership(as: rhs) && lhs.sourceRevisions == rhs.sourceRevisions &&
+            lhs.sourceObservationHours == rhs.sourceObservationHours &&
             lhs.codexAccountDisplayNames == rhs.codexAccountDisplayNames &&
             lhs.menuOwnershipFingerprint == rhs.menuOwnershipFingerprint
     }
@@ -174,6 +176,10 @@ enum SpendDashboardSource {
         codexSources: [CodexSpendSourceDescriptor]) -> SpendDashboardConfiguration
     {
         let plugins = self.statisticsPlugins(store: store)
+        let sourceState = self.sourceRevisionsAndObservationHours(
+            providers: providers,
+            settings: settings,
+            store: store)
         return SpendDashboardConfiguration(
             costUsageEnabled: self.spendCollectionEnabled(settings: settings, providers: providers),
             preferredCurrencyCode: settings.preferredCurrencyCode,
@@ -187,7 +193,7 @@ enum SpendDashboardSource {
                 "plugin/\($0.manifest.id.rawValue):\(store.userPluginStatisticsScope($0)):" +
                     "\(settings.providerConfigRevision(forInstanceID: $0.manifest.id))"
             },
-            sourceRevisions: self.sourceRevisions(providers: providers, settings: settings, store: store)
+            sourceRevisions: sourceState.revisions
                 + plugins.map { plugin in
                     let prefix = "plugin/\(plugin.manifest.id.rawValue):"
                     guard let publication = self.pluginPublication(plugin, store: store) else {
@@ -196,6 +202,7 @@ enum SpendDashboardSource {
                     guard let snapshot = publication.snapshot else { return prefix + "empty" }
                     return prefix + self.snapshotRevision(snapshot)
                 },
+            sourceObservationHours: sourceState.observationHours,
             sourcePublicationRevisions: providers.filter(UsageStore.tokenCostRequiresProviderSnapshot)
                 .map { store.tokenSnapshotPublicationRevision(for: $0) },
             bucketTimeZoneIdentifier: settings.costUsageBucketTimeZoneIdentifier,
@@ -670,12 +677,13 @@ enum SpendDashboardSource {
     }
 
     @MainActor
-    private static func sourceRevisions(
+    private static func sourceRevisionsAndObservationHours(
         providers: [UsageProvider],
         settings: SettingsStore,
-        store: UsageStore) -> [String]
+        store: UsageStore) -> (revisions: [String], observationHours: [String: Date])
     {
         var revisions: [String] = []
+        var observationHours: [String: Date] = [:]
         // Provider-specific by design: regular Codex publication is a refresh trigger; account caches remain authority.
         if providers.contains(.codex) {
             revisions.append("codex-dashboard:\(store.spendDashboardCodexCostCatchUpRevision)")
@@ -698,9 +706,29 @@ enum SpendDashboardSource {
                 guard let snapshot = self.dashboardTokenSnapshot(
                     store: store, provider: provider, publication: current, piOwnsSource: false)
                 else { return "\(provider.rawValue):empty" }
-                let calendar = SpendDashboardModel.bucketCalendar(
-                    for: provider.instanceID, displayCalendar: settings.costUsageBucketCalendar)
-                return "\(provider.rawValue):snapshot:\(self.snapshotRevision(snapshot, coverageCalendar: calendar))"
+                let billingCalendar = SpendDashboardModel.bucketCalendar(
+                    for: provider.instanceID,
+                    displayCalendar: settings.costUsageBucketCalendar)
+                let observationCalendar = OverviewTokenTrend.sourceCalendar(
+                    for: provider.instanceID,
+                    snapshot: snapshot,
+                    displayCalendar: settings.costUsageBucketCalendar)
+                let rawObservedAt = snapshot.observedAt ?? snapshot.updatedAt
+                let dayEnd = observationCalendar.dateInterval(of: .day, for: snapshot.updatedAt)?.end
+                let observedAt = dayEnd.map { min(rawObservedAt, $0) } ?? rawObservedAt
+                let displayCalendar = settings.costUsageBucketCalendar
+                if let dayEnd, observedAt >= dayEnd {
+                    observationHours[provider.rawValue] = dayEnd
+                } else if let hour = displayCalendar.dateInterval(of: .hour, for: observedAt)?.start {
+                    observationHours[provider.rawValue] = hour
+                }
+                let revision = self.snapshotRevision(snapshot, coverageCalendar: billingCalendar)
+                if observationCalendar.timeZone != billingCalendar.timeZone {
+                    let sourceDay = observationCalendar.startOfDay(for: snapshot.updatedAt)
+                        .timeIntervalSinceReferenceDate
+                    return "\(provider.rawValue):snapshot:\(revision):sourceDay:\(sourceDay)"
+                }
+                return "\(provider.rawValue):snapshot:\(revision)"
             }
             guard let revision = current.dashboardRevision else {
                 return "\(provider.rawValue):empty:\(current.publicationRevision)"
@@ -714,7 +742,7 @@ enum SpendDashboardSource {
             revisions
                 .append("independent-trigger-\(provider.rawValue):\(trigger.regularPublicationRevision):\(inFlight)")
         }
-        return revisions
+        return (revisions, observationHours)
     }
 
     #if DEBUG
@@ -1299,6 +1327,7 @@ final class SpendDashboardController {
             var input = incoming
             if previous.snapshot.retainsCodexHistory(over: incoming.snapshot) {
                 input.snapshot = previous.snapshot
+                input.overviewSourceSnapshots = previous.overviewSourceSnapshots
             }
             let details = previous.retainedDetailSnapshot ?? previous.snapshot
             if !incoming.snapshot.detailsAreComplete, details.detailsAreComplete {

@@ -87,6 +87,8 @@ extension StatusItemController {
         self.menuProviders.removeAll(keepingCapacity: false)
         self.menuReadinessSignatures.removeAll(keepingCapacity: false)
         self.menuIdentitySignatures.removeAll(keepingCapacity: false)
+        self.cancelOverviewTrendExpiryTimer()
+        self.menuOverviewTrendValidity.removeAll(keepingCapacity: false)
         self.providerMenus.removeAll(keepingCapacity: false)
         self.mergedMenu = nil
         self.fallbackMenu = nil

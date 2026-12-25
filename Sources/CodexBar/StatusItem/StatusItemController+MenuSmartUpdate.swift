@@ -31,13 +31,16 @@ extension StatusItemController {
                 menuWidth: context.menuWidth,
                 codexAccountDisplay: self.lastCodexAccountMenuDisplay,
                 tokenAccountDisplay: self.lastTokenAccountMenuDisplay,
-                contentVersion: nil)
+                contentVersion: nil,
+                overviewTrendValidity: outgoingSelection == .overview
+                    ? self.menuOverviewTrendValidity[ObjectIdentifier(menu)] : nil)
             self.lastCodexAccountMenuDisplay = context.codexAccountDisplay
             self.lastTokenAccountMenuDisplay = context.tokenAccountDisplay
             self.rememberMergedSwitcherState(
                 context.switcherSelection,
                 includesOverview: self.lastSwitcherIncludesOverview)
             defer {
+                self.reconcileOverviewTrendValidity(for: menu)
                 self.refreshMenuCardHeights(in: menu)
                 self.cacheVisibleMergedSwitcherContent(
                     in: menu,
@@ -48,7 +51,7 @@ extension StatusItemController {
             }
 
             if let outgoingSelection, outgoingSelection != context.switcherSelection,
-               let cachedItems = self.reusableMergedSwitcherContent(
+               let cachedEntry = self.reusableMergedSwitcherEntry(
                    for: context.switcherSelection,
                    in: menu,
                    menuWidth: context.menuWidth,
@@ -63,7 +66,12 @@ extension StatusItemController {
                 let displacedItems = self.replaceMenuContentKeepingRowsVisible(
                     menu,
                     fromIndex: contentStartIndex,
-                    with: cachedItems)
+                    with: cachedEntry.items)
+                if context.switcherSelection == .overview, let validity = cachedEntry.overviewTrendValidity {
+                    self.menuOverviewTrendValidity[ObjectIdentifier(menu)] = validity
+                } else {
+                    self.menuOverviewTrendValidity.removeValue(forKey: ObjectIdentifier(menu))
+                }
                 // Cached items may have changed refresh state while detached from a menu.
                 self.updatePersistentRefreshItemsEnabled()
                 self.cacheMergedSwitcherContent(
@@ -87,7 +95,13 @@ extension StatusItemController {
             let scratch = NSMenu()
             scratch.autoenablesItems = false
             self.addSwitcherScopedMenuContent(into: scratch, captureMenu: menu, context: context)
+            let scratchValidity = self.menuOverviewTrendValidity.removeValue(forKey: ObjectIdentifier(scratch))
             self.reconcileMenuContent(menu, fromIndex: contentStartIndex, shapes: shapes, with: scratch)
+            if let scratchValidity {
+                self.menuOverviewTrendValidity[ObjectIdentifier(menu)] = scratchValidity
+            } else {
+                self.menuOverviewTrendValidity.removeValue(forKey: ObjectIdentifier(menu))
+            }
         }
     }
 

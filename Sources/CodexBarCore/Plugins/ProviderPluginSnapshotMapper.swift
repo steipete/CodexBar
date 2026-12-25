@@ -56,7 +56,7 @@ enum ProviderPluginSnapshotMapper {
         let tertiary = try self.window(value, property: "tertiary", percentPolicy: percentPolicy)
         let extraRateWindows = try self.extraWindows(value, percentPolicy: percentPolicy)
         let providerCost = try self.cost(value, now: now)
-        let costUsage = try self.costUsage(value)
+        let costUsage = try self.costUsage(value, now: now)
         let details = try self.details(value)
         let identity = try self.identity(value, provider: provider)
         let iconProvider = try self.iconProvider(value)
@@ -352,7 +352,8 @@ enum ProviderPluginSnapshotMapper {
     }
 
     private static func costUsage(
-        _ root: any ProviderPluginValue) throws -> CostUsageTokenSnapshot?
+        _ root: any ProviderPluginValue,
+        now: Date) throws -> CostUsageTokenSnapshot?
     {
         guard let value = root.optionalProperty("costUsage") else { return nil }
         guard value.isObject, !value.isArray else {
@@ -384,7 +385,7 @@ enum ProviderPluginSnapshotMapper {
         } else {
             .vendorMetered
         }
-        return CostUsageTokenSnapshot(
+        var snapshot = CostUsageTokenSnapshot(
             sessionTokens: nil,
             sessionCostUSD: nil,
             sessionRequests: nil,
@@ -399,6 +400,8 @@ enum ProviderPluginSnapshotMapper {
             costProvenance: provenance,
             daily: aggregation.daily,
             updatedAt: windowEndDate)
+        snapshot.observedAt = now
+        return snapshot
     }
 
     private static func historyDate(

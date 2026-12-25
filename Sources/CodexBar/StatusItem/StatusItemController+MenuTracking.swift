@@ -121,6 +121,7 @@ extension StatusItemController {
         self.menuSession.removeMenu(key)
         self.menuReadinessSignatures.removeValue(forKey: key)
         self.menuIdentitySignatures.removeValue(forKey: key)
+        self.menuOverviewTrendValidity.removeValue(forKey: key)
     }
 
     func cancelMenuWork(_ key: ObjectIdentifier) {
@@ -213,8 +214,9 @@ extension StatusItemController {
     func refreshMenuForOpenIfNeeded(_ menu: NSMenu, provider: UsageProvider?) {
         self.menuSession.clearNextOpenDeferral(ObjectIdentifier(menu))
         let weeklyOrderChanged = self.weeklyMenuOrderChanged(in: menu)
-        guard weeklyOrderChanged || self.menuNeedsRefresh(menu) else { return }
-        if !weeklyOrderChanged, self.canPreserveStaleMenuContentForInstantOpen(menu) {
+        let overviewTrendExpired = self.overviewTrendWindowExpired(in: menu)
+        guard weeklyOrderChanged || overviewTrendExpired || self.menuNeedsRefresh(menu) else { return }
+        if !weeklyOrderChanged, !overviewTrendExpired, self.canPreserveStaleMenuContentForInstantOpen(menu) {
             #if DEBUG
             self.menuLogger.debug(
                 "menu open kept existing content for instant render",
@@ -379,6 +381,63 @@ extension StatusItemController {
         self.menuReadinessSignatures[key] = self.menuAdjunctReadinessSignature()
         self.menuIdentitySignatures[key] = self.menuIdentitySignature(
             for: self.renderedProviders(for: menu))
+        self.reconcileOverviewTrendValidity(for: menu)
+    }
+
+    func overviewTrendWindowExpired(in menu: NSMenu) -> Bool {
+        guard let validity = self.menuOverviewTrendValidity[ObjectIdentifier(menu)] else { return false }
+        return !validity.contains(self.overviewTrendNow())
+    }
+
+    func reconcileOverviewTrendValidity(for menu: NSMenu) {
+        let key = ObjectIdentifier(menu)
+        if !menu.items.contains(where: { ($0.representedObject as? String) == "overviewTokenTrend" }) {
+            self.menuOverviewTrendValidity.removeValue(forKey: key)
+        }
+        self.scheduleOverviewTrendExpiryRefreshIfNeeded(for: menu)
+    }
+
+    func cancelOverviewTrendExpiryTimer() {
+        self.overviewTrendExpiryTimer?.invalidate()
+        self.overviewTrendExpiryTimer = nil
+    }
+
+    /// Schedules a common-modes timer so an open Overview menu reprojects cached token history
+    /// when the displayed chart's validity window rolls over during AppKit menu tracking.
+    func scheduleOverviewTrendExpiryRefreshIfNeeded(for menu: NSMenu) {
+        self.cancelOverviewTrendExpiryTimer()
+        guard self.isMenuRefreshEnabled, !self.hasPreparedForAppShutdown else { return }
+        let key = ObjectIdentifier(menu)
+        guard self.openMenus[key] != nil,
+              let validity = self.menuOverviewTrendValidity[key]
+        else { return }
+        let delay = validity.end.timeIntervalSince(self.overviewTrendNow())
+        guard delay > 0 else { return }
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let menu = self.openMenus[key] else { return }
+                self.handleOverviewTrendExpiryTick(for: menu)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.overviewTrendExpiryTimer = timer
+    }
+
+    func handleOverviewTrendExpiryTick(for menu: NSMenu) {
+        self.overviewTrendExpiryTimer = nil
+        let key = ObjectIdentifier(menu)
+        guard self.openMenus[key] != nil, !self.hasPreparedForAppShutdown else { return }
+        guard self.overviewTrendWindowExpired(in: menu) else {
+            self.scheduleOverviewTrendExpiryRefreshIfNeeded(for: menu)
+            return
+        }
+        if self.hasOpenHostedSubviewMenu() {
+            self.invalidateMenus(refreshOpenMenus: false)
+            return
+        }
+        // `rebuildOpenMenuIfStillVisible` arms the next expiry via `markMenuFresh` once rebuilt,
+        // or defers cleanly until a native menu highlight clears without spinning on an elapsed deadline.
+        self.rebuildOpenMenuIfStillVisible(menu, provider: self.menuProvider(for: menu))
     }
 
     private func menuIdentitySignature(for providers: [UsageProvider]) -> String {

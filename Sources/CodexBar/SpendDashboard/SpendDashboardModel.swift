@@ -278,6 +278,7 @@ struct SpendDashboardModel: Equatable, Sendable {
     private(set) var availableSources: [SourceFilterItem] = []
     private(set) var tokenActivity: [TokenActivityPoint] = []
     private(set) var selectedDay: Date?
+    private(set) var overviewTrend: OverviewTokenTrend?
 
     static let tokenActivityDayCount = 365
 
@@ -290,6 +291,8 @@ struct SpendDashboardModel: Equatable, Sendable {
         preferredCurrencyCode: String = "auto",
         hiddenSourceIDs: Set<String> = [],
         hideNativeCodexWhenOpenCodexPresent: Bool = false,
+        overviewMissingProviders: Set<ProviderInstanceID>? = nil,
+        overviewSourceObservationDates: [String: Date] = [:],
         selectedDay: Date? = nil) -> Self
     {
         var seenPlugins: Set<ProviderInstanceID> = []
@@ -367,7 +370,15 @@ struct SpendDashboardModel: Equatable, Sendable {
                 inputs: aggregateInputs,
                 now: now,
                 calendar: calculationCalendar),
-            selectedDay: selectedDay)
+            selectedDay: selectedDay,
+            overviewTrend: overviewMissingProviders.flatMap {
+                OverviewTokenTrend(
+                    inputs: aggregateInputs,
+                    missingProviders: $0,
+                    sourceObservationDates: overviewSourceObservationDates,
+                    now: now,
+                    calendar: calculationCalendar)
+            })
     }
 
     private struct ClassifiedInput {
@@ -815,7 +826,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         return abs(lhs - rhs) <= tolerance
     }
 
-    private static func addHistoryTokens(
+    static func addHistoryTokens(
         _ entry: CostUsageDailyReport.Entry, input: ProviderInput, to total: Int?) -> Int?
     {
         guard total != nil else { return nil }
@@ -1143,11 +1154,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         return last - first + 1
     }
 
-    private static func day(
-        _ rawValue: String,
-        provider: ProviderInstanceID,
-        displayCalendar: Calendar) -> Date?
-    {
+    static func sourceDay(_ rawValue: String, calendar: Calendar) -> Date? {
         let bytes = Array(rawValue.utf8)
         let digitIndices = [0, 1, 2, 3, 5, 6, 8, 9]
         guard bytes.count == 10,
@@ -1156,17 +1163,25 @@ struct SpendDashboardModel: Equatable, Sendable {
               digitIndices.allSatisfy({ (48...57).contains(bytes[$0]) })
         else { return nil }
         let parts = rawValue.split(separator: "-")
-        let bucketCalendar = Self.bucketCalendar(for: provider, displayCalendar: displayCalendar)
         guard let year = Int(parts[0]),
               let month = Int(parts[1]),
               let day = Int(parts[2]),
-              let date = bucketCalendar.date(from: DateComponents(year: year, month: month, day: day)),
-              bucketCalendar.dateComponents([.year, .month, .day], from: date) == DateComponents(
+              let date = calendar.date(from: DateComponents(year: year, month: month, day: day)),
+              calendar.dateComponents([.year, .month, .day], from: date) == DateComponents(
                   year: year,
                   month: month,
                   day: day)
         else { return nil }
-        return displayCalendar.startOfDay(for: date)
+        return calendar.startOfDay(for: date)
+    }
+
+    private static func day(
+        _ rawValue: String,
+        provider: ProviderInstanceID,
+        displayCalendar: Calendar) -> Date?
+    {
+        let bucketCalendar = Self.bucketCalendar(for: provider, displayCalendar: displayCalendar)
+        return Self.sourceDay(rawValue, calendar: bucketCalendar).map(displayCalendar.startOfDay(for:))
     }
 
     static func bucketCalendar(for provider: ProviderInstanceID, displayCalendar: Calendar) -> Calendar {
@@ -1212,7 +1227,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         return CheckedSum.integers(values)
     }
 
-    private static func completeIntSum(_ values: [Int?]) -> Int? {
+    static func completeIntSum(_ values: [Int?]) -> Int? {
         guard values.allSatisfy({ $0 != nil }) else { return nil }
         return self.safeIntSum(values.compactMap(\.self))
     }

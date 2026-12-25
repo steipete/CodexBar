@@ -9,6 +9,9 @@ extension SpendDashboardModel {
         let modelProviderName: String
         var snapshot: CostUsageTokenSnapshot
         var retainedDetailSnapshot: CostUsageTokenSnapshot?
+        /// Pre-merge contributing snapshots (for example, native + OpenCodex supplement) so
+        /// Overview can preserve each feed's independent scan coverage.
+        var overviewSourceSnapshots: [CostUsageTokenSnapshot]?
         let tokenActivityCache: CostUsageTokenActivityCache?
 
         init(

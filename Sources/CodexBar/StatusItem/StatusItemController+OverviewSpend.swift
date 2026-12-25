@@ -255,6 +255,7 @@ extension StatusItemController {
 
     func overviewSpendDashboardModel(
         providers: [UsageProvider],
+        includeOverviewTrend: Bool = false,
         now: Date = Date()) -> SpendDashboardModel
     {
         let publication = self.store.spendDashboardPublication
@@ -279,6 +280,7 @@ extension StatusItemController {
                 preferredCurrencyCode: self.settings.preferredCurrencyCode,
                 hiddenSourceIDs: Set(self.settings.spendDashboardHiddenSourceIDs),
                 hideNativeCodexWhenOpenCodexPresent: self.settings.hideNativeCodexCostWhenOpenCodexPresent,
+                includeOverviewTrend: includeOverviewTrend,
                 providerScope: Set(providers))
         }
         let inputs = providers.compactMap { provider -> SpendDashboardModel.ProviderInput? in
@@ -292,12 +294,16 @@ extension StatusItemController {
                 displayName: self.store.metadata(for: provider).displayName,
                 snapshot: snapshot)
         }
+        // Provider-specific by design: Pi contributes local history, not subscription coverage.
+        let expectedProviders = Set(providers.filter { $0 != .pi }.map(\.instanceID))
         return SpendDashboardModel.build(
             inputs: inputs,
             requestedDays: self.settings.costUsageHistoryDays,
             reportingPeriod: self.settings.costReportingPeriod,
             now: now,
             calendar: self.settings.costUsageBucketCalendar,
-            preferredCurrencyCode: self.settings.preferredCurrencyCode)
+            preferredCurrencyCode: self.settings.preferredCurrencyCode,
+            overviewMissingProviders: includeOverviewTrend
+                ? expectedProviders.subtracting(inputs.map(\.provider)) : nil)
     }
 }

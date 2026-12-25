@@ -51,11 +51,15 @@ extension StatusItemController {
         // Only skip speculative work. Attaching a tab still checks its live width and account display.
         let cached = self.mergedSwitcherContentCaches[ObjectIdentifier(menu)]
         let localization = self.menuLocalizationSignature()
+        let overviewNow = self.overviewTrendNow()
         selections.removeAll { selection in
             if selection == switcher.selection { return true }
             guard let entry = cached?[selection] else { return false }
+            let overviewTrendValid = selection != .overview ||
+                entry.overviewTrendValidity.map { $0.contains(overviewNow) } ?? true
             return entry.requiredMenuContentVersion == self.menuSession.contentVersion &&
-                entry.localizationSignature == localization
+                entry.localizationSignature == localization &&
+                overviewTrendValid
         }
         guard !selections.isEmpty else { return }
         // Provider tabs measure the same set of contextual actions. Overview substitutes
@@ -125,6 +129,7 @@ extension StatusItemController {
         let scratch = NSMenu()
         scratch.autoenablesItems = false
         self.addSwitcherScopedMenuContent(into: scratch, captureMenu: menu, context: context)
+        let scratchValidity = self.menuOverviewTrendValidity.removeValue(forKey: ObjectIdentifier(scratch))
         let items = scratch.items
         scratch.removeAllItems()
         guard !items.isEmpty else { return }
@@ -141,6 +146,7 @@ extension StatusItemController {
                 menuWidth: context.menuWidth,
                 codexAccountDisplay: context.codexAccountDisplay,
                 tokenAccountDisplay: context.tokenAccountDisplay,
-                contentVersion: self.menuSession.contentVersion))
+                contentVersion: self.menuSession.contentVersion,
+                overviewTrendValidity: scratchValidity))
     }
 }

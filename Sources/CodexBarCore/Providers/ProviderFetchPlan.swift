@@ -47,6 +47,8 @@ public struct ProviderFetchContext: Sendable {
     public let settingsWriter: SettingsWriter?
     public let providerManualTokenUpdater: ProviderManualTokenUpdater?
     public let costUsageHistoryDays: Int
+    /// Reporting calendar used to bucket timestamped local cost history.
+    package var costUsageBucketCalendar: Calendar = .current
     /// Restricts a Claude retry to the credential-owning CLI after an ambient account mismatch rejects OAuth.
     /// The original source mode remains intact so background interaction gates still apply.
     public let claudeOwnerCLIRecoveryOnly: Bool
@@ -98,6 +100,12 @@ public struct ProviderFetchContext: Sendable {
         self.costUsageHistoryDays = max(1, min(365, costUsageHistoryDays))
         self.claudeOwnerCLIRecoveryOnly = claudeOwnerCLIRecoveryOnly
         self.resolvedCLIVersion = resolvedCLIVersion
+    }
+
+    package func withCostUsageBucketCalendar(_ calendar: Calendar) -> Self {
+        var copy = self
+        copy.costUsageBucketCalendar = calendar
+        return copy
     }
 }
 

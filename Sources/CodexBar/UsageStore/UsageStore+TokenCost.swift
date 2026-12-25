@@ -706,6 +706,8 @@ extension UsageStore {
         -> CostUsageTokenSnapshot?
     {
         let windowDays = historyDays ?? self.settings.costUsageHistoryDays
+        let bucketCalendar = self.settings.costUsageBucketCalendar
+        let retainEmptyScan = historyDays != nil
         // Provider-specific by design: snapshot-backed spend sources own their live billing
         // projection. Grok contributes local CLI usage; xAI contributes Management API
         // daily spend only. Neither converts a quota or prepaid balance into dollars.
@@ -719,8 +721,8 @@ extension UsageStore {
             // `opencodegoUsage.daily` empty; a non-nil-but-dataless projection would still
             // surface a Cost row whose history submenu has nothing to render.
             snapshot?.opencodegoUsage.flatMap { usage in
-                usage.daily.isEmpty ? nil : usage
-                    .toCostUsageTokenSnapshot(historyDays: windowDays)
+                usage.daily.isEmpty && (!retainEmptyScan || usage.dailyHistoryDays == nil) ? nil : usage
+                    .toCostUsageTokenSnapshot(historyDays: windowDays, calendar: bucketCalendar)
             }
         case .openrouter, .deepseek:
             snapshot?.costUsage
