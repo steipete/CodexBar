@@ -731,7 +731,7 @@ extension PlanUtilizationHistoryChartMenuView {
         let formatter = DateFormatter()
         formatter.locale = codexBarLocalizedLocale()
         formatter.timeZone = TimeZone.current
-        formatter.setLocalizedDateFormatFromTemplate("MMM d, h:mm a")
+        formatter.setLocalizedDateFormatFromTemplate("MMMdjmm")
         var rendered = formatter.string(from: date).replacingOccurrences(of: "\u{202F}", with: " ")
         let amSymbol = formatter.amSymbol ?? ""
         let pmSymbol = formatter.pmSymbol ?? ""
