@@ -317,6 +317,14 @@ struct OverviewTokenTrend: Equatable, Sendable {
                 value: -(max(1, snapshot.historyDays) - 1),
                 to: sourceEnd) ?? sourceEnd
             let sourceRange = sourceStart...sourceEnd
+            var hourSourceDays: Set<Date> = []
+            for interval in context.hourIntervals where interval.duration > 0 {
+                hourSourceDays.insert(sourceCalendar.startOfDay(for: interval.start))
+                hourSourceDays.insert(sourceCalendar.startOfDay(for: interval.end.addingTimeInterval(-1)))
+            }
+            func inChartWindow(_ day: Date) -> Bool {
+                context.bounds.contains(context.calendar.startOfDay(for: day)) || hourSourceDays.contains(day)
+            }
             var entriesByDay: [Date: [CostUsageDailyReport.Entry]] = [:]
             var tokens: Int? = snapshot.last30DaysTokens == nil ? nil : 0
             var hasInvalidTokenHistory = false
@@ -330,26 +338,28 @@ struct OverviewTokenTrend: Equatable, Sendable {
                 }
                 if sourceRange.contains(day) {
                     tokens = SpendDashboardModel.addHistoryTokens(entry, input: input, to: tokens)
-                    entriesByDay[day, default: []].append(entry)
-                } else if day > sourceRange.upperBound, !SpendDashboardModel.hasProvenZeroTokens(entry) {
+                    if inChartWindow(day) {
+                        entriesByDay[day, default: []].append(entry)
+                    }
+                } else if inChartWindow(day), !SpendDashboardModel.hasProvenZeroTokens(entry) {
                     hasInvalidTokenHistory = true
                 }
             }
             let hasCompleteTokenHistory = tokens != nil && tokens == snapshot.last30DaysTokens
             let tokenAggregateIsConsistent = snapshot.last30DaysTokens == nil || hasCompleteTokenHistory
-            let nativeEntries = entriesByDay.values.flatMap(\.self)
-            let nativeTotalTokens: Int? = if hasInvalidTokenHistory || !tokenAggregateIsConsistent {
+            let windowEntries = entriesByDay.values.flatMap(\.self)
+            let windowTotalTokens: Int? = if hasInvalidTokenHistory || !tokenAggregateIsConsistent {
                 nil
-            } else if nativeEntries.isEmpty {
+            } else if windowEntries.isEmpty {
                 hasCompleteTokenHistory || settledForkGap ? 0 : nil
             } else {
-                SpendDashboardModel.completeIntSum(nativeEntries.filter {
+                SpendDashboardModel.completeIntSum(windowEntries.filter {
                     !$0.hasOnlyIncompleteRequests && !SpendDashboardModel.isUnmeteredCodexForkDay($0, input: input)
                 }.map {
                     SpendDashboardModel.nonnegative($0.totalTokens)
                 })
             }
-            guard nativeTotalTokens != nil || (snapshot.historyScanIsPartial && nativeEntries.isEmpty) else {
+            guard windowTotalTokens != nil || (snapshot.historyScanIsPartial && windowEntries.isEmpty) else {
                 return [:]
             }
             let knownEmpty = snapshot.historyIsFullyScanned && hasCompleteTokenHistory
@@ -364,11 +374,13 @@ struct OverviewTokenTrend: Equatable, Sendable {
             var counts: [Date: Count] = [:]
             var day = start
             while day <= end {
-                counts[day] = Self.dayCount(
-                    rows: entriesByDay[day] ?? [],
-                    input: input,
-                    knownEmpty: knownEmpty,
-                    archiveIncomplete: snapshot.historyScanIsPartial)
+                if inChartWindow(day) {
+                    counts[day] = Self.dayCount(
+                        rows: entriesByDay[day] ?? [],
+                        input: input,
+                        knownEmpty: knownEmpty,
+                        archiveIncomplete: snapshot.historyScanIsPartial)
+                }
                 guard let next = sourceCalendar.date(byAdding: .day, value: 1, to: day) else { break }
                 day = sourceCalendar.startOfDay(for: next)
             }

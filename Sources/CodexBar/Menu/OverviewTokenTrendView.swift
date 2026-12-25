@@ -75,23 +75,42 @@ struct OverviewTokenTrendView: View {
     }
 
     private var subtitle: String {
-        if let selected { return self.detail(selected) }
-        guard self.series.total.value != nil else { return L("No data available") }
-        let range = self.selection.period == .hours ? self.title(.hours) : L("Last %d days", self.series.buckets.count)
-        return self.series.total.hasGap ? range + " · " + L("codex_workspaces_partial_data") : range
+        self.subtitle(for: self.selection)
     }
 
     private var coverageHelp: String {
-        let counts = self.selected?.counts ?? self.series.totals
-        let notes = counts.indices.compactMap { index -> String? in
+        self.coverageHelp(for: self.selection)
+    }
+
+    func subtitle(for selection: OverviewTrendSelection) -> String {
+        let series = self.trend.series(selection.period)
+        if let date = selection.selectedDate, let bucket = series.buckets.first(where: { $0.date == date }) {
+            return self.detail(bucket, period: selection.period)
+        }
+        let range = selection.period == .hours ? self.title(.hours) : L("Last %d days", series.buckets.count)
+        if series.total.hasGap { return range + " · " + L("codex_workspaces_partial_data") }
+        guard series.total.value != nil else { return L("No data available") }
+        return range
+    }
+
+    func coverageHelp(for selection: OverviewTrendSelection) -> String {
+        let series = self.trend.series(selection.period)
+        let selectedBucket = selection.selectedDate.flatMap { date in
+            series.buckets.first { $0.date == date }
+        }
+        let counts = selectedBucket?.counts ?? series.totals
+        var notes = counts.indices.compactMap { index -> String? in
             let count = counts[index]
             guard count.partial else { return nil }
             let reason = count.hasGap
-                ? (count.value == nil ? L("No data") : L("codex_workspaces_partial_data"))
+                ? (count.value == nil ? L("Unavailable") : L("codex_workspaces_partial_data"))
                 : L("Partial local history · recorded token subtotal")
             return self.name(index) + " · " + reason
         }
-        return notes.isEmpty ? self.subtitle : notes.joined(separator: "\n")
+        if counts.contains(where: \.hasGap) {
+            notes.append(L("Turn on cost tracking or refresh after using a supported provider."))
+        }
+        return notes.isEmpty ? self.subtitle(for: selection) : notes.joined(separator: "\n")
     }
 
     private var picker: some View {
@@ -248,12 +267,18 @@ struct OverviewTokenTrendView: View {
     }
 
     private func exact(_ count: OverviewTokenTrend.Count) -> String {
-        guard let value = count.value else { return L("No data") }
+        guard let value = count.value else {
+            return count.hasGap ? L("Unavailable") : L("No data")
+        }
         return (count.partial ? "~" : "") + L("%@ tokens", codexBarLocalizedInteger(value))
     }
 
-    private func detail(_ bucket: OverviewTokenTrend.Bucket) -> String {
-        let date = self.selection.period == .hours
+    private func detail(
+        _ bucket: OverviewTokenTrend.Bucket,
+        period: OverviewTokenTrend.Period? = nil) -> String
+    {
+        let resolvedPeriod = period ?? self.selection.period
+        let date = resolvedPeriod == .hours
             ? SpendTrendChartModel.hourText(bucket.date, calendar: self.trend.calendar)
             : spendDashboardLedgerDateText(bucket.date, timeZone: self.trend.calendar.timeZone)
         return date + " · " + self.exact(bucket.total)

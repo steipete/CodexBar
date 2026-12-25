@@ -463,6 +463,82 @@ struct OverviewTokenTrendTests {
     }
 
     @Test
+    func `older unknown billing rows outside the chart window do not blank recent counts`() throws {
+        var la = self.calendar
+        la.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let iso = ISO8601DateFormatter()
+        let now = try #require(iso.date(from: "2025-01-02T09:05:00Z")) // 2025-01-02 01:05 PST
+        let withoutAggregate = CostUsageTokenSnapshot(
+            sessionTokens: 20,
+            sessionCostUSD: nil,
+            last30DaysTokens: nil,
+            last30DaysCostUSD: nil,
+            historyDays: 45,
+            historyCoverageIsEstablished: true,
+            daily: [
+                .init(
+                    date: "2024-11-28",
+                    inputTokens: nil,
+                    outputTokens: nil,
+                    totalTokens: nil,
+                    costUSD: nil,
+                    modelsUsed: nil,
+                    modelBreakdowns: nil),
+                .init(
+                    date: "2025-01-02",
+                    inputTokens: nil,
+                    outputTokens: nil,
+                    totalTokens: 20,
+                    costUSD: nil,
+                    modelsUsed: nil,
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: now)
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [.init(provider: .openai, displayName: "OpenAI", snapshot: withoutAggregate)],
+            now: now,
+            calendar: la))
+        #expect(trend.week.total.value == 20)
+        #expect(trend.month.total.value == 20)
+
+        let withMismatchedAggregate = CostUsageTokenSnapshot(
+            sessionTokens: 20,
+            sessionCostUSD: nil,
+            last30DaysTokens: 100,
+            last30DaysCostUSD: nil,
+            historyDays: 45,
+            historyCoverageIsEstablished: true,
+            daily: withoutAggregate.daily,
+            updatedAt: now)
+        #expect(OverviewTokenTrend(
+            inputs: [.init(provider: .openai, displayName: "OpenAI", snapshot: withMismatchedAggregate)],
+            now: now,
+            calendar: la) == nil)
+    }
+
+    @Test
+    @MainActor
+    func `idle provider plus missing provider keeps dash total and surfaces gap warning`() throws {
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [self.input(.codex, today: 0)],
+            missingProviders: [.claude],
+            now: self.now,
+            calendar: self.calendar))
+        #expect(trend.week.total.value == nil)
+        #expect(trend.week.total.hasGap)
+
+        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            let view = OverviewTokenTrendView(trend: trend)
+            let subtitle = view.subtitle(for: .init(period: .week))
+            let help = view.coverageHelp(for: .init(period: .week))
+            #expect(subtitle == "Last 7 days · Partial data")
+            #expect(help.contains("Claude · Unavailable"))
+            #expect(!help.contains("Codex"))
+            #expect(help.contains("Turn on cost tracking or refresh after using a supported provider."))
+        }
+    }
+
+    @Test
     func `colliding UTC billing days across Azores DST fall-back preserve idle source-day hours`() throws {
         var azores = self.calendar
         azores.timeZone = try #require(TimeZone(identifier: "Atlantic/Azores"))
