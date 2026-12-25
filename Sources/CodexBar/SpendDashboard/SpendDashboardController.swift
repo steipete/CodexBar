@@ -717,7 +717,9 @@ enum SpendDashboardSource {
                 let dayEnd = observationCalendar.dateInterval(of: .day, for: snapshot.updatedAt)?.end
                 let observedAt = dayEnd.map { min(rawObservedAt, $0) } ?? rawObservedAt
                 let displayCalendar = settings.costUsageBucketCalendar
-                if let hour = displayCalendar.dateInterval(of: .hour, for: observedAt)?.start {
+                if let dayEnd, observedAt >= dayEnd {
+                    observationHours[provider.rawValue] = dayEnd
+                } else if let hour = displayCalendar.dateInterval(of: .hour, for: observedAt)?.start {
                     observationHours[provider.rawValue] = hour
                 }
                 let revision = self.snapshotRevision(snapshot, coverageCalendar: billingCalendar)

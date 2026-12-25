@@ -955,6 +955,110 @@ extension SpendDashboardControllerTests {
     }
 
     @Test
+    func `Mistral billing-day completion publishes via display-only updates in half-hour zones`() async throws {
+        var kolkata = Calendar(identifier: .gregorian)
+        kolkata.timeZone = try #require(TimeZone(identifier: "Asia/Kolkata"))
+        let iso = ISO8601DateFormatter()
+        let startDate = try #require(iso.date(from: "2024-12-20T00:00:00Z"))
+        let jan02UTC = try #require(iso.date(from: "2025-01-02T00:00:00Z"))
+        let jan03UTC = try #require(iso.date(from: "2025-01-03T00:00:00Z"))
+        let jan02IST = kolkata.startOfDay(for: jan02UTC)
+        let beforeCloseAt = try #require(iso.date(from: "2025-01-02T23:45:00Z")) // 05:15 IST (Jan 3)
+        let afterCloseAt = try #require(iso.date(from: "2025-01-03T00:05:00Z")) // 05:35 IST (Jan 3)
+        let bucket05IST = try #require(iso.date(from: "2025-01-02T23:30:00Z")) // 05:00 IST (Jan 3)
+
+        let settings = SpendDashboardTestStore.settings(
+            suiteName: "SpendDashboardControllerTests-mistral-kolkata-day-completion",
+            provider: .mistral)
+        settings.costUsageBucketTimeZoneIdentifier = "Asia/Kolkata"
+        let store = SpendDashboardTestStore.make(settings: settings)
+
+        func publishMistral(fetchedAt: Date) -> SpendDashboardModel.ProviderInput {
+            let usage = MistralUsageSnapshot(
+                totalCost: 0,
+                currency: "USD",
+                currencySymbol: "$",
+                totalInputTokens: 0,
+                totalOutputTokens: 0,
+                totalCachedTokens: 0,
+                modelCount: 0,
+                daily: [],
+                startDate: startDate,
+                endDate: jan02UTC,
+                updatedAt: fetchedAt)
+            let tokenSnapshot = usage.toCostUsageTokenSnapshot(historyDays: 30)
+            store._setSnapshotForTesting(usage.toUsageSnapshot(), provider: .mistral)
+            store._setTokenSnapshotForTesting(tokenSnapshot, provider: .mistral)
+            return SpendDashboardModel.ProviderInput(
+                provider: .mistral,
+                displayName: "Mistral",
+                snapshot: tokenSnapshot)
+        }
+
+        let initialInput = publishMistral(fetchedAt: beforeCloseAt)
+        let initialConfig = SpendDashboardSource.configuration(settings: settings, store: store)
+        #expect(initialConfig.sourceObservationHours["mistral"] == bucket05IST)
+
+        var latestPublication = SpendDashboardPublication.empty
+        let gate = SpendDashboardResultBatchGate()
+        let controller = SpendDashboardController(
+            requestBuilder: { mode in
+                SpendDashboardLoadRequest(
+                    configuration: initialConfig,
+                    capturedInputs: [],
+                    unavailableSourceIDs: [],
+                    codexRequests: [],
+                    now: beforeCloseAt,
+                    force: mode.forcesLoader)
+            },
+            loader: { request in await gate.load(request) },
+            publicationHandler: { publication in latestPublication = publication })
+
+        controller.update(configuration: initialConfig)
+        try await gate.waitForPendingCount(1)
+        gate.resume(at: 0, result: .init(inputs: [initialInput], failedSourceIDs: []))
+        await expectEventually { !controller.isRefreshing }
+        #expect(controller.generation == 1)
+
+        // Before the post-midnight refresh, the elapsed Jan 2 UTC bucket has unobserved minutes.
+        let beforeRefreshTrend = try #require(latestPublication.model(
+            requestedDays: 7,
+            now: afterCloseAt,
+            calendar: kolkata,
+            preferredCurrencyCode: "USD",
+            includeOverviewTrend: true,
+            providerScope: [.mistral]).overviewTrend)
+        #expect(beforeRefreshTrend.week.buckets.first { $0.date == jan02IST }?.total.value == nil)
+        #expect(beforeRefreshTrend.week.buckets.first { $0.date == jan02IST }?.total.hasGap == true)
+        #expect(beforeRefreshTrend.month.buckets.first { $0.date == jan02IST }?.total.value == nil)
+        #expect(beforeRefreshTrend.month.buckets.first { $0.date == jan02IST }?.total.hasGap == true)
+
+        // Refreshing identical rows after 00:00 UTC still falls in 05:00 IST, but must advance to 00:00 UTC.
+        _ = publishMistral(fetchedAt: afterCloseAt)
+        let settledConfig = SpendDashboardSource.configuration(settings: settings, store: store)
+        #expect(settledConfig.sourceRevisions == initialConfig.sourceRevisions)
+        #expect(settledConfig.sourceObservationHours["mistral"] == jan03UTC)
+        #expect(settledConfig != initialConfig)
+
+        controller.update(configuration: settledConfig)
+        #expect(controller.generation == 1)
+        #expect(!controller.isRefreshing)
+
+        let settledTrend = try #require(latestPublication.model(
+            requestedDays: 7,
+            now: afterCloseAt,
+            calendar: kolkata,
+            preferredCurrencyCode: "USD",
+            includeOverviewTrend: true,
+            providerScope: [.mistral]).overviewTrend)
+        for series in [settledTrend.week, settledTrend.month] {
+            let bucket = try #require(series.buckets.first { $0.date == jan02IST })
+            #expect(bucket.total.value == 0)
+            #expect(!bucket.total.hasGap)
+        }
+    }
+
+    @Test
     func `capture keeps inclusive claude totals when pi source is absent`() async throws {
         let settings = SpendDashboardTestStore.settings(
             suiteName: "SpendDashboardControllerTests-pi-absent-projection",
