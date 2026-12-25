@@ -1,7 +1,7 @@
-import CodexBarCore
 import Foundation
 import Testing
 @testable import CodexBar
+@testable import CodexBarCore
 
 @MainActor
 struct OpenCodeGoTokenCostTests {
@@ -104,36 +104,59 @@ struct OpenCodeGoTokenCostTests {
     }
 
     @Test
-    func `one-day local scan keeps reader calendar across UTC Spend Dashboard and Overview`() throws {
+    func `one-day local scan buckets in configured UTC calendar for Today, Spend Dashboard, and Overview`() throws {
         let env = try OpenCodeGoLocalUsageReaderTests.makeEnvironment()
         defer { try? FileManager.default.removeItem(at: env.root) }
-        var la = Calendar(identifier: .gregorian)
-        la.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = try #require(TimeZone(secondsFromGMT: 0))
         let iso = ISO8601DateFormatter()
-        // 2025-01-01 20:00 PST == 2025-01-02 04:00 UTC.
-        let now = try #require(iso.date(from: "2025-01-02T04:00:00Z"))
-        let priorLocalDayRequest = try #require(iso.date(from: "2024-12-31T18:00:00Z")) // Dec 31 10:00 PST
-        let sameLocalDayRequest = try #require(iso.date(from: "2025-01-02T03:30:00Z")) // Jan 1 19:30 PST
+        // Request at 03:00 UTC (12:00 JST / 19:00 PST prior local day), viewed at 06:00 UTC with UTC reporting.
+        let now = try #require(iso.date(from: "2025-01-02T06:00:00Z"))
+        let priorUTCDayRequest = try #require(iso.date(from: "2025-01-01T10:00:00Z"))
+        let todayUTCRequest = try #require(iso.date(from: "2025-01-02T03:00:00Z"))
 
         try OpenCodeGoLocalUsageReaderTests.writeAuth(to: env.authURL)
         try OpenCodeGoLocalUsageReaderTests.createDatabase(at: env.databaseURL)
         _ = try OpenCodeGoLocalUsageReaderTests.insertMessage(
             databaseURL: env.databaseURL,
-            createdMs: OpenCodeGoLocalUsageReaderTests.ms(priorLocalDayRequest),
+            createdMs: OpenCodeGoLocalUsageReaderTests.ms(priorUTCDayRequest),
             cost: 1.0,
             tokens: ["total": 500, "input": 400, "output": 100])
         _ = try OpenCodeGoLocalUsageReaderTests.insertMessage(
             databaseURL: env.databaseURL,
-            createdMs: OpenCodeGoLocalUsageReaderTests.ms(sameLocalDayRequest),
+            createdMs: OpenCodeGoLocalUsageReaderTests.ms(todayUTCRequest),
             cost: 2.0,
             tokens: ["total": 900, "input": 700, "output": 200])
 
+        let settings = Self.makeSettings()
+        settings.costReportingPeriod = .rolling(days: 1)
+        settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        let fetcher = UsageFetcher()
+        let browserDetection = BrowserDetection(cacheTTL: 0)
+        let store = UsageStore(fetcher: fetcher, browserDetection: browserDetection, settings: settings)
+
+        let storeContext = store.makeFetchContext(provider: .opencodego, override: nil)
+        #expect(storeContext.costUsageHistoryDays == 1)
+        #expect(storeContext.costUsageBucketCalendar.timeZone.secondsFromGMT() == 0)
+
+        let registrySpecs = ProviderRegistry.shared.specs(
+            settings: settings,
+            metadata: ProviderDescriptorRegistry.metadata,
+            codexFetcher: fetcher,
+            claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
+            browserDetection: browserDetection)
+        let registryContext = try #require(registrySpecs[.opencodego]?.makeFetchContext())
+        #expect(registryContext.costUsageHistoryDays == 1)
+        #expect(registryContext.costUsageBucketCalendar.timeZone.secondsFromGMT() == 0)
+
         let reader = OpenCodeGoLocalUsageReader(authURL: env.authURL, databaseURL: env.databaseURL)
-        let scanned = try reader.fetch(now: now, historyDays: 1, calendar: la)
+        let scanned = try OpenCodeGoLocalUsageFetchStrategy.loadLocalSnapshot(
+            context: storeContext,
+            reader: reader,
+            now: now)
         #expect(scanned.dailyHistoryDays == 1)
-        #expect(scanned.dailyBucketCalendar?.timeZone == la.timeZone)
+        #expect(scanned.dailyBucketCalendar?.timeZone.secondsFromGMT() == 0)
+        #expect(scanned.daily.map(\.date) == ["2025-01-02"])
 
         let webOverlay = OpenCodeGoUsageSnapshot(
             hasMonthlyUsage: true,
@@ -145,16 +168,30 @@ struct OpenCodeGoTokenCostTests {
             monthlyResetInSec: 864_000,
             updatedAt: now)
         let merged = scanned.applyingWebUsage(webOverlay)
-        let projected = merged.toCostUsageTokenSnapshot(historyDays: SpendDashboardSource.scanDays)
+        let projected = try #require(store.tokenSnapshot(
+            fromProviderSnapshot: merged.toUsageSnapshot(),
+            provider: .opencodego,
+            historyDays: SpendDashboardSource.scanDays))
         #expect(projected.historyDays == 1)
-        #expect(projected.bucketCalendar?.timeZone == la.timeZone)
+        #expect(projected.bucketCalendar?.timeZone.secondsFromGMT() == 0)
 
         let input = SpendDashboardModel.ProviderInput(
             provider: .opencodego,
             displayName: "OpenCode Go",
             snapshot: projected)
 
-        // Settings 7D view pinned to UTC retains the recorded cost and tokens instead of rejecting the row.
+        // Shared Today summary pinned to UTC retains both cost and tokens.
+        let todayModel = SpendDashboardModel.build(
+            inputs: [input],
+            requestedDays: 1,
+            reportingPeriod: .rolling(days: 1),
+            now: now,
+            calendar: utc)
+        let todayGroup = try #require(todayModel.groups.first)
+        #expect(todayGroup.totalTokens == 900)
+        #expect(todayGroup.totalCost == 2.0)
+
+        // Settings 7D view pinned to UTC retains the recorded cost and tokens.
         let dashboardModel = SpendDashboardModel.build(
             inputs: [input],
             requestedDays: 7,
@@ -164,20 +201,86 @@ struct OpenCodeGoTokenCostTests {
         #expect(group.totalTokens == 900)
         #expect(group.totalCost == 2.0)
 
-        // Overview chart pinned to UTC keeps the 2025-01-01 total while leaving unscanned days unknown.
+        // Overview chart pinned to UTC keeps 2025-01-02 while leaving unscanned prior days unknown.
+        let trend = try #require(OverviewTokenTrend(inputs: [input], now: now, calendar: utc))
+        let jan01UTC = try #require(iso.date(from: "2025-01-01T00:00:00Z"))
+        let jan02UTC = try #require(iso.date(from: "2025-01-02T00:00:00Z"))
+        #expect(trend.week.total.value == 900)
+        #expect(trend.week.total.hasGap)
+        #expect(trend.week.buckets.first { $0.date == jan02UTC }?.total.value == 900)
+        #expect(trend.week.buckets.first { $0.date == jan01UTC }?.total.value == nil)
+        #expect(trend.month.total.value == 900)
+        #expect(trend.month.total.hasGap)
+        #expect(trend.hours.buckets.first?.total.value == nil)
+        #expect(trend.hours.total.hasGap)
+    }
+
+    @Test
+    func `boundary-day local scan buckets evening request in configured UTC calendar`() throws {
+        let env = try OpenCodeGoLocalUsageReaderTests.makeEnvironment()
+        defer { try? FileManager.default.removeItem(at: env.root) }
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let iso = ISO8601DateFormatter()
+        // 2025-01-01 20:00 PST == 2025-01-02 04:00 UTC.
+        let now = try #require(iso.date(from: "2025-01-02T04:00:00Z"))
+        let priorDayRequest = try #require(iso.date(from: "2024-12-31T18:00:00Z")) // Dec 31 10:00 PST
+        let eveningRequest = try #require(iso.date(from: "2025-01-02T03:30:00Z")) // Jan 1 19:30 PST
+
+        try OpenCodeGoLocalUsageReaderTests.writeAuth(to: env.authURL)
+        try OpenCodeGoLocalUsageReaderTests.createDatabase(at: env.databaseURL)
+        _ = try OpenCodeGoLocalUsageReaderTests.insertMessage(
+            databaseURL: env.databaseURL,
+            createdMs: OpenCodeGoLocalUsageReaderTests.ms(priorDayRequest),
+            cost: 1.0,
+            tokens: ["total": 500, "input": 400, "output": 100])
+        _ = try OpenCodeGoLocalUsageReaderTests.insertMessage(
+            databaseURL: env.databaseURL,
+            createdMs: OpenCodeGoLocalUsageReaderTests.ms(eveningRequest),
+            cost: 2.0,
+            tokens: ["total": 900, "input": 700, "output": 200])
+
+        let settings = Self.makeSettings()
+        settings.costReportingPeriod = .rolling(days: 1)
+        settings.costUsageBucketTimeZoneIdentifier = "UTC"
+        let store = UsageStore(
+            fetcher: UsageFetcher(),
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings)
+        let context = store.makeFetchContext(provider: .opencodego, override: nil)
+        let reader = OpenCodeGoLocalUsageReader(authURL: env.authURL, databaseURL: env.databaseURL)
+        let scanned = try OpenCodeGoLocalUsageFetchStrategy.loadLocalSnapshot(
+            context: context,
+            reader: reader,
+            now: now)
+        let projected = try #require(store.tokenSnapshot(
+            fromProviderSnapshot: scanned.toUsageSnapshot(),
+            provider: .opencodego,
+            historyDays: SpendDashboardSource.scanDays))
+        let input = SpendDashboardModel.ProviderInput(
+            provider: .opencodego,
+            displayName: "OpenCode Go",
+            snapshot: projected)
+
+        let todayModel = SpendDashboardModel.build(
+            inputs: [input],
+            requestedDays: 1,
+            reportingPeriod: .rolling(days: 1),
+            now: now,
+            calendar: utc)
+        let todayGroup = try #require(todayModel.groups.first)
+        #expect(todayGroup.totalTokens == 900)
+        #expect(todayGroup.totalCost == 2.0)
+
         let trend = try #require(OverviewTokenTrend(inputs: [input], now: now, calendar: utc))
         let dec31UTC = try #require(iso.date(from: "2024-12-31T00:00:00Z"))
         let jan01UTC = try #require(iso.date(from: "2025-01-01T00:00:00Z"))
         let jan02UTC = try #require(iso.date(from: "2025-01-02T00:00:00Z"))
         #expect(trend.week.total.value == 900)
         #expect(trend.week.total.hasGap)
-        #expect(trend.week.buckets.first { $0.date == jan01UTC }?.total.value == 900)
+        #expect(trend.week.buckets.first { $0.date == jan02UTC }?.total.value == 900)
+        #expect(trend.week.buckets.first { $0.date == jan01UTC }?.total.value == nil)
         #expect(trend.week.buckets.first { $0.date == dec31UTC }?.total.value == nil)
-        #expect(trend.week.buckets.first { $0.date == jan02UTC }?.total.value == nil)
-        #expect(trend.month.total.value == 900)
-        #expect(trend.month.total.hasGap)
-        #expect(trend.hours.buckets.first?.total.value == nil)
-        #expect(trend.hours.total.hasGap)
     }
 
     private static func makeSettings() -> SettingsStore {

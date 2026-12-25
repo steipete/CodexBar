@@ -190,12 +190,23 @@ struct OpenCodeGoLocalUsageFetchStrategy: ProviderFetchStrategy {
         }
     }
 
+    static func loadLocalSnapshot(
+        context: ProviderFetchContext,
+        reader: OpenCodeGoLocalUsageReader = OpenCodeGoLocalUsageReader(),
+        now: Date = Date()) throws -> OpenCodeGoUsageSnapshot
+    {
+        try reader.fetch(
+            now: now,
+            historyDays: context.costUsageHistoryDays,
+            calendar: context.costUsageBucketCalendar)
+    }
+
     init(
         cookieHeaderResolver: @escaping @Sendable (ProviderFetchContext, Bool) throws -> String =
             OpenCodeGoUsageFetchStrategy.resolveCookieHeader,
         localSnapshotLoader: @escaping LocalSnapshotLoader = { context in
             try await CostUsageScanExecutor.run { _ in
-                try OpenCodeGoLocalUsageReader().fetch(historyDays: context.costUsageHistoryDays)
+                try Self.loadLocalSnapshot(context: context)
             }
         },
         webUsageOverlayFetcher: @escaping WebUsageOverlayFetcher = Self.liveWebUsageOverlay,

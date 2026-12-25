@@ -339,11 +339,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             return sources.compactMap { input in
                 let snapshot = details ? input.retainedDetailSnapshot ?? input.snapshot : input.snapshot
                 return snapshot.daily.lazy.compactMap {
-                    Self.day(
-                        $0.date,
-                        provider: input.provider,
-                        snapshot: snapshot,
-                        displayCalendar: calculationCalendar)
+                    Self.day($0.date, provider: input.provider, displayCalendar: calculationCalendar)
                 }.min()
             }.min() ?? now
         }
@@ -632,11 +628,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         var requests: Int? = snapshot.historyCoverageIsEstablished ? 0 : nil
         var cost: Double? = snapshot.last30DaysCostUSD == nil ? nil : 0
         for entry in snapshot.daily {
-            let parsedDay = Self.day(
-                entry.date,
-                provider: input.provider,
-                snapshot: snapshot,
-                displayCalendar: calendar)
+            let parsedDay = Self.day(entry.date, provider: input.provider, displayCalendar: calendar)
             if let day = parsedDay, source.contains(day) {
                 tokens = Self.addHistoryTokens(entry, input: input, to: tokens)
                 requests = Self.addCount(entry.requestCount, to: requests)
@@ -768,13 +760,9 @@ struct SpendDashboardModel: Equatable, Sendable {
                 }
                 aggregate.isProjectless = aggregate.isProjectless && project.isProjectless
                 for entry in project.daily where !Self.isUnmeteredCodexForkDay(entry, input: input) {
-                    guard let day = Self.day(
-                        entry.date,
-                        provider: input.provider,
-                        snapshot: input.snapshot,
-                        displayCalendar: calendar),
-                        selectedDay == nil || selectedDay == day,
-                        coverage?.contains(day) == true
+                    guard let day = Self.day(entry.date, provider: input.provider, displayCalendar: calendar),
+                          selectedDay == nil || selectedDay == day,
+                          coverage?.contains(day) == true
                     else { continue }
                     aggregate.totals.add(tokens: entry.totalTokens, cost: entry.costUSD, multiplier: multiplier)
                 }
@@ -1029,12 +1017,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         var historyTokens: Int? = input.snapshot.last30DaysTokens == nil ? nil : 0
         var hasUnplacedTokens = false
         for entry in input.tokenActivityCache?.daily ?? input.snapshot.daily {
-            guard let day = Self.day(
-                entry.date,
-                provider: input.provider,
-                snapshot: input.tokenActivityCache == nil ? input.snapshot : nil,
-                displayCalendar: calendar)
-            else {
+            guard let day = Self.day(entry.date, provider: input.provider, displayCalendar: calendar) else {
                 hasUnplacedTokens = hasUnplacedTokens || !Self.hasProvenZeroTokens(entry)
                 continue
             }
@@ -1129,9 +1112,7 @@ struct SpendDashboardModel: Equatable, Sendable {
     {
         let scanned = Self.sourceCoverageInterval(input: input, displayCalendar: displayCalendar)
         let days = input.snapshot.daily
-            .compactMap {
-                Self.day($0.date, provider: input.provider, snapshot: input.snapshot, displayCalendar: displayCalendar)
-            }
+            .compactMap { Self.day($0.date, provider: input.provider, displayCalendar: displayCalendar) }
             .filter { scanned.contains($0) }
         guard let first = days.min(), let last = days.max() else { return nil }
         return first...last
@@ -1141,10 +1122,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         input: ProviderInput,
         displayCalendar: Calendar) -> ClosedRange<Date>
     {
-        let bucketCalendar = Self.bucketCalendar(
-            for: input.provider,
-            snapshot: input.snapshot,
-            displayCalendar: displayCalendar)
+        let bucketCalendar = Self.bucketCalendar(for: input.provider, displayCalendar: displayCalendar)
         // Legacy plugins encode their civil windowEnd at noon UTC, independently of the viewer's zone.
         let windowEnd = input.provider.firstPartyProvider == nil
             ? bucketCalendar.date(from: Self.utcCalendar.dateComponents(
@@ -1200,24 +1178,13 @@ struct SpendDashboardModel: Equatable, Sendable {
     private static func day(
         _ rawValue: String,
         provider: ProviderInstanceID,
-        snapshot: CostUsageTokenSnapshot? = nil,
         displayCalendar: Calendar) -> Date?
     {
-        let bucketCalendar = Self.bucketCalendar(
-            for: provider,
-            snapshot: snapshot,
-            displayCalendar: displayCalendar)
+        let bucketCalendar = Self.bucketCalendar(for: provider, displayCalendar: displayCalendar)
         return Self.sourceDay(rawValue, calendar: bucketCalendar).map(displayCalendar.startOfDay(for:))
     }
 
-    static func bucketCalendar(
-        for provider: ProviderInstanceID,
-        snapshot: CostUsageTokenSnapshot? = nil,
-        displayCalendar: Calendar) -> Calendar
-    {
-        if let bucketCalendar = snapshot?.bucketCalendar {
-            return self.gregorianCalendar(timeZone: bucketCalendar.timeZone)
-        }
+    static func bucketCalendar(for provider: ProviderInstanceID, displayCalendar: Calendar) -> Calendar {
         // Provider-specific by design: mistral openrouter xai display calendar
         guard provider == .mistral || provider == .openrouter || provider == .xai else { return displayCalendar }
         // Mistral, OpenRouter, and xAI label daily buckets and snapshot coverage by UTC day. Map each UTC boundary into

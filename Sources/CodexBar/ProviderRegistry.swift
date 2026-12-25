@@ -90,6 +90,7 @@ struct ProviderRegistry {
                             }
                         },
                         costUsageHistoryDays: settings.costUsageHistoryDays)
+                        .withCostUsageBucketCalendar(settings.costUsageBucketCalendar)
                 })
             specs[provider] = spec
         }
