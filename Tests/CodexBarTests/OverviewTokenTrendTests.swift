@@ -184,6 +184,89 @@ struct OverviewTokenTrendTests {
         #expect(trend.hours.buckets[21].total.value == 10)
     }
 
+    @Test(arguments: [
+        ("2025-04-05T18:15:00Z", "2025-04-06", "2025-04-05T14:10:00Z", "2025-04-05T15:05:00Z", "2025-04-05T16:40:00Z"),
+        ("2025-10-04T18:15:00Z", "2025-10-05", "2025-10-04T14:40:00Z", "2025-10-04T15:35:00Z", "2025-10-04T17:10:00Z"),
+    ])
+    func `hourly buckets retain recorded usage across 30 minute clock changes`(
+        nowISO: String,
+        dayKey: String,
+        beforeISO: String,
+        transitionISO: String,
+        afterISO: String) throws
+    {
+        var calendar = self.calendar
+        calendar.timeZone = try #require(TimeZone(identifier: "Australia/Lord_Howe"))
+        let iso = ISO8601DateFormatter()
+        let now = try #require(iso.date(from: nowISO))
+        func hourStart(_ raw: String) throws -> Date {
+            let timestamp = try #require(iso.date(from: raw))
+            return try #require(calendar.dateInterval(of: .hour, for: timestamp)?.start)
+        }
+        let before = try hourStart(beforeISO)
+        let during = try hourStart(transitionISO)
+        let after = try hourStart(afterISO)
+        let input = self.input(
+            .codex,
+            today: 45,
+            hourly: [
+                .init(hour: before, totalTokens: 20, costUSD: nil),
+                .init(hour: during, totalTokens: 15, costUSD: nil),
+                .init(hour: after, totalTokens: 10, costUSD: nil),
+            ],
+            date: dayKey,
+            updatedAt: now)
+        let trend = try #require(OverviewTokenTrend(inputs: [input], now: now, calendar: calendar))
+        #expect(Set(trend.hours.buckets.map(\.date)).count == 24)
+        #expect(trend.hours.total.value == 45)
+        #expect(!trend.hours.total.hasGap)
+        #expect(trend.hours.buckets.first { $0.date == before }?.total.value == 20)
+        #expect(trend.hours.buckets.first { $0.date == during }?.total.value == 15)
+        #expect(trend.hours.buckets.first { $0.date == after }?.total.value == 10)
+    }
+
+    @Test
+    func `zero token UTC billing days prove idle hours when fully covered and leave uncovered hours unknown`() throws {
+        var la = self.calendar
+        la.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let hour = try #require(la.dateInterval(of: .hour, for: self.now)?.start)
+        let codex = self.input(
+            .codex,
+            today: 30,
+            hourly: [.init(hour: hour, totalTokens: 30, costUSD: nil)],
+            date: "2025-01-01",
+            updatedAt: self.now)
+        let idleMistral = self.input(.mistral, today: 0, date: "2025-01-01", updatedAt: self.now)
+        let covered = try #require(OverviewTokenTrend(inputs: [codex, idleMistral], now: self.now, calendar: la))
+        #expect(covered.hours.total.value == 30)
+        #expect(!covered.hours.total.hasGap)
+        #expect(covered.hours.buckets.last?.counts.map(\.value) == [30, 0])
+
+        let staleMistral = self.input(
+            .mistral,
+            today: 0,
+            date: "2024-12-31",
+            updatedAt: self.now.addingTimeInterval(-14 * 3600))
+        let partial = try #require(OverviewTokenTrend(inputs: [codex, staleMistral], now: self.now, calendar: la))
+        #expect(partial.hours.total.value == 30)
+        #expect(partial.hours.total.hasGap)
+        #expect(partial.hours.buckets.last?.counts.map(\.value) == [30, nil])
+        #expect(partial.hours.buckets.first?.counts.map(\.value) == [0, 0])
+
+        var kolkata = self.calendar
+        kolkata.timeZone = try #require(TimeZone(identifier: "Asia/Kolkata"))
+        let straddleNow = Date(timeIntervalSince1970: 1_735_691_400) // 2025-01-01 00:30 UTC (06:00 IST)
+        let kolkataTrend = try #require(OverviewTokenTrend(
+            inputs: [staleMistral],
+            now: straddleNow,
+            calendar: kolkata))
+        // 04:00-05:00 IST (22:30-23:30 UTC) is wholly inside covered 2024-12-31 UTC;
+        // 05:00-06:00 IST (23:30-00:30 UTC) straddles into uncovered 2025-01-01 UTC.
+        #expect(kolkataTrend.hours.buckets[21].total.value == 0)
+        #expect(kolkataTrend.hours.buckets[22].total.value == nil)
+        #expect(kolkataTrend.hours.total.hasGap)
+    }
+
     @Test
     func `an archive backlog preserves uncertainty but only a gap inside the range warns`() throws {
         let hour = try #require(self.calendar.dateInterval(of: .hour, for: self.now)?.start)

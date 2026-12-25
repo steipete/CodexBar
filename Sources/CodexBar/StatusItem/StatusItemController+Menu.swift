@@ -337,7 +337,7 @@ extension StatusItemController {
 
         let spendProviders = providerScopes.spend
         let spendProviderCount = self.overviewSpendSubscriptionCount(providers: spendProviders)
-        let spendModel = spendProviderCount > 0
+        let spendModel = !spendProviders.isEmpty
             ? self.overviewSpendDashboardModel(providers: spendProviders, includeOverviewTrend: true)
             : nil
         if let trend = spendModel?.overviewTrend {
@@ -414,7 +414,7 @@ extension StatusItemController {
             menu.addItem(item)
         }
 
-        if let spendModel {
+        if spendProviderCount > 0, let spendModel {
             let knownCounts = self.overviewSpendKnownSubscriptionCounts(
                 providers: spendProviders,
                 model: spendModel)

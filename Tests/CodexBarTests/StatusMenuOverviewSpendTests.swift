@@ -869,6 +869,93 @@ extension StatusMenuTests {
         #expect(!trend.week.total.hasGap)
     }
 
+    @Test
+    func `overview shows token chart when pi is the only included source`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.selectedMenuProvider = .codex
+        settings.mergedMenuLastSelectedWasOverview = true
+        settings.costSummaryDisplayStyle = .both
+        settings.costUsageEnabled = true
+        settings.spendDashboardHiddenSourceIDs = ["codex"]
+        enableTestProviders([.codex, .pi], settings: settings)
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        let now = Date()
+        let components = settings.costUsageBucketCalendar.dateComponents([.year, .month, .day], from: now)
+        let day = try String(
+            format: "%04d-%02d-%02d",
+            #require(components.year),
+            #require(components.month),
+            #require(components.day))
+        let piSnapshot = CostUsageTokenSnapshot(
+            sessionTokens: 150,
+            sessionCostUSD: 1.5,
+            last30DaysTokens: 150,
+            last30DaysCostUSD: 1.5,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                CostUsageDailyReport.Entry(
+                    date: day,
+                    inputTokens: 100,
+                    outputTokens: 50,
+                    totalTokens: 150,
+                    requestCount: 1,
+                    costUSD: 1.5,
+                    modelsUsed: ["test-model"],
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: now)
+        let piInput = SpendDashboardModel.ProviderInput(
+            id: "pi",
+            provider: .pi,
+            displayName: "Pi",
+            snapshot: piSnapshot,
+            sourceKind: .localHistory)
+        store.spendDashboardPublication = SpendDashboardPublication(
+            revision: 1,
+            generation: 1,
+            configuration: SpendDashboardSource.configuration(settings: settings, store: store),
+            loadedAt: now,
+            isRefreshing: false,
+            inputs: [piInput],
+            sources: [
+                SpendSourcePublication(
+                    id: "codex",
+                    provider: .codex,
+                    displayName: "Codex",
+                    role: .subscription,
+                    state: .available),
+                SpendSourcePublication(
+                    id: "pi",
+                    provider: .pi,
+                    displayName: "Pi",
+                    role: .localHistory,
+                    state: .available),
+            ])
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+
+        #expect(controller.overviewSpendSubscriptionCount(providers: [.codex, .pi]) == 0)
+        let menu = controller.makeMenu()
+        controller.menuWillOpen(menu)
+        defer { controller.menuDidClose(menu) }
+        let ids = menu.items.compactMap { $0.representedObject as? String }
+        #expect(ids.contains("overviewTokenTrend"))
+        #expect(!ids.contains("overviewSpendSummary"))
+        #expect(!ids.contains("overviewShareStats"))
+    }
+
     private func overviewSpendSummaryIsPresent(
         style: CostSummaryDisplayStyle,
         costUsageEnabled: Bool) throws -> Bool
