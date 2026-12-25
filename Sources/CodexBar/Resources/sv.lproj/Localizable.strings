@@ -2668,7 +2668,6 @@
 "Project API token" = "Projektets API-token";
 "Use a read-only token from your Hetzner project's Security settings." = "Använd en skrivskyddad token från säkerhetsinställningarna för ditt Hetzner-projekt.";
 "Paste project API token…" = "Klistra in projektets API-token…";
-"This month (UTC, excl. VAT)" = "Den här månaden (UTC, exkl. moms)";
 "Next invoice (excl. VAT)" = "Nästa faktura (exkl. moms)";
 "Consumed this month" = "Förbrukat den här månaden";
 "Carried over" = "Överfört";

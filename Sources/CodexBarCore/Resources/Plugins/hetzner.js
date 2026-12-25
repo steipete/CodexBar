@@ -86,6 +86,29 @@ defineProvider({
       return Math.max(ceilCents(net), 1);
     }
 
+    const maxPages = 20;
+    const maxLedgerScopes = 16;
+    const maxLedgerHistoryMonths = 36;
+
+    function isValidMonth(value) {
+      return typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+    }
+
+    function monthIndex(month) {
+      return Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
+    }
+
+    function ledgerScope(secret) {
+      let h1 = 0x811c9dc5;
+      let h2 = 0x27d4eb2d;
+      for (let index = 0; index < secret.length; index += 1) {
+        const code = secret.charCodeAt(index);
+        h1 = Math.imul(h1 ^ code, 0x01000193) >>> 0;
+        h2 = Math.imul(h2 ^ (code + index), 0x85ebca6b) >>> 0;
+      }
+      return `${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
+    }
+
     function nextMonth(month) {
       const year = Number(month.slice(0, 4));
       const index = Number(month.slice(5, 7));
@@ -157,7 +180,9 @@ defineProvider({
           }
           break;
         }
-        if (pagination.next_page !== page + 1 || body.inference_tokens.length === 0) invalid("inference token");
+        if (pagination.next_page !== page + 1 || body.inference_tokens.length === 0 || page >= maxPages) {
+          invalid("inference token");
+        }
         page = pagination.next_page;
       }
       return tokens;
@@ -231,7 +256,9 @@ defineProvider({
           }
           break;
         }
-        if (pagination.next_page !== page + 1 || body.models.length === 0) invalid("inference token model");
+        if (pagination.next_page !== page + 1 || body.models.length === 0 || page >= maxPages) {
+          invalid("inference token model");
+        }
         page = pagination.next_page;
       }
       return cents;
@@ -248,41 +275,72 @@ defineProvider({
       return tokens;
     }
 
-    function parseLedger(currency) {
+    function parseStoredLedger(candidate) {
+      if (candidate == null || typeof candidate !== "object" || Array.isArray(candidate)) return null;
+      const parsed = candidate;
+      if ((parsed.currency !== "EUR" && parsed.currency !== "USD") || !Array.isArray(parsed.months)) return null;
+      const months = [];
+      const seen = new Set();
+      for (const entry of parsed.months) {
+        if (
+          !isValidMonth(_optionalChain([entry, "optionalAccess", (_17) => _17.month])) ||
+          !Number.isSafeInteger(entry.cents) ||
+          entry.cents < 0 ||
+          seen.has(entry.month)
+        ) {
+          return null;
+        }
+        seen.add(entry.month);
+        months.push({ month: entry.month, cents: entry.cents });
+      }
+      return { currency: parsed.currency, months };
+    }
+
+    function parseLedgers() {
       const raw = ctx.storage.get("invoiceLedger");
-      if (raw == null) return { currency, months: [] };
+      if (raw == null) return [];
       try {
         const parsed = JSON.parse(raw);
-        if (
-          _optionalChain([parsed, "optionalAccess", (_17) => _17.currency]) !== currency ||
-          !Array.isArray(parsed.months)
-        )
-          return { currency, months: [] };
-        const months = [];
+        if (!Array.isArray(_optionalChain([parsed, "optionalAccess", (_18) => _18.accounts]))) return [];
+        const accounts = [];
         const seen = new Set();
-        for (const entry of parsed.months) {
-          if (
-            typeof _optionalChain([entry, "optionalAccess", (_18) => _18.month]) !== "string" ||
-            !/^\d{4}-\d{2}$/.test(entry.month) ||
-            !Number.isSafeInteger(entry.cents) ||
-            entry.cents < 0 ||
-            seen.has(entry.month)
-          ) {
-            return { currency, months: [] };
-          }
-          seen.add(entry.month);
-          months.push({ month: entry.month, cents: entry.cents });
+        for (const item of parsed.accounts) {
+          if (!Array.isArray(item) || item.length !== 2) continue;
+          const [scope, value] = item;
+          if (typeof scope !== "string" || !/^[0-9a-f]{16}$/.test(scope) || seen.has(scope)) continue;
+          const ledger = parseStoredLedger(value);
+          if (!ledger) continue;
+          seen.add(scope);
+          accounts.push([scope, ledger]);
         }
-        return { currency, months };
+        return accounts.slice(-maxLedgerScopes);
       } catch (error) {
         void error;
-        return { currency, months: [] };
+        return [];
       }
     }
 
-    function settleInvoice(currency, currentMonth, currentCents) {
-      const ledger = parseLedger(currency);
-      const byMonth = new Map(ledger.months.map((entry) => [entry.month, entry.cents]));
+    function settleInvoice(scope, currency, currentMonth, currentCents) {
+      const accounts = parseLedgers();
+      const existing = _optionalChain([
+        accounts,
+        "access",
+        (_19) => _19.find,
+        "call",
+        (_20) => _20(([entryScope]) => entryScope === scope),
+        "optionalAccess",
+        (_21) => _21[1],
+      ]);
+      const currentIndex = monthIndex(currentMonth);
+      const minIndex = currentIndex - maxLedgerHistoryMonths;
+      const months =
+        _optionalChain([existing, "optionalAccess", (_22) => _22.currency]) === currency
+          ? existing.months.filter((entry) => {
+              const index = monthIndex(entry.month);
+              return index >= minIndex && index <= currentIndex;
+            })
+          : [];
+      const byMonth = new Map(months.map((entry) => [entry.month, entry.cents]));
       byMonth.set(currentMonth, currentCents);
       const storedMonths = [...byMonth.keys()].sort(compareMonth);
       const start = _nullishCoalesce(storedMonths[0], () => currentMonth);
@@ -312,7 +370,9 @@ defineProvider({
         month = nextMonth(month);
       }
 
-      ctx.storage.set("invoiceLedger", JSON.stringify({ currency, months: kept }));
+      const nextAccounts = accounts.filter(([entryScope]) => entryScope !== scope);
+      if (kept.length > 0) nextAccounts.push([scope, { currency, months: kept }]);
+      ctx.storage.set("invoiceLedger", JSON.stringify({ accounts: nextAccounts.slice(-maxLedgerScopes) }));
       const nextInvoiceCents = carryoverCents + currentCents;
       const cycleMonths = nextInvoiceCents > 0 ? span + 1 : 0;
       return { carryoverCents, nextInvoiceCents, cycleMonths };
@@ -329,9 +389,9 @@ defineProvider({
     const currency = _optionalChain([
       pricing,
       "optionalAccess",
-      (_19) => _19.pricing,
+      (_23) => _23.pricing,
       "optionalAccess",
-      (_20) => _20.currency,
+      (_24) => _24.currency,
     ]);
     if (currency !== "EUR" && currency !== "USD") return invalid("pricing");
 
@@ -354,7 +414,8 @@ defineProvider({
     const capped = tokens.filter((token) => token.cap != null && token.cap > 0);
     const totalCap = capped.reduce((sum, token) => sum + _nullishCoalesce(token.cap, () => 0), 0);
     const cappedUsedNet = capped.reduce((sum, token) => sum + token.used, 0);
-    const invoice = settleInvoice(currency, month, currentMonthCents);
+    const scope = ledgerScope(_nullishCoalesce(ctx.settings.getSecret("HETZNER_PROJECT_API_TOKEN"), () => ""));
+    const invoice = settleInvoice(scope, currency, month, currentMonthCents);
     const nextInvoice = invoice.nextInvoiceCents / 100;
     const currentMonthInvoice = currentMonthCents / 100;
     const carryover = invoice.carryoverCents / 100;

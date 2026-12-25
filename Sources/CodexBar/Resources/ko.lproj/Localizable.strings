@@ -2637,7 +2637,6 @@
 "Project API token" = "프로젝트 API 토큰";
 "Use a read-only token from your Hetzner project's Security settings." = "Hetzner 프로젝트의 보안 설정에서 발급한 읽기 전용 토큰을 사용하세요.";
 "Paste project API token…" = "프로젝트 API 토큰 붙여넣기…";
-"This month (UTC, excl. VAT)" = "이번 달(UTC, 부가세 제외)";
 "Next invoice (excl. VAT)" = "다음 청구서(부가세 제외)";
 "Consumed this month" = "이번 달 사용액";
 "Carried over" = "이월됨";

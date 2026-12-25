@@ -2673,7 +2673,6 @@
 "Project API token" = "توکن API پروژه";
 "Use a read-only token from your Hetzner project's Security settings." = "از یک توکن فقط‌خواندنی در تنظیمات امنیتی پروژهٔ Hetzner استفاده کنید.";
 "Paste project API token…" = "توکن API پروژه را جای‌گذاری کنید…";
-"This month (UTC, excl. VAT)" = "این ماه (UTC، بدون مالیات بر ارزش افزوده)";
 "Next invoice (excl. VAT)" = "صورتحساب بعدی (بدون مالیات بر ارزش افزوده)";
 "Consumed this month" = "مصرف این ماه";
 "Carried over" = "منتقل‌شده";

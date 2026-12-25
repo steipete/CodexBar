@@ -2659,7 +2659,6 @@
 "Project API token" = "项目 API 令牌";
 "Use a read-only token from your Hetzner project's Security settings." = "请使用在 Hetzner 项目安全设置中创建的只读令牌。";
 "Paste project API token…" = "粘贴项目 API 令牌…";
-"This month (UTC, excl. VAT)" = "本月（UTC，不含增值税）";
 "Next invoice (excl. VAT)" = "下次账单（不含增值税）";
 "Consumed this month" = "本月消耗";
 "Carried over" = "结转";

@@ -173,6 +173,73 @@ struct HetznerPluginTests {
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
+    func `switching project tokens isolates carryover ledgers without persisting raw secrets`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        try await Self.withStorage { storage in
+            let firstProject = "project-a-fixture-key"
+            let secondProject = "project-b-fixture-key"
+
+            _ = try await Self.fetch(
+                engine,
+                credential: firstProject,
+                clock: Self.clock("2026-10-15T12:00:00Z"),
+                storageDirectory: storage,
+                replies: Self.spendReplies(net: "3.0000", currency: "EUR"))
+            let projectANovember = try await Self.fetch(
+                engine,
+                credential: firstProject,
+                clock: Self.clock("2026-11-15T12:00:00Z"),
+                storageDirectory: storage,
+                replies: Self.spendReplies(net: "3.0000", currency: "EUR"))
+            #expect(projectANovember.providerCost?.used == 6)
+
+            let projectBNovember = try await Self.fetch(
+                engine,
+                credential: secondProject,
+                clock: Self.clock("2026-11-15T12:00:00Z"),
+                storageDirectory: storage,
+                replies: Self.spendReplies(net: "12.0000", currency: "EUR"))
+            #expect(projectBNovember.providerCost?.used == 12)
+            #expect(projectBNovember.details.first { $0.title == "Spend" }?.rows
+                .contains { $0.label == "Carried over" } == false)
+
+            let projectADecember = try await Self.fetch(
+                engine,
+                credential: firstProject,
+                clock: Self.clock("2026-12-15T12:00:00Z"),
+                storageDirectory: storage,
+                replies: Self.spendReplies(net: "3.0000", currency: "EUR"))
+            #expect(projectADecember.providerCost?.used == 9)
+            #expect(projectADecember.details.first { $0.title == "Spend" }?.rows.last?.value
+                == "End of month (3-mo cycle)")
+
+            let storedText = try String(
+                contentsOf: storage.appendingPathComponent("hetzner.json"),
+                encoding: .utf8)
+            #expect(!storedText.contains(firstProject))
+            #expect(!storedText.contains(secondProject))
+        }
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `excessive pagination fails instead of spinning indefinitely`(
+        engine: ProviderPluginEngineKind) async
+    {
+        var replies: [Reply] = [.init(Self.pricingURL, #"{"pricing":{"currency":"EUR"}}"#)]
+        for pageNumber in 1...20 {
+            replies.append(.init(
+                Self.tokensURL + "\(pageNumber)",
+                Self.page(
+                    Self.token(id: pageNumber, net: "0.01"),
+                    number: pageNumber,
+                    next: pageNumber + 1,
+                    count: 21)))
+        }
+        await Self.expectFailure(.parseFailure, engine, replies: replies)
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
     func `bad pages and missing currency fail instead of returning a partial total`(
         engine: ProviderPluginEngineKind) async
     {
@@ -309,10 +376,12 @@ struct HetznerPluginTests {
 
     private actor FixtureTransport {
         private let replies: [Reply]
+        private let credential: String
         private(set) var requests = 0
 
-        init(_ replies: [Reply]) {
+        init(_ replies: [Reply], credential: String) {
             self.replies = replies
+            self.credential = credential
         }
 
         func respond(_ request: URLRequest) throws -> (Data, URLResponse) {
@@ -320,33 +389,36 @@ struct HetznerPluginTests {
             self.requests += 1
             #expect(request.url?.absoluteString == reply.url)
             #expect(request.httpMethod == "GET")
-            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(HetznerPluginTests.credential)")
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(self.credential)")
             return try BundledPluginTestSupport.response(request, body: reply.body, status: reply.status)
         }
     }
 
     private static func fetch(
         _ engine: ProviderPluginEngineKind,
+        credential: String = Self.credential,
         clock: String = "",
         storageDirectory: URL? = nil,
         replies: [Reply]) async throws -> UsageSnapshot
     {
         if let storageDirectory {
             return try await self.fetchUsing(
-                engine, clock: clock, storageDirectory: storageDirectory, replies: replies)
+                engine, credential: credential, clock: clock, storageDirectory: storageDirectory, replies: replies)
         }
         return try await self.withStorage { storage in
-            try await self.fetchUsing(engine, clock: clock, storageDirectory: storage, replies: replies)
+            try await self.fetchUsing(
+                engine, credential: credential, clock: clock, storageDirectory: storage, replies: replies)
         }
     }
 
     private static func fetchUsing(
         _ engine: ProviderPluginEngineKind,
+        credential: String,
         clock: String,
         storageDirectory: URL,
         replies: [Reply]) async throws -> UsageSnapshot
     {
-        let fixture = FixtureTransport(replies)
+        let fixture = FixtureTransport(replies, credential: credential)
         let bundle = try #require(CodexBarCoreResources.bundle)
         let url = try #require(bundle.url(forResource: "hetzner", withExtension: "js"))
         let source = try String(contentsOf: url, encoding: .utf8)
@@ -358,7 +430,7 @@ struct HetznerPluginTests {
             contextOptions: BundledPluginTestSupport.contextOptions,
             engine: engine,
             storageDirectory: storageDirectory)
-        let usage = try await runtime.fetchUsage(secrets: ["HETZNER_PROJECT_API_TOKEN": Self.credential])
+        let usage = try await runtime.fetchUsage(secrets: ["HETZNER_PROJECT_API_TOKEN": credential])
         #expect(await fixture.requests == replies.count)
         return usage
     }

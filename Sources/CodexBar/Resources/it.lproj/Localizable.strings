@@ -2673,7 +2673,6 @@
 "Project API token" = "Token API del progetto";
 "Use a read-only token from your Hetzner project's Security settings." = "Usa un token di sola lettura dalle impostazioni di sicurezza del progetto Hetzner.";
 "Paste project API token…" = "Incolla il token API del progetto…";
-"This month (UTC, excl. VAT)" = "Questo mese (UTC, IVA esclusa)";
 "Next invoice (excl. VAT)" = "Prossima fattura (IVA esclusa)";
 "Consumed this month" = "Consumato questo mese";
 "Carried over" = "Riportato";

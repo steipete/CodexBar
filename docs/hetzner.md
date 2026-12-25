@@ -37,7 +37,7 @@ months so a refresh can reconstruct the carryover. Amounts exclude VAT. Tokens d
 month can still appear on the invoice. The provider requires a complete response before it publishes a
 total.
 
-The Automatic menu-bar metric shows the next-invoice amount. The Primary metric shows combined cap
+The Automatic menu-bar metric shows the next-invoice amount, while API key limit shows combined cap
 usage as a percentage. The monochrome icon uses the H from the [Hetzner mark in Simple Icons](https://simpleicons.org/?q=hetzner).
 
 [Hetzner billing guide](https://docs.hetzner.com/ai/inference-api/billing/) ·

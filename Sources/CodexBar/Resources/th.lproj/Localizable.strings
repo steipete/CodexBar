@@ -2671,7 +2671,6 @@
 "Project API token" = "โทเค็น API ของโปรเจ็กต์";
 "Use a read-only token from your Hetzner project's Security settings." = "ใช้โทเค็นแบบอ่านอย่างเดียวจากการตั้งค่าความปลอดภัยของโปรเจ็กต์ Hetzner";
 "Paste project API token…" = "วางโทเค็น API ของโปรเจ็กต์…";
-"This month (UTC, excl. VAT)" = "เดือนนี้ (UTC ไม่รวม VAT)";
 "Next invoice (excl. VAT)" = "ใบแจ้งหนี้ถัดไป (ไม่รวม VAT)";
 "Consumed this month" = "ใช้ไปในเดือนนี้";
 "Carried over" = "ยกยอดมา";

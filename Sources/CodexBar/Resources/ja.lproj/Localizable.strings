@@ -2669,7 +2669,6 @@
 "Project API token" = "プロジェクト API トークン";
 "Use a read-only token from your Hetzner project's Security settings." = "Hetzner プロジェクトのセキュリティ設定で発行した読み取り専用トークンを使用してください。";
 "Paste project API token…" = "プロジェクト API トークンを貼り付け…";
-"This month (UTC, excl. VAT)" = "今月（UTC、付加価値税別）";
 "Next invoice (excl. VAT)" = "次回請求（付加価値税別）";
 "Consumed this month" = "今月の消費額";
 "Carried over" = "繰越";

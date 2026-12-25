@@ -2645,7 +2645,6 @@
 "Project API token" = "專案 API 權杖";
 "Use a read-only token from your Hetzner project's Security settings." = "請使用在 Hetzner 專案安全性設定中建立的唯讀權杖。";
 "Paste project API token…" = "貼上專案 API 權杖…";
-"This month (UTC, excl. VAT)" = "本月（UTC，未含加值稅）";
 "Next invoice (excl. VAT)" = "下次帳單（未含加值稅）";
 "Consumed this month" = "本月消耗";
 "Carried over" = "結轉";

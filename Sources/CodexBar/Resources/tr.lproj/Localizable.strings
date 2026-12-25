@@ -2672,7 +2672,6 @@
 "Project API token" = "Proje API belirteci";
 "Use a read-only token from your Hetzner project's Security settings." = "Hetzner projenizin güvenlik ayarlarından salt okunur bir belirteç kullanın.";
 "Paste project API token…" = "Proje API belirtecini yapıştırın…";
-"This month (UTC, excl. VAT)" = "Bu ay (UTC, KDV hariç)";
 "Next invoice (excl. VAT)" = "Sonraki fatura (KDV hariç)";
 "Consumed this month" = "Bu ay tüketilen";
 "Carried over" = "Devreden";

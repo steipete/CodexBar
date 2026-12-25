@@ -1110,12 +1110,7 @@ extension MenuBarLayout {
         -> MenuBarLayout
     {
         // Provider-specific by design: OpenRouter Automatic historically renders remaining credit balance.
-        // Descriptors can opt into the same Automatic currency text through presentation.
-        let showsAutomaticBalance = provider.map {
-            $0 == .openrouter
-                || ProviderDescriptorRegistry.descriptor(for: $0).presentation.automaticMenuBarShowsBalance
-        } ?? false
-        if showsAutomaticBalance, metricPreference == .automatic {
+        if provider == .openrouter, metricPreference == .automatic {
             return MenuBarLayout(lines: [[.icon, .balance]])
         }
         func percent(_ preference: MenuBarMetricPreference) -> MenuBarLayoutToken {

@@ -2671,7 +2671,6 @@
 "Project API token" = "Token API proyek";
 "Use a read-only token from your Hetzner project's Security settings." = "Gunakan token hanya baca dari pengaturan Keamanan proyek Hetzner Anda.";
 "Paste project API token…" = "Tempel token API proyek…";
-"This month (UTC, excl. VAT)" = "Bulan ini (UTC, belum termasuk PPN)";
 "Next invoice (excl. VAT)" = "Faktur berikutnya (belum termasuk PPN)";
 "Consumed this month" = "Terpakai bulan ini";
 "Carried over" = "Dibawa ke bulan berikutnya";

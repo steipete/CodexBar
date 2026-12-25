@@ -2670,7 +2670,6 @@
 "Project API token" = "Token API của dự án";
 "Use a read-only token from your Hetzner project's Security settings." = "Dùng token chỉ đọc từ phần cài đặt Bảo mật của dự án Hetzner.";
 "Paste project API token…" = "Dán token API của dự án…";
-"This month (UTC, excl. VAT)" = "Tháng này (UTC, chưa gồm VAT)";
 "Next invoice (excl. VAT)" = "Hóa đơn tiếp theo (chưa gồm VAT)";
 "Consumed this month" = "Đã dùng trong tháng này";
 "Carried over" = "Chuyển sang kỳ sau";

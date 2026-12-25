@@ -29,8 +29,13 @@ public enum HetznerProviderDescriptor {
                     menuCardStyle: .payAsYouGoSpend,
                     replacedDetailRows: ["Spend": ["Next invoice (excl. VAT)"]])
             },
+            semanticWindowResolver: { ProviderSemanticWindows(session: $0.primary, weekly: nil) },
+            menuBarLayoutPrimaryLabel: "API key limit",
             menuBarBalanceDetailLabels: ["Next invoice (excl. VAT)"],
             automaticMenuBarShowsBalance: true,
+            menuBarWindowResolver: { context in
+                context.metric == .automatic ? .resolved(nil) : .unhandled
+            },
             menuCard: ProviderMenuCardPresentation(
                 providerCostIsRequiredUsage: true,
                 primaryDescriptionPlacement: .detail)),
@@ -39,5 +44,6 @@ public enum HetznerProviderDescriptor {
             id: "hetzner-project-api-token",
             title: "Project API token",
             subtitle: "Use a read-only token from your Hetzner project's Security settings.",
-            placeholder: "Paste project API token…"))
+            placeholder: "Paste project API token…"),
+        availability: .configuredKey)
 }

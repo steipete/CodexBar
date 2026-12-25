@@ -58,26 +58,103 @@ struct HetznerProviderTests {
         settings.menuBarDisplayMode = .both
         settings.usageBarsShowUsed = true
         let snapshot = try Self.cappedSnapshot(now: Date())
+        let uncapped = try Self.uncappedSnapshot(now: Date())
 
         settings.setMenuBarMetricPreference(.automatic, for: .hetzner)
         let automatic = self.makeStoreAndController(settings: settings)
         defer { automatic.1.releaseStatusItemsForTesting() }
         #expect(automatic.1.menuBarDisplayText(for: .hetzner, snapshot: snapshot) == "€7.07")
+        #expect(automatic.1.menuBarDisplayText(for: .hetzner, snapshot: uncapped) == "€2.50")
 
         settings.setMenuBarMetricPreference(.primary, for: .hetzner)
         let primary = self.makeStoreAndController(settings: settings)
         defer { primary.1.releaseStatusItemsForTesting() }
         #expect(primary.1.menuBarDisplayText(for: .hetzner, snapshot: snapshot) == "25%")
+        #expect(primary.1.menuBarDisplayText(for: .hetzner, snapshot: uncapped) == nil)
         #expect(MenuBarLayout.migrated(
             displayMode: .percent,
             metricPreference: .automatic,
             resetTimeDisplayStyle: .countdown,
-            provider: .hetzner) == MenuBarLayout(lines: [[.icon, .balance]]))
+            provider: .hetzner) == MenuBarLayout(lines: [[.icon, .percent(window: .automatic)]]))
         #expect(MenuBarLayout.migrated(
             displayMode: .percent,
             metricPreference: .primary,
             resetTimeDisplayStyle: .countdown,
             provider: .hetzner) == MenuBarLayout(lines: [[.icon, .percent(window: .session)]]))
+    }
+
+    @Test
+    func `stored layouts and settings picker switch between next invoice and api key limit`() throws {
+        let settings = self.makeSettings(suiteName: "HetznerProviderTests-stored-layouts")
+        let automaticLayout = MenuBarLayout(lines: [[.icon, .percent(window: .automatic)]])
+        let primaryLayout = MenuBarLayout(lines: [[.icon, .percent(window: .session)]])
+        settings.setMenuBarLayout(automaticLayout, for: nil)
+        let (store, controller) = self.makeStoreAndController(settings: settings)
+        defer { controller.releaseStatusItemsForTesting() }
+
+        let available = MenuBarPercentWindowPreference.available(for: .hetzner, layout: automaticLayout)
+        #expect(available == [.automatic, .session])
+        #expect(available.map { $0.label(for: .hetzner) } == [
+            L("menu_bar_layout_token_auto"),
+            L("API key limit"),
+        ])
+        #expect(MenuBarPercentWindowPreference.isVisible(
+            iconStyle: .iconAndPercent,
+            layout: automaticLayout,
+            available: available))
+
+        let capped = try Self.cappedSnapshot(now: Date())
+        store._setSnapshotForTesting(capped, provider: .hetzner)
+        store._setErrorForTesting(nil, provider: .hetzner)
+
+        for data in Self.layoutData(
+            provider: .hetzner, snapshot: capped, layout: automaticLayout, controller: controller)
+        {
+            let rendered = Self.render(layout: automaticLayout, data: data)
+            #expect(data.automatic == nil)
+            #expect(data.automaticText == "€7.07")
+            #expect(rendered.attributedTitle.string.hasSuffix("€7.07"))
+            #expect(rendered.accessibilityLabel.contains("€7.07"))
+        }
+
+        settings.setMenuBarLayout(primaryLayout, for: .hetzner)
+        for data in Self.layoutData(
+            provider: .hetzner, snapshot: capped, layout: primaryLayout, controller: controller)
+        {
+            let rendered = Self.render(layout: primaryLayout, data: data)
+            #expect(data.session?.usedPercent == 25)
+            #expect(rendered.attributedTitle.string.hasSuffix("25%"))
+            #expect(rendered.accessibilityLabel.contains("25%"))
+        }
+
+        let uncapped = try Self.uncappedSnapshot(now: Date())
+        store._setSnapshotForTesting(uncapped, provider: .hetzner)
+        for data in Self.layoutData(
+            provider: .hetzner, snapshot: uncapped, layout: primaryLayout, controller: controller)
+        {
+            let rendered = Self.render(layout: primaryLayout, data: data)
+            #expect(data.session == nil)
+            #expect(rendered.attributedTitle.string.hasSuffix("–"))
+        }
+    }
+
+    @Test
+    func `provider availability requires a configured project token`() throws {
+        let settings = self.makeSettings(suiteName: "HetznerProviderTests-availability")
+        let implementation = try #require(ProviderCatalog.implementation(for: .hetzner))
+        settings[providerConfig: .hetzner, field: .apiKey] = ""
+        #expect(implementation.isAvailable(context: .init(
+            provider: .hetzner, settings: settings, environment: [:])) == false)
+
+        settings[providerConfig: .hetzner, field: .apiKey] = "fixture-key"
+        #expect(implementation.isAvailable(context: .init(
+            provider: .hetzner, settings: settings, environment: [:])) == true)
+
+        settings[providerConfig: .hetzner, field: .apiKey] = ""
+        #expect(implementation.isAvailable(context: .init(
+            provider: .hetzner,
+            settings: settings,
+            environment: ["HETZNER_PROJECT_API_TOKEN": "fixture-key"])) == true)
     }
 
     @Test
@@ -205,5 +282,34 @@ struct HetznerProviderTests {
             preferencesSelection: PreferencesSelection(),
             statusBar: testStatusBar())
         return (store, controller)
+    }
+
+    private static func layoutData(
+        provider: UsageProvider,
+        snapshot: UsageSnapshot,
+        layout: MenuBarLayout,
+        controller: StatusItemController) -> [MenuBarLayoutRenderData]
+    {
+        [
+            controller.menuBarLayoutRenderData(provider: provider, snapshot: snapshot, warningFlash: false),
+            MenuBarLayoutPreview(
+                layout: layout, provider: provider, settings: controller.settings, store: controller.store)
+                .liveData(provider: provider, snapshot: snapshot),
+        ]
+    }
+
+    private static func render(layout: MenuBarLayout, data: MenuBarLayoutRenderData) -> MenuBarLayoutRenderedTitle {
+        MenuBarLayoutRenderer().render(
+            layout: layout,
+            data: data,
+            icon: NSImage(size: NSSize(width: 16, height: 16)),
+            options: MenuBarLayoutRenderOptions(
+                size: .regular,
+                highContrast: false,
+                showUsed: true,
+                conditionals: [],
+                appearanceName: "aqua",
+                isDebugApp: false,
+                now: Date()))
     }
 }

@@ -798,10 +798,10 @@
     "workspaceOrder": null
   },
   {
-    "availability": [true, true, true],
+    "availability": [false, false, true],
     "cliResolution": {"HETZNER": ["hetzner"]},
     "enterpriseHost": false,
-    "environmentAvailability": [[true, false], [true, true], [true, true], [true, true]],
+    "environmentAvailability": [[false, false], [true, true], [true, true], [true, true]],
     "fields": ["secure"],
     "id": "hetzner",
     "projectToken": "",
