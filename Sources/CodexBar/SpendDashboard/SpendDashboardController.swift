@@ -707,7 +707,9 @@ enum SpendDashboardSource {
                     store: store, provider: provider, publication: current, piOwnsSource: false)
                 else { return "\(provider.rawValue):empty" }
                 let billingCalendar = SpendDashboardModel.bucketCalendar(
-                    for: provider.instanceID, displayCalendar: settings.costUsageBucketCalendar)
+                    for: provider.instanceID,
+                    snapshot: snapshot,
+                    displayCalendar: settings.costUsageBucketCalendar)
                 let observationCalendar = OverviewTokenTrend.sourceCalendar(
                     for: provider.instanceID,
                     snapshot: snapshot,

@@ -407,6 +407,8 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
                 daily: daily,
                 updatedAt: now)
             snapshot.dailyHistoryDays = historyDays
+            snapshot.dailyBucketCalendar = CostUsageLocalDay.gregorianCalendar(matching: calendar)
+            snapshot.dailyScanEnd = now
             return snapshot
         }
     }
@@ -503,6 +505,8 @@ public struct OpenCodeGoLocalUsageReader: Sendable {
             daily: self.dailyEntries(rows: rows, now: now, historyDays: historyDays, calendar: calendar),
             updatedAt: now)
         snapshot.dailyHistoryDays = max(1, historyDays)
+        snapshot.dailyBucketCalendar = CostUsageLocalDay.gregorianCalendar(matching: calendar)
+        snapshot.dailyScanEnd = now
         return (snapshot, monthBounds.endMs)
     }
 

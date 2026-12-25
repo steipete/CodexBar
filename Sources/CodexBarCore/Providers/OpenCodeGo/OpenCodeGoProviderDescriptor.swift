@@ -238,6 +238,8 @@ struct OpenCodeGoLocalUsageFetchStrategy: ProviderFetchStrategy {
                 if remote.sourceLabel == "cli" {
                     var merged = remote.snapshot.withDaily(localSnapshot.daily)
                     merged.dailyHistoryDays = localSnapshot.dailyHistoryDays
+                    merged.dailyBucketCalendar = localSnapshot.dailyBucketCalendar
+                    merged.dailyScanEnd = localSnapshot.dailyScanEnd ?? localSnapshot.updatedAt
                     return merged
                 }
                 return localSnapshot.applyingWebUsage(remote.snapshot)

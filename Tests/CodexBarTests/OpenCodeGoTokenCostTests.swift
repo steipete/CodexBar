@@ -103,6 +103,83 @@ struct OpenCodeGoTokenCostTests {
         #expect(trend.hours.total.hasGap)
     }
 
+    @Test
+    func `one-day local scan keeps reader calendar across UTC Spend Dashboard and Overview`() throws {
+        let env = try OpenCodeGoLocalUsageReaderTests.makeEnvironment()
+        defer { try? FileManager.default.removeItem(at: env.root) }
+        var la = Calendar(identifier: .gregorian)
+        la.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let iso = ISO8601DateFormatter()
+        // 2025-01-01 20:00 PST == 2025-01-02 04:00 UTC.
+        let now = try #require(iso.date(from: "2025-01-02T04:00:00Z"))
+        let priorLocalDayRequest = try #require(iso.date(from: "2024-12-31T18:00:00Z")) // Dec 31 10:00 PST
+        let sameLocalDayRequest = try #require(iso.date(from: "2025-01-02T03:30:00Z")) // Jan 1 19:30 PST
+
+        try OpenCodeGoLocalUsageReaderTests.writeAuth(to: env.authURL)
+        try OpenCodeGoLocalUsageReaderTests.createDatabase(at: env.databaseURL)
+        _ = try OpenCodeGoLocalUsageReaderTests.insertMessage(
+            databaseURL: env.databaseURL,
+            createdMs: OpenCodeGoLocalUsageReaderTests.ms(priorLocalDayRequest),
+            cost: 1.0,
+            tokens: ["total": 500, "input": 400, "output": 100])
+        _ = try OpenCodeGoLocalUsageReaderTests.insertMessage(
+            databaseURL: env.databaseURL,
+            createdMs: OpenCodeGoLocalUsageReaderTests.ms(sameLocalDayRequest),
+            cost: 2.0,
+            tokens: ["total": 900, "input": 700, "output": 200])
+
+        let reader = OpenCodeGoLocalUsageReader(authURL: env.authURL, databaseURL: env.databaseURL)
+        let scanned = try reader.fetch(now: now, historyDays: 1, calendar: la)
+        #expect(scanned.dailyHistoryDays == 1)
+        #expect(scanned.dailyBucketCalendar?.timeZone == la.timeZone)
+
+        let webOverlay = OpenCodeGoUsageSnapshot(
+            hasMonthlyUsage: true,
+            rollingUsagePercent: 10,
+            weeklyUsagePercent: 20,
+            monthlyUsagePercent: 30,
+            rollingResetInSec: 3600,
+            weeklyResetInSec: 86400,
+            monthlyResetInSec: 864_000,
+            updatedAt: now)
+        let merged = scanned.applyingWebUsage(webOverlay)
+        let projected = merged.toCostUsageTokenSnapshot(historyDays: SpendDashboardSource.scanDays)
+        #expect(projected.historyDays == 1)
+        #expect(projected.bucketCalendar?.timeZone == la.timeZone)
+
+        let input = SpendDashboardModel.ProviderInput(
+            provider: .opencodego,
+            displayName: "OpenCode Go",
+            snapshot: projected)
+
+        // Settings 7D view pinned to UTC retains the recorded cost and tokens instead of rejecting the row.
+        let dashboardModel = SpendDashboardModel.build(
+            inputs: [input],
+            requestedDays: 7,
+            now: now,
+            calendar: utc)
+        let group = try #require(dashboardModel.groups.first)
+        #expect(group.totalTokens == 900)
+        #expect(group.totalCost == 2.0)
+
+        // Overview chart pinned to UTC keeps the 2025-01-01 total while leaving unscanned days unknown.
+        let trend = try #require(OverviewTokenTrend(inputs: [input], now: now, calendar: utc))
+        let dec31UTC = try #require(iso.date(from: "2024-12-31T00:00:00Z"))
+        let jan01UTC = try #require(iso.date(from: "2025-01-01T00:00:00Z"))
+        let jan02UTC = try #require(iso.date(from: "2025-01-02T00:00:00Z"))
+        #expect(trend.week.total.value == 900)
+        #expect(trend.week.total.hasGap)
+        #expect(trend.week.buckets.first { $0.date == jan01UTC }?.total.value == 900)
+        #expect(trend.week.buckets.first { $0.date == dec31UTC }?.total.value == nil)
+        #expect(trend.week.buckets.first { $0.date == jan02UTC }?.total.value == nil)
+        #expect(trend.month.total.value == 900)
+        #expect(trend.month.total.hasGap)
+        #expect(trend.hours.buckets.first?.total.value == nil)
+        #expect(trend.hours.total.hasGap)
+    }
+
     private static func makeSettings() -> SettingsStore {
         let settings = testSettingsStore(suiteName: "OpenCodeGoTokenCostTests")
         settings.providerDetectionCompleted = true

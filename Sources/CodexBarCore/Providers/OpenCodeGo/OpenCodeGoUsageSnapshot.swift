@@ -17,6 +17,10 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
     public private(set) var daily: [CostUsageDailyReport.Entry]
     /// Number of days scanned to populate `daily`, when produced by `OpenCodeGoLocalUsageReader`.
     public internal(set) var dailyHistoryDays: Int?
+    /// Calendar used to bucket `daily` keys, when produced by `OpenCodeGoLocalUsageReader`.
+    public internal(set) var dailyBucketCalendar: Calendar?
+    /// Local scan timestamp used to anchor `daily` coverage across remote overlays.
+    public internal(set) var dailyScanEnd: Date?
     public private(set) var updatedAt: Date
 
     public init(
@@ -120,6 +124,8 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
         }
         var copy = web.withDaily(self.daily)
         copy.dailyHistoryDays = self.dailyHistoryDays
+        copy.dailyBucketCalendar = self.dailyBucketCalendar
+        copy.dailyScanEnd = self.dailyScanEnd ?? self.updatedAt
         copy.zenBalanceUSD = web.zenBalanceUSD ?? self.zenBalanceUSD
         copy.renewsAt = web.renewsAt ?? self.renewsAt
         copy.updatedAt = self.updatedAt
@@ -140,11 +146,17 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
     {
         let requestedDays = max(1, historyDays)
         let coveredDays = self.dailyHistoryDays.map { min(requestedDays, max(1, $0)) } ?? requestedDays
-        return CostUsageFetcher.tokenSnapshot(
+        let readerCalendar = self.dailyBucketCalendar ?? CostUsageLocalDay.gregorianCalendar(matching: calendar)
+        let scanEnd = self.dailyScanEnd ?? self.updatedAt
+        var snapshot = CostUsageFetcher.tokenSnapshot(
             from: CostUsageDailyReport(data: self.daily, summary: nil),
-            now: self.updatedAt,
+            now: scanEnd,
             historyDays: coveredDays,
-            calendar: calendar,
+            calendar: readerCalendar,
             costProvenance: .listPriceEstimate)
+        if self.dailyBucketCalendar != nil {
+            snapshot.bucketCalendar = readerCalendar
+        }
+        return snapshot
     }
 }
