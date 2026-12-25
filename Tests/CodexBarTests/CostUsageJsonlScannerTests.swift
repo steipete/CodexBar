@@ -280,6 +280,44 @@ struct CostUsageJsonlScannerTests {
         #expect(lines.last.flatMap { String(data: $0.bytes, encoding: .utf8) } == tokenCount)
     }
 
+    @Test
+    func `bulk tail state matches the bytewise state machine at every split`() {
+        // Escapes, escaped quotes and backslashes, nested containers, scalars, and whitespace
+        // exercise every state the bulk string skip can cross, including splits mid-escape.
+        let fragments: [String] = [
+            #"{"a":"x\"y","b":[1,2.5e-3,true,null,false],"c":{"d":"\\"}}"#,
+            #"{"t":"\\\"\\\\\"","u":"\n\t\u00e9","v":[[{}],[]]}"#,
+            #""lone string with \" escaped quote and trailing backslash \\""#,
+            #"-12.5E+7 "#,
+            "true ",
+            "nul",
+            #"{"open":"unterminated \"#,
+            #"  [ "spaced" , { "k" : "v" } ]  "#,
+            #"{"payload":"\#(String(repeating: "QUJD", count: 4096))"}"#,
+            "}}]] stray closers \" quote",
+        ]
+        var seed: UInt64 = 0x5EED
+        func next(_ upperBound: Int) -> Int {
+            // Deterministic LCG so a failure reproduces.
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((seed >> 33) % UInt64(max(1, upperBound)))
+        }
+        for fragment in fragments {
+            let bytes = Array(fragment.utf8)
+            #expect(CostUsageJsonl.bulkTailStateMatchesBytewiseForTesting(bytes, splits: []))
+            for cut in 0...min(bytes.count, 96) {
+                #expect(CostUsageJsonl.bulkTailStateMatchesBytewiseForTesting(bytes, splits: [cut]))
+            }
+        }
+        let alphabet = Array(#"{}[]":,\ ntrufalse0123456789.-+eExyz"#.utf8)
+        for _ in 0..<2000 {
+            let length = next(160)
+            let bytes = (0..<length).map { _ in alphabet[next(alphabet.count)] }
+            let splits = (0..<next(6)).map { _ in next(length + 1) }
+            #expect(CostUsageJsonl.bulkTailStateMatchesBytewiseForTesting(bytes, splits: splits))
+        }
+    }
+
     private func makeTemporaryRoot() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(
             "codexbar-cost-usage-jsonl-\(UUID().uuidString)",
