@@ -228,7 +228,7 @@ public struct OpenAIAPIUsageSnapshot: Codable, Equatable, Sendable {
         }
         let today = self.currentDay
         let total = self.historyDays == 1 ? today : self.last30Days
-        var snapshot = CostUsageTokenSnapshot(
+        return CostUsageTokenSnapshot(
             sessionTokens: today.totalTokens,
             sessionCostUSD: today.costUSD,
             sessionRequests: today.requests,
@@ -239,7 +239,5 @@ public struct OpenAIAPIUsageSnapshot: Codable, Equatable, Sendable {
             costProvenance: .vendorMetered,
             daily: daily,
             updatedAt: self.updatedAt)
-        snapshot.bucketCalendar = CostUsageBucketTimeZone.calendar(identifier: "UTC")
-        return snapshot
     }
 }

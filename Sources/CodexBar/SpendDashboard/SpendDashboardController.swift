@@ -707,11 +707,13 @@ enum SpendDashboardSource {
                     store: store, provider: provider, publication: current, piOwnsSource: false)
                 else { return "\(provider.rawValue):empty" }
                 let billingCalendar = SpendDashboardModel.bucketCalendar(
+                    for: provider.instanceID, displayCalendar: settings.costUsageBucketCalendar)
+                let observationCalendar = OverviewTokenTrend.sourceCalendar(
                     for: provider.instanceID,
                     snapshot: snapshot,
                     displayCalendar: settings.costUsageBucketCalendar)
                 let rawObservedAt = snapshot.observedAt ?? snapshot.updatedAt
-                let dayEnd = billingCalendar.dateInterval(of: .day, for: snapshot.updatedAt)?.end
+                let dayEnd = observationCalendar.dateInterval(of: .day, for: snapshot.updatedAt)?.end
                 let observedAt = dayEnd.map { min(rawObservedAt, $0) } ?? rawObservedAt
                 let displayCalendar = settings.costUsageBucketCalendar
                 if let hour = displayCalendar.dateInterval(of: .hour, for: observedAt)?.start {

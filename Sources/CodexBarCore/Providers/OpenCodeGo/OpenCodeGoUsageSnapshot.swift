@@ -135,13 +135,11 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
         historyDays: Int = 30,
         calendar: Calendar = .current) -> CostUsageTokenSnapshot
     {
-        var snapshot = CostUsageFetcher.tokenSnapshot(
+        CostUsageFetcher.tokenSnapshot(
             from: CostUsageDailyReport(data: self.daily, summary: nil),
             now: self.updatedAt,
             historyDays: historyDays,
             calendar: calendar,
             costProvenance: .listPriceEstimate)
-        snapshot.bucketCalendar = CostUsageLocalDay.gregorianCalendar(matching: calendar)
-        return snapshot
     }
 }

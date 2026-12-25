@@ -2073,6 +2073,13 @@ struct ProviderArchitectureGatekeeperTests {
             expectedReferenceFingerprint: ["codex@0", "antigravity@11", "muse@11"],
             reason: "Codex keeps request-priced subtotals; Antigravity and Muse retain named unpriced token rows."),
         AllowedProviderConstruct(
+            path: "Sources/CodexBar/SpendDashboard/SpendDashboardModel.swift",
+            anchor: "guard provider == .mistral || provider == .openrouter || provider == .xai else { return displayCalendar }",
+            expectedProviderIDs: ["mistral", "openrouter", "xai"],
+            expectedReferenceCount: 3,
+            expectedReferenceFingerprint: ["mistral@0", "openrouter@0", "xai@0"],
+            reason: "This exact shared construct dispatches a provider-owned capability at the generic integration boundary."),
+        AllowedProviderConstruct(
             path: "Sources/CodexBar/StatusItem/StatusItemController+AccountMenuDisplay.swift",
             anchor: "guard providers.contains(.codex) else { return }",
             expectedProviderIDs: ["codex"],

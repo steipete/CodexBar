@@ -129,6 +129,26 @@ struct OverviewTokenTrend: Equatable, Sendable {
         return ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost
     }
 
+    static func sourceCalendar(
+        for provider: ProviderInstanceID,
+        snapshot: CostUsageTokenSnapshot,
+        displayCalendar: Calendar) -> Calendar
+    {
+        if let bucketCalendar = snapshot.bucketCalendar {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = bucketCalendar.timeZone
+            return calendar
+        }
+        if let firstParty = provider.firstPartyProvider,
+           let chartCalendar = ProviderDescriptorRegistry.descriptor(for: firstParty).tokenCost.chartCalendar
+        {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = chartCalendar.timeZone
+            return calendar
+        }
+        return displayCalendar
+    }
+
     private struct Source {
         let provider: ProviderInstanceID
         var days: [Date: Count] = [:]
@@ -197,7 +217,7 @@ struct OverviewTokenTrend: Equatable, Sendable {
             observedOverride: Date?)
         {
             let input = summary.input
-            let sourceCalendar = SpendDashboardModel.bucketCalendar(
+            let sourceCalendar = OverviewTokenTrend.sourceCalendar(
                 for: input.provider,
                 snapshot: input.snapshot,
                 displayCalendar: calendar)

@@ -412,10 +412,21 @@ struct OverviewTokenTrendTests {
             updatedAt: now,
             historyDays: 30)
         let snapshot = apiUsage.toCostUsageTokenSnapshot()
-        #expect(snapshot.bucketCalendar?.timeZone.secondsFromGMT() == 0)
+        let input = SpendDashboardModel.ProviderInput(provider: .openai, displayName: "OpenAI", snapshot: snapshot)
+
+        // Existing Today reporting in SpendDashboardModel stays aligned with the configured display calendar.
+        let todayModel = SpendDashboardModel.build(
+            inputs: [input],
+            requestedDays: 1,
+            reportingPeriod: .rolling(days: 1),
+            now: now,
+            calendar: la)
+        let todayGroup = try #require(todayModel.groups.first)
+        #expect(todayGroup.totalTokens == 10000)
+        #expect(todayGroup.totalCost == 1.5)
 
         let trend = try #require(OverviewTokenTrend(
-            inputs: [.init(provider: .openai, displayName: "OpenAI", snapshot: snapshot)],
+            inputs: [input],
             now: now,
             calendar: la))
         let jan01Hour15PST = try #require(iso.date(from: "2025-01-01T23:00:00Z")) // 2025-01-01 15:00 PST (Jan 1 UTC)
