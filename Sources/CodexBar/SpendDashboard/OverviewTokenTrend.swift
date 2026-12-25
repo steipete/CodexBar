@@ -181,16 +181,25 @@ struct OverviewTokenTrend: Equatable, Sendable {
                 for: input.provider,
                 snapshot: input.snapshot,
                 displayCalendar: context.calendar)
+            let observedAt = Self.observedAt(
+                input: input,
+                sourceCalendar: sourceCalendar,
+                observedOverride: observedOverride)
             let sourceDays = Self.sourceDayCounts(
                 input: input,
                 sourceCalendar: sourceCalendar,
                 context: context)
+            let dailySourceDays = Self.qualifyElapsedDays(
+                sourceDays,
+                sourceCalendar: sourceCalendar,
+                observedAt: observedAt,
+                now: context.now)
             if sourceCalendar.timeZone == context.calendar.timeZone {
-                for (day, count) in sourceDays where context.bounds.contains(day) {
+                for (day, count) in dailySourceDays where context.bounds.contains(day) {
                     self.days[day] = count
                 }
             } else {
-                let groupedByDisplayDay = Dictionary(grouping: sourceDays) {
+                let groupedByDisplayDay = Dictionary(grouping: dailySourceDays) {
                     context.calendar.startOfDay(for: $0.key)
                 }
                 for (displayDay, entries) in groupedByDisplayDay where context.bounds.contains(displayDay) {
@@ -203,8 +212,62 @@ struct OverviewTokenTrend: Equatable, Sendable {
                 input: input,
                 sourceCalendar: sourceCalendar,
                 sourceDays: sourceDays,
-                context: context,
-                observedOverride: observedOverride)
+                observedAt: observedAt,
+                context: context)
+        }
+
+        private static func coverageAnchor(
+            input: SpendDashboardModel.ProviderInput,
+            sourceCalendar: Calendar) -> Date
+        {
+            if input.provider.firstPartyProvider == nil {
+                return sourceCalendar.date(from: self.utcCalendar.dateComponents(
+                    [.year, .month, .day], from: input.snapshot.updatedAt)) ?? input.snapshot.updatedAt
+            }
+            return input.snapshot.updatedAt
+        }
+
+        private static func observedAt(
+            input: SpendDashboardModel.ProviderInput,
+            sourceCalendar: Calendar,
+            observedOverride: Date?) -> Date
+        {
+            let sourceEnd = sourceCalendar.startOfDay(for: Self.coverageAnchor(
+                input: input,
+                sourceCalendar: sourceCalendar))
+            let sourceDayEnd = sourceCalendar.dateInterval(of: .day, for: sourceEnd)?.end
+            let clamp: (Date) -> Date = { date in
+                sourceDayEnd.map { min(date, $0) } ?? date
+            }
+            let baseObserved = clamp(input.snapshot.observedAt ?? input.snapshot.updatedAt)
+            return max(baseObserved, observedOverride.map(clamp) ?? .distantPast)
+        }
+
+        /// Elapsed days whose source observation cutoff fell before day end cannot prove exact
+        /// totals: zero subtotals become unknown dashes, while positive subtotals stay partial.
+        private static func qualifyElapsedDays(
+            _ sourceDays: [Date: Count],
+            sourceCalendar: Calendar,
+            observedAt: Date,
+            now: Date) -> [Date: Count]
+        {
+            var qualified: [Date: Count] = [:]
+            qualified.reserveCapacity(sourceDays.count)
+            for (day, count) in sourceDays {
+                if let dayEnd = sourceCalendar.dateInterval(of: .day, for: day)?.end,
+                   dayEnd <= now,
+                   observedAt < dayEnd
+                {
+                    qualified[day] = Count(
+                        value: count.value == 0 ? nil : count.value,
+                        archiveIncomplete: count.archiveIncomplete,
+                        hasMissingGap: true,
+                        hasDailyOnlyGap: count.hasDailyOnlyGap)
+                } else {
+                    qualified[day] = count
+                }
+            }
+            return qualified
         }
 
         private static func dayCount(
@@ -236,19 +299,12 @@ struct OverviewTokenTrend: Equatable, Sendable {
             input: SpendDashboardModel.ProviderInput,
             sourceCalendar: Calendar,
             sourceDays: [Date: Count],
-            context: Context,
-            observedOverride: Date?)
+            observedAt: Date,
+            context: Context)
         {
             guard !sourceDays.isEmpty else { return }
             let now = context.now
             let hourIntervals = context.hourIntervals
-            let sourceEnd = sourceCalendar.startOfDay(for: input.snapshot.updatedAt)
-            let sourceDayEnd = sourceCalendar.dateInterval(of: .day, for: sourceEnd)?.end
-            let clamp: (Date) -> Date = { date in
-                sourceDayEnd.map { min(date, $0) } ?? date
-            }
-            let baseObserved = clamp(input.snapshot.observedAt ?? input.snapshot.updatedAt)
-            let observedAt = max(baseObserved, observedOverride.map(clamp) ?? .distantPast)
             let hourByStart = Dictionary(uniqueKeysWithValues: hourIntervals.map { ($0.start, $0) })
             let earliest = hourIntervals.first?.start.addingTimeInterval(-86400) ?? .distantFuture
             let recent = input.snapshot.hourly.filter { $0.hour >= earliest }
@@ -306,12 +362,7 @@ struct OverviewTokenTrend: Equatable, Sendable {
             guard snapshot.historyCoverageIsEstablished || snapshot.historyScanIsPartial || settledForkGap else {
                 return [:]
             }
-            let coverageAnchor: Date = if input.provider.firstPartyProvider == nil {
-                sourceCalendar.date(from: Self.utcCalendar.dateComponents(
-                    [.year, .month, .day], from: snapshot.updatedAt)) ?? snapshot.updatedAt
-            } else {
-                snapshot.updatedAt
-            }
+            let coverageAnchor = Self.coverageAnchor(input: input, sourceCalendar: sourceCalendar)
             let sourceEnd = sourceCalendar.startOfDay(for: coverageAnchor)
             let sourceStart = sourceCalendar.date(
                 byAdding: .day,

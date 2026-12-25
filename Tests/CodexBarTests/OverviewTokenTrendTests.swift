@@ -292,6 +292,7 @@ struct OverviewTokenTrendTests {
             inputs: [.init(provider: .mistral, displayName: "Mistral", snapshot: settledMistral)],
             now: settledNow,
             calendar: self.calendar))
+        let jan01 = try #require(iso.date(from: "2025-01-01T00:00:00Z"))
         let jan02Hour11 = try #require(iso.date(from: "2025-01-02T11:00:00Z"))
         let jan02Noon = try #require(iso.date(from: "2025-01-02T12:00:00Z"))
         let jan02Hour22 = try #require(iso.date(from: "2025-01-02T22:00:00Z"))
@@ -303,6 +304,10 @@ struct OverviewTokenTrendTests {
         #expect(settledTrend.hours.buckets.first { $0.date == jan03First }?.total.value == nil)
         #expect(settledTrend.hours.buckets.first { $0.date == jan03Now }?.total.value == nil)
         #expect(settledTrend.hours.total.hasGap)
+        #expect(settledTrend.week.buckets.first { $0.date == jan02 }?.total.value == 0)
+        #expect(settledTrend.week.buckets.first { $0.date == jan02 }?.total.hasGap == false)
+        #expect(settledTrend.month.buckets.first { $0.date == jan02 }?.total.value == 0)
+        #expect(settledTrend.month.buckets.first { $0.date == jan02 }?.total.hasGap == false)
 
         let midDayFetch = try #require(iso.date(from: "2025-01-02T12:05:00Z"))
         let afterMidnightNow = try #require(iso.date(from: "2025-01-03T00:05:00Z"))
@@ -330,6 +335,44 @@ struct OverviewTokenTrendTests {
         #expect(cachedTrend.hours.buckets.first { $0.date == jan02Hour22 }?.total.value == nil)
         #expect(cachedTrend.hours.buckets.first { $0.date == jan03First }?.total.value == nil)
         #expect(cachedTrend.hours.total.hasGap)
+        for series in [cachedTrend.week, cachedTrend.month] {
+            let jan01Bucket = try #require(series.buckets.first { $0.date == jan01 })
+            let jan02Bucket = try #require(series.buckets.first { $0.date == jan02 })
+            #expect(jan01Bucket.total.value == 0)
+            #expect(!jan01Bucket.total.hasGap)
+            #expect(jan02Bucket.total.value == nil)
+            #expect(jan02Bucket.total.hasGap)
+            #expect(series.total.value == nil)
+            #expect(series.total.hasGap)
+        }
+
+        // A positive subtotal on an elapsed day with unobserved hours stays visible as a partial bound.
+        let cachedPositiveMistral = MistralUsageSnapshot(
+            totalCost: 0.42,
+            currency: "USD",
+            currencySymbol: "$",
+            totalInputTokens: 300,
+            totalOutputTokens: 120,
+            totalCachedTokens: 0,
+            modelCount: 1,
+            daily: [
+                .init(day: "2025-01-02", cost: 0.42, inputTokens: 300, cachedTokens: 0, outputTokens: 120, models: []),
+            ],
+            startDate: startDate,
+            endDate: jan02,
+            updatedAt: midDayFetch).toCostUsageTokenSnapshot()
+        let positiveTrend = try #require(OverviewTokenTrend(
+            inputs: [.init(provider: .mistral, displayName: "Mistral", snapshot: cachedPositiveMistral)],
+            now: afterMidnightNow,
+            calendar: self.calendar))
+        for series in [positiveTrend.week, positiveTrend.month] {
+            let jan02Bucket = try #require(series.buckets.first { $0.date == jan02 })
+            #expect(jan02Bucket.total.value == 420)
+            #expect(jan02Bucket.total.hasMissingGap)
+            #expect(jan02Bucket.total.partial)
+            #expect(series.total.value == 420)
+            #expect(series.total.hasGap)
+        }
     }
 
     @Test
