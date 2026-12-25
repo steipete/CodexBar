@@ -1,5 +1,5 @@
 defineProvider({
-  id: "fireworksnexus",
+  id: "fireworks_nexus",
   name: "Fireworks Nexus",
   endpoints: ["https://api.fireworks.ai"],
   auth: { type: "bearer", secret: "FIREWORKS_NEXUS_API_KEY" },
@@ -12,10 +12,13 @@ defineProvider({
     function parse(message) {
       throw ctx.fail.parseFailure("Could not parse Fireworks Nexus usage: " + message);
     }
+    const keyHelp =
+      "Check your personal Nexus key and plan at https://nexus.fireworks.ai/home. " +
+      "Replace the key in Settings → Providers → Fireworks Nexus or set FIREWORKS_NEXUS_API_KEY for the CLI.";
     async function get(path) {
       const response = await ctx.http.get("https://api.fireworks.ai/v1/accounts" + path, { timeoutSeconds: 15 });
-      if (response.status === 401) throw ctx.fail.authenticationExpired("Check your Nexus API key in Settings.");
-      if (response.status === 403) throw ctx.fail.permissionDenied("This Nexus key cannot read personal usage.");
+      if (response.status === 401) throw ctx.fail.authenticationExpired("Nexus rejected the key. " + keyHelp);
+      if (response.status === 403) throw ctx.fail.permissionDenied("The key cannot read personal usage. " + keyHelp);
       if (response.status === 429) throw ctx.fail.rateLimited("Nexus is rate limiting requests. Try again later.");
       if (response.status !== 200) throw ctx.fail.apiFailure("Nexus returned HTTP " + response.status + ".");
       try {
@@ -45,7 +48,7 @@ defineProvider({
         typeof page.users[0]?.name !== "string" ||
         !page.users[0].name.startsWith(prefix)
       )
-        throw ctx.fail.apiFailure("Could not identify a single personal Nexus seat.");
+        throw ctx.fail.apiFailure("Could not identify a single personal Nexus seat. " + keyHelp);
       const user = page.users[0].name.slice(prefix.length);
       if (!validSlug(user)) parse("invalid Nexus user ID");
       const data = await get(base + "/users/" + user + "/nexusPlanUsage");
@@ -94,12 +97,12 @@ defineProvider({
     if (!Array.isArray(page?.accounts)) parse("invalid accounts response");
     const accounts = page.accounts.filter((account) => account?.productivityOnly === true);
     if (accounts.length !== 1 || page.nextPageToken)
-      throw ctx.fail.apiFailure("A single personal Nexus account is required.");
+      throw ctx.fail.apiFailure("A single personal Nexus account is required. " + keyHelp);
     const name = accounts[0].name;
     const slug = typeof name === "string" && name.startsWith("accounts/") ? name.slice("accounts/".length) : "";
     if (!validSlug(slug)) parse("invalid Nexus account ID");
     const usage = await nexusUsage(slug);
-    if (!usage) throw ctx.fail.apiFailure("No active personal Nexus plan found.");
+    if (!usage) throw ctx.fail.apiFailure("No active personal Nexus plan found. " + keyHelp);
     return usage;
   },
 });

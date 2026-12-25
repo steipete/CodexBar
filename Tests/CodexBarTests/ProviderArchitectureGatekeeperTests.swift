@@ -137,6 +137,7 @@ struct ProviderArchitectureGatekeeperTests {
             .moonshot: "Moonshot",
             .nous: "Nous",
             .googleaiultra: "AI Ultra",
+            .fireworks_nexus: "Nexus",
         ]
         for descriptor in ProviderDescriptorRegistry.all {
             let expected = overrides[descriptor.id] ?? descriptor.metadata.displayName
@@ -157,9 +158,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Proton Lumo extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 15_388_638_396_435_547_294)
-        #expect(burnDownFingerprint == 8_810_502_854_486_254_897)
+        // Fireworks Nexus extends the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 6_451_706_053_869_340_490)
+        #expect(burnDownFingerprint == 16_567_597_268_352_787_393)
     }
 
     @Test

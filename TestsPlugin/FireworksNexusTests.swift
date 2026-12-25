@@ -25,6 +25,33 @@ struct FireworksNexusTests {
         """)
     }
 
+    @Test
+    func `the bundled selector preserves existing local Nexus IDs and saved settings`() throws {
+        let selectors = ProviderDescriptorRegistry.cliNameMap
+        let bundled = try #require(ProviderInstanceID(rawValue: "fireworks_nexus"))
+        #expect(bundled.firstPartyProvider == .fireworks_nexus)
+        #expect(selectors[bundled.rawValue] == .fireworks_nexus)
+        #expect(!ProviderInstanceID.isValidLocalID(bundled.rawValue))
+        #expect(ProviderInstanceID(rawValue: "other_plugin") == nil)
+        for id in ["fireworksnexus", "fireworks-nexus", "nexus"] {
+            let instance = try #require(ProviderInstanceID(rawValue: id))
+            #expect(instance.firstPartyProvider == nil)
+            #expect(selectors[id] == nil)
+            let legacy = """
+            {"version":1,"providers":[{"id":"\(id)","enabled":true,"pluginSettings":{"PLAN":"trial"},
+            "pluginSecrets":{"KEY":"fixture"}}]}
+            """
+            let loaded = try CodexBarConfig.decode(from: Data(legacy.utf8)).normalized()
+            let stored = try JSONSerialization.jsonObject(with: loaded.encodedData()) as? [String: Any]
+            let entries = try #require(stored?["providers"] as? [[String: Any]])
+            let local = try #require(entries.first { $0["id"] as? String == id })
+            #expect(local["enabled"] as? Bool == true)
+            #expect(local["pluginSettings"] as? [String: String] == ["PLAN": "trial"])
+            #expect(local["pluginSecrets"] as? [String: String] == ["KEY": "fixture"])
+            #expect(loaded.providerConfig(for: bundled)?.enabled != true)
+        }
+    }
+
     @Test(arguments: ProviderPluginTransportTests.engines)
     func `an active Nexus Pass reports the session and trial windows`(
         engine: ProviderPluginEngineKind) async throws
@@ -37,7 +64,7 @@ struct FireworksNexusTests {
              "monthly":{"usedPercent":6,"startTime":"2025-01-01T00:00:00Z","endTime":"2025-01-08T00:00:00Z"}}
             """),
         ])
-        let result = try await BundledPluginTestSupport.runtime("fireworksnexus", engine: engine, transport: transport)
+        let result = try await BundledPluginTestSupport.runtime("fireworks_nexus", engine: engine, transport: transport)
             .fetchResult(secrets: Self.key, now: Self.now)
         let usage = result.usage
         #expect(result.persist.isEmpty)
@@ -70,7 +97,7 @@ struct FireworksNexusTests {
              "monthly":{"usedPercent":0,"startTime":"2025-01-01T00:00:00Z","endTime":"2025-02-01T00:00:00Z"}}
             """),
         ])
-        let result = try await BundledPluginTestSupport.runtime("fireworksnexus", engine: engine, transport: transport)
+        let result = try await BundledPluginTestSupport.runtime("fireworks_nexus", engine: engine, transport: transport)
             .fetchResult(secrets: Self.key, now: Self.now)
         let usage = result.usage
         let label = level == "STANDARD" ? "Pro" : level.capitalized
@@ -94,7 +121,7 @@ struct FireworksNexusTests {
         ] {
             let transport = ResultFixtureTransport([Self.account, Self.plans(), Step("\(Self.base)/users", body)])
             await #expect(throws: ProviderFetchClassifiedError.self) {
-                try await BundledPluginTestSupport.runtime("fireworksnexus", engine: engine, transport: transport)
+                try await BundledPluginTestSupport.runtime("fireworks_nexus", engine: engine, transport: transport)
                     .fetchResult(secrets: Self.key, now: Self.now)
             }
             #expect(await transport.requests.count == 3)
@@ -113,7 +140,7 @@ struct FireworksNexusTests {
         ] {
             let transport = ResultFixtureTransport([Self.account, Self.plans(), Self.seat, Step(Self.usagePath, body)])
             await #expect(throws: ProviderFetchClassifiedError.self) {
-                try await BundledPluginTestSupport.runtime("fireworksnexus", engine: engine, transport: transport)
+                try await BundledPluginTestSupport.runtime("fireworks_nexus", engine: engine, transport: transport)
                     .fetchResult(secrets: Self.key, now: Self.now)
             }
         }

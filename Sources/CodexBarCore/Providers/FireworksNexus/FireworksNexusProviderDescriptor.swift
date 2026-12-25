@@ -3,7 +3,8 @@ import Foundation
 public enum FireworksNexusProviderDescriptor {
     public static let descriptor = Self.spec.makeDescriptor()
     public static let spec = PluginProviderSpec(
-        id: .fireworksnexus,
+        // Provider-specific by design: The underscore reserves a built-in ID no local plugin could have used.
+        id: .fireworks_nexus,
         displayName: "Fireworks Nexus",
         shortDisplayName: "Nexus",
         sessionLabel: "5-hour",
@@ -12,6 +13,8 @@ public enum FireworksNexusProviderDescriptor {
         color: .init(hex: 0x895BF6),
         confetti: [0x895BF6, 0xBCA6FF],
         noDataMessage: "No cost history data.",
+        // The longer quota changes slots when there is no active five-hour session.
+        burnDownWidgetSelectable: false,
         environmentKey: "FIREWORKS_NEXUS_API_KEY",
         presentation: ProviderUsagePresentation(
             rateWindowLabeler: { metadata, snapshot, _ in
@@ -22,13 +25,12 @@ public enum FireworksNexusProviderDescriptor {
                     showsTertiary: false)
             },
             primaryBindingQuotaLanes: [.secondary]),
-        aliases: ["nexus"],
         apiKeyField: .init(
-            id: "fireworksnexus-api-key",
+            id: "fireworks_nexus-api-key",
             title: "API key",
             subtitle: "Stored in the CodexBar config file.",
             placeholder: "fw_...",
-            action: ("fireworksnexus-home", "Usage Dashboard", "https://nexus.fireworks.ai/home")),
+            action: ("fireworks_nexus-home", "Usage Dashboard", "https://nexus.fireworks.ai/home")),
         showsAPIDetail: true,
         availability: .configuredKey)
 }
