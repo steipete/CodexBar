@@ -1,0 +1,369 @@
+import CodexBarCore
+import Foundation
+import SwiftUI
+import Testing
+@testable import CodexBar
+
+struct OverviewTokenTrendTests {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar
+    }
+
+    private var now: Date {
+        Date(timeIntervalSince1970: 1_735_734_600) // 2025-01-01 12:30 UTC
+    }
+
+    private func input(
+        _ provider: UsageProvider,
+        id: String? = nil,
+        today: Int,
+        older: Int = 0,
+        hourly: [CostUsageHourlyEntry] = [],
+        archiveIncomplete: Bool = false,
+        olderGap: Bool = false,
+        historyDays: Int = 30,
+        date: String = "2025-01-01",
+        updatedAt: Date? = nil,
+        established: Bool = true) -> SpendDashboardModel.ProviderInput
+    {
+        func entry(_ date: String, _ count: Int) -> CostUsageDailyReport.Entry {
+            .init(
+                date: date,
+                inputTokens: count,
+                outputTokens: 0,
+                totalTokens: count,
+                costUSD: nil,
+                modelsUsed: nil,
+                modelBreakdowns: olderGap && date == "2024-12-25" ? [
+                    .init(modelName: "fictional", costUSD: nil, totalTokens: count, incompleteRequestCount: 1),
+                ] : nil)
+        }
+        var daily = [entry(date, today)]
+        if older > 0 { daily.append(entry("2024-12-25", older)) }
+        return .init(
+            id: id,
+            provider: provider,
+            displayName: "Private account",
+            snapshot: .init(
+                sessionTokens: nil,
+                sessionCostUSD: nil,
+                last30DaysTokens: today + older,
+                last30DaysCostUSD: nil,
+                currencyCode: provider == .claude ? "EUR" : "USD",
+                historyDays: historyDays,
+                historyCoverageIsEstablished: established,
+                historyScanIsPartial: archiveIncomplete,
+                daily: daily,
+                hourly: hourly,
+                updatedAt: updatedAt ?? self.now))
+    }
+
+    @Test
+    func `unsupported and billing-only providers do not reduce token coverage`() throws {
+        let active = self.input(.codex, today: 35)
+        let unsupported: Set<ProviderInstanceID> = [.gemini, .copilot, .xai, .bedrock]
+        let fallback = SpendDashboardModel.build(
+            inputs: [active],
+            requestedDays: 7,
+            now: self.now,
+            calendar: self.calendar,
+            overviewMissingProviders: unsupported)
+        let publication = SpendDashboardPublication(
+            revision: 1,
+            generation: 1,
+            configuration: nil,
+            loadedAt: self.now,
+            isRefreshing: false,
+            inputs: [active, self.input(.xai, today: 0), self.input(.bedrock, today: 0)],
+            sources: [.init(id: active.id, provider: .codex, displayName: "A", role: .subscription, state: .available)])
+        let published = publication.model(
+            requestedDays: 7,
+            now: self.now,
+            calendar: self.calendar,
+            preferredCurrencyCode: "USD",
+            includeOverviewTrend: true,
+            providerScope: [.codex, .gemini, .copilot, .xai, .bedrock])
+        #expect(published.availableSources.count == 3)
+        for model in [fallback, published] {
+            let trend = try #require(model.overviewTrend)
+            #expect(trend.providers == [.codex])
+            #expect(trend.week.total.value == 35)
+            #expect(!trend.week.total.partial)
+        }
+    }
+
+    @Test
+    func `a partial scan ending yesterday leaves today unknown without inventing a gap`() throws {
+        let hour = try #require(self.calendar.dateInterval(of: .hour, for: self.now)?.start)
+        let input = self.input(
+            .codex,
+            today: 12,
+            hourly: [.init(hour: hour.addingTimeInterval(-15 * 3600), totalTokens: 12, costUSD: nil)],
+            archiveIncomplete: true,
+            historyDays: 7,
+            date: "2024-12-31",
+            established: false)
+        let trend = try #require(OverviewTokenTrend(inputs: [input], now: self.now, calendar: self.calendar))
+        for series in [trend.hours, trend.week] {
+            #expect(series.total.value == 12)
+            #expect(series.total.archiveIncomplete)
+            #expect(!series.total.hasGap)
+            #expect(series.buckets.last?.total.value == nil)
+        }
+        #expect(trend.month.total.hasGap)
+        let withIdle = try #require(OverviewTokenTrend(
+            inputs: [input, self.input(.claude, today: 0)], now: self.now, calendar: self.calendar))
+        #expect(withIdle.week.buckets.last?.total.value == nil)
+        #expect(!withIdle.week.total.hasGap)
+    }
+
+    @Test
+    func `idle plus missing is unknown for both buckets and totals`() throws {
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [self.input(.codex, today: 0)],
+            missingProviders: [.claude],
+            now: self.now,
+            calendar: self.calendar))
+        #expect(trend.hours.buckets.last?.total.value == nil)
+        #expect(trend.week.buckets.last?.total.value == nil)
+        #expect(trend.week.total.value == nil)
+        #expect(trend.week.total.hasGap)
+    }
+
+    @Test
+    func `a refresh drops expired pins and preserves dates still in the window`() throws {
+        let input = self.input(.codex, today: 12)
+        let trend = try #require(OverviewTokenTrend(inputs: [input], now: self.now, calendar: self.calendar))
+        let first = try #require(trend.hours.buckets.first?.date)
+        let next = first.addingTimeInterval(3600)
+        var selection = OverviewTrendSelection(period: .hours, hovered: next, pinned: first)
+        let refreshed = try #require(OverviewTokenTrend(
+            inputs: [input], now: self.now.addingTimeInterval(3600), calendar: self.calendar))
+        selection.reconcile(with: refreshed.hours)
+        #expect(selection.pinned == nil)
+        #expect(selection.selectedDate == next)
+        selection.hovered = first
+        selection.toggle(next)
+        selection.reconcile(with: refreshed.hours)
+        #expect(selection.hovered == nil)
+        #expect(selection.selectedDate == next)
+    }
+
+    @Test
+    func `UTC billing days map to the local day containing their start`() throws {
+        var calendar = self.calendar
+        calendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [self.input(.mistral, today: 42)], now: self.now, calendar: calendar))
+        #expect(trend.week.buckets[5].total.value == 42)
+        #expect(trend.week.buckets[6].total.value == nil)
+        #expect(trend.week.total.hasGap)
+    }
+
+    @Test(arguments: ["America/New_York", "Asia/Kolkata"])
+    func `hourly buckets retain elapsed hours through fall back and half hour offsets`(_ zone: String) throws {
+        var calendar = self.calendar
+        calendar.timeZone = try #require(TimeZone(identifier: zone))
+        let now = Date(timeIntervalSince1970: 1_762_070_400) // 2025-11-02 08:00 UTC
+        let hour = try #require(calendar.dateInterval(of: .hour, for: now)?.start)
+        let input = self.input(
+            .codex,
+            today: 30,
+            hourly: [
+                .init(hour: hour.addingTimeInterval(-7200), totalTokens: 10, costUSD: nil),
+                .init(hour: hour.addingTimeInterval(-10800), totalTokens: 20, costUSD: nil),
+            ],
+            date: "2025-11-02",
+            updatedAt: now)
+        let trend = try #require(OverviewTokenTrend(inputs: [input], now: now, calendar: calendar))
+        #expect(Set(trend.hours.buckets.map(\.date)).count == 24)
+        #expect(trend.hours.total.value == 30)
+        #expect(trend.hours.buckets[20].total.value == 20)
+        #expect(trend.hours.buckets[21].total.value == 10)
+    }
+
+    @Test
+    func `an archive backlog preserves uncertainty but only a gap inside the range warns`() throws {
+        let hour = try #require(self.calendar.dateInterval(of: .hour, for: self.now)?.start)
+        let input = self.input(
+            .codex,
+            today: 30,
+            older: 20,
+            hourly: [.init(hour: hour, totalTokens: 30, costUSD: nil)],
+            archiveIncomplete: true,
+            olderGap: true)
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [input], now: self.now.addingTimeInterval(11 * 3600), calendar: self.calendar))
+        #expect(trend.month.total.hasGap)
+        #expect(trend.month.total.value == 50)
+        for series in [trend.week, trend.hours] {
+            #expect(series.total.value == 30)
+            #expect(series.total.partial)
+            #expect(!series.total.hasGap)
+            #expect(series.buckets.first?.total.value == nil)
+        }
+    }
+
+    @Test
+    func `a missing account marks only its provider and preserves recorded totals`() throws {
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [self.input(.codex, today: 35), self.input(.claude, today: 10)],
+            missingProviders: [.claude],
+            now: self.now,
+            calendar: self.calendar))
+        #expect(trend.week.total.value == 45)
+        #expect(trend.week.total.hasGap)
+        #expect(trend.week.totals.map(\.hasGap) == [true, false])
+    }
+
+    @Test
+    func `only visible unavailable subscriptions create gaps`() throws {
+        func trend(_ state: SpendSourcePublication.State, hidden: Set<String> = []) throws -> OverviewTokenTrend {
+            let publication = SpendDashboardPublication(
+                revision: 1,
+                generation: 1,
+                configuration: nil,
+                loadedAt: self.now,
+                isRefreshing: false,
+                inputs: [self.input(.codex, id: "a", today: 35)],
+                sources: [
+                    .init(id: "a", provider: .codex, displayName: "A", role: .subscription, state: .available),
+                    .init(id: "b", provider: .claude, displayName: "B", role: .subscription, state: state),
+                ])
+            let model = publication.model(
+                requestedDays: 7,
+                now: self.now,
+                calendar: self.calendar,
+                preferredCurrencyCode: "USD",
+                hiddenSourceIDs: hidden,
+                includeOverviewTrend: true,
+                providerScope: [.codex, .claude])
+            return try #require(model.overviewTrend)
+        }
+        #expect(try trend(.unavailable).week.total.hasGap)
+        #expect(try !trend(.confirmedEmpty).week.total.hasGap)
+        #expect(try !trend(.unavailable, hidden: ["b"]).week.total.hasGap)
+    }
+
+    @Test
+    func `trend combines accounts across currencies after source filtering and clips rolling ranges`() throws {
+        let model = SpendDashboardModel.build(
+            inputs: [
+                self.input(.codex, id: "a", today: 10, older: 50),
+                self.input(.codex, id: "b", today: 20),
+                self.input(.codex, id: "hidden", today: 999),
+                self.input(.claude, today: 40),
+            ],
+            requestedDays: 1,
+            now: self.now,
+            calendar: self.calendar,
+            hiddenSourceIDs: ["hidden"],
+            overviewMissingProviders: [])
+        let trend = try #require(model.overviewTrend)
+        #expect(model.requestedDays == 1)
+        #expect(trend.providers == [.claude, .codex])
+        #expect(trend.week.buckets.count == 7)
+        #expect(trend.month.buckets.count == 30)
+        #expect(trend.week.total.value == 70)
+        #expect(!trend.week.total.partial)
+        #expect(trend.week.totals.map(\.value) == [40, 30])
+        #expect(trend.month.total.value == 120)
+        #expect(trend.week.buckets.first?.total.value == 0)
+        #expect(trend.hours.total.value == nil)
+    }
+
+    @Test
+    func `hourly stacks use actual hours and keep missing providers separate from idle hours`() throws {
+        let hour = try #require(self.calendar.dateInterval(of: .hour, for: self.now)?.start)
+        let input = self.input(.codex, today: 30, hourly: [
+            .init(hour: hour, totalTokens: 12, costUSD: nil),
+            .init(hour: hour.addingTimeInterval(-3600), totalTokens: 18, costUSD: nil),
+        ])
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [input, self.input(.claude, today: 40)],
+            now: self.now,
+            calendar: self.calendar))
+        #expect(trend.hours.buckets.count == 24)
+        #expect(trend.hours.buckets.first?.date == hour.addingTimeInterval(-23 * 3600))
+        #expect(trend.hours.buckets.last?.counts.map(\.value) == [nil, 12])
+        #expect(trend.hours.buckets[21].counts.map(\.value) == [nil, 0])
+        #expect(trend.hours.buckets.first?.counts.map(\.value) == [0, 0])
+        #expect(trend.hours.totals.map(\.value) == [nil, 30])
+        #expect(trend.hours.total.value == 30)
+        #expect(trend.hours.total.partial)
+        #expect(trend.week.total.value == 70)
+    }
+
+    @Test
+    func `a second account with confirmed idle days needs no hourly feed`() throws {
+        let hour = try #require(self.calendar.dateInterval(of: .hour, for: self.now)?.start)
+        let active = self.input(
+            .codex,
+            id: "active",
+            today: 12,
+            hourly: [.init(hour: hour, totalTokens: 12, costUSD: nil)])
+        let idle = self.input(.codex, id: "idle", today: 0, older: 50)
+        let trend = try #require(OverviewTokenTrend(inputs: [active, idle], now: self.now, calendar: self.calendar))
+        #expect(trend.hours.total.value == 12)
+        #expect(!trend.hours.total.partial)
+        #expect(trend.hours.buckets.first?.total.value == 0)
+        #expect(trend.month.total.value == 62)
+    }
+
+    @Test
+    func `short history leaves gaps and incomplete hourly totals remain lower bounds`() throws {
+        let hour = try #require(self.calendar.dateInterval(of: .hour, for: self.now)?.start)
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [self.input(
+                .codex,
+                today: 30,
+                hourly: [
+                    .init(hour: hour, totalTokens: 12, costUSD: nil, tokensAreComplete: false),
+                ],
+                historyDays: 1)],
+            now: self.now,
+            calendar: self.calendar))
+        #expect(trend.hours.total.value == 12)
+        #expect(trend.hours.total.partial)
+        #expect(trend.hours.buckets[22].total.value == nil)
+        #expect(trend.week.buckets.first?.total.value == nil)
+        #expect(trend.week.total.partial)
+        #expect(trend.week.total.value == 30)
+    }
+
+    @Test
+    func `selection pins a bucket until toggled or the range changes`() {
+        var selection = OverviewTrendSelection()
+        #expect(selection.period == .week)
+        selection.toggle(self.now)
+        #expect(selection.pinned == self.now)
+        selection.toggle(self.now)
+        #expect(selection.pinned == nil)
+        selection.toggle(self.now)
+        let other = self.now.addingTimeInterval(-3600)
+        selection.hovered = other
+        #expect(selection.selectedDate == other)
+        selection.hovered = nil
+        #expect(selection.selectedDate == self.now)
+        selection.hovered = other
+        selection.select(.hours)
+        #expect(selection.pinned == nil)
+        #expect(selection.hovered == nil)
+    }
+
+    @MainActor
+    @Test
+    func `overview chart fits a narrow menu with sample data`() throws {
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [self.input(.codex, today: 1_200_000), self.input(.claude, today: 800_000)],
+            now: self.now,
+            calendar: self.calendar))
+        let view = OverviewTokenTrendView(trend: trend).frame(width: 300).padding().background(Color.white)
+        let renderer = ImageRenderer(content: view)
+        let image = try #require(renderer.nsImage)
+        #expect(image.size.width <= 340)
+        #expect(image.size.height > 150)
+    }
+}

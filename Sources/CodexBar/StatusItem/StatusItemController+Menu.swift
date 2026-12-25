@@ -337,36 +337,21 @@ extension StatusItemController {
 
         let spendProviders = providerScopes.spend
         let spendProviderCount = self.overviewSpendSubscriptionCount(providers: spendProviders)
-        if spendProviderCount > 0 {
-            let spendModel = self.overviewSpendDashboardModel(providers: spendProviders)
-            let knownCounts = self.overviewSpendKnownSubscriptionCounts(
-                providers: spendProviders,
-                model: spendModel)
-            let spendSummary = OverviewSpendSummary(
-                model: spendModel,
-                providerCount: spendProviderCount,
-                knownCostProviderCount: knownCounts.cost,
-                knownTokenProviderCount: knownCounts.tokens)
-            let summaryItem = self.makeMenuCardItem(
-                OverviewSpendSummaryCardView(
-                    summary: spendSummary,
-                    days: spendModel.requestedDays,
-                    width: menuWidth),
-                id: "overviewSpendSummary",
+        let spendModel = spendProviderCount > 0
+            ? self.overviewSpendDashboardModel(providers: spendProviders, includeOverviewTrend: true)
+            : nil
+        if let trend = spendModel?.overviewTrend {
+            let chart = OverviewTokenTrendView(trend: trend)
+                .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
+                .padding(.vertical, 8)
+                .frame(width: menuWidth, alignment: .leading)
+            menu.addItem(self.makeMenuCardItem(
+                chart,
+                id: "overviewTokenTrend",
                 width: menuWidth,
-                heightCacheScope: "overviewSpendSummary",
-                heightCacheFingerprint: [
-                    spendSummary.primarySpendText,
-                    spendSummary.providerCoverageText,
-                    spendSummary.tokenText ?? "",
-                    spendSummary.historyCoverageText,
-                    spendSummary.pricingCoverageText,
-                    spendSummary.provenanceText,
-                ].joined(separator: "|"))
-            menu.addItem(summaryItem)
-            if let shareItem = self.makeOverviewShareStatsMenuItem(model: spendModel) {
-                menu.addItem(shareItem)
-            }
+                heightCacheScope: "overviewTokenTrend",
+                heightCacheFingerprint: String(trend.providers.count),
+                containsInteractiveControls: true))
             menu.addItem(.separator())
         }
 
@@ -427,6 +412,38 @@ extension StatusItemController {
                 item.action = #selector(self.selectOverviewProvider(_:))
             }
             menu.addItem(item)
+        }
+
+        if let spendModel {
+            let knownCounts = self.overviewSpendKnownSubscriptionCounts(
+                providers: spendProviders,
+                model: spendModel)
+            let spendSummary = OverviewSpendSummary(
+                model: spendModel,
+                providerCount: spendProviderCount,
+                knownCostProviderCount: knownCounts.cost,
+                knownTokenProviderCount: knownCounts.tokens)
+            let summaryItem = self.makeMenuCardItem(
+                OverviewSpendSummaryCardView(
+                    summary: spendSummary,
+                    days: spendModel.requestedDays,
+                    width: menuWidth),
+                id: "overviewSpendSummary",
+                width: menuWidth,
+                heightCacheScope: "overviewSpendSummary",
+                heightCacheFingerprint: [
+                    spendSummary.primarySpendText,
+                    spendSummary.providerCoverageText,
+                    spendSummary.tokenText ?? "",
+                    spendSummary.historyCoverageText,
+                    spendSummary.pricingCoverageText,
+                    spendSummary.provenanceText,
+                ].joined(separator: "|"))
+            menu.addItem(.separator())
+            menu.addItem(summaryItem)
+            if let shareItem = self.makeOverviewShareStatsMenuItem(model: spendModel) {
+                menu.addItem(shareItem)
+            }
         }
     }
 

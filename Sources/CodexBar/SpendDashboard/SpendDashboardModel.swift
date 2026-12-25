@@ -278,6 +278,7 @@ struct SpendDashboardModel: Equatable, Sendable {
     private(set) var availableSources: [SourceFilterItem] = []
     private(set) var tokenActivity: [TokenActivityPoint] = []
     private(set) var selectedDay: Date?
+    private(set) var overviewTrend: OverviewTokenTrend?
 
     static let tokenActivityDayCount = 365
 
@@ -290,6 +291,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         preferredCurrencyCode: String = "auto",
         hiddenSourceIDs: Set<String> = [],
         hideNativeCodexWhenOpenCodexPresent: Bool = false,
+        overviewMissingProviders: Set<ProviderInstanceID>? = nil,
         selectedDay: Date? = nil) -> Self
     {
         var seenPlugins: Set<ProviderInstanceID> = []
@@ -367,7 +369,14 @@ struct SpendDashboardModel: Equatable, Sendable {
                 inputs: aggregateInputs,
                 now: now,
                 calendar: calculationCalendar),
-            selectedDay: selectedDay)
+            selectedDay: selectedDay,
+            overviewTrend: overviewMissingProviders.flatMap {
+                OverviewTokenTrend(
+                    inputs: aggregateInputs,
+                    missingProviders: $0,
+                    now: now,
+                    calendar: calculationCalendar)
+            })
     }
 
     private struct ClassifiedInput {
@@ -396,6 +405,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         var entries: [WindowEntry]
         let totalTokens: Int?
         let totalCost: Double?
+        let scanInterval: ClosedRange<Date>?
         let coveredInterval: ClosedRange<Date>?
         let coveredDayCount: Int
         let hasCompleteTokenHistory: Bool
@@ -599,7 +609,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         }
     }
 
-    private static func inputSummary(
+    static func inputSummary(
         input: ProviderInput,
         costMultiplier: Double,
         bounds: ClosedRange<Date>,
@@ -677,6 +687,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             entries: entries,
             totalTokens: totalTokens,
             totalCost: totalCost,
+            scanInterval: Self.overlap(source, bounds),
             coveredInterval: coveredInterval,
             coveredDayCount: coveredDayCount,
             hasCompleteTokenHistory: hasCompleteTokenHistory,

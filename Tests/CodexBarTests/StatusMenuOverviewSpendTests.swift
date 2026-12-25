@@ -781,7 +781,10 @@ extension StatusMenuTests {
         #expect(duplicateScopes.spend == enabledRoster)
         #expect(Set(overviewRows) == Set(scopes.visible.map { "overviewRow-\($0.rawValue)" }))
         #expect(overviewRows.count == 6)
-        #expect(ids.contains("overviewSpendSummary"))
+        let chartIndex = try #require(ids.firstIndex(of: "overviewTokenTrend"))
+        let summaryIndex = try #require(ids.firstIndex(of: "overviewSpendSummary"))
+        #expect(chartIndex < summaryIndex)
+        #expect(ids[chartIndex..<summaryIndex].filter { $0.hasPrefix("overviewRow-") } == overviewRows)
         #expect(ids.contains("overviewShareStats"))
         let shareItem = try #require(menu.items.first {
             ($0.representedObject as? String) == "overviewShareStats"
@@ -808,6 +811,62 @@ extension StatusMenuTests {
         }
 
         #expect(try !self.overviewSpendSummaryIsPresent(style: .both, costUsageEnabled: false))
+    }
+
+    @Test
+    func `pre-publication overview trend ignores pi as a missing subscription`() throws {
+        self.disableMenuCardsForTesting()
+        let settings = self.makeSettings()
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.costUsageEnabled = true
+        enableTestProviders([.codex, .pi], settings: settings)
+
+        let store = self.makeCodexStore(settings: settings, dashboardAuthorized: false)
+        let now = Date()
+        let components = settings.costUsageBucketCalendar.dateComponents([.year, .month, .day], from: now)
+        let day = try String(
+            format: "%04d-%02d-%02d",
+            #require(components.year),
+            #require(components.month),
+            #require(components.day))
+        store._setTokenSnapshotForTesting(CostUsageTokenSnapshot(
+            sessionTokens: 100,
+            sessionCostUSD: 1,
+            last30DaysTokens: 100,
+            last30DaysCostUSD: 1,
+            costProvenance: .listPriceEstimate,
+            daily: [
+                CostUsageDailyReport.Entry(
+                    date: day,
+                    inputTokens: 60,
+                    outputTokens: 40,
+                    totalTokens: 100,
+                    requestCount: 1,
+                    costUSD: 1,
+                    modelsUsed: ["test-model"],
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: now), provider: .codex)
+
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: UsageFetcher().loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: self.makeStatusBarForTesting())
+        defer { controller.releaseStatusItemsForTesting() }
+
+        let model = controller.overviewSpendDashboardModel(
+            providers: [.codex, .pi],
+            includeOverviewTrend: true,
+            now: now)
+        let trend = try #require(model.overviewTrend)
+        #expect(trend.providers == [.codex])
+        #expect(trend.week.total.value == 100)
+        #expect(!trend.week.total.hasGap)
     }
 
     private func overviewSpendSummaryIsPresent(
