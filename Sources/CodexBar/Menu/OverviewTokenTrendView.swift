@@ -102,12 +102,18 @@ struct OverviewTokenTrendView: View {
         var notes = counts.indices.compactMap { index -> String? in
             let count = counts[index]
             guard count.partial else { return nil }
-            let reason = count.hasGap
-                ? (count.value == nil ? L("Unavailable") : L("codex_workspaces_partial_data"))
-                : L("Partial local history · recorded token subtotal")
+            let reason: String = if count.hasDailyOnlyGap, !count.hasMissingGap {
+                self.dailyOnlyReason
+            } else if count.hasGap, count.value == nil {
+                L("Unavailable")
+            } else if count.hasGap {
+                L("codex_workspaces_partial_data")
+            } else {
+                L("Partial local history · recorded token subtotal")
+            }
             return self.name(index) + " · " + reason
         }
-        if counts.contains(where: \.hasGap) {
+        if counts.contains(where: \.hasMissingGap) {
             notes.append(L("Turn on cost tracking or refresh after using a supported provider."))
         }
         return notes.isEmpty ? self.subtitle(for: selection) : notes.joined(separator: "\n")
@@ -266,8 +272,13 @@ struct OverviewTokenTrendView: View {
         return (count.partial ? "~" : "") + ShareStatsFormatting.compactCount(value)
     }
 
+    private var dailyOnlyReason: String {
+        L("Daily tokens") + " (" + self.title(.week) + " / " + self.title(.month) + ")"
+    }
+
     private func exact(_ count: OverviewTokenTrend.Count) -> String {
         guard let value = count.value else {
+            if count.hasDailyOnlyGap, !count.hasMissingGap { return self.dailyOnlyReason }
             return count.hasGap ? L("Unavailable") : L("No data")
         }
         return (count.partial ? "~" : "") + L("%@ tokens", codexBarLocalizedInteger(value))

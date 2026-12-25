@@ -463,82 +463,6 @@ struct OverviewTokenTrendTests {
     }
 
     @Test
-    func `older unknown billing rows outside the chart window do not blank recent counts`() throws {
-        var la = self.calendar
-        la.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
-        let iso = ISO8601DateFormatter()
-        let now = try #require(iso.date(from: "2025-01-02T09:05:00Z")) // 2025-01-02 01:05 PST
-        let withoutAggregate = CostUsageTokenSnapshot(
-            sessionTokens: 20,
-            sessionCostUSD: nil,
-            last30DaysTokens: nil,
-            last30DaysCostUSD: nil,
-            historyDays: 45,
-            historyCoverageIsEstablished: true,
-            daily: [
-                .init(
-                    date: "2024-11-28",
-                    inputTokens: nil,
-                    outputTokens: nil,
-                    totalTokens: nil,
-                    costUSD: nil,
-                    modelsUsed: nil,
-                    modelBreakdowns: nil),
-                .init(
-                    date: "2025-01-02",
-                    inputTokens: nil,
-                    outputTokens: nil,
-                    totalTokens: 20,
-                    costUSD: nil,
-                    modelsUsed: nil,
-                    modelBreakdowns: nil),
-            ],
-            updatedAt: now)
-        let trend = try #require(OverviewTokenTrend(
-            inputs: [.init(provider: .openai, displayName: "OpenAI", snapshot: withoutAggregate)],
-            now: now,
-            calendar: la))
-        #expect(trend.week.total.value == 20)
-        #expect(trend.month.total.value == 20)
-
-        let withMismatchedAggregate = CostUsageTokenSnapshot(
-            sessionTokens: 20,
-            sessionCostUSD: nil,
-            last30DaysTokens: 100,
-            last30DaysCostUSD: nil,
-            historyDays: 45,
-            historyCoverageIsEstablished: true,
-            daily: withoutAggregate.daily,
-            updatedAt: now)
-        #expect(OverviewTokenTrend(
-            inputs: [.init(provider: .openai, displayName: "OpenAI", snapshot: withMismatchedAggregate)],
-            now: now,
-            calendar: la) == nil)
-    }
-
-    @Test
-    @MainActor
-    func `idle provider plus missing provider keeps dash total and surfaces gap warning`() throws {
-        let trend = try #require(OverviewTokenTrend(
-            inputs: [self.input(.codex, today: 0)],
-            missingProviders: [.claude],
-            now: self.now,
-            calendar: self.calendar))
-        #expect(trend.week.total.value == nil)
-        #expect(trend.week.total.hasGap)
-
-        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
-            let view = OverviewTokenTrendView(trend: trend)
-            let subtitle = view.subtitle(for: .init(period: .week))
-            let help = view.coverageHelp(for: .init(period: .week))
-            #expect(subtitle == "Last 7 days · Partial data")
-            #expect(help.contains("Claude · Unavailable"))
-            #expect(!help.contains("Codex"))
-            #expect(help.contains("Turn on cost tracking or refresh after using a supported provider."))
-        }
-    }
-
-    @Test
     func `colliding UTC billing days across Azores DST fall-back preserve idle source-day hours`() throws {
         var azores = self.calendar
         azores.timeZone = try #require(TimeZone(identifier: "Atlantic/Azores"))
@@ -817,5 +741,180 @@ struct OverviewTokenTrendTests {
         let image = try #require(renderer.nsImage)
         #expect(image.size.width <= 340)
         #expect(image.size.height > 150)
+    }
+}
+
+extension OverviewTokenTrendTests {
+    @Test
+    func `older unknown billing rows outside the chart window do not blank recent counts`() throws {
+        var la = self.calendar
+        la.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let iso = ISO8601DateFormatter()
+        let now = try #require(iso.date(from: "2025-01-02T09:05:00Z")) // 2025-01-02 01:05 PST
+        let withoutAggregate = CostUsageTokenSnapshot(
+            sessionTokens: 20,
+            sessionCostUSD: nil,
+            last30DaysTokens: nil,
+            last30DaysCostUSD: nil,
+            historyDays: 45,
+            historyCoverageIsEstablished: true,
+            daily: [
+                .init(
+                    date: "2024-11-28",
+                    inputTokens: nil,
+                    outputTokens: nil,
+                    totalTokens: nil,
+                    costUSD: nil,
+                    modelsUsed: nil,
+                    modelBreakdowns: nil),
+                .init(
+                    date: "2025-01-02",
+                    inputTokens: nil,
+                    outputTokens: nil,
+                    totalTokens: 20,
+                    costUSD: nil,
+                    modelsUsed: nil,
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: now)
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [.init(provider: .openai, displayName: "OpenAI", snapshot: withoutAggregate)],
+            now: now,
+            calendar: la))
+        #expect(trend.week.total.value == 20)
+        #expect(trend.month.total.value == 20)
+
+        // An unknown bucket eight days ago stays unknown in 30D without erasing the recent 7D total.
+        let unknownInside30D = CostUsageTokenSnapshot(
+            sessionTokens: 20,
+            sessionCostUSD: nil,
+            last30DaysTokens: nil,
+            last30DaysCostUSD: nil,
+            historyDays: 45,
+            historyCoverageIsEstablished: true,
+            daily: [
+                .init(
+                    date: "2024-12-25",
+                    inputTokens: nil,
+                    outputTokens: nil,
+                    totalTokens: nil,
+                    costUSD: nil,
+                    modelsUsed: nil,
+                    modelBreakdowns: nil),
+                .init(
+                    date: "2025-01-02",
+                    inputTokens: nil,
+                    outputTokens: nil,
+                    totalTokens: 20,
+                    costUSD: nil,
+                    modelsUsed: nil,
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: now)
+        let eightDaysAgoTrend = try #require(OverviewTokenTrend(
+            inputs: [.init(provider: .openai, displayName: "OpenAI", snapshot: unknownInside30D)],
+            now: now,
+            calendar: la))
+        let dec24PST = try #require(la.date(from: DateComponents(year: 2024, month: 12, day: 24)))
+        #expect(eightDaysAgoTrend.week.total.value == 20)
+        #expect(eightDaysAgoTrend.month.total.value == 20)
+        #expect(eightDaysAgoTrend.month.total.hasGap)
+        #expect(eightDaysAgoTrend.month.buckets.first { $0.date == dec24PST }?.total.value == nil)
+
+        let withMismatchedAggregate = CostUsageTokenSnapshot(
+            sessionTokens: 20,
+            sessionCostUSD: nil,
+            last30DaysTokens: 100,
+            last30DaysCostUSD: nil,
+            historyDays: 45,
+            historyCoverageIsEstablished: true,
+            daily: withoutAggregate.daily,
+            updatedAt: now)
+        #expect(OverviewTokenTrend(
+            inputs: [.init(provider: .openai, displayName: "OpenAI", snapshot: withMismatchedAggregate)],
+            now: now,
+            calendar: la) == nil)
+    }
+
+    @Test
+    @MainActor
+    func `idle provider plus missing provider keeps dash total and surfaces gap warning`() throws {
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [self.input(.codex, today: 0)],
+            missingProviders: [.claude],
+            now: self.now,
+            calendar: self.calendar))
+        #expect(trend.week.total.value == nil)
+        #expect(trend.week.total.hasGap)
+
+        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            let view = OverviewTokenTrendView(trend: trend)
+            let subtitle = view.subtitle(for: .init(period: .week))
+            let help = view.coverageHelp(for: .init(period: .week))
+            #expect(subtitle == "Last 7 days · Partial data")
+            #expect(help.contains("Claude · Unavailable"))
+            #expect(!help.contains("Codex"))
+            #expect(help.contains("Turn on cost tracking or refresh after using a supported provider."))
+        }
+    }
+
+    @Test
+    @MainActor
+    func `daily-only provider 24H tooltip points to 7D and 30D instead of refresh`() throws {
+        var la = self.calendar
+        la.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let iso = ISO8601DateFormatter()
+        let jan01Start = try #require(iso.date(from: "2025-01-01T00:00:00Z"))
+        let jan02Start = try #require(iso.date(from: "2025-01-02T00:00:00Z"))
+        let jan03Start = try #require(iso.date(from: "2025-01-03T00:00:00Z"))
+        let now = try #require(iso.date(from: "2025-01-02T09:05:00Z"))
+        let jan01Hour22PST = try #require(iso.date(from: "2025-01-02T06:00:00Z"))
+        let apiUsage = OpenAIAPIUsageSnapshot(
+            daily: [
+                .init(
+                    day: "2025-01-01",
+                    startTime: jan01Start,
+                    endTime: jan02Start,
+                    costUSD: 0,
+                    requests: 0,
+                    inputTokens: 0,
+                    cachedInputTokens: 0,
+                    outputTokens: 0,
+                    totalTokens: 0,
+                    lineItems: [],
+                    models: []),
+                .init(
+                    day: "2025-01-02",
+                    startTime: jan02Start,
+                    endTime: jan03Start,
+                    costUSD: 1.5,
+                    requests: 5,
+                    inputTokens: 7000,
+                    cachedInputTokens: 0,
+                    outputTokens: 3000,
+                    totalTokens: 10000,
+                    lineItems: [],
+                    models: []),
+            ],
+            updatedAt: now,
+            historyDays: 30)
+        let trend = try #require(OverviewTokenTrend(
+            inputs: [.init(provider: .openai, displayName: "OpenAI", snapshot: apiUsage.toCostUsageTokenSnapshot())],
+            now: now,
+            calendar: la))
+        let hoveredBucket = try #require(trend.hours.buckets.first { $0.date == jan01Hour22PST })
+        #expect(hoveredBucket.total.value == nil)
+        #expect(hoveredBucket.total.hasDailyOnlyGap)
+        #expect(!hoveredBucket.total.hasMissingGap)
+
+        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            let view = OverviewTokenTrendView(trend: trend)
+            let hoveredSelection = OverviewTrendSelection(period: .hours, hovered: jan01Hour22PST)
+            let help = view.coverageHelp(for: hoveredSelection)
+            let subtitle = view.subtitle(for: hoveredSelection)
+            #expect(help.contains("OpenAI · Daily tokens (7D / 30D)"))
+            #expect(!help.contains("Turn on cost tracking or refresh"))
+            #expect(subtitle.contains("Daily tokens (7D / 30D)"))
+        }
     }
 }
