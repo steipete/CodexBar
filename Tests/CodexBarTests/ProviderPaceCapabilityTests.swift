@@ -94,7 +94,7 @@ struct ProviderPaceCapabilityTests {
     }
 
     @Test
-    func `Vercel calendar reset pace applies only to extra windows`() throws {
+    func `Vercel calendar reset pace applies only to extra windows`() {
         let now = Date(timeIntervalSince1970: 1_750_000_000)
         let reset = now.addingTimeInterval(15 * 24 * 60 * 60)
         let window = Self.window(minutes: Self.monthlyWindowSentinelMinutes, resetsAt: reset)

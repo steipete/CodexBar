@@ -56,7 +56,7 @@ struct CLISnapshotTests {
             primary: RateWindow(
                 usedPercent: 20,
                 windowMinutes: 300,
-                resetsAt: now.addingTimeInterval(10_800),
+                resetsAt: now.addingTimeInterval(10800),
                 resetDescription: nil),
             updatedAt: now)
         let pace = try #require(CLIRenderer.providerPacePayload(provider: .codex, snapshot: snapshot, now: now))

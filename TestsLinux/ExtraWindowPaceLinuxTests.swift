@@ -19,7 +19,10 @@ struct ExtraWindowPaceLinuxTests {
             let snapshot = UsageSnapshot(
                 primary: nil,
                 secondary: nil,
-                extraRateWindows: [NamedRateWindow(id: "token-pass-monthly", title: "Token Pass monthly", window: window)],
+                extraRateWindows: [NamedRateWindow(
+                    id: "token-pass-monthly",
+                    title: "Token Pass monthly",
+                    window: window)],
                 updatedAt: now)
             let pace = try #require(CLIRenderer.providerPacePayload(provider: .vercel, snapshot: snapshot, now: now))
             #expect(pace.primary == nil)
@@ -170,7 +173,7 @@ struct ExtraWindowPaceLinuxTests {
             extraRateWindows: [NamedRateWindow(
                 id: "token-pass-monthly",
                 title: "Token Pass monthly",
-                window: Self.monthlyWindow(used: used, reset: reset))],
+                window: self.monthlyWindow(used: used, reset: reset))],
             updatedAt: now)
     }
 }

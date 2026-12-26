@@ -597,7 +597,7 @@ Note: Using CLI fallback
 ```
 
 When a provider has pace for named extra usage windows, JSON adds `pace.extraWindows`, keyed by each visible window's
-stable ID. Only named windows selected for CLI text/card output are considered, so JSON pace entries match the CLI's
+stable ID. Only named windows selected for CLI output are considered, so JSON pace entries match the CLI's
 visible extra rows. The field is omitted when no visible extra window has a forecast. Existing `primary`, `secondary`,
 and `tertiary` pace fields keep their shapes. Vercel uses this for **Token Pass monthly**; its personal-budget view is
 unchanged.
