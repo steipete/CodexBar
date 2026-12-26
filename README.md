@@ -213,7 +213,7 @@ See [CLI configuration](docs/cli-configuration.md) for the full flow.
 - [Higgsfield](docs/higgsfield.md) — Higgsfield CLI session for the selected workspace’s remaining credits and plan.
 - [Google AI Ultra](docs/googleaiultra.md) — Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent or OMP CLI.
 - [Proton Lumo](docs/lumo.md) — Remaining Lumo API credit balance from the read-only Lumo Code file login or a manual AUTH cookie.
-- [Hetzner](docs/hetzner.md) — Read-only project API token for the next inference invoice and per-token caps.
+- [Hetzner](docs/hetzner.md) — Read-only project API token for a reconstructed inference invoice estimate and per-token caps.
 <!-- End generated provider additions -->
 - Open to new providers: [provider authoring guide](docs/provider.md).
 

@@ -14,36 +14,36 @@ struct HetznerPluginTests {
     func `all pages contribute reported net spend in the billing currency`(
         engine: ProviderPluginEngineKind) async throws
     {
-        let firstToken = Self.token(id: 658_676_205_486_081, net: "2.1400", cap: "10.00")
-        let secondToken = Self.token(id: 658_676_205_486_082, net: "0.3600")
+        let firstToken = Self.token(id: 11, net: "2.1400", cap: "10.00")
+        let secondToken = Self.token(id: 12, net: "0.3600")
         let usage = try await Self.fetch(engine, replies: [
             .init(Self.pricingURL, #"{"pricing":{"currency":"EUR"}}"#),
             .init(Self.tokensURL + "1", Self.page(firstToken, next: 2, count: 2)),
             .init(Self.tokensURL + "2", Self.page(secondToken, number: 2, count: 2)),
-            .init(Self.modelsURL(658_676_205_486_081), Self.modelsPage()),
-            .init(Self.modelsURL(658_676_205_486_082), Self.modelsPage()),
+            .init(Self.modelsURL(11), Self.modelsPage()),
+            .init(Self.modelsURL(12), Self.modelsPage()),
         ])
 
         #expect(usage.providerCost?.used == 2.50)
         #expect(usage.providerCost?.currencyCode == "EUR")
-        #expect(usage.providerCost?.period == "Next invoice (excl. VAT)")
+        #expect(usage.providerCost?.period == "Est. project invoice (excl. VAT)")
         #expect(usage.providerCost?.limit == 0)
         #expect(usage.providerCost?.balance == nil)
         #expect(abs((usage.primary?.usedPercent ?? -1) - 21.4) < 0.000_001)
         #expect(usage.primary?.resetDescription == "€2.14 / €10.00")
         #expect(usage.primary?.quotaLimit == 10)
         #expect(usage.primary?.quotaUnit == "EUR")
-        #expect(usage.identity?.loginMethod == "Next invoice: €2.50")
+        #expect(usage.identity?.loginMethod == "Est. invoice: €2.50")
         #expect(usage.secondary == nil)
         let spend = try #require(usage.details.first { $0.title == "Spend" })
         #expect(spend.rows.map(\.label) == [
-            "Next invoice (excl. VAT)",
+            "Est. project invoice (excl. VAT)",
             "Consumed this month",
-            "Next invoice timing",
+            "Estimate timing",
         ])
-        #expect(spend.rows.map(\.value) == ["€2.50", "€2.50", "Deferred (under €10 min, up to 3 mo)"])
+        #expect(spend.rows.map(\.value) == ["€2.50", "€2.50", "Deferred under €10"])
         let tokens = try #require(usage.details.first { $0.title == "Inference tokens" })
-        #expect(tokens.rows.map(\.label) == ["token-658676205486081", "token-658676205486082"])
+        #expect(tokens.rows.map(\.label) == ["token-11", "token-12"])
         #expect(tokens.rows[0].value == "€2.14 / €10.00")
         #expect(tokens.rows[1].secondaryValue == "No cap")
     }
@@ -51,14 +51,18 @@ struct HetznerPluginTests {
     @Test(arguments: BundledPluginTestSupport.engines)
     func `empty projects and reported zero retain the billing currency`(engine: ProviderPluginEngineKind) async throws {
         for tokens in ["", Self.token(id: 1, net: "0.0000")] {
-            let usage = try await Self.fetch(engine, replies: [
+            var replies: [Reply] = [
                 .init(Self.pricingURL, #"{"pricing":{"currency":"USD"}}"#),
                 .init(Self.tokensURL + "1", Self.page(tokens, count: tokens.isEmpty ? 0 : 1)),
-            ])
+            ]
+            if !tokens.isEmpty {
+                replies.append(.init(Self.modelsURL(1), Self.modelsPage()))
+            }
+            let usage = try await Self.fetch(engine, replies: replies)
             #expect(usage.providerCost?.used == 0)
             #expect(usage.providerCost?.currencyCode == "USD")
             #expect(usage.primary == nil)
-            #expect(usage.identity?.loginMethod == "Next invoice: $0.00")
+            #expect(usage.identity?.loginMethod == "Est. invoice: $0.00")
             #expect(usage.details.first { $0.title == "Spend" }?.rows.first?.value == "$0.00")
         }
     }
@@ -80,7 +84,25 @@ struct HetznerPluginTests {
         #expect(usage.providerCost?.used == 0.07)
         #expect(usage.details.first { $0.title == "Spend" }?.rows[1].value == "€0.05")
         #expect(usage.details.first { $0.title == "Spend" }?.rows[1].secondaryValue == "€0.07")
-        #expect(usage.identity?.loginMethod == "Next invoice: €0.07")
+        #expect(usage.identity?.loginMethod == "Est. invoice: €0.07")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `zero token net still bills positive model usage`(engine: ProviderPluginEngineKind) async throws {
+        let usage = try await Self.fetch(engine, replies: [
+            .init(Self.pricingURL, #"{"pricing":{"currency":"EUR"}}"#),
+            .init(Self.tokensURL + "1", Self.page(Self.token(id: 4, net: "0.0000"), count: 1)),
+            .init(
+                Self.modelsURL(4),
+                Self.modelsPage(Self.model(id: 9, input: ("1000", "0.0000")))),
+        ])
+        #expect(usage.providerCost?.used == 0.01)
+        #expect(usage.identity?.loginMethod == "Est. invoice: €0.01")
+        #expect(usage.details.first { $0.title == "Spend" }?.rows.map(\.value) == [
+            "€0.01",
+            "€0.00",
+            "Deferred under €10",
+        ])
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -136,7 +158,7 @@ struct HetznerPluginTests {
                 $0.label == "Carried over" && $0.value == "€3.00"
             } == true)
             #expect(november.details.first { $0.title == "Spend" }?.rows.last?.value
-                == "Deferred (under €10 min, up to 3 mo)")
+                == "Deferred under €10")
 
             let december = try await Self.fetch(
                 engine,

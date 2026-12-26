@@ -219,7 +219,8 @@ defineProvider({
       const tokens: TokenSpend[] = [];
       for (const token of listed) {
         const meteredCents = ceilCents(token.usedText);
-        const rounded = hasPositiveDecimal(token.usedText) ? await modelRoundedCents(token.id) : 0;
+        // usage.net can stay 0.0000 while a model line still has billable amount, so always read /models.
+        const rounded = await modelRoundedCents(token.id);
         tokens.push({ ...token, billedCents: Math.max(rounded, meteredCents) });
       }
       return tokens;
@@ -357,7 +358,7 @@ defineProvider({
     const carryover = invoice.carryoverCents / 100;
     const fmt = (value: number) => ctx.format.currency(value, currency);
     const minimum = currency === "EUR" ? "€10" : "$10";
-    const period = "Next invoice (excl. VAT)";
+    const period = "Est. project invoice (excl. VAT)";
     const [year, monthNumber] = month.split("-").map(Number);
     const resetsAt = new Date(Date.UTC(year, monthNumber, 1)).toISOString();
 
@@ -368,7 +369,7 @@ defineProvider({
     } else if (invoice.nextInvoiceCents > 0 && invoice.cycleMonths >= 3) {
       timing = "End of month (3-mo cycle)";
     } else if (invoice.nextInvoiceCents > 0) {
-      timing = `Deferred (under ${minimum} min, up to 3 mo)`;
+      timing = `Deferred under ${minimum}`;
       timingProgress = invoice.nextInvoiceCents / 1000;
     }
 
@@ -389,7 +390,7 @@ defineProvider({
       spendRows.push({ label: "Carried over", value: fmt(carryover) });
     }
     spendRows.push({
-      label: "Next invoice timing",
+      label: "Estimate timing",
       value: timing,
       ...(timingProgress != null ? { progress: timingProgress } : {}),
     });
@@ -433,9 +434,9 @@ defineProvider({
           }
         : {}),
       cost: { used: nextInvoice, limit: 0, currency, period, resetsAt },
-      identity: { loginMethod: `Next invoice: ${fmt(nextInvoice)}` },
+      identity: { loginMethod: `Est. invoice: ${fmt(nextInvoice)}` },
       details,
-      dataConfidence: "exact",
+      dataConfidence: "estimated",
     };
   },
 });

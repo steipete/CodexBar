@@ -18,9 +18,9 @@ struct HetznerScreenshotRenderTests {
             hidePersonalInfo: true,
             now: now)
 
-        #expect(model.planText == "Next invoice: €0.38")
+        #expect(model.planText == "Est. invoice: €0.38")
         #expect(model.metrics.map(\.title) == ["API key limit"])
-        #expect(model.providerCost?.spendLine == "Next invoice (excl. VAT): €0.38")
+        #expect(model.providerCost?.spendLine == "Est. project invoice (excl. VAT): €0.38")
         #expect(model.providerDetails.map(\.title) == ["Spend", "Inference tokens"])
         #expect(model.providerDetails[1].rows.map(\.label) == ["token-1", "token-2"])
 
@@ -48,14 +48,14 @@ struct HetznerScreenshotRenderTests {
                 quotaUnit: "EUR"),
             secondary: nil,
             providerCost: ProviderCostSnapshot(
-                used: 0.38, limit: 0, currencyCode: "EUR", period: "Next invoice (excl. VAT)", updatedAt: now),
+                used: 0.38, limit: 0, currencyCode: "EUR", period: "Est. project invoice (excl. VAT)", updatedAt: now),
             details: [
                 ProviderDetailSection(title: "Spend", rows: [
-                    .init(label: "Next invoice (excl. VAT)", value: "€0.38"),
+                    .init(label: "Est. project invoice (excl. VAT)", value: "€0.38"),
                     .init(label: "Consumed this month", value: "€0.35", secondaryValue: "€0.38"),
                     .init(
-                        label: "Next invoice timing",
-                        value: "Deferred (under €10 min, up to 3 mo)",
+                        label: "Estimate timing",
+                        value: "Deferred under €10",
                         progress: .init(used: 0.038, total: 1)),
                 ]),
                 ProviderDetailSection(title: "Inference tokens", rows: [
@@ -68,6 +68,6 @@ struct HetznerScreenshotRenderTests {
                 providerID: .hetzner,
                 accountEmail: nil,
                 accountOrganization: nil,
-                loginMethod: "Next invoice: €0.38"))
+                loginMethod: "Est. invoice: €0.38"))
     }
 }

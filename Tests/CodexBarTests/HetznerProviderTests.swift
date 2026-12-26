@@ -27,17 +27,17 @@ struct HetznerProviderTests {
             hidePersonalInfo: false,
             now: now)
 
-        #expect(model.planText == "Next invoice: €7.07")
+        #expect(model.planText == "Est. invoice: €7.07")
         #expect(model.metrics.map(\.title) == ["API key limit"])
         #expect(model.metrics.first?.percent == 25)
         #expect(model.metrics.first?.detailText == "€2.50 / €10.00")
-        #expect(model.providerCost?.spendLine == "Next invoice (excl. VAT): €7.07")
+        #expect(model.providerCost?.spendLine == "Est. project invoice (excl. VAT): €7.07")
         #expect(model.providerCost?.percentUsed == nil)
         #expect(model.providerDetails.map(\.title) == ["Spend", "Inference tokens"])
         #expect(model.providerDetails[0].rows.map(\.label) == [
             "Consumed this month",
             "Carried over",
-            "Next invoice timing",
+            "Estimate timing",
         ])
         #expect(model.providerDetails[1].rows.map(\.label) == ["prod-key"])
         #expect(model.providerDetails[1].rows.first?.progress?.usedPercent == 25)
@@ -49,10 +49,10 @@ struct HetznerProviderTests {
             context: RenderContext(header: metadata.displayName, status: nil, useColor: false, resetStyle: .countdown),
             now: now)
         #expect(text.contains("API key limit:"))
-        #expect(text.contains("Next invoice (excl. VAT): €7.07"))
+        #expect(text.contains("Est. project invoice (excl. VAT): €7.07"))
         #expect(text.contains("Consumed this month: €2.50"))
         #expect(text.contains("prod-key: €2.50 / €10.00"))
-        #expect(text.contains("Plan: Next invoice: €7.07"))
+        #expect(text.contains("Plan: Est. invoice: €7.07"))
     }
 
     @Test
@@ -158,6 +158,28 @@ struct HetznerProviderTests {
             provider: .hetzner,
             settings: settings,
             environment: ["HETZNER_PROJECT_API_TOKEN": "fixture-key"])) == true)
+        #expect(
+            HetznerProviderDescriptor.descriptor.fetchPlan.unavailableMessage
+                == "Set a read-only Hetzner project API token in Settings or HETZNER_PROJECT_API_TOKEN.")
+        #expect(
+            ProviderFetchError.noAvailableStrategy(.hetzner).errorDescription
+                == "Set a read-only Hetzner project API token in Settings or HETZNER_PROJECT_API_TOKEN.")
+    }
+
+    @Test
+    func `menu card localizes estimate timing and keeps token names canonical`() throws {
+        let details = try [ProviderDetailSection(title: "Spend", rows: [
+            .init(label: "Estimate timing", value: "Deferred under €10"),
+            .init(label: "prod-key", value: "€2.50 / €10.00", secondaryValue: "No cap"),
+        ])]
+        CodexBarLocalizationOverride.$appLanguage.withValue("de") {
+            let localized = UsageMenuCardView.Model.localizedProviderDetails(details, provider: .hetzner)[0]
+            #expect(localized.rows[0].label == "Zeitpunkt der Schätzung")
+            #expect(localized.rows[0].value == "Zurückgestellt unter 10 €")
+            #expect(localized.rows[1].label == "prod-key")
+            #expect(localized.rows[1].value == "€2.50 / €10.00")
+            #expect(localized.rows[1].secondaryValue == "Kein Limit")
+        }
     }
 
     @Test
@@ -220,15 +242,15 @@ struct HetznerProviderTests {
                 quotaUnit: "EUR"),
             secondary: nil,
             providerCost: ProviderCostSnapshot(
-                used: 7.07, limit: 0, currencyCode: "EUR", period: "Next invoice (excl. VAT)", updatedAt: now),
+                used: 7.07, limit: 0, currencyCode: "EUR", period: "Est. project invoice (excl. VAT)", updatedAt: now),
             details: [
                 ProviderDetailSection(title: "Spend", rows: [
-                    .init(label: "Next invoice (excl. VAT)", value: "€7.07"),
+                    .init(label: "Est. project invoice (excl. VAT)", value: "€7.07"),
                     .init(label: "Consumed this month", value: "€2.50"),
                     .init(label: "Carried over", value: "€4.57"),
                     .init(
-                        label: "Next invoice timing",
-                        value: "Deferred (under €10 min, up to 3 mo)",
+                        label: "Estimate timing",
+                        value: "Deferred under €10",
                         progress: .init(used: 0.707, total: 1)),
                 ]),
                 ProviderDetailSection(title: "Inference tokens", rows: [
@@ -240,7 +262,7 @@ struct HetznerProviderTests {
                 providerID: .hetzner,
                 accountEmail: nil,
                 accountOrganization: nil,
-                loginMethod: "Next invoice: €7.07"))
+                loginMethod: "Est. invoice: €7.07"))
     }
 
     private static func uncappedSnapshot(now: Date) throws -> UsageSnapshot {
@@ -248,10 +270,10 @@ struct HetznerProviderTests {
             primary: nil,
             secondary: nil,
             providerCost: ProviderCostSnapshot(
-                used: 2.50, limit: 0, currencyCode: "EUR", period: "Next invoice (excl. VAT)", updatedAt: now),
+                used: 2.50, limit: 0, currencyCode: "EUR", period: "Est. project invoice (excl. VAT)", updatedAt: now),
             details: [
                 ProviderDetailSection(title: "Spend", rows: [
-                    .init(label: "Next invoice (excl. VAT)", value: "€2.50"),
+                    .init(label: "Est. project invoice (excl. VAT)", value: "€2.50"),
                 ]),
             ],
             updatedAt: now,
@@ -259,7 +281,7 @@ struct HetznerProviderTests {
                 providerID: .hetzner,
                 accountEmail: nil,
                 accountOrganization: nil,
-                loginMethod: "Next invoice: €2.50"))
+                loginMethod: "Est. invoice: €2.50"))
     }
 
     private func makeSettings(suiteName: String) -> SettingsStore {

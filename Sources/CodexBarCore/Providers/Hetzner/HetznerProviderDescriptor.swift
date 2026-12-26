@@ -17,6 +17,7 @@ public enum HetznerProviderDescriptor {
         missingCredentialMessage: { _ in
             "Set a read-only Hetzner project API token in Settings or HETZNER_PROJECT_API_TOKEN."
         },
+        unavailableMessage: "Set a read-only Hetzner project API token in Settings or HETZNER_PROJECT_API_TOKEN.",
         menuBarMetrics: ProviderMenuBarMetricCapabilities(supported: [.automatic, .primary]),
         presentation: ProviderUsagePresentation(
             identityPresenter: { provider, snapshot in
@@ -27,11 +28,11 @@ public enum HetznerProviderDescriptor {
                 .init(
                     showsGenericFallback: false,
                     menuCardStyle: .payAsYouGoSpend,
-                    replacedDetailRows: ["Spend": ["Next invoice (excl. VAT)"]])
+                    replacedDetailRows: ["Spend": ["Est. project invoice (excl. VAT)"]])
             },
             semanticWindowResolver: { ProviderSemanticWindows(session: $0.primary, weekly: nil) },
             menuBarLayoutPrimaryLabel: "API key limit",
-            menuBarBalanceDetailLabels: ["Next invoice (excl. VAT)"],
+            menuBarBalanceDetailLabels: ["Est. project invoice (excl. VAT)"],
             automaticMenuBarShowsBalance: true,
             menuBarWindowResolver: { context in
                 context.metric == .automatic ? .resolved(nil) : .unhandled
