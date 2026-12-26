@@ -73,7 +73,13 @@ function rows(text, showIdentity) {
             var label = (copy && displayText(copy.title, false).trim()) ||
                 cadenceLabel(window.windowMinutes) || safeLabel || ["Session", "Weekly", "Additional"][index];
             var pace = entry.pace && entry.pace[key] ? entry.pace[key] : null;
-            windows.push({key: copy ? "extra:" + copy.id : key, label: label, minutes: number(window.windowMinutes),
+            var windowKey = copy ? "extra:" + copy.id : key;
+            if (entry.provider === "fireworks_nexus") {
+                // The same plan moves from secondary to primary between five-hour sessions.
+                var session = window.title === "5-hour" || (!window.title && window.windowMinutes === 300);
+                windowKey = session ? "session" : "plan";
+            }
+            windows.push({key: windowKey, label: label, minutes: number(window.windowMinutes),
                 remaining: left, resetsAt: window.resetsAt || "", pace: pace ? String(pace.summary || "") : "",
                 paceExpected: pace ? number(pace.expectedUsedPercent) : null,
                 paceDelta: pace ? number(pace.deltaPercent) : null});

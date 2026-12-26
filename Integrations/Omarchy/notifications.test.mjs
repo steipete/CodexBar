@@ -121,3 +121,24 @@ test('a stable-ID representative with a general title emits one alert per allowa
         'antigravity/extra:antigravity-quota-summary-gemini-synthetic-limited-weekly']);
     assert.equal(model.transition(low.state, entries(95), 10).events.length, 0);
 });
+
+test('Nexus sessions can close and reopen without resetting the plan or borrowing its quota', () => {
+    const session = {title: '5-hour', usedPercent: 80, windowMinutes: 300, resetsAt: '2027-01-02T05:00:00Z'};
+    for (const [title, windowMinutes] of [['Monthly', 44640], ['Trial', 10080]]) {
+        const plan = {title, usedPercent: 20, windowMinutes, resetsAt: '2027-02-01T00:00:00Z'};
+        const poll = (state, active, allowance) => model.transition(state, usage.rows(JSON.stringify([{
+            provider: 'fireworks_nexus', usage: {primary: active || allowance, secondary: active ? allowance : null}
+        }])), 10);
+        const initial = poll({}, session, plan);
+        const closed = poll(initial.state, null, plan);
+        assert.equal(closed.events.length, 0);
+        const reopened = poll(closed.state, {...session, usedPercent: 95}, plan);
+        assert.equal(reopened.events.length, 0);
+        const low = poll(reopened.state, null, {...plan, usedPercent: 95});
+        assert.deepEqual(Array.from(low.events, event => event.kind), ['low']);
+        const renewed = {...plan, usedPercent: 0, resetsAt: '2027-03-01T00:00:00Z'};
+        const reset = poll(low.state, session, renewed);
+        assert.deepEqual(Array.from(reset.events, event => event.kind), ['reset']);
+        assert.equal(poll(reset.state, null, renewed).events.length, 0);
+    }
+});
