@@ -340,6 +340,7 @@ CLI install:
 
 - [Starbridge](https://github.com/T0mSIlver/starbridge) — Community-maintained Android and web app that displays quota windows from the CodexBar CLI on macOS and Linux, with optional quota alerts.
 - [Notify! CodexBar](https://github.com/simplytoast1/notify-codexbar) — Community-maintained macOS companion that reads CodexBar CLI or local `codexbar serve` output and sends selected usage through [Notify!](https://getnotifyapp.com/) for iPhone/iPad widgets, Live Activities, and quota notifications.
+- [QuotaBar Go](https://github.com/akbokha/quotabar-go) — Self-hosted mobile dashboard for remaining allowances and reset times from the CodexBar CLI. Run it locally on your Mac, use the built-in encrypted Cloudflare sync, or adapt it to your own host to view the last reading while your Mac sleeps. No additional provider credentials required.
 
 ## Credits
 Inspired by [ccusage](https://github.com/ryoppippi/ccusage) (MIT), specifically the cost usage tracking.
