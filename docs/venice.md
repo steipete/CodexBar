@@ -17,6 +17,10 @@ Saved API accounts remain stored but do not own implicit Web requests. Switching
 the selected API account. Explicit CLI account selection (`--account`, `--account-index`, or `--all-accounts`)
 uses that API account even when Web is configured.
 
+A spendable USD or DIEM balance without an epoch allocation has no limit to measure against. CodexBar shows it as an
+amount, without a usage bar, and the menu bar **Auto %** and **Balance** elements show that amount. A DIEM epoch
+allocation keeps its percentage.
+
 If the API blocks consumption, CodexBar keeps the exhausted indicator and still shows a fetched balance as a neutral
 currency amount. It prefers the reported consumption currency, falls back to the other known balance, and preserves
 zero and negative balances. Blank currency amounts are treated as missing. A known balance does not imply that API calls are available; the unavailable-balance

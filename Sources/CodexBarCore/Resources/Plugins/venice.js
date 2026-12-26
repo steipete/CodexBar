@@ -81,10 +81,15 @@ defineProvider({
     const usd = optionalNumber(payload.balances.usd, "balances.usd");
     const allocation = optionalNumber(payload.diemEpochAllocation, "diemEpochAllocation");
 
-    let usedPercent = 0;
+    // A spendable balance has no limit to measure against, so it is an amount and not a quota window.
+    const prepaid = (value) => ({
+      details: [{ title: "Credits", rows: [{ label: "Balance", value }] }],
+      identity: {},
+    });
+
+    let usedPercent = 100;
     let resetDescription;
     if (!payload.canConsume) {
-      usedPercent = 100;
       const knownUSD = usd !== null && (currency === "USD" || diem === null);
       resetDescription = knownUSD
         ? ctx.format.usd(usd)
@@ -92,16 +97,15 @@ defineProvider({
           ? `DIEM ${diem.toFixed(2)}`
           : "Balance unavailable for API calls";
     } else if (currency === "USD" && usd !== null && usd > 0) {
-      resetDescription = `$${usd.toFixed(2)} USD remaining`;
+      return prepaid(ctx.format.usd(usd));
     } else if (currency !== "USD" && diem !== null && allocation !== null && allocation > 0) {
       usedPercent = ctx.pct(allocation - diem, allocation);
       resetDescription = `DIEM ${diem.toFixed(2)} / ${allocation.toFixed(2)} epoch allocation`;
     } else if (diem !== null && diem > 0) {
-      resetDescription = `DIEM ${diem.toFixed(2)} remaining`;
+      return prepaid(`DIEM ${diem.toFixed(2)}`);
     } else if (usd !== null && usd > 0) {
-      resetDescription = `$${usd.toFixed(2)} USD remaining`;
+      return prepaid(ctx.format.usd(usd));
     } else {
-      usedPercent = 100;
       resetDescription = "No Venice API balance available";
     }
 
