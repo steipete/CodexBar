@@ -1107,6 +1107,8 @@ extension UsageMenuCardView.Model {
     {
         let bindingProjection = Self.bindingQuotaProjection(input: input, primary: primary, snapshot: snapshot)
         let displayedUsedPercent = bindingProjection?.usedPercent ?? primary.usedPercent
+        let promotedPlan = ProviderDescriptorRegistry.descriptor(for: input.provider).presentation
+            .quotaWarningWindows(snapshot: snapshot)?.weekly == primary
         var presentation = Metric(
             id: "primary",
             title: title,
@@ -1116,7 +1118,7 @@ extension UsageMenuCardView.Model {
             warningMarkerPercents: Self.warningMarkerPercents(
                 thresholds: input.quotaWarningThresholds[
                     input.provider == .cursor && input.snapshot
-                        .flatMap(CursorProviderDescriptor.sharedWeeklyPool) != nil
+                        .flatMap(CursorProviderDescriptor.sharedWeeklyPool) != nil || promotedPlan
                         ? .weekly : .session,
                 ],
                 showUsed: input.usageBarsShowUsed),

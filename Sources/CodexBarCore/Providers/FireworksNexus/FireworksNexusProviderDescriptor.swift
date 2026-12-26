@@ -32,6 +32,7 @@ public enum FireworksNexusProviderDescriptor {
                     session: hasSession ? primary : nil,
                     weekly: snapshot.secondary?.measured ?? (hasSession ? nil : primary))
             },
+            usesSemanticQuotaWarnings: true,
             menuBarLayoutPrimaryLabel: "5-hour",
             // One saved menu bar choice covers the trial and the paid billing period.
             menuBarLayoutSecondaryLabel: "Plan",

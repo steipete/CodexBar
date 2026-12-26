@@ -69,6 +69,7 @@ extension UsageStore {
         let extraWindows = provider == .claude
             ? (snapshot.extraRateWindows ?? []).filter(Self.isClaudeNotifiableExtraWindow)
             : []
+        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).presentation
         let windows: [WarningLane]
         if source == .antigravityQuotaSummary {
             // Every model family owns its own threshold history; do not also warn on the aggregate minimum.
@@ -82,6 +83,13 @@ extension UsageStore {
                 }
                 return (lane, named.window, named.id, named.title)
             }
+        } else if let semantic = presentation.quotaWarningWindows(snapshot: snapshot) {
+            let sessionLabel = semantic.session?.title ?? presentation.menuBarLayoutPrimaryLabel
+            let planLabel = semantic.weekly?.title ?? presentation.menuBarLayoutSecondaryLabel
+            windows = [
+                (.session, semantic.session, nil, sessionLabel),
+                (.weekly, semantic.weekly, nil, planLabel),
+            ]
         } else {
             let primary: RateWindow?
             let secondary: RateWindow?
