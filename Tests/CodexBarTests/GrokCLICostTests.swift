@@ -31,12 +31,19 @@ struct GrokCLICostTests {
         #expect(payload.totals?.totalCostUSD == 0.25)
         #expect(payload.totals?.totalTokens == 125_100)
         #expect(payload.meteredCostUSD == nil)
+        let json = try #require(String(data: JSONEncoder().encode(payload), encoding: .utf8))
+        #expect(!json.contains("\"pricedTokens\""))
         #expect(snapshot.daily.map(\.date) == ["2026-08-17"])
         let text = CodexBarCLI.renderCostText(provider: .grok, snapshot: snapshot, useColor: false)
         #expect(text.contains("Today: $0.25 ·"))
         #expect(text.contains("API-equivalent estimate"))
         #expect(text.contains("Partial estimate: 1 recorded request had no price."))
         #expect(text.contains("The estimate covers 125,000 of 125,100 tokens."))
+
+        let bothDays = try await CostUsageFetcher(calendar: calendar).loadTokenSnapshot(
+            provider: .grok, environment: ["GROK_HOME": home.path], now: now, historyDays: 2)
+        let window = CodexBarCLI.renderCostText(provider: .grok, snapshot: bothDays, useColor: false)
+        #expect(window.contains("The estimate covers 125,000 of 125,800 tokens."))
     }
 
     @Test

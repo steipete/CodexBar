@@ -583,7 +583,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
         public let modelsUsed: [String]?
         public let modelBreakdowns: [ModelBreakdown]?
         /// Tokens included in the cost subtotal. A request count alone cannot establish this split.
-        public let pricedTokens: Int?
+        var pricedTokens: Int?
         public let unpricedRequestCount: Int?
         /// Per-event count of requests with valid vendor costs. Unlike the aggregate
         /// "costUSD != nil" check, this survives fail-closed aggregation when an invalid
@@ -605,9 +605,12 @@ public struct CostUsageDailyReport: Sendable, Codable {
         }
 
         fileprivate var tokenPricingCoverage: (priced: Int, total: Int)? {
-            guard let pricedTokens, let totalTokens, pricedTokens >= 0, pricedTokens <= totalTokens,
-                  self.costUSD.map({ $0.isFinite && $0 >= 0 }) ?? (pricedTokens == 0)
-            else { return nil }
+            guard let pricedTokens, let totalTokens, pricedTokens >= 0, pricedTokens <= totalTokens else { return nil }
+            if pricedTokens == 0 {
+                guard (self.costUSD ?? 0) == 0 else { return nil }
+            } else {
+                guard let costUSD, costUSD.isFinite, costUSD >= 0 else { return nil }
+            }
             return (pricedTokens, totalTokens)
         }
 
@@ -722,7 +725,6 @@ public struct CostUsageDailyReport: Sendable, Codable {
             costUSD: Double?,
             modelsUsed: [String]?,
             modelBreakdowns: [ModelBreakdown]?,
-            pricedTokens: Int? = nil,
             unpricedRequestCount: Int? = nil,
             unmeteredRequestCount: Int? = nil,
             estimatedRequestCount: Int? = nil,
@@ -739,7 +741,6 @@ public struct CostUsageDailyReport: Sendable, Codable {
             self.costUSD = costUSD
             self.modelsUsed = modelsUsed
             self.modelBreakdowns = modelBreakdowns
-            self.pricedTokens = pricedTokens
             self.unpricedRequestCount = unpricedRequestCount
             self.unmeteredRequestCount = unmeteredRequestCount
             self.estimatedRequestCount = estimatedRequestCount
@@ -1001,7 +1002,7 @@ extension CostUsageDailyReport {
             CostUsageDailyReport.entryAccumulationObserverForTesting?()
             #endif
             self.tokenMix.merge(.from(entry: entry))
-            self.pricedUsage.add(totalTokens: entry.tokenPricingCoverage?.priced, costUSD: entry.costUSD)
+            self.pricedUsage.addCost(entry.costUSD)
             if let total = entry.totalTokens {
                 self.totalTokens.add(total)
                 self.sawExplicitTotalTokens = true
@@ -1031,6 +1032,7 @@ extension CostUsageDailyReport {
             self.requestCount.add(entry.requestCount)
             // Classify each source before combining costs: a priced source cannot price another source's missing rows.
             self.coverage.add(entry)
+            self.pricedUsage.addTokens(entry.tokenPricingCoverage?.priced)
             self.entryCount += 1
             self.hasExplicitCoverage = self.hasExplicitCoverage
                 || entry.pricedRequestCount != nil || entry.unpricedRequestCount != nil
@@ -1076,11 +1078,11 @@ extension CostUsageDailyReport {
                 costUSD: self.pricedUsage.costUSD,
                 modelsUsed: modelsUsed,
                 modelBreakdowns: modelBreakdowns,
-                pricedTokens: self.pricedUsage.tokensAreComplete ? self.pricedUsage.totalTokens : nil,
                 unpricedRequestCount: includeCoverage ? self.coverage.exact?.unpriced : nil,
                 unmeteredRequestCount: includeCoverage ? self.coverage.exact?.unmetered : nil,
                 estimatedRequestCount: includeCoverage ? self.coverage.exact?.estimated : nil,
                 pricedRequestCount: includeCoverage ? self.coverage.exact?.priced : nil)
+            entry.pricedTokens = self.pricedUsage.tokensAreComplete ? self.pricedUsage.totalTokens : nil
             entry.cacheSavings = self.sawCacheSavings ? self.cacheSavings : nil
             if !self.accountEntries.isEmpty {
                 var accounts = self.accountEntries
@@ -1199,15 +1201,24 @@ extension CostUsageDailyReport {
             }
     }
 
+    package static func unpricedRequestCount(in entries: [Entry]) -> Int {
+        var count = OptionalCountAccumulator(0)
+        for entry in entries {
+            count.add(entry.unpricedRequestCount)
+        }
+        return count.value ?? Int.max
+    }
+
     package static func partialTokenCoverage(for entries: [Entry]) -> (priced: Int, total: Int)? {
-        var priced = OptionalCountAccumulator()
+        var estimate = CostUsageTemporalTotals()
         var total = OptionalCountAccumulator()
         for entry in entries {
             guard let coverage = entry.tokenPricingCoverage else { return nil }
-            priced.add(coverage.priced)
+            estimate.add(totalTokens: coverage.priced, costUSD: entry.costUSD)
             total.add(coverage.total)
         }
-        guard let priced = priced.value, let total = total.value, priced > 0, priced < total else { return nil }
+        guard estimate.costUSD != nil, let priced = estimate.totalTokens, let total = total.value,
+              priced < total else { return nil }
         return (priced, total)
     }
 

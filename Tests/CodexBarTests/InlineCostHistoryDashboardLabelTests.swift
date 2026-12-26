@@ -1,14 +1,14 @@
-import CodexBarCore
 import Foundation
 import Testing
 @testable import CodexBar
+@testable import CodexBarCore
 
 struct InlineCostHistoryDashboardLabelTests {
     @MainActor
     @Test(arguments: [UsageProvider.grok, .muse])
     func `partial estimates show how many tokens contributed to the subtotal`(_ provider: UsageProvider) throws {
         let now = Date(timeIntervalSince1970: 1_788_177_600)
-        let entry = CostUsageDailyReport.Entry(
+        var entry = CostUsageDailyReport.Entry(
             date: "2026-08-31",
             inputTokens: nil,
             outputTokens: nil,
@@ -17,17 +17,11 @@ struct InlineCostHistoryDashboardLabelTests {
             costUSD: 0.25,
             modelsUsed: nil,
             modelBreakdowns: nil,
-            pricedTokens: 125_000,
             unpricedRequestCount: 1,
             estimatedRequestCount: 1)
-        let history = CostUsageTokenSnapshot(
-            sessionTokens: entry.totalTokens,
-            sessionCostUSD: entry.costUSD,
-            last30DaysTokens: entry.totalTokens,
-            last30DaysCostUSD: entry.costUSD,
-            costProvenance: .listPriceEstimate,
-            daily: [entry],
-            updatedAt: now)
+        entry.pricedTokens = 125_000
+        let history = CostUsageFetcher.tokenSnapshot(
+            from: .init(data: [entry], summary: nil), now: now, costProvenance: .listPriceEstimate)
         let card = try ProviderMenuCardTestFixture.make(
             provider: provider,
             metadata: #require(ProviderDefaults.metadata[provider]),
@@ -35,15 +29,17 @@ struct InlineCostHistoryDashboardLabelTests {
             tokenSnapshot: history,
             tokenCostUsageEnabled: true,
             costSummaryInlineEnabled: true,
+            costComparisonPeriodsEnabled: true,
             now: now)
         let note = "Estimate covers 125K of 5M tokens"
-        #expect(card.inlineUsageDashboard?.detailLines.contains(note) == true)
+        #expect(card.inlineUsageDashboard?.detailLines.first == note)
         #expect(card.tokenUsage?.hintLine?.contains(note) == true)
         let chart = CostHistoryChartMenuView(
             provider: provider, daily: history.daily, totalCostUSD: 0.25, hidePersonalInfo: true, width: 320)
         #expect(chart.accessibilitySuffix(for: .cost).contains(note))
         #expect(!chart.accessibilitySuffix(for: .tokens).contains(note))
         #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: provider, daily: history.daily) == note)
+        #expect(CostHistoryChartMenuView.renderFingerprint(from: history, provider: provider).unpricedHint == note)
     }
 
     @Test

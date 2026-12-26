@@ -185,6 +185,7 @@ extension UsageMenuCardView.Model {
         let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
         let calendar = tokenCost.chartCalendar ?? input.costUsageBucketCalendar
         var details: [String] = []
+        if let note = UsageFormatter.unpricedUsageNote(snapshot.daily) { details.append(note) }
         if input.costComparisonPeriodsEnabled {
             details.append(contentsOf: snapshot.comparisonSummaries(calendar: calendar).map {
                 Self.costWindowLine(
@@ -195,7 +196,6 @@ extension UsageMenuCardView.Model {
             })
         }
         if let coverage = Self.tokenHistoryCoverageHint(snapshot) { details.append(coverage) }
-        if let note = UsageFormatter.unpricedUsageNote(snapshot.daily) { details.append(note) }
         if let note = UsageFormatter.incompleteUsageNote(incompleteCount) { details.append(note) }
         if let topModel = Self.topCostModel(from: snapshot.daily) {
             details.append("\(L("Top model")): \(Self.shortModelName(topModel))")

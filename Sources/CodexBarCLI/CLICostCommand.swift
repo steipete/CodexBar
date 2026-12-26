@@ -208,7 +208,7 @@ extension CodexBarCLI {
         let header = Self.costHeaderLine(title, useColor: useColor)
         let historyNotice = snapshot.historyIsFullyScanned ? nil : "Partial local history · recorded token subtotal"
         let incomplete = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
-        let unpriced = CostUsageIncompleteRequests.sum(snapshot.daily.lazy.compactMap(\.unpricedRequestCount))
+        let unpriced = CostUsageDailyReport.unpricedRequestCount(in: snapshot.daily)
         var notices: [String] = []
         if incomplete > 0 {
             notices

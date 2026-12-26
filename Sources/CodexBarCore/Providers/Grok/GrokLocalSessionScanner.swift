@@ -8,7 +8,7 @@ public struct GrokLocalDailyBucket: Sendable, Equatable {
     public let sessionCount: Int
     public let models: [String]
     public let costUSD: Double?
-    let pricedTokens: Int?
+    fileprivate var pricedTokens: Int?
     let estimatedCount: Int
     let unpricedCount: Int
 
@@ -18,7 +18,6 @@ public struct GrokLocalDailyBucket: Sendable, Equatable {
         sessionCount: Int,
         models: [String],
         costUSD: Double? = nil,
-        pricedTokens: Int? = nil,
         estimatedCount: Int? = nil,
         unpricedCount: Int? = nil)
     {
@@ -27,7 +26,7 @@ public struct GrokLocalDailyBucket: Sendable, Equatable {
         self.sessionCount = sessionCount
         self.models = models
         self.costUSD = costUSD
-        self.pricedTokens = pricedTokens
+        if costUSD == nil { self.pricedTokens = 0 }
         self.estimatedCount = estimatedCount ?? (costUSD == nil ? 0 : sessionCount)
         self.unpricedCount = unpricedCount ?? (costUSD == nil ? sessionCount : 0)
     }
@@ -55,7 +54,7 @@ public struct GrokLocalSessionSummary: Sendable {
     /// API equivalents use public rates for the recorded tokens. SuperGrok credits remain a separate quota.
     public func toCostUsageTokenSnapshot(historyDays: Int) -> CostUsageTokenSnapshot? {
         let entries = self.daily.map { bucket in
-            CostUsageDailyReport.Entry(
+            var entry = CostUsageDailyReport.Entry(
                 date: bucket.date,
                 inputTokens: nil,
                 outputTokens: nil,
@@ -64,10 +63,11 @@ public struct GrokLocalSessionSummary: Sendable {
                 costUSD: bucket.costUSD,
                 modelsUsed: bucket.models.isEmpty ? nil : bucket.models,
                 modelBreakdowns: nil,
-                // A folded child's price may cover tokens counted only in its unpriced parent.
-                pricedTokens: self.isPartial ? nil : bucket.pricedTokens,
                 unpricedRequestCount: bucket.unpricedCount,
                 estimatedRequestCount: bucket.estimatedCount)
+            // A folded child's price may cover tokens counted only in its unpriced parent.
+            if !self.isPartial { entry.pricedTokens = bucket.pricedTokens }
+            return entry
         }
         guard !entries.isEmpty || self.isPartial else { return nil }
         let todayKey = GrokLocalSessionScanner.dayKey(for: self.scannedAt, calendar: self.calendar)
@@ -184,15 +184,16 @@ public enum GrokLocalSessionScanner {
         }
 
         func bucket(date: String) -> GrokLocalDailyBucket {
-            GrokLocalDailyBucket(
+            var bucket = GrokLocalDailyBucket(
                 date: date,
                 totalTokens: self.tokens,
                 sessionCount: self.sessions,
                 models: self.models.sorted { $0.value > $1.value }.map(\.key),
                 costUSD: self.estimated > 0 ? self.costUSD : nil,
-                pricedTokens: self.pricedTokens,
                 estimatedCount: self.estimated,
                 unpricedCount: self.unpriced)
+            bucket.pricedTokens = self.pricedTokens
+            return bucket
         }
     }
 

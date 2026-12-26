@@ -137,6 +137,22 @@ struct MuseLocalUsageReaderTests {
     }
 
     @Test
+    func `a partial Muse scan keeps the subtotal without claiming token coverage`() throws {
+        let root = try Self.makeTree([
+            Self.record(id: "priced", model: #""muse-wonder-1.0""#),
+            Self.record(id: "unpriced"),
+            "not JSON",
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let result = try Self.read(root: root, cacheRoot: root.appendingPathComponent("cache"))
+        let entry = try #require(result.report.data.first)
+        #expect(result.coverage == .partial)
+        #expect(entry.costUSD != nil)
+        #expect(entry.unpricedRequestCount == 1)
+        #expect(entry.pricedTokens == nil)
+    }
+
+    @Test
     func `Muse overrides price cache writes once at the explicit rate`() throws {
         let event = MuseLocalUsageCache.Event(
             id: "written-cache",

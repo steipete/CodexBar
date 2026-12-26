@@ -59,7 +59,9 @@ struct GrokLocalSessionScannerTests {
         #expect(summary.isPartial)
         let childCost = try #require(summary.daily.first?.costUSD)
         #expect(abs(childCost - 0.0002) < 1e-9)
-        #expect(summary.toCostUsageTokenSnapshot(historyDays: 30)?.daily.first?.pricedTokens == nil)
+        let snapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 30))
+        let day = try #require(snapshot.daily.first)
+        #expect(day.pricedTokens == nil)
         let today = GrokLocalSessionScanner.summarize(env: env, lookbackDays: 1, now: now, calendar: calendar)
         #expect(today.daily == summary.daily)
         let tomorrow = now.addingTimeInterval(86400)
@@ -496,7 +498,7 @@ struct GrokLocalSessionScannerTests {
         #expect(summary.scannedAt == now)
         let day = try #require(GrokLocalSessionScanner.dayKey(for: now, calendar: .current))
         #expect(summary.daily == [GrokLocalDailyBucket(
-            date: day, totalTokens: 100, sessionCount: 1, models: ["example-model"], pricedTokens: 0)])
+            date: day, totalTokens: 100, sessionCount: 1, models: ["example-model"])])
         #expect(Set(fileManager.visitedNames) == ["project", "session", "unrelated.txt"])
     }
 
@@ -522,6 +524,21 @@ struct GrokLocalSessionScannerTests {
         #expect(summary.daily.isEmpty)
         #expect(summary.scannedAt == now)
         #expect(summary.toCostUsageTokenSnapshot(historyDays: 7) == nil)
+    }
+
+    @Test
+    func `a daily subtotal alone cannot establish the number of priced tokens`() throws {
+        let day = GrokLocalDailyBucket(
+            date: "2026-08-19",
+            totalTokens: 250,
+            sessionCount: 2,
+            models: [],
+            costUSD: 0,
+            estimatedCount: 1,
+            unpricedCount: 1)
+        let summary = GrokLocalSessionSummary(totalTokens: 250, daily: [day])
+        let entry = try #require(summary.toCostUsageTokenSnapshot(historyDays: 1)?.daily.first)
+        #expect(entry.pricedTokens == nil)
     }
 
     @Test

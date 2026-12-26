@@ -330,7 +330,7 @@ enum MuseLocalUsageReader {
         let daily = days.map { date, totals in
             let models = totals.models.sorted { $0.key < $1.key }
             let estimated = totals.models.values.reduce(0) { $0 + $1.estimatedRequests }
-            return CostUsageDailyReport.Entry(
+            var entry = CostUsageDailyReport.Entry(
                 date: date,
                 inputTokens: totals.inputTokens,
                 outputTokens: totals.outputTokens,
@@ -344,9 +344,10 @@ enum MuseLocalUsageReader {
                 modelBreakdowns: models.map { name, model in
                     .init(modelName: name, costUSD: model.costUSD, totalTokens: model.totalTokens)
                 },
-                pricedTokens: totals.pricedTokens,
                 unpricedRequestCount: totals.requestCount - estimated,
                 estimatedRequestCount: estimated)
+            if isComplete { entry.pricedTokens = totals.pricedTokens }
+            return entry
         }.sorted { $0.date < $1.date }
         let input = CheckedSum.integers(daily.compactMap(\.inputTokens))
         let output = CheckedSum.integers(daily.compactMap(\.outputTokens))

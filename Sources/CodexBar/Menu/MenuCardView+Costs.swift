@@ -713,17 +713,19 @@ extension UsageFormatter {
     }
 
     static func unpricedUsageNote(_ daily: [CostUsageDailyReport.Entry]) -> String? {
-        let count = CostUsageIncompleteRequests.sum(daily.lazy.compactMap(\.unpricedRequestCount))
+        let count = CostUsageDailyReport.unpricedRequestCount(in: daily)
         guard count > 0 else { return nil }
         guard let coverage = CostUsageDailyReport.partialTokenCoverage(for: daily) else {
             return "\(L("Partial estimate")) · \(L("Unpriced")) \(count)"
         }
-        let priced = self.tokenCountString(coverage.priced)
-        let total = self.tokenCountString(coverage.total)
-        if priced == total {
-            let missing = self.tokenCountString(coverage.total - coverage.priced)
-            return L("cost_estimate_excluded_tokens", missing)
+        // Rounding two large counts can hide or exaggerate a small difference.
+        let excluded = coverage.total - coverage.priced
+        if excluded < coverage.priced {
+            return L("cost_estimate_excluded_tokens", self.tokenCountString(excluded))
         }
-        return L("cost_estimate_token_coverage", priced, total)
+        return L(
+            "cost_estimate_token_coverage",
+            self.tokenCountString(coverage.priced),
+            self.tokenCountString(coverage.total))
     }
 }
