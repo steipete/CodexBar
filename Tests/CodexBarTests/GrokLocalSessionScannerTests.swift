@@ -59,6 +59,7 @@ struct GrokLocalSessionScannerTests {
         #expect(summary.isPartial)
         let childCost = try #require(summary.daily.first?.costUSD)
         #expect(abs(childCost - 0.0002) < 1e-9)
+        #expect(summary.toCostUsageTokenSnapshot(historyDays: 30)?.daily.first?.pricedTokens == nil)
         let today = GrokLocalSessionScanner.summarize(env: env, lookbackDays: 1, now: now, calendar: calendar)
         #expect(today.daily == summary.daily)
         let tomorrow = now.addingTimeInterval(86400)
@@ -397,6 +398,7 @@ struct GrokLocalSessionScannerTests {
         let cost = try #require(snapshot.sessionCostUSD)
         #expect(abs(cost - 2.52) < 1e-9)
         #expect(snapshot.sessionTokens == 1_000_010)
+        #expect(snapshot.daily.first?.pricedTokens == 800_000)
         #expect(snapshot.daily.first?.unpricedRequestCount == 2)
     }
 
@@ -494,7 +496,7 @@ struct GrokLocalSessionScannerTests {
         #expect(summary.scannedAt == now)
         let day = try #require(GrokLocalSessionScanner.dayKey(for: now, calendar: .current))
         #expect(summary.daily == [GrokLocalDailyBucket(
-            date: day, totalTokens: 100, sessionCount: 1, models: ["example-model"])])
+            date: day, totalTokens: 100, sessionCount: 1, models: ["example-model"], pricedTokens: 0)])
         #expect(Set(fileManager.visitedNames) == ["project", "session", "unrelated.txt"])
     }
 

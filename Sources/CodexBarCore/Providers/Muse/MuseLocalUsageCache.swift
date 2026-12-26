@@ -12,6 +12,7 @@ struct MuseLocalUsageCache: Codable {
         var cacheWriteTokens = 0
         var reasoningTokens = 0
         var totalTokens = 0
+        var pricedTokens = 0
         var requestCount = 0
         var models: [String: ModelTotals] = [:]
     }

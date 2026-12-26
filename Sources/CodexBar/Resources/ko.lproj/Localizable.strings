@@ -646,6 +646,8 @@
 "adaptive_activity_consent_decline" = "일반 적응형 사용";
 "not_found" = "찾을 수 없음";
 "cost_estimate_hint" = "로컬 로그에서 추정 · 실제 청구액과 다를 수 있음";
+"cost_estimate_token_coverage" = "전체 %2$@ 토큰 중 %1$@개를 추정치에 반영";
+"cost_estimate_excluded_tokens" = "추정치에서 제외된 토큰 수 · %@";
 "codex_api_estimate_hint" = "토큰 사용량 기반 추정 · 구독 청구서가 아님";
 "cost_data_explanation" = "비용은 제공업체가 보고하거나 토큰 사용량과 공개 API 가격을 기준으로 추정할 수 있습니다. 추정치는 구독 요금이 아닙니다.";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "AI Assistant가 있는 JetBrains IDE를 찾지 못했습니다. JetBrains IDE를 설치하고 AI Assistant를 사용하세요.";

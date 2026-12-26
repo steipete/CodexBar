@@ -4,6 +4,48 @@ import Testing
 @testable import CodexBar
 
 struct InlineCostHistoryDashboardLabelTests {
+    @MainActor
+    @Test(arguments: [UsageProvider.grok, .muse])
+    func `partial estimates show how many tokens contributed to the subtotal`(_ provider: UsageProvider) throws {
+        let now = Date(timeIntervalSince1970: 1_788_177_600)
+        let entry = CostUsageDailyReport.Entry(
+            date: "2026-08-31",
+            inputTokens: nil,
+            outputTokens: nil,
+            totalTokens: 5_000_000,
+            requestCount: 2,
+            costUSD: 0.25,
+            modelsUsed: nil,
+            modelBreakdowns: nil,
+            pricedTokens: 125_000,
+            unpricedRequestCount: 1,
+            estimatedRequestCount: 1)
+        let history = CostUsageTokenSnapshot(
+            sessionTokens: entry.totalTokens,
+            sessionCostUSD: entry.costUSD,
+            last30DaysTokens: entry.totalTokens,
+            last30DaysCostUSD: entry.costUSD,
+            costProvenance: .listPriceEstimate,
+            daily: [entry],
+            updatedAt: now)
+        let card = try ProviderMenuCardTestFixture.make(
+            provider: provider,
+            metadata: #require(ProviderDefaults.metadata[provider]),
+            snapshot: UsageSnapshot(primary: nil, secondary: nil, updatedAt: now),
+            tokenSnapshot: history,
+            tokenCostUsageEnabled: true,
+            costSummaryInlineEnabled: true,
+            now: now)
+        let note = "Estimate covers 125K of 5M tokens"
+        #expect(card.inlineUsageDashboard?.detailLines.contains(note) == true)
+        #expect(card.tokenUsage?.hintLine?.contains(note) == true)
+        let chart = CostHistoryChartMenuView(
+            provider: provider, daily: history.daily, totalCostUSD: 0.25, hidePersonalInfo: true, width: 320)
+        #expect(chart.accessibilitySuffix(for: .cost).contains(note))
+        #expect(!chart.accessibilitySuffix(for: .tokens).contains(note))
+        #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: provider, daily: history.daily) == note)
+    }
+
     @Test
     func `Antigravity renders cost windows and names the window's model-family scope`() throws {
         var calendar = Calendar(identifier: .gregorian)

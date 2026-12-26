@@ -404,9 +404,8 @@ struct CostHistoryChartMenuView: View {
     }
 
     func accessibilitySuffix(for metric: ChartMetric) -> String {
-        let unpriced = self.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
         let pricingNote: String? = if metric == .cost {
-            UsageFormatter.unpricedUsageNote(unpriced)
+            UsageFormatter.unpricedUsageNote(self.daily)
                 ?? (self.historyCoverageIsEstablished ? nil : L("Partial estimate"))
         } else {
             nil
@@ -420,8 +419,7 @@ struct CostHistoryChartMenuView: View {
         else {
             return nil
         }
-        let unpriced = daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
-        if let note = UsageFormatter.unpricedUsageNote(unpriced) { return note }
+        if let note = UsageFormatter.unpricedUsageNote(daily) { return note }
         return switch hint {
         case let .localized(key): L(key)
         case .estimate: UsageFormatter.costEstimateHint(provider: provider)
@@ -1084,8 +1082,7 @@ extension CostHistoryChartMenuView {
             historyCoverageIsEstablished: snapshot.historyCoverageIsEstablished,
             windowLabel: snapshot.historyLabel,
             totalCostBitPattern: snapshot.last30DaysCostUSD.map(\.bitPattern),
-            unpricedHint: UsageFormatter.unpricedUsageNote(
-                CostUsageIncompleteRequests.sum(snapshot.daily.lazy.compactMap(\.unpricedRequestCount))),
+            unpricedHint: UsageFormatter.unpricedUsageNote(snapshot.daily),
             hasDailyEntries: !snapshot.daily.isEmpty,
             daily: snapshot.daily
                 .filter { entry in

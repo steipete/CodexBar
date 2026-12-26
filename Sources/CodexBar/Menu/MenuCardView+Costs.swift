@@ -294,12 +294,11 @@ extension UsageMenuCardView.Model {
         let todayIncompleteCount = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
         let err = (error?.isEmpty ?? true) ? nil : error
         let showsCoverage = tokensOnly || (presentation == .costWhenAvailable && snapshot.historyScanIsPartial)
-        let unpricedCount = snapshot.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
         let hints = [
             Self.tokenUsageHint(provider: provider, tokensOnly: tokensOnly),
             UsageFormatter.incompleteUsageNote(incompleteCount),
             showsCoverage ? Self.tokenHistoryCoverageHint(snapshot) : nil,
-            !tokensOnly ? UsageFormatter.unpricedUsageNote(unpricedCount) : nil,
+            !tokensOnly ? UsageFormatter.unpricedUsageNote(snapshot.daily) : nil,
         ]
             .compactMap(\.self)
         return TokenUsageSection(
@@ -713,7 +712,18 @@ extension UsageFormatter {
         count > 0 ? L("Excluded requests with missing final usage: %d", count) : nil
     }
 
-    static func unpricedUsageNote(_ count: Int) -> String? {
-        count > 0 ? "\(L("Partial estimate")) · \(L("Unpriced")) \(count)" : nil
+    static func unpricedUsageNote(_ daily: [CostUsageDailyReport.Entry]) -> String? {
+        let count = CostUsageIncompleteRequests.sum(daily.lazy.compactMap(\.unpricedRequestCount))
+        guard count > 0 else { return nil }
+        guard let coverage = CostUsageDailyReport.partialTokenCoverage(for: daily) else {
+            return "\(L("Partial estimate")) · \(L("Unpriced")) \(count)"
+        }
+        let priced = self.tokenCountString(coverage.priced)
+        let total = self.tokenCountString(coverage.total)
+        if priced == total {
+            let missing = self.tokenCountString(coverage.total - coverage.priced)
+            return L("cost_estimate_excluded_tokens", missing)
+        }
+        return L("cost_estimate_token_coverage", priced, total)
     }
 }

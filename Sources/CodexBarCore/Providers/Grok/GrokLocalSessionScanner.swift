@@ -8,6 +8,7 @@ public struct GrokLocalDailyBucket: Sendable, Equatable {
     public let sessionCount: Int
     public let models: [String]
     public let costUSD: Double?
+    let pricedTokens: Int?
     let estimatedCount: Int
     let unpricedCount: Int
 
@@ -17,6 +18,7 @@ public struct GrokLocalDailyBucket: Sendable, Equatable {
         sessionCount: Int,
         models: [String],
         costUSD: Double? = nil,
+        pricedTokens: Int? = nil,
         estimatedCount: Int? = nil,
         unpricedCount: Int? = nil)
     {
@@ -25,6 +27,7 @@ public struct GrokLocalDailyBucket: Sendable, Equatable {
         self.sessionCount = sessionCount
         self.models = models
         self.costUSD = costUSD
+        self.pricedTokens = pricedTokens
         self.estimatedCount = estimatedCount ?? (costUSD == nil ? 0 : sessionCount)
         self.unpricedCount = unpricedCount ?? (costUSD == nil ? sessionCount : 0)
     }
@@ -61,6 +64,8 @@ public struct GrokLocalSessionSummary: Sendable {
                 costUSD: bucket.costUSD,
                 modelsUsed: bucket.models.isEmpty ? nil : bucket.models,
                 modelBreakdowns: nil,
+                // A folded child's price may cover tokens counted only in its unpriced parent.
+                pricedTokens: self.isPartial ? nil : bucket.pricedTokens,
                 unpricedRequestCount: bucket.unpricedCount,
                 estimatedRequestCount: bucket.estimatedCount)
         }
@@ -160,6 +165,7 @@ public enum GrokLocalSessionScanner {
         var tokens = 0
         var models: [String: Int] = [:]
         var costUSD = 0.0
+        var pricedTokens = 0
         var estimated = 0
         var unpriced = 0
 
@@ -170,6 +176,7 @@ public enum GrokLocalSessionScanner {
             }
             if let cost = turn.costUSD {
                 self.costUSD += cost
+                self.pricedTokens += turn.totalTokens
                 self.estimated += 1
             } else {
                 self.unpriced += 1
@@ -183,6 +190,7 @@ public enum GrokLocalSessionScanner {
                 sessionCount: self.sessions,
                 models: self.models.sorted { $0.value > $1.value }.map(\.key),
                 costUSD: self.estimated > 0 ? self.costUSD : nil,
+                pricedTokens: self.pricedTokens,
                 estimatedCount: self.estimated,
                 unpricedCount: self.unpriced)
         }

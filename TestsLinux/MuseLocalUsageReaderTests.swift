@@ -120,6 +120,7 @@ struct MuseLocalUsageReaderTests {
         let cache = root.appendingPathComponent("cache")
         let withoutOverride = try #require(Self.read(root: root, cacheRoot: cache).report.data.first)
         #expect(withoutOverride.unpricedRequestCount == 2)
+        #expect(withoutOverride.pricedTokens == 41331)
         #expect(abs((withoutOverride.costUSD ?? -1) - 0.0103602) < 0.0000001)
 
         let customPricing = CostUsageCustomPricing.parse(Data("""
@@ -129,6 +130,7 @@ struct MuseLocalUsageReaderTests {
         let entry = try #require(report.data.first)
         #expect(entry.unpricedRequestCount == 1)
         #expect(entry.estimatedRequestCount == 2)
+        #expect(entry.pricedTokens == 82662)
         #expect(abs((report.summary?.totalCostUSD ?? -1) - 0.0228404) < 0.0000001)
         let full = try #require(entry.modelBreakdowns?.first { $0.modelName == "muse-custom-model" })
         #expect(abs((full.costUSD ?? -1) - 0.0124802) < 0.0000001)

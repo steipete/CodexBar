@@ -311,6 +311,7 @@ enum MuseLocalUsageReader {
                 let subtotal = (model.costUSD ?? 0) + cost
                 if subtotal.isFinite {
                     model.costUSD = subtotal
+                    totals.pricedTokens += event.totalTokens
                     model.estimatedRequests += 1
                 } else {
                     complete = false
@@ -343,6 +344,7 @@ enum MuseLocalUsageReader {
                 modelBreakdowns: models.map { name, model in
                     .init(modelName: name, costUSD: model.costUSD, totalTokens: model.totalTokens)
                 },
+                pricedTokens: totals.pricedTokens,
                 unpricedRequestCount: totals.requestCount - estimated,
                 estimatedRequestCount: estimated)
         }.sorted { $0.date < $1.date }

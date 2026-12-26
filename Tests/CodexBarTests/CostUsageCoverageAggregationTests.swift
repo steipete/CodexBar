@@ -4,6 +4,41 @@ import Testing
 @testable import CodexBarCore
 
 struct CostUsageCoverageAggregationTests {
+    @Test
+    func `token pricing coverage requires evidence for every contributing row`() throws {
+        func entry(_ priced: Int?, of total: Int, cost: Double? = 0.25) -> CostUsageDailyReport.Entry {
+            .init(
+                date: "2026-08-30",
+                inputTokens: nil,
+                outputTokens: nil,
+                totalTokens: total,
+                costUSD: priced == 0 ? nil : cost,
+                modelsUsed: nil,
+                modelBreakdowns: nil,
+                pricedTokens: priced,
+                unpricedRequestCount: priced == total ? 0 : 1)
+        }
+        let rows = [entry(125_000, of: 125_000), entry(0, of: 300_000)]
+        let merged = CostUsageDailyReport.merged([.init(data: rows, summary: nil)])
+        let decoded = try JSONDecoder().decode(
+            [CostUsageDailyReport.Entry].self, from: JSONEncoder().encode(merged.data))
+        let coverage = try #require(CostUsageDailyReport.partialTokenCoverage(for: decoded))
+        #expect(coverage.priced == 125_000)
+        #expect(coverage.total == 425_000)
+
+        for invalid in [entry(nil, of: 100), entry(101, of: 100), entry(50, of: 100, cost: nil)] {
+            let mixed = rows + [invalid]
+            #expect(CostUsageDailyReport.partialTokenCoverage(for: mixed) == nil)
+            let report = CostUsageDailyReport.merged([.init(data: mixed, summary: nil)])
+            #expect(report.data.first?.pricedTokens == nil)
+        }
+        #expect(CostUsageDailyReport.partialTokenCoverage(for: rows + [entry(0, of: Int.max)]) == nil)
+        #expect(UsageFormatter.unpricedUsageNote([entry(nil, of: 100)]) == "Partial estimate · Unpriced 1")
+        #expect(UsageFormatter.unpricedUsageNote([entry(100, of: 100)]) == nil)
+        #expect(UsageFormatter.unpricedUsageNote([entry(125_000, of: 125_100)])
+            == "Tokens excluded from estimate · 100")
+    }
+
     enum OverflowKind: CaseIterable {
         case sameCategory
         case combinedCategories

@@ -674,6 +674,8 @@
 
 /* Cost estimation */
 "cost_estimate_hint" = "Geschat op basis van lokale logboeken · kan afwijken van uw factuur";
+"cost_estimate_token_coverage" = "Schatting voor %@ van %@ tokens";
+"cost_estimate_excluded_tokens" = "Tokens buiten de schatting · %@";
 "codex_api_estimate_hint" = "Geschat op basis van tokengebruik · geen abonnementsfactuur";
 "cost_data_explanation" = "Kosten kunnen door de provider worden gerapporteerd of worden geschat op basis van tokengebruik tegen openbare API-prijzen. Schattingen zijn geen abonnementskosten.";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "Geen JetBrains IDE met AI Assistant gedetecteerd. Installeer een JetBrains IDE en schakel AI Assistant in.";

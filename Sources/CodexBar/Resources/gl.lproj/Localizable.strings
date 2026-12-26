@@ -643,6 +643,8 @@
 
 /* Cost estimation */
 "cost_estimate_hint" = "Estimado a partir de rexistros locais · pode diferir da túa factura";
+"cost_estimate_token_coverage" = "A estimación inclúe %@ de %@ fichas";
+"cost_estimate_excluded_tokens" = "Fichas excluídas da estimación · %@";
 "codex_api_estimate_hint" = "Estimado a partir do uso de tokens · non é unha factura de subscrición";
 "cost_data_explanation" = "Os custos poden ser comunicados polo provedor ou estimados a partir do uso de tokens cos prezos públicos da API. As estimacións non son cargos de subscrición.";
 

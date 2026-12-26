@@ -36,6 +36,7 @@ struct GrokCLICostTests {
         #expect(text.contains("Today: $0.25 ·"))
         #expect(text.contains("API-equivalent estimate"))
         #expect(text.contains("Partial estimate: 1 recorded request had no price."))
+        #expect(text.contains("The estimate covers 125,000 of 125,100 tokens."))
     }
 
     @Test

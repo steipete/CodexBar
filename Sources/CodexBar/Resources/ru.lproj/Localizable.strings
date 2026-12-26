@@ -675,6 +675,8 @@
 
 /* Cost estimation */
 "cost_estimate_hint" = "Оценка на основе локальных журналов · может отличаться от суммы в счёте.";
+"cost_estimate_token_coverage" = "В оценке учтено %@ из %@ токенов";
+"cost_estimate_excluded_tokens" = "Токены вне оценки · %@";
 "codex_api_estimate_hint" = "Расчёт по использованию токенов · не счёт за подписку";
 "cost_data_explanation" = "Расходы могут быть предоставлены провайдером или рассчитаны по использованию токенов на основе общедоступных цен API. Оценки не являются платой за подписку.";
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "JetBrains IDE с включённым AI Assistant не обнаружена. Установите JetBrains IDE и включите AI Assistant.";

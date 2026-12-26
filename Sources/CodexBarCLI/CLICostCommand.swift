@@ -208,7 +208,7 @@ extension CodexBarCLI {
         let header = Self.costHeaderLine(title, useColor: useColor)
         let historyNotice = snapshot.historyIsFullyScanned ? nil : "Partial local history · recorded token subtotal"
         let incomplete = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
-        let unpriced = snapshot.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
+        let unpriced = CostUsageIncompleteRequests.sum(snapshot.daily.lazy.compactMap(\.unpricedRequestCount))
         var notices: [String] = []
         if incomplete > 0 {
             notices
@@ -216,6 +216,12 @@ extension CodexBarCLI {
         }
         if unpriced > 0 {
             notices.append("Partial estimate: \(unpriced) recorded request\(unpriced == 1 ? "" : "s") had no price.")
+            if let coverage = CostUsageDailyReport.partialTokenCoverage(for: snapshot.daily) {
+                let format = IntegerFormatStyle<Int>.number.locale(Locale(identifier: "en_US"))
+                let priced = coverage.priced.formatted(format)
+                let total = coverage.total.formatted(format)
+                notices.append("The estimate covers \(priced) of \(total) tokens.")
+            }
         }
         if groupBy == .project, Self.costGroupingProviders.contains(provider) {
             return Self.renderProjectCostText(
