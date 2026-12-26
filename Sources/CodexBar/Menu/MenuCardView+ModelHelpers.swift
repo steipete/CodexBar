@@ -88,7 +88,9 @@ extension UsageMenuCardView.Model {
                     showUsed: input.usageBarsShowUsed))
             } else {
                 presentation.apply(Self.resetWindowPaceDetail(
-                    window: primary, input: input, pace: policy.resetWindowUsesWeeklyPace ? input.weeklyPace : nil))
+                    window: primary,
+                    input: input,
+                    pace: policy.resetWindowUsesWeeklyPace ? input.weeklyPace : nil))
             }
         }
         // Legacy request-based Cursor plans surface the raw used/limit quota on its own line.
@@ -640,14 +642,15 @@ extension UsageMenuCardView.Model {
     static func resetWindowPaceDetail(
         window: RateWindow,
         input: Input,
-        pace: UsagePace? = nil) -> PaceDetail?
+        pace: UsagePace? = nil,
+        slot: ProviderPaceSlot = .primary) -> PaceDetail?
     {
         let capability = ProviderDescriptorRegistry.descriptor(for: input.provider).pace
-        guard capability.supportsResetWindowPace(window: window, now: input.now),
+        guard capability.supportsResetPace(slot: slot, window: window, now: input.now),
               window.remainingPercent > 0
         else { return nil }
         // Resolve the monthly sentinel to the actual calendar cycle before scoring pace.
-        let paceWindow = capability.resolvedResetWindowForPace(window)
+        let paceWindow = capability.resolvedResetWindowForPace(slot: slot, window: window, now: input.now)
         // Only reuse a caller's raw-window pace when the duration is unchanged.
         let reusablePace = paceWindow.windowMinutes == window.windowMinutes ? pace : nil
         return Self.weeklyPaceDetail(
@@ -844,7 +847,7 @@ extension UsageMenuCardView.Model {
 
     private static func extraRateWindowPaceDetail(window: RateWindow, input: Input) -> PaceDetail? {
         let provider = input.provider
-        if let detail = resetWindowPaceDetail(window: window, input: input) { return detail }
+        if let detail = resetWindowPaceDetail(window: window, input: input, slot: .extraWindow) { return detail }
         // Provider-specific by design: extra-window pacing covers Codex, Claude, Antigravity, and Cursor 7-day extras.
         if provider == .claude || provider == .cursor, window.windowMinutes != 10080 {
             return nil

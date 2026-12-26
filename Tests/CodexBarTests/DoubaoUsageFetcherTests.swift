@@ -1,8 +1,32 @@
 import Foundation
 import Testing
+@testable import CodexBarCLI
 @testable import CodexBarCore
 
 struct DoubaoUsageSnapshotTests {
+    @Test
+    func `monthly extra plan quota gets calendar pace while other extras do not`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 2, day: 15)))
+        let reset = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 1)))
+        let snapshot = DoubaoCodingPlanUsage(status: nil, updateTime: nil, quotas: [
+            .init(level: "session", percent: 10, resetTime: reset),
+            .init(level: "weekly", percent: 20, resetTime: reset),
+            .init(level: "monthly", percent: 30, resetTime: reset),
+            .init(level: "agent_5h", percent: 10, resetTime: reset),
+            .init(level: "agent_weekly", percent: 20, resetTime: reset),
+            .init(level: "agent_monthly", percent: 40, resetTime: reset),
+        ]).toUsageSnapshot(updatedAt: now)
+
+        let pace = try #require(CLIRenderer.providerPacePayload(provider: .doubao, snapshot: snapshot, now: now))
+        #expect(pace.primary == nil)
+        #expect(pace.secondary == nil)
+        #expect(pace.tertiary == nil)
+        #expect(pace.extraWindows?.keys.sorted() == ["doubao-agent-monthly"])
+        #expect(pace.extraWindows?["doubao-agent-monthly"]?.expectedUsedPercent == 50)
+    }
+
     @Test
     func `mixed aliases use the first quota within each plan`() {
         let usage = DoubaoCodingPlanUsage(status: nil, updateTime: nil, quotas: [

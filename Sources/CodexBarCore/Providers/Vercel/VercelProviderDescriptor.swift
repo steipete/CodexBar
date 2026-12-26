@@ -41,6 +41,7 @@ public enum VercelProviderDescriptor {
             },
             extraRateWindowSelector: { $0.extraRateWindows ?? [] },
             menuBarBalanceDetailLabels: ["Available balance"]),
+        pace: .calendarMonthResetExtraWindowsOnly,
         apiKeyField: .init(
             id: "vercel-api-key",
             title: "Vercel AI Gateway API key",

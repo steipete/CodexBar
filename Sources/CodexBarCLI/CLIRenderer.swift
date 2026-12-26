@@ -28,7 +28,9 @@ enum CLIRenderer {
             lines.append(row.named.usageKnown
                 ? self.rateLine(title: row.named.title, window: window, useColor: useColor)
                 : self.labelValueLine(row.named.title, value: "Unavailable", useColor: useColor))
-            if let slot = row.slot, descriptor.pace.allowsPace(dataConfidence: snapshot.dataConfidence),
+            if let slot = row.slot,
+               row.named.usageKnown,
+               descriptor.pace.allowsPace(dataConfidence: snapshot.dataConfidence),
                let pace = self.pacePayload(
                    provider: provider, window: window, slot: slot, weeklyWorkDays: context.weeklyWorkDays, now: now)
             {
@@ -104,7 +106,7 @@ enum CLIRenderer {
             let detail = layout == nil
                 ? descriptor.presentation.menuCard.extraRateWindowShowsResetDescriptionAsDetail(extra)
                 : usesDetail
-            windows.append(WindowRow(named: extra, slot: nil, usesDetail: detail))
+            windows.append(WindowRow(named: extra, slot: .extraWindow, usesDetail: detail))
             if layout == .brief { break }
         }
         return (windows, snapshot.primary?.measured == nil)
@@ -183,8 +185,8 @@ enum CLIRenderer {
         weeklyWorkDays: Int? = nil,
         now: Date = Date()) -> ProviderPacePayload?
     {
-        guard ProviderDescriptorRegistry.descriptor(for: provider).pace
-            .allowsPace(dataConfidence: snapshot.dataConfidence) else { return nil }
+        let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
+        guard descriptor.pace.allowsPace(dataConfidence: snapshot.dataConfidence) else { return nil }
         func payload(_ window: RateWindow?, _ slot: ProviderPaceSlot) -> PacePayload? {
             guard let window else { return nil }
             return self.pacePayload(
@@ -193,8 +195,24 @@ enum CLIRenderer {
         let primary = payload(snapshot.primary, .primary)
         let secondary = payload(snapshot.secondary, .secondary)
         let tertiary = payload(snapshot.tertiary, .tertiary)
-        guard primary != nil || secondary != nil || tertiary != nil else { return nil }
-        return ProviderPacePayload(primary: primary, secondary: secondary, tertiary: tertiary)
+        var extraWindows: [String: PacePayload] = [:]
+        for named in descriptor.presentation.extraRateWindows(snapshot: snapshot) {
+            guard named.usageKnown,
+                  let pace = self.pacePayload(
+                      provider: provider,
+                      window: named.window,
+                      slot: .extraWindow,
+                      weeklyWorkDays: weeklyWorkDays,
+                      now: now)
+            else { continue }
+            extraWindows[named.id] = pace
+        }
+        guard primary != nil || secondary != nil || tertiary != nil || !extraWindows.isEmpty else { return nil }
+        return ProviderPacePayload(
+            primary: primary,
+            secondary: secondary,
+            tertiary: tertiary,
+            extraWindows: extraWindows.isEmpty ? nil : extraWindows)
     }
 
     static func rateLine(title: String, window: RateWindow, useColor: Bool) -> String {
@@ -410,11 +428,7 @@ enum CLIRenderer {
     {
         let capability = ProviderDescriptorRegistry.descriptor(for: provider).pace
         guard let resolvedKind = capability.resolvedKind(slot: slot, window: window, now: now) else { return nil }
-        let paceWindow: RateWindow = if capability.supportsResetWindowPace(window: window, now: now) {
-            capability.resolvedResetWindowForPace(window)
-        } else {
-            window
-        }
+        let paceWindow = capability.resolvedResetWindowForPace(slot: slot, window: window, now: now)
         guard paceWindow.remainingPercent > 0 else { return nil }
         // workDays applies only to the weekly (10 080-min) window; UsagePace.weekly ignores it for other durations.
         let workDays = resolvedKind == .weekly ? weeklyWorkDays : nil

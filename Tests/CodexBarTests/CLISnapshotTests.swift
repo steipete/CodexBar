@@ -6,6 +6,66 @@ import Testing
 // swiftlint:disable:next type_body_length
 struct CLISnapshotTests {
     @Test
+    func `Vercel Token Pass extra window reports monthly pace without pacing a primary budget`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 2, day: 15)))
+        let reset = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 1)))
+        let snapshot = UsageSnapshot(
+            primary: RateWindow(usedPercent: 40, windowMinutes: 43200, resetsAt: reset, resetDescription: nil),
+            secondary: nil,
+            extraRateWindows: [
+                NamedRateWindow(
+                    id: "token-pass-monthly",
+                    title: "Token Pass monthly",
+                    window: RateWindow(
+                        usedPercent: 40,
+                        windowMinutes: 43200,
+                        resetsAt: reset,
+                        resetDescription: "$60.00 / $100.00")),
+                NamedRateWindow(
+                    id: "unmeasured-monthly",
+                    title: "Unmeasured monthly",
+                    window: RateWindow(
+                        usedPercent: 0,
+                        windowMinutes: 43200,
+                        resetsAt: reset,
+                        resetDescription: nil),
+                    usageKnown: false),
+            ],
+            updatedAt: now)
+
+        let pace = try #require(CLIRenderer.providerPacePayload(provider: .vercel, snapshot: snapshot, now: now))
+        #expect(pace.primary == nil)
+        #expect(pace.extraWindows?["token-pass-monthly"]?.expectedUsedPercent == 50)
+        let text = Self.render(provider: .vercel, snapshot: snapshot, header: "Vercel", now: now)
+        #expect(text.contains("Token Pass monthly:"))
+        #expect(text.contains("Pace: 10% in reserve | Expected 50% used | Lasts until reset"))
+
+        let encoded = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(pace)) as? [String: Any])
+        let extra = try #require(encoded["extraWindows"] as? [String: Any])
+        #expect(extra["token-pass-monthly"] != nil)
+        #expect(extra["unmeasured-monthly"] == nil)
+        #expect(encoded["primary"] == nil)
+    }
+
+    @Test
+    func `providers without extra-window pace keep the existing JSON shape`() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let snapshot = Self.snapshot(
+            primary: RateWindow(
+                usedPercent: 20,
+                windowMinutes: 300,
+                resetsAt: now.addingTimeInterval(10_800),
+                resetDescription: nil),
+            updatedAt: now)
+        let pace = try #require(CLIRenderer.providerPacePayload(provider: .codex, snapshot: snapshot, now: now))
+        let encoded = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(pace)) as? [String: Any])
+        #expect(encoded["primary"] != nil)
+        #expect(encoded["extraWindows"] == nil)
+    }
+
+    @Test
     func `renders Gemini paid plan without changing acronym casing`() {
         let identity = ProviderIdentitySnapshot(
             providerID: .gemini,

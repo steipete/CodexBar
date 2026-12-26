@@ -235,6 +235,7 @@ public enum ProviderPaceSlot: Sendable {
     case primary
     case secondary
     case tertiary
+    case extraWindow
 }
 
 public struct ProviderStandardPaceLane: Sendable {
@@ -272,8 +273,13 @@ public struct ProviderPaceCapability: Sendable {
     public static let calendarMonthResetWindow = ProviderPaceCapability(
         resetWindowPace: .windowDuration(minutes: ProviderPaceCapability.monthlyWindowSentinelMinutes),
         inferredMonthlyDuration: .windowDuration(minutes: ProviderPaceCapability.monthlyWindowSentinelMinutes))
+    public static let calendarMonthResetExtraWindowsOnly = ProviderPaceCapability(
+        resetWindowPace: .unsupported,
+        extraWindowResetPace: .windowDuration(minutes: ProviderPaceCapability.monthlyWindowSentinelMinutes),
+        inferredMonthlyDuration: .windowDuration(minutes: ProviderPaceCapability.monthlyWindowSentinelMinutes))
 
     public let resetWindowPace: ProviderPaceWindowRule
+    public let extraWindowResetPace: ProviderPaceWindowRule
     public let inferredMonthlyDuration: ProviderPaceDurationRule
     public let primary: ProviderStandardPaceLane?
     public let secondary: ProviderStandardPaceLane?
@@ -284,6 +290,7 @@ public struct ProviderPaceCapability: Sendable {
 
     public init(
         resetWindowPace: ProviderPaceWindowRule = .unsupported,
+        extraWindowResetPace: ProviderPaceWindowRule? = nil,
         inferredMonthlyDuration: ProviderPaceDurationRule = .unsupported,
         primary: ProviderStandardPaceLane? = nil,
         secondary: ProviderStandardPaceLane? = nil,
@@ -293,6 +300,7 @@ public struct ProviderPaceCapability: Sendable {
         allowsEstimatedUsage: Bool = true)
     {
         self.resetWindowPace = resetWindowPace
+        self.extraWindowResetPace = extraWindowResetPace ?? resetWindowPace
         self.inferredMonthlyDuration = inferredMonthlyDuration
         self.primary = primary
         self.secondary = secondary
@@ -308,6 +316,17 @@ public struct ProviderPaceCapability: Sendable {
 
     public func supportsResetWindowPace(window: RateWindow, now: Date) -> Bool {
         self.resetWindowPace.matches(window: window, now: now)
+    }
+
+    public func supportsExtraWindowResetPace(window: RateWindow, now: Date) -> Bool {
+        self.extraWindowResetPace.matches(window: window, now: now)
+    }
+
+    public func supportsResetPace(slot: ProviderPaceSlot, window: RateWindow, now: Date) -> Bool {
+        switch slot {
+        case .extraWindow: self.supportsExtraWindowResetPace(window: window, now: now)
+        case .primary, .secondary, .tertiary: self.supportsResetWindowPace(window: window, now: now)
+        }
     }
 
     public func usesInferredMonthlyDuration(window: RateWindow) -> Bool {
@@ -330,14 +349,21 @@ public struct ProviderPaceCapability: Sendable {
             isSyntheticPlaceholder: window.isSyntheticPlaceholder)
     }
 
+    public func resolvedResetWindowForPace(slot: ProviderPaceSlot, window: RateWindow, now: Date) -> RateWindow {
+        self.supportsResetPace(slot: slot, window: window, now: now)
+            ? self.resolvedResetWindowForPace(window)
+            : window
+    }
+
     public func resolvedKind(slot: ProviderPaceSlot, window: RateWindow, now: Date) -> ProviderPaceKind? {
-        if self.supportsResetWindowPace(window: window, now: now) {
+        if self.supportsResetPace(slot: slot, window: window, now: now) {
             return .weekly
         }
-        let lane = switch slot {
+        let lane: ProviderStandardPaceLane? = switch slot {
         case .primary: self.primary
         case .secondary: self.secondary
         case .tertiary: self.tertiary
+        case .extraWindow: nil
         }
         guard let lane, lane.windowRule.matches(window: window, now: now) else { return nil }
         return lane.kind

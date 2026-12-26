@@ -96,6 +96,7 @@ defineProvider({
           title: "Token Pass monthly",
           window: {
             usedPercent: ctx.pct(monthlyUsed, monthlyGrant),
+            windowMinutes: 43200,
             resetsAt: monthlyReset,
             resetDescription: monthlyAmounts,
           },

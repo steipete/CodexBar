@@ -439,8 +439,10 @@ A managed Codex entry in redacted mode (other account fields use the same shapes
   - `identity`: Account email even when usage is unavailable; otherwise `null`. Claude-swap has a `null` plan;
     Codex includes the saved plan when available. The email local part is hidden only in redacted mode.
   - `windows`: Account-local session, weekly, and scoped windows in the same shape as `providers[].windows`.
-  - `pace`: Account-local primary, secondary, and tertiary pace values when computable. Each pace value contains
-    `stage`, `deltaPercent`, `expectedUsedPercent`, `willLastToReset`, `etaSeconds`, `runOutProbability`, and `summary`.
+  - `pace`: Account-local primary, secondary, tertiary, and named extra-window pace values when computable. Each pace
+    value contains `stage`, `deltaPercent`, `expectedUsedPercent`, `willLastToReset`, `etaSeconds`,
+    `runOutProbability`, and `summary`. Extra-window values are under `extraWindows`, keyed by stable window ID; that
+    key is omitted when no extra-window pace is available.
   - `error`: Account-local diagnostic, or `null`.
   - `updatedAt`: Account snapshot update timestamp, or `null`.
 - `providers[].accountsError`: Whole-adapter diagnostic when account collection fails; `accounts` is then absent and

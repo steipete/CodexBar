@@ -94,6 +94,19 @@ struct ProviderPaceCapabilityTests {
     }
 
     @Test
+    func `Vercel calendar reset pace applies only to extra windows`() throws {
+        let now = Date(timeIntervalSince1970: 1_750_000_000)
+        let reset = now.addingTimeInterval(15 * 24 * 60 * 60)
+        let window = Self.window(minutes: Self.monthlyWindowSentinelMinutes, resetsAt: reset)
+        let capability = VercelProviderDescriptor.descriptor.pace
+
+        #expect(!capability.supportsResetWindowPace(window: window, now: now))
+        #expect(capability.supportsExtraWindowResetPace(window: window, now: now))
+        #expect(capability.resolvedKind(slot: .primary, window: window, now: now) == nil)
+        #expect(capability.resolvedKind(slot: .extraWindow, window: window, now: now) == .weekly)
+    }
+
+    @Test
     func `codex paces its fixed 30 day window with the reported duration`() throws {
         let now = Date(timeIntervalSince1970: 1_750_000_000)
         let capability = CodexProviderDescriptor.descriptor.pace

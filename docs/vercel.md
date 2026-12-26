@@ -31,8 +31,9 @@ response's `token_pass` object adds a separate **Token Pass** detail section wit
 monthly reset date, and, when present, the fixed 5-hour window's used / limit amounts. When `granted` is a positive
 decimal string and `remaining` is known, a **Monthly usage** row and a **Token Pass monthly** window show how much of
 the grant is used (`granted - remaining`). If either amount is missing or `granted` is not a finite positive decimal
-string, those monthly figures are omitted and the rest of the Token Pass section still appears. That window does not
-trigger weekly quota warnings. The 5-hour window is
+string, those monthly figures are omitted and the rest of the Token Pass section still appears. The monthly window
+gets a calendar-cycle pace forecast when enough of the month has elapsed; this appears in CLI text and as
+`pace.extraWindows["token-pass-monthly"]` in usage JSON. It does not trigger weekly quota warnings. The 5-hour window is
 the primary quota. Its available percentage is capped by the remaining monthly credit when known. For example,
 with $1 left for the month, at most 25% of a $4 window is available. When monthly credit limits availability,
 the countdown shows the monthly reset. Otherwise it uses `window.resets_at`. The detail row keeps the actual

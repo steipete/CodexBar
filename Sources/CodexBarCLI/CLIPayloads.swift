@@ -145,6 +145,7 @@ struct ProviderPacePayload: Encodable {
     let primary: PacePayload?
     let secondary: PacePayload?
     let tertiary: PacePayload?
+    let extraWindows: [String: PacePayload]?
 }
 
 struct PacePayload: Encodable {

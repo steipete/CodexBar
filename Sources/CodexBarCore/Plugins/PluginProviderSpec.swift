@@ -71,6 +71,7 @@ public struct PluginProviderSpec: Sendable {
     public var config = ProviderConfigCapabilities()
     public var menuBarMetrics: ProviderMenuBarMetricCapabilities?
     public var presentation = ProviderUsagePresentation()
+    public var pace: ProviderPaceCapability = .unsupported
     public var aliases: [String] = []
     public var setup: ProviderSetup = .unknown
     public var timeout = ProviderPluginRuntime.defaultTimeout
@@ -171,6 +172,7 @@ public struct PluginProviderSpec: Sendable {
                 noDataMessage: { self.noDataMessage },
                 isUsageUnavailable: self.isCostUsageUnavailable,
                 chartCalendar: self.chartCalendar),
+            pace: self.pace,
             history: self.history,
             presentation: self.presentation,
             fetchPlan: fetchPlan,

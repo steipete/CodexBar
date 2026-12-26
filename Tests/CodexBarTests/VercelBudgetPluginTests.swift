@@ -3,6 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import Testing
+@testable import CodexBarCLI
 @testable import CodexBarCore
 
 struct VercelBudgetPluginTests {
@@ -52,11 +53,24 @@ struct VercelBudgetPluginTests {
         pages: [String: String],
         engine: ProviderPluginEngineKind = .quickJS,
         settings: [String: String] = Self.settings,
+        now: Date = Self.now,
         recorder: Recorder = Recorder()) async throws -> UsageSnapshot
     {
         let runtime = try BundledPluginTestSupport.runtime(
             "vercel-budget", engine: engine, transport: Self.transport(pages: pages, recorder: recorder))
-        return try await runtime.fetchUsage(settings: settings, secrets: Self.secrets, now: Self.now)
+        return try await runtime.fetchUsage(settings: settings, secrets: Self.secrets, now: now)
+    }
+
+    @Test
+    func `thirty-day personal budget does not get calendar Token Pass pace`() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 15)))
+        let snapshot = try await Self.fetch(
+            pages: ["": Self.page([Self.budget()])],
+            now: now)
+        #expect(snapshot.primary?.windowMinutes == ProviderPaceCapability.monthlyWindowSentinelMinutes)
+        #expect(CLIRenderer.providerPacePayload(provider: .vercel, snapshot: snapshot, now: now) == nil)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)

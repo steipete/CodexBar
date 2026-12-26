@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import CodexBarCLI
 @testable import CodexBarCore
 
 struct VercelTokenPassPluginTests {
@@ -68,7 +69,7 @@ struct VercelTokenPassPluginTests {
         #expect(monthly.id == "token-pass-monthly")
         #expect(monthly.title == "Token Pass monthly")
         #expect(abs(monthly.window.usedPercent - 38.3) < 0.001)
-        #expect(monthly.window.windowMinutes == nil)
+        #expect(monthly.window.windowMinutes == ProviderPaceCapability.monthlyWindowSentinelMinutes)
         #expect(monthly.window.resetsAt == monthlyReset)
         #expect(monthly.window.resetDescription == "$7.66 / $20.00")
         let extras = ProviderDescriptorRegistry.descriptor(for: .vercel)
