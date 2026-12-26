@@ -170,6 +170,17 @@ struct HetznerPluginTests {
             #expect(december.details.first { $0.title == "Spend" }?.rows
                 .contains { $0.label == "Carried over" } == false)
         }
+
+        try await Self.withStorage { storage in
+            let exactMinimum = try await Self.fetch(
+                engine,
+                clock: Self.clock("2026-10-15T12:00:00Z"),
+                storageDirectory: storage,
+                replies: Self.spendReplies(net: "10.0000", currency: "EUR"))
+            #expect(exactMinimum.providerCost?.used == 10)
+            #expect(exactMinimum.details.first { $0.title == "Spend" }?.rows.last?.value
+                == "End of month (min met)")
+        }
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)

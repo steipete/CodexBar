@@ -13,6 +13,9 @@ struct HetznerProviderTests {
         #expect(metadata.displayName == "Hetzner")
         #expect(metadata.sessionLabel == "API key limit")
         #expect(HetznerProviderDescriptor.descriptor.menuBarMetrics.supported == [.automatic, .primary])
+        #expect(HetznerProviderDescriptor.descriptor.presentation.automaticMenuBarShowsBalance)
+        #expect(!ProviderDescriptorRegistry.descriptor(for: .openrouter).presentation.automaticMenuBarShowsBalance)
+        #expect(!ProviderDescriptorRegistry.descriptor(for: .claude).presentation.automaticMenuBarShowsBalance)
         let now = Date(timeIntervalSince1970: 1_798_085_000)
         let snapshot = try Self.cappedSnapshot(now: now)
         let model = ProviderMenuCardTestFixture.make(

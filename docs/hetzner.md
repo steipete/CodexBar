@@ -30,12 +30,14 @@ Hetzner rounds each invoice line item (token × model × input, cached input, ou
 €0.01 / $0.01 excluding VAT. The plugin applies that ceiling, then takes the higher of the rounded
 model total and the token’s metered `usage.net` so subscription or model-less charges stay covered.
 
-The card’s next-invoice total is that rounded current-month amount plus any unbilled carryover.
-Hetzner invoices after a calendar month when the running total reaches €10 / $10, or after three
-months if the total stays under that minimum. CodexBar keeps a compact per-project ledger of unbilled
-months so a refresh can reconstruct the carryover. Amounts exclude VAT. Tokens deleted during the
-month can still appear on the invoice. The provider requires a complete response before it publishes a
-total.
+The card’s next-invoice total is that rounded current-month inference amount plus any unbilled
+inference carryover CodexBar has already stored. Hetzner’s own invoice covers the whole account, not
+inference alone: the billing system holds a bill until the account total exceeds €10 / $10, or until
+three months stay at or under that minimum. CodexBar reconstructs only inference spend for the
+configured project token, treats €10.00 / $10.00 as meeting that reconstructed minimum, and cannot
+see unbilled months from before the first successful refresh. Amounts exclude VAT. Tokens deleted
+during the month can still appear on the invoice. The provider requires a complete response before it
+publishes a total.
 
 The Automatic menu-bar metric shows the next-invoice amount, while API key limit shows combined cap
 usage as a percentage. The monochrome icon uses the H from the [Hetzner mark in Simple Icons](https://simpleicons.org/?q=hetzner).
