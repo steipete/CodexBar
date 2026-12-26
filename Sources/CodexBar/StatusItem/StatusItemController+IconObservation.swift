@@ -131,7 +131,7 @@ extension StatusItemController {
             ("layoutLanes", self.storedMenuBarLayoutLaneSignature(
                 for: provider, snapshot: snapshot, tokens: tokens, windows: windows)),
             ("layoutResets", self.storedMenuBarLayoutResetSignature(
-                snapshot: snapshot, tokens: tokens, windows: windows)),
+                for: provider, snapshot: snapshot, tokens: tokens, windows: windows)),
             ("layoutCondWindows", self.storedMenuBarLayoutConditionalWindowSignature(
                 scopedWeekly: scopedWeekly, metrics: metrics, windows: windows)),
             ("layoutSpend", isFleet ? nil : self.storedMenuBarLayoutSpendSignature(
@@ -141,6 +141,7 @@ extension StatusItemController {
     }
 
     private func storedMenuBarLayoutResetSignature(
+        for provider: UsageProvider,
         snapshot: UsageSnapshot?,
         tokens: [MenuBarLayoutToken],
         windows: @autoclosure () -> MenuBarLayoutWindows) -> String?
@@ -154,6 +155,14 @@ extension StatusItemController {
             hasher.combine(selection)
             hasher.combine(window?.resetsAt)
             hasher.combine(window?.resetDescription)
+            // Without an automatic window, its reset tokens show the balance.
+            if selection == .automatic, window == nil {
+                hasher.combine(Self.menuBarLayoutAutomaticText(
+                    provider: provider,
+                    snapshot: snapshot,
+                    automatic: nil,
+                    showsOptionalCredits: self.settings.showOptionalCreditsAndExtraUsage))
+            }
         }
         return String(hasher.finalize())
     }

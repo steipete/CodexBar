@@ -122,7 +122,7 @@ function rows(text, showIdentity) {
             limit: limit,
             resetCredits: resetCredits(entry.resetCredits),
             error: entry.error ? "Usage unavailable. Check this provider’s CodexBar login/configuration." :
-                windows.length || limit ? "" : "No quota windows reported."
+                windows.length || limit || hasBalance(usage.details) ? "" : "No quota windows reported."
         };
     });
 }
@@ -146,6 +146,13 @@ function command(settings) {
 function displayText(value, showIdentity) {
     var text = String(value || "").slice(0, 500);
     return showIdentity ? text : text.replace(/[^\s@]+@[^\s@]+/g, "[hidden email]");
+}
+
+// Prepaid providers report an amount in a detail row and no quota window.
+function hasBalance(details) {
+    return Array.isArray(details) && details.some(function(section) {
+        return (section.rows || []).some(function(row) { return /\bbalance$/i.test(row.label) && !!row.value; });
+    });
 }
 
 function chart(value) {

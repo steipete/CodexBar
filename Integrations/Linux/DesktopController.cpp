@@ -411,8 +411,8 @@ QJsonObject DesktopController::snapshot() const {
         compact.append(QJsonObject{{"provider", row.value("provider").toString()},
             {"windows", windows},
             {"limit", limit.isEmpty() ? QJsonValue() : QJsonValue(display(limit))},
-            // Adapters that draw `windows` only, as Omarchy's popup does, keep the message for a limit-only entry.
-            {"error", windows.isEmpty() && !limit.isEmpty() ? "No quota windows reported." : row.value("error").toString()},
+            // Adapters that draw `windows` only, as Omarchy's popup does, keep the message for limit- or balance-only entries.
+            {"error", windows.isEmpty() && row.value("error").toString().isEmpty() ? "No quota windows reported." : row.value("error").toString()},
             {"plan", row.value("plan").toString()},
             {"status", row.value("status").toString()},
             {"statusLevel", row.value("statusLevel").toString()},

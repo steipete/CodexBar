@@ -181,6 +181,20 @@ TestCase {
         desktop.settings = Object.assign({}, desktop.settings, {refreshSeconds: 90});
         compare(view.refreshCadence, "Every 90 s");
     }
+    function test_providerPaneShowsPrepaidBalanceWithStatus() {
+        const previousEntries = desktop.entries;
+        try {
+            desktop.entries = Usage.rows(JSON.stringify([{provider: "venice",
+                status: {indicator: "none", description: "All Systems Operational"},
+                usage: {details: [{title: "Credits", rows: [{label: "Balance", value: "$12.34"}]}]}}]), false);
+            view.selectedIndex = 0;
+            tryVerify(function() { return shown("All Systems Operational"); });
+            verify(shown("Balance: $12.34"));
+            verify(!shown("No quota windows reported."));
+        } finally {
+            desktop.entries = previousEntries;
+        }
+    }
     function test_providerPaneShowsMonthlyLimits() {
         const previousEntries = desktop.entries;
         try {

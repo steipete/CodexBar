@@ -290,7 +290,9 @@ For Codex and Claude, a positive `extraUsage.limit` is a monthly spend or credit
 `limit` carries it with the same display fields as a window plus `amounts` (null otherwise; `resetText` is
 empty when no reset is reported, and Claude limits reset at the end of the UTC month), the Usage card
 and Quick View show it after the quota windows in place of "No quota windows reported."; the snapshot
-keeps that `error` beside a `limit` without quota windows, for adapters that draw `windows` only. Other providers that report a budget, such as LiteLLM, already show it as a
+keeps that `error` beside a `limit` without quota windows, for adapters that draw `windows` only. The same applies
+to a prepaid provider that reports a balance row in its details: the Usage card and Quick View show the
+amount without that message. Other providers that report a budget, such as LiteLLM, already show it as a
 window. A limit is not added to
 `windows`, which notifications read. For an account without quota windows,
 the tray meter, `summary`, `barEntries` (detailed bar text names the lane `Limit`) and the Quick View tabs,

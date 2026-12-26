@@ -18,8 +18,8 @@ the selected API account. Explicit CLI account selection (`--account`, `--accoun
 uses that API account even when Web is configured.
 
 A spendable USD or DIEM balance without an epoch allocation has no limit to measure against. CodexBar shows it as an
-amount, without a usage bar, and the menu bar **Auto %** and **Balance** elements show that amount. A DIEM epoch
-allocation keeps its percentage.
+amount, without a usage bar, and the menu bar **Auto %** and **Balance** elements show that amount. CLI JSON has no
+`usage.primary` in this case; read the **Balance** row in `usage.details`. A DIEM epoch allocation keeps its percentage.
 
 If the API blocks consumption, CodexBar keeps the exhausted indicator and still shows a fetched balance as a neutral
 currency amount. It prefers the reported consumption currency, falls back to the other known balance, and preserves

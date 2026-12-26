@@ -236,6 +236,19 @@ else:
         value = self.wait_for(lambda value: bool(value.get('spending')))
         self.assertEqual(value['spending'][0]['month'], 12)
 
+    def test_prepaid_balance_keeps_missing_quota_message_in_snapshot(self):
+        (self.root / 'state.json').write_text(json.dumps({'usage': {
+            'identity': {'loginMethod': 'Synthetic prepaid'},
+            'details': [{'title': 'Credits', 'rows': [{'label': 'Balance', 'value': '$12.34'}]}]}}))
+        self.client('--refresh')
+        value = self.wait_for(lambda value: value.get('entries') and not value['busy']
+                              and value['entries'][0].get('plan') == 'Synthetic prepaid')
+        entry = value['entries'][0]
+        self.assertEqual(entry['windows'], [])
+        self.assertIsNone(entry['limit'])
+        # The snapshot has no detail rows, so adapters keep the message instead of an empty entry.
+        self.assertEqual(entry['error'], 'No quota windows reported.')
+
     def test_monthly_limit_without_quota_windows_reaches_snapshot(self):
         # Enterprise plans report a monthly credit or spend limit and no percentage quota windows.
         (self.root / 'state.json').write_text(json.dumps({

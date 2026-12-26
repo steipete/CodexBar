@@ -237,7 +237,7 @@ Provider subprocesses retain the caller's environment on both platforms.
   - Reuses the same provider, source, account, credits, and status flags as `codexbar usage`.
   - Cards become wider for long quota labels and token counts when the terminal has space left next to the grid. Text that still does not fit is clipped.
   - Account lines and plan badges are included in the card grid by default.
-  - `--brief` renders a compact table (Provider / Usage / Reset) instead of the card grid. Without a quota, Usage shows the provider's balance when one is reported.
+  - `--brief` renders a compact table (Provider / Usage / Reset) instead of the card grid. Without a quota, Usage shows the balance for providers that report it as a detail row, such as Venice.
   - Antigravity quota-summary text and full cards show each visible quota bucket, including weekly limits. Unknown usage is shown as unavailable without a percentage or bar; brief cards retain an unavailable first quota and its reset context. Idle-family filtering is display-only, and raw usage JSON retains every window. Legacy model-quota responses keep their family labels.
   - Stdout is always rendered text; `--json-output` only affects stderr logs (no JSON card payload).
   - Failed providers are summarized in a footer (not rendered as error cards).
