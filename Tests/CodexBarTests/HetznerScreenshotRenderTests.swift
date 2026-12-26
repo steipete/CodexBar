@@ -68,6 +68,7 @@ struct HetznerScreenshotRenderTests {
                 providerID: .hetzner,
                 accountEmail: nil,
                 accountOrganization: nil,
-                loginMethod: "Est. invoice: €0.38"))
+                loginMethod: "Est. invoice: €0.38"),
+            dataConfidence: .exact)
     }
 }

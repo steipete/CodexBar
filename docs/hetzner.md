@@ -42,7 +42,11 @@ months from before the first successful refresh. Amounts exclude VAT. Tokens del
 can still appear on the invoice. The provider requires a complete response before it publishes a total.
 
 The Automatic menu-bar metric shows the estimated invoice amount, while API key limit shows combined
-cap usage as a percentage. The monochrome icon uses the H from the [Hetzner mark in Simple Icons](https://simpleicons.org/?q=hetzner).
+cap usage as a percentage. The Balance menu-bar element stays unavailable because Hetzner reports
+spend, not a remaining prepaid balance. If the local invoice ledger cannot be read or written,
+CodexBar still publishes current-month spend and caps and marks carryover unavailable.
+
+The monochrome icon uses the H from the [Hetzner mark in Simple Icons](https://simpleicons.org/?q=hetzner).
 
 [Hetzner billing guide](https://docs.hetzner.com/ai/inference-api/billing/) ·
 [Project API token setup](https://docs.hetzner.com/cloud/api/getting-started/generating-api-token/)

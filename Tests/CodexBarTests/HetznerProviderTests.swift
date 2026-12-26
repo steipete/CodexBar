@@ -14,6 +14,8 @@ struct HetznerProviderTests {
         #expect(metadata.sessionLabel == "API key limit")
         #expect(HetznerProviderDescriptor.descriptor.menuBarMetrics.supported == [.automatic, .primary])
         #expect(HetznerProviderDescriptor.descriptor.presentation.automaticMenuBarShowsBalance)
+        #expect(!HetznerProviderDescriptor.descriptor.presentation.legacyMenuBarShowsBalance)
+        #expect(HetznerProviderDescriptor.descriptor.presentation.menuBarBalanceDetailLabels == nil)
         #expect(!ProviderDescriptorRegistry.descriptor(for: .openrouter).presentation.automaticMenuBarShowsBalance)
         #expect(!ProviderDescriptorRegistry.descriptor(for: .claude).presentation.automaticMenuBarShowsBalance)
         let now = Date(timeIntervalSince1970: 1_798_085_000)
@@ -68,10 +70,15 @@ struct HetznerProviderTests {
         defer { automatic.1.releaseStatusItemsForTesting() }
         #expect(automatic.1.menuBarDisplayText(for: .hetzner, snapshot: snapshot) == "€7.07")
         #expect(automatic.1.menuBarDisplayText(for: .hetzner, snapshot: uncapped) == "€2.50")
+        #expect(MenuBarLayoutBalanceResolver.balance(provider: .hetzner, snapshot: snapshot) == nil)
+        #expect(MenuBarLayoutBalanceResolver.legacyBalance(provider: .hetzner, snapshot: snapshot) == "€7.07")
+        #expect(StatusItemController.menuBarLayoutAutomaticText(
+            provider: .hetzner, snapshot: snapshot, automatic: nil) == "€7.07")
 
         settings.setMenuBarMetricPreference(.primary, for: .hetzner)
         let primary = self.makeStoreAndController(settings: settings)
         defer { primary.1.releaseStatusItemsForTesting() }
+        #expect(snapshot.dataConfidence == .exact)
         #expect(primary.1.menuBarDisplayText(for: .hetzner, snapshot: snapshot) == "25%")
         #expect(primary.1.menuBarDisplayText(for: .hetzner, snapshot: uncapped) == nil)
         #expect(MenuBarLayout.migrated(
@@ -127,7 +134,9 @@ struct HetznerProviderTests {
             let rendered = Self.render(layout: primaryLayout, data: data)
             #expect(data.session?.usedPercent == 25)
             #expect(rendered.attributedTitle.string.hasSuffix("25%"))
+            #expect(!rendered.attributedTitle.string.contains("~"))
             #expect(rendered.accessibilityLabel.contains("25%"))
+            #expect(!rendered.accessibilityLabel.contains("~"))
         }
 
         let uncapped = try Self.uncappedSnapshot(now: Date())
@@ -179,6 +188,15 @@ struct HetznerProviderTests {
             #expect(localized.rows[1].label == "prod-key")
             #expect(localized.rows[1].value == "€2.50 / €10.00")
             #expect(localized.rows[1].secondaryValue == "Kein Limit")
+        }
+        try CodexBarLocalizationOverride.$appLanguage.withValue("de") {
+            let localized = try UsageMenuCardView.Model.localizedProviderDetails(
+                [ProviderDetailSection(title: "Spend", rows: [
+                    .init(label: "Carried over", value: "Unavailable"),
+                ])],
+                provider: .hetzner)[0]
+            #expect(localized.rows[0].label == "Übertrag")
+            #expect(localized.rows[0].value == "Nicht verfügbar")
         }
     }
 
@@ -262,7 +280,8 @@ struct HetznerProviderTests {
                 providerID: .hetzner,
                 accountEmail: nil,
                 accountOrganization: nil,
-                loginMethod: "Est. invoice: €7.07"))
+                loginMethod: "Est. invoice: €7.07"),
+            dataConfidence: .exact)
     }
 
     private static func uncappedSnapshot(now: Date) throws -> UsageSnapshot {
@@ -281,7 +300,8 @@ struct HetznerProviderTests {
                 providerID: .hetzner,
                 accountEmail: nil,
                 accountOrganization: nil,
-                loginMethod: "Est. invoice: €2.50"))
+                loginMethod: "Est. invoice: €2.50"),
+            dataConfidence: .exact)
     }
 
     private func makeSettings(suiteName: String) -> SettingsStore {

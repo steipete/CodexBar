@@ -837,10 +837,17 @@ extension StatusItemController {
         let balanceOnly = provider == .deepseek
             || (provider == .deepinfra && automatic?.resetDescription != nil && automatic?.resetsAt == nil)
         guard automatic == nil || balanceOnly else { return nil }
-        return MenuBarLayoutBalanceResolver.balance(
+        if let balance = MenuBarLayoutBalanceResolver.balance(
             provider: provider,
             snapshot: snapshot,
             showsOptionalCredits: showsOptionalCredits)
+        {
+            return balance
+        }
+        guard ProviderDescriptorRegistry.descriptor(for: provider).presentation.automaticMenuBarShowsBalance,
+              let cost = snapshot?.providerCost
+        else { return nil }
+        return UsageFormatter.currencyString(cost.used, currencyCode: cost.currencyCode)
     }
 
     nonisolated static func extraUsageSpendDisplayText(snapshot: UsageSnapshot?) -> String? {

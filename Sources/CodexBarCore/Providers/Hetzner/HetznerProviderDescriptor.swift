@@ -32,7 +32,7 @@ public enum HetznerProviderDescriptor {
             },
             semanticWindowResolver: { ProviderSemanticWindows(session: $0.primary, weekly: nil) },
             menuBarLayoutPrimaryLabel: "API key limit",
-            menuBarBalanceDetailLabels: ["Est. project invoice (excl. VAT)"],
+            legacyMenuBarShowsBalance: false,
             automaticMenuBarShowsBalance: true,
             menuBarWindowResolver: { context in
                 context.metric == .automatic ? .resolved(nil) : .unhandled

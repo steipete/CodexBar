@@ -85,7 +85,8 @@ extension UsageMenuCardView.Model {
              "Deferred under €10",
              "Deferred under $10",
              "No charges (€10 min or 3 mo)",
-             "No charges ($10 min or 3 mo)":
+             "No charges ($10 min or 3 mo)",
+             "Unavailable":
             L(value)
         default:
             value

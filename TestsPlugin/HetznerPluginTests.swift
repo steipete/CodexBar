@@ -34,6 +34,7 @@ struct HetznerPluginTests {
         #expect(usage.primary?.quotaLimit == 10)
         #expect(usage.primary?.quotaUnit == "EUR")
         #expect(usage.identity?.loginMethod == "Est. invoice: €2.50")
+        #expect(usage.dataConfidence == .exact)
         #expect(usage.secondary == nil)
         let spend = try #require(usage.details.first { $0.title == "Spend" })
         #expect(spend.rows.map(\.label) == [
@@ -306,17 +307,57 @@ struct HetznerPluginTests {
                 Self.modelsURL(1),
                 #"{"models":[],"meta":{"pagination":{"page":1,"next_page":1,"total_entries":1}}}"#),
         ])
-        await Self.expectFailure(.permissionDenied, engine, replies: [
-            pricing,
-            first,
-            .init(
-                Self.tokensURL + "2",
-                "private-response",
-                status: 403),
-        ])
-        await Self.expectFailure(.authenticationExpired, engine, replies: [
-            .init(Self.pricingURL, "private-response", status: 401),
-        ])
+        await Self.expectFailure(
+            .permissionDenied,
+            engine,
+            replies: [
+                pricing,
+                first,
+                .init(
+                    Self.tokensURL + "2",
+                    "private-response",
+                    status: 403),
+            ],
+            message: "Hetzner denied access. Use a read-only project token for this project.")
+        await Self.expectFailure(
+            .authenticationExpired,
+            engine,
+            replies: [
+                .init(Self.pricingURL, "private-response", status: 401),
+            ],
+            message: "Hetzner rejected the project API token. Replace it in Settings or HETZNER_PROJECT_API_TOKEN.")
+        await Self.expectFailure(
+            .rateLimited,
+            engine,
+            replies: [
+                .init(Self.pricingURL, "private-response", status: 429),
+            ],
+            message: "Hetzner is rate limiting requests. Wait and try again.")
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `ledger storage failures still publish current-month spend and caps`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        try await Self.withStorage { storage in
+            try Data("{".utf8).write(to: storage.appendingPathComponent("hetzner.json"))
+            let usage = try await Self.fetch(
+                engine,
+                storageDirectory: storage,
+                replies: [
+                    .init(Self.pricingURL, #"{"pricing":{"currency":"EUR"}}"#),
+                    .init(
+                        Self.tokensURL + "1",
+                        Self.page(Self.token(id: 1, net: "2.1400", cap: "10.00"), count: 1)),
+                    .init(Self.modelsURL(1), Self.modelsPage()),
+                ])
+            #expect(usage.providerCost?.used == 2.14)
+            #expect(usage.primary?.resetDescription == "€2.14 / €10.00")
+            #expect(usage.dataConfidence == .exact)
+            #expect(usage.details.first { $0.title == "Spend" }?.rows.contains {
+                $0.label == "Carried over" && $0.value == "Unavailable"
+            } == true)
+        }
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -471,7 +512,8 @@ struct HetznerPluginTests {
     private static func expectFailure(
         _ kind: ProviderFetchClassifiedError.Kind,
         _ engine: ProviderPluginEngineKind,
-        replies: [Reply]) async
+        replies: [Reply],
+        message: String? = nil) async
     {
         do {
             _ = try await self.fetch(engine, replies: replies)
@@ -479,6 +521,9 @@ struct HetznerPluginTests {
         } catch let error as ProviderFetchClassifiedError {
             #expect(error.kind == kind)
             #expect(!error.message.contains("private-response"))
+            if let message {
+                #expect(error.message == message)
+            }
         } catch {
             Issue.record("Unexpected failure: \(error)")
         }

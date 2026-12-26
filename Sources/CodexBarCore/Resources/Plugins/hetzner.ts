@@ -14,9 +14,17 @@ defineProvider({
     async function get(url: string, resource: string) {
       const response = await ctx.http.get(url);
       const message = `Hetzner returned HTTP ${response.status} for ${resource}.`;
-      if (response.status === 401) throw ctx.fail.authenticationExpired(message);
-      if (response.status === 403) throw ctx.fail.permissionDenied(message);
-      if (response.status === 429) throw ctx.fail.rateLimited(message);
+      if (response.status === 401) {
+        throw ctx.fail.authenticationExpired(
+          "Hetzner rejected the project API token. Replace it in Settings or HETZNER_PROJECT_API_TOKEN.",
+        );
+      }
+      if (response.status === 403) {
+        throw ctx.fail.permissionDenied("Hetzner denied access. Use a read-only project token for this project.");
+      }
+      if (response.status === 429) {
+        throw ctx.fail.rateLimited("Hetzner is rate limiting requests. Wait and try again.");
+      }
       if (response.status >= 500) throw ctx.fail.providerUnavailable(message);
       if (response.status !== 200) throw ctx.fail.apiFailure(message);
 
@@ -352,7 +360,19 @@ defineProvider({
     const totalCap = capped.reduce((sum, token) => sum + (token.cap ?? 0), 0);
     const cappedUsedNet = capped.reduce((sum, token) => sum + token.used, 0);
     const scope = ledgerScope(ctx.settings.getSecret("HETZNER_PROJECT_API_TOKEN") ?? "");
-    const invoice = settleInvoice(scope, currency, month, currentMonthCents);
+    let invoice: { carryoverCents: number; nextInvoiceCents: number; cycleMonths: number };
+    let carryoverUnavailable = false;
+    try {
+      invoice = settleInvoice(scope, currency, month, currentMonthCents);
+    } catch (error) {
+      void error;
+      carryoverUnavailable = true;
+      invoice = {
+        carryoverCents: 0,
+        nextInvoiceCents: currentMonthCents,
+        cycleMonths: currentMonthCents > 0 ? 1 : 0,
+      };
+    }
     const nextInvoice = invoice.nextInvoiceCents / 100;
     const currentMonthInvoice = currentMonthCents / 100;
     const carryover = invoice.carryoverCents / 100;
@@ -386,7 +406,9 @@ defineProvider({
         ...(currentMonthInvoice > meteredUsed + 1e-9 ? { secondaryValue: fmt(currentMonthInvoice) } : {}),
       },
     ];
-    if (invoice.carryoverCents > 0) {
+    if (carryoverUnavailable) {
+      spendRows.push({ label: "Carried over", value: "Unavailable" });
+    } else if (invoice.carryoverCents > 0) {
       spendRows.push({ label: "Carried over", value: fmt(carryover) });
     }
     spendRows.push({
@@ -436,7 +458,7 @@ defineProvider({
       cost: { used: nextInvoice, limit: 0, currency, period, resetsAt },
       identity: { loginMethod: `Est. invoice: ${fmt(nextInvoice)}` },
       details,
-      dataConfidence: "estimated",
+      dataConfidence: "exact",
     };
   },
 });
