@@ -725,7 +725,7 @@ extension StatusItemController {
         case .mimo: snapshot?.primary == nil || preference == .secondary
         case .opencodego, .devpass: snapshot?.primary == nil && snapshot?.secondary == nil
         case .mistral: self.menuBarMetricWindow(for: provider, snapshot: snapshot, now: now) == nil
-        default: !ProviderDescriptorRegistry.descriptor(for: provider).presentation.menuBarBalanceUsesPrepaidCost
+        default: Self.defaultLegacyMenuBarUsesBalance(for: provider, preference: preference)
         }
         if usesBalance, let balance = MenuBarLayoutBalanceResolver.legacyBalance(
             provider: provider,
@@ -837,10 +837,17 @@ extension StatusItemController {
         let balanceOnly = provider == .deepseek
             || (provider == .deepinfra && automatic?.resetDescription != nil && automatic?.resetsAt == nil)
         guard automatic == nil || balanceOnly else { return nil }
-        return MenuBarLayoutBalanceResolver.balance(
+        if let balance = MenuBarLayoutBalanceResolver.balance(
             provider: provider,
             snapshot: snapshot,
             showsOptionalCredits: showsOptionalCredits)
+        {
+            return balance
+        }
+        guard ProviderDescriptorRegistry.descriptor(for: provider).presentation.automaticMenuBarShowsBalance,
+              let cost = snapshot?.providerCost
+        else { return nil }
+        return UsageFormatter.currencyString(cost.used, currencyCode: cost.currencyCode)
     }
 
     nonisolated static func extraUsageSpendDisplayText(snapshot: UsageSnapshot?) -> String? {
@@ -1261,5 +1268,15 @@ extension StatusItemController {
         }
         self.animationPhase = 0
         self.updateAnimationState()
+    }
+
+    private static func defaultLegacyMenuBarUsesBalance(
+        for provider: UsageProvider,
+        preference: MenuBarMetricPreference) -> Bool
+    {
+        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).presentation
+        return presentation.automaticMenuBarShowsBalance
+            ? preference == .automatic
+            : !presentation.menuBarBalanceUsesPrepaidCost
     }
 }

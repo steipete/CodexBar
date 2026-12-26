@@ -10,7 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-6e5aff?style=flat-square)](LICENSE)
 [![Site](https://img.shields.io/badge/site-codexbar.app-16d3b4?style=flat-square)](https://codexbar.app)
 
-<a href="https://codexbar.app"><img src="docs/social.png?v=aad47b874a02a5e8" alt="CodexBar — every AI coding limit in your menu bar. 120 providers." width="100%" /></a>
+<a href="https://codexbar.app"><img src="docs/social.png?v=7b56693f151bbb5a" alt="CodexBar — every AI coding limit in your menu bar. 121 providers." width="100%" /></a>
 
 Tiny macOS 14+ menu bar app that keeps **AI coding-provider limits visible** and shows when each window resets. See the [supported providers](#providers) below. One status item per provider, or Merge Icons mode with a provider switcher. No Dock icon, minimal UI, dynamic bar icons.
 
@@ -213,6 +213,7 @@ See [CLI configuration](docs/cli-configuration.md) for the full flow.
 - [Higgsfield](docs/higgsfield.md) — Higgsfield CLI session for the selected workspace’s remaining credits and plan.
 - [Google AI Ultra](docs/googleaiultra.md) — Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent or OMP CLI.
 - [Proton Lumo](docs/lumo.md) — Remaining Lumo API credit balance from the read-only Lumo Code file login or a manual AUTH cookie.
+- [Hetzner](docs/hetzner.md) — Read-only project API token for a reconstructed inference invoice estimate and per-token caps.
 <!-- End generated provider additions -->
 - Open to new providers: [provider authoring guide](docs/provider.md).
 

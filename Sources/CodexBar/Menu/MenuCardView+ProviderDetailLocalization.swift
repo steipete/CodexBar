@@ -6,7 +6,7 @@ extension UsageMenuCardView.Model {
         _ details: [ProviderDetailSection],
         provider: UsageProvider) -> [ProviderDetailSection]
     {
-        // Provider-specific by design: DeepSeek, z.ai, Kiro, Grok, Kimi, and Notion rewrite value phrasing.
+        // Provider-specific by design: DeepSeek, z.ai, Kiro, Grok, Kimi, Notion, and Hetzner rewrite value phrasing.
         // Other providers localize section titles and row labels through the shared catalog; values stay canonical.
         guard provider == .deepseek || provider == .zai || provider == .kiro ||
             provider == .grok || provider == .kimi || provider == .notion
@@ -16,7 +16,7 @@ extension UsageMenuCardView.Model {
                     try? ProviderDetailSection.Row(
                         id: row.id,
                         label: L(row.label),
-                        value: row.value,
+                        value: provider == .hetzner ? self.localizedHetznerDetailValue(row.value) : row.value,
                         secondaryValue: self.localizedProviderDetailSecondaryValue(row, provider: provider),
                         progress: row.progress,
                         severity: row.severity,
@@ -59,6 +59,10 @@ extension UsageMenuCardView.Model {
         _ row: ProviderDetailSection.Row,
         provider: UsageProvider) -> String?
     {
+        // Provider-specific by design: Hetzner, Amp, and OpenRouter own static detail-value copy.
+        if provider == .hetzner, row.secondaryValue == "No cap" {
+            return L("No cap")
+        }
         if provider == .amp {
             switch row.secondaryValue {
             case "For agent and orb usage": return L("For agent and orb usage")
@@ -72,6 +76,21 @@ extension UsageMenuCardView.Model {
               row.secondaryValue == "Spending cap, not balance"
         else { return row.secondaryValue }
         return L("Spending cap, not balance")
+    }
+
+    private static func localizedHetznerDetailValue(_ value: String) -> String {
+        switch value {
+        case "End of month (min met)",
+             "End of month (3-mo cycle)",
+             "Deferred under €10",
+             "Deferred under $10",
+             "No charges (€10 min or 3 mo)",
+             "No charges ($10 min or 3 mo)",
+             "Unavailable":
+            L(value)
+        default:
+            value
+        }
     }
 
     static func localizedDeepSeekBalanceDescription(_ description: String) -> String {

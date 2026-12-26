@@ -157,9 +157,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Proton Lumo extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 15_388_638_396_435_547_294)
-        #expect(burnDownFingerprint == 8_810_502_854_486_254_897)
+        // Hetzner extends the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 6_526_670_228_860_083_353)
+        #expect(burnDownFingerprint == 5_613_416_757_217_741_393)
     }
 
     @Test
@@ -1721,17 +1721,25 @@ struct ProviderArchitectureGatekeeperTests {
         AllowedProviderConstruct(
             path: "Sources/CodexBar/Menu/MenuCardView+ProviderDetailLocalization.swift",
             anchor: "guard provider == .deepseek || provider == .zai || provider == .kiro ||",
-            expectedProviderIDs: ["deepseek", "grok", "kimi", "kiro", "notion", "zai"],
-            expectedReferenceCount: 6,
-            expectedReferenceFingerprint: ["deepseek@0", "kiro@0", "zai@0", "grok@1", "kimi@1", "notion@1"],
+            expectedProviderIDs: ["deepseek", "grok", "hetzner", "kimi", "kiro", "notion", "zai"],
+            expectedReferenceCount: 7,
+            expectedReferenceFingerprint: [
+                "deepseek@0",
+                "kiro@0",
+                "zai@0",
+                "grok@1",
+                "kimi@1",
+                "notion@1",
+                "hetzner@8",
+            ],
             reason: "This exact shared renderer maps provider-owned presentation data into the generic UI model."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/Menu/MenuCardView+ProviderDetailLocalization.swift",
             anchor: "if provider == .amp {",
-            expectedProviderIDs: ["amp", "openrouter"],
-            expectedReferenceCount: 2,
-            expectedReferenceFingerprint: ["amp@0", "openrouter@8"],
-            reason: "Only Amp usage hints and OpenRouter's configured limit disclosure are localized here."),
+            expectedProviderIDs: ["amp", "hetzner", "openrouter"],
+            expectedReferenceCount: 3,
+            expectedReferenceFingerprint: ["hetzner@0", "amp@3", "openrouter@11"],
+            reason: "Only Hetzner estimate phrases, Amp usage hints, and OpenRouter's configured limit disclosure are localized here."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/Menu/MenuCardView+ProviderDetailLocalization.swift",
             anchor: "case .deepseek:",

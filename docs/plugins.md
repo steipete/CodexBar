@@ -900,3 +900,6 @@ reads the existing Higgsfield CLI session and leaves sign-in, workspace selectio
 
 [Proton Lumo](lumo.md) reads the API credit balance with a Lumo Code file login or one manual AUTH cookie.
 The adapter passes only the session UID and token as secrets. Lumo Code retains control of renewal.
+
+[Hetzner](hetzner.md) reads the billing currency, listed inference tokens and caps, and per-model usage with a
+read-only project API token, combining rounded current-month charges with a per-project carryover ledger.
