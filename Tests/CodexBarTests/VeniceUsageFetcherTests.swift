@@ -20,7 +20,6 @@ struct VenicePluginGoldenTests {
             allocation: "100.0",
             usedPercent: 9.5,
             description: "DIEM 90.50 / 100.00 epoch allocation"),
-        BalanceCase(currency: "\"USD\"", usd: "25.75", usedPercent: 0, description: "$25.75 USD remaining"),
         BalanceCase(
             diem: "\"90.50\"",
             usd: "\"25.75\"",
@@ -34,21 +33,12 @@ struct VenicePluginGoldenTests {
             allocation: "100.0",
             usedPercent: 50,
             description: "DIEM 50.00 / 100.00 epoch allocation"),
-        BalanceCase(
-            currency: "\"USD\"",
-            diem: "50.0",
-            usd: "12.34",
-            allocation: "100.0",
-            usedPercent: 0,
-            description: "$12.34 USD remaining"),
         BalanceCase(canConsume: false, currency: "\"USD\"", usd: "100.0", usedPercent: 100, description: "$100.00"),
         BalanceCase(
             diem: "75.0",
             allocation: "100.0",
             usedPercent: 25,
             description: "DIEM 75.00 / 100.00 epoch allocation"),
-        BalanceCase(diem: "50.0", usedPercent: 0, description: "DIEM 50.00 remaining"),
-        BalanceCase(currency: "\"USD\"", usd: "15.5", usedPercent: 0, description: "$15.50 USD remaining"),
         BalanceCase(
             currency: "\"USD\"",
             diem: "0.0",
@@ -73,6 +63,28 @@ struct VenicePluginGoldenTests {
         """)
         #expect(snapshot.primary?.usedPercent == fixture.usedPercent)
         #expect(snapshot.primary?.resetDescription == fixture.description)
+        #expect(snapshot.details.isEmpty)
+    }
+
+    @Test(arguments: [
+        (#""USD","balances":{"diem":null,"usd":25.75}"#, "$25.75"),
+        (#""USD","balances":{"diem":50,"usd":1234.5},"diemEpochAllocation":100"#, "$1,234.50"),
+        (#""DIEM","balances":{"diem":50,"usd":null}"#, "DIEM 50.00"),
+        (#""DIEM","balances":{"diem":0,"usd":12.34}"#, "$12.34"),
+    ], BundledPluginTestSupport.engines)
+    func `a spendable balance without an allocation is an amount and not a quota`(
+        fixture: (fields: String, expected: String),
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let body = #"{"canConsume":true,"consumptionCurrency":\#(fixture.fields)}"#
+        let runtime = try BundledPluginTestSupport.runtime(
+            "venice",
+            engine: engine,
+            transport: Self.transport(body: body))
+        let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "fixture-key"])
+        #expect(snapshot.primary == nil)
+        #expect(snapshot.details.flatMap(\.rows).map(\.label) == ["Balance"])
+        #expect(snapshot.detailRow(label: "Balance")?.value == fixture.expected)
     }
 
     @Test(arguments: [
@@ -145,7 +157,7 @@ struct VenicePluginGoldenTests {
         }
         let runtime = try ProviderPluginRuntime(bundledPlugin: "venice", transport: transport)
         let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
-        #expect(snapshot.primary?.resetDescription == "$1.00 USD remaining")
+        #expect(snapshot.detailRow(label: "Balance")?.value == "$1.00")
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -169,8 +181,8 @@ struct VenicePluginGoldenTests {
         }
         let runtime = try BundledPluginTestSupport.runtime("venice", engine: engine, transport: transport)
         let snapshot = try await runtime.fetchUsage(secrets: ["VENICE_API_KEY": "venice-test"])
-        #expect(snapshot.primary?.usedPercent == 0)
-        #expect(snapshot.primary?.resetDescription == "$12.50 USD remaining")
+        #expect(snapshot.primary == nil)
+        #expect(snapshot.detailRow(label: "Balance")?.value == "$12.50")
     }
 
     @Test
