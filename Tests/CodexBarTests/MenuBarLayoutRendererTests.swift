@@ -233,6 +233,50 @@ struct MenuBarLayoutRendererTests {
     }
 
     @Test
+    func `Nexus monthly selection survives the end of a five-hour session`() throws {
+        let provider = UsageProvider.fireworks_nexus
+        let renderer = MenuBarLayoutRenderer()
+        let settings = testSettingsStore(suiteName: "nexus-monthly-layout")
+        defer { settings.configFileWatcher?.stop() }
+        settings.menuBarIconStyle = .iconAndPercent
+        settings.setMenuBarLayout(.defaultLayout, for: provider)
+        let view = ProviderMenuBarPercentWindowSettingsView(provider: provider, settings: settings)
+        let picker = ProviderMenuBarPercentWindowPicker(
+            provider: provider, iconStyle: settings.menuBarIconStyle, layout: view.layoutBinding)
+        let monthly = try #require(picker.available.first { $0.label(for: provider) == L("Monthly") })
+        picker.selectionBinding.wrappedValue = monthly
+        let layout = settings.menuBarLayoutResolution(for: provider).layout
+        #expect(MenuBarPercentWindowPreference.current(in: layout) == .weekly)
+
+        let store = testUsageStore(settings: settings)
+        let session = RateWindow(
+            usedPercent: 12, windowMinutes: 300, resetsAt: nil, resetDescription: nil, title: "5-hour")
+        let allowance = RateWindow(
+            usedPercent: 23.5, windowMinutes: 44640, resetsAt: nil, resetDescription: nil, title: "Monthly")
+        for snapshot in [
+            UsageSnapshot(primary: session, secondary: allowance, updatedAt: self.now),
+            UsageSnapshot(primary: allowance, secondary: nil, updatedAt: self.now),
+        ] {
+            #expect(MenuBarPercentWindowPreference.session.label(for: provider, snapshot: snapshot) == L("5-hour"))
+            #expect(monthly.label(for: provider, snapshot: snapshot) == L("Monthly"))
+            let data = store.menuBarLayoutRenderData(
+                provider: provider,
+                snapshot: snapshot,
+                iconKey: provider.rawValue,
+                accountLabel: nil,
+                costs: .init(today: nil, last30Days: nil, todayUSD: nil, last30DaysUSD: nil),
+                includeLocalDerivedData: false,
+                now: self.now)
+            #expect(data.weekly?.usedPercent == 23.5)
+            #expect(data.session?.usedPercent == (snapshot.secondary == nil ? nil : 12))
+            let output = renderer.render(
+                layout: layout, data: data, icon: NSImage(size: NSSize(width: 16, height: 16)), options: self.options())
+            #expect(output.attributedTitle.string.hasSuffix("M 24%"))
+            #expect(output.accessibilityLabel.contains(L("%@ %@", L("Monthly"), "24%")))
+        }
+    }
+
+    @Test
     func `Notion secondary percentage renders and announces monthly cadence`() {
         let renderer = MenuBarLayoutRenderer()
         let output = renderer.render(

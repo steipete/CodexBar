@@ -78,6 +78,8 @@ struct FireworksNexusTests {
         let descriptor = FireworksNexusProviderDescriptor.descriptor
         let labels = descriptor.presentation.rateWindowLabels(metadata: descriptor.metadata, snapshot: usage)
         #expect(labels.primary == "5-hour" && labels.secondary == "Trial")
+        let windows = descriptor.presentation.semanticWindows(snapshot: usage)
+        #expect(windows.session == usage.primary && windows.weekly == usage.secondary)
         let requests = await transport.requests
         #expect(requests.count == 4)
         #expect(requests.allSatisfy {
@@ -105,6 +107,8 @@ struct FireworksNexusTests {
         #expect(usage.primary?.title == "Monthly" && usage.primary?.usedPercent == 0)
         #expect(usage.primary?.windowMinutes == 31 * 1440 && usage.secondary == nil)
         #expect(usage.subscriptionRenewsAt == ISO8601DateParser.parse("2025-02-01T00:00:00Z"))
+        let windows = FireworksNexusProviderDescriptor.descriptor.presentation.semanticWindows(snapshot: usage)
+        #expect(windows.session == nil && windows.weekly == usage.primary)
         #expect(usage.subscriptionExpiresAt == nil)
     }
 

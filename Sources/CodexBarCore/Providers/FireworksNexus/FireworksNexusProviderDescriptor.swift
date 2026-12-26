@@ -24,6 +24,16 @@ public enum FireworksNexusProviderDescriptor {
                     tertiary: "",
                     showsTertiary: false)
             },
+            semanticWindowResolver: { snapshot in
+                // The plugin promotes the trial or monthly allowance when the five-hour session ends.
+                let primary = snapshot.primary?.measured
+                let hasSession = primary?.title == "5-hour" || (primary?.title == nil && primary?.windowMinutes == 300)
+                return ProviderSemanticWindows(
+                    session: hasSession ? primary : nil,
+                    weekly: snapshot.secondary?.measured ?? (hasSession ? nil : primary))
+            },
+            menuBarLayoutPrimaryLabel: "5-hour",
+            menuBarLayoutSecondaryLabel: "Monthly",
             primaryBindingQuotaLanes: [.secondary]),
         apiKeyField: .init(
             id: "fireworks_nexus-api-key",
