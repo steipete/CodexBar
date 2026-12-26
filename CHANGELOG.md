@@ -23,6 +23,7 @@
 - Codex: a session that is moved or compressed at the exact moment it is read no longer goes missing from the cost totals (#5874).
 - Claude: a transcript that cannot be read is tried again at the next cost refresh instead of missing until it changes (#5879).
 - Codex: `chatgpt_base_url` and `model_provider` in `config.toml` count only as root settings, so values inside a profile no longer redirect usage requests or hide the card (#5875). Thanks @m1qaweb!
+- Cost: moving the cost history out of Caches waits until the disk has room for the copy, and staging folders left by an interrupted move are removed (#5912).
 - Gemini: the curl retry after a timeout no longer connects directly while a proxy is set in the app (#5876). Thanks @m1qaweb!
 - Plugins: an environment variable that two plugins would read goes to neither of them. A plugin without a saved key then shows an error that names the variable (#5877). Thanks @m1qaweb!
 - CLI: `codexbar cards` shows long lines in full when the terminal has space next to the cards (#5883).
