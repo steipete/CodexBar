@@ -18,6 +18,9 @@ For the CLI, set `FIREWORKS_NEXUS_API_KEY` or pipe the key into
 You can enable [Fireworks](fireworks.md) alongside Nexus. Each has its own API key, refresh state and menu entry.
 Nexus never reads the platform API key or its saved account slug.
 
+In **Icon & Percent**, choose **Plan** to follow the trial or monthly allowance even when the five-hour
+session ends. The usage card labels that allowance **Trial** or **Monthly**.
+
 The built-in ID uses an underscore, which local plugin IDs cannot contain. Existing local plugins named
 `fireworksnexus`, `fireworks-nexus` or `nexus` keep their own configuration and approvals. There is no
 short CLI alias or automatic transfer of local plugin secrets. The Burn Down picker excludes Nexus because

@@ -33,7 +33,8 @@ public enum FireworksNexusProviderDescriptor {
                     weekly: snapshot.secondary?.measured ?? (hasSession ? nil : primary))
             },
             menuBarLayoutPrimaryLabel: "5-hour",
-            menuBarLayoutSecondaryLabel: "Monthly",
+            // One saved menu bar choice covers the trial and the paid billing period.
+            menuBarLayoutSecondaryLabel: "Plan",
             primaryBindingQuotaLanes: [.secondary]),
         apiKeyField: .init(
             id: "fireworks_nexus-api-key",

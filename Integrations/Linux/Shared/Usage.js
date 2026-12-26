@@ -471,7 +471,8 @@ function resetLabel(value, now) {
 
 function providerName(id) {
     var names = {codex: "Codex", claude: "Claude", copilot: "GitHub Copilot", gemini: "Gemini",
-        cursor: "Cursor", antigravity: "Antigravity", openrouter: "OpenRouter", kiro: "Kiro"};
+        cursor: "Cursor", antigravity: "Antigravity", openrouter: "OpenRouter", kiro: "Kiro",
+        fireworks_nexus: "Fireworks Nexus"};
     return names[id] || (id ? id.charAt(0).toUpperCase() + id.slice(1) : "Unknown provider");
 }
 

@@ -61,7 +61,7 @@ ApplicationWindow {
                         ComboBox {
                             id: provider; Layout.fillWidth: true; editable: true
                             model: ["codex", "claude", "both", "enabled", "cursor", "gemini", "copilot", "antigravity", "custom", "all"]
-                            validator: RegularExpressionValidator { regularExpression: /^[a-z0-9-]{1,80}$/ }
+                            validator: RegularExpressionValidator { regularExpression: desktop.providerIdPattern }
                         }
                         ColumnLayout {
                             visible: provider.editText === "custom"
