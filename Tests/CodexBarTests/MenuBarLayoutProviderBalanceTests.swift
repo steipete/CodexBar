@@ -213,6 +213,12 @@ struct MenuBarLayoutProviderBalanceTests {
         for token: MenuBarLayoutToken in [.balance, .percent(window: .automatic)] {
             #expect(self.render(layout: MenuBarLayout(lines: [[token]]), data: data).attributedTitle.string == "$12.34")
         }
+        for reset: MenuBarLayoutToken in [.resetCountdown, .resetAbsolute] {
+            for tokens in [[reset], [.percent(window: .automatic), .separatorDot, reset]] {
+                let output = self.render(layout: MenuBarLayout(lines: [tokens]), data: data)
+                #expect(output.attributedTitle.string == "$12.34")
+            }
+        }
         let allocation = try await VenicePluginGoldenTests.fetch("""
         {"canConsume":true,"consumptionCurrency":"DIEM","balances":{"diem":75,"usd":12.34},"diemEpochAllocation":100}
         """)

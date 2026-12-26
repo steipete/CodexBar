@@ -34,6 +34,8 @@ struct CLICardModel: Sendable, Equatable {
     let metrics: [CLICardMetric]
     let extraLines: [String]
     var historySummary: String?
+    /// The provider's declared balance when the snapshot has no quota metric.
+    var balance: String?
     let statusLine: String?
 }
 
@@ -130,7 +132,8 @@ struct CLICardsRenderer {
     static func makeCard(_ input: CLICardBuildInput, layout: CLICardLayout = .grid) -> CLICardModel {
         let provider = input.provider
         let snapshot = input.snapshot
-        let displayName = ProviderDescriptorRegistry.descriptor(for: provider).metadata.displayName
+        let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
+        let displayName = descriptor.metadata.displayName
         let context = RenderContext(
             header: displayName,
             status: input.status,
@@ -145,6 +148,7 @@ struct CLICardsRenderer {
             resetStyle: input.resetStyle,
             now: input.now,
             layout: layout)
+        let balanceLabels = descriptor.presentation.menuBarBalanceDetailLabels ?? []
         return CLICardModel(
             provider: provider,
             title: displayName,
@@ -162,6 +166,8 @@ struct CLICardsRenderer {
             extraLines: brief ? [] : CLIRenderer.collectCardExtraLines(
                 provider: provider, snapshot: snapshot, context: context),
             historySummary: brief ? nil : CLIRenderer.liveHistoryLine(snapshot: snapshot, useColor: false),
+            balance: metrics.isEmpty
+                ? balanceLabels.lazy.compactMap { snapshot.detailRow(label: $0)?.value }.first : nil,
             statusLine: brief ? nil : CLIRenderer.statusLine(input.status, useColor: input.useColor))
     }
 

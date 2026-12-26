@@ -12,6 +12,7 @@ struct CLICardsBriefRow: Sendable, Equatable {
     let usedPercent: Double?
     let resetLabel: String?
     let resetAt: Date?
+    var balance: String?
 }
 
 private struct CLICardsBriefColumns {
@@ -49,7 +50,8 @@ enum CLICardsBriefRenderer {
                 metricLabel: metric?.label,
                 usedPercent: usedPercent,
                 resetLabel: resetLabel,
-                resetAt: metric?.resetAt)
+                resetAt: metric?.resetAt,
+                balance: card.usesLastKnownUsage ? nil : card.balance)
         }
     }
 
@@ -190,7 +192,7 @@ enum CLICardsBriefRenderer {
             let bar = style.bar(percent: used, width: width, showUsed: true)
             usage = Self.pad("\(style.usedPercent(percent, used: used)) \(bar)", width: columns.usage)
         } else {
-            usage = Self.pad("—", width: columns.usage)
+            usage = Self.fitCell(row.balance.map(style.readable) ?? "—", width: columns.usage)
         }
         let reset = Self.fitCell(style.muted(row.resetLabel ?? "—"), width: columns.reset, alignRight: true)
         return "│ \(provider) │ \(usage) │ \(reset) │"
