@@ -8,7 +8,6 @@ public struct GrokLocalDailyBucket: Sendable, Equatable {
     public let sessionCount: Int
     public let models: [String]
     public let costUSD: Double?
-    fileprivate var pricedTokens: Int?
     let estimatedCount: Int
     let unpricedCount: Int
 
@@ -26,7 +25,6 @@ public struct GrokLocalDailyBucket: Sendable, Equatable {
         self.sessionCount = sessionCount
         self.models = models
         self.costUSD = costUSD
-        if costUSD == nil { self.pricedTokens = 0 }
         self.estimatedCount = estimatedCount ?? (costUSD == nil ? 0 : sessionCount)
         self.unpricedCount = unpricedCount ?? (costUSD == nil ? sessionCount : 0)
     }
@@ -41,6 +39,7 @@ public struct GrokLocalSessionSummary: Sendable {
 
     private let calendar: Calendar
     var isPartial = false
+    fileprivate var pricedTokensByDay: [String: Int] = [:]
 
     public init(
         totalTokens: Int, daily: [GrokLocalDailyBucket] = [], scannedAt: Date = .init(), calendar: Calendar = .current)
@@ -65,8 +64,7 @@ public struct GrokLocalSessionSummary: Sendable {
                 modelBreakdowns: nil,
                 unpricedRequestCount: bucket.unpricedCount,
                 estimatedRequestCount: bucket.estimatedCount)
-            // A folded child's price may cover tokens counted only in its unpriced parent.
-            if !self.isPartial { entry.pricedTokens = bucket.pricedTokens }
+            entry.pricedTokens = self.pricedTokensByDay[bucket.date]
             return entry
         }
         guard !entries.isEmpty || self.isPartial else { return nil }
@@ -157,6 +155,8 @@ public enum GrokLocalSessionScanner {
             scannedAt: now,
             calendar: calendar)
         summary.isPartial = scan.partial
+        // A folded child's price may cover tokens counted only in its unpriced parent.
+        if !scan.partial { summary.pricedTokensByDay = days.mapValues(\.pricedTokens) }
         return summary
     }
 
@@ -184,7 +184,7 @@ public enum GrokLocalSessionScanner {
         }
 
         func bucket(date: String) -> GrokLocalDailyBucket {
-            var bucket = GrokLocalDailyBucket(
+            GrokLocalDailyBucket(
                 date: date,
                 totalTokens: self.tokens,
                 sessionCount: self.sessions,
@@ -192,8 +192,6 @@ public enum GrokLocalSessionScanner {
                 costUSD: self.estimated > 0 ? self.costUSD : nil,
                 estimatedCount: self.estimated,
                 unpricedCount: self.unpriced)
-            bucket.pricedTokens = self.pricedTokens
-            return bucket
         }
     }
 

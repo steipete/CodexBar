@@ -55,6 +55,8 @@ struct CostHistoryChartMenuView: View {
     private let provider: UsageProvider
     private let daily: [DailyEntry]
     private let incompleteCount: Int
+    private let pricingNote: String?
+    let costDisclaimer: String?
     private let totalCostUSD: Double?
     private let currencyCode: String
     /// Multiplier applied to source-currency amounts at display time so labels can render
@@ -90,6 +92,19 @@ struct CostHistoryChartMenuView: View {
         self.provider = provider
         self.daily = daily
         self.incompleteCount = CostUsageIncompleteRequests.sum(daily.lazy.map(\.incompleteRequestCount))
+        let note = UsageFormatter.unpricedUsageNote(daily)
+        if historyCoverageIsEstablished {
+            self.pricingNote = note
+            self.costDisclaimer = Self.defaultEstimateDisclaimer(provider: provider, daily: daily).map { note ?? $0 }
+        } else if let note,
+                  ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .costWhenAvailable
+        {
+            self.pricingNote = "\(note)\n\(L("Partial local history · recorded token subtotal"))"
+            self.costDisclaimer = self.pricingNote
+        } else {
+            self.costDisclaimer = L("Partial estimate")
+            self.pricingNote = note ?? self.costDisclaimer
+        }
         self.totalCostUSD = totalCostUSD
         self.currencyCode = currencyCode
         self.costMultiplier = costMultiplier
@@ -306,16 +321,13 @@ struct CostHistoryChartMenuView: View {
                         .truncationMode(.head)
                         .frame(height: Self.detailPrimaryLineHeight, alignment: .leading)
                     if let disclaimer = UsageFormatter.incompleteUsageNote(self.incompleteCount)
-                        ?? (self.historyCoverageIsEstablished
-                            ? Self
-                            .estimateDisclaimer(provider: self.provider, daily: self.daily) : L("Partial estimate"))
+                        ?? self.costDisclaimer
                     {
                         Text(disclaimer)
                             .help(disclaimer)
                             .font(.caption2)
                             .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                            .lineLimit(self.historyCoverageIsEstablished ? 1 : nil)
                     }
                 }
             }
@@ -395,8 +407,7 @@ struct CostHistoryChartMenuView: View {
     }
 
     var totalCostText: String {
-        let unpriced = self.daily.contains { ($0.unpricedRequestCount ?? 0) > 0 }
-        let isSubtotal = self.incompleteCount > 0 || unpriced || !self.historyCoverageIsEstablished
+        let isSubtotal = self.incompleteCount > 0 || self.pricingNote != nil
         return String(
             format: isSubtotal ? L("Est. subtotal (%@): %@") : L("Est. total (%@): %@"),
             self.windowLabel,
@@ -404,22 +415,16 @@ struct CostHistoryChartMenuView: View {
     }
 
     func accessibilitySuffix(for metric: ChartMetric) -> String {
-        let pricingNote: String? = if metric == .cost {
-            UsageFormatter.unpricedUsageNote(self.daily)
-                ?? (self.historyCoverageIsEstablished ? nil : L("Partial estimate"))
-        } else {
-            nil
-        }
-        return UsageFormatter.incompleteUsageSuffix(self.incompleteCount) + (pricingNote.map { " · " + $0 } ?? "")
+        let note = metric == .cost ? self.pricingNote : nil
+        return UsageFormatter.incompleteUsageSuffix(self.incompleteCount) + (note.map { " · " + $0 } ?? "")
     }
 
-    static func estimateDisclaimer(provider: UsageProvider, daily: [DailyEntry] = []) -> String? {
+    static func defaultEstimateDisclaimer(provider: UsageProvider, daily: [DailyEntry] = []) -> String? {
         guard !daily.contains(where: { $0.modelBreakdowns?.contains(where: { $0.sourceRecorded == true }) == true }),
               let hint = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.chartEstimateDisclaimer
         else {
             return nil
         }
-        if let note = UsageFormatter.unpricedUsageNote(daily) { return note }
         return switch hint {
         case let .localized(key): L(key)
         case .estimate: UsageFormatter.costEstimateHint(provider: provider)

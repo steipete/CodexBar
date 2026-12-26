@@ -5,9 +5,13 @@ import Testing
 
 struct InlineCostHistoryDashboardLabelTests {
     @MainActor
-    @Test(arguments: [UsageProvider.grok, .muse])
-    func `partial estimates show how many tokens contributed to the subtotal`(_ provider: UsageProvider) throws {
+    @Test(arguments: [UsageProvider.grok, .muse], [30, 31])
+    func `partial estimates distinguish token pricing from month-to-date history coverage`(
+        _ provider: UsageProvider,
+        historyDays: Int) throws
+    {
         let now = Date(timeIntervalSince1970: 1_788_177_600)
+        let calendar = CostUsageBucketTimeZone.calendar(identifier: "UTC")
         var entry = CostUsageDailyReport.Entry(
             date: "2026-08-31",
             inputTokens: nil,
@@ -21,7 +25,11 @@ struct InlineCostHistoryDashboardLabelTests {
             estimatedRequestCount: 1)
         entry.pricedTokens = 125_000
         let history = CostUsageFetcher.tokenSnapshot(
-            from: .init(data: [entry], summary: nil), now: now, costProvenance: .listPriceEstimate)
+            from: .init(data: [entry], summary: nil),
+            now: now,
+            historyDays: historyDays,
+            calendar: calendar,
+            costProvenance: .listPriceEstimate).selecting(.monthToDate, now: now, calendar: calendar)
         let card = try ProviderMenuCardTestFixture.make(
             provider: provider,
             metadata: #require(ProviderDefaults.metadata[provider]),
@@ -32,13 +40,23 @@ struct InlineCostHistoryDashboardLabelTests {
             costComparisonPeriodsEnabled: true,
             now: now)
         let note = "Estimate covers 125K of 5M tokens"
+        let warning = "Partial local history · recorded token subtotal"
+        let partial = historyDays == 30
+        #expect(history.historyIsFullyScanned == !partial)
         #expect(card.inlineUsageDashboard?.detailLines.first == note)
-        #expect(card.tokenUsage?.hintLine?.contains(note) == true)
+        #expect(card.tokenUsage?.hintLine?.contains("Unpriced 1") == true)
+        #expect(card.tokenUsage?.hintLine?.contains(warning) == partial)
         let chart = CostHistoryChartMenuView(
-            provider: provider, daily: history.daily, totalCostUSD: 0.25, hidePersonalInfo: true, width: 320)
+            provider: provider,
+            daily: history.daily,
+            totalCostUSD: history.last30DaysCostUSD,
+            historyCoverageIsEstablished: history.historyCoverageIsEstablished,
+            hidePersonalInfo: true,
+            width: 320)
+        #expect(chart.costDisclaimer == (partial ? "\(note)\n\(warning)" : note))
         #expect(chart.accessibilitySuffix(for: .cost).contains(note))
+        #expect(chart.accessibilitySuffix(for: .cost).contains(warning) == partial)
         #expect(!chart.accessibilitySuffix(for: .tokens).contains(note))
-        #expect(CostHistoryChartMenuView.estimateDisclaimer(provider: provider, daily: history.daily) == note)
         #expect(CostHistoryChartMenuView.renderFingerprint(from: history, provider: provider).unpricedHint == note)
     }
 

@@ -293,12 +293,14 @@ extension UsageMenuCardView.Model {
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let todayIncompleteCount = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
         let err = (error?.isEmpty ?? true) ? nil : error
-        let showsCoverage = tokensOnly || (presentation == .costWhenAvailable && snapshot.historyScanIsPartial)
+        let showsCoverage = tokensOnly || presentation == .costWhenAvailable
+        // A change to a wrapping hint blocks in-place menu updates. Keep live token counts in the dashboard.
+        let unpricedCount = CostUsageDailyReport.unpricedRequestCount(in: snapshot.daily)
         let hints = [
             Self.tokenUsageHint(provider: provider, tokensOnly: tokensOnly),
             UsageFormatter.incompleteUsageNote(incompleteCount),
             showsCoverage ? Self.tokenHistoryCoverageHint(snapshot) : nil,
-            !tokensOnly ? UsageFormatter.unpricedUsageNote(snapshot.daily) : nil,
+            !tokensOnly ? UsageFormatter.unpricedUsageNote(unpricedCount) : nil,
         ]
             .compactMap(\.self)
         return TokenUsageSection(
@@ -712,11 +714,15 @@ extension UsageFormatter {
         count > 0 ? L("Excluded requests with missing final usage: %d", count) : nil
     }
 
+    static func unpricedUsageNote(_ count: Int) -> String? {
+        count > 0 ? "\(L("Partial estimate")) · \(L("Unpriced")) \(count)" : nil
+    }
+
     static func unpricedUsageNote(_ daily: [CostUsageDailyReport.Entry]) -> String? {
         let count = CostUsageDailyReport.unpricedRequestCount(in: daily)
         guard count > 0 else { return nil }
         guard let coverage = CostUsageDailyReport.partialTokenCoverage(for: daily) else {
-            return "\(L("Partial estimate")) · \(L("Unpriced")) \(count)"
+            return self.unpricedUsageNote(count)
         }
         // Rounding two large counts can hide or exaggerate a small difference.
         let excluded = coverage.total - coverage.priced

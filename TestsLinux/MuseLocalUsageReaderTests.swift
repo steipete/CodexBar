@@ -134,6 +134,11 @@ struct MuseLocalUsageReaderTests {
         #expect(abs((report.summary?.totalCostUSD ?? -1) - 0.0228404) < 0.0000001)
         let full = try #require(entry.modelBreakdowns?.first { $0.modelName == "muse-custom-model" })
         #expect(abs((full.costUSD ?? -1) - 0.0124802) < 0.0000001)
+        let snapshot = CostUsageFetcher.tokenSnapshot(
+            from: report, now: Date(timeIntervalSince1970: Double(Self.baseMicros) / 1_000_000),
+            costProvenance: .listPriceEstimate)
+        let text = CodexBarCLI.renderCostText(provider: .muse, snapshot: snapshot, useColor: false)
+        #expect(text.contains("The estimate covers 82,662 of 117,784 tokens."))
     }
 
     @Test

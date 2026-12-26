@@ -606,6 +606,9 @@ public struct CostUsageDailyReport: Sendable, Codable {
 
         fileprivate var tokenPricingCoverage: (priced: Int, total: Int)? {
             guard let pricedTokens, let totalTokens, pricedTokens >= 0, pricedTokens <= totalTokens else { return nil }
+            if pricedTokens < totalTokens || self.costUSD == nil {
+                guard (self.unpricedRequestCount ?? 0) > 0 else { return nil }
+            }
             if pricedTokens == 0 {
                 guard (self.costUSD ?? 0) == 0 else { return nil }
             } else {
@@ -706,7 +709,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
                 ?? container.decodeIfPresent(Double.self, forKey: .totalCost)
             self.modelsUsed = Self.decodeModelsUsed(from: container)
             self.modelBreakdowns = try container.decodeIfPresent([ModelBreakdown].self, forKey: .modelBreakdowns)
-            self.pricedTokens = try container.decodeIfPresent(Int.self, forKey: .pricedTokens)
+            self.pricedTokens = try? container.decodeIfPresent(Int.self, forKey: .pricedTokens)
             self.unpricedRequestCount = try container.decodeIfPresent(Int.self, forKey: .unpricedRequestCount)
             self.pricedRequestCount = try container.decodeIfPresent(Int.self, forKey: .pricedRequestCount)
             self.unmeteredRequestCount = try container.decodeIfPresent(Int.self, forKey: .unmeteredRequestCount)
@@ -1210,6 +1213,11 @@ extension CostUsageDailyReport {
     }
 
     package static func partialTokenCoverage(for entries: [Entry]) -> (priced: Int, total: Int)? {
+        guard let totals = self.tokenPricingTotals(for: entries), totals.priced < totals.total else { return nil }
+        return (totals.priced, totals.total)
+    }
+
+    static func tokenPricingTotals(for entries: [Entry]) -> (priced: Int, total: Int, costUSD: Double)? {
         var estimate = CostUsageTemporalTotals()
         var total = OptionalCountAccumulator()
         for entry in entries {
@@ -1217,9 +1225,10 @@ extension CostUsageDailyReport {
             estimate.add(totalTokens: coverage.priced, costUSD: entry.costUSD)
             total.add(coverage.total)
         }
-        guard estimate.costUSD != nil, let priced = estimate.totalTokens, let total = total.value,
-              priced < total else { return nil }
-        return (priced, total)
+        guard let cost = estimate.costUSD, let priced = estimate.totalTokens, let total = total.value else {
+            return nil
+        }
+        return (priced, total, cost)
     }
 
     static func summary(for entries: some Sequence<Entry>) -> Summary {

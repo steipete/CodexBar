@@ -167,7 +167,8 @@ extension CostUsageTokenSnapshot {
             calendar: calendar,
             historyCoverageIsEstablished: established,
             historyScanIsPartial: self.historyScanIsPartial,
-            monetaryValuesAreAvailable: tracksCost)
+            monetaryValuesAreAvailable: tracksCost,
+            costProvenance: self.costProvenance)
         let retainsSession = calendar.isDate(self.historyEndDate ?? self.updatedAt, inSameDayAs: now)
         var result = Self(
             sessionTokens: retainsSession ? self.sessionTokens : nil,
